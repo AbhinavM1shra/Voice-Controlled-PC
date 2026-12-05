@@ -1,0 +1,160 @@
+using Assistant.Contracts;
+using Assistant.Contracts.Examples;
+using Assistant.Harness;
+using Assistant.Understand.Commands;
+using Assistant.Understand.Tests.Support;
+
+namespace Assistant.Understand.Tests;
+
+/// <summary>Block 6. Examples A, C, D, E are covered in ExampleTests; these are the edges.</summary>
+public class CommandEngineTests
+{
+    [Fact]
+    public void Exact_control_name_is_invoked()
+    {
+        var (_, intent) = new Run().Say("click attach file | 0.9");
+
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(IntentAction.Invoke, intent.Action);
+        Assert.Equal(new IntentTarget("c2", "Attach File", "Button", "Outlook"), intent.Target);
+        Assert.Equal(1.0, intent.Args["match_score"]!.GetValue<double>());
+        Assert.Equal(0.9, intent.Confidence);
+    }
+
+    [Fact]
+    public void Confidence_is_speech_confidence_times_match_score()
+    {
+        var (_, intent) = new Run().Say("click attach fil | 0.9");
+
+        var score = intent!.Args["match_score"]!.GetValue<double>();
+        Assert.Equal(0.9091, score, 4); // 1 - 1/11
+        Assert.Equal(Math.Round(0.9 * score, 4), intent.Confidence, 4);
+    }
+
+    [Fact]
+    public void Nothing_close_enough_is_kind_none()
+    {
+        var (decision, intent) = new Run().Say("click banana | 0.95");
+
+        Assert.Equal(Mode.Command, decision.Mode);
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(IntentAction.None, intent.Action);
+        Assert.Null(intent.Target);
+        Assert.Equal("banana", intent.Args["control_query"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Two_equally_good_controls_ask_the_user()
+    {
+        var run = new Run();
+        var screen = run.Screen.Current with
+        {
+            Controls = [.. run.Screen.Current.Controls, new ControlInfo("c9", "Send", "MenuItem", "SendMenu", [0, 0, 10, 10], [ControlPattern.Invoke], true)],
+        };
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click send | 0.93");
+        var (_, intent) = run.Process(speech, screen);
+
+        Assert.Equal(IntentKind.Clarify, intent!.Kind);
+        var args = IntentArgs.Read<ClarifyArgs>(intent.Args);
+        Assert.Equal("Send, or Send?", args.Question);
+        Assert.Equal(["c1", "c9"], args.Options.Select(o => o.ControlId));
+    }
+
+    [Fact]
+    public void A_clear_winner_is_not_a_clarify()
+    {
+        // "send" scores 1.0 for Send and 0.54 for Sent Items: far apart.
+        var (_, intent) = new Run().Say("click send | 0.93");
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal("c1", intent.Target!.ControlId);
+    }
+
+    [Fact]
+    public void Close_this_without_a_window_control_targets_the_window_title()
+    {
+        var (_, intent) = new Run(FakeApp.Outlook).Say("close this | 0.95");
+
+        Assert.Equal(IntentAction.CloseWindow, intent!.Action);
+        Assert.Equal(new IntentTarget(null, "Re: Quarterly review - Message", "Window", "Outlook"), intent.Target);
+    }
+
+    [Fact]
+    public void Open_app_passes_the_name_through()
+    {
+        var (_, intent) = new Run().Say("open notepad | 0.95");
+
+        Assert.Equal(IntentAction.OpenApp, intent!.Action);
+        Assert.Null(intent.Target);
+        Assert.Equal("notepad", intent.Args["app"]!.GetValue<string>());
+        Assert.Equal("open <app>", intent.Args["matched_phrase"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Fixed_args_come_from_the_command_data()
+    {
+        var (_, intent) = new Run().Say("scroll down | 0.95");
+
+        Assert.Equal(IntentAction.Scroll, intent!.Action);
+        Assert.Equal("down", intent.Args["direction"]!.GetValue<string>());
+        Assert.False(intent.Args.ContainsKey("matched_phrase")); // no slot, so no matched_phrase (as in example D)
+    }
+
+    [Fact]
+    public void Editing_commands_target_the_focused_field()
+    {
+        var (_, intent) = new Run().Say("delete that | 0.95");
+        Assert.Equal(new IntentTarget("c4", "Message body", "Document", "Outlook"), intent!.Target);
+    }
+
+    [Fact]
+    public void Bullet_list_start_next_and_exit()
+    {
+        var run = new Run(FakeApp.Word);
+        var (_, start) = run.Say("start list | 0.95");
+        Assert.Equal("* ", start!.Args["marker"]!.GetValue<string>());
+        Assert.Equal("bullet", start.Args["new_list_state"]!.GetValue<string>());
+
+        run.Screen.SetListState(ListState.Bullet); // Part 3 would report this after Part 4 typed the marker
+        var (_, next) = run.Say("next item | 0.95");
+        Assert.Equal(IntentAction.ListNext, next!.Action);
+        Assert.Equal("", next.Args["marker"]!.GetValue<string>()); // Word continues the list on Enter
+
+        var (_, end) = run.Say("exit list | 0.95");
+        Assert.Equal(IntentAction.ListEnd, end!.Action);
+        Assert.Equal("none", end.Args["new_list_state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Numbered_list_in_plain_text_types_the_next_number()
+    {
+        var run = new Run(FakeApp.Word);
+        run.Say("start numbered list | 0.95");
+        var plain = run.Screen.Current with
+        {
+            ListState = ListState.Numbered,
+            FocusedField = new FocusedField("Page 1 content", "Document", FieldKind.PlainText, false),
+        };
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("next item | 0.95");
+        var (_, next) = run.Process(speech, plain);
+
+        Assert.Equal("2. ", next!.Args["marker"]!.GetValue<string>());
+        Assert.Equal(2, next.Args["item_number"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Matcher_is_replaceable()
+    {
+        var pipeline = new UnderstandPipeline(Run.Data, new ScriptedClock(10_000), matcher: new AlwaysBold());
+        var screen = FakeScreenModel.Word(1, 0);
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click whatever | 0.9");
+
+        var (_, intent) = pipeline.Process(speech, screen);
+        Assert.Equal("c2", intent!.Target!.ControlId);
+    }
+
+    private sealed class AlwaysBold : IControlMatcher
+    {
+        public IReadOnlyList<ControlScore> Rank(string spoken, IReadOnlyList<ControlInfo> controls) =>
+            [new ControlScore(controls.Single(c => c.Name == "Bold"), 1.0)];
+    }
+}

@@ -1,0 +1,252 @@
+# Command data for Block 5 (known_phrase, valid_in_state) and Block 6 (matching).
+# DRAFT: edit freely. The loader rejects a command without valid_states and a pattern that
+# appears twice in the same router mode.
+#
+# patterns   Lowercase phrases. At most one slot per pattern:
+#              <control>  one or more words, fuzzy-matched against screen.controls[].name
+#              <this>     one of deictic_words (this / that / it): the focused window
+#              <app>      one or more words, passed through as args.app (no screen lookup)
+# action     An intent.action from the contract.
+# valid_states  List states where the command is valid: any | none | bullet | numbered
+# target     For patterns without a slot: focused_field | focused_window | none (default none)
+# only_in    Router mode where the command is live: normal (default) | sleep | spelling
+# args       Fixed args copied into the intent.
+
+# ---- Apps and windows ------------------------------------------------------------------
+- id: open_app
+  patterns: ["open <app>", "launch <app>"]
+  action: open_app
+  valid_states: [any]
+
+- id: switch_app
+  patterns: ["switch to <app>"]
+  action: switch_app
+  valid_states: [any]
+
+- id: close_window
+  patterns: ["close <this>", "close window", "close this window"]
+  action: close_window
+  target: focused_window
+  valid_states: [any]
+
+- id: minimize_window
+  patterns: ["minimise <this>", "minimize <this>", "minimise window", "minimize window"]
+  action: minimize_window
+  target: focused_window
+  valid_states: [any]
+
+- id: go_back
+  patterns: ["go back"]
+  action: go_back
+  target: focused_window
+  valid_states: [any]
+
+# ---- Controls --------------------------------------------------------------------------
+- id: click_control
+  patterns: ["click <control>", "press <control>", "tap <control>", "select <control>"]
+  action: invoke
+  valid_states: [any]
+
+- id: check_control
+  patterns: ["check <control>", "uncheck <control>", "toggle <control>"]
+  action: toggle
+  valid_states: [any]
+
+- id: expand_control
+  patterns: ["expand <control>"]
+  action: expand
+  valid_states: [any]
+
+- id: collapse_control
+  patterns: ["collapse <control>"]
+  action: collapse
+  valid_states: [any]
+
+- id: focus_control
+  patterns: ["focus <control>", "go to <control>"]
+  action: focus
+  valid_states: [any]
+
+# ---- Scrolling and focus ---------------------------------------------------------------
+- id: scroll_up
+  patterns: ["scroll up"]
+  action: scroll
+  target: focused_window
+  args: { direction: up }
+  valid_states: [any]
+
+- id: scroll_down
+  patterns: ["scroll down"]
+  action: scroll
+  target: focused_window
+  args: { direction: down }
+  valid_states: [any]
+
+- id: next_field
+  patterns: ["next field"]
+  action: focus
+  target: focused_field
+  args: { direction: next }
+  valid_states: [any]
+
+- id: previous_field
+  patterns: ["previous field"]
+  action: focus
+  target: focused_field
+  args: { direction: previous }
+  valid_states: [any]
+
+# ---- Editing ---------------------------------------------------------------------------
+- id: select_that
+  patterns: ["select that", "select it"]
+  action: select
+  target: focused_field
+  valid_states: [any]
+
+- id: select_all
+  patterns: ["select all"]
+  action: select
+  target: focused_field
+  args: { scope: all }
+  valid_states: [any]
+
+- id: delete_that
+  patterns: ["delete that", "delete it", "scratch that"]
+  action: delete
+  target: focused_field
+  valid_states: [any]
+
+- id: copy
+  patterns: ["copy", "copy that", "copy it"]
+  action: copy
+  target: focused_field
+  valid_states: [any]
+
+- id: paste
+  patterns: ["paste", "paste that", "paste it"]
+  action: paste
+  target: focused_field
+  valid_states: [any]
+
+- id: undo
+  patterns: ["undo", "undo that"]
+  action: undo
+  target: focused_field
+  valid_states: [any]
+
+# ---- Assistant control -----------------------------------------------------------------
+- id: stop
+  patterns: ["stop", "cancel"]
+  action: stop
+  valid_states: [any]
+
+- id: pause_listening
+  patterns: ["pause listening", "stop listening", "go to sleep"]
+  action: pause_listening
+  valid_states: [any]
+
+- id: wake_up
+  patterns: ["wake up", "start listening"]
+  action: set_mode
+  args: { mode: listening }
+  only_in: sleep
+  valid_states: [any]
+
+- id: clean_mode
+  patterns: ["clean mode"]
+  action: set_mode
+  args: { dictation_style: clean }
+  valid_states: [any]
+
+- id: verbatim_mode
+  patterns: ["verbatim mode"]
+  action: set_mode
+  args: { dictation_style: verbatim }
+  valid_states: [any]
+
+- id: spelling_mode
+  patterns: ["spelling mode", "start spelling"]
+  action: set_mode
+  args: { mode: spelling }
+  valid_states: [any]
+
+- id: stop_spelling
+  patterns: ["stop spelling", "end spelling"]
+  action: set_mode
+  args: { mode: dictation }
+  only_in: spelling
+  valid_states: [any]
+
+- id: show_changes
+  patterns: ["show changes"]
+  action: show_changes
+  valid_states: [any]
+
+- id: restore_that
+  patterns: ["restore that", "put that back"]
+  action: restore
+  target: focused_field
+  valid_states: [any]
+
+- id: captions_on
+  patterns: ["captions on", "turn captions on"]
+  action: captions_toggle
+  args: { enabled: true }
+  valid_states: [any]
+
+- id: captions_off
+  patterns: ["captions off", "turn captions off"]
+  action: captions_toggle
+  args: { enabled: false }
+  valid_states: [any]
+
+# ---- Lists -----------------------------------------------------------------------------
+- id: list_start_bullet
+  patterns: ["start list", "start bullet list", "start bulleted list"]
+  action: list_start
+  target: focused_field
+  args: { list_type: bullet }
+  valid_states: [none]
+
+- id: list_start_numbered
+  patterns: ["start numbered list"]
+  action: list_start
+  target: focused_field
+  args: { list_type: numbered }
+  valid_states: [none]
+
+- id: list_next
+  patterns: ["next item"]
+  action: list_next
+  target: focused_field
+  valid_states: [bullet, numbered]
+
+- id: list_indent
+  patterns: ["indent", "indent that"]
+  action: indent
+  target: focused_field
+  valid_states: [bullet, numbered]
+
+- id: list_outdent
+  patterns: ["outdent", "outdent that"]
+  action: outdent
+  target: focused_field
+  valid_states: [bullet, numbered]
+
+- id: list_end
+  patterns: ["exit list", "end list", "stop list"]
+  action: list_end
+  target: focused_field
+  valid_states: [bullet, numbered]
+
+- id: new_paragraph
+  patterns: ["new paragraph"]
+  action: new_paragraph
+  target: focused_field
+  valid_states: [any]
+
+- id: new_line
+  patterns: ["new line"]
+  action: new_line
+  target: focused_field
+  valid_states: [any]

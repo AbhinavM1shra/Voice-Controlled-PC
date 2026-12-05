@@ -1,0 +1,144 @@
+using Assistant.Contracts;
+using Assistant.Understand.Text;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace Assistant.Understand.Config;
+
+/// <summary>Reads data/understand.yaml. Unknown keys and missing values are errors.</summary>
+public static class ConfigLoader
+{
+    internal static IDeserializer Yaml { get; } = new DeserializerBuilder()
+        .WithNamingConvention(UnderscoredNamingConvention.Instance)
+        .Build();
+
+    public static UnderstandConfig Parse(string yaml)
+    {
+        var dto = Yaml.Deserialize<UnderstandYaml>(yaml) ?? throw new InvalidDataException("understand.yaml is empty.");
+        var t = dto.Thresholds;
+        var thresholds = new Thresholds(
+            Unit(t.Confident, "thresholds.confident"),
+            Unit(t.ControlAccept, "thresholds.control_accept"),
+            Unit(t.ClarifyWithin, "thresholds.clarify_within"),
+            Unit(t.ClarifyFloor, "thresholds.clarify_floor"),
+            Unit(t.PartialNameFactor, "thresholds.partial_name_factor"),
+            Unit(t.SelfCorrectionMinConf, "thresholds.self_correction_min_conf"));
+
+        return new UnderstandConfig
+        {
+            Thresholds = thresholds,
+            EscapeWord = Word(dto.EscapeWord, "escape_word"),
+            DeicticWords = Words(dto.DeicticWords, "deictic_words"),
+            MaxRepeatWordLength = Positive(dto.Normalise.MaxRepeatWordLength, "normalise.max_repeat_word_length"),
+            MaxFragmentLength = Positive(dto.Normalise.MaxFragmentLength, "normalise.max_fragment_length"),
+            DictationStyle = new DictationStyleRules(
+                ContractEnum.Parse<DictationStyle>(dto.DictationStyle.Default),
+                Apps(dto.DictationStyle.Clean),
+                Apps(dto.DictationStyle.Verbatim)),
+            Fillers = Words(dto.Fillers, "fillers"),
+            ProtectNumbers = dto.Protected.Numbers,
+            ProtectProperNouns = dto.Protected.ProperNouns,
+            Negations = Words(dto.Protected.Negations, "protected.negations"),
+            CorrectionMarkers = dto.SelfCorrection.Markers
+                .Select(m => new CorrectionMarker(TextNorm.Parts(m.Phrase), Unit(m.Conf, $"self_correction marker '{m.Phrase}'")))
+                .ToList(),
+            ClosedClasses = dto.SelfCorrection.ClosedClasses.ToDictionary(
+                kv => kv.Key,
+                IReadOnlySet<string> (kv) => Words(kv.Value, $"self_correction.closed_classes.{kv.Key}")),
+            NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
+            BulletMarker = Required(dto.Lists.BulletMarker, "lists.bullet_marker"),
+        };
+    }
+
+    private static double Unit(double? value, string name) =>
+        value is >= 0 and <= 1 ? value.Value : throw new InvalidDataException($"{name} must be a number from 0 to 1.");
+
+    private static int Positive(int value, string name) =>
+        value > 0 ? value : throw new InvalidDataException($"{name} must be a positive integer.");
+
+    private static string Required(string? value, string name) =>
+        string.IsNullOrEmpty(value) ? throw new InvalidDataException($"{name} is required.") : value;
+
+    private static string Word(string? value, string name) => TextNorm.Simplify(Required(value, name));
+
+    // Word lists are compared against normalised tokens, so normalise them the same way.
+    private static HashSet<string> Words(List<string> values, string name) =>
+        values.Count == 0
+            ? throw new InvalidDataException($"{name} must not be empty.")
+            : values.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
+
+    private static AppSet Apps(AppSetYaml dto) => new(
+        dto.Apps.ToHashSet(StringComparer.OrdinalIgnoreCase),
+        dto.Processes.ToHashSet(StringComparer.OrdinalIgnoreCase),
+        dto.FieldKinds.Select(ContractEnum.Parse<FieldKind>).ToHashSet());
+}
+
+// ---- YAML shapes (mutable, for the deserializer only) --------------------------------------
+
+public sealed class UnderstandYaml
+{
+    public ThresholdsYaml Thresholds { get; set; } = new();
+    public string? EscapeWord { get; set; }
+    public List<string> DeicticWords { get; set; } = [];
+    public NormaliseYaml Normalise { get; set; } = new();
+    public DictationStyleYaml DictationStyle { get; set; } = new();
+    public List<string> Fillers { get; set; } = [];
+    public ProtectedYaml Protected { get; set; } = new();
+    public SelfCorrectionYaml SelfCorrection { get; set; } = new();
+    public ListsYaml Lists { get; set; } = new();
+}
+
+public sealed class ThresholdsYaml
+{
+    public double? Confident { get; set; }
+    public double? ControlAccept { get; set; }
+    public double? ClarifyWithin { get; set; }
+    public double? ClarifyFloor { get; set; }
+    public double? PartialNameFactor { get; set; }
+    public double? SelfCorrectionMinConf { get; set; }
+}
+
+public sealed class NormaliseYaml
+{
+    public int MaxRepeatWordLength { get; set; }
+    public int MaxFragmentLength { get; set; }
+}
+
+public sealed class DictationStyleYaml
+{
+    public string Default { get; set; } = "clean";
+    public AppSetYaml Clean { get; set; } = new();
+    public AppSetYaml Verbatim { get; set; } = new();
+}
+
+public sealed class AppSetYaml
+{
+    public List<string> Apps { get; set; } = [];
+    public List<string> Processes { get; set; } = [];
+    public List<string> FieldKinds { get; set; } = [];
+}
+
+public sealed class ProtectedYaml
+{
+    public bool Numbers { get; set; }
+    public bool ProperNouns { get; set; }
+    public List<string> Negations { get; set; } = [];
+}
+
+public sealed class SelfCorrectionYaml
+{
+    public List<MarkerYaml> Markers { get; set; } = [];
+    public Dictionary<string, List<string>> ClosedClasses { get; set; } = [];
+}
+
+public sealed class MarkerYaml
+{
+    public string Phrase { get; set; } = "";
+    public double? Conf { get; set; }
+}
+
+public sealed class ListsYaml
+{
+    public string? NumberedMarker { get; set; }
+    public string? BulletMarker { get; set; }
+}

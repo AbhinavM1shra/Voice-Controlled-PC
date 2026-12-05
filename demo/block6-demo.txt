@@ -1,0 +1,24 @@
+# Block 5 + 6 demo. Run:  Get-Content demo\block6-demo.txt | dotnet run --project src\Assistant.Harness
+# The four command examples from examples.json, replayed and diffed:
+:example A
+:example C
+:example D
+:example E
+:example F
+
+# Typed speech on the fake Outlook screen:
+click send | 0.93
+click sand | 0.93
+click sent | 0.9
+click banana | 0.95
+click send when you are ready | 0.95
+click send | 0.70
+
+# Lists on the fake Word screen:
+:app word
+next item | 0.95
+start numbered list | 0.95
+:list numbered
+next item | 0.95
+literal next item | 0.95
+c:0.62 c:0.6 close:0.86 this:0.9 | 0.81 | hands_free | stammer

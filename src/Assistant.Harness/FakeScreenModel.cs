@@ -1,0 +1,80 @@
+using Assistant.Contracts;
+
+namespace Assistant.Harness;
+
+public enum FakeApp { Outlook, Word }
+
+/// <summary>
+/// Stands in for Part 3. Hard-coded snapshots of the Outlook and Word screens used in
+/// examples.json (same control ids, names, types and patterns). Every change makes a new
+/// snapshot_id, as a real screen model would.
+/// </summary>
+public sealed class FakeScreenModel : IScreenModel
+{
+    private readonly IClock _clock;
+    private int _nextSnapshotId;
+    private FakeApp _app;
+    private ListState _listState;
+
+    public FakeScreenModel(IClock clock, FakeApp app = FakeApp.Outlook, int firstSnapshotId = 900)
+    {
+        _clock = clock;
+        _app = app;
+        _nextSnapshotId = firstSnapshotId;
+        Current = Build();
+    }
+
+    public ScreenSnapshot Current { get; private set; }
+
+    public FakeApp App => _app;
+
+    public void Focus(FakeApp app)
+    {
+        _app = app;
+        _listState = ListState.None;
+        Current = Build();
+    }
+
+    public void SetListState(ListState state)
+    {
+        _listState = state;
+        Current = Build();
+    }
+
+    private ScreenSnapshot Build() => _app switch
+    {
+        FakeApp.Outlook => Outlook(_nextSnapshotId++, _clock.NowMs, _listState),
+        _ => Word(_nextSnapshotId++, _clock.NowMs, _listState),
+    };
+
+    public static ScreenSnapshot Outlook(int snapshotId, long tMs, ListState listState = ListState.None) => new()
+    {
+        TMs = tMs,
+        SnapshotId = snapshotId,
+        FocusedApp = new FocusedApp("OUTLOOK.EXE", "Outlook", "Re: Quarterly review - Message"),
+        FocusedField = new FocusedField("Message body", "Document", FieldKind.RichText, IsPassword: false),
+        ListState = listState,
+        Controls =
+        [
+            new ControlInfo("c1", "Send", "Button", "SendButton", [12, 140, 64, 56], [ControlPattern.Invoke], true),
+            new ControlInfo("c2", "Attach File", "Button", "AttachFile", [90, 140, 72, 56], [ControlPattern.Invoke, ControlPattern.ExpandCollapse], true),
+            new ControlInfo("c3", "Sent Items", "TreeItem", "Folder_SentItems", [8, 420, 180, 28], [ControlPattern.SelectionItem], true),
+            new ControlInfo("c4", "Message body", "Document", "Body", [200, 300, 900, 500], [ControlPattern.Value], true),
+        ],
+    };
+
+    public static ScreenSnapshot Word(int snapshotId, long tMs, ListState listState = ListState.None) => new()
+    {
+        TMs = tMs,
+        SnapshotId = snapshotId,
+        FocusedApp = new FocusedApp("WINWORD.EXE", "Word", "Report.docx - Word"),
+        FocusedField = new FocusedField("Page 1 content", "Document", FieldKind.RichText, IsPassword: false),
+        ListState = listState,
+        Controls =
+        [
+            new ControlInfo("c1", "Report.docx - Word", "Window", "WordMainWindow", [0, 0, 1920, 1080], [ControlPattern.Window], true),
+            new ControlInfo("c2", "Bold", "Button", "Bold", [300, 90, 28, 28], [ControlPattern.Toggle], true),
+            new ControlInfo("c3", "Page 1 content", "Document", "Body", [400, 200, 1100, 800], [ControlPattern.Value, ControlPattern.Scroll], true),
+        ],
+    };
+}

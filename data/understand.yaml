@@ -1,0 +1,65 @@
+# Part 2 (Understand) settings. Every tunable lives here, not in code.
+# Values marked "decided" come from the build brief; the rest are drafts to edit.
+
+thresholds:
+  confident: 0.85               # decided: speech confidence needed for `confident`
+  control_accept: 0.80          # decided: accept the top control match at or above this
+  clarify_within: 0.10          # decided: top two this close -> ask the user
+  clarify_floor: 0.70           # agreed for example E: both clarify options must reach this
+  partial_name_factor: 0.72     # agreed for example E: a match on part of a multi-word name is worth at most this
+  self_correction_min_conf: 0.90  # decided: protected words may only be deleted by a self-correction this sure
+
+escape_word: literal            # decided: "literal <anything>" is always dictation
+
+# Words the <this> slot accepts ("close this" -> the focused window).
+deictic_words: [this, that, it]
+
+normalise:
+  # "the the" -> "the": identical words this short or shorter are merged.
+  max_repeat_word_length: 4
+  # "c c close" / "th-th-the" -> "close" / "the": stammer fragments this short or shorter.
+  max_fragment_length: 3
+
+dictation_style:
+  default: clean
+  clean:                        # decided: Word, Outlook, browsers
+    apps: [Word, Outlook, Chrome, Edge, Firefox]
+    processes: [WINWORD.EXE, OUTLOOK.EXE, chrome.exe, msedge.exe, firefox.exe]
+    field_kinds: []
+  verbatim:                     # decided: terminals, code editors
+    apps: [Windows Terminal, Command Prompt, PowerShell, Visual Studio Code, Visual Studio]
+    processes: [WindowsTerminal.exe, cmd.exe, powershell.exe, pwsh.exe, Code.exe, devenv.exe]
+    field_kinds: [terminal, code]
+
+# decided: um, uh, er, hmm, mm. Indian-English particles such as "na" are deliberately NOT fillers.
+fillers: [um, uh, er, hmm, mm]
+
+protected:                      # decided: never delete these (except a sure self-correction)
+  numbers: true                 # digits and the number words in closed_classes.numbers
+  proper_nouns: true            # capitalised words, other than the first word
+  negations: ["no", not, never, none, nothing, nobody, nowhere, neither, nor,
+              cannot, "can't", "don't", "doesn't", "didn't", "won't", "wouldn't", "shouldn't",
+              "isn't", "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't"]
+
+self_correction:
+  # A marker only counts when the words either side are in the same closed class.
+  # conf is how sure the rule is when that holds.
+  markers:
+    - phrase: "no"
+      conf: 0.93
+    - phrase: sorry
+      conf: 0.93
+    - phrase: i mean
+      conf: 0.95
+  closed_classes:
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+    months: [january, february, march, april, may, june, july, august, september, october, november, december]
+    numbers: [zero, one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve,
+              thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen, twenty,
+              thirty, forty, fifty, sixty, seventy, eighty, ninety, hundred, thousand]
+    times: [noon, midnight, "1am", "2am", "3am", "4am", "5am", "6am", "7am", "8am", "9am", "10am", "11am", "12am",
+            "1pm", "2pm", "3pm", "4pm", "5pm", "6pm", "7pm", "8pm", "9pm", "10pm", "11pm", "12pm"]
+
+lists:
+  numbered_marker: "1. "        # decided
+  bullet_marker: "* "           # decided

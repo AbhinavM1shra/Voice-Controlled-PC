@@ -1,0 +1,122 @@
+using Assistant.Contracts;
+using Assistant.Contracts.Examples;
+using Assistant.Harness;
+using Assistant.Understand;
+
+// Console harness: fake speech + fake screen -> Part 2 -> JSON on stdout.
+// Type a line (see :help), or pipe a script in: Get-Content demo.txt | dotnet run --project src/Assistant.Harness
+
+var clock = new SystemClock();
+var data = UnderstandData.Load();
+var screen = new FakeScreenModel(clock);
+var speech = new FakeSpeechSource(clock, firstUtteranceId: 1);
+var pipeline = new UnderstandPipeline(data, clock);
+using var service = new UnderstandService(speech, screen, pipeline);
+
+speech.OnPartial += p => Console.WriteLine($"  (speech.partial \"{p.Text}\" ignored: never act on partials)");
+service.OnResult += Print;
+
+var interactive = !Console.IsInputRedirected;
+Console.WriteLine("Part 2 harness. Type an utterance, or :help.");
+Console.WriteLine($"Screen: {Describe(screen.Current)}");
+
+while (true)
+{
+    if (interactive) Console.Write("> ");
+    var line = Console.ReadLine();
+    if (line is null) break;
+    line = line.Trim().TrimStart('﻿'); // piped input can start with a byte-order mark
+    if (line.Length == 0 || line.StartsWith('#')) continue;
+    if (!interactive) Console.WriteLine($"> {line}");
+
+    try
+    {
+        if (!line.StartsWith(':')) speech.Emit(line);
+        else if (!Meta(line[1..].Trim())) break;
+    }
+    catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
+    {
+        Console.WriteLine($"  ! {ex.Message}");
+    }
+}
+
+bool Meta(string command)
+{
+    var words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    switch (words.FirstOrDefault()?.ToLowerInvariant())
+    {
+        case "q" or "quit" or "exit":
+            return false;
+        case "app" when words.Length == 2 && Enum.TryParse<FakeApp>(words[1], ignoreCase: true, out var app):
+            screen.Focus(app);
+            Console.WriteLine($"  screen: {Describe(screen.Current)}");
+            break;
+        case "list" when words.Length == 2 && ContractEnum.TryParse<ListState>(words[1].ToLowerInvariant(), out var list):
+            screen.SetListState(list);
+            Console.WriteLine($"  screen: {Describe(screen.Current)}");
+            break;
+        case "screen":
+            Console.WriteLine(ContractJson.Serialize(screen.Current, indented: true));
+            break;
+        case "state":
+            Console.WriteLine($"  router mode: {pipeline.State.Mode}, style overrides: {string.Join(", ", pipeline.State.StyleOverrides.Select(kv => $"{kv.Key}={kv.Value}"))}");
+            break;
+        case "example" when words.Length == 2:
+            Replay(words[1].ToUpperInvariant());
+            break;
+        default:
+            Console.WriteLine("""
+                  <text> [| confidence] [| activation] [| profile]   speak (e.g. click send | 0.93)
+                      word:0.86 sets one word's confidence (e.g. c:0.6 c:0.6 close:0.86 this:0.9 | 0.81 | stammer)
+                  :app outlook|word          focus a fake app (resets list state)
+                  :list none|bullet|numbered set the screen's list_state
+                  :screen                    print the current screen.snapshot
+                  :state                     print Part 2's own mode state
+                  :example A..F              replay a worked example from examples.json and diff it
+                  :quit
+                """);
+            break;
+    }
+    return true;
+}
+
+void Replay(string id)
+{
+    var example = ExampleFile.Load().SingleOrDefault(e => e.Id == id);
+    if (example is null)
+    {
+        Console.WriteLine($"  ! No example {id}.");
+        return;
+    }
+    Console.WriteLine($"  example {example}");
+    if (example.Speech is null)
+    {
+        var ignored = service.Handle(example.NoSpeech!) is null;
+        Console.WriteLine(ignored ? "  speech.no_speech: ignored, no intent (matches example)" : "  ! no_speech was not ignored");
+        return;
+    }
+
+    // Replay with the example's own clock readings and intent id, so the output can match exactly.
+    long[] readings = [.. new[] { example.ExpectedDecision, example.ExpectedIntent }.OfType<System.Text.Json.Nodes.JsonObject>().Select(n => n["t_ms"]!.GetValue<long>())];
+    var replay = new UnderstandPipeline(data, new ScriptedClock(readings),
+        new Sequence(example.ExpectedIntent?["intent_id"]?.GetValue<int>() ?? 1));
+    var (decision, intent) = replay.Process(example.Speech, example.Snapshot!);
+    Print(decision, intent);
+
+    var diffs = JsonDiff.Compare(example.ExpectedDecision, decision)
+        .Concat(intent is null ? [] : JsonDiff.Compare(example.ExpectedIntent, intent)).ToList();
+    Console.WriteLine(diffs.Count == 0
+        ? "  == matches examples.json exactly"
+        : "  != differs from examples.json:\n     " + string.Join("\n     ", diffs));
+}
+
+static void Print(ModeDecision decision, Intent? intent)
+{
+    Console.WriteLine("-- mode.decision");
+    Console.WriteLine(ContractJson.Serialize(decision, indented: true));
+    Console.WriteLine(intent is null ? "-- intent: (none)" : "-- intent");
+    if (intent is not null) Console.WriteLine(ContractJson.Serialize(intent, indented: true));
+}
+
+static string Describe(ScreenSnapshot s) =>
+    $"{s.FocusedApp.Name} \"{s.FocusedApp.WindowTitle}\", field \"{s.FocusedField?.Name}\", list_state {ContractEnum.ToWire(s.ListState)}, snapshot {s.SnapshotId}";

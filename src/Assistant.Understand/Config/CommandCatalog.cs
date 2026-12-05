@@ -1,0 +1,154 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Assistant.Contracts;
+using Assistant.Understand.Text;
+
+namespace Assistant.Understand.Config;
+
+/// <summary>What a pattern slot stands for.</summary>
+public enum SlotKind
+{
+    /// <summary>&lt;control&gt;: words fuzzy-matched against screen.controls[].name.</summary>
+    Control,
+    /// <summary>&lt;this&gt;: a deictic word meaning the focused window.</summary>
+    This,
+    /// <summary>&lt;app&gt;: words passed through as args.app.</summary>
+    App,
+}
+
+/// <summary>What a slot-less command acts on.</summary>
+public enum CommandTarget { None, FocusedField, FocusedWindow }
+
+/// <summary>The router's own mode. Commands are only live in one of them.</summary>
+public enum RouterMode { Normal, Sleep, Spelling }
+
+/// <param name="Text">The pattern as written, e.g. "click &lt;control&gt;". Reported as args.matched_phrase.</param>
+/// <param name="Prefix">Literal words before the slot (all of them, if there is no slot).</param>
+/// <param name="Suffix">Literal words after the slot.</param>
+public sealed record CommandPattern(string Text, IReadOnlyList<string> Prefix, SlotKind? Slot, IReadOnlyList<string> Suffix)
+{
+    public int LiteralCount => Prefix.Count + Suffix.Count;
+
+    public static CommandPattern Parse(string text)
+    {
+        var prefix = new List<string>();
+        var suffix = new List<string>();
+        SlotKind? slot = null;
+        foreach (var raw in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (raw.StartsWith('<'))
+            {
+                if (slot is not null) throw new InvalidDataException($"Pattern '{text}' has more than one slot.");
+                slot = raw switch
+                {
+                    "<control>" => SlotKind.Control,
+                    "<this>" => SlotKind.This,
+                    "<app>" => SlotKind.App,
+                    _ => throw new InvalidDataException($"Pattern '{text}' has an unknown slot {raw}."),
+                };
+                continue;
+            }
+            (slot is null ? prefix : suffix).AddRange(TextNorm.Parts(raw));
+        }
+        if (prefix.Count + suffix.Count == 0) throw new InvalidDataException($"Pattern '{text}' has no words.");
+        return new CommandPattern(text, prefix, slot, suffix);
+    }
+}
+
+/// <param name="ValidStates">List states where the command is valid; null means any.</param>
+public sealed record CommandDef(
+    string Id,
+    IReadOnlyList<CommandPattern> Patterns,
+    IntentAction Action,
+    IReadOnlySet<ListState>? ValidStates,
+    CommandTarget Target,
+    RouterMode OnlyIn,
+    JsonObject Args)
+{
+    public bool IsValidIn(ListState state) => ValidStates is null || ValidStates.Contains(state);
+}
+
+/// <summary>data/commands.yaml, validated.</summary>
+public sealed class CommandCatalog
+{
+    private CommandCatalog(IReadOnlyList<CommandDef> commands) => Commands = commands;
+
+    public IReadOnlyList<CommandDef> Commands { get; }
+
+    public IEnumerable<CommandDef> LiveIn(RouterMode mode) => Commands.Where(c => c.OnlyIn == mode);
+
+    public CommandDef this[string id] => Commands.Single(c => c.Id == id);
+
+    public static CommandCatalog Parse(string yaml)
+    {
+        var dtos = ConfigLoader.Yaml.Deserialize<List<CommandYaml>>(yaml) ?? [];
+        var commands = dtos.Select(ToDef).ToList();
+
+        var duplicateIds = commands.GroupBy(c => c.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (duplicateIds.Count > 0) throw new InvalidDataException($"Duplicate command ids: {string.Join(", ", duplicateIds)}");
+
+        var duplicatePatterns = commands
+            .SelectMany(c => c.Patterns.Select(p => (c.OnlyIn, p.Text)))
+            .GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key.Text).ToList();
+        if (duplicatePatterns.Count > 0) throw new InvalidDataException($"Patterns used twice: {string.Join(", ", duplicatePatterns)}");
+
+        return new CommandCatalog(commands);
+    }
+
+    private static CommandDef ToDef(CommandYaml dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Id)) throw new InvalidDataException("A command has no id.");
+        var where = $"command '{dto.Id}'";
+        if (dto.Patterns.Count == 0) throw new InvalidDataException($"{where} has no patterns.");
+        if (dto.ValidStates is not { Count: > 0 }) throw new InvalidDataException($"{where} has no valid_states.");
+
+        IReadOnlySet<ListState>? states = dto.ValidStates.Contains("any")
+            ? null
+            : dto.ValidStates.Select(s => Parse<ListState>(s, where)).ToHashSet();
+
+        return new CommandDef(
+            dto.Id,
+            dto.Patterns.Select(CommandPattern.Parse).ToList(),
+            Parse<IntentAction>(dto.Action, where),
+            states,
+            dto.Target is null ? CommandTarget.None : Parse<CommandTarget>(dto.Target, where),
+            dto.OnlyIn is null ? RouterMode.Normal : Parse<RouterMode>(dto.OnlyIn, where),
+            ToJson(dto.Args));
+    }
+
+    // snake_case data value -> PascalCase enum member ("list_start" -> ListStart).
+    private static T Parse<T>(string text, string where) where T : struct, Enum
+    {
+        var pascal = string.Concat(text.Split('_').Select(p => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + p[1..]));
+        return Enum.TryParse<T>(pascal, ignoreCase: false, out var value)
+            ? value
+            : throw new InvalidDataException($"{where}: '{text}' is not a valid {typeof(T).Name}.");
+    }
+
+    private static JsonObject ToJson(Dictionary<string, string>? args)
+    {
+        var json = new JsonObject();
+        foreach (var (key, value) in args ?? [])
+        {
+            json[key] = value switch
+            {
+                "true" => JsonValue.Create(true),
+                "false" => JsonValue.Create(false),
+                _ when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) => JsonValue.Create(n),
+                _ => JsonValue.Create(value),
+            };
+        }
+        return json;
+    }
+}
+
+public sealed class CommandYaml
+{
+    public string Id { get; set; } = "";
+    public List<string> Patterns { get; set; } = [];
+    public string Action { get; set; } = "";
+    public List<string>? ValidStates { get; set; }
+    public string? Target { get; set; }
+    public string? OnlyIn { get; set; }
+    public Dictionary<string, string>? Args { get; set; }
+}
