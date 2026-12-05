@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Assistant.Contracts</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The frozen contract files ship next to every assembly that references Contracts. -->
+  <ItemGroup>
+    <None Include="..\..\contract\*" LinkBase="contract" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
