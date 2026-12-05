@@ -7,7 +7,7 @@ Turns recognised speech (`speech.final`) plus the screen (`screen.snapshot`) int
 | Project | What |
 | --- | --- |
 | `src/Assistant.Contracts` | Records and enums for every contract message, `ContractJson` (exact wire format), `ISpeechSource`, `IScreenModel`, `IClock`, and an examples.json loader and diff |
-| `src/Assistant.Understand` | Block 5 `Routing/ModeRouter`, Block 6 `Commands/CommandEngine`, Block 7 `Dictation/` (stub until build step 5), `UnderstandPipeline` |
+| `src/Assistant.Understand` | Block 5 `Routing/ModeRouter`, Block 6 `Commands/CommandEngine`, Block 7 `Dictation/DictationEngine` and `ListStateMachine`, `UnderstandPipeline` |
 | `src/Assistant.Harness` | Console harness with `FakeSpeechSource` and `FakeScreenModel` |
 | `tests/Assistant.Understand.Tests` | xUnit. Examples A-F come from examples.json; every produced message is validated against contract.schema.json |
 | `data/` | `commands.yaml` (command patterns) and `understand.yaml` (thresholds, word lists, app styles) |
@@ -16,6 +16,7 @@ Turns recognised speech (`speech.final`) plus the screen (`screen.snapshot`) int
 dotnet test
 dotnet run --project src/Assistant.Harness
 Get-Content demo/block6-demo.txt | dotnet run --project src/Assistant.Harness
+Get-Content demo/block7-demo.txt | dotnet run --project src/Assistant.Harness
 ```
 
 In the harness, type `click send | 0.93`, or `c c close this | 0.81 | hands_free | stammer`
@@ -52,3 +53,19 @@ Decided while building (say if you want them changed):
 - **Lists.** `list_next` in a rich-text field has marker `""` (the editor continues the list
   on Enter); in plain text it types the next number.
 - **Self-correction confidence** (0.93 in example B) is a per-marker value in `understand.yaml`.
+
+Block 7 (dictation):
+
+- **Verbatim style** (terminals, code editors, or "verbatim mode") types the words exactly:
+  no cleanup and no added punctuation. Only the escape word is dropped.
+- **Order matters.** Repeats are found after fillers are removed, so "we should uh we should"
+  is a repeat (example B). The second occurrence is the one removed. Chained corrections
+  ("Tuesday no Wednesday no Thursday") keep the last.
+- **Proper noun** means a capitalised word that doesn't start a sentence; "I", "I'm" and the
+  like don't count. **Numbers** are any word with a digit, plus the number words.
+  **Negations** come from the list in `understand.yaml`.
+- **Closed classes** are word lists plus shape patterns (`closed_class_patterns`: digits,
+  clock times like `3:30pm`). Both words around the marker must be in the same class.
+- **Only fillers** ("um uh") give `kind: none`, `action: none`, since there's nothing to type.
+- **removed[]** has one entry per deletion: fillers one word each, a repeat or correction as
+  one span. `conf` appears only on self-corrections, as in example B.

@@ -23,6 +23,10 @@ public static class TextNorm
 
     public static string Simplify(string raw) => string.Join(' ', Parts(raw));
 
+    /// <summary>For closed-class lookup: lowercase, outer punctuation trimmed, inner kept ("3:30pm," -> "3:30pm").</summary>
+    public static string ClassToken(string raw) =>
+        raw.ToLowerInvariant().Trim().Trim(raw.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray());
+
     /// <summary>
     /// The utterance's words. Uses speech.final words when present, because word_index values
     /// point into that array; otherwise splits the text on whitespace.

@@ -5,37 +5,244 @@ using Assistant.Understand.Text;
 
 namespace Assistant.Understand.Dictation;
 
+/// <param name="Text">What to type.</param>
+/// <param name="Removed">One entry per deletion, in word order.</param>
+/// <param name="Highlight">Deleted text that contained a protected word (number, proper noun, negation).</param>
+/// <param name="Kept">Indices of the words that remain, in order.</param>
+public sealed record CleanResult(string Text, IReadOnlyList<RemovedSpan> Removed, IReadOnlyList<string> Highlight, IReadOnlyList<int> Kept);
+
 /// <summary>
 /// Block 7: dictated text -> a type_text intent.
-/// STUB (build step 4): types the verbatim words, dropping only the escape word.
-/// Filler/repeat/self-correction cleanup, the meaning guard and punctuation come in step 5.
+/// Clean style runs, in order: filler removal, repeat removal, narrow self-correction, all
+/// under the meaning guard; then sentence case and a final full stop. Verbatim style types
+/// the words as spoken. It only ever DELETES words: the result is always a subsequence of
+/// the verbatim words.
 /// </summary>
 public sealed class DictationEngine(UnderstandConfig config)
 {
+    private static readonly HashSet<string> FirstPerson = ["i", "im", "ill", "ive", "id"];
+
     public Intent Build(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock)
     {
         var words = TextNorm.SourceWords(speech);
-        var removed = new List<RemovedSpan>();
-        var keep = Enumerable.Repeat(true, words.Count).ToArray();
-        if (route.Escaped)
-        {
-            var index = route.Normalized.Tokens[0].WordIndex;
-            keep[index] = false;
-            removed.Add(new RemovedSpan { Text = words[index], Kind = RemovalKind.EscapeWord, WordIndex = [index, index] });
-        }
+        int? escape = route.Escaped ? route.Normalized.Tokens[0].WordIndex : null;
+        var result = Clean(words, route.Decision.DictationStyle, escape);
 
-        var kept = Enumerable.Range(0, words.Count).Where(i => keep[i]).ToList();
         var args = new DictationArgs
         {
-            Text = string.Join(' ', kept.Select(i => words[i])),
+            Text = result.Text,
             Verbatim = speech.Text,
-            Removed = removed,
-            Highlight = [],
+            Removed = result.Removed,
+            Highlight = result.Highlight,
             Format = screen.FocusedField?.Kind ?? FieldKind.Other,
         };
-        _ = config; // used by the full engine in step 5
-        return IntentFactory.Make(speech, screen, intentId, clock, IntentKind.Dictation, IntentAction.TypeText,
-            Targets.FocusedField(screen), IntentArgs.From(args), speech.Confidence, Timing.Span(speech, kept));
+        // Only fillers ("um uh"): nothing to type.
+        var empty = result.Text.Length == 0;
+        return IntentFactory.Make(speech, screen, intentId, clock,
+            empty ? IntentKind.None : IntentKind.Dictation,
+            empty ? IntentAction.None : IntentAction.TypeText,
+            Targets.FocusedField(screen), IntentArgs.From(args), speech.Confidence,
+            Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
+    }
+
+    /// <param name="words">The verbatim words (speech.final words).</param>
+    /// <param name="escapeIndex">Index of the escape word ("literal") to drop, if any.</param>
+    public CleanResult Clean(IReadOnlyList<string> words, DictationStyle style, int? escapeIndex = null) =>
+        new Pass(config, words).Run(style, escapeIndex);
+
+    /// <summary>One cleaning pass over one utterance.</summary>
+    private sealed class Pass
+    {
+        private readonly UnderstandConfig config;
+        private readonly IReadOnlyList<string> words;
+        private readonly bool[] _keep;
+        private readonly string[] _norm;
+        private readonly List<RemovedSpan> _removed = [];
+        private readonly List<string> _highlight = [];
+
+        public Pass(UnderstandConfig config, IReadOnlyList<string> words)
+        {
+            this.config = config;
+            this.words = words;
+            _keep = Enumerable.Repeat(true, words.Count).ToArray();
+            _norm = words.Select(TextNorm.Simplify).ToArray();
+        }
+
+        public CleanResult Run(DictationStyle style, int? escapeIndex)
+        {
+            if (escapeIndex is int e) Delete([e], RemovalKind.EscapeWord, null);
+            if (style == DictationStyle.Clean)
+            {
+                RemoveFillers();
+                RemoveRepeats();
+                RemoveSelfCorrections();
+            }
+
+            var kept = KeptIndices();
+            var text = style == DictationStyle.Clean
+                ? Punctuate(kept.Select(i => words[i]).ToList())
+                : string.Join(' ', kept.Select(i => words[i]));
+            return new CleanResult(text, _removed.OrderBy(r => r.WordIndex[0]).ToList(), _highlight, kept);
+        }
+
+        // ---- Step 1: fillers ------------------------------------------------------------
+
+        private void RemoveFillers()
+        {
+            foreach (var i in KeptIndices())
+            {
+                if (config.Fillers.Contains(_norm[i])) TryDelete([i], RemovalKind.Filler, null);
+            }
+        }
+
+        // ---- Step 2: repeats (after fillers, so "we should uh we should" is a repeat) -----
+
+        private void RemoveRepeats()
+        {
+            var seq = KeptIndices();
+            for (var p = 0; p < seq.Count; p++)
+            {
+                // Same two-word phrase immediately repeated: drop the second.
+                while (p + 3 < seq.Count
+                       && Same(seq[p], seq[p + 2]) && Same(seq[p + 1], seq[p + 3]) && !Same(seq[p], seq[p + 1])
+                       && TryDelete([seq[p + 2], seq[p + 3]], RemovalKind.Repeat, null))
+                {
+                    seq.RemoveRange(p + 2, 2);
+                }
+                // Same word immediately repeated: drop the second.
+                while (p + 1 < seq.Count && Same(seq[p], seq[p + 1]) && TryDelete([seq[p + 1]], RemovalKind.Repeat, null))
+                {
+                    seq.RemoveAt(p + 1);
+                }
+            }
+        }
+
+        private bool Same(int a, int b) => _norm[a].Length > 0 && _norm[a] == _norm[b];
+
+        // ---- Step 3: narrow self-correction -----------------------------------------------
+
+        /// <summary>
+        /// "X marker Y" where X and Y are in the same closed class (weekdays, months, numbers,
+        /// times): delete X and the marker. Deliberately narrow: "I have no idea" is untouched.
+        /// </summary>
+        private void RemoveSelfCorrections()
+        {
+            var seq = KeptIndices();
+            var markers = config.CorrectionMarkers.OrderByDescending(m => m.Tokens.Count).ToList();
+            var p = 1;
+            while (p < seq.Count)
+            {
+                var corrected = false;
+                foreach (var marker in markers)
+                {
+                    var len = marker.Tokens.Count;
+                    if (p + len >= seq.Count) continue;
+                    if (!Enumerable.Range(0, len).All(k => _norm[seq[p + k]] == marker.Tokens[k])) continue;
+                    var before = seq[p - 1];
+                    var after = seq[p + len];
+                    if (!SameClass(before, after)) continue;
+
+                    int[] span = [before, .. seq.Skip(p).Take(len)];
+                    if (TryDelete(span, RemovalKind.SelfCorrection, marker.Conf))
+                    {
+                        seq.RemoveRange(p - 1, len + 1);
+                        corrected = true;
+                    }
+                    break;
+                }
+                // After a correction the replacement now sits at p - 1, so look at p again
+                // ("Tuesday no Wednesday no Thursday").
+                if (!corrected) p++;
+            }
+        }
+
+        private bool SameClass(int a, int b) =>
+            ClassesOf(a).Intersect(ClassesOf(b)).Any();
+
+        private IEnumerable<string> ClassesOf(int i)
+        {
+            var token = TextNorm.ClassToken(words[i]);
+            foreach (var (name, members) in config.ClosedClasses)
+            {
+                if (members.Contains(token)) yield return name;
+            }
+            foreach (var (name, pattern) in config.ClosedClassPatterns)
+            {
+                if (pattern.IsMatch(token)) yield return name;
+            }
+        }
+
+        // ---- Step 4: meaning guard --------------------------------------------------------
+
+        /// <summary>
+        /// Deletes the words unless one is protected. A protected word may only go in a
+        /// self-correction at or above self_correction_min_conf, and is then highlighted.
+        /// </summary>
+        private bool TryDelete(int[] span, RemovalKind kind, double? conf)
+        {
+            if (span.Any(IsProtected))
+            {
+                var sure = kind == RemovalKind.SelfCorrection && Score.AtLeast(conf ?? 0, config.Thresholds.SelfCorrectionMinConf);
+                if (!sure) return false;
+                _highlight.Add(Text(span));
+            }
+            Delete(span, kind, conf);
+            return true;
+        }
+
+        private void Delete(int[] span, RemovalKind kind, double? conf)
+        {
+            foreach (var i in span) _keep[i] = false;
+            _removed.Add(new RemovedSpan { Text = Text(span), Kind = kind, WordIndex = [span.Min(), span.Max()], Conf = conf });
+        }
+
+        private bool IsProtected(int i)
+        {
+            var word = words[i];
+            var norm = _norm[i];
+            if (config.Negations.Contains(norm)) return true;
+            if (config.ProtectNumbers
+                && (word.Any(char.IsDigit) || (config.ClosedClasses.TryGetValue("numbers", out var numbers) && numbers.Contains(norm))))
+            {
+                return true;
+            }
+            if (config.ProtectProperNouns && !FirstPerson.Contains(norm) && !IsSentenceStart(i))
+            {
+                var first = word.FirstOrDefault(char.IsLetter);
+                if (first != default && char.IsUpper(first)) return true;
+            }
+            return false;
+        }
+
+        private bool IsSentenceStart(int i) => i == 0 || words[i - 1].TrimEnd().EndsWith('.') || words[i - 1].TrimEnd().EndsWith('!') || words[i - 1].TrimEnd().EndsWith('?');
+
+        // ---- Step 5: sentence case and final full stop ------------------------------------
+
+        private static string Punctuate(List<string> kept)
+        {
+            if (kept.Count == 0) return "";
+            var sentenceStart = true;
+            for (var k = 0; k < kept.Count; k++)
+            {
+                if (sentenceStart) kept[k] = CapitaliseFirstLetter(kept[k]);
+                sentenceStart = kept[k].EndsWith('.') || kept[k].EndsWith('!') || kept[k].EndsWith('?');
+            }
+            var text = string.Join(' ', kept).TrimEnd(' ', ',', ';', ':');
+            return text.EndsWith('.') || text.EndsWith('!') || text.EndsWith('?') ? text : text + ".";
+        }
+
+        private static string CapitaliseFirstLetter(string word)
+        {
+            for (var i = 0; i < word.Length; i++)
+            {
+                if (char.IsLetter(word[i])) return word[..i] + char.ToUpperInvariant(word[i]) + word[(i + 1)..];
+            }
+            return word;
+        }
+
+        private string Text(int[] span) => string.Join(' ', span.Order().Select(i => words[i]));
+
+        private List<int> KeptIndices() => Enumerable.Range(0, words.Count).Where(i => _keep[i]).ToList();
     }
 }
 

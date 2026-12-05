@@ -17,8 +17,6 @@ public class ExampleTests
 
     public static TheoryData<string> SpeechExamples => ["A", "B", "C", "D", "E"];
 
-    public static TheoryData<string> CommandExamples => ["A", "C", "D", "E"];
-
     [Theory]
     [MemberData(nameof(SpeechExamples))]
     public void Mode_decision_matches_example(string id)
@@ -29,19 +27,10 @@ public class ExampleTests
     }
 
     [Theory]
-    [MemberData(nameof(CommandExamples))]
-    public void Command_intent_matches_example(string id)
+    [MemberData(nameof(SpeechExamples))]
+    public void Intent_matches_example(string id)
     {
         var example = Examples.Single(e => e.Id == id);
-        var (_, intent) = Replay(example);
-        Assert.NotNull(intent);
-        AssertSame(example.ExpectedIntent, intent);
-    }
-
-    [Fact(Skip = "Block 7 (dictation cleanup) is build step 5; the step-4 stub types verbatim text.")]
-    public void Dictation_intent_matches_example_B()
-    {
-        var example = Examples.Single(e => e.Id == "B");
         var (_, intent) = Replay(example);
         Assert.NotNull(intent);
         AssertSame(example.ExpectedIntent, intent);

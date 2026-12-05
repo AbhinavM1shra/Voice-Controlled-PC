@@ -45,6 +45,9 @@ public static class ConfigLoader
             ClosedClasses = dto.SelfCorrection.ClosedClasses.ToDictionary(
                 kv => kv.Key,
                 IReadOnlySet<string> (kv) => Words(kv.Value, $"self_correction.closed_classes.{kv.Key}")),
+            ClosedClassPatterns = dto.SelfCorrection.ClosedClassPatterns.ToDictionary(
+                kv => kv.Key,
+                kv => new System.Text.RegularExpressions.Regex(kv.Value, System.Text.RegularExpressions.RegexOptions.CultureInvariant)),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
             BulletMarker = Required(dto.Lists.BulletMarker, "lists.bullet_marker"),
         };
@@ -129,6 +132,7 @@ public sealed class SelfCorrectionYaml
 {
     public List<MarkerYaml> Markers { get; set; } = [];
     public Dictionary<string, List<string>> ClosedClasses { get; set; } = [];
+    public Dictionary<string, string> ClosedClassPatterns { get; set; } = [];
 }
 
 public sealed class MarkerYaml

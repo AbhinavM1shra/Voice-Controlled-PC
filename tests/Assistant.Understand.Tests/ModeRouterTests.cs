@@ -35,7 +35,7 @@ public class ModeRouterTests
 
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.False(decision.Checks.ValidInState);
-        Assert.Equal("next item", IntentArgs.Read<DictationArgs>(intent!.Args).Text);
+        Assert.Equal("Next item.", IntentArgs.Read<DictationArgs>(intent!.Args).Text);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class ModeRouterTests
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.Equal("literal next item", decision.NormalizedText);
         var args = IntentArgs.Read<DictationArgs>(intent!.Args);
-        Assert.Equal("next item", args.Text);
+        Assert.Equal("Next item.", args.Text);
         var removed = Assert.Single(args.Removed);
         Assert.Equal(RemovalKind.EscapeWord, removed.Kind);
         Assert.Equal([0, 0], removed.WordIndex);

@@ -1,0 +1,12 @@
+# Block 7 demo. Run:  Get-Content demo\block7-demo.txt | dotnet run --project src\Assistant.Harness
+# Example B, replayed and diffed:
+:example B
+
+# Dictation on the fake Outlook screen (clean style):
+um I think we should uh we should move the review to Tuesday no Wednesday | 0.88
+I have no idea | 0.9
+meet at 3 sorry 4 | 0.9
+we met in Paris Paris | 0.9
+um uh | 0.9
+verbatim mode | 0.95
+um I think we should uh we should move the review | 0.9

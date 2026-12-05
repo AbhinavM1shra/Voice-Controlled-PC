@@ -41,6 +41,8 @@ public sealed record UnderstandConfig
     public required IReadOnlySet<string> Negations { get; init; }
     public required IReadOnlyList<CorrectionMarker> CorrectionMarkers { get; init; }
     public required IReadOnlyDictionary<string, IReadOnlySet<string>> ClosedClasses { get; init; }
+    /// <summary>Class membership by shape (digits, clock times), matched on <see cref="Text.TextNorm.ClassToken"/>.</summary>
+    public required IReadOnlyDictionary<string, System.Text.RegularExpressions.Regex> ClosedClassPatterns { get; init; }
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 }
