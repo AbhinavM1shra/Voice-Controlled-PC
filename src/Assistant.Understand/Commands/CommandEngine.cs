@@ -3,6 +3,7 @@ using Assistant.Contracts;
 using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Routing;
+using Assistant.Understand.Text;
 
 namespace Assistant.Understand.Commands;
 
@@ -16,7 +17,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
 
     public Intent Build(RouteResult route, SpeechResult speech, ScreenSnapshot screen, PipelineState state, int intentId, IClock clock)
     {
-        var match = route.Match ?? throw new InvalidOperationException("Command mode needs a phrase match.");
+        if (route.Match is not { } match || !route.AllPass) return NotACommand(route, speech, screen, intentId, clock);
         var command = match.Command;
         var span = Timing.Span(speech, route.Body.Skip(match.Start).Take(match.End - match.Start).Select(t => t.WordIndex));
 
@@ -67,13 +68,13 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 args["matched_phrase"] = match.Pattern.Text;
                 args["app"] = match.SlotText;
                 break;
+            case SlotKind.Number:
+                target = TargetOf(command, screen);
+                args["matched_phrase"] = match.Pattern.Text;
+                args["amount"] = NumberWords.TryParse(match.SlotTokens.Select(t => t.Text).ToList());
+                break;
             default:
-                target = command.Target switch
-                {
-                    CommandTarget.FocusedField => Targets.FocusedField(screen),
-                    CommandTarget.FocusedWindow => Targets.FocusedWindow(screen),
-                    _ => null,
-                };
+                target = TargetOf(command, screen);
                 break;
         }
 
@@ -83,6 +84,34 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         }
 
         return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(speech.Confidence * matchScore), span);
+    }
+
+    private static IntentTarget? TargetOf(CommandDef command, ScreenSnapshot screen) => command.Target switch
+    {
+        CommandTarget.FocusedField => Targets.FocusedField(screen),
+        CommandTarget.FocusedWindow => Targets.FocusedWindow(screen),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Command mode, but not a usable command: nothing matched, or a check failed. Never typed;
+    /// kind none says what was heard and the closest phrase, for a "did you mean" hint.
+    /// </summary>
+    private static Intent NotACommand(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock)
+    {
+        var checks = route.Decision.Checks;
+        var reason = !checks.KnownPhrase ? "no_match"
+            : !checks.ValidInState ? "not_valid_in_state"
+            : !checks.SaidAlone ? "not_said_alone"
+            : "not_confident";
+        var args = new JsonObject
+        {
+            ["heard"] = string.Join(' ', route.Body.Select(t => t.Text)),
+            ["matched_phrase"] = route.Match?.Pattern.Text,
+            ["reason"] = reason,
+        };
+        var span = Timing.Span(speech, route.Body.Select(t => t.WordIndex));
+        return IntentFactory.Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, args, speech.Confidence, span);
     }
 
     private static Intent Make(

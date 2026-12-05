@@ -8,8 +8,23 @@ thresholds:
   clarify_floor: 0.70           # agreed for example E: both clarify options must reach this
   partial_name_factor: 0.72     # agreed for example E: a match on part of a multi-word name is worth at most this
   self_correction_min_conf: 0.90  # decided: protected words may only be deleted by a self-correction this sure
+  # A spoken word that SOUNDS like a control name ("click sand" -> Send, "click safe" -> Save)
+  # scores this much. Only used when no control contains the words exactly as spoken, so
+  # "sent" still asks between Send and Sent Items (example E). Above control_accept.
+  phonetic_score: 0.85
 
-escape_word: literal            # decided: "literal <anything>" is always dictation
+# "<escape word> <anything>" is always typed. "literal" is decided; "type" is from the
+# partner architecture (Layer 4: "type <words>" forces text).
+escape_words: [literal, type]
+# "<word> <command>" is always treated as a command, never typed (partner architecture:
+# "command <words>"). If it does not match, the intent is kind none.
+force_command_words: [command]
+
+pauses:
+  # Inside one speech.final, a command phrase that stands alone between gaps at least this
+  # long (from word timings) is split out and run as a command; the rest is typed.
+  # Partner architecture default for the command pause.
+  command_pause_ms: 300
 
 # Words the <this> slot accepts ("close this" -> the focused window).
 deictic_words: [this, that, it]

@@ -41,11 +41,24 @@ public sealed class FakeScreenModel : IScreenModel
         Current = Build();
     }
 
-    private ScreenSnapshot Build() => _app switch
+    /// <summary>False: focus is on the window, not in a text field (focused_field null), which means command mode.</summary>
+    public void SetFieldFocused(bool focused)
     {
-        FakeApp.Outlook => Outlook(_nextSnapshotId++, _clock.NowMs, _listState),
-        _ => Word(_nextSnapshotId++, _clock.NowMs, _listState),
-    };
+        _fieldFocused = focused;
+        Current = Build();
+    }
+
+    private bool _fieldFocused = true;
+
+    private ScreenSnapshot Build()
+    {
+        var snapshot = _app switch
+        {
+            FakeApp.Outlook => Outlook(_nextSnapshotId++, _clock.NowMs, _listState),
+            _ => Word(_nextSnapshotId++, _clock.NowMs, _listState),
+        };
+        return _fieldFocused ? snapshot : snapshot with { FocusedField = null };
+    }
 
     public static ScreenSnapshot Outlook(int snapshotId, long tMs, ListState listState = ListState.None) => new()
     {

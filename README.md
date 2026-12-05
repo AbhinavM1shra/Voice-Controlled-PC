@@ -10,17 +10,19 @@ Turns recognised speech (`speech.final`) plus the screen (`screen.snapshot`) int
 | `src/Assistant.Understand` | Block 5 `Routing/ModeRouter`, Block 6 `Commands/CommandEngine`, Block 7 `Dictation/DictationEngine` and `ListStateMachine`, `UnderstandPipeline` |
 | `src/Assistant.Harness` | Console harness with `FakeSpeechSource` and `FakeScreenModel` |
 | `tests/Assistant.Understand.Tests` | xUnit. Examples A-F come from examples.json; every produced message is validated against contract.schema.json |
-| `data/` | `commands.yaml` (command patterns) and `understand.yaml` (thresholds, word lists, app styles) |
+| `data/` | `commands.yaml` (command patterns) and `understand.yaml` (thresholds, word lists, app styles, escapes, pause length) |
 
 ```powershell
 dotnet test
 dotnet run --project src/Assistant.Harness
 Get-Content demo/block6-demo.txt | dotnet run --project src/Assistant.Harness
 Get-Content demo/block7-demo.txt | dotnet run --project src/Assistant.Harness
+Get-Content demo/modes-demo.txt | dotnet run --project src/Assistant.Harness
 ```
 
 In the harness, type `click send | 0.93`, or `c c close this | 0.81 | hands_free | stammer`
-(`word:0.86` sets one word's confidence), `:app word`, `:list numbered`, `:example C`, `:help`.
+(`word:0.86` sets one word's confidence; ` / ` is a pause and gives the words timings),
+`:app word`, `:list numbered`, `:field off` (no text field: command mode), `:example C`, `:help`.
 
 ## Interpretations beyond the brief
 
@@ -69,3 +71,32 @@ Block 7 (dictation):
 - **Only fillers** ("um uh") give `kind: none`, `action: none`, since there's nothing to type.
 - **removed[]** has one entry per deletion: fillers one word each, a repeat or correction as
   one span. `conf` appears only on self-corrections, as in example B.
+
+Aligned with the partner architecture (Layer 4 and 5a), with no change to any message format:
+
+- **Escapes.** `type <words>` and `literal <words>` are always typed (`escape_words`).
+  `command <words>` is always a command (`force_command_words`): if it does not match, the
+  intent is `kind: none`, never typed. A whole phrase such as "command mode" is not an escape.
+- **Command and dictation mode.** With no focused field (`focused_field: null`) every
+  utterance is a command. An utterance that is not a usable command gives `kind: none`, with
+  args `heard`, `matched_phrase` (the closest phrase, or null) and `reason` (`no_match`,
+  `not_valid_in_state`, `not_said_alone`, `not_confident`) for a "did you mean" hint. In a
+  text field, today's rule applies. "command mode" and "dictation mode" (`set_mode`,
+  `args.mode`) override focus until focus moves to another app or field.
+- **set_mode args.mode** is `spelling`, `command`, `dictation` or `listening`.
+  "wake up" and leaving spelling ("stop spelling", now also "done") send `listening`
+  (stop spelling used to send `dictation`). Spelling also starts with "spell that".
+- **Sound-alikes.** A control whose name sounds like what was said (`Text/PhoneticKey`, a
+  small Metaphone-style key) scores `phonetic_score` 0.85, so "click sand" clicks Send and
+  "click safe" finds Save. Only when no control contains the spoken words exactly, so
+  example E ("sent": Send or Sent Items?) is unchanged.
+- **Numbers.** Number words count as digits when matching control names ("page one" =
+  "Page 1"). A `<number>` slot gives `args.amount`: "scroll down three" scrolls by 3.
+- **Pause rule inside one utterance.** `IUnderstandPipeline.ProcessAll` (what
+  `UnderstandService` calls) splits a dictated utterance at word-timing gaps of at least
+  `pauses.command_pause_ms` (300). A stretch that passes all four checks on its own runs as a
+  command; the rest is typed. So one `speech.final` can give several `mode.decision` /
+  `intent` pairs, in order, with the same `utterance_id`. **Part 4 must expect that.**
+  `removed[].word_index` still points into the whole utterance. A list command updates
+  `list_state` for the stretches after it. `Process` keeps one result per utterance (the
+  examples use it).

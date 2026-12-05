@@ -14,6 +14,8 @@ public enum SlotKind
     This,
     /// <summary>&lt;app&gt;: words passed through as args.app.</summary>
     App,
+    /// <summary>&lt;number&gt;: digits or number words, passed as args.amount.</summary>
+    Number,
 }
 
 /// <summary>What a slot-less command acts on.</summary>
@@ -44,6 +46,7 @@ public sealed record CommandPattern(string Text, IReadOnlyList<string> Prefix, S
                     "<control>" => SlotKind.Control,
                     "<this>" => SlotKind.This,
                     "<app>" => SlotKind.App,
+                    "<number>" => SlotKind.Number,
                     _ => throw new InvalidDataException($"Pattern '{text}' has an unknown slot {raw}."),
                 };
                 continue;

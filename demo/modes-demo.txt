@@ -1,0 +1,25 @@
+# Escapes, listening modes, sound-alikes and the pause rule.
+# Run:  Get-Content demo\modes-demo.txt | dotnet run --project src\Assistant.Harness
+
+# A misheard "send" still finds Send (sound-alike), while "sent" still asks (example E):
+click sand | 0.93
+click sent | 0.94
+
+# "type" forces text; "command" forces a command:
+type click send | 0.95
+command thanks for the update | 0.95
+
+# Focus on the window, not a text field: command mode. Nothing is typed.
+:field off
+thanks for the update | 0.95
+scroll down three | 0.95
+:field on
+
+# Spelling ends with "done":
+spell that | 0.95
+k r i s | 0.9
+done | 0.95
+
+# The pause rule inside one utterance (" / " is a pause). Word, dictating an agenda:
+:app word
+agenda for monday / start numbered list / review the budget / next item / book the uh the venue / exit list | 0.95

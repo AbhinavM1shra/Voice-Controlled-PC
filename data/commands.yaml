@@ -6,6 +6,7 @@
 #              <control>  one or more words, fuzzy-matched against screen.controls[].name
 #              <this>     one of deictic_words (this / that / it): the focused window
 #              <app>      one or more words, passed through as args.app (no screen lookup)
+#              <number>   a number, said as digits or words ("3", "three", "twenty one"): args.amount
 # action     An intent.action from the contract.
 # valid_states  List states where the command is valid: any | none | bullet | numbered
 # target     For patterns without a slot: focused_field | focused_window | none (default none)
@@ -69,14 +70,14 @@
 
 # ---- Scrolling and focus ---------------------------------------------------------------
 - id: scroll_up
-  patterns: ["scroll up"]
+  patterns: ["scroll up", "scroll up <number>"]
   action: scroll
   target: focused_window
   args: { direction: up }
   valid_states: [any]
 
 - id: scroll_down
-  patterns: ["scroll down"]
+  patterns: ["scroll down", "scroll down <number>"]
   action: scroll
   target: focused_window
   args: { direction: down }
@@ -152,6 +153,22 @@
   only_in: sleep
   valid_states: [any]
 
+# Command mode: every utterance is a command; one that does not match is kind none, never
+# typed. Dictation mode: today's rule (only exact, isolated, confident phrases are commands).
+# With neither said, focus decides: no focused field -> command mode, a field -> dictation.
+# Moving focus to another field or app drops the spoken choice (the latest trigger wins).
+- id: command_mode
+  patterns: ["command mode"]
+  action: set_mode
+  args: { mode: command }
+  valid_states: [any]
+
+- id: dictation_mode
+  patterns: ["dictation mode"]
+  action: set_mode
+  args: { mode: dictation }
+  valid_states: [any]
+
 - id: clean_mode
   patterns: ["clean mode"]
   action: set_mode
@@ -165,15 +182,16 @@
   valid_states: [any]
 
 - id: spelling_mode
-  patterns: ["spelling mode", "start spelling"]
+  patterns: ["spelling mode", "start spelling", "spell that"]
   action: set_mode
   args: { mode: spelling }
   valid_states: [any]
 
+# Leaves spelling and goes back to listening as before (command or dictation mode as it was).
 - id: stop_spelling
-  patterns: ["stop spelling", "end spelling"]
+  patterns: ["stop spelling", "end spelling", "done"]
   action: set_mode
-  args: { mode: dictation }
+  args: { mode: listening }
   only_in: spelling
   valid_states: [any]
 

@@ -37,4 +37,19 @@ public sealed class Run
         if (intent is not null) ContractSchema.AssertValid(intent);
         return (decision, intent);
     }
+
+    /// <summary>Like <see cref="Say"/>, through ProcessAll: one result per part of a split utterance.</summary>
+    public IReadOnlyList<(ModeDecision Decision, Intent? Intent)> SayAll(string line)
+    {
+        var speech = _speech.Parse(line);
+        ContractSchema.AssertValid(speech);
+        ContractSchema.AssertValid(Screen.Current);
+        var results = Pipeline.ProcessAll(speech, Screen.Current);
+        foreach (var (decision, intent) in results)
+        {
+            ContractSchema.AssertValid(decision);
+            if (intent is not null) ContractSchema.AssertValid(intent);
+        }
+        return results.Select(r => (r.decision, r.intent)).ToList();
+    }
 }

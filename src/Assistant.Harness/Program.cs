@@ -55,11 +55,17 @@ bool Meta(string command)
             screen.SetListState(list);
             Console.WriteLine($"  screen: {Describe(screen.Current)}");
             break;
+        case "field" when words.Length == 2 && words[1].ToLowerInvariant() is "on" or "off":
+            screen.SetFieldFocused(words[1].Equals("on", StringComparison.OrdinalIgnoreCase));
+            Console.WriteLine($"  screen: {Describe(screen.Current)}");
+            break;
         case "screen":
             Console.WriteLine(ContractJson.Serialize(screen.Current, indented: true));
             break;
         case "state":
-            Console.WriteLine($"  router mode: {pipeline.State.Mode}, style overrides: {string.Join(", ", pipeline.State.StyleOverrides.Select(kv => $"{kv.Key}={kv.Value}"))}");
+            Console.WriteLine($"  router mode: {pipeline.State.Mode}, listening as: {ContractEnum.ToWire(pipeline.State.ListeningMode(screen.Current))}"
+                + $" ({(pipeline.State.ChosenMode is null ? "from focus" : "chosen by voice")}),"
+                + $" style overrides: {string.Join(", ", pipeline.State.StyleOverrides.Select(kv => $"{kv.Key}={kv.Value}"))}");
             break;
         case "example" when words.Length == 2:
             Replay(words[1].ToUpperInvariant());
@@ -68,8 +74,10 @@ bool Meta(string command)
             Console.WriteLine("""
                   <text> [| confidence] [| activation] [| profile]   speak (e.g. click send | 0.93)
                       word:0.86 sets one word's confidence (e.g. c:0.6 c:0.6 close:0.86 this:0.9 | 0.81 | stammer)
+                      " / " is a pause and gives words timings (e.g. agenda for monday / start numbered list / milk | 0.95)
                   :app outlook|word          focus a fake app (resets list state)
                   :list none|bullet|numbered set the screen's list_state
+                  :field off|on              focus the window (no text field: command mode) or the text field
                   :screen                    print the current screen.snapshot
                   :state                     print Part 2's own mode state
                   :example A..F              replay a worked example from examples.json and diff it
@@ -119,4 +127,4 @@ static void Print(ModeDecision decision, Intent? intent)
 }
 
 static string Describe(ScreenSnapshot s) =>
-    $"{s.FocusedApp.Name} \"{s.FocusedApp.WindowTitle}\", field \"{s.FocusedField?.Name}\", list_state {ContractEnum.ToWire(s.ListState)}, snapshot {s.SnapshotId}";
+    $"{s.FocusedApp.Name} \"{s.FocusedApp.WindowTitle}\", field {(s.FocusedField is null ? "(none)" : $"\"{s.FocusedField.Name}\"")}, list_state {ContractEnum.ToWire(s.ListState)}, snapshot {s.SnapshotId}";

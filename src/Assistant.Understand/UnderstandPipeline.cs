@@ -1,5 +1,7 @@
+using System.Text.Json.Nodes;
 using Assistant.Contracts;
 using Assistant.Understand.Commands;
+using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Routing;
 
@@ -9,6 +11,14 @@ namespace Assistant.Understand;
 public interface IUnderstandPipeline
 {
     (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen);
+
+    /// <summary>
+    /// Like <see cref="Process"/>, but one utterance may give several results in order: a
+    /// command phrase said alone between pauses inside dictation is split out (see
+    /// <see cref="UnderstandPipeline.ProcessAll"/>). Without that, one result.
+    /// </summary>
+    IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen) =>
+        [Process(speech, screen)];
 }
 
 /// <summary>Running intent_id counter.</summary>
@@ -23,6 +33,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 {
     private readonly IClock _clock;
     private readonly Sequence _intentIds;
+    private readonly UnderstandConfig _config;
     private readonly ModeRouter _router;
     private readonly CommandEngine _commands;
     private readonly DictationEngine _dictation;
@@ -32,10 +43,12 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     {
         _clock = clock;
         _intentIds = intentIds ?? new Sequence();
+        _config = data.Config;
         _router = new ModeRouter(data.Config, data.Commands);
+        var t = data.Config.Thresholds;
         _commands = new CommandEngine(
             data.Config,
-            matcher ?? new LevenshteinControlMatcher(data.Config.Thresholds.PartialNameFactor),
+            matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore),
             new ListStateMachine(data.Config));
         _dictation = new DictationEngine(data.Config);
     }
@@ -44,6 +57,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
+        State.Observe(screen);
         var route = _router.Route(speech, screen, State, _clock);
         var intent = route.Decision.Mode switch
         {
@@ -55,11 +69,115 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         if (intent is not null) State.Apply(intent, screen);
         return (route.Decision, intent);
     }
+
+    /// <summary>
+    /// Dragon's pause rule inside one utterance. In dictation mode, when word timings show gaps
+    /// of at least pauses.command_pause_ms, each stretch between gaps is checked on its own; a
+    /// stretch that passes all four checks ("start numbered list", said alone) runs as a
+    /// command, and the stretches around it are typed. Each part gets its own mode.decision
+    /// and intent, in order, with the same utterance_id; removed[].word_index still points
+    /// into the whole utterance's words. A list command changes list_state for the parts after
+    /// it. Without timings, gaps or a command stretch, this is <see cref="Process"/>.
+    /// </summary>
+    public IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen)
+    {
+        State.Observe(screen);
+        var parts = Split(speech, screen);
+        if (parts is null) return [Process(speech, screen)];
+
+        var results = new List<(ModeDecision, Intent?)>();
+        var current = screen;
+        foreach (var (part, offset) in parts)
+        {
+            var (decision, intent) = Process(part, current);
+            if (intent is not null) ShiftWordIndices(intent, offset);
+            results.Add((decision, intent));
+            if (intent?.Args["new_list_state"]?.GetValue<string>() is { } list && ContractEnum.TryParse<ListState>(list, out var state))
+            {
+                current = current with { ListState = state };
+            }
+        }
+        return results;
+    }
+
+    /// <summary>The parts to run, with each part's first word index, or null to run the utterance whole.</summary>
+    private List<(SpeechResult Part, int Offset)>? Split(SpeechResult speech, ScreenSnapshot screen)
+    {
+        var words = speech.Words;
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
+        if (words.Count < 2 || words.Any(w => w.StartMs is null || w.EndMs is null)) return null;
+
+        var whole = _router.Route(speech, screen, State, ZeroClock.Instance);
+        if (whole.Decision.Mode != Mode.Dictation || whole.Escaped) return null;
+
+        var stretches = new List<(int From, int To)>(); // word ranges, To exclusive
+        var from = 0;
+        for (var i = 1; i < words.Count; i++)
+        {
+            if (words[i].StartMs!.Value - words[i - 1].EndMs!.Value >= _config.CommandPauseMs)
+            {
+                stretches.Add((from, i));
+                from = i;
+            }
+        }
+        stretches.Add((from, words.Count));
+        if (stretches.Count < 2) return null;
+
+        // Which stretches are commands on their own, following list_state through the list commands.
+        var probeScreen = screen;
+        var groups = new List<(int From, int To, bool Command)>();
+        foreach (var (start, end) in stretches)
+        {
+            var route = _router.Route(Part(speech, start, end), probeScreen, State, ZeroClock.Instance);
+            var isCommand = route.Decision.Mode == Mode.Command;
+            if (isCommand && route.Match is { } match)
+            {
+                probeScreen = match.Command.Action switch
+                {
+                    IntentAction.ListStart when match.Command.Args["list_type"]?.GetValue<string>() is { } type
+                        && ContractEnum.TryParse<ListState>(type, out var started) => probeScreen with { ListState = started },
+                    IntentAction.ListEnd => probeScreen with { ListState = ListState.None },
+                    _ => probeScreen,
+                };
+            }
+            if (!isCommand && groups.Count > 0 && !groups[^1].Command) groups[^1] = (groups[^1].From, end, false);
+            else groups.Add((start, end, isCommand));
+        }
+        if (!groups.Any(g => g.Command)) return null;
+        return groups.Select(g => (Part(speech, g.From, g.To), g.From)).ToList();
+    }
+
+    /// <summary>Words [from, to) as their own speech.final. Timing fields stay the utterance's, so spans line up.</summary>
+    private static SpeechResult Part(SpeechResult speech, int from, int to)
+    {
+        var words = speech.Words.Skip(from).Take(to - from).ToList();
+        var confidence = words.All(w => w.Conf is not null) ? Score.Round(words.Average(w => w.Conf!.Value)) : speech.Confidence;
+        return speech with { Text = string.Join(' ', words.Select(w => w.W)), Words = words, Confidence = confidence };
+    }
+
+    private static void ShiftWordIndices(Intent intent, int offset)
+    {
+        if (offset == 0 || intent.Args["removed"] is not JsonArray removed) return;
+        foreach (var span in removed.OfType<JsonObject>())
+        {
+            if (span["word_index"] is not JsonArray index) continue;
+            for (var i = 0; i < index.Count; i++) index[i] = index[i]!.GetValue<int>() + offset;
+        }
+    }
+
+    /// <summary>For trial routes whose decision is thrown away: reads no real clock time.</summary>
+    private sealed class ZeroClock : IClock
+    {
+        public static readonly ZeroClock Instance = new();
+
+        public long NowMs => 0;
+    }
 }
 
 /// <summary>
 /// Wires a speech source and a screen model to the pipeline. Partials are never acted on;
-/// speech.no_speech is ignored.
+/// speech.no_speech is ignored. One speech.final can give several results (see
+/// <see cref="IUnderstandPipeline.ProcessAll"/>); each is raised in order.
 /// </summary>
 public sealed class UnderstandService : IDisposable
 {
@@ -77,17 +195,17 @@ public sealed class UnderstandService : IDisposable
 
     public event Action<ModeDecision, Intent?> OnResult = delegate { };
 
-    /// <summary>Feeds any Part 1 message in; returns the result for speech.final, otherwise null.</summary>
-    public (ModeDecision decision, Intent? intent)? Handle(IContractMessage message) =>
+    /// <summary>Feeds any Part 1 message in; returns the results for speech.final, otherwise null.</summary>
+    public IReadOnlyList<(ModeDecision decision, Intent? intent)>? Handle(IContractMessage message) =>
         message is SpeechResult speech ? Run(speech) : null;
 
     private void HandleFinal(SpeechResult speech) => Run(speech);
 
-    private (ModeDecision decision, Intent? intent) Run(SpeechResult speech)
+    private IReadOnlyList<(ModeDecision decision, Intent? intent)> Run(SpeechResult speech)
     {
-        var result = _pipeline.Process(speech, _screen.Current);
-        OnResult(result.decision, result.intent);
-        return result;
+        var results = _pipeline.ProcessAll(speech, _screen.Current);
+        foreach (var (decision, intent) in results) OnResult(decision, intent);
+        return results;
     }
 
     public void Dispose() => _speech.OnFinal -= HandleFinal;

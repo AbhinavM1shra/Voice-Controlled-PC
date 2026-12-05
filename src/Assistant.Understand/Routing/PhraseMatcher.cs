@@ -80,7 +80,9 @@ public static class PhraseMatcher
                 for (var slotEnd = tokens.Count - pattern.Suffix.Count; slotEnd > slotStart; slotEnd--)
                 {
                     if (!LiteralsAt(tokens, slotEnd, pattern.Suffix)) continue;
-                    slot = tokens.Skip(slotStart).Take(slotEnd - slotStart).ToList();
+                    var candidate = tokens.Skip(slotStart).Take(slotEnd - slotStart).ToList();
+                    if (pattern.Slot == SlotKind.Number && NumberWords.TryParse(candidate.Select(t => t.Text).ToList()) is null) continue;
+                    slot = candidate;
                     end = slotEnd + pattern.Suffix.Count;
                     return true;
                 }

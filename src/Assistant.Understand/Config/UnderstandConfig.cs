@@ -8,7 +8,8 @@ public sealed record Thresholds(
     double ClarifyWithin,
     double ClarifyFloor,
     double PartialNameFactor,
-    double SelfCorrectionMinConf);
+    double SelfCorrectionMinConf,
+    double PhoneticScore);
 
 public sealed record AppSet(
     IReadOnlySet<string> Apps,
@@ -30,7 +31,12 @@ public sealed record CorrectionMarker(IReadOnlyList<string> Tokens, double Conf)
 public sealed record UnderstandConfig
 {
     public required Thresholds Thresholds { get; init; }
-    public required string EscapeWord { get; init; }
+    /// <summary>"literal" / "type": the rest of the utterance is always dictation.</summary>
+    public required IReadOnlySet<string> EscapeWords { get; init; }
+    /// <summary>"command": the rest of the utterance is always a command (kind none if it does not match).</summary>
+    public required IReadOnlySet<string> ForceCommandWords { get; init; }
+    /// <summary>A command phrase between internal gaps this long is split out of a dictated utterance.</summary>
+    public required int CommandPauseMs { get; init; }
     public required IReadOnlySet<string> DeicticWords { get; init; }
     public required int MaxRepeatWordLength { get; init; }
     public required int MaxFragmentLength { get; init; }

@@ -22,12 +22,19 @@ public static class ConfigLoader
             Unit(t.ClarifyWithin, "thresholds.clarify_within"),
             Unit(t.ClarifyFloor, "thresholds.clarify_floor"),
             Unit(t.PartialNameFactor, "thresholds.partial_name_factor"),
-            Unit(t.SelfCorrectionMinConf, "thresholds.self_correction_min_conf"));
+            Unit(t.SelfCorrectionMinConf, "thresholds.self_correction_min_conf"),
+            Unit(t.PhoneticScore, "thresholds.phonetic_score"));
+
+        var escapeWords = Words(dto.EscapeWords, "escape_words");
+        var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
+        if (escapeWords.Overlaps(forceCommandWords)) throw new InvalidDataException("escape_words and force_command_words overlap.");
 
         return new UnderstandConfig
         {
             Thresholds = thresholds,
-            EscapeWord = Word(dto.EscapeWord, "escape_word"),
+            EscapeWords = escapeWords,
+            ForceCommandWords = forceCommandWords,
+            CommandPauseMs = Positive(dto.Pauses.CommandPauseMs, "pauses.command_pause_ms"),
             DeicticWords = Words(dto.DeicticWords, "deictic_words"),
             MaxRepeatWordLength = Positive(dto.Normalise.MaxRepeatWordLength, "normalise.max_repeat_word_length"),
             MaxFragmentLength = Positive(dto.Normalise.MaxFragmentLength, "normalise.max_fragment_length"),
@@ -62,8 +69,6 @@ public static class ConfigLoader
     private static string Required(string? value, string name) =>
         string.IsNullOrEmpty(value) ? throw new InvalidDataException($"{name} is required.") : value;
 
-    private static string Word(string? value, string name) => TextNorm.Simplify(Required(value, name));
-
     // Word lists are compared against normalised tokens, so normalise them the same way.
     private static HashSet<string> Words(List<string> values, string name) =>
         values.Count == 0
@@ -81,7 +86,9 @@ public static class ConfigLoader
 public sealed class UnderstandYaml
 {
     public ThresholdsYaml Thresholds { get; set; } = new();
-    public string? EscapeWord { get; set; }
+    public List<string> EscapeWords { get; set; } = [];
+    public List<string> ForceCommandWords { get; set; } = [];
+    public PausesYaml Pauses { get; set; } = new();
     public List<string> DeicticWords { get; set; } = [];
     public NormaliseYaml Normalise { get; set; } = new();
     public DictationStyleYaml DictationStyle { get; set; } = new();
@@ -99,6 +106,12 @@ public sealed class ThresholdsYaml
     public double? ClarifyFloor { get; set; }
     public double? PartialNameFactor { get; set; }
     public double? SelfCorrectionMinConf { get; set; }
+    public double? PhoneticScore { get; set; }
+}
+
+public sealed class PausesYaml
+{
+    public int CommandPauseMs { get; set; }
 }
 
 public sealed class NormaliseYaml

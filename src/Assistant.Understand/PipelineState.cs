@@ -4,19 +4,49 @@ using Assistant.Understand.Config;
 namespace Assistant.Understand;
 
 /// <summary>
-/// The little state Part 2 owns between utterances: sleep/spelling mode, per-app dictation
-/// style overrides ("verbatim mode"), and the numbered-list item counter. These are assistant
-/// settings, so Part 2 applies them as soon as it emits the command.
+/// The little state Part 2 owns between utterances: sleep/spelling mode, command or dictation
+/// mode chosen by voice, per-app dictation style overrides ("verbatim mode"), and the
+/// numbered-list item counter. These are assistant settings, so Part 2 applies them as soon as
+/// it emits the command.
 /// </summary>
 public sealed class PipelineState
 {
+    private string? _chosenFor;
+
     public RouterMode Mode { get; set; } = RouterMode.Normal;
+
+    /// <summary>
+    /// <see cref="Contracts.Mode.Command"/> or <see cref="Contracts.Mode.Dictation"/> when the
+    /// user said "command mode" / "dictation mode" while focused where they still are; null
+    /// when focus decides.
+    /// </summary>
+    public Mode? ChosenMode { get; private set; }
 
     /// <summary>Dictation style chosen by voice, keyed by focused process.</summary>
     public Dictionary<string, DictationStyle> StyleOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Item number of the current numbered list (0 when not in one).</summary>
     public int ListItem { get; set; }
+
+    /// <summary>
+    /// Command mode (every utterance is a command) or dictation mode (only exact, isolated,
+    /// confident phrases are). The spoken choice wins; otherwise no focused field means
+    /// command mode and a focused field means dictation mode.
+    /// </summary>
+    public Mode ListeningMode(ScreenSnapshot screen) =>
+        ChosenMode is { } chosen && _chosenFor == FocusKey(screen)
+            ? chosen
+            : screen.FocusedField is null ? Contracts.Mode.Command : Contracts.Mode.Dictation;
+
+    /// <summary>Focus moved to another app or field: the spoken mode choice no longer applies.</summary>
+    internal void Observe(ScreenSnapshot screen)
+    {
+        if (ChosenMode is not null && _chosenFor != FocusKey(screen))
+        {
+            ChosenMode = null;
+            _chosenFor = null;
+        }
+    }
 
     internal void Apply(Intent intent, ScreenSnapshot screen)
     {
@@ -27,9 +57,19 @@ public sealed class PipelineState
                 Mode = RouterMode.Sleep;
                 break;
             case IntentAction.SetMode:
-                if (intent.Args["mode"]?.GetValue<string>() is { } mode)
+                switch (intent.Args["mode"]?.GetValue<string>())
                 {
-                    Mode = mode == "spelling" ? RouterMode.Spelling : RouterMode.Normal;
+                    case "spelling":
+                        Mode = RouterMode.Spelling;
+                        break;
+                    case "command" or "dictation" when ContractEnum.TryParse<Mode>(intent.Args["mode"]!.GetValue<string>(), out var chosen):
+                        Mode = RouterMode.Normal;
+                        ChosenMode = chosen;
+                        _chosenFor = FocusKey(screen);
+                        break;
+                    case not null:
+                        Mode = RouterMode.Normal; // "listening": wake up, stop spelling
+                        break;
                 }
                 if (intent.Args["dictation_style"]?.GetValue<string>() is { } style)
                 {
@@ -38,4 +78,7 @@ public sealed class PipelineState
                 break;
         }
     }
+
+    private static string FocusKey(ScreenSnapshot screen) =>
+        $"{screen.FocusedApp.Process}\n{screen.FocusedField?.Name}\n{screen.FocusedField?.ControlType}";
 }

@@ -4,18 +4,30 @@ using Assistant.Understand.Text;
 
 namespace Assistant.Understand.Routing;
 
-/// <param name="Body">Tokens after the escape word (all tokens if there was none).</param>
-/// <param name="Match">The best phrase match, when the decision is command.</param>
+/// <param name="Body">Tokens after a leading escape or force-command word (all tokens if there was none).</param>
+/// <param name="Escaped">Started with an escape word ("literal", "type"): always dictation.</param>
+/// <param name="Match">The best phrase match, when the decision is command (null if nothing matched).</param>
+/// <param name="AllPass">All four checks passed, so a command decision can run. False in
+/// command mode for an utterance that is not a usable command: Block 6 reports kind none.</param>
 public sealed record RouteResult(
     ModeDecision Decision,
     NormalizedUtterance Normalized,
     IReadOnlyList<NormToken> Body,
     bool Escaped,
-    PhraseMatch? Match);
+    PhraseMatch? Match,
+    bool AllPass = true);
 
-/// <summary>Block 5: is this a command or dictated text? Normalise, run four checks, route.</summary>
+/// <summary>
+/// Block 5: is this a command or dictated text? Normalise, run four checks, route.
+/// In dictation mode (focus in a text field, or "dictation mode") only an utterance that
+/// passes all four checks is a command. In command mode (no focused field, "command mode", or
+/// a leading "command") every utterance is a command, and one that fails a check becomes
+/// kind none rather than typed text. A leading "literal" / "type" always means dictation.
+/// </summary>
 public sealed class ModeRouter
 {
+    private enum Lead { None, Escape, ForceCommand }
+
     private readonly UnderstandConfig _config;
     private readonly CommandCatalog _commands;
     private readonly Normalizer _normalizer;
@@ -31,13 +43,14 @@ public sealed class ModeRouter
     {
         var normalized = _normalizer.Normalize(speech);
         var tokens = normalized.Tokens;
-        var escaped = state.Mode == RouterMode.Normal && tokens.Count > 0 && tokens[0].Text == _config.EscapeWord;
-        var body = escaped ? tokens.Skip(1).ToList() : tokens;
-
+        var live = _commands.LiveIn(state.Mode).ToList();
         var maxNameWords = screen.Controls.Where(c => c.Enabled).Select(c => TextNorm.Parts(c.Name).Count).DefaultIfEmpty(0).Max();
-        var matches = PhraseMatcher.FindAll(body, _commands.LiveIn(state.Mode), _config.DeicticWords)
-            .Select(m => m.IsFull && !SlotFits(m, maxNameWords) ? m with { IsFull = false } : m)
-            .ToList();
+
+        var lead = state.Mode == RouterMode.Normal ? LeadOf(tokens, live, maxNameWords) : Lead.None;
+        var escaped = lead == Lead.Escape;
+        var body = lead == Lead.None ? tokens : tokens.Skip(1).ToList();
+
+        var matches = Matches(body, live, maxNameWords);
         var best = PhraseMatcher.Best(matches, screen.ListState);
 
         var checks = new ModeChecks(
@@ -48,12 +61,15 @@ public sealed class ModeRouter
             SaidAlone: best is { IsFull: true },
             Confident: Score.AtLeast(RoutingConfidence(speech, normalized), _config.Thresholds.Confident));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
+        var commandMode = state.Mode == RouterMode.Normal
+            && (lead == Lead.ForceCommand || (lead == Lead.None && state.ListeningMode(screen) == Mode.Command));
 
         Mode mode;
         if (body.Count == 0) mode = Mode.Ignore;
         else if (state.Mode == RouterMode.Sleep) mode = allPass ? Mode.Command : Mode.Sleep;
         else if (state.Mode == RouterMode.Spelling) mode = allPass ? Mode.Command : Mode.Spelling;
         else if (escaped) mode = Mode.Dictation;
+        else if (commandMode) mode = Mode.Command;
         else mode = allPass ? Mode.Command : Mode.Dictation;
 
         var decision = new ModeDecision
@@ -66,7 +82,25 @@ public sealed class ModeRouter
             Checks = checks,
             DictationStyle = ResolveStyle(screen, state),
         };
-        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null);
+        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass);
+    }
+
+    private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords) =>
+        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords)
+            .Select(m => m.IsFull && !SlotFits(m, maxNameWords) ? m with { IsFull = false } : m)
+            .ToList();
+
+    /// <summary>
+    /// A leading escape ("literal", "type") or force-command word ("command"), unless the
+    /// whole utterance is itself a command phrase ("command mode").
+    /// </summary>
+    private Lead LeadOf(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords)
+    {
+        if (tokens.Count == 0) return Lead.None;
+        var lead = _config.EscapeWords.Contains(tokens[0].Text) ? Lead.Escape
+            : _config.ForceCommandWords.Contains(tokens[0].Text) ? Lead.ForceCommand
+            : Lead.None;
+        return lead != Lead.None && Matches(tokens, live, maxNameWords).Any(m => m.IsFull) ? Lead.None : lead;
     }
 
     /// <summary>

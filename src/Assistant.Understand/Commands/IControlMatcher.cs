@@ -6,8 +6,8 @@ public sealed record ControlScore(ControlInfo Control, double Score);
 
 /// <summary>
 /// Scores a spoken control name against the controls on screen. The command engine only sees
-/// this interface, so a phonetic matcher (Double Metaphone) can be added or combined later
-/// without touching the engine.
+/// this interface, so a different matcher (for example token-set ratio, or Double Metaphone in
+/// place of <see cref="Text.PhoneticKey"/>) can replace the default without touching the engine.
 /// </summary>
 public interface IControlMatcher
 {
