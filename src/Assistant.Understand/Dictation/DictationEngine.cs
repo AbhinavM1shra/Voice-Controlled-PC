@@ -91,7 +91,7 @@ public sealed class DictationEngine(UnderstandConfig config)
         {
             foreach (var i in KeptIndices())
             {
-                if (config.Fillers.Contains(_norm[i])) TryDelete([i], RemovalKind.Filler, null);
+                if (config.IsFiller(_norm[i])) TryDelete([i], RemovalKind.Filler, null);
             }
         }
 

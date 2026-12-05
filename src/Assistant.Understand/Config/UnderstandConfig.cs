@@ -42,6 +42,8 @@ public sealed record UnderstandConfig
     public required int MaxFragmentLength { get; init; }
     public required DictationStyleRules DictationStyle { get; init; }
     public required IReadOnlySet<string> Fillers { get; init; }
+    /// <summary>Real words that look like a stretched filler ("err" = "er" + r): never fillers.</summary>
+    public IReadOnlySet<string> NotFillers { get; init; } = new HashSet<string>();
     public required bool ProtectNumbers { get; init; }
     public required bool ProtectProperNouns { get; init; }
     public required IReadOnlySet<string> Negations { get; init; }
@@ -51,4 +53,34 @@ public sealed record UnderstandConfig
     public required IReadOnlyDictionary<string, System.Text.RegularExpressions.Regex> ClosedClassPatterns { get; init; }
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
+
+    /// <summary>
+    /// True if a simplified word is a filler, or a filler with letters held longer: "ummmm",
+    /// "uhhh" and "hmmmm" count; "hm" (shorter than "hmm") and anything in <see cref="NotFillers"/> do not.
+    /// </summary>
+    public bool IsFiller(string simplified)
+    {
+        if (Fillers.Contains(simplified)) return true;
+        if (NotFillers.Contains(simplified)) return false;
+        var word = Runs(simplified);
+        foreach (var filler in Fillers)
+        {
+            var f = Runs(filler);
+            if (f.Count == word.Count && f.Zip(word).All(p => p.First.Letter == p.Second.Letter && p.Second.Length >= p.First.Length))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>"hmmm" -> [(h,1), (m,3)].</summary>
+    private static List<(char Letter, int Length)> Runs(string s)
+    {
+        var runs = new List<(char Letter, int Length)>();
+        foreach (var c in s)
+        {
+            if (runs.Count > 0 && runs[^1].Letter == c) runs[^1] = (c, runs[^1].Length + 1);
+            else runs.Add((c, 1));
+        }
+        return runs;
+    }
 }

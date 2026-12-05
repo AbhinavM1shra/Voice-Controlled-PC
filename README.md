@@ -68,6 +68,8 @@ Block 7 (dictation):
   **Negations** come from the list in `understand.yaml`.
 - **Closed classes** are word lists plus shape patterns (`closed_class_patterns`: digits,
   clock times like `3:30pm`). Both words around the marker must be in the same class.
+- **Held-out fillers** ("ummmm", "uhhh", "hmmmm") are fillers too: any letter of a filler may
+  repeat, none may be dropped. Real words of that shape stay (`not_fillers`: "err").
 - **Only fillers** ("um uh") give `kind: none`, `action: none`, since there's nothing to type.
 - **removed[]** has one entry per deletion: fillers one word each, a repeat or correction as
   one span. `conf` appears only on self-corrections, as in example B.

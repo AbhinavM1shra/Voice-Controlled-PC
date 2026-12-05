@@ -43,6 +43,7 @@ public static class ConfigLoader
                 Apps(dto.DictationStyle.Clean),
                 Apps(dto.DictationStyle.Verbatim)),
             Fillers = Words(dto.Fillers, "fillers"),
+            NotFillers = dto.NotFillers.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             ProtectNumbers = dto.Protected.Numbers,
             ProtectProperNouns = dto.Protected.ProperNouns,
             Negations = Words(dto.Protected.Negations, "protected.negations"),
@@ -93,6 +94,7 @@ public sealed class UnderstandYaml
     public NormaliseYaml Normalise { get; set; } = new();
     public DictationStyleYaml DictationStyle { get; set; } = new();
     public List<string> Fillers { get; set; } = [];
+    public List<string> NotFillers { get; set; } = [];
     public ProtectedYaml Protected { get; set; } = new();
     public SelfCorrectionYaml SelfCorrection { get; set; } = new();
     public ListsYaml Lists { get; set; } = new();

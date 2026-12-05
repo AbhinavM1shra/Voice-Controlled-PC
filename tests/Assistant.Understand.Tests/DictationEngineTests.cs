@@ -50,6 +50,28 @@ public class DictationEngineTests
     }
 
     [Fact]
+    public void Held_out_fillers_go_too()
+    {
+        var result = Clean("ummmm thanks for the update");
+        Assert.Equal("Thanks for the update.", result.Text);
+        Assert.Equal(["filler:ummmm:0-0"], result.Removed.Select(Describe));
+
+        Assert.Equal("I think so.", Clean("Uhhh, I think hmmmm so mmmm").Text);
+    }
+
+    [Theory]
+    [InlineData("to err is human", "To err is human.")]   // in not_fillers
+    [InlineData("hm okay", "Hm okay.")]                   // shorter than "hmm"
+    [InlineData("m is a letter", "M is a letter.")]       // shorter than "mm"
+    [InlineData("the summer", "The summer.")]             // only whole words
+    public void Look_alikes_are_not_fillers(string input, string expected)
+    {
+        var result = Clean(input);
+        Assert.Equal(expected, result.Text);
+        Assert.Empty(result.Removed);
+    }
+
+    [Fact]
     public void Repeated_word_and_phrase()
     {
         Assert.Equal(["repeat:the:1-1"], Clean("the the report is ready").Removed.Select(Describe));

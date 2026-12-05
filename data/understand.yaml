@@ -48,6 +48,9 @@ dictation_style:
 
 # decided: um, uh, er, hmm, mm. Indian-English particles such as "na" are deliberately NOT fillers.
 fillers: [um, uh, er, hmm, mm]
+# Held-out fillers count too: any letter may be repeated ("ummmm", "uhhh", "hmmmm"), never
+# shortened ("hm" is not "hmm"). These real words look like a stretched filler and are kept:
+not_fillers: [err]
 
 protected:                      # decided: never delete these (except a sure self-correction)
   numbers: true                 # digits and the number words in closed_classes.numbers
