@@ -35,6 +35,9 @@ public static class ConfigLoader
             EscapeWords = escapeWords,
             ForceCommandWords = forceCommandWords,
             CommandPauseMs = Positive(dto.Pauses.CommandPauseMs, "pauses.command_pause_ms"),
+            PoliteWords = Words(dto.PoliteWords, "polite_words"),
+            AppSuffixPrepositions = Words(dto.FocusedAppSuffix.Prepositions, "focused_app_suffix.prepositions"),
+            AppSuffixArticles = Words(dto.FocusedAppSuffix.Articles, "focused_app_suffix.articles"),
             DeicticWords = Words(dto.DeicticWords, "deictic_words"),
             MaxRepeatWordLength = Positive(dto.Normalise.MaxRepeatWordLength, "normalise.max_repeat_word_length"),
             MaxFragmentLength = Positive(dto.Normalise.MaxFragmentLength, "normalise.max_fragment_length"),
@@ -90,6 +93,8 @@ public sealed class UnderstandYaml
     public List<string> EscapeWords { get; set; } = [];
     public List<string> ForceCommandWords { get; set; } = [];
     public PausesYaml Pauses { get; set; } = new();
+    public List<string> PoliteWords { get; set; } = [];
+    public FocusedAppSuffixYaml FocusedAppSuffix { get; set; } = new();
     public List<string> DeicticWords { get; set; } = [];
     public NormaliseYaml Normalise { get; set; } = new();
     public DictationStyleYaml DictationStyle { get; set; } = new();
@@ -114,6 +119,12 @@ public sealed class ThresholdsYaml
 public sealed class PausesYaml
 {
     public int CommandPauseMs { get; set; }
+}
+
+public sealed class FocusedAppSuffixYaml
+{
+    public List<string> Prepositions { get; set; } = [];
+    public List<string> Articles { get; set; } = [];
 }
 
 public sealed class NormaliseYaml

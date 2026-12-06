@@ -25,7 +25,8 @@
   valid_states: [any]
 
 - id: close_window
-  patterns: ["close <this>", "close window", "close this window"]
+  patterns: ["close <this>", "close window", "close this window",
+             "close app", "close the app", "close this app"]   # the focused app's window
   action: close_window
   target: focused_window
   valid_states: [any]

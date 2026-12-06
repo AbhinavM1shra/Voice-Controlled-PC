@@ -37,6 +37,12 @@ public sealed record UnderstandConfig
     public required IReadOnlySet<string> ForceCommandWords { get; init; }
     /// <summary>A command phrase between internal gaps this long is split out of a dictated utterance.</summary>
     public required int CommandPauseMs { get; init; }
+    /// <summary>"please": skipped at the start of a command, like fillers.</summary>
+    public required IReadOnlySet<string> PoliteWords { get; init; }
+    /// <summary>"on" / "in" before the focused app's name at the end of a command.</summary>
+    public required IReadOnlySet<string> AppSuffixPrepositions { get; init; }
+    /// <summary>"the", optional between the preposition and the app's name.</summary>
+    public required IReadOnlySet<string> AppSuffixArticles { get; init; }
     public required IReadOnlySet<string> DeicticWords { get; init; }
     public required int MaxRepeatWordLength { get; init; }
     public required int MaxFragmentLength { get; init; }

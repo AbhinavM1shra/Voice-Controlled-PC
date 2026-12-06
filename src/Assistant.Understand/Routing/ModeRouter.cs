@@ -51,6 +51,19 @@ public sealed class ModeRouter
         var body = lead == Lead.None ? tokens : tokens.Skip(1).ToList();
 
         var matches = Matches(body, live, maxNameWords);
+        // A whole phrase whose only free part is a <control> or <app> slot may have swallowed
+        // the extra words ("click bold in word": control "bold in word"), so try without them.
+        if (!escaped && !matches.Any(m => m.IsFull && m.Pattern.Slot is not (SlotKind.Control or SlotKind.App)))
+        {
+            // "umm, click send", "please click send", "click send on outlook": judge the
+            // command without the extra words, but only if that leaves a whole phrase.
+            var core = Core(body, screen);
+            if (core.Count > 0 && core.Count < body.Count)
+            {
+                var coreMatches = Matches(core, live, maxNameWords);
+                if (coreMatches.Any(m => m.IsFull)) (body, matches) = (core, coreMatches);
+            }
+        }
         var best = PhraseMatcher.Best(matches, screen.ListState);
 
         var checks = new ModeChecks(
@@ -101,6 +114,27 @@ public sealed class ModeRouter
             : _config.ForceCommandWords.Contains(tokens[0].Text) ? Lead.ForceCommand
             : Lead.None;
         return lead != Lead.None && Matches(tokens, live, maxNameWords).Any(m => m.IsFull) ? Lead.None : lead;
+    }
+
+    /// <summary>
+    /// The tokens without leading fillers and polite words ("umm", "please") and without a
+    /// trailing "on / in [the] &lt;focused app&gt;" ("on outlook" while Outlook has focus).
+    /// </summary>
+    private List<NormToken> Core(IReadOnlyList<NormToken> tokens, ScreenSnapshot screen)
+    {
+        var start = 0;
+        while (start < tokens.Count && (_config.IsFiller(tokens[start].Text) || _config.PoliteWords.Contains(tokens[start].Text))) start++;
+
+        var end = tokens.Count;
+        var app = TextNorm.Parts(screen.FocusedApp.Name);
+        if (app.Count > 0 && end - start > app.Count
+            && tokens.Skip(end - app.Count).Select(t => t.Text).SequenceEqual(app, StringComparer.Ordinal))
+        {
+            var cut = end - app.Count;
+            if (cut - 1 > start && _config.AppSuffixArticles.Contains(tokens[cut - 1].Text)) cut--;
+            if (cut - 1 > start && _config.AppSuffixPrepositions.Contains(tokens[cut - 1].Text)) end = cut - 1;
+        }
+        return tokens.Skip(start).Take(end - start).ToList();
     }
 
     /// <summary>

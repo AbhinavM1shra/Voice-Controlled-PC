@@ -20,6 +20,17 @@ escape_words: [literal, type]
 # "command <words>"). If it does not match, the intent is kind none.
 force_command_words: [command]
 
+# Words a command may start with and still count as said alone: "please click send". Fillers
+# (see fillers below) are skipped there too: "umm, click send". Only at the start, and only when
+# what is left is a whole command phrase; otherwise the utterance is judged as spoken.
+polite_words: [please]
+
+# "click send on outlook": a trailing "<preposition> [<article>] <app>" that names the app that
+# already has focus (screen.focused_app name) is ignored. Another app ("on whatsapp") is not.
+focused_app_suffix:
+  prepositions: ["on", in]
+  articles: [the]
+
 pauses:
   # Inside one speech.final, a command phrase that stands alone between gaps at least this
   # long (from word timings) is split out and run as a command; the rest is typed.
