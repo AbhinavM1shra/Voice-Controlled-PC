@@ -220,8 +220,8 @@ public sealed class FoundryLocalAssist(SlmConfig config, HttpMessageHandler? han
 }
 
 /// <summary>
-/// OpenVINO Model Server on the target laptop (OpenAI API under /v3). A stub until that laptop
-/// is set up: same code path as Foundry Local, only the base URL differs.
+/// OpenVINO Model Server (OpenAI API under /v1, e.g. ovms.exe --rest_port 8000). Untested until a
+/// server is running: same code path as Foundry Local, only the base URL differs.
 /// </summary>
 public sealed class OpenVinoAssist(SlmConfig config, HttpMessageHandler? handler = null)
     : OpenAiCompatibleAssist(config, handler)

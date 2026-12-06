@@ -105,10 +105,10 @@ capitalize:
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
 slm:
   enabled: true
-  runtime: foundry_local        # foundry_local | openvino | none
+  runtime: openvino             # foundry_local | openvino | none  (Foundry Local downloads are broken upstream, Dec 2026)
   model: phi-4-mini             # an alias; the runtime's own model id is looked up from /models
   endpoint: auto                # foundry_local: "auto" asks `foundry service status`; or e.g. http://127.0.0.1:5273/v1
-  openvino_endpoint: http://localhost:8000/v3   # OpenVINO Model Server on the target laptop (stub for now)
+  openvino_endpoint: http://localhost:8000/v1   # OpenVINO Model Server (ovms.exe --rest_port 8000), OpenAI API under /v1
   timeout_ms: 3000
   availability_retry_s: 60      # when the model is unreachable, check again this often
   min_confidence: 0.6           # below this the words may be wrong: never escalate

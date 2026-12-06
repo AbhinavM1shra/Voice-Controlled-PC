@@ -36,7 +36,7 @@ model what was meant. It is optional: with no model running, everything works gr
   model available; and a pre-filter: the words contain an action word (`slm.action_words`) or a
   word close to a control name on screen. "thanks for the update" never reaches the model.
 - **Runtime.** `ILanguageAssist`: `FoundryLocalAssist` (endpoint "auto" asks
-  `foundry service status`), `OpenVinoAssist` (stub, same OpenAI-compatible API), `NullAssist`.
+  `foundry service status`), `OpenVinoAssist` (OpenVINO Model Server at `http://localhost:8000/v1`, the default runtime), `NullAssist`.
   Chosen by `slm.runtime`; connects in the background, never blocks startup, re-checks every
   60 s while down. Asks for a JSON schema; if the server refuses, JSON in the prompt only.
 - **Prompt.** The fixed part (rules, allowed actions, output shape) is generated from
