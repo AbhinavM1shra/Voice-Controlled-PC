@@ -14,11 +14,27 @@ public sealed class Run
 
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 
-    public Run(FakeApp app = FakeApp.Outlook, ListState list = ListState.None)
+    public Run(FakeApp app = FakeApp.Outlook, ListState list = ListState.None, Understand.Assist.ILanguageAssist? assist = null,
+        UnderstandData? data = null)
     {
         Screen = new FakeScreenModel(new ScriptedClock(9_000), app);
         if (list != ListState.None) Screen.SetListState(list);
-        Pipeline = new UnderstandPipeline(Data, new ScriptedClock(10_000));
+        Pipeline = new UnderstandPipeline(data ?? Data, new ScriptedClock(10_000), assist: assist);
+    }
+
+    /// <summary>Through ProcessAllAsync (block 6b included); the last result.</summary>
+    public async Task<(ModeDecision Decision, Intent? Intent)> SayAsync(string line)
+    {
+        var speech = _speech.Parse(line);
+        ContractSchema.AssertValid(speech);
+        ContractSchema.AssertValid(Screen.Current);
+        var results = await Pipeline.ProcessAllAsync(speech, Screen.Current);
+        foreach (var (decision, intent) in results)
+        {
+            ContractSchema.AssertValid(decision);
+            if (intent is not null) ContractSchema.AssertValid(intent);
+        }
+        return (results[^1].decision, results[^1].intent);
     }
 
     public FakeScreenModel Screen { get; }

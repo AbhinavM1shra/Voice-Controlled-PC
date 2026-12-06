@@ -36,6 +36,26 @@ public class ExampleTests
         AssertSame(example.ExpectedIntent, intent);
     }
 
+    [Theory]
+    [MemberData(nameof(SpeechExamples))]
+    public async Task Examples_are_unchanged_with_the_slm_on(string id)
+    {
+        // Block 6b must not touch any path the grammar handles: the SLM is never asked.
+        var example = Examples.Single(e => e.Id == id);
+        var readings = new[] { example.ExpectedDecision, example.ExpectedIntent }
+            .OfType<JsonObject>().Select(n => n["t_ms"]!.GetValue<long>()).ToArray();
+        var assist = FakeAssist.Always(FakeAssist.NotACommand());
+        var pipeline = new UnderstandPipeline(Run.Data, new ScriptedClock(readings),
+            new Sequence(example.ExpectedIntent?["intent_id"]?.GetValue<int>() ?? 1), assist: assist);
+
+        var results = await pipeline.ProcessAllAsync(example.Speech!, example.Snapshot!);
+
+        Assert.Empty(assist.Calls);
+        var (decision, intent) = Assert.Single(results);
+        AssertSame(example.ExpectedDecision, decision);
+        AssertSame(example.ExpectedIntent, intent!);
+    }
+
     [Fact]
     public void Example_F_no_speech_is_ignored()
     {

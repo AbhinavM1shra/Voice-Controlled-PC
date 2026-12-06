@@ -61,10 +61,35 @@ public static class ConfigLoader
             ClosedClassPatterns = dto.SelfCorrection.ClosedClassPatterns.ToDictionary(
                 kv => kv.Key,
                 kv => new System.Text.RegularExpressions.Regex(kv.Value, System.Text.RegularExpressions.RegexOptions.CultureInvariant)),
+            Slm = Slm(dto.Slm),
             CapitalizeClasses = dto.Capitalize.Classes,
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
             BulletMarker = Required(dto.Lists.BulletMarker, "lists.bullet_marker"),
+        };
+    }
+
+    private static SlmConfig Slm(SlmYaml s)
+    {
+        var runtime = s.Runtime.ToLowerInvariant();
+        if (runtime is not ("foundry_local" or "openvino" or "none"))
+            throw new InvalidDataException("slm.runtime must be foundry_local, openvino or none.");
+        if (s.MaxSteps is < 1 or > 3) throw new InvalidDataException("slm.max_steps must be 1 to 3.");
+        return new SlmConfig
+        {
+            Enabled = s.Enabled,
+            Runtime = runtime,
+            Model = s.Model,
+            Endpoint = string.IsNullOrWhiteSpace(s.Endpoint) ? "auto" : s.Endpoint,
+            OpenVinoEndpoint = s.OpenVinoEndpoint,
+            TimeoutMs = Positive(s.TimeoutMs, "slm.timeout_ms"),
+            AvailabilityRetryS = Positive(s.AvailabilityRetryS, "slm.availability_retry_s"),
+            MinConfidence = Unit(s.MinConfidence, "slm.min_confidence"),
+            EscalateReasons = s.EscalateReasons.ToHashSet(StringComparer.Ordinal),
+            ActionWords = s.ActionWords.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
+            ControlWordSimilarity = Unit(s.ControlWordSimilarity, "slm.control_word_similarity"),
+            MaxControls = Positive(s.MaxControls, "slm.max_controls"),
+            MaxSteps = s.MaxSteps,
         };
     }
 
@@ -107,6 +132,7 @@ public sealed class UnderstandYaml
     public ProtectedYaml Protected { get; set; } = new();
     public SelfCorrectionYaml SelfCorrection { get; set; } = new();
     public CapitalizeYaml Capitalize { get; set; } = new();
+    public SlmYaml Slm { get; set; } = new();
     public ListsYaml Lists { get; set; } = new();
 }
 
@@ -124,6 +150,25 @@ public sealed class ThresholdsYaml
 public sealed class PausesYaml
 {
     public int CommandPauseMs { get; set; }
+}
+
+public sealed class SlmYaml
+{
+    public bool Enabled { get; set; }
+    public string Runtime { get; set; } = "none";
+    public string Model { get; set; } = "";
+    public string Endpoint { get; set; } = "auto";
+    [YamlMember(Alias = "openvino_endpoint")]
+    public string OpenVinoEndpoint { get; set; } = "";
+    public int TimeoutMs { get; set; } = 3000;
+    [YamlMember(Alias = "availability_retry_s")]
+    public int AvailabilityRetryS { get; set; } = 60;
+    public double? MinConfidence { get; set; } = 0.6;
+    public List<string> EscalateReasons { get; set; } = [];
+    public List<string> ActionWords { get; set; } = [];
+    public double? ControlWordSimilarity { get; set; } = 0.6;
+    public int MaxControls { get; set; } = 50;
+    public int MaxSteps { get; set; } = 3;
 }
 
 public sealed class CapitalizeYaml

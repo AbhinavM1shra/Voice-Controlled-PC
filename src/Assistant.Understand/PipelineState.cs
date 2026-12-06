@@ -48,9 +48,16 @@ public sealed class PipelineState
         }
     }
 
+    private readonly Queue<string> _recent = new();
+
+    /// <summary>The last three commands Part 2 sent, oldest first ("invoke Send"), for the SLM prompt.</summary>
+    public IReadOnlyList<string> RecentCommands => _recent.ToList();
+
     internal void Apply(Intent intent, ScreenSnapshot screen)
     {
         if (intent.Kind != IntentKind.Command) return;
+        _recent.Enqueue(intent.Target is { } t ? $"{ContractEnum.ToWire(intent.Action)} {t.Name}" : ContractEnum.ToWire(intent.Action));
+        while (_recent.Count > 3) _recent.Dequeue();
         switch (intent.Action)
         {
             case IntentAction.PauseListening:

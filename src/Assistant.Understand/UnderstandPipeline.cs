@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Assistant.Contracts;
+using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
@@ -19,6 +20,13 @@ public interface IUnderstandPipeline
     /// </summary>
     IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen) =>
         [Process(speech, screen)];
+
+    /// <summary>
+    /// <see cref="ProcessAll"/>, then block 6b: a command-mode kind none may be replaced by what
+    /// the SLM proposed and validation accepted. Waits at most slm.timeout_ms per escalation.
+    /// </summary>
+    Task<IReadOnlyList<(ModeDecision decision, Intent? intent)>> ProcessAllAsync(SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default) =>
+        Task.FromResult(ProcessAll(speech, screen));
 }
 
 /// <summary>Running intent_id counter.</summary>
@@ -39,8 +47,11 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly DictationEngine _dictation;
     private readonly SpellingEngine _spelling = new();
 
-    public UnderstandPipeline(UnderstandData data, IClock clock, Sequence? intentIds = null, IControlMatcher? matcher = null)
+    /// <param name="assist">The SLM for block 6b; null means grammar only.</param>
+    public UnderstandPipeline(UnderstandData data, IClock clock, Sequence? intentIds = null, IControlMatcher? matcher = null,
+        ILanguageAssist? assist = null)
     {
+        Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance);
         _clock = clock;
         _intentIds = intentIds ?? new Sequence();
         _config = data.Config;
@@ -54,6 +65,24 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     }
 
     public PipelineState State { get; } = new();
+
+    /// <summary>Block 6b. <c>Escalation.Enabled = false</c> is grammar only.</summary>
+    public SlmEscalation Escalation { get; }
+
+    public async Task<IReadOnlyList<(ModeDecision decision, Intent? intent)>> ProcessAllAsync(
+        SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
+    {
+        var results = ProcessAll(speech, screen).ToList();
+        for (var i = 0; i < results.Count; i++)
+        {
+            var (decision, intent) = results[i];
+            if (intent is null || !Escalation.ShouldEscalate(decision, intent, speech, screen, State)) continue;
+            var better = await Escalation.EscalateAsync(intent, decision, speech, screen, State, _clock, ct).ConfigureAwait(false);
+            State.Apply(better, screen);
+            results[i] = (decision, better);
+        }
+        return results;
+    }
 
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
@@ -220,9 +249,12 @@ public sealed class UnderstandService : IDisposable
 
     private void HandleFinal(SpeechResult speech) => Run(speech);
 
+    /// <summary>
+    /// Waits for block 6b, which is bounded by slm.timeout_ms, so results stay in utterance order.
+    /// </summary>
     private IReadOnlyList<(ModeDecision decision, Intent? intent)> Run(SpeechResult speech)
     {
-        var results = _pipeline.ProcessAll(speech, _screen.Current);
+        var results = _pipeline.ProcessAllAsync(speech, _screen.Current).GetAwaiter().GetResult();
         foreach (var (decision, intent) in results) OnResult(decision, intent);
         return results;
     }

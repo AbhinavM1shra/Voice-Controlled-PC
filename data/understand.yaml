@@ -101,6 +101,25 @@ capitalize:
   classes: [weekdays, months]
   only_next_to_number: [may, march]
 
+# Block 6b: in command mode, when the grammar gives kind none, ask a small on-device language
+# model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
+slm:
+  enabled: true
+  runtime: foundry_local        # foundry_local | openvino | none
+  model: phi-4-mini             # an alias; the runtime's own model id is looked up from /models
+  endpoint: auto                # foundry_local: "auto" asks `foundry service status`; or e.g. http://127.0.0.1:5273/v1
+  openvino_endpoint: http://localhost:8000/v3   # OpenVINO Model Server on the target laptop (stub for now)
+  timeout_ms: 3000
+  availability_retry_s: 60      # when the model is unreachable, check again this often
+  min_confidence: 0.6           # below this the words may be wrong: never escalate
+  escalate_reasons: [no_match, not_said_alone, no_control_match]   # never not_valid_in_state
+  # Pre-filter: escalate only if the words contain one of these, or a word close to a control name.
+  action_words: [click, press, tap, open, close, scroll, switch, show, hide, go, make, turn, set,
+                 select, copy, paste, delete, undo, save, send, type]
+  control_word_similarity: 0.6
+  max_controls: 50              # controls in the prompt, nearest to the focus first
+  max_steps: 3
+
 lists:
   numbered_marker: "1. "        # decided
   bullet_marker: "* "           # decided

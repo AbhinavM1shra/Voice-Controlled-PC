@@ -22,6 +22,24 @@ public sealed record AppSet(
         || (screen.FocusedField is { } field && FieldKinds.Contains(field.Kind));
 }
 
+/// <summary>Block 6b settings (understand.yaml slm:).</summary>
+public sealed record SlmConfig
+{
+    public bool Enabled { get; init; }
+    public string Runtime { get; init; } = "none";
+    public string Model { get; init; } = "";
+    public string Endpoint { get; init; } = "auto";
+    public string OpenVinoEndpoint { get; init; } = "";
+    public int TimeoutMs { get; init; } = 3000;
+    public int AvailabilityRetryS { get; init; } = 60;
+    public double MinConfidence { get; init; } = 0.6;
+    public IReadOnlySet<string> EscalateReasons { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> ActionWords { get; init; } = new HashSet<string>();
+    public double ControlWordSimilarity { get; init; } = 0.6;
+    public int MaxControls { get; init; } = 50;
+    public int MaxSteps { get; init; } = 3;
+}
+
 public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, AppSet Verbatim);
 
 /// <param name="Tokens">The marker split into normalised words ("i mean" -> [i, mean]).</param>
@@ -61,6 +79,7 @@ public sealed record UnderstandConfig
     public IReadOnlyList<string> CapitalizeClasses { get; init; } = [];
     /// <summary>Of those, words that are also ordinary words ("may"): capitalised only next to a number.</summary>
     public IReadOnlySet<string> CapitalizeOnlyNextToNumber { get; init; } = new HashSet<string>();
+    public SlmConfig Slm { get; init; } = new();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 
