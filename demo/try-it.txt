@@ -1,0 +1,131 @@
+# Test cases to try by hand. Each "#>" line says what should happen.
+# Run all:   Get-Content demo\try-it.txt | dotnet run --project src\Assistant.Harness
+# Or start the harness and type the lines yourself. "| 0.93" is the speech confidence.
+# Screen: Outlook, cursor in the message body (dictation), buttons Send, Attach File, Sent Items.
+
+# ---- 1. Commands in a text field -------------------------------------------------------
+#> clicks Send
+click send | 0.93
+#> asks "Send, or Sent Items?" (both names fit)
+click sent | 0.94
+#> clicks Send (sounds like "send")
+click sand | 0.93
+#> clicks Attach File
+click attach file | 0.93
+#> types "Click send." (confidence 0.70 is too low to act on)
+click send | 0.70
+#> types "Click send when you are ready." (not said on its own)
+click send when you are ready | 0.95
+#> types "Click here." (no button called "here", so the words are kept)
+click here | 0.95
+#> closes the window
+close app | 0.95
+
+# ---- 2. Extra words around a command ---------------------------------------------------
+#> all four click Send
+umm, click send | 0.95
+please click send | 0.95
+click send please | 0.95
+click send on outlook | 0.95
+#> types it (WhatsApp is not the app in focus)
+click send on whatsapp | 0.95
+#> types it ("send" alone is not a command phrase)
+please send the report | 0.95
+
+# ---- 3. Dictation clean-up -------------------------------------------------------------
+#> types "Thanks for the update."
+ummmm thanks for the update | 0.9
+#> types "So we should meet." (fillers and the repeat removed)
+um so we should uh we should meet | 0.9
+#> types "Meet wednesday." (self-correction)
+meet tuesday no wednesday | 0.9
+#> types "I have no idea." ("no" kept: nothing to correct)
+I have no idea | 0.9
+#> types "To err is human." ("err" is a real word, not a filler)
+to err is human | 0.9
+#> KNOWN GAP: types "Cut it to 5 please." ("mm" is taken as a filler)
+cut it to 5 mm please | 0.9
+
+# ---- 4. Escapes ------------------------------------------------------------------------
+#> types "Click send." ("type" forces text)
+type click send | 0.95
+#> nothing typed: kind none, reason no_match ("command" forces a command)
+command thanks for the update | 0.95
+
+# ---- 5. Numbers ------------------------------------------------------------------------
+#> scrolls down by 3
+scroll down three | 0.95
+#> scrolls down by 3
+scroll down three please | 0.95
+#> types it ("now" is extra)
+scroll down three now | 0.95
+
+# ---- 6. Command mode: no text field focused --------------------------------------------
+:field off
+#> nothing typed: kind none, reason no_match
+thanks for the update | 0.95
+#> clicks Send
+please click send | 0.95
+#> kind none, control_query "here", closest button given
+click here | 0.95
+#> kind none, reason not_said_alone (another app)
+click send on whatsapp | 0.95
+#> kind none, reason no_match (needs an SLM later)
+please send | 0.95
+:field on
+
+# ---- 7. Spoken mode switches -----------------------------------------------------------
+#> set_mode command: now everything is a command, even in the text field
+command mode | 0.95
+#> kind none, reason no_match
+thanks for the update | 0.95
+#> set_mode dictation: back to typing
+dictation mode | 0.95
+#> types "Thanks for the update."
+thanks for the update | 0.95
+
+# ---- 8. Sleep --------------------------------------------------------------------------
+#> pause_listening
+go to sleep | 0.95
+#> ignored while asleep (mode sleep, no intent)
+click send | 0.95
+#> wake_up, set_mode listening
+wake up | 0.95
+
+# ---- 9. Spelling -----------------------------------------------------------------------
+#> set_mode spelling
+spell that | 0.95
+#> types "kris"
+k r i s | 0.9
+#> set_mode listening
+done | 0.95
+#> types "Done." (outside spelling, "done" is just a word)
+done | 0.95
+
+# ---- 10. Lists in Word -----------------------------------------------------------------
+:app word
+#> types "Next item." (not in a list yet)
+next item | 0.95
+#> list_start numbered (the fake screen then reports list_state numbered)
+start numbered list | 0.95
+#> types "Review the budget."
+review the budget | 0.95
+#> list_next
+next item | 0.95
+#> list_end
+exit list | 0.95
+#> toggles Bold ("in word" is the app in focus)
+click bold in word | 0.95
+
+# ---- 11. Pause rule: " / " is a pause; one utterance gives several results -------------
+#> 6 results in order: types "Agenda for monday.", list_start, types "Review the budget.",
+#> list_next, types "Book the venue." (filler and repeat removed), list_end
+agenda for monday / start numbered list / review the budget / next item / book the uh the venue / exit list | 0.95
+
+# ---- 12. The contract's worked examples (each prints a diff: should match) -------------
+:example A
+:example B
+:example C
+:example D
+:example E
+:example F

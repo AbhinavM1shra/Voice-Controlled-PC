@@ -15,6 +15,16 @@ using var service = new UnderstandService(speech, screen, pipeline);
 
 speech.OnPartial += p => Console.WriteLine($"  (speech.partial \"{p.Text}\" ignored: never act on partials)");
 service.OnResult += Print;
+// Stand-in for Parts 4 and 3: after a list command runs, the next snapshot reports the new list_state.
+service.OnResult += (_, intent) =>
+{
+    if (intent?.Args["new_list_state"]?.GetValue<string>() is { } wire
+        && ContractEnum.TryParse<ListState>(wire, out var list) && list != screen.Current.ListState)
+    {
+        screen.SetListState(list);
+        Console.WriteLine($"  (screen: list_state is now {wire}, as Part 3 would report)");
+    }
+};
 
 var interactive = !Console.IsInputRedirected;
 Console.WriteLine("Part 2 harness. Type an utterance, or :help.");

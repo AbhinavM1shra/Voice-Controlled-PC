@@ -18,6 +18,7 @@ dotnet run --project src/Assistant.Harness
 Get-Content demo/block6-demo.txt | dotnet run --project src/Assistant.Harness
 Get-Content demo/block7-demo.txt | dotnet run --project src/Assistant.Harness
 Get-Content demo/modes-demo.txt | dotnet run --project src/Assistant.Harness
+Get-Content demo/try-it.txt | dotnet run --project src/Assistant.Harness
 ```
 
 In the harness, type `click send | 0.93`, or `c c close this | 0.81 | hands_free | stammer`
