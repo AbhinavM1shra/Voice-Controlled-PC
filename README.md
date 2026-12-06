@@ -26,6 +26,14 @@ In the harness, type `click send | 0.93`, or `c c close this | 0.81 | hands_free
 `:app word`, `:list numbered`, `:field off` (no text field: command mode), `:example C`, `:help`.
 Block 6b: `:slm status`, `:slm on|off`, `:bench` (runs `data/bench.yaml`).
 
+The full test suite, `data/suite.yaml` (116 cases over grammar, dictation, modes, lists and the
+SLM), runs with `:suite`: every case with the SLM and grammar only, written to
+`demo/output/suite-results.csv` (one row per case: expected, got, why it missed, the model's pick).
+
+```powershell
+":suite" | dotnet run --project src/Assistant.Harness
+```|off`, `:bench` (runs `data/bench.yaml`).
+
 ## Block 6b: SLM escalation
 
 In command mode, when the grammar gives `kind: none`, Part 2 can ask a small on-device language

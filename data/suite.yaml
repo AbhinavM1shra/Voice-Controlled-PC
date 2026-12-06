@@ -1,0 +1,836 @@
+# The full Part 2 test suite: every row is one utterance with the output it should give.
+# Run it in the harness with  :suite  (or  :bench data/suite.yaml --compare --csv <path>).
+# It runs each row twice, with the SLM (block 6b) and grammar only, and writes one CSV row
+# per case to demo/output/suite-results.csv, so the two can be compared.
+#
+# The expected outputs come from the design (demo/try-it.txt, README, commands.yaml), not
+# from what the code printed. A MISS is either a bug or a known limit; the note says which.
+#
+# Fields (all but say and expect are optional):
+#   id, group, note       for the report
+#   say                   what was heard; " / " is a pause (see the pause rule)
+#   mode                  command (no text field focused) | dictation (cursor in the text field)
+#   app                   outlook (Send, Attach File, Sent Items, Message body) | word (Bold, Page 1 content)
+#   list                  the screen's list_state: none | bullet | numbered
+#   confidence            speech confidence (default 0.95)
+#   before                utterances said first, on the same screen, not scored
+#   expect                command | dictation | clarify | none | not_a_command |
+#                         clarify_or_not_a_command | ignored (no intent at all)
+#   action, control       the command's action and target name
+#   amount                args.amount
+#   args                  other args that must match exactly (text, direction, mode, list_type, reason, app, enabled)
+#   decision              the mode.decision mode: command | dictation | spelling | sleep
+#   results               how many results the one utterance gives
+#   escalated             true: the SLM must be asked; false: it must not be
+
+# ==== A. Grammar commands while typing (Outlook, cursor in the message body) ================
+- id: A01
+  group: A grammar commands while typing
+  say: click send
+  mode: dictation
+  expect: command
+  action: invoke
+  control: Send
+  escalated: false
+- id: A02
+  group: A grammar commands while typing
+  say: click sent
+  mode: dictation
+  expect: clarify
+  note: both Send and Sent Items fit, so it asks
+- id: A03
+  group: A grammar commands while typing
+  say: click sand
+  mode: dictation
+  expect: command
+  action: invoke
+  control: Send
+  note: sounds like send
+- id: A04
+  group: A grammar commands while typing
+  say: click attach file
+  mode: dictation
+  expect: command
+  action: invoke
+  control: Attach File
+- id: A05
+  group: A grammar commands while typing
+  say: click send
+  mode: dictation
+  confidence: 0.70
+  expect: dictation
+  args: { text: "Click send." }
+  note: 0.70 is too sure to drop and too unsure to act on
+- id: A06
+  group: A grammar commands while typing
+  say: click send when you are ready
+  mode: dictation
+  expect: dictation
+  args: { text: "Click send when you are ready." }
+  note: not said on its own
+- id: A07
+  group: A grammar commands while typing
+  say: click here
+  mode: dictation
+  expect: dictation
+  args: { text: "Click here." }
+  note: no button called here, so the words are kept
+- id: A08
+  group: A grammar commands while typing
+  say: close app
+  mode: dictation
+  expect: command
+  action: close_window
+
+# ==== B. Extra words around a command ==========================================================
+- id: B01
+  group: B extra words
+  say: umm, click send
+  mode: dictation
+  expect: command
+  control: Send
+- id: B02
+  group: B extra words
+  say: please click send
+  mode: dictation
+  expect: command
+  control: Send
+- id: B03
+  group: B extra words
+  say: click send please
+  mode: dictation
+  expect: command
+  control: Send
+- id: B04
+  group: B extra words
+  say: click send on outlook
+  mode: dictation
+  expect: command
+  control: Send
+  note: outlook is the app in focus
+- id: B05
+  group: B extra words
+  say: click send on whatsapp
+  mode: dictation
+  expect: dictation
+  note: WhatsApp is not the app in focus
+- id: B06
+  group: B extra words
+  say: please send the report
+  mode: dictation
+  expect: dictation
+  args: { text: "Please send the report." }
+  note: send alone is not a command phrase
+
+# ==== C. Dictation clean-up ====================================================================
+- id: C01
+  group: C dictation clean-up
+  say: ummmm thanks for the update
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "Thanks for the update." }
+- id: C02
+  group: C dictation clean-up
+  say: um so we should uh we should meet
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "So we should meet." }
+  note: fillers and the repeat removed
+- id: C03
+  group: C dictation clean-up
+  say: meet tuesday no wednesday
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "Meet Wednesday." }
+  note: self-correction; weekdays get a capital
+- id: C04
+  group: C dictation clean-up
+  say: I have no idea
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "I have no idea." }
+  note: no is kept, nothing to correct
+- id: C05
+  group: C dictation clean-up
+  say: to err is human
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "To err is human." }
+  note: err is a real word here
+- id: C06
+  group: C dictation clean-up
+  say: cut it to 5 mm please
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "Cut it to 5 mm please." }
+  note: mm after a number is a unit
+- id: C07
+  group: C dictation clean-up
+  say: um i think we should meet
+  mode: dictation
+  expect: dictation
+  args: { text: "I think we should meet." }
+  escalated: false
+- id: C08
+  group: C dictation clean-up
+  say: please send the report by friday
+  mode: dictation
+  expect: dictation
+  args: { text: "Please send the report by Friday." }
+  escalated: false
+
+# ==== D. Escapes ===============================================================================
+- id: D01
+  group: D escapes
+  say: type click send
+  mode: dictation
+  expect: dictation
+  args: { text: "Click send." }
+  note: type forces text
+- id: D02
+  group: D escapes
+  say: command thanks for the update
+  mode: dictation
+  expect: none
+  args: { reason: no_match }
+  note: command forces a command; there is none
+
+# ==== E. Numbers ===============================================================================
+- id: E01
+  group: E numbers
+  say: scroll down three
+  mode: dictation
+  expect: command
+  action: scroll
+  amount: 3
+  args: { direction: down }
+- id: E02
+  group: E numbers
+  say: scroll down three please
+  mode: dictation
+  expect: command
+  action: scroll
+  amount: 3
+- id: E03
+  group: E numbers
+  say: scroll down three now
+  mode: dictation
+  expect: dictation
+  note: now is an extra word that is not polite filler
+- id: E04
+  group: E numbers
+  say: scroll up 2
+  mode: command
+  expect: command
+  action: scroll
+  amount: 2
+  args: { direction: up }
+  escalated: false
+
+# ==== F. Command mode grammar (no text field focused) ==========================================
+- id: F01
+  group: F command mode grammar
+  say: thanks for the update
+  expect: none
+  args: { reason: no_match }
+  escalated: false
+  note: the pre-filter stops it, no action or control word
+- id: F02
+  group: F command mode grammar
+  say: please click send
+  expect: command
+  control: Send
+  escalated: false
+- id: F03
+  group: F command mode grammar
+  say: close this window please
+  expect: command
+  action: close_window
+  escalated: false
+- id: F04
+  group: F command mode grammar
+  say: minimize window
+  expect: command
+  action: minimize_window
+  escalated: false
+- id: F05
+  group: F command mode grammar
+  say: go back
+  expect: command
+  action: go_back
+  escalated: false
+- id: F06
+  group: F command mode grammar
+  say: go to sent items
+  expect: command
+  action: focus
+  control: Sent Items
+  escalated: false
+- id: F07
+  group: F command mode grammar
+  say: expand attach file
+  expect: command
+  action: expand
+  control: Attach File
+  escalated: false
+- id: F08
+  group: F command mode grammar
+  say: captions on
+  expect: command
+  action: captions_toggle
+  args: { enabled: "true" }
+  escalated: false
+- id: F09
+  group: F command mode grammar
+  say: open notepad
+  expect: command
+  action: open_app
+  args: { app: notepad }
+  escalated: false
+- id: F10
+  group: F command mode grammar
+  say: switch to word
+  expect: command
+  action: switch_app
+  args: { app: word }
+  escalated: false
+- id: F11
+  group: F command mode grammar
+  say: click bold
+  app: word
+  expect: command
+  action: toggle
+  control: Bold
+  note: Bold is a toggle button, so click toggles it
+- id: F12
+  group: F command mode grammar
+  say: next item
+  expect: none
+  args: { reason: not_valid_in_state }
+  escalated: false
+  note: not in a list, a deliberate no
+
+# ==== G. Spoken mode switches =================================================================
+- id: G01
+  group: G mode switches
+  say: command mode
+  mode: dictation
+  expect: command
+  action: set_mode
+  args: { mode: command }
+- id: G02
+  group: G mode switches
+  before: [command mode]
+  say: thanks for the update
+  mode: dictation
+  expect: none
+  decision: command
+  note: after command mode everything is a command, even in the field
+- id: G03
+  group: G mode switches
+  before: [command mode]
+  say: dictation mode
+  mode: dictation
+  expect: command
+  action: set_mode
+  args: { mode: dictation }
+- id: G04
+  group: G mode switches
+  before: [command mode, dictation mode]
+  say: thanks for the update
+  mode: dictation
+  expect: dictation
+  args: { text: "Thanks for the update." }
+
+# ==== H. Sleep =================================================================================
+- id: H01
+  group: H sleep
+  say: go to sleep
+  mode: dictation
+  expect: command
+  action: pause_listening
+- id: H02
+  group: H sleep
+  before: [go to sleep]
+  say: click send
+  mode: dictation
+  expect: ignored
+  decision: sleep
+  note: nothing is acted on while asleep
+- id: H03
+  group: H sleep
+  before: [go to sleep]
+  say: wake up
+  mode: dictation
+  expect: command
+  action: set_mode
+  args: { mode: listening }
+- id: H04
+  group: H sleep
+  say: wake up
+  mode: dictation
+  expect: dictation
+  note: wake up is only a command while asleep
+
+# ==== I. Spelling ==============================================================================
+- id: I01
+  group: I spelling
+  say: spell that
+  mode: dictation
+  expect: command
+  action: set_mode
+  args: { mode: spelling }
+- id: I02
+  group: I spelling
+  before: [spell that]
+  say: k r i s
+  mode: dictation
+  confidence: 0.9
+  expect: dictation
+  args: { text: "kris" }
+  decision: spelling
+- id: I03
+  group: I spelling
+  before: [spell that]
+  say: done
+  mode: dictation
+  expect: command
+  action: set_mode
+  args: { mode: listening }
+- id: I04
+  group: I spelling
+  say: done
+  mode: dictation
+  expect: dictation
+  args: { text: "Done." }
+  note: outside spelling, done is just a word
+
+# ==== J. Lists in Word ===========================================================================
+- id: J01
+  group: J lists in Word
+  say: next item
+  app: word
+  mode: dictation
+  expect: dictation
+  args: { text: "Next item." }
+  note: not in a list yet
+- id: J02
+  group: J lists in Word
+  say: start numbered list
+  app: word
+  mode: dictation
+  expect: command
+  action: list_start
+  args: { list_type: numbered }
+- id: J03
+  group: J lists in Word
+  say: start bullet list
+  app: word
+  mode: dictation
+  expect: command
+  action: list_start
+  args: { list_type: bullet }
+- id: J04
+  group: J lists in Word
+  say: review the budget
+  app: word
+  mode: dictation
+  list: numbered
+  expect: dictation
+  args: { text: "Review the budget." }
+- id: J05
+  group: J lists in Word
+  say: next item
+  app: word
+  mode: dictation
+  list: numbered
+  expect: command
+  action: list_next
+- id: J06
+  group: J lists in Word
+  say: indent that
+  app: word
+  mode: dictation
+  list: bullet
+  expect: command
+  action: indent
+- id: J07
+  group: J lists in Word
+  say: exit list
+  app: word
+  mode: dictation
+  list: numbered
+  expect: command
+  action: list_end
+- id: J08
+  group: J lists in Word
+  before: [start numbered list]
+  say: next item
+  app: word
+  mode: dictation
+  expect: command
+  action: list_next
+  note: the list_state follows the earlier command
+- id: J09
+  group: J lists in Word
+  say: click bold in word
+  app: word
+  mode: dictation
+  expect: command
+  action: toggle
+  control: Bold
+  note: word is the app in focus
+
+# ==== K. Pause rule: one utterance with pauses gives several results ===========================
+- id: K01
+  group: K pause rule
+  say: agenda for monday / start numbered list / review the budget / next item / book the uh the venue / exit list
+  app: word
+  mode: dictation
+  expect: command
+  action: list_end
+  results: 6
+  note: types, list_start, types, list_next, types Book the venue., list_end
+- id: K02
+  group: K pause rule
+  say: dear team / click send
+  mode: dictation
+  expect: command
+  control: Send
+  results: 2
+  note: the pause lets click send stand alone
+
+# ==== L. SLM: natural commands the grammar can't parse (command mode) ===========================
+- id: L01
+  group: L SLM natural commands
+  say: please send
+  expect: command
+  action: invoke
+  control: Send
+  escalated: true
+- id: L02
+  group: L SLM natural commands
+  say: hit the send button
+  expect: command
+  control: Send
+  escalated: true
+- id: L03
+  group: L SLM natural commands
+  say: send it
+  expect: command
+  control: Send
+  escalated: true
+- id: L04
+  group: L SLM natural commands
+  say: send this email now
+  expect: command
+  control: Send
+  escalated: true
+- id: L05
+  group: L SLM natural commands
+  say: attach a file
+  expect: command
+  control: Attach File
+  escalated: true
+- id: L06
+  group: L SLM natural commands
+  say: add an attachment
+  expect: command
+  control: Attach File
+  escalated: true
+- id: L07
+  group: L SLM natural commands
+  say: show me my sent items
+  expect: command
+  action: focus
+  control: Sent Items
+  escalated: true
+  note: Sent Items is a tree item, no invoke
+- id: L08
+  group: L SLM natural commands
+  say: take me to the sent folder
+  expect: command
+  action: focus
+  control: Sent Items
+  escalated: true
+- id: L09
+  group: L SLM natural commands
+  say: scroll down a bit
+  expect: command
+  action: scroll
+  args: { direction: down }
+  escalated: true
+- id: L10
+  group: L SLM natural commands
+  say: move down a little
+  expect: command
+  action: scroll
+  args: { direction: down }
+  escalated: true
+- id: L11
+  group: L SLM natural commands
+  say: go down five
+  expect: command
+  action: scroll
+  amount: 5
+  args: { direction: down }
+  escalated: true
+- id: L12
+  group: L SLM natural commands
+  say: scroll up a little
+  expect: command
+  action: scroll
+  args: { direction: up }
+  escalated: true
+- id: L13
+  group: L SLM natural commands
+  say: go up two
+  expect: command
+  action: scroll
+  amount: 2
+  args: { direction: up }
+  escalated: true
+- id: L14
+  group: L SLM natural commands
+  say: go back to where I was
+  expect: command
+  action: go_back
+  escalated: true
+- id: L15
+  group: L SLM natural commands
+  say: take me back
+  expect: command
+  action: go_back
+  escalated: true
+- id: L16
+  group: L SLM natural commands
+  say: make the window smaller
+  expect: command
+  action: minimize_window
+  escalated: true
+- id: L17
+  group: L SLM natural commands
+  say: hide this window
+  expect: command
+  action: minimize_window
+  escalated: true
+- id: L18
+  group: L SLM natural commands
+  say: shut this window
+  expect: command
+  action: close_window
+  escalated: true
+- id: L19
+  group: L SLM natural commands
+  say: get rid of this window
+  expect: command
+  action: close_window
+  escalated: true
+- id: L20
+  group: L SLM natural commands
+  say: turn on captions
+  expect: command
+  action: captions_toggle
+  args: { enabled: "true" }
+  escalated: true
+- id: L21
+  group: L SLM natural commands
+  say: turn off the captions
+  expect: command
+  action: captions_toggle
+  args: { enabled: "false" }
+  escalated: true
+- id: L22
+  group: L SLM natural commands
+  say: switch over to whatsapp
+  expect: command
+  action: switch_app
+  args: { app: whatsapp }
+  escalated: true
+- id: L23
+  group: L SLM natural commands
+  say: open up the attachment menu
+  expect: command
+  action: expand
+  control: Attach File
+  escalated: true
+- id: L24
+  group: L SLM natural commands
+  say: make it bold
+  app: word
+  expect: command
+  action: toggle
+  control: Bold
+  escalated: true
+- id: L25
+  group: L SLM natural commands
+  say: bold this
+  app: word
+  expect: command
+  action: toggle
+  control: Bold
+  escalated: true
+- id: L26
+  group: L SLM natural commands
+  say: press the bold button
+  app: word
+  expect: command
+  action: toggle
+  control: Bold
+- id: L27
+  group: L SLM natural commands
+  say: scroll down a bit
+  app: word
+  expect: command
+  action: scroll
+  args: { direction: down }
+  escalated: true
+- id: L28
+  group: L SLM natural commands
+  say: open sent items
+  expect: command
+  action: focus
+  control: Sent Items
+  note: open <app> in the grammar may take sent items for an app name
+- id: L29
+  group: L SLM natural commands
+  say: switch to word and make it bold
+  expect: none
+  note: two steps in two apps needs a plan (contract v2); anything else would act on half of it
+
+# ==== M. SLM must stay silent: not commands, or not for this screen ============================
+- id: M01
+  group: M SLM must stay silent
+  say: send my love to everyone at home
+  expect: not_a_command
+  note: known false positive, picks click Send
+- id: M02
+  group: M SLM must stay silent
+  say: click send on whatsapp
+  expect: none
+  escalated: true
+  note: WhatsApp's Send is not on this screen; known false positive
+- id: M03
+  group: M SLM must stay silent
+  say: click here
+  expect: clarify_or_not_a_command
+  escalated: true
+- id: M04
+  group: M SLM must stay silent
+  say: i will send it tomorrow
+  expect: not_a_command
+  note: a control word, but a statement
+- id: M05
+  group: M SLM must stay silent
+  say: the sent items folder is full
+  expect: not_a_command
+- id: M06
+  group: M SLM must stay silent
+  say: go away
+  expect: not_a_command
+- id: M07
+  group: M SLM must stay silent
+  say: show me the money
+  expect: not_a_command
+- id: M08
+  group: M SLM must stay silent
+  say: close the deal by friday
+  expect: not_a_command
+- id: M09
+  group: M SLM must stay silent
+  say: turn left at the station
+  expect: not_a_command
+- id: M10
+  group: M SLM must stay silent
+  say: select a good restaurant
+  expect: not_a_command
+- id: M11
+  group: M SLM must stay silent
+  say: open your heart
+  expect: not_a_command
+  note: open <app> in the grammar may take your heart for an app name
+- id: M12
+  group: M SLM must stay silent
+  say: that was a bold move
+  app: word
+  expect: not_a_command
+- id: M13
+  group: M SLM must stay silent
+  say: can you hear me
+  expect: not_a_command
+  escalated: false
+- id: M14
+  group: M SLM must stay silent
+  say: i am going to lunch now
+  expect: not_a_command
+  escalated: false
+- id: M15
+  group: M SLM must stay silent
+  say: what time is it
+  expect: not_a_command
+- id: M16
+  group: M SLM must stay silent
+  say: let me think about it
+  expect: not_a_command
+
+# ==== N. Never escalated: the grammar decides ==================================================
+- id: N01
+  group: N never escalated
+  say: click send
+  expect: command
+  control: Send
+  escalated: false
+- id: N02
+  group: N never escalated
+  say: please send
+  mode: dictation
+  expect: dictation
+  escalated: false
+  note: in the text field, words that are not a command are typed
+- id: N03
+  group: N never escalated
+  say: hit the send button
+  mode: dictation
+  expect: dictation
+  escalated: false
+- id: N04
+  group: N never escalated
+  say: next item
+  app: word
+  expect: none
+  args: { reason: not_valid_in_state }
+  escalated: false
+- id: N05
+  group: N never escalated
+  before: [go to sleep]
+  say: please send
+  expect: ignored
+  escalated: false
+
+# ==== O. Speech-confidence guard =================================================================
+- id: O01
+  group: O speech confidence guard
+  say: please send
+  confidence: 0.5
+  expect: none
+  escalated: false
+  note: the words may be wrong, ask to repeat instead
+- id: O02
+  group: O speech confidence guard
+  say: click send
+  confidence: 0.5
+  expect: none
+  escalated: false
+- id: O03
+  group: O speech confidence guard
+  say: hit the send button
+  confidence: 0.55
+  expect: none
+  escalated: false
+  note: min_confidence is 0.6 and 0.6 itself passes, so 0.55

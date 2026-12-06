@@ -91,7 +91,10 @@ bool Meta(string command)
             Console.WriteLine($"  slm: {(assist is IDescribeAssist d ? d.Describe() : assist.GetType().Name)}; escalation {(pipeline.Escalation.Enabled ? "on" : "off")}");
             break;
         case "bench":
-            RunBench(words.Length > 1 ? string.Join(' ', words[1..]) : Bench.DefaultFile);
+            RunBench(words[1..]);
+            break;
+        case "suite":
+            RunBench([Bench.SuiteFile, "--compare", "--csv", Path.Combine("demo", "output", "suite-results.csv"), .. words[1..]]);
             break;
         case "example" when words.Length == 2:
             Replay(words[1].ToUpperInvariant());
@@ -109,7 +112,8 @@ bool Meta(string command)
                   :example A..F              replay a worked example from examples.json and diff it
                   :slm on|off                block 6b: ask the SLM when a command fails (or grammar only)
                   :slm status                runtime, model, availability, endpoint
-                  :bench [file]              run labelled utterances (default data/bench.yaml) and score them
+                  :bench [file] [--csv path] [--compare]   score labelled utterances (default data/bench.yaml); --compare also runs grammar only
+                  :suite [--csv path]        the full test suite (data/suite.yaml), with --compare, saved to demo/output/suite-results.csv
                   :quit
                 """);
             break;
@@ -117,8 +121,18 @@ bool Meta(string command)
     return true;
 }
 
-void RunBench(string path)
+void RunBench(string[] options)
 {
+    // :bench [file] [--csv path] [--compare]   (--compare: also run grammar only, same rows, side by side)
+    string? path = null, csv = null;
+    var compare = false;
+    for (var i = 0; i < options.Length; i++)
+    {
+        if (options[i] == "--compare") compare = true;
+        else if (options[i] == "--csv" && i + 1 < options.Length) csv = options[++i];
+        else path = path is null ? options[i] : $"{path} {options[i]}";
+    }
+    path ??= Bench.DefaultFile;
     if (!File.Exists(path))
     {
         Console.WriteLine($"  ! No bench file {path}");
@@ -128,9 +142,25 @@ void RunBench(string path)
     Console.WriteLine($"  bench {path}");
     Console.WriteLine($"  slm: {(assist is IDescribeAssist d ? d.Describe() : assist.GetType().Name)}; escalation {(pipeline.Escalation.Enabled ? "on" : "off")}");
     if (!assist.IsAvailable) Console.WriteLine("  (no SLM: rows that need it will MISS; the escalated: false rows still prove it is not called)");
-    var summary = Bench.RunAsync(data, assist, Bench.Load(path), pipeline.Escalation.Enabled,
+    var rows = Bench.Load(path);
+    var summary = Bench.RunAsync(data, assist, rows, pipeline.Escalation.Enabled,
         r => Console.WriteLine(Bench.Describe(r))).GetAwaiter().GetResult();
     foreach (var line in Bench.Report(summary)) Console.WriteLine(line);
+
+    BenchSummary? grammarOnly = null;
+    if (compare)
+    {
+        grammarOnly = Bench.RunAsync(data, NullAssist.Instance, rows, slmOn: false, prewarm: false).GetAwaiter().GetResult();
+        Console.WriteLine($"  grammar only (no SLM): matched expected {grammarOnly.Matched} of {grammarOnly.Total}");
+        var fixedBySlm = summary.Results.Zip(grammarOnly.Results).Count(p => p.First.Matched && !p.Second.Matched);
+        var brokenBySlm = summary.Results.Zip(grammarOnly.Results).Count(p => !p.First.Matched && p.Second.Matched);
+        Console.WriteLine($"  the SLM fixed {fixedBySlm} rows and broke {brokenBySlm}");
+    }
+    if (csv is not null)
+    {
+        Bench.WriteCsv(csv, summary, grammarOnly, assist.Model);
+        Console.WriteLine($"  wrote {Path.GetFullPath(csv)}");
+    }
 }
 
 void Replay(string id)
