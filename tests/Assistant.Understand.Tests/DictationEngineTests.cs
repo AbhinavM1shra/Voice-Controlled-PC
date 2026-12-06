@@ -49,6 +49,33 @@ public class DictationEngineTests
         Assert.All(result.Removed, r => Assert.Null(r.Conf));
     }
 
+    [Theory]
+    [InlineData("cut it to 5 mm please", "Cut it to 5 mm please.")]
+    [InlineData("the gap is three mm wide", "The gap is three mm wide.")]
+    [InlineData("we have 3 um options", "We have 3 um options.")]   // the cost: a real filler after a number stays
+    [InlineData("um it is 5 mm", "It is 5 mm.")]                   // a filler elsewhere still goes
+    public void A_filler_shaped_word_after_a_number_is_kept(string input, string expected)
+    {
+        Assert.Equal(expected, Clean(input).Text);
+    }
+
+    [Theory]
+    [InlineData("meet tuesday no wednesday", "Meet Wednesday.")]
+    [InlineData("see you on friday, then monday", "See you on Friday, then Monday.")]
+    [InlineData("the launch is in january", "The launch is in January.")]
+    [InlineData("on may 5 we may meet", "On May 5 we may meet.")]      // "may" only next to a number
+    [InlineData("by 3 march they march", "By 3 March they march.")]
+    public void Weekdays_and_months_get_a_capital(string input, string expected)
+    {
+        Assert.Equal(expected, Clean(input).Text);
+    }
+
+    [Fact]
+    public void Verbatim_style_does_not_capitalise()
+    {
+        Assert.Equal("meet wednesday", Clean("meet wednesday", DictationStyle.Verbatim).Text);
+    }
+
     [Fact]
     public void Held_out_fillers_go_too()
     {
@@ -104,7 +131,7 @@ public class DictationEngineTests
     [InlineData("meet at 3 sorry 4", "Meet at 4.", "self_correction:3 sorry:2-3", 0.93)]
     [InlineData("the launch is in March i mean April", "The launch is in April.", "self_correction:March i mean:4-6", 0.95)]
     [InlineData("call at 3:30pm no 4pm", "Call at 4pm.", "self_correction:3:30pm no:2-3", 0.93)]
-    [InlineData("move it to tuesday no wednesday", "Move it to wednesday.", "self_correction:tuesday no:3-4", 0.93)]
+    [InlineData("move it to tuesday no wednesday", "Move it to Wednesday.", "self_correction:tuesday no:3-4", 0.93)]
     public void Self_corrections_within_a_closed_class(string input, string expected, string removed, double conf)
     {
         var result = Clean(input);

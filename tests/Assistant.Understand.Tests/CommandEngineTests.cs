@@ -44,6 +44,24 @@ public class CommandEngineTests
         Assert.Equal(IntentAction.None, intent.Action);
         Assert.Null(intent.Target);
         Assert.Equal("banana", intent.Args["control_query"]!.GetValue<string>());
+        Assert.Equal("no_control_match", intent.Args["reason"]!.GetValue<string>());
+        Assert.Equal("click banana", intent.Args["heard"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("thanks for the update | 0.95")]          // no_match
+    [InlineData("next item | 0.95")]                      // not_valid_in_state
+    [InlineData("click send when you are ready | 0.95")]  // not_said_alone
+    [InlineData("click send | 0.70")]                     // not_confident
+    [InlineData("click banana | 0.95")]                   // no_control_match
+    public void Every_kind_none_command_says_why(string line)
+    {
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var intent = run.Say(line).Intent!;
+        Assert.Equal(IntentKind.None, intent.Kind);
+        Assert.False(string.IsNullOrEmpty(intent.Args["reason"]?.GetValue<string>()));
+        Assert.False(string.IsNullOrEmpty(intent.Args["heard"]?.GetValue<string>()));
     }
 
     [Fact]

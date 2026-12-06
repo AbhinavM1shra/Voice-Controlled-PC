@@ -57,6 +57,10 @@ public sealed record UnderstandConfig
     public required IReadOnlyDictionary<string, IReadOnlySet<string>> ClosedClasses { get; init; }
     /// <summary>Class membership by shape (digits, clock times), matched on <see cref="Text.TextNorm.ClassToken"/>.</summary>
     public required IReadOnlyDictionary<string, System.Text.RegularExpressions.Regex> ClosedClassPatterns { get; init; }
+    /// <summary>Closed classes whose words get a capital letter in clean style (weekdays, months).</summary>
+    public IReadOnlyList<string> CapitalizeClasses { get; init; } = [];
+    /// <summary>Of those, words that are also ordinary words ("may"): capitalised only next to a number.</summary>
+    public IReadOnlySet<string> CapitalizeOnlyNextToNumber { get; init; } = new HashSet<string>();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 

@@ -64,7 +64,8 @@ fillers: [um, uh, er, hmm, mm]
 not_fillers: [err]
 
 protected:                      # decided: never delete these (except a sure self-correction)
-  numbers: true                 # digits and the number words in closed_classes.numbers
+  numbers: true                 # digits and the number words in closed_classes.numbers; also a
+                                # filler-shaped word right after a number, which is a unit ("5 mm")
   proper_nouns: true            # capitalised words, other than the first word
   negations: ["no", not, never, none, nothing, nobody, nowhere, neither, nor,
               cannot, "can't", "don't", "doesn't", "didn't", "won't", "wouldn't", "shouldn't",
@@ -92,6 +93,13 @@ self_correction:
   closed_class_patterns:
     numbers: '^\d+([.,]\d+)?$'
     times: '^\d{1,2}(:\d{2})?(am|pm)?$'
+
+# Clean style: words in these closed classes (above) get a capital letter: "Wednesday",
+# "January". Words that are also ordinary words ("we may", "they march") get one only when a
+# number is right before or after them: "May 5", "5 March".
+capitalize:
+  classes: [weekdays, months]
+  only_next_to_number: [may, march]
 
 lists:
   numbered_marker: "1. "        # decided

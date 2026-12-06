@@ -91,7 +91,9 @@ public sealed class DictationEngine(UnderstandConfig config)
         {
             foreach (var i in KeptIndices())
             {
-                if (config.IsFiller(_norm[i])) TryDelete([i], RemovalKind.Filler, null);
+                // Right after a number, a filler-shaped word is a unit: "5 mm" (millimetres).
+                var afterNumber = config.ProtectNumbers && i > 0 && IsNumber(words[i - 1]);
+                if (config.IsFiller(_norm[i]) && !afterNumber) TryDelete([i], RemovalKind.Filler, null);
             }
         }
 
@@ -218,18 +220,35 @@ public sealed class DictationEngine(UnderstandConfig config)
 
         // ---- Step 5: sentence case and final full stop ------------------------------------
 
-        private static string Punctuate(List<string> kept)
+        private string Punctuate(List<string> kept)
         {
             if (kept.Count == 0) return "";
             var sentenceStart = true;
             for (var k = 0; k < kept.Count; k++)
             {
-                if (sentenceStart) kept[k] = CapitaliseFirstLetter(kept[k]);
+                if (sentenceStart || TakesCapital(kept, k)) kept[k] = CapitaliseFirstLetter(kept[k]);
                 sentenceStart = kept[k].EndsWith('.') || kept[k].EndsWith('!') || kept[k].EndsWith('?');
             }
             var text = string.Join(' ', kept).TrimEnd(' ', ',', ';', ':');
             return text.EndsWith('.') || text.EndsWith('!') || text.EndsWith('?') ? text : text + ".";
         }
+
+        /// <summary>
+        /// A weekday or month (capitalize.classes): "wednesday" -> "Wednesday". One that is also
+        /// an ordinary word ("may", "march") only next to a number: "may 5" -> "May 5".
+        /// </summary>
+        private bool TakesCapital(List<string> kept, int k)
+        {
+            var token = TextNorm.Simplify(kept[k]);
+            if (!config.CapitalizeClasses.Any(c => config.ClosedClasses[c].Contains(token))) return false;
+            if (!config.CapitalizeOnlyNextToNumber.Contains(token)) return true;
+            return (k > 0 && IsNumber(kept[k - 1])) || (k + 1 < kept.Count && IsNumber(kept[k + 1]));
+        }
+
+        /// <summary>Has a digit ("5", "3rd"), or is a number word ("five").</summary>
+        private bool IsNumber(string word) =>
+            word.Any(char.IsDigit)
+            || (config.ClosedClasses.TryGetValue("numbers", out var numbers) && numbers.Contains(TextNorm.Simplify(word)));
 
         private static string CapitaliseFirstLetter(string word)
         {

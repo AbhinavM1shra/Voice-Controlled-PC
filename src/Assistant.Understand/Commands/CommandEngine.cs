@@ -44,9 +44,12 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept))
                 {
                     var best = ranked.Count == 0 ? null : ranked[0];
+                    // Same shape as NotACommand (heard, matched_phrase, reason) plus what was looked for.
                     var none = new JsonObject
                     {
+                        ["heard"] = string.Join(' ', route.Body.Select(t => t.Text)),
                         ["matched_phrase"] = match.Pattern.Text,
+                        ["reason"] = "no_control_match",
                         ["control_query"] = match.SlotText,
                         ["best_match"] = best is null ? null : IntentArgs.From(new ClarifyOption(best.Control.Id, best.Control.Name, best.Score)),
                     };

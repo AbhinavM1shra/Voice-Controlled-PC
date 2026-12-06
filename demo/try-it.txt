@@ -37,13 +37,13 @@ please send the report | 0.95
 ummmm thanks for the update | 0.9
 #> types "So we should meet." (fillers and the repeat removed)
 um so we should uh we should meet | 0.9
-#> types "Meet wednesday." (self-correction)
+#> types "Meet Wednesday." (self-correction; weekdays get a capital)
 meet tuesday no wednesday | 0.9
 #> types "I have no idea." ("no" kept: nothing to correct)
 I have no idea | 0.9
 #> types "To err is human." ("err" is a real word, not a filler)
 to err is human | 0.9
-#> KNOWN GAP: types "Cut it to 5 please." ("mm" is taken as a filler)
+#> types "Cut it to 5 mm please." ("mm" right after a number is a unit, not a filler)
 cut it to 5 mm please | 0.9
 
 # ---- 4. Escapes ------------------------------------------------------------------------
@@ -66,7 +66,7 @@ scroll down three now | 0.95
 thanks for the update | 0.95
 #> clicks Send
 please click send | 0.95
-#> kind none, control_query "here", closest button given
+#> kind none, reason no_control_match, control_query "here", closest button given
 click here | 0.95
 #> kind none, reason not_said_alone (another app)
 click send on whatsapp | 0.95
@@ -118,7 +118,7 @@ exit list | 0.95
 click bold in word | 0.95
 
 # ---- 11. Pause rule: " / " is a pause; one utterance gives several results -------------
-#> 6 results in order: types "Agenda for monday.", list_start, types "Review the budget.",
+#> 6 results in order: types "Agenda for Monday.", list_start, types "Review the budget.",
 #> list_next, types "Book the venue." (filler and repeat removed), list_end
 agenda for monday / start numbered list / review the budget / next item / book the uh the venue / exit list | 0.95
 

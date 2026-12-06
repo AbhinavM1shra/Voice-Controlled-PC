@@ -23,7 +23,7 @@ public class PauseSplitTests
             [IntentAction.TypeText, IntentAction.ListStart, IntentAction.TypeText, IntentAction.ListNext,
              IntentAction.TypeText, IntentAction.ListEnd, IntentAction.TypeText],
             results.Select(r => r.Intent!.Action));
-        Assert.Equal("Agenda for monday.", Text(results[0].Intent));
+        Assert.Equal("Agenda for Monday.", Text(results[0].Intent));
         Assert.Equal("Review the budget.", Text(results[2].Intent));
         Assert.Equal("Book the venue.", Text(results[4].Intent));
         Assert.Equal("We meet at ten.", Text(results[6].Intent));
@@ -69,7 +69,7 @@ public class PauseSplitTests
     public void Pauses_without_a_command_stay_one_dictation()
     {
         var results = new Run().SayAll("i think / we should / meet on tuesday | 0.95");
-        Assert.Equal("I think we should meet on tuesday.", Text(Assert.Single(results).Intent));
+        Assert.Equal("I think we should meet on Tuesday.", Text(Assert.Single(results).Intent));
     }
 
     [Fact]

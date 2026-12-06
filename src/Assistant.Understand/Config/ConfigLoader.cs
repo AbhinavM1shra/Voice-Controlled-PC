@@ -28,6 +28,8 @@ public static class ConfigLoader
         var escapeWords = Words(dto.EscapeWords, "escape_words");
         var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
         if (escapeWords.Overlaps(forceCommandWords)) throw new InvalidDataException("escape_words and force_command_words overlap.");
+        foreach (var name in dto.Capitalize.Classes.Where(c => !dto.SelfCorrection.ClosedClasses.ContainsKey(c)))
+            throw new InvalidDataException($"capitalize.classes: '{name}' is not in self_correction.closed_classes.");
 
         return new UnderstandConfig
         {
@@ -59,6 +61,8 @@ public static class ConfigLoader
             ClosedClassPatterns = dto.SelfCorrection.ClosedClassPatterns.ToDictionary(
                 kv => kv.Key,
                 kv => new System.Text.RegularExpressions.Regex(kv.Value, System.Text.RegularExpressions.RegexOptions.CultureInvariant)),
+            CapitalizeClasses = dto.Capitalize.Classes,
+            CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
             BulletMarker = Required(dto.Lists.BulletMarker, "lists.bullet_marker"),
         };
@@ -102,6 +106,7 @@ public sealed class UnderstandYaml
     public List<string> NotFillers { get; set; } = [];
     public ProtectedYaml Protected { get; set; } = new();
     public SelfCorrectionYaml SelfCorrection { get; set; } = new();
+    public CapitalizeYaml Capitalize { get; set; } = new();
     public ListsYaml Lists { get; set; } = new();
 }
 
@@ -119,6 +124,12 @@ public sealed class ThresholdsYaml
 public sealed class PausesYaml
 {
     public int CommandPauseMs { get; set; }
+}
+
+public sealed class CapitalizeYaml
+{
+    public List<string> Classes { get; set; } = [];
+    public List<string> OnlyNextToNumber { get; set; } = [];
 }
 
 public sealed class FocusedAppSuffixYaml

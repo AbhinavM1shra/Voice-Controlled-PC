@@ -71,6 +71,11 @@ Block 7 (dictation):
   clock times like `3:30pm`). Both words around the marker must be in the same class.
 - **Held-out fillers** ("ummmm", "uhhh", "hmmmm") are fillers too: any letter of a filler may
   repeat, none may be dropped. Real words of that shape stay (`not_fillers`: "err").
+- **A filler right after a number is a unit** and is kept: "cut it to 5 mm" keeps "mm"
+  (part of `protected.numbers`). The cost: a real filler after a number ("3 um options") stays.
+- **Weekdays and months get a capital** in clean style ("Meet Wednesday", "in January"),
+  from the `closed_classes` named in `capitalize.classes`. "May" and "March" are also ordinary
+  words, so they get one only next to a number ("May 5", "5 March"; "we may meet" stays).
 - **Only fillers** ("um uh") give `kind: none`, `action: none`, since there's nothing to type.
 - **removed[]** has one entry per deletion: fillers one word each, a repeat or correction as
   one span. `conf` appears only on self-corrections, as in example B.
@@ -83,7 +88,8 @@ Aligned with the partner architecture (Layer 4 and 5a), with no change to any me
 - **Command and dictation mode.** With no focused field (`focused_field: null`) every
   utterance is a command. An utterance that is not a usable command gives `kind: none`, with
   args `heard`, `matched_phrase` (the closest phrase, or null) and `reason` (`no_match`,
-  `not_valid_in_state`, `not_said_alone`, `not_confident`) for a "did you mean" hint. In a
+  `not_valid_in_state`, `not_said_alone`, `not_confident`, `no_control_match`) for a "did you
+  mean" hint, or for a later SLM step. Every command `kind: none` carries a reason. In a
   text field, today's rule applies. "command mode" and "dictation mode" (`set_mode`,
   `args.mode`) override focus until focus moves to another app or field.
 - **Extra words around a command.** Leading fillers, `polite_words` at either end ("umm,
@@ -96,7 +102,7 @@ Aligned with the partner architecture (Layer 4 and 5a), with no change to any me
   "click here" or "click banana" passes all four checks, but no control fits (no accept, no
   clarify). Rather than drop the words, Part 2 types them: `mode.decision` says `dictation`
   with all four checks true. In command mode (or after "command") it stays `kind: none` with
-  `control_query` and `best_match`. A clarify (example E) is unchanged.
+  reason `no_control_match`, `control_query` and `best_match`. A clarify (example E) is unchanged.
 - **set_mode args.mode** is `spelling`, `command`, `dictation` or `listening`.
   "wake up" and leaving spelling ("stop spelling", now also "done") send `listening`
   (stop spelling used to send `dictation`). Spelling also starts with "spell that".
