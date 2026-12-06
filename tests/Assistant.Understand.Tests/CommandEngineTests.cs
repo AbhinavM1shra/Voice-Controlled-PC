@@ -110,6 +110,40 @@ public class CommandEngineTests
         Assert.Equal("open <app>", intent.Args["matched_phrase"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("open visual studio code | 0.95", "visual studio code")] // from dictation_style.verbatim.apps
+    [InlineData("switch to whatsapp | 0.95", "whatsapp")]
+    [InlineData("open notepad please | 0.95", "notepad")]
+    public void An_app_slot_takes_a_known_app_name(string line, string app)
+    {
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var (_, intent) = run.Say(line);
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(app, intent.Args["app"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("open your heart | 0.95")]
+    [InlineData("open sent items | 0.95")]
+    [InlineData("open up the attachment menu | 0.95")]
+    [InlineData("switch to word and make it bold | 0.95")]
+    public void An_app_slot_does_not_take_any_words(string line)
+    {
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var (_, intent) = run.Say(line);
+        Assert.Equal(IntentKind.None, intent!.Kind); // grammar only here; with block 6b on, the SLM is asked
+        Assert.Null(intent.Args["app"]);
+    }
+
+    [Fact]
+    public void Open_with_words_that_are_no_app_is_typed_in_a_text_field()
+    {
+        var (_, intent) = new Run().Say("open your heart | 0.95");
+        Assert.Equal(IntentKind.Dictation, intent!.Kind);
+    }
+
     [Fact]
     public void Fixed_args_come_from_the_command_data()
     {

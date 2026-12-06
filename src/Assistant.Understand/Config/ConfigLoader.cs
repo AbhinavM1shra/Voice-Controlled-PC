@@ -41,6 +41,9 @@ public static class ConfigLoader
             AppSuffixPrepositions = Words(dto.FocusedAppSuffix.Prepositions, "focused_app_suffix.prepositions"),
             AppSuffixArticles = Words(dto.FocusedAppSuffix.Articles, "focused_app_suffix.articles"),
             DeicticWords = Words(dto.DeicticWords, "deictic_words"),
+            KnownApps = Words(dto.KnownApps, "known_apps")
+                .Concat(dto.DictationStyle.Clean.Apps.Concat(dto.DictationStyle.Verbatim.Apps).Select(TextNorm.Simplify))
+                .ToHashSet(StringComparer.Ordinal),
             MaxRepeatWordLength = Positive(dto.Normalise.MaxRepeatWordLength, "normalise.max_repeat_word_length"),
             MaxFragmentLength = Positive(dto.Normalise.MaxFragmentLength, "normalise.max_fragment_length"),
             DictationStyle = new DictationStyleRules(
@@ -127,6 +130,7 @@ public sealed class UnderstandYaml
     public List<string> PoliteWords { get; set; } = [];
     public FocusedAppSuffixYaml FocusedAppSuffix { get; set; } = new();
     public List<string> DeicticWords { get; set; } = [];
+    public List<string> KnownApps { get; set; } = [];
     public NormaliseYaml Normalise { get; set; } = new();
     public DictationStyleYaml DictationStyle { get; set; } = new();
     public List<string> Fillers { get; set; } = [];

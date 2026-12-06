@@ -37,6 +37,17 @@ pauses:
   # Partner architecture default for the command pause.
   command_pause_ms: 300
 
+# Names the <app> slot of "open <app>" / "switch to <app>" accepts, with the dictation_style apps
+# below. The snapshot does not list installed apps, so this is a fixed list. Without it the slot
+# took any words: "open your heart" opened an app called "your heart", "switch to word and make
+# it bold" switched to "word and make it bold". Another name is not a grammar command: in command
+# mode block 6b is asked, and may still pick "open <app>" and name the app.
+known_apps: [Outlook, Word, Excel, PowerPoint, OneNote, Teams, Microsoft Teams, WhatsApp, Notepad,
+             Notepad plus plus, Calculator, Paint, Chrome, Google Chrome, Edge, Microsoft Edge,
+             Firefox, File Explorer, Explorer, Settings, Control Panel, Task Manager, Spotify, Zoom,
+             Slack, Discord, Skype, VS Code, Terminal, Photos, Camera, Clock, Calendar, Mail, Maps,
+             Snipping Tool, Microsoft Store, Store, Media Player, Acrobat, Adobe Reader]
+
 # Words the <this> slot accepts ("close this" -> the focused window).
 deictic_words: [this, that, it]
 
@@ -118,7 +129,10 @@ slm:
   escalate_reasons: [no_match, not_said_alone, no_control_match]   # never not_valid_in_state
   # Pre-filter: escalate only if the words contain one of these, or a word close to a control name.
   action_words: [click, press, tap, open, close, scroll, switch, show, hide, go, make, turn, set,
-                 select, copy, paste, delete, undo, save, send, type]
+                 select, copy, paste, delete, undo, save, send, type,
+                 move, shut, back, rid, minimise, minimize, maximise, maximize, launch, quit, exit]
+                 # the second line from the test suite: "move down a little", "take me back",
+                 # "shut this window", "get rid of this window" never reached the SLM
   control_word_similarity: 0.6
   max_controls: 50              # controls on the menu, nearest to the focus first
   max_steps: 3

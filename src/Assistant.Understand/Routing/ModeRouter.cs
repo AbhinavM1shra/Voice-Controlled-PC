@@ -102,7 +102,7 @@ public sealed class ModeRouter
     }
 
     private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords) =>
-        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords)
+        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _config.KnownApps)
             .Select(m => m.IsFull && !SlotFits(m, maxNameWords) ? m with { IsFull = false } : m)
             .ToList();
 

@@ -22,15 +22,17 @@ public sealed record PhraseMatch(
 public static class PhraseMatcher
 {
     /// <summary>Every place any pattern matches, whole utterance or part of it.</summary>
+    /// <param name="knownApps">Names an &lt;app&gt; slot may hold (simplified, e.g. "visual studio code"); null: any words.</param>
     public static IReadOnlyList<PhraseMatch> FindAll(
-        IReadOnlyList<NormToken> tokens, IEnumerable<CommandDef> commands, IReadOnlySet<string> deicticWords)
+        IReadOnlyList<NormToken> tokens, IEnumerable<CommandDef> commands, IReadOnlySet<string> deicticWords,
+        IReadOnlySet<string>? knownApps = null)
     {
         var matches = new List<PhraseMatch>();
         foreach (var command in commands)
         foreach (var pattern in command.Patterns)
         for (var start = 0; start < tokens.Count; start++)
         {
-            if (TryMatchAt(tokens, start, pattern, deicticWords, out var end, out var slot))
+            if (TryMatchAt(tokens, start, pattern, deicticWords, knownApps, out var end, out var slot))
             {
                 matches.Add(new PhraseMatch(command, pattern, start, end, slot, start == 0 && end == tokens.Count));
             }
@@ -55,7 +57,7 @@ public static class PhraseMatcher
 
     private static bool TryMatchAt(
         IReadOnlyList<NormToken> tokens, int start, CommandPattern pattern, IReadOnlySet<string> deictic,
-        out int end, out IReadOnlyList<NormToken> slot)
+        IReadOnlySet<string>? knownApps, out int end, out IReadOnlyList<NormToken> slot)
     {
         end = start;
         slot = [];
@@ -82,6 +84,9 @@ public static class PhraseMatcher
                     if (!LiteralsAt(tokens, slotEnd, pattern.Suffix)) continue;
                     var candidate = tokens.Skip(slotStart).Take(slotEnd - slotStart).ToList();
                     if (pattern.Slot == SlotKind.Number && NumberWords.TryParse(candidate.Select(t => t.Text).ToList()) is null) continue;
+                    // "open your heart", "switch to word and make it bold": an app slot holds only an app name.
+                    if (pattern.Slot == SlotKind.App && knownApps is not null
+                        && !knownApps.Contains(string.Join(' ', candidate.Select(t => t.Text)))) continue;
                     slot = candidate;
                     end = slotEnd + pattern.Suffix.Count;
                     return true;

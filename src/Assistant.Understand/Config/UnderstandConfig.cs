@@ -66,6 +66,11 @@ public sealed record UnderstandConfig
     /// <summary>"the", optional between the preposition and the app's name.</summary>
     public required IReadOnlySet<string> AppSuffixArticles { get; init; }
     public required IReadOnlySet<string> DeicticWords { get; init; }
+    /// <summary>
+    /// App names the grammar's &lt;app&gt; slot accepts, simplified ("visual studio code"): known_apps
+    /// plus the dictation_style apps. Any other name goes to block 6b, which may still name it.
+    /// </summary>
+    public required IReadOnlySet<string> KnownApps { get; init; }
     public required int MaxRepeatWordLength { get; init; }
     public required int MaxFragmentLength { get; init; }
     public required DictationStyleRules DictationStyle { get; init; }

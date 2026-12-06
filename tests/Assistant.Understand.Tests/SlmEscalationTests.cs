@@ -71,6 +71,29 @@ public class SlmEscalationTests
         Assert.Equal("WhatsApp", intent.Args["app"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("take me back | 0.95", "go back")]
+    [InlineData("shut this window | 0.95", "close this")]
+    [InlineData("get rid of this window | 0.95", "close this")]
+    [InlineData("move down a little | 0.95", "scroll down")]
+    public async Task Command_verbs_the_grammar_lacks_reach_the_slm(string line, string label)
+    {
+        var assist = FakeAssist.Picking(label);
+        var (_, intent) = await CommandMode(assist).SayAsync(line);
+        Assert.Single(assist.Asks);
+        Assert.Equal("slm", intent!.Args["source"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_app_name_the_grammar_does_not_know_goes_to_the_slm()
+    {
+        var assist = FakeAssist.Picking("open <app>", app: "Obsidian");
+        var (_, intent) = await CommandMode(assist).SayAsync("open obsidian | 0.95");
+        Assert.Equal([SlmAsk.Pick, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
+        Assert.Equal(IntentAction.OpenApp, intent!.Action);
+        Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task An_app_item_without_an_app_name_is_rejected()
     {

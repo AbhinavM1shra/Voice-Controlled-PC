@@ -1,0 +1,3 @@
+run,date,change,passed,total,grammar_only_passed,slm_fixed,slm_broke,slm_p50_ms,slm_p95_ms
+1,2026-12-07,"Baseline: fast menu design (bbaa21f)",99,116,84,18,3,48,63
+2,2026-12-07,"App slot takes only known app names; pre-filter verbs move, shut, back, rid...",105,116,86,22,3,42,50
