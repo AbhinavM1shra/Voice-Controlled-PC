@@ -32,7 +32,7 @@ SLM), runs with `:suite`: every case with the SLM and grammar only, written to
 
 ```powershell
 ":suite" | dotnet run --project src/Assistant.Harness
-```|off`, `:bench` (runs `data/bench.yaml`).
+```
 
 ## Block 6b: SLM escalation
 
