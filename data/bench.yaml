@@ -1,0 +1,93 @@
+# Labelled utterances for block 6b (harness :bench, and the integration test).
+# mode: command = no text field focused; dictation = cursor in the message body.
+# app: outlook (Send, Attach File, Sent Items, Message body) or word (Bold, Page 1 content).
+# expect: command | plan | clarify | not_a_command | clarify_or_not_a_command | dictation | none
+# escalated: false rows prove the SLM is NOT asked; true rows that it is.
+
+# ---- The four kinds the grammar can't handle -------------------------------------------
+- say: please send
+  expect: command
+  action: invoke
+  control: Send
+  escalated: true
+- say: thanks for the update
+  expect: not_a_command
+  escalated: false              # the pre-filter stops it: no action word, no control word
+- say: click here
+  expect: clarify_or_not_a_command
+  escalated: true
+- say: click send on whatsapp
+  expect: plan
+  steps: 2
+  escalated: true
+
+# ---- More natural commands ---------------------------------------------------------------
+- say: hit the send button
+  expect: command
+  control: Send
+  escalated: true
+- say: send it
+  expect: command
+  control: Send
+  escalated: true
+- say: attach a file
+  expect: command
+  control: Attach File
+  escalated: true
+- say: show me my sent items
+  expect: command
+  control: Sent Items
+  escalated: true
+- say: scroll down a bit
+  expect: command
+  action: scroll
+  escalated: true
+- say: go back to where I was
+  expect: command
+  action: go_back
+  escalated: true
+- say: make it bold
+  app: word
+  expect: command
+  control: Bold
+  escalated: true
+- say: switch to word and make it bold
+  expect: plan
+  steps: 2
+  escalated: true
+
+# ---- Not commands: must stay silent ------------------------------------------------------
+- say: send my love to everyone at home
+  expect: not_a_command
+- say: i am going to lunch now
+  expect: not_a_command
+  escalated: false
+
+# ---- Never escalated -----------------------------------------------------------------------
+- say: click send
+  expect: command
+  control: Send
+  escalated: false              # the grammar already handles it
+- say: please click send
+  expect: command
+  control: Send
+  escalated: false
+- say: close this window please
+  expect: command
+  action: close_window
+  escalated: false
+- say: next item
+  expect: none
+  escalated: false              # not_valid_in_state: a deliberate no
+- say: please send
+  confidence: 0.5
+  expect: none
+  escalated: false              # the words may be wrong: ask to repeat instead
+- say: um i think we should meet
+  mode: dictation
+  expect: dictation
+  escalated: false
+- say: please send the report by friday
+  mode: dictation
+  expect: dictation
+  escalated: false

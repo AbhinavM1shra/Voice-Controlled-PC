@@ -2,6 +2,7 @@ using Assistant.Contracts;
 using Assistant.Contracts.Examples;
 using Assistant.Harness;
 using Assistant.Understand;
+using Assistant.Understand.Assist;
 
 // Console harness: fake speech + fake screen -> Part 2 -> JSON on stdout.
 // Type a line (see :help), or pipe a script in: Get-Content demo.txt | dotnet run --project src/Assistant.Harness
@@ -10,7 +11,10 @@ var clock = new SystemClock();
 var data = UnderstandData.Load();
 var screen = new FakeScreenModel(clock);
 var speech = new FakeSpeechSource(clock, firstUtteranceId: 1);
-var pipeline = new UnderstandPipeline(data, clock);
+// Block 6b: the SLM runtime from understand.yaml (slm:). Connects in the background; grammar only until then.
+var assist = LanguageAssist.Create(data.Config.Slm);
+var pipeline = new UnderstandPipeline(data, clock, assist: assist);
+pipeline.Escalation.Log += message => Console.WriteLine($"  ({message})");
 using var service = new UnderstandService(speech, screen, pipeline);
 
 speech.OnPartial += p => Console.WriteLine($"  (speech.partial \"{p.Text}\" ignored: never act on partials)");
@@ -77,6 +81,17 @@ bool Meta(string command)
                 + $" ({(pipeline.State.ChosenMode is null ? "from focus" : "chosen by voice")}),"
                 + $" style overrides: {string.Join(", ", pipeline.State.StyleOverrides.Select(kv => $"{kv.Key}={kv.Value}"))}");
             break;
+        case "slm" when words.Length == 2 && words[1].ToLowerInvariant() is "on" or "off":
+            pipeline.Escalation.Enabled = words[1].Equals("on", StringComparison.OrdinalIgnoreCase);
+            Console.WriteLine($"  slm escalation {(pipeline.Escalation.Enabled ? "on" : "off (grammar only)")}");
+            break;
+        case "slm" when words.Length == 2 && words[1].Equals("status", StringComparison.OrdinalIgnoreCase):
+            if (assist is OpenAiCompatibleAssist remote) remote.WaitForCheckAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            Console.WriteLine($"  slm: {(assist is IDescribeAssist d ? d.Describe() : assist.GetType().Name)}; escalation {(pipeline.Escalation.Enabled ? "on" : "off")}");
+            break;
+        case "bench":
+            RunBench(words.Length > 1 ? string.Join(' ', words[1..]) : Bench.DefaultFile);
+            break;
         case "example" when words.Length == 2:
             Replay(words[1].ToUpperInvariant());
             break;
@@ -91,11 +106,30 @@ bool Meta(string command)
                   :screen                    print the current screen.snapshot
                   :state                     print Part 2's own mode state
                   :example A..F              replay a worked example from examples.json and diff it
+                  :slm on|off                block 6b: ask the SLM when a command fails (or grammar only)
+                  :slm status                runtime, model, availability, endpoint
+                  :bench [file]              run labelled utterances (default data/bench.yaml) and score them
                   :quit
                 """);
             break;
     }
     return true;
+}
+
+void RunBench(string path)
+{
+    if (!File.Exists(path))
+    {
+        Console.WriteLine($"  ! No bench file {path}");
+        return;
+    }
+    if (assist is OpenAiCompatibleAssist remote) remote.WaitForCheckAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+    Console.WriteLine($"  bench {path}");
+    Console.WriteLine($"  slm: {(assist is IDescribeAssist d ? d.Describe() : assist.GetType().Name)}; escalation {(pipeline.Escalation.Enabled ? "on" : "off")}");
+    if (!assist.IsAvailable) Console.WriteLine("  (no SLM: rows that need it will MISS; the escalated: false rows still prove it is not called)");
+    var summary = Bench.RunAsync(data, assist, Bench.Load(path), pipeline.Escalation.Enabled,
+        r => Console.WriteLine(Bench.Describe(r))).GetAwaiter().GetResult();
+    foreach (var line in Bench.Report(summary)) Console.WriteLine(line);
 }
 
 void Replay(string id)

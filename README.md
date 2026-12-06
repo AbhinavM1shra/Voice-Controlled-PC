@@ -7,8 +7,8 @@ Turns recognised speech (`speech.final`) plus the screen (`screen.snapshot`) int
 | Project | What |
 | --- | --- |
 | `src/Assistant.Contracts` | Records and enums for every contract message, `ContractJson` (exact wire format), `ISpeechSource`, `IScreenModel`, `IClock`, and an examples.json loader and diff |
-| `src/Assistant.Understand` | Block 5 `Routing/ModeRouter`, Block 6 `Commands/CommandEngine`, Block 7 `Dictation/DictationEngine` and `ListStateMachine`, `UnderstandPipeline` |
-| `src/Assistant.Harness` | Console harness with `FakeSpeechSource` and `FakeScreenModel` |
+| `src/Assistant.Understand` | Block 5 `Routing/ModeRouter`, Block 6 `Commands/CommandEngine`, Block 6b `Assist/SlmEscalation` (SLM behind `ILanguageAssist`), Block 7 `Dictation/DictationEngine` and `ListStateMachine`, `UnderstandPipeline` |
+| `src/Assistant.Harness` | Console harness with `FakeSpeechSource` and `FakeScreenModel`; `Bench` for `data/bench.yaml` |
 | `tests/Assistant.Understand.Tests` | xUnit. Examples A-F come from examples.json; every produced message is validated against contract.schema.json |
 | `data/` | `commands.yaml` (command patterns) and `understand.yaml` (thresholds, word lists, app styles, escapes, pause length) |
 
@@ -24,6 +24,33 @@ Get-Content demo/try-it.txt | dotnet run --project src/Assistant.Harness
 In the harness, type `click send | 0.93`, or `c c close this | 0.81 | hands_free | stammer`
 (`word:0.86` sets one word's confidence; ` / ` is a pause and gives the words timings),
 `:app word`, `:list numbered`, `:field off` (no text field: command mode), `:example C`, `:help`.
+Block 6b: `:slm status`, `:slm on|off`, `:bench` (runs `data/bench.yaml`).
+
+## Block 6b: SLM escalation
+
+In command mode, when the grammar gives `kind: none`, Part 2 can ask a small on-device language
+model what was meant. It is optional: with no model running, everything works grammar-only.
+
+- **When.** Only all of: command mode; kind none; reason `no_match`, `not_said_alone` or
+  `no_control_match` (never `not_valid_in_state`); speech confidence >= 0.6; not asleep; the
+  model available; and a pre-filter: the words contain an action word (`slm.action_words`) or a
+  word close to a control name on screen. "thanks for the update" never reaches the model.
+- **Runtime.** `ILanguageAssist`: `FoundryLocalAssist` (endpoint "auto" asks
+  `foundry service status`), `OpenVinoAssist` (stub, same OpenAI-compatible API), `NullAssist`.
+  Chosen by `slm.runtime`; connects in the background, never blocks startup, re-checks every
+  60 s while down. Asks for a JSON schema; if the server refuses, JSON in the prompt only.
+- **Prompt.** The fixed part (rules, allowed actions, output shape) is generated from
+  `commands.yaml`. The live part has the app, focus, mode, list state, last 3 commands, up to
+  50 controls nearest the focus (never a password field), what was heard and why the grammar failed.
+- **The model proposes; the code decides.** Every action must be in `commands.yaml` and valid
+  in the list state; every control on screen, enabled and with the pattern the action needs;
+  args one of the command's own arg sets; at most 3 steps; confidence 0 to 1. Otherwise
+  `kind: none`, reason `slm_invalid`. Timeout (3 s) or no usable answer: `slm_unavailable`.
+- **Results.** `command` and `clarify` look exactly like the grammar's. `not_a_command` is a
+  silent kind none (`slm_not_a_command`). A plan travels as kind none with reason
+  `slm_plan_needs_v2` and `args.steps`, because v1 has no `kind: "plan"`. Every 6b intent has
+  `args.source: "slm"`, `slm_latency_ms`, `model`. See [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
+- **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
 ## Interpretations beyond the brief
 
