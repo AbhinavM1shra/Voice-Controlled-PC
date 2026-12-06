@@ -7,8 +7,11 @@ using Assistant.Understand.Config;
 namespace Assistant.Understand.Assist;
 
 /// <summary>
-/// The prompt in two parts. The system part is fixed for a given commands.yaml (rules, allowed
-/// actions, output shape), so a runtime can cache it. The user part is the live context.
+/// The prompt in two parts. The system part is fixed (the task, the rules, the answer shape), so
+/// a runtime can cache it. The user part is the live context and a numbered menu of everything
+/// the user could have meant on this screen, built from commands.yaml. The model only answers
+/// with menu numbers: a small model picks from a list far better (and faster) than it writes
+/// actions and control ids itself, and it cannot name anything that is not there.
 /// </summary>
 public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
 {
@@ -16,48 +19,73 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
 
     public string System => _system ??= BuildSystem();
 
-    private string BuildSystem() => $$$"""
-        You interpret one spoken request for a Windows voice-control assistant used by people
-        who cannot use a mouse or keyboard. The command grammar did not understand the request.
-        Decide what the user wants the computer to do, using only what is listed.
+    private string BuildSystem()
+    {
+        var amountActions = actions.All.Where(a => a.TakesAmount).Select(a => a.Wire).Order(StringComparer.Ordinal).ToList();
+        var amount = amountActions.Count == 0
+            ? "amount: always null."
+            : $"amount: a number the user said, only with {string.Join(" or ", amountActions)}; else null.";
+        // Tested on Phi-4-mini: a one-line example answer keeps the output short (an all-zero
+        // template made it copy confidence 0.0), and the "other words" line is what gets
+        // paraphrases ("hit the send button") mapped.
+        return $$$"""
+            You help a voice-control assistant for people who cannot use a mouse or keyboard.
+            The user said something the command grammar did not understand. Pick what they meant
+            from the numbered MENU. The user may say a menu item in other words: "hit the send button"
+            is "click Send", "go down a bit" is "scroll down".
 
-        Rules:
-        - Use only the actions listed under ACTIONS, spelled exactly.
-        - Use only control ids listed under CONTROLS. Never invent a control or an action.
-        - result "command": exactly 1 step.
-        - result "plan": 2 or {{{config.MaxSteps}}} steps, in order. At most {{{config.MaxSteps}}} steps.
-          A step after switch_app or open_app acts on a window that is not on screen yet: give
-          control_id null and the control's name in control_name.
-        - result "clarify": the request fits two or more listed controls equally well. Give a short
-          question and the options (control ids from CONTROLS). No steps.
-        - result "not_a_command": the words are not a request to the computer (talking to someone,
-          dictating text, thinking aloud), or nothing listed fits. No steps. When unsure, use this.
-        - confidence: how sure you are, from 0 to 1.
+            Answer with one line of JSON, like {"result": "command", "pick": [4], "app": null, "amount": null, "confidence": 0.8}
+            - result "command": one menu item fits. pick has its number.
+            - result "clarify": two or more items fit equally well; the user will be asked which. pick has their numbers.
+            - result "plan": the user asked for 2 or {{{config.MaxSteps}}} things in a row. pick has their numbers, in order.
+            - result "not_a_command": the words are not a request to the computer (talking to someone,
+              dictating text, thinking aloud), or nothing on the menu fits. pick is [].
+            - app: the app's name, only with an item that says <app>; else null.
+            - {{{amount}}}
+            - confidence: how likely it is that you picked what the user meant, from 0 to 1.
+            """;
+    }
 
-        ACTIONS:
-        {{{actions.Describe()}}}
-        Answer with one JSON object only, no other text:
-        {"result": "command" | "plan" | "clarify" | "not_a_command",
-         "steps": [{"action": "<action>", "control_id": "<id or null>", "control_name": null, "args": {}}],
-         "question": null, "options": [{"control_id": "<id>", "name": "<name>"}], "confidence": 0.0}
-        """;
-
-    public string User(string heard, string reason, string? matchedPhrase, ScreenSnapshot screen, PipelineState state)
+    public string User(string heard, IReadOnlyList<MenuItem> menu, ScreenSnapshot screen, PipelineState state)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"APP: {screen.FocusedApp.Name}, window \"{screen.FocusedApp.WindowTitle}\"");
         sb.AppendLine($"FOCUSED FIELD: {(screen.FocusedField is { } f ? ContractEnum.ToWire(f.Kind) : "none")}");
-        sb.AppendLine($"MODE: {ContractEnum.ToWire(state.ListeningMode(screen))}, list state {ContractEnum.ToWire(screen.ListState)}");
+        if (screen.ListState != ListState.None) sb.AppendLine($"LIST: {ContractEnum.ToWire(screen.ListState)}");
         sb.AppendLine($"RECENT COMMANDS: {(state.RecentCommands.Count == 0 ? "none" : string.Join("; ", state.RecentCommands))}");
-        sb.AppendLine("CONTROLS:");
-        foreach (var c in Controls(screen))
-        {
-            var patterns = string.Join(", ", c.Patterns.Select(ContractEnum.ToWire));
-            sb.AppendLine($"[{c.Id}] {c.ControlType} \"{c.Name}\" ({patterns})");
-        }
+        sb.AppendLine("MENU:");
+        foreach (var item in menu) sb.AppendLine($"{item.Number}. {item.Label}");
         sb.AppendLine($"HEARD: \"{heard}\"");
-        sb.AppendLine($"GRAMMAR: {reason}{(matchedPhrase is null ? "" : $", closest phrase \"{matchedPhrase}\"")}");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Every command live in normal mode and valid in the list state, except slm.menu_exclude
+    /// and commands that act on a field when no field has focus. A command whose pattern has a
+    /// &lt;control&gt; slot gives one item per usable control (one with the pattern the action
+    /// needs); a command that can also be said without a control gives a control-less item too.
+    /// </summary>
+    public IReadOnlyList<MenuItem> Menu(ScreenSnapshot screen)
+    {
+        var controls = Controls(screen);
+        var items = new List<MenuItem>();
+        foreach (var command in actions.Commands)
+        {
+            if (config.MenuExclude.Contains(command.Id) || !command.IsValidIn(screen.ListState)) continue;
+            if (command.Target == CommandTarget.FocusedField && screen.FocusedField is null) continue;
+            var spec = actions.SpecOf(command);
+            if (command.Patterns.FirstOrDefault(p => p.Slot == SlotKind.Control) is { } withControl)
+            {
+                foreach (var c in controls.Where(c => spec.RequiredPattern is not { } p || c.Patterns.Contains(p)))
+                    items.Add(new MenuItem(items.Count + 1, withControl.Text.Replace("<control>", c.Name), spec, command, c));
+            }
+            if (command.Patterns.All(p => p.Slot == SlotKind.Control)) continue;
+            var plain = command.Patterns.FirstOrDefault(p => p.Slot is null)
+                ?? command.Patterns.First(p => p.Slot != SlotKind.Control);
+            var label = plain.Text.Replace("<this>", "this").Replace("<number>", "").Trim();
+            items.Add(new MenuItem(items.Count + 1, label, spec, command, null));
+        }
+        return items;
     }
 
     /// <summary>
@@ -90,54 +118,27 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
         ["type"] = "object",
         ["properties"] = new JsonObject
         {
-            ["result"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("command", "plan", "clarify", "not_a_command") },
-            ["steps"] = new JsonObject
+            ["result"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("command", "clarify", "plan", "not_a_command") },
+            ["pick"] = new JsonObject
             {
                 ["type"] = "array",
+                ["items"] = new JsonObject { ["type"] = "integer" },
                 ["maxItems"] = config.MaxSteps,
-                ["items"] = new JsonObject
-                {
-                    ["type"] = "object",
-                    ["properties"] = new JsonObject
-                    {
-                        ["action"] = new JsonObject
-                        {
-                            ["type"] = "string",
-                            ["enum"] = new JsonArray(actions.All.Select(a => (JsonNode)JsonValue.Create(a.Wire)!).ToArray()),
-                        },
-                        ["control_id"] = new JsonObject { ["type"] = new JsonArray("string", "null") },
-                        ["control_name"] = new JsonObject { ["type"] = new JsonArray("string", "null") },
-                        ["args"] = new JsonObject { ["type"] = "object" },
-                    },
-                    ["required"] = new JsonArray("action", "control_id", "args"),
-                },
             },
-            ["question"] = new JsonObject { ["type"] = new JsonArray("string", "null") },
-            ["options"] = new JsonObject
-            {
-                ["type"] = "array",
-                ["items"] = new JsonObject
-                {
-                    ["type"] = "object",
-                    ["properties"] = new JsonObject
-                    {
-                        ["control_id"] = new JsonObject { ["type"] = "string" },
-                        ["name"] = new JsonObject { ["type"] = "string" },
-                    },
-                    ["required"] = new JsonArray("control_id", "name"),
-                },
-            },
+            ["app"] = new JsonObject { ["type"] = new JsonArray("string", "null") },
+            ["amount"] = new JsonObject { ["type"] = new JsonArray("integer", "null") },
             ["confidence"] = new JsonObject { ["type"] = "number", ["minimum"] = 0, ["maximum"] = 1 },
         },
-        ["required"] = new JsonArray("result", "steps", "confidence"),
+        ["required"] = new JsonArray("result", "pick", "app", "amount", "confidence"),
+        ["additionalProperties"] = false,
     };
 }
 
 /// <summary>Reads the model's answer. Shape only; <see cref="SlmEscalation"/> checks meaning.</summary>
 public static class SlmJson
 {
-    /// <summary>The answer, or null with the reason. Tolerates a ```json fence around the object.</summary>
-    public static SlmResponse? Parse(string text, out string? error)
+    /// <summary>The answer, or null with the reason. Tolerates a ```json fence or text around the object.</summary>
+    public static SlmAnswer? Parse(string text, out string? error)
     {
         error = null;
         var json = text.Trim();
@@ -150,35 +151,24 @@ public static class SlmJson
             if (JsonNode.Parse(json) is not JsonObject o) { error = "not an object"; return null; }
             if (o["result"]?.GetValueKind() != JsonValueKind.String) { error = "result missing"; return null; }
             if (o["confidence"]?.GetValueKind() != JsonValueKind.Number) { error = "confidence missing"; return null; }
-            var steps = new List<SlmStep>();
-            if (o["steps"] is JsonArray stepArray)
+            var picks = new List<int>();
+            if (o["pick"] is JsonArray array)
             {
-                foreach (var s in stepArray)
+                foreach (var n in array)
                 {
-                    if (s is not JsonObject step || step["action"]?.GetValueKind() != JsonValueKind.String) { error = "a step has no action"; return null; }
-                    var args = step["args"] switch
-                    {
-                        JsonObject a => (JsonObject)a.DeepClone(),
-                        null => new JsonObject(),
-                        _ when step["args"]!.GetValueKind() == JsonValueKind.Null => new JsonObject(),
-                        _ => null,
-                    };
-                    if (args is null) { error = "step args is not an object"; return null; }
-                    steps.Add(new SlmStep(step["action"]!.GetValue<string>(), Str(step["control_id"]), args, Str(step["control_name"])));
+                    if (!WholeNumber(n, out var pick)) { error = "pick holds something other than whole numbers"; return null; }
+                    picks.Add(pick);
                 }
             }
-            else if (o["steps"] is not null && o["steps"]!.GetValueKind() != JsonValueKind.Null) { error = "steps is not an array"; return null; }
+            else if (!IsNull(o["pick"])) { error = "pick is not an array"; return null; }
 
-            var options = new List<SlmOption>();
-            if (o["options"] is JsonArray optionArray)
+            int? amount = null;
+            if (!IsNull(o["amount"]))
             {
-                foreach (var item in optionArray)
-                {
-                    if (item is not JsonObject opt || Str(opt["control_id"]) is not { } id) { error = "an option has no control_id"; return null; }
-                    options.Add(new SlmOption(id, Str(opt["name"]) ?? ""));
-                }
+                if (!WholeNumber(o["amount"], out var a)) { error = "amount is not a whole number"; return null; }
+                amount = a;
             }
-            return new SlmResponse(o["result"]!.GetValue<string>(), steps, Str(o["question"]), options, o["confidence"]!.GetValue<double>());
+            return new SlmAnswer(o["result"]!.GetValue<string>(), picks, Str(o["app"]), amount, o["confidence"]!.GetValue<double>());
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
@@ -186,6 +176,18 @@ public static class SlmJson
             return null;
         }
     }
+
+    private static bool WholeNumber(JsonNode? node, out int value)
+    {
+        value = 0;
+        if (node is null || node.GetValueKind() != JsonValueKind.Number) return false;
+        var d = node.GetValue<double>();
+        if (d != Math.Floor(d) || d is < int.MinValue or > int.MaxValue) return false;
+        value = (int)d;
+        return true;
+    }
+
+    private static bool IsNull(JsonNode? node) => node is null || node.GetValueKind() == JsonValueKind.Null;
 
     private static string? Str(JsonNode? node) =>
         node is not null && node.GetValueKind() == JsonValueKind.String ? node.GetValue<string>() : null;

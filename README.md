@@ -35,21 +35,36 @@ model what was meant. It is optional: with no model running, everything works gr
   `no_control_match` (never `not_valid_in_state`); speech confidence >= 0.6; not asleep; the
   model available; and a pre-filter: the words contain an action word (`slm.action_words`) or a
   word close to a control name on screen. "thanks for the update" never reaches the model.
-- **Runtime.** `ILanguageAssist`: `FoundryLocalAssist` (endpoint "auto" asks
-  `foundry service status`), `OpenVinoAssist` (OpenVINO Model Server at `http://localhost:8000/v1`, the default runtime), `NullAssist`.
-  Chosen by `slm.runtime`; connects in the background, never blocks startup, re-checks every
-  60 s while down. Asks for a JSON schema; if the server refuses, JSON in the prompt only.
-- **Prompt.** The fixed part (rules, allowed actions, output shape) is generated from
-  `commands.yaml`. The live part has the app, focus, mode, list state, last 3 commands, up to
-  50 controls nearest the focus (never a password field), what was heard and why the grammar failed.
-- **The model proposes; the code decides.** Every action must be in `commands.yaml` and valid
-  in the list state; every control on screen, enabled and with the pattern the action needs;
-  args one of the command's own arg sets; at most 3 steps; confidence 0 to 1. Otherwise
-  `kind: none`, reason `slm_invalid`. Timeout (3 s) or no usable answer: `slm_unavailable`.
-- **Results.** `command` and `clarify` look exactly like the grammar's. `not_a_command` is a
+- **Runtime.** `ILanguageAssist`: `OpenVinoAssist` (OpenVINO Model Server at
+  `http://localhost:8000/v1`, the default runtime), `FoundryLocalAssist` (endpoint "auto" asks
+  `foundry service status`), `NullAssist`. Chosen by `slm.runtime`; connects in the background,
+  never blocks startup, re-checks every 60 s while down. Asks for a JSON schema; if the server
+  refuses, JSON in the prompt only.
+- **The model picks from a menu.** Part 2 lists everything the user could mean on this screen,
+  numbered, from `commands.yaml`: each command valid in the list state, with one item per
+  usable control for a `<control>` command ("6. click Send", "12. go to Sent Items", "15. scroll
+  down", "2. switch to <app>"). Left out: `slm.menu_exclude` (sleep, stop, the mode switches),
+  commands that act on a field when none has focus, password fields, and controls beyond the 50
+  nearest the focus. The menu item's name is the command's first pattern. The model answers
+  `{"result", "pick": [numbers], "app", "amount", "confidence"}`. A first version that had the
+  model write actions and control ids itself took 2-6 s on Phi-4-mini and got 2 of 11 right;
+  the menu takes about 1.2 s and gets the natural commands right.
+- **The code decides.** Picks must be on the menu, the count must fit the result (1 for a
+  command, 2+ controls for clarify, 2-3 for a plan), an `<app>` item needs `app`; then the
+  same checks as before run on what the picks mean (action in `commands.yaml`, control
+  enabled with the pattern, args one of the command's own). Otherwise `kind: none`, reason
+  `slm_invalid`. Below `min_answer_confidence` (0.6): a silent `slm_not_confident`.
+  Timeout (3 s) or no usable answer: `slm_unavailable`.
+- **Results.** `command` and `clarify` look exactly like the grammar's; clarify's question is
+  built from the menu ("Did you mean click Send, or go to Sent Items?"). `not_a_command` is a
   silent kind none (`slm_not_a_command`). A plan travels as kind none with reason
   `slm_plan_needs_v2` and `args.steps`, because v1 has no `kind: "plan"`. Every 6b intent has
   `args.source: "slm"`, `slm_latency_ms`, `model`. See [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
+- **Known weakness (Phi-4-mini).** It is good at "which menu item is this?" and poor at "is
+  this a command at all?": words with an action word in them ("send my love to everyone at
+  home") get a confident pick (click Send), and neither its stated confidence nor the token
+  probabilities separate those. The guards are upstream: command mode only, and the pre-filter.
+  `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
 ## Interpretations beyond the brief

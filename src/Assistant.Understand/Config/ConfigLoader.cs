@@ -90,6 +90,8 @@ public static class ConfigLoader
             ControlWordSimilarity = Unit(s.ControlWordSimilarity, "slm.control_word_similarity"),
             MaxControls = Positive(s.MaxControls, "slm.max_controls"),
             MaxSteps = s.MaxSteps,
+            MinAnswerConfidence = Unit(s.MinAnswerConfidence, "slm.min_answer_confidence"),
+            MenuExclude = s.MenuExclude.ToHashSet(StringComparer.Ordinal),
         };
     }
 
@@ -169,6 +171,8 @@ public sealed class SlmYaml
     public double? ControlWordSimilarity { get; set; } = 0.6;
     public int MaxControls { get; set; } = 50;
     public int MaxSteps { get; set; } = 3;
+    public double? MinAnswerConfidence { get; set; } = 0.6;
+    public List<string> MenuExclude { get; set; } = [];
 }
 
 public sealed class CapitalizeYaml

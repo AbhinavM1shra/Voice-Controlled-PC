@@ -117,8 +117,15 @@ slm:
   action_words: [click, press, tap, open, close, scroll, switch, show, hide, go, make, turn, set,
                  select, copy, paste, delete, undo, save, send, type]
   control_word_similarity: 0.6
-  max_controls: 50              # controls in the prompt, nearest to the focus first
+  max_controls: 50              # controls on the menu, nearest to the focus first
   max_steps: 3
+  # The model answers with numbers from a menu of what could be meant on this screen (every
+  # command valid now, one item per usable control). Its own confidence must reach this to act;
+  # below it, a silent kind none (slm_not_confident).
+  min_answer_confidence: 0.6
+  # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
+  # phrases exactly anyway.
+  menu_exclude: [pause_listening, stop, command_mode, dictation_mode, clean_mode, verbatim_mode, spelling_mode]
 
 lists:
   numbered_marker: "1. "        # decided

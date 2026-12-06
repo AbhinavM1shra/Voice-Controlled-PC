@@ -50,7 +50,7 @@
   valid_states: [any]
 
 - id: check_control
-  patterns: ["check <control>", "uncheck <control>", "toggle <control>"]
+  patterns: ["toggle <control>", "check <control>", "uncheck <control>"]   # the first pattern names the item on the 6b menu
   action: toggle
   valid_states: [any]
 
@@ -65,7 +65,7 @@
   valid_states: [any]
 
 - id: focus_control
-  patterns: ["focus <control>", "go to <control>"]
+  patterns: ["go to <control>", "focus <control>"]
   action: focus
   valid_states: [any]
 

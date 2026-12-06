@@ -7,7 +7,7 @@ namespace Assistant.Understand.Tests;
 
 /// <summary>
 /// data/bench.yaml end to end against the real SLM runtime in understand.yaml. With no runtime
-/// reachable (Foundry Local not installed or not running) it returns early and says so: the
+/// reachable (no OpenVINO Model Server or Foundry Local running) it returns early and says so: the
 /// unit tests cover 6b with a fake model.
 /// </summary>
 public class BenchIntegrationTests(ITestOutputHelper output)

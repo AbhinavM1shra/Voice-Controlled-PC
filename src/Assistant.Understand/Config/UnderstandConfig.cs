@@ -38,6 +38,10 @@ public sealed record SlmConfig
     public double ControlWordSimilarity { get; init; } = 0.6;
     public int MaxControls { get; init; } = 50;
     public int MaxSteps { get; init; } = 3;
+    /// <summary>The model's own confidence needed to act on a pick; below it, a silent kind none.</summary>
+    public double MinAnswerConfidence { get; init; } = 0.6;
+    /// <summary>Command ids (commands.yaml) never put on the menu: the model must not guess these.</summary>
+    public IReadOnlySet<string> MenuExclude { get; init; } = new HashSet<string>();
 }
 
 public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, AppSet Verbatim);

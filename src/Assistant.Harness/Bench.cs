@@ -19,12 +19,16 @@ public sealed class BenchRow
     public string Expect { get; set; } = "";
     public string? Action { get; set; }
     public string? Control { get; set; }
+    /// <summary>When set, the command's args.amount.</summary>
+    public int? Amount { get; set; }
     public int? Steps { get; set; }
     /// <summary>When set, whether the SLM must (true) or must not (false) have been asked.</summary>
     public bool? Escalated { get; set; }
 }
 
-public sealed record BenchResult(BenchRow Row, Intent? Intent, bool Escalated, bool Validated, long? LatencyMs, bool Matched);
+/// <param name="Log">What block 6b logged for this row: what the model picked, or why it was rejected.</param>
+public sealed record BenchResult(BenchRow Row, Intent? Intent, bool Escalated, bool Validated, long? LatencyMs, bool Matched,
+    IReadOnlyList<string> Log);
 
 public sealed record BenchSummary(IReadOnlyList<BenchResult> Results)
 {
@@ -64,6 +68,8 @@ public static class Bench
             var speech = new FakeSpeechSource(clock).Parse($"{row.Say} | {row.Confidence.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             var pipeline = new UnderstandPipeline(data, clock, assist: assist);
             pipeline.Escalation.Enabled = slmOn;
+            var log = new List<string>();
+            pipeline.Escalation.Log += log.Add;
 
             var all = await pipeline.ProcessAllAsync(speech, screen.Current).ConfigureAwait(false);
             var intent = all[^1].intent;
@@ -71,7 +77,7 @@ public static class Bench
             var reason = intent?.Args["reason"]?.GetValue<string>();
             var validated = escalated && reason is not (SlmEscalation.ReasonInvalid or SlmEscalation.ReasonUnavailable);
             var latency = escalated ? intent!.Args["slm_latency_ms"]?.GetValue<long>() : null;
-            var result = new BenchResult(row, intent, escalated, validated, latency, Matches(row, intent, escalated));
+            var result = new BenchResult(row, intent, escalated, validated, latency, Matches(row, intent, escalated), log);
             results.Add(result);
             onResult?.Invoke(result);
         }
@@ -90,7 +96,8 @@ public static class Bench
         {
             "command" => intent.Kind == IntentKind.Command
                 && (row.Action is null || ContractEnum.ToWire(intent.Action) == row.Action)
-                && (row.Control is null || string.Equals(intent.Target?.Name, row.Control, StringComparison.OrdinalIgnoreCase)),
+                && (row.Control is null || string.Equals(intent.Target?.Name, row.Control, StringComparison.OrdinalIgnoreCase))
+                && (row.Amount is null || intent.Args["amount"]?.GetValue<int>() == row.Amount),
             "plan" => isPlan && (row.Steps is null || intent.Args["steps"]?.AsArray().Count == row.Steps),
             "clarify" => intent.Kind == IntentKind.Clarify,
             "not_a_command" => silentNone,
@@ -101,7 +108,7 @@ public static class Bench
         };
     }
 
-    /// <summary>One line per row: what came out.</summary>
+    /// <summary>One line per row: what came out; then, indented, what the model picked.</summary>
     public static string Describe(BenchResult r)
     {
         var i = r.Intent;
@@ -111,7 +118,8 @@ public static class Bench
               + (i.Args["reason"]?.GetValue<string>() is { } reason ? $" [{reason}]" : "")
               + (i.Args["steps"] is System.Text.Json.Nodes.JsonArray steps ? $" {steps.Count} steps" : "");
         var slm = r.Escalated ? $"  slm {r.LatencyMs} ms" : "";
-        return $"  {(r.Matched ? "ok  " : "MISS")} [{r.Row.Mode,-9}] {r.Row.Say,-40} -> {outcome}{slm}   (expect {r.Row.Expect}{(r.Row.Escalated is bool e ? $", escalated {e.ToString().ToLowerInvariant()}" : "")})";
+        var line = $"  {(r.Matched ? "ok  " : "MISS")} [{r.Row.Mode,-9}] {r.Row.Say,-40} -> {outcome}{slm}   (expect {r.Row.Expect}{(r.Row.Escalated is bool e ? $", escalated {e.ToString().ToLowerInvariant()}" : "")})";
+        return string.Concat([line, .. r.Log.Select(l => $"\n         {l}")]);
     }
 
     public static IEnumerable<string> Report(BenchSummary s)

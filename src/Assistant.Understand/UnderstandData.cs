@@ -10,8 +10,10 @@ public sealed record UnderstandData(UnderstandConfig Config, CommandCatalog Comm
     public static UnderstandData Load(string? directory = null)
     {
         directory ??= DefaultDirectory;
-        return new UnderstandData(
-            ConfigLoader.Parse(File.ReadAllText(Path.Combine(directory, "understand.yaml"))),
-            CommandCatalog.Parse(File.ReadAllText(Path.Combine(directory, "commands.yaml"))));
+        var config = ConfigLoader.Parse(File.ReadAllText(Path.Combine(directory, "understand.yaml")));
+        var commands = CommandCatalog.Parse(File.ReadAllText(Path.Combine(directory, "commands.yaml")));
+        foreach (var id in config.Slm.MenuExclude.Where(id => !commands.Commands.Any(c => c.Id == id)))
+            throw new InvalidDataException($"slm.menu_exclude: '{id}' is not a command id in commands.yaml.");
+        return new UnderstandData(config, commands);
     }
 }

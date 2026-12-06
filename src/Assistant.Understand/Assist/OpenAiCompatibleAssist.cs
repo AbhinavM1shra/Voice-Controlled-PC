@@ -38,6 +38,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     /// <summary>The runtime's own id for slm.model.</summary>
     public string ModelId { get; private set; } = "";
 
+    public string Model => ModelId;
+
     /// <summary>True while the server accepts response_format json_schema; false after it refused once.</summary>
     public bool SchemaEnforced { get; private set; } = true;
 
@@ -111,7 +113,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         LastError = why;
     }
 
-    public async Task<SlmResponse?> InterpretCommandAsync(SlmRequest request, CancellationToken ct)
+    public async Task<SlmAnswer?> InterpretCommandAsync(SlmRequest request, CancellationToken ct)
     {
         if (!_available || BaseUrl is null) return null;
         var watch = Stopwatch.StartNew();
@@ -141,7 +143,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         {
             ["model"] = ModelId,
             ["temperature"] = 0,
-            ["max_tokens"] = 400,
+            ["max_tokens"] = 100, // the answer is a few menu numbers
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
                 new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
@@ -151,7 +153,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             body["response_format"] = new JsonObject
             {
                 ["type"] = "json_schema",
-                ["json_schema"] = new JsonObject { ["name"] = "slm_command", ["schema"] = request.OutputSchema.DeepClone() },
+                ["json_schema"] = new JsonObject { ["name"] = "slm_pick", ["schema"] = request.OutputSchema.DeepClone() },
             };
         }
 
@@ -220,8 +222,8 @@ public sealed class FoundryLocalAssist(SlmConfig config, HttpMessageHandler? han
 }
 
 /// <summary>
-/// OpenVINO Model Server (OpenAI API under /v1, e.g. ovms.exe --rest_port 8000). Untested until a
-/// server is running: same code path as Foundry Local, only the base URL differs.
+/// OpenVINO Model Server (OpenAI API under /v1, e.g. ovms.exe --rest_port 8000). Same code
+/// path as Foundry Local, only the base URL differs. Tested with OVMS 2026.5 and Phi-4-mini int4.
 /// </summary>
 public sealed class OpenVinoAssist(SlmConfig config, HttpMessageHandler? handler = null)
     : OpenAiCompatibleAssist(config, handler)

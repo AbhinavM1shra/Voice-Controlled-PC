@@ -22,6 +22,8 @@ public sealed class SlmEscalation
     public const string ReasonNotACommand = "slm_not_a_command";
     /// <summary>A valid plan, carried in args.steps: contract v1 has no kind "plan" yet.</summary>
     public const string ReasonPlanNeedsV2 = "slm_plan_needs_v2";
+    /// <summary>The model picked something, but with confidence below slm.min_answer_confidence. Silent.</summary>
+    public const string ReasonNotConfident = "slm_not_confident";
 
     private readonly SlmConfig _config;
     private readonly ILanguageAssist _assist;
@@ -81,13 +83,11 @@ public sealed class SlmEscalation
     {
         var heard = Heard(grammar);
         var reason = grammar.Args["reason"]!.GetValue<string>();
-        var request = new SlmRequest(
-            _prompt.System,
-            _prompt.User(heard, reason, grammar.Args["matched_phrase"]?.GetValue<string>(), screen, state),
-            _prompt.OutputSchema(), heard, reason);
+        var menu = _prompt.Menu(screen);
+        var request = new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), _prompt.OutputSchema(), heard, reason, menu);
 
         var watch = Stopwatch.StartNew();
-        SlmResponse? answer;
+        SlmAnswer? answer;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -98,29 +98,98 @@ public sealed class SlmEscalation
         catch (Exception e) when (e is TimeoutException or OperationCanceledException or HttpRequestException)
         {
             Log?.Invoke($"slm: \"{heard}\" -> no answer ({e.GetType().Name}) after {watch.ElapsedMilliseconds} ms");
-            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, "", null, clock);
+            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, _assist.Model, null, clock);
         }
         catch (Exception e)
         {
             Log?.Invoke($"slm: \"{heard}\" -> runtime error {e.GetType().Name}: {e.Message}");
-            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, "", null, clock);
+            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, _assist.Model, null, clock);
         }
 
         var latency = answer?.LatencyMs is > 0 ? answer.LatencyMs : watch.ElapsedMilliseconds;
         if (answer is null)
         {
             Log?.Invoke($"slm: \"{heard}\" -> no usable answer after {latency} ms");
-            return Fallback(grammar, ReasonUnavailable, latency, "", null, clock);
+            return Fallback(grammar, ReasonUnavailable, latency, _assist.Model, null, clock);
+        }
+        var said = Describe(answer, menu);
+        var model = answer.Model.Length > 0 ? answer.Model : _assist.Model;
+
+        if (answer.Confidence is < 0 or > 1 || double.IsNaN(answer.Confidence))
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (confidence out of range): {said}");
+            return Fallback(grammar, ReasonInvalid, latency, model, $"confidence {answer.Confidence} is not 0 to 1", clock);
+        }
+        if (answer.Result == "not_a_command" || (answer.Picks.Count == 0 && answer.Result is "command" or "clarify" or "plan"))
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
+            return Fallback(grammar, ReasonNotACommand, latency, model, null, clock);
+        }
+        if (answer.Confidence < _config.MinAnswerConfidence)
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {latency} ms");
+            return Fallback(grammar, ReasonNotConfident, latency, model, null, clock);
         }
 
-        var problem = Validate(answer, screen);
+        var response = Translate(answer, menu, out var problem);
+        problem ??= Validate(response!, screen); // the menu only holds valid choices; check anyway
         if (problem is not null)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {Describe(answer)}");
-            return Fallback(grammar, ReasonInvalid, latency, answer.Model, problem, clock);
+            Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}");
+            return Fallback(grammar, ReasonInvalid, latency, model, problem, clock);
         }
-        Log?.Invoke($"slm: \"{heard}\" -> {Describe(answer)} in {latency} ms");
-        return Map(answer, grammar, speech, screen, latency, clock);
+        Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
+        return Map(response! with { Model = model }, grammar, speech, screen, latency, clock);
+    }
+
+    // ---- From menu numbers to actions and controls ------------------------------------------
+
+    /// <summary>
+    /// The picks as steps (command, plan) or options (clarify). Null with the problem when a pick
+    /// is not on the menu, the count does not fit the result, an &lt;app&gt; item has no app, or a
+    /// clarify option has no control to ask about.
+    /// </summary>
+    public SlmResponse? Translate(SlmAnswer answer, IReadOnlyList<MenuItem> menu, out string? problem)
+    {
+        problem = null;
+        foreach (var n in answer.Picks.Where(n => n < 1 || n > menu.Count)) { problem = $"pick {n} is not on the menu"; return null; }
+        if (answer.Picks.Distinct().Count() != answer.Picks.Count) { problem = "the same pick twice"; return null; }
+        var items = answer.Picks.Select(n => menu[n - 1]).ToList();
+        switch (answer.Result)
+        {
+            case "command" when items.Count != 1:
+                problem = $"command with {items.Count} picks";
+                return null;
+            case "plan" when items.Count < 2 || items.Count > _config.MaxSteps:
+                problem = $"plan with {items.Count} pick(s)";
+                return null;
+            case "clarify":
+                if (items.Count < 2) { problem = "clarify with fewer than 2 picks"; return null; }
+                if (items.Any(i => i.Control is null)) { problem = "clarify between items without a control"; return null; }
+                if (items.Select(i => i.Control!.Id).Distinct().Count() != items.Count) { problem = "clarify between two actions on one control"; return null; }
+                var question = $"Did you mean {string.Join(", or ", items.Select(i => i.Label))}?";
+                return new SlmResponse("clarify", [], question, [.. items.Select(i => new SlmOption(i.Control!.Id, i.Control.Name))], answer.Confidence);
+            case "command" or "plan":
+                break;
+            default:
+                problem = $"unknown result \"{answer.Result}\"";
+                return null;
+        }
+
+        var steps = new List<SlmStep>();
+        foreach (var item in items)
+        {
+            var args = (JsonObject)item.Command.Args.DeepClone();
+            if (item.Spec.TakesApp)
+            {
+                if (string.IsNullOrWhiteSpace(answer.App)) { problem = $"\"{item.Label}\" without an app name"; return null; }
+                args["app"] = answer.App.Trim();
+            }
+            // A number only where the command can take one; out of range, the command runs without it.
+            if (item.Spec.TakesAmount && answer.Amount is >= 1 and <= 999) args["amount"] = answer.Amount.Value;
+            steps.Add(new SlmStep(item.Spec.Wire, item.Control?.Id, args));
+        }
+        return new SlmResponse(answer.Result, steps, null, [], answer.Confidence);
     }
 
     // ---- Validation: the model can never invent an action or a control --------------------
@@ -189,7 +258,7 @@ public sealed class SlmEscalation
         var rest = (JsonObject)args.DeepClone();
         if (rest["amount"] is { } amount)
         {
-            if (!spec.TakesAmount || amount.GetValueKind() != JsonValueKind.Number || amount.GetValue<double>() is < 1 or > 999)
+            if (!spec.TakesAmount || amount.GetValueKind() != JsonValueKind.Number || Number(amount) is < 1 or > 999)
                 return $"{spec.Wire}: amount not allowed or not 1 to 999";
             rest.Remove("amount");
         }
@@ -305,9 +374,12 @@ public sealed class SlmEscalation
         args["model"] = answer.Model;
     }
 
+    // A JsonValue made from an int will not read as a double, nor one parsed from JSON as an int: go by its text.
+    private static double Number(JsonNode n) => double.Parse(n.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+
     private static string Heard(Intent intent) => intent.Args["heard"]?.GetValue<string>() ?? "";
 
-    private static string Describe(SlmResponse a) =>
-        a.Result + (a.Steps.Count == 0 ? "" : " " + string.Join(" > ", a.Steps.Select(s => $"{s.Action}({s.ControlId ?? s.ControlName}{(s.Args.Count > 0 ? " " + s.Args.ToJsonString() : "")})")))
-        + $" conf {a.Confidence}";
+    private static string Describe(SlmAnswer a, IReadOnlyList<MenuItem> menu) =>
+        a.Result + " [" + string.Join(", ", a.Picks.Select(n => n >= 1 && n <= menu.Count ? $"{n} {menu[n - 1].Label}" : n.ToString())) + "]"
+        + (a.App is null ? "" : $" app \"{a.App}\"") + (a.Amount is null ? "" : $" amount {a.Amount}") + $" conf {a.Confidence}";
 }

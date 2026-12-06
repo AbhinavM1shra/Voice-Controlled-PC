@@ -1,6 +1,7 @@
 # Labelled utterances for block 6b (harness :bench, and the integration test).
 # mode: command = no text field focused; dictation = cursor in the message body.
 # app: outlook (Send, Attach File, Sent Items, Message body) or word (Bold, Page 1 content).
+# amount: for a command, the expected args.amount.
 # expect: command | plan | clarify | not_a_command | clarify_or_not_a_command | dictation | none
 # escalated: false rows prove the SLM is NOT asked; true rows that it is.
 
@@ -17,9 +18,8 @@
   expect: clarify_or_not_a_command
   escalated: true
 - say: click send on whatsapp
-  expect: plan
-  steps: 2
-  escalated: true
+  expect: none                  # WhatsApp's controls are not on this screen, so not on the menu:
+  escalated: true               # anything but kind none clicks the wrong Send (a plan needs v2)
 
 # ---- More natural commands ---------------------------------------------------------------
 - say: hit the send button
@@ -36,11 +36,17 @@
   escalated: true
 - say: show me my sent items
   expect: command
+  action: focus                 # Sent Items is a tree item: no invoke, so "go to Sent Items"
   control: Sent Items
   escalated: true
 - say: scroll down a bit
   expect: command
   action: scroll
+  escalated: true
+- say: go down five
+  expect: command
+  action: scroll
+  amount: 5
   escalated: true
 - say: go back to where I was
   expect: command

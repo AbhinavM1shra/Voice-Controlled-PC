@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Assistant.Contracts;
 using Assistant.Understand.Config;
@@ -32,7 +31,7 @@ public sealed record ActionSpec(
 
 /// <summary>
 /// The actions the SLM may use: every action of a command that is live in normal mode, built
-/// from commands.yaml so the prompt, the output schema and the validator can never drift apart.
+/// from commands.yaml so the menu and the validator can never drift apart.
 /// </summary>
 public sealed class ActionCatalog
 {
@@ -40,14 +39,21 @@ public sealed class ActionCatalog
 
     public ActionCatalog(CommandCatalog commands)
     {
-        _byWire = commands.Commands
+        Commands = commands.Commands
             .Where(c => c.OnlyIn == RouterMode.Normal && c.Action is not (IntentAction.AskUser or IntentAction.None or IntentAction.TypeText))
+            .ToList();
+        _byWire = Commands
             .GroupBy(c => c.Action)
             .Select(Spec)
             .ToDictionary(s => s.Wire, StringComparer.Ordinal);
     }
 
     public IReadOnlyCollection<ActionSpec> All => _byWire.Values;
+
+    /// <summary>The commands behind the actions, in commands.yaml order (the menu follows it).</summary>
+    public IReadOnlyList<CommandDef> Commands { get; }
+
+    public ActionSpec SpecOf(CommandDef command) => _byWire[ContractEnum.ToWire(command.Action)];
 
     public ActionSpec? Find(string wire) => _byWire.GetValueOrDefault(wire);
 
@@ -78,28 +84,5 @@ public sealed class ActionCatalog
             target,
             group.ToList(),
             patterns.Select(p => p.Text).Distinct().ToList());
-    }
-
-    /// <summary>One line per action, for the fixed prompt.</summary>
-    public string Describe()
-    {
-        var sb = new StringBuilder();
-        foreach (var s in _byWire.Values.OrderBy(s => s.Wire, StringComparer.Ordinal))
-        {
-            sb.Append("- ").Append(s.Wire).Append(": ");
-            sb.Append(s.Control switch
-            {
-                ControlUse.Required => "needs a control_id" + (s.RequiredPattern is { } p ? $" whose patterns include {ContractEnum.ToWire(p)}" : ""),
-                ControlUse.Optional => "control_id optional",
-                _ => "control_id null",
-            });
-            var args = s.FixedArgs.Where(a => a.Count > 0).Select(a => a.ToJsonString()).ToList();
-            if (s.TakesApp) sb.Append("; args {\"app\": \"<app name>\"}");
-            else if (args.Count > 0) sb.Append("; args one of ").Append(string.Join(" or ", args));
-            else sb.Append("; args {}");
-            if (s.TakesAmount) sb.Append(", optional \"amount\" (a number)");
-            sb.Append(". Said like: ").Append(string.Join(", ", s.Phrases.Take(4).Select(p => $"\"{p}\""))).AppendLine();
-        }
-        return sb.ToString();
     }
 }
