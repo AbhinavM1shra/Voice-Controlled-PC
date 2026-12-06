@@ -44,7 +44,7 @@ public class ExampleTests
         var example = Examples.Single(e => e.Id == id);
         var readings = new[] { example.ExpectedDecision, example.ExpectedIntent }
             .OfType<JsonObject>().Select(n => n["t_ms"]!.GetValue<long>()).ToArray();
-        var assist = FakeAssist.Always(FakeAssist.NotACommand());
+        var assist = FakeAssist.NotACommand();
         var pipeline = new UnderstandPipeline(Run.Data, new ScriptedClock(readings),
             new Sequence(example.ExpectedIntent?["intent_id"]?.GetValue<int>() ?? 1), assist: assist);
 

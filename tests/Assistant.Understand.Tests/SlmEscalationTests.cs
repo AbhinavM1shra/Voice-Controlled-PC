@@ -6,7 +6,7 @@ using Assistant.Understand.Tests.Support;
 
 namespace Assistant.Understand.Tests;
 
-/// <summary>Block 6b with a fake SLM: when it is asked, the menu it picks from, and what its picks may become.</summary>
+/// <summary>Block 6b with a fake SLM: when it is asked, the menu it picks from, and what its answer may become.</summary>
 public class SlmEscalationTests
 {
     private static Run CommandMode(FakeAssist assist, UnderstandData? data = null, FakeApp app = FakeApp.Outlook)
@@ -25,79 +25,59 @@ public class SlmEscalationTests
     [Fact]
     public async Task No_match_escalates_and_a_picked_command_runs()
     {
-        var assist = FakeAssist.Command("click Send");
+        var assist = FakeAssist.Picking("click Send");
         var (decision, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
 
-        Assert.Single(assist.Calls);
-        Assert.Equal("no_match", assist.Calls[0].Reason);
+        var ask = Assert.Single(assist.Asks);
+        Assert.Equal("no_match", ask.Reason);
+        Assert.Equal(1, ask.MaxTokens); // one token: the menu number
         Assert.Equal(Mode.Command, decision.Mode);
         Assert.Equal(IntentKind.Command, intent!.Kind);
         Assert.Equal(IntentAction.Invoke, intent.Action);
         Assert.Equal("Send", intent.Target!.Name);
         Assert.Equal("slm", intent.Args["source"]!.GetValue<string>());
-        Assert.Equal(42, intent.Args["slm_latency_ms"]!.GetValue<long>());
         Assert.Equal("fake-slm", intent.Args["model"]!.GetValue<string>());
-        Assert.Equal(0.855, intent.Confidence); // speech 0.95 x model 0.9
+        Assert.Equal(0.855, intent.Confidence); // speech 0.95 x the model's probability 0.9
     }
 
     [Fact]
     public async Task A_command_without_a_control_gets_its_target_and_args_from_commands_yaml()
     {
-        var assist = FakeAssist.Command("scroll down");
-        var (_, intent) = await CommandMode(assist).SayAsync("go down a bit | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Picking("scroll down")).SayAsync("go down a bit | 0.95");
         Assert.Equal(IntentAction.Scroll, intent!.Action);
         Assert.Equal("down", intent.Args["direction"]!.GetValue<string>());
+        Assert.Null(intent.Args["amount"]);
         Assert.NotNull(intent.Target); // the focused window, as for "scroll down"
     }
 
-    [Fact]
-    public async Task Not_said_alone_escalates_and_a_plan_travels_in_args()
+    [Theory]
+    [InlineData("go down five | 0.95", 5)]
+    [InlineData("go down 12 | 0.95", 12)]
+    public async Task An_amount_comes_from_the_words_heard(string line, int amount)
     {
-        var assist = FakeAssist.Picking("plan", "click Attach File", "scroll down");
-        var (_, intent) = await CommandMode(assist).SayAsync("click attach file and then scroll down | 0.95");
-
-        Assert.Equal("not_said_alone", assist.Calls.Single().Reason);
-        Assert.Equal(IntentKind.None, intent!.Kind);   // contract v1 has no kind "plan"
-        Assert.Equal(SlmEscalation.ReasonPlanNeedsV2, Reason(intent));
-        var steps = intent.Args["steps"]!.AsArray();
-        Assert.Equal(2, steps.Count);
-        Assert.Equal("invoke", steps[0]!["action"]!.GetValue<string>());
-        Assert.Equal("Attach File", steps[0]!["target"]!["name"]!.GetValue<string>());
-        Assert.Equal("down", steps[1]!["args"]!["direction"]!.GetValue<string>());
+        var (_, intent) = await CommandMode(FakeAssist.Picking("scroll down")).SayAsync(line);
+        Assert.Equal(IntentAction.Scroll, intent!.Action);
+        Assert.Equal(amount, intent.Args["amount"]!.GetValue<int>());
     }
 
     [Fact]
-    public async Task No_control_match_escalates_and_can_clarify_with_a_question_from_the_menu()
+    public async Task An_app_item_asks_a_second_short_question_for_the_name()
     {
-        var assist = FakeAssist.Picking("clarify", "click Send", "go to Sent Items");
-        var (_, intent) = await CommandMode(assist).SayAsync("click here | 0.95");
-
-        Assert.Equal("no_control_match", assist.Calls.Single().Reason);
-        Assert.Equal(IntentKind.Clarify, intent!.Kind);
-        Assert.Equal(IntentAction.AskUser, intent.Action);
-        Assert.Equal("Did you mean click Send, or go to Sent Items?", intent.Args["question"]!.GetValue<string>());
-        var options = intent.Args["options"]!.AsArray();
-        Assert.Equal(["c1", "c3"], options.Select(o => o!["control_id"]!.GetValue<string>()));
-    }
-
-    [Fact]
-    public async Task The_app_name_goes_into_args()
-    {
-        var assist = FakeAssist.Picking("command", 0.9, "WhatsApp", null, "switch to <app>");
+        var assist = FakeAssist.Picking("switch to <app>", app: "WhatsApp.");
         var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+
+        Assert.Equal([SlmAsk.Pick, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentAction.SwitchApp, intent!.Action);
         Assert.Equal("WhatsApp", intent.Args["app"]!.GetValue<string>());
     }
 
-    [Theory]
-    [InlineData(3, 3)]
-    [InlineData(5000, null)]   // out of range: the command runs without it
-    public async Task An_amount_goes_into_args_when_the_command_takes_one(int said, int? expected)
+    [Fact]
+    public async Task An_app_item_without_an_app_name_is_rejected()
     {
-        var assist = FakeAssist.Picking("command", 0.9, null, said, "scroll down");
-        var (_, intent) = await CommandMode(assist).SayAsync("go down a bit | 0.95");
-        Assert.Equal(IntentAction.Scroll, intent!.Action);
-        Assert.Equal(expected, intent.Args["amount"]?.GetValue<int>());
+        var assist = FakeAssist.Picking("switch to <app>", app: null);
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
+        Assert.Contains("without an app name", Rejected(intent!));
     }
 
     [Theory]
@@ -107,45 +87,45 @@ public class SlmEscalationTests
     [InlineData("click send | 0.95")]              // the grammar already succeeded
     public async Task These_never_reach_the_slm(string line)
     {
-        var assist = FakeAssist.Command("click Send");
+        var assist = FakeAssist.Picking("click Send");
         var (_, intent) = await CommandMode(assist).SayAsync(line);
-        Assert.Empty(assist.Calls);
+        Assert.Empty(assist.Asks);
         Assert.Null(intent!.Args["source"]);
     }
 
     [Fact]
     public async Task Dictation_never_reaches_the_slm()
     {
-        var assist = FakeAssist.Command("click Send");
+        var assist = FakeAssist.Picking("click Send");
         var (decision, intent) = await new Run(assist: assist).SayAsync("please send the report | 0.95");
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.Equal(IntentKind.Dictation, intent!.Kind);
-        Assert.Empty(assist.Calls);
+        Assert.Empty(assist.Calls); // not even a prewarm: a text field has focus
     }
 
     [Fact]
     public async Task Sleep_never_reaches_the_slm()
     {
-        var assist = FakeAssist.Command("click Send");
+        var assist = FakeAssist.Picking("click Send");
         var run = CommandMode(assist);
         await run.SayAsync("go to sleep | 0.95");
         var (decision, intent) = await run.SayAsync("please send | 0.95");
         Assert.Equal(Mode.Sleep, decision.Mode);
         Assert.Null(intent);
-        Assert.Empty(assist.Calls);
+        Assert.Empty(assist.Asks);
     }
 
     [Fact]
     public async Task Unavailable_or_switched_off_means_grammar_only()
     {
-        var down = FakeAssist.Command("click Send");
+        var down = FakeAssist.Picking("click Send");
         down.IsAvailable = false;
         var (_, intent) = await CommandMode(down).SayAsync("please send | 0.95");
         Assert.Empty(down.Calls);
         Assert.Equal("no_match", Reason(intent!));
         Assert.Null(intent!.Args["source"]);
 
-        var off = FakeAssist.Command("click Send");
+        var off = FakeAssist.Picking("click Send");
         var run = CommandMode(off);
         run.Pipeline.Escalation.Enabled = false;
         await run.SayAsync("please send | 0.95");
@@ -162,13 +142,12 @@ public class SlmEscalationTests
         Assert.False(e.PassesPreFilter("thanks for the update", run.Screen.Current));
     }
 
-    // ---- What its answers may become ---------------------------------------------------------
+    // ---- What its answer may become ----------------------------------------------------------
 
     [Fact]
-    public async Task Not_a_command_is_a_silent_kind_none()
+    public async Task Zero_is_a_silent_not_a_command()
     {
-        var assist = FakeAssist.Always(FakeAssist.NotACommand());
-        var (_, intent) = await CommandMode(assist).SayAsync("send my love to everyone | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.NotACommand()).SayAsync("send my love to everyone | 0.95");
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
         Assert.Null(intent.Args["question"]);
@@ -176,41 +155,30 @@ public class SlmEscalationTests
     }
 
     [Fact]
-    public async Task A_command_with_no_pick_is_not_a_command()
+    public async Task A_pick_the_model_found_unlikely_is_a_silent_kind_none()
     {
-        var assist = FakeAssist.Always(new SlmAnswer("command", [], null, null, 0.9));
-        var (_, intent) = await CommandMode(assist).SayAsync("send my love to everyone | 0.95");
-        Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent!));
-    }
-
-    [Fact]
-    public async Task A_pick_below_min_answer_confidence_is_a_silent_kind_none()
-    {
-        var assist = FakeAssist.Picking("command", 0.5, null, null, "click Send");
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send", probability: 0.33)).SayAsync("click here | 0.95");
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonNotConfident, Reason(intent));
         Assert.Null(intent.Args["slm_rejected"]);
     }
 
-    public static TheoryData<string, int[], string?, double, string> BadAnswers => new()
+    [Fact]
+    public async Task A_runtime_without_probabilities_counts_every_pick_as_sure()
     {
-        { "command", [99], null, 0.9, "pick 99 is not on the menu" },
-        { "command", [0], null, 0.9, "pick 0 is not on the menu" },
-        { "command", [1, 2], null, 0.9, "command with 2 picks" },
-        { "plan", [1, 2, 3, 4], null, 0.9, "plan with 4 pick(s)" },
-        { "plan", [6, 6], null, 0.9, "the same pick twice" },
-        { "clarify", [6], null, 0.9, "clarify with fewer than 2 picks" },
-        { "maybe", [6], null, 0.9, "unknown result \"maybe\"" },
-        { "command", [6], null, 1.7, "confidence 1.7 is not 0 to 1" },
-    };
+        var assist = new FakeAssist(r => new SlmReply(FakeAssist.Number(r, "click Send").ToString(), null));
+        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        Assert.Equal(IntentAction.Invoke, intent!.Action);
+        Assert.Equal(0.95, intent.Confidence);
+    }
 
     [Theory]
-    [MemberData(nameof(BadAnswers))]
-    public async Task Answers_that_do_not_fit_the_menu_are_rejected(string result, int[] picks, string? app, double conf, string why)
+    [InlineData("99", "pick 99 is not on the menu")]
+    [InlineData("Applying the rules, 6", "is not a menu number")]
+    [InlineData("", "is not a menu number")]
+    public async Task Answers_that_are_not_on_the_menu_are_rejected(string text, string why)
     {
-        var assist = FakeAssist.Always(new SlmAnswer(result, picks, app, null, conf));
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Saying(text)).SayAsync("please send | 0.95");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(IntentAction.None, intent.Action);
@@ -220,33 +188,40 @@ public class SlmEscalationTests
     }
 
     [Fact]
-    public async Task An_app_item_without_an_app_name_is_rejected()
+    public async Task Text_after_the_number_is_ignored()
     {
-        var assist = FakeAssist.Picking("command", "switch to <app>");
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
-        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
-        Assert.Contains("without an app name", Rejected(intent!));
+        var assist = new FakeAssist(r => new SlmReply($"{FakeAssist.Number(r, "click Send")}. click Send", 0.9));
+        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        Assert.Equal("Send", intent!.Target!.Name);
     }
 
+    /// <summary>Several picks: kept for an answer format that names more than one number.</summary>
     [Fact]
-    public async Task Clarify_needs_a_control_on_each_option()
+    public void Several_picks_become_a_clarify_or_a_plan_or_are_rejected()
     {
-        var assist = FakeAssist.Picking("clarify", "scroll up", "scroll down");
-        var (_, intent) = await CommandMode(assist).SayAsync("scroll it | 0.95");
-        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
-        Assert.Contains("without a control", Rejected(intent!));
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var e = run.Pipeline.Escalation;
+        var menu = e.Prompt.Menu(run.Screen.Current);
+        int N(string label) => menu.Single(i => i.Label == label).Number;
+
+        var clarify = e.Translate(new SlmAnswer("clarify", [N("click Send"), N("go to Sent Items")], null, null, 0.6), menu, out _)!;
+        Assert.Equal("Did you mean click Send, or go to Sent Items?", clarify.Question);
+        Assert.Equal(["c1", "c3"], clarify.Options.Select(o => o.ControlId));
+
+        var plan = e.Translate(new SlmAnswer("plan", [N("click Attach File"), N("scroll down")], null, null, 0.8), menu, out _)!;
+        Assert.Equal(["invoke", "scroll"], plan.Steps.Select(s => s.Action));
+
+        string? Problem(SlmAnswer a) { e.Translate(a, menu, out var p); return p ?? e.Validate(e.Translate(a, menu, out _)!, run.Screen.Current); }
+        Assert.Contains("fewer than 2", Problem(new SlmAnswer("clarify", [N("click Send")], null, null, 0.9)));
+        Assert.Contains("without a control", Problem(new SlmAnswer("clarify", [N("scroll up"), N("scroll down")], null, null, 0.9)));
+        Assert.Contains("the same pick twice", Problem(new SlmAnswer("plan", [N("go back"), N("go back")], null, null, 0.9)));
+        Assert.Contains("command with 2 picks", Problem(new SlmAnswer("command", [1, 2], null, null, 0.9)));
+        Assert.Contains("from the old window",
+            Problem(new SlmAnswer("plan", [N("switch to <app>"), N("click Send")], "WhatsApp", null, 0.9)));
     }
 
-    [Fact]
-    public async Task A_control_from_this_window_cannot_follow_a_switch_to_another_app()
-    {
-        var assist = FakeAssist.Picking("plan", 0.9, "WhatsApp", null, "switch to <app>", "click Send");
-        var (_, intent) = await CommandMode(assist).SayAsync("click send on whatsapp | 0.95");
-        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
-        Assert.Contains("from the old window", Rejected(intent!));
-    }
-
-    /// <summary>The menu only holds valid choices, but the old checks still run on what the picks become.</summary>
+    /// <summary>The menu only holds valid choices, but the old checks still run on what a pick becomes.</summary>
     [Theory]
     [InlineData("format_disk", "c1", "{}", "not in commands.yaml")]
     [InlineData("invoke", "c99", "{}", "not an enabled control")]
@@ -254,7 +229,7 @@ public class SlmEscalationTests
     [InlineData("invoke", null, "{}", "needs a control")]
     [InlineData("undo", "c1", "{}", "takes no control")]
     [InlineData("scroll", null, "{\"direction\":\"sideways\"}", "are not one of")]
-    [InlineData("scroll", null, "{\"direction\":\"down\",\"colour\":\"red\"}", "are not one of")]
+    [InlineData("scroll", null, "{\"direction\":\"down\",\"amount\":5000}", "not 1 to 999")]
     public void Validation_still_rejects_invented_or_wrong_steps(string action, string? control, string args, string why)
     {
         var run = new Run();
@@ -268,7 +243,7 @@ public class SlmEscalationTests
     public async Task A_slow_model_times_out_and_the_grammar_result_stands()
     {
         var fast = Run.Data with { Config = Run.Data.Config with { Slm = Run.Data.Config.Slm with { TimeoutMs = 150 } } };
-        var assist = FakeAssist.Command("click Send");
+        var assist = FakeAssist.Picking("click Send");
         assist.Delay = TimeSpan.FromSeconds(10);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -284,20 +259,78 @@ public class SlmEscalationTests
     [Fact]
     public async Task No_answer_falls_back_to_kind_none()
     {
-        var assist = FakeAssist.Always(null);
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(new FakeAssist(_ => null)).SayAsync("please send | 0.95");
         Assert.Equal(SlmEscalation.ReasonUnavailable, Reason(intent!));
     }
 
     [Fact]
     public async Task A_command_from_the_slm_counts_as_a_recent_command()
     {
-        var assist = FakeAssist.Command("click Send");
+        var assist = FakeAssist.Picking("click Send");
         var run = CommandMode(assist);
         await run.SayAsync("click attach file | 0.95");
         await run.SayAsync("please send | 0.95");
         await run.SayAsync("please send it again | 0.95");
-        Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Calls[1].UserPrompt);
+        Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Asks[1].UserPrompt);
+    }
+
+    // ---- Prewarm -----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Prewarm_sends_the_screen_part_once_per_menu_and_the_ask_starts_with_it()
+    {
+        var assist = FakeAssist.Picking("click Send");
+        var run = CommandMode(assist);
+        var e = run.Pipeline.Escalation;
+
+        await e.Prewarm(run.Screen.Current, run.Pipeline.State);
+        await e.Prewarm(run.Screen.Current, run.Pipeline.State); // same menu: not sent again
+        var prewarm = Assert.Single(assist.Calls);
+        Assert.Equal(SlmAsk.Prewarm, prewarm.Ask);
+        Assert.Equal(1, prewarm.MaxTokens);
+
+        await run.SayAsync("please send | 0.95");
+        var ask = assist.Asks.Single();
+        Assert.Equal(prewarm.SystemPrompt, ask.SystemPrompt);
+        Assert.StartsWith(prewarm.UserPrompt, ask.UserPrompt); // what the server read is reused
+        Assert.EndsWith("HEARD: \"please send\"\n", ask.UserPrompt);
+
+        run.Screen.Focus(FakeApp.Word);
+        run.Screen.SetFieldFocused(false);
+        await e.Prewarm(run.Screen.Current, run.Pipeline.State); // a new menu: sent
+        Assert.Equal(2, assist.Calls.Count(c => c.Ask == SlmAsk.Prewarm));
+    }
+
+    [Fact]
+    public async Task Prewarm_only_in_command_mode_and_with_a_model()
+    {
+        var assist = FakeAssist.Picking("click Send");
+        var run = new Run(assist: assist); // a text field has focus: dictation
+        await run.Pipeline.Escalation.Prewarm(run.Screen.Current, run.Pipeline.State);
+        Assert.Empty(assist.Calls);
+
+        var down = FakeAssist.Picking("click Send");
+        down.IsAvailable = false;
+        var r2 = CommandMode(down);
+        await r2.Pipeline.Escalation.Prewarm(r2.Screen.Current, r2.Pipeline.State);
+        Assert.Empty(down.Calls);
+    }
+
+    [Fact]
+    public async Task Speech_starting_prewarms_through_the_service()
+    {
+        var assist = FakeAssist.Picking("click Send");
+        var clock = new SystemClock();
+        var screen = new FakeScreenModel(clock);
+        screen.SetFieldFocused(false);
+        var speech = new FakeSpeechSource(clock);
+        var pipeline = new UnderstandPipeline(Run.Data, clock, assist: assist);
+        using var service = new UnderstandService(speech, screen, pipeline);
+
+        speech.Emit("please send | 0.95"); // a partial, then the final
+        // The prewarm runs in the background and is never waited for.
+        Assert.True(SpinWait.SpinUntil(() => { lock (assist.Calls) return assist.Calls.Any(c => c.Ask == SlmAsk.Prewarm); }, 2000));
+        Assert.Contains(assist.Calls, c => c.Ask == SlmAsk.Pick);
     }
 
     // ---- The menu and the prompt -------------------------------------------------------------
@@ -363,39 +396,32 @@ public class SlmEscalationTests
         var user = prompt.User("please send", menu, screen, run.Pipeline.State);
         Assert.Contains("1. open <app>", user);
         Assert.Contains("click Button 1", user);
-        Assert.Contains("HEARD: \"please send\"", user);
+        Assert.True(user.IndexOf("MENU:", StringComparison.Ordinal) < user.IndexOf("RECENT COMMANDS", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task The_menu_is_in_the_request_and_the_schema_asks_for_numbers()
-    {
-        var assist = FakeAssist.Command("click Send");
-        await CommandMode(assist).SayAsync("please send | 0.95");
-        var request = assist.Calls.Single();
-        Assert.Contains($"{FakeAssist.Number(request, "click Send")}. click Send", request.UserPrompt);
-        Assert.DoesNotContain("MENU", request.SystemPrompt.Replace("numbered MENU", "")); // the menu is live, not cached
-        Assert.Equal("integer", request.OutputSchema["properties"]!["pick"]!["items"]!["type"]!.GetValue<string>());
-        Assert.Contains("only with scroll", request.SystemPrompt); // amount actions come from commands.yaml
-    }
+    [Theory]
+    [InlineData("6", 6)]
+    [InlineData(" 12", 12)]
+    [InlineData("6Applying the rules", 6)]
+    [InlineData("0", 0)]
+    [InlineData("click Send (6)", null)]
+    [InlineData("", null)]
+    public void Menu_number_is_read_from_the_start_of_the_answer(string text, int? number) =>
+        Assert.Equal(number, SlmText.MenuNumber(text));
+
+    [Theory]
+    [InlineData("WhatsApp.", "WhatsApp")]
+    [InlineData("\"Visual Studio Code\"\nIt is an editor.", "Visual Studio Code")]
+    [InlineData("  ", null)]
+    public void App_name_is_cleaned(string text, string? app) => Assert.Equal(app, SlmText.AppName(text));
 
     [Fact]
-    public void Parser_accepts_a_fenced_answer_and_rejects_junk()
-    {
-        var ok = SlmJson.Parse("```json\n{\"result\":\"command\",\"pick\":[6],\"app\":null,\"amount\":3,\"confidence\":0.9}\n```!", out _);
-        Assert.Equal([6], ok!.Picks);
-        Assert.Equal(3, ok.Amount);
-        Assert.Null(SlmJson.Parse("Sure! I would click Send.", out var e1));
-        Assert.NotNull(e1);
-        Assert.Null(SlmJson.Parse("{\"pick\":[1],\"confidence\":0.9}", out _));                     // no result
-        Assert.Null(SlmJson.Parse("{\"result\":\"command\",\"pick\":[1.5],\"confidence\":0.9}", out _)); // not a menu number
-        Assert.Null(SlmJson.Parse("{\"result\":\"command\",\"pick\":[\"6\"],\"confidence\":0.9}", out _));
-    }
-
-    [Fact]
-    public void Model_id_is_found_from_the_alias()
+    public void Model_id_is_found_from_the_alias_and_localhost_becomes_127_0_0_1()
     {
         Assert.Equal("Phi-4-mini-instruct-generic-gpu",
             OpenAiCompatibleAssist.PickModel(["qwen2.5-0.5b", "Phi-4-mini-instruct-generic-gpu"], "phi-4-mini"));
         Assert.Null(OpenAiCompatibleAssist.PickModel(["qwen2.5-0.5b"], "phi-4-mini"));
+        Assert.Equal("http://127.0.0.1:8000/v1", OpenAiCompatibleAssist.Ipv4("http://localhost:8000/v1"));
+        Assert.Equal("http://localhostess:8000/v1", OpenAiCompatibleAssist.Ipv4("http://localhostess:8000/v1"));
     }
 }

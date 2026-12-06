@@ -10,10 +10,10 @@ namespace Assistant.Understand.Assist;
 /// <summary>
 /// An SLM served over the OpenAI chat-completions API on this machine (Foundry Local and
 /// OpenVINO Model Server both speak it). Never blocks startup: availability is checked in the
-/// background, and again every availability_retry_s while it is down. Asks for the answer as a
-/// JSON schema (response_format json_schema); if the server rejects that, it switches to asking
-/// for JSON in the prompt only. Invalid JSON is retried once. Either way the answer is only a
-/// proposal that <see cref="SlmEscalation"/> validates.
+/// background, and again every availability_retry_s while it is down. Answers are capped at a
+/// few tokens (one for a menu number) and come with token probabilities where the server gives
+/// them. "localhost" is replaced by 127.0.0.1: .NET tries IPv6 first, and against a server that
+/// listens on IPv4 only that costs about 2 s on every new connection.
 /// </summary>
 public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescribeAssist, IDisposable
 {
@@ -40,8 +40,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
 
     public string Model => ModelId;
 
-    /// <summary>True while the server accepts response_format json_schema; false after it refused once.</summary>
-    public bool SchemaEnforced { get; private set; } = true;
+    /// <summary>True while the server returns token probabilities (the confidence of a pick); false after it refused once.</summary>
+    public bool LogprobsSupported { get; private set; } = true;
 
     public string LastError { get; private set; } = "";
 
@@ -83,7 +83,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            BaseUrl ??= await FindBaseUrlAsync(cts.Token).ConfigureAwait(false);
+            BaseUrl ??= Ipv4(await FindBaseUrlAsync(cts.Token).ConfigureAwait(false));
             if (BaseUrl is null) { MarkDown("endpoint not found"); return; }
             var models = await _http.GetFromJsonAsync<JsonObject>($"{BaseUrl}/models", cts.Token).ConfigureAwait(false);
             var ids = (models?["data"] as JsonArray ?? [])
@@ -97,6 +97,10 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             MarkDown(e.Message);
         }
     }
+
+    /// <summary>http://localhost:8000/v1 -> http://127.0.0.1:8000/v1 (see the class summary).</summary>
+    public static string? Ipv4(string? url) =>
+        url is null ? null : Regex.Replace(url, @"^(https?://)localhost(?=[:/]|$)", "${1}127.0.0.1", RegexOptions.IgnoreCase);
 
     /// <summary>The served model whose id contains the alias ("phi-4-mini" -> "Phi-4-mini-instruct-generic-gpu").</summary>
     public static string? PickModel(IReadOnlyList<string> ids, string alias)
@@ -113,66 +117,67 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         LastError = why;
     }
 
-    public async Task<SlmAnswer?> InterpretCommandAsync(SlmRequest request, CancellationToken ct)
+    public async Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct)
     {
         if (!_available || BaseUrl is null) return null;
         var watch = Stopwatch.StartNew();
-        for (var attempt = 0; attempt < 2; attempt++) // invalid JSON: retry once
+        try
         {
-            string? content;
-            try
-            {
-                content = await ChatAsync(request, ct).ConfigureAwait(false);
-            }
-            catch (HttpRequestException e)
-            {
-                MarkDown(e.Message); // service died: grammar only until the next check succeeds
-                return null;
-            }
-            if (content is null) return null;
-            var answer = SlmJson.Parse(content, out var error);
-            if (answer is not null) return answer with { Model = ModelId, LatencyMs = watch.ElapsedMilliseconds };
-            LastError = $"attempt {attempt + 1}: {error}";
+            var json = await ChatAsync(request, ct).ConfigureAwait(false);
+            var choice = json?["choices"]?[0];
+            var text = choice?["message"]?["content"]?.GetValue<string>();
+            if (text is null) return null;
+            return new SlmReply(text, Probability(choice!["logprobs"])) { Model = ModelId, LatencyMs = watch.ElapsedMilliseconds };
         }
-        return null;
+        catch (HttpRequestException e)
+        {
+            MarkDown(e.Message); // service died: grammar only until the next check succeeds
+            return null;
+        }
     }
 
-    private async Task<string?> ChatAsync(SlmRequest request, CancellationToken ct)
+    /// <summary>exp(sum of the answer tokens' log probabilities), or null when the server sent none.</summary>
+    private static double? Probability(JsonNode? logprobs)
+    {
+        if (logprobs?["content"] is not JsonArray tokens || tokens.Count == 0) return null;
+        var sum = 0.0;
+        foreach (var t in tokens)
+        {
+            if (t?["logprob"] is not JsonValue lp || !lp.TryGetValue<double>(out var v)) return null;
+            sum += v;
+        }
+        return Math.Exp(sum);
+    }
+
+    private async Task<JsonObject?> ChatAsync(SlmRequest request, CancellationToken ct)
     {
         var body = new JsonObject
         {
             ["model"] = ModelId,
             ["temperature"] = 0,
-            ["max_tokens"] = 100, // the answer is a few menu numbers
+            ["max_tokens"] = request.MaxTokens,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
                 new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
         };
-        if (SchemaEnforced)
-        {
-            body["response_format"] = new JsonObject
-            {
-                ["type"] = "json_schema",
-                ["json_schema"] = new JsonObject { ["name"] = "slm_pick", ["schema"] = request.OutputSchema.DeepClone() },
-            };
-        }
+        if (request.MaxTokens > 1) body["stop"] = new JsonArray("\n");
+        if (LogprobsSupported) body["logprobs"] = true;
 
         using var response = await _http.PostAsJsonAsync($"{BaseUrl}/chat/completions", body, ct).ConfigureAwait(false);
-        if (SchemaEnforced && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
+        if (LogprobsSupported && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
         {
-            SchemaEnforced = false; // this server can't enforce a schema: JSON in the prompt only, still validated
-            LastError = "response_format json_schema refused; using prompt-only JSON";
+            LogprobsSupported = false; // this server reports no token probabilities: every pick counts as sure
+            LastError = "logprobs refused; picks have no confidence";
             return await ChatAsync(request, ct).ConfigureAwait(false);
         }
         response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
-        return json?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
+        return await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
     }
 
     public string Describe() =>
         $"{Name}, model {(ModelId.Length > 0 ? ModelId : _config.Model)}, " +
         $"{(_available ? "available" : "not available")}, endpoint {BaseUrl ?? "(not found)"}, " +
-        $"{(SchemaEnforced ? "json_schema enforced (or not yet tried)" : "prompt-only JSON")}" +
+        $"{(LogprobsSupported ? "token probabilities on (or not yet tried)" : "no token probabilities")}" +
         (LastError.Length > 0 ? $", last error: {LastError}" : "");
 
     public void Dispose()

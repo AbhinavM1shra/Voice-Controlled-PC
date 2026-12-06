@@ -27,6 +27,12 @@ public interface IUnderstandPipeline
     /// </summary>
     Task<IReadOnlyList<(ModeDecision decision, Intent? intent)>> ProcessAllAsync(SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default) =>
         Task.FromResult(ProcessAll(speech, screen));
+
+    /// <summary>
+    /// A new screen, or speech starting: block 6b may send the menu to the SLM ahead of time so
+    /// the answer comes faster. Acts on nothing and never waits.
+    /// </summary>
+    void Prewarm(ScreenSnapshot screen) { }
 }
 
 /// <summary>Running intent_id counter.</summary>
@@ -83,6 +89,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         }
         return results;
     }
+
+    public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
 
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
@@ -239,13 +247,31 @@ public sealed class UnderstandService : IDisposable
         _screen = screen;
         _pipeline = pipeline;
         _speech.OnFinal += HandleFinal;
+        _speech.OnPartial += HandlePartial;
     }
 
     public event Action<ModeDecision, Intent?> OnResult = delegate { };
 
     /// <summary>Feeds any Part 1 message in; returns the results for speech.final, otherwise null.</summary>
-    public IReadOnlyList<(ModeDecision decision, Intent? intent)>? Handle(IContractMessage message) =>
-        message is SpeechResult speech ? Run(speech) : null;
+    public IReadOnlyList<(ModeDecision decision, Intent? intent)>? Handle(IContractMessage message)
+    {
+        switch (message)
+        {
+            case SpeechResult speech:
+                return Run(speech);
+            case ScreenSnapshot snapshot:
+                _pipeline.Prewarm(snapshot);
+                return null;
+            case SpeechPartial:
+                _pipeline.Prewarm(_screen.Current);
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    // Speech has started: a partial is never acted on, but block 6b can get the menu read meanwhile.
+    private void HandlePartial(SpeechPartial partial) => _pipeline.Prewarm(_screen.Current);
 
     private void HandleFinal(SpeechResult speech) => Run(speech);
 
@@ -259,5 +285,9 @@ public sealed class UnderstandService : IDisposable
         return results;
     }
 
-    public void Dispose() => _speech.OnFinal -= HandleFinal;
+    public void Dispose()
+    {
+        _speech.OnFinal -= HandleFinal;
+        _speech.OnPartial -= HandlePartial;
+    }
 }

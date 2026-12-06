@@ -55,9 +55,13 @@ public static class Bench
         new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance).Build()
             .Deserialize<List<BenchRow>>(File.ReadAllText(path)) ?? [];
 
-    /// <summary>Each row runs on a fresh pipeline and screen, sharing <paramref name="assist"/>.</summary>
+    /// <summary>
+    /// Each row runs on a fresh pipeline and screen, sharing <paramref name="assist"/>. With
+    /// <paramref name="prewarm"/>, the screen's menu is sent to the SLM first, as when a snapshot
+    /// arrives before the user speaks; the latencies are then those of a warm menu.
+    /// </summary>
     public static async Task<BenchSummary> RunAsync(UnderstandData data, ILanguageAssist assist, IReadOnlyList<BenchRow> rows,
-        bool slmOn = true, Action<BenchResult>? onResult = null)
+        bool slmOn = true, Action<BenchResult>? onResult = null, bool prewarm = true)
     {
         var results = new List<BenchResult>();
         foreach (var row in rows)
@@ -70,6 +74,7 @@ public static class Bench
             pipeline.Escalation.Enabled = slmOn;
             var log = new List<string>();
             pipeline.Escalation.Log += log.Add;
+            if (prewarm) await pipeline.Escalation.Prewarm(screen.Current, pipeline.State).ConfigureAwait(false);
 
             var all = await pipeline.ProcessAllAsync(speech, screen.Current).ConfigureAwait(false);
             var intent = all[^1].intent;

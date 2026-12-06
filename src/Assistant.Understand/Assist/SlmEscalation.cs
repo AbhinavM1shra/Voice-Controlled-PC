@@ -77,60 +77,80 @@ public sealed class SlmEscalation
             controlWords.Any(c => Score.AtLeast(LevenshteinControlMatcher.Similarity(w, c), _config.ControlWordSimilarity)));
     }
 
-    /// <summary>Ask, validate, map. Returns the intent to send instead of <paramref name="grammar"/>.</summary>
+    /// <summary>
+    /// Ask, validate, map. Returns the intent to send instead of <paramref name="grammar"/>.
+    /// One request for the menu number (one token); a second, short one only when the picked
+    /// item needs an app name. An amount comes from the words heard, not from the model.
+    /// Both requests together get at most slm.timeout_ms.
+    /// </summary>
     public async Task<Intent> EscalateAsync(Intent grammar, ModeDecision decision, SpeechResult speech, ScreenSnapshot screen,
         PipelineState state, IClock clock, CancellationToken ct = default)
     {
         var heard = Heard(grammar);
         var reason = grammar.Args["reason"]!.GetValue<string>();
         var menu = _prompt.Menu(screen);
-        var request = new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), _prompt.OutputSchema(), heard, reason, menu);
-
         var watch = Stopwatch.StartNew();
-        SlmAnswer? answer;
+        var model = _assist.Model;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(_config.TimeoutMs);
+
+        SlmReply? reply;
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(_config.TimeoutMs);
-            answer = await _assist.InterpretCommandAsync(request, timeout.Token)
-                .WaitAsync(TimeSpan.FromMilliseconds(_config.TimeoutMs), ct).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is TimeoutException or OperationCanceledException or HttpRequestException)
-        {
-            Log?.Invoke($"slm: \"{heard}\" -> no answer ({e.GetType().Name}) after {watch.ElapsedMilliseconds} ms");
-            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, _assist.Model, null, clock);
+            reply = await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), 1, heard, reason, menu),
+                watch, timeout.Token, ct).ConfigureAwait(false);
         }
         catch (Exception e)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> runtime error {e.GetType().Name}: {e.Message}");
-            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, _assist.Model, null, clock);
+            return Unavailable(e);
+        }
+        if (reply is null)
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> no answer after {watch.ElapsedMilliseconds} ms");
+            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
+        }
+        if (reply.Model.Length > 0) model = reply.Model;
+
+        var said = $"\"{reply.Text}\"" + (reply.Probability is { } pr ? $" p {pr:0.00}" : "");
+        if (SlmText.MenuNumber(reply.Text) is not { } number)
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}");
+            return Fallback(grammar, ReasonInvalid, watch.ElapsedMilliseconds, model, $"answer {said} is not a menu number", clock);
+        }
+        var item = number >= 1 && number <= menu.Count ? menu[number - 1] : null;
+        said += item is null ? "" : $" = {item.Label}";
+        if (number == 0)
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> not a command ({said}) in {watch.ElapsedMilliseconds} ms");
+            return Fallback(grammar, ReasonNotACommand, watch.ElapsedMilliseconds, model, null, clock);
+        }
+        // Runtimes that report no token probabilities: every pick counts as sure.
+        var confidence = reply.Probability ?? 1.0;
+        if (confidence < _config.MinAnswerConfidence)
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {watch.ElapsedMilliseconds} ms");
+            return Fallback(grammar, ReasonNotConfident, watch.ElapsedMilliseconds, model, null, clock);
         }
 
-        var latency = answer?.LatencyMs is > 0 ? answer.LatencyMs : watch.ElapsedMilliseconds;
-        if (answer is null)
+        string? app = null;
+        if (item is { Spec.TakesApp: true })
         {
-            Log?.Invoke($"slm: \"{heard}\" -> no usable answer after {latency} ms");
-            return Fallback(grammar, ReasonUnavailable, latency, _assist.Model, null, clock);
+            try
+            {
+                var appReply = await AskAsync(new SlmRequest(_prompt.AppSystem, _prompt.AppUser(heard), AppNameTokens, heard, reason, menu, SlmAsk.AppName),
+                    watch, timeout.Token, ct).ConfigureAwait(false);
+                app = appReply is null ? null : SlmText.AppName(appReply.Text);
+                said += $", app {(app is null ? "(none)" : $"\"{app}\"")}";
+            }
+            catch (Exception e)
+            {
+                return Unavailable(e);
+            }
         }
-        var said = Describe(answer, menu);
-        var model = answer.Model.Length > 0 ? answer.Model : _assist.Model;
+        var amount = item is { Spec.TakesAmount: true } ? NumberIn(heard) : null;
 
-        if (answer.Confidence is < 0 or > 1 || double.IsNaN(answer.Confidence))
-        {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected (confidence out of range): {said}");
-            return Fallback(grammar, ReasonInvalid, latency, model, $"confidence {answer.Confidence} is not 0 to 1", clock);
-        }
-        if (answer.Result == "not_a_command" || (answer.Picks.Count == 0 && answer.Result is "command" or "clarify" or "plan"))
-        {
-            Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
-            return Fallback(grammar, ReasonNotACommand, latency, model, null, clock);
-        }
-        if (answer.Confidence < _config.MinAnswerConfidence)
-        {
-            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {latency} ms");
-            return Fallback(grammar, ReasonNotConfident, latency, model, null, clock);
-        }
-
+        var latency = watch.ElapsedMilliseconds;
+        var answer = new SlmAnswer("command", [number], app, amount, confidence);
         var response = Translate(answer, menu, out var problem);
         problem ??= Validate(response!, screen); // the menu only holds valid choices; check anyway
         if (problem is not null)
@@ -140,6 +160,67 @@ public sealed class SlmEscalation
         }
         Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
         return Map(response! with { Model = model }, grammar, speech, screen, latency, clock);
+
+        Intent Unavailable(Exception e)
+        {
+            var what = e is TimeoutException or OperationCanceledException or HttpRequestException
+                ? $"no answer ({e.GetType().Name})"
+                : $"runtime error {e.GetType().Name}: {e.Message}";
+            Log?.Invoke($"slm: \"{heard}\" -> {what} after {watch.ElapsedMilliseconds} ms");
+            return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
+        }
+    }
+
+    /// <summary>Enough for a multi-word app name ("Visual Studio Code").</summary>
+    private const int AppNameTokens = 8;
+
+    /// <summary>One request, within what is left of slm.timeout_ms.</summary>
+    private async Task<SlmReply?> AskAsync(SlmRequest request, Stopwatch watch, CancellationToken timeout, CancellationToken ct)
+    {
+        var left = _config.TimeoutMs - watch.ElapsedMilliseconds;
+        if (left <= 0) throw new TimeoutException();
+        return await _assist.CompleteAsync(request, timeout).WaitAsync(TimeSpan.FromMilliseconds(left), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The first number in the words, said as digits or words ("go down five" -> 5), or null.</summary>
+    private static int? NumberIn(string heard) =>
+        NumberWords.ToDigits(TextNorm.Simplify(heard)).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => int.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
+            .FirstOrDefault(n => n is not null);
+
+    // ---- Prewarm: the server reads the menu before anyone speaks ------------------------------
+
+    private string? _prewarmed;
+
+    /// <summary>
+    /// Sends the prompt up to the end of the menu, with a one-token answer that is thrown away,
+    /// so the server has read it before the next utterance needs it: a screen it has not seen
+    /// costs 0.2-0.7 s to read (more controls, longer), one it has read about 40 ms. Called when
+    /// a screen snapshot arrives and when speech starts (speech.partial: nothing is acted on).
+    /// Only in command mode, only once per distinct menu, errors ignored. Callers need not wait:
+    /// the task is returned for the bench and tests.
+    /// </summary>
+    public Task Prewarm(ScreenSnapshot screen, PipelineState state)
+    {
+        if (!Enabled || !_config.Enabled || !_assist.IsAvailable || state.Mode != RouterMode.Normal) return Task.CompletedTask;
+        if (state.ListeningMode(screen) != Mode.Command) return Task.CompletedTask;
+        var menu = _prompt.Menu(screen);
+        var part = _prompt.ScreenPart(menu, screen);
+        if (part == _prewarmed) return Task.CompletedTask;
+        _prewarmed = part;
+        var request = new SlmRequest(_prompt.System, part, 1, "", "", menu, SlmAsk.Prewarm);
+        return Task.Run(async () =>
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await _assist.CompleteAsync(request, cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Only a speed-up: a failure just means the next real request reads the menu itself.
+            }
+        });
     }
 
     // ---- From menu numbers to actions and controls ------------------------------------------
@@ -378,8 +459,4 @@ public sealed class SlmEscalation
     private static double Number(JsonNode n) => double.Parse(n.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Heard(Intent intent) => intent.Args["heard"]?.GetValue<string>() ?? "";
-
-    private static string Describe(SlmAnswer a, IReadOnlyList<MenuItem> menu) =>
-        a.Result + " [" + string.Join(", ", a.Picks.Select(n => n >= 1 && n <= menu.Count ? $"{n} {menu[n - 1].Label}" : n.ToString())) + "]"
-        + (a.App is null ? "" : $" app \"{a.App}\"") + (a.Amount is null ? "" : $" amount {a.Amount}") + $" conf {a.Confidence}";
 }

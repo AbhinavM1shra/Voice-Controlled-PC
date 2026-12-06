@@ -1,63 +1,60 @@
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Assistant.Contracts;
 using Assistant.Understand.Config;
 
 namespace Assistant.Understand.Assist;
 
 /// <summary>
-/// The prompt in two parts. The system part is fixed (the task, the rules, the answer shape), so
-/// a runtime can cache it. The user part is the live context and a numbered menu of everything
-/// the user could have meant on this screen, built from commands.yaml. The model only answers
-/// with menu numbers: a small model picks from a list far better (and faster) than it writes
-/// actions and control ids itself, and it cannot name anything that is not there.
+/// The prompt in two parts. The system part is fixed (the task, the rules), so a runtime can
+/// cache it. The user part is the live context and a numbered menu of everything the user could
+/// have meant on this screen, built from commands.yaml. The model answers with one menu number:
+/// a small model picks from a list far better than it writes actions and control ids itself, it
+/// cannot name anything that is not there, and one token takes about 40 ms.
 /// </summary>
 public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
 {
-    private string? _system;
+    // Tested on Phi-4-mini (OVMS, int4): with the answer capped at one token, this wording gets
+    // the paraphrases right ("hit the send button", "make it bold"). Allowed more tokens, the model
+    // writes on after the number ("6Applying the rules..."), which only costs time.
+    public string System { get; } = """
+        You help a voice-control assistant for people who cannot use a mouse or keyboard.
+        The user said something the command grammar did not understand. Pick what they meant
+        from the numbered MENU. The user may say a menu item in other words: "hit the send button"
+        is "click Send", "go down a bit" is "scroll down".
+        Answer with the menu number and nothing else.
+        Answer 0 if the words are not a request to the computer (talking to someone, dictating
+        text, thinking aloud) or nothing on the menu fits.
+        Example answers: 6 or 0
+        """;
 
-    public string System => _system ??= BuildSystem();
+    /// <summary>Asked only after the model picked an item with an &lt;app&gt; slot.</summary>
+    public string AppSystem { get; } = """
+        The user asked a voice assistant to switch to or open an app. Answer with the app's name only, nothing else.
+        """;
 
-    private string BuildSystem()
-    {
-        var amountActions = actions.All.Where(a => a.TakesAmount).Select(a => a.Wire).Order(StringComparer.Ordinal).ToList();
-        var amount = amountActions.Count == 0
-            ? "amount: always null."
-            : $"amount: a number the user said, only with {string.Join(" or ", amountActions)}; else null.";
-        // Tested on Phi-4-mini: a one-line example answer keeps the output short (an all-zero
-        // template made it copy confidence 0.0), and the "other words" line is what gets
-        // paraphrases ("hit the send button") mapped.
-        return $$$"""
-            You help a voice-control assistant for people who cannot use a mouse or keyboard.
-            The user said something the command grammar did not understand. Pick what they meant
-            from the numbered MENU. The user may say a menu item in other words: "hit the send button"
-            is "click Send", "go down a bit" is "scroll down".
+    /// <summary>
+    /// The live part. Everything up to the end of the menu depends only on the screen, so it is
+    /// the same for every utterance on that screen and the server can reuse what it read (see
+    /// <see cref="SlmEscalation.Prewarm"/>); recent commands and the words come after it.
+    /// </summary>
+    public string User(string heard, IReadOnlyList<MenuItem> menu, ScreenSnapshot screen, PipelineState state) =>
+        ScreenPart(menu, screen)
+        + $"RECENT COMMANDS: {(state.RecentCommands.Count == 0 ? "none" : string.Join("; ", state.RecentCommands))}\n"
+        + $"HEARD: \"{heard}\"\n";
 
-            Answer with one line of JSON, like {"result": "command", "pick": [4], "app": null, "amount": null, "confidence": 0.8}
-            - result "command": one menu item fits. pick has its number.
-            - result "clarify": two or more items fit equally well; the user will be asked which. pick has their numbers.
-            - result "plan": the user asked for 2 or {{{config.MaxSteps}}} things in a row. pick has their numbers, in order.
-            - result "not_a_command": the words are not a request to the computer (talking to someone,
-              dictating text, thinking aloud), or nothing on the menu fits. pick is [].
-            - app: the app's name, only with an item that says <app>; else null.
-            - {{{amount}}}
-            - confidence: how likely it is that you picked what the user meant, from 0 to 1.
-            """;
-    }
-
-    public string User(string heard, IReadOnlyList<MenuItem> menu, ScreenSnapshot screen, PipelineState state)
+    /// <summary>The part of the user prompt that depends only on the screen.</summary>
+    public string ScreenPart(IReadOnlyList<MenuItem> menu, ScreenSnapshot screen)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"APP: {screen.FocusedApp.Name}, window \"{screen.FocusedApp.WindowTitle}\"");
-        sb.AppendLine($"FOCUSED FIELD: {(screen.FocusedField is { } f ? ContractEnum.ToWire(f.Kind) : "none")}");
-        if (screen.ListState != ListState.None) sb.AppendLine($"LIST: {ContractEnum.ToWire(screen.ListState)}");
-        sb.AppendLine($"RECENT COMMANDS: {(state.RecentCommands.Count == 0 ? "none" : string.Join("; ", state.RecentCommands))}");
-        sb.AppendLine("MENU:");
-        foreach (var item in menu) sb.AppendLine($"{item.Number}. {item.Label}");
-        sb.AppendLine($"HEARD: \"{heard}\"");
+        sb.Append($"APP: {screen.FocusedApp.Name}, window \"{screen.FocusedApp.WindowTitle}\"\n");
+        sb.Append($"FOCUSED FIELD: {(screen.FocusedField is { } f ? ContractEnum.ToWire(f.Kind) : "none")}\n");
+        if (screen.ListState != ListState.None) sb.Append($"LIST: {ContractEnum.ToWire(screen.ListState)}\n");
+        sb.Append("MENU:\n");
+        foreach (var item in menu) sb.Append($"{item.Number}. {item.Label}\n");
         return sb.ToString();
     }
+
+    public string AppUser(string heard) => $"HEARD: \"{heard}\"\n";
 
     /// <summary>
     /// Every command live in normal mode and valid in the list state, except slm.menu_exclude
@@ -112,83 +109,22 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
     private static (double X, double Y) Centre(ControlInfo c) =>
         c.Rect.Count == 4 ? (c.Rect[0] + c.Rect[2] / 2.0, c.Rect[1] + c.Rect[3] / 2.0) : (0, 0);
 
-    /// <summary>JSON schema of the answer, for runtimes that can enforce one.</summary>
-    public JsonObject OutputSchema() => new()
-    {
-        ["type"] = "object",
-        ["properties"] = new JsonObject
-        {
-            ["result"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("command", "clarify", "plan", "not_a_command") },
-            ["pick"] = new JsonObject
-            {
-                ["type"] = "array",
-                ["items"] = new JsonObject { ["type"] = "integer" },
-                ["maxItems"] = config.MaxSteps,
-            },
-            ["app"] = new JsonObject { ["type"] = new JsonArray("string", "null") },
-            ["amount"] = new JsonObject { ["type"] = new JsonArray("integer", "null") },
-            ["confidence"] = new JsonObject { ["type"] = "number", ["minimum"] = 0, ["maximum"] = 1 },
-        },
-        ["required"] = new JsonArray("result", "pick", "app", "amount", "confidence"),
-        ["additionalProperties"] = false,
-    };
 }
 
-/// <summary>Reads the model's answer. Shape only; <see cref="SlmEscalation"/> checks meaning.</summary>
-public static class SlmJson
+/// <summary>Reads the model's short answers. Shape only; <see cref="SlmEscalation"/> checks meaning.</summary>
+public static class SlmText
 {
-    /// <summary>The answer, or null with the reason. Tolerates a ```json fence or text around the object.</summary>
-    public static SlmAnswer? Parse(string text, out string? error)
+    /// <summary>The number the answer starts with ("6", " 12", "6. click Send"), or null.</summary>
+    public static int? MenuNumber(string text)
     {
-        error = null;
-        var json = text.Trim();
-        var start = json.IndexOf('{');
-        var end = json.LastIndexOf('}');
-        if (start < 0 || end <= start) { error = "no JSON object"; return null; }
-        json = json[start..(end + 1)];
-        try
-        {
-            if (JsonNode.Parse(json) is not JsonObject o) { error = "not an object"; return null; }
-            if (o["result"]?.GetValueKind() != JsonValueKind.String) { error = "result missing"; return null; }
-            if (o["confidence"]?.GetValueKind() != JsonValueKind.Number) { error = "confidence missing"; return null; }
-            var picks = new List<int>();
-            if (o["pick"] is JsonArray array)
-            {
-                foreach (var n in array)
-                {
-                    if (!WholeNumber(n, out var pick)) { error = "pick holds something other than whole numbers"; return null; }
-                    picks.Add(pick);
-                }
-            }
-            else if (!IsNull(o["pick"])) { error = "pick is not an array"; return null; }
-
-            int? amount = null;
-            if (!IsNull(o["amount"]))
-            {
-                if (!WholeNumber(o["amount"], out var a)) { error = "amount is not a whole number"; return null; }
-                amount = a;
-            }
-            return new SlmAnswer(o["result"]!.GetValue<string>(), picks, Str(o["app"]), amount, o["confidence"]!.GetValue<double>());
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
-        {
-            error = "invalid JSON: " + e.Message;
-            return null;
-        }
+        var digits = new string([.. text.TrimStart().TakeWhile(char.IsAsciiDigit)]);
+        return digits.Length is > 0 and <= 4 ? int.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
-    private static bool WholeNumber(JsonNode? node, out int value)
+    /// <summary>An app name from "WhatsApp." or "\"Calculator\"": first line, outer quotes and end punctuation gone; null if empty.</summary>
+    public static string? AppName(string text)
     {
-        value = 0;
-        if (node is null || node.GetValueKind() != JsonValueKind.Number) return false;
-        var d = node.GetValue<double>();
-        if (d != Math.Floor(d) || d is < int.MinValue or > int.MaxValue) return false;
-        value = (int)d;
-        return true;
+        var line = text.Split('\n')[0].Trim().Trim('"', '\'', '`').TrimEnd('.', '!', ',', ';', ':').Trim();
+        return line.Length == 0 ? null : line;
     }
-
-    private static bool IsNull(JsonNode? node) => node is null || node.GetValueKind() == JsonValueKind.Null;
-
-    private static string? Str(JsonNode? node) =>
-        node is not null && node.GetValueKind() == JsonValueKind.String ? node.GetValue<string>() : null;
 }

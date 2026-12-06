@@ -6,10 +6,10 @@ namespace Assistant.Understand.Assist;
 
 /// <summary>
 /// A small language model that interprets a command the grammar could not (block 6b). The
-/// runtime (Foundry Local, OpenVINO Model Server, none) sits behind this, so block 6 never
-/// changes when it does. The model only picks numbers from a menu Part 2 built from
-/// commands.yaml and the screen; <see cref="SlmEscalation"/> turns the picks into an intent
-/// and still checks every part of it.
+/// runtime (OpenVINO Model Server, Foundry Local, none) sits behind this, so block 6 never
+/// changes when it does. It only completes short text: the menu number Part 2 asked for, or an
+/// app name. <see cref="SlmEscalation"/> owns the menu, so it knows what the answer means, and
+/// still checks every part of the intent it builds.
 /// </summary>
 public interface ILanguageAssist
 {
@@ -19,8 +19,8 @@ public interface ILanguageAssist
     /// <summary>The runtime's model id, or "" when unknown.</summary>
     string Model => "";
 
-    /// <summary>Null when there is no usable answer (unreachable, timed out, not JSON twice).</summary>
-    Task<SlmAnswer?> InterpretCommandAsync(SlmRequest request, CancellationToken ct);
+    /// <summary>Null when there is no answer (unreachable, timed out, an error).</summary>
+    Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct);
 }
 
 /// <summary>For <c>:slm status</c>.</summary>
@@ -29,14 +29,35 @@ public interface IDescribeAssist
     string Describe();
 }
 
-/// <param name="SystemPrompt">The fixed part: the task, the rules, the answer shape. Cacheable.</param>
-/// <param name="UserPrompt">The live part: app, focus, recent commands, the numbered menu, what was heard.</param>
-/// <param name="OutputSchema">JSON schema of the answer, for runtimes that can enforce one.</param>
+public enum SlmAsk
+{
+    /// <summary>Which menu item did the user mean? Answer: one number, 0 for none.</summary>
+    Pick,
+    /// <summary>The picked item needs an app: which one? Answer: its name.</summary>
+    AppName,
+    /// <summary>The prompt up to the menu, sent ahead of time so the server has read it already. Answer ignored.</summary>
+    Prewarm,
+}
+
+/// <param name="SystemPrompt">The fixed part: the task and the rules. Cacheable.</param>
+/// <param name="UserPrompt">The live part: app, focus, the numbered menu, recent commands, what was heard.</param>
+/// <param name="MaxTokens">How long the answer may be: 1 for a menu number (up to 3 digits is one token).</param>
 /// <param name="Heard">The words, for fakes and logs.</param>
 /// <param name="Reason">Why the grammar failed (no_match, not_said_alone, no_control_match).</param>
 /// <param name="Menu">The menu in the user prompt; item n is Menu[n - 1].</param>
-public sealed record SlmRequest(string SystemPrompt, string UserPrompt, JsonObject OutputSchema, string Heard, string Reason,
-    IReadOnlyList<MenuItem> Menu);
+public sealed record SlmRequest(string SystemPrompt, string UserPrompt, int MaxTokens, string Heard, string Reason,
+    IReadOnlyList<MenuItem> Menu, SlmAsk Ask = SlmAsk.Pick);
+
+/// <summary>What the model wrote.</summary>
+/// <param name="Probability">How likely the model found exactly this answer (the product of its
+/// tokens' probabilities), when the runtime reports them; else null.</param>
+public sealed record SlmReply(string Text, double? Probability)
+{
+    /// <summary>The runtime's model id.</summary>
+    public string Model { get; init; } = "";
+
+    public long LatencyMs { get; init; }
+}
 
 /// <summary>
 /// One thing the user could have meant: a command from commands.yaml, with a control from the
@@ -46,18 +67,15 @@ public sealed record SlmRequest(string SystemPrompt, string UserPrompt, JsonObje
 /// <param name="Label">How it reads in the menu: "click Send", "scroll down", "switch to &lt;app&gt;".</param>
 public sealed record MenuItem(int Number, string Label, ActionSpec Spec, CommandDef Command, ControlInfo? Control);
 
-/// <summary>The model's answer, shape only.</summary>
+/// <summary>
+/// The answer as menu picks. Today's number-only reply gives command (one pick) or
+/// not_a_command (0); clarify and plan are kept for an answer format that names several picks.
+/// </summary>
 /// <param name="Result">command | clarify | plan | not_a_command.</param>
 /// <param name="Picks">Menu numbers: one for a command, the options for clarify, the steps of a plan.</param>
 /// <param name="App">The app's name, for an item with an &lt;app&gt; slot.</param>
 /// <param name="Amount">A number the user said, for an item with a &lt;number&gt; slot.</param>
-public sealed record SlmAnswer(string Result, IReadOnlyList<int> Picks, string? App, int? Amount, double Confidence)
-{
-    /// <summary>The runtime's model id.</summary>
-    public string Model { get; init; } = "";
-
-    public long LatencyMs { get; init; }
-}
+public sealed record SlmAnswer(string Result, IReadOnlyList<int> Picks, string? App, int? Amount, double Confidence);
 
 /// <summary>
 /// What the picks mean, in actions and controls: the form <see cref="SlmEscalation.Validate"/>
@@ -88,7 +106,7 @@ public sealed class NullAssist : ILanguageAssist, IDescribeAssist
 
     public bool IsAvailable => false;
 
-    public Task<SlmAnswer?> InterpretCommandAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmAnswer?>(null);
+    public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(null);
 
     public string Describe() => "none (grammar only)";
 }

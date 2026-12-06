@@ -36,35 +36,44 @@ model what was meant. It is optional: with no model running, everything works gr
   model available; and a pre-filter: the words contain an action word (`slm.action_words`) or a
   word close to a control name on screen. "thanks for the update" never reaches the model.
 - **Runtime.** `ILanguageAssist`: `OpenVinoAssist` (OpenVINO Model Server at
-  `http://localhost:8000/v1`, the default runtime), `FoundryLocalAssist` (endpoint "auto" asks
+  `http://127.0.0.1:8000/v1`, the default runtime), `FoundryLocalAssist` (endpoint "auto" asks
   `foundry service status`), `NullAssist`. Chosen by `slm.runtime`; connects in the background,
-  never blocks startup, re-checks every 60 s while down. Asks for a JSON schema; if the server
-  refuses, JSON in the prompt only.
-- **The model picks from a menu.** Part 2 lists everything the user could mean on this screen,
-  numbered, from `commands.yaml`: each command valid in the list state, with one item per
-  usable control for a `<control>` command ("6. click Send", "12. go to Sent Items", "15. scroll
-  down", "2. switch to <app>"). Left out: `slm.menu_exclude` (sleep, stop, the mode switches),
-  commands that act on a field when none has focus, password fields, and controls beyond the 50
-  nearest the focus. The menu item's name is the command's first pattern. The model answers
-  `{"result", "pick": [numbers], "app", "amount", "confidence"}`. A first version that had the
-  model write actions and control ids itself took 2-6 s on Phi-4-mini and got 2 of 11 right;
-  the menu takes about 1.2 s and gets the natural commands right.
-- **The code decides.** Picks must be on the menu, the count must fit the result (1 for a
-  command, 2+ controls for clarify, 2-3 for a plan), an `<app>` item needs `app`; then the
-  same checks as before run on what the picks mean (action in `commands.yaml`, control
-  enabled with the pattern, args one of the command's own). Otherwise `kind: none`, reason
-  `slm_invalid`. Below `min_answer_confidence` (0.6): a silent `slm_not_confident`.
-  Timeout (3 s) or no usable answer: `slm_unavailable`.
-- **Results.** `command` and `clarify` look exactly like the grammar's; clarify's question is
-  built from the menu ("Did you mean click Send, or go to Sent Items?"). `not_a_command` is a
-  silent kind none (`slm_not_a_command`). A plan travels as kind none with reason
-  `slm_plan_needs_v2` and `args.steps`, because v1 has no `kind: "plan"`. Every 6b intent has
-  `args.source: "slm"`, `slm_latency_ms`, `model`. See [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
+  never blocks startup, re-checks every 60 s while down. `localhost` is rewritten to 127.0.0.1:
+  .NET tries IPv6 first, which cost 2.1 s on every new connection to the IPv4-only server.
+- **The model picks one number from a menu.** Part 2 lists everything the user could mean on
+  this screen, numbered, from `commands.yaml`: each command valid in the list state, with one
+  item per usable control for a `<control>` command ("6. click Send", "12. go to Sent Items",
+  "15. scroll down", "2. switch to <app>"). Left out: `slm.menu_exclude` (sleep, stop, the mode
+  switches), commands that act on a field when none has focus, password fields, and controls
+  beyond the 50 nearest the focus. The menu item's name is the command's first pattern. The
+  model answers with the number alone, capped at one token ("6"; "0" for not a command); Part 2
+  keeps the menu, so the number is the whole command (action, control, args, target). Only an
+  `<app>` item asks a second short question for the app's name. An amount ("go down five") is
+  read from the words heard. Confidence is the server's probability for that number token.
+- **How fast.** On a laptop (Phi-4-mini int4 on the Arc GPU, OVMS 2026.5): about 40-70 ms once
+  the server has read the menu, 0.2-0.7 s for a screen it has not (15 to 50 controls), +0.12-0.17 s
+  for an app name. So the menu is sent ahead (`Prewarm`): when a screen snapshot arrives and
+  when speech starts (`speech.partial`; nothing is acted on), once per distinct menu, in command
+  mode only. The live prompt keeps everything that depends on the screen first and the recent
+  commands and words last, so what the server read is reused. Earlier versions: the model
+  writing actions and control ids took 2-6 s and got 2 of 11 right; JSON picks took 1.2 s.
+- **The code decides.** The number must be on the menu, an `<app>` item needs a name; then the
+  same checks as before run on what the pick means (action in `commands.yaml`, control enabled
+  with the pattern, args one of the command's own). Otherwise `kind: none`, reason
+  `slm_invalid`. Probability below `min_answer_confidence` (0.6): a silent `slm_not_confident`
+  ("click here" -> click Send at 0.33). Timeout (1.5 s for both questions) or no answer:
+  `slm_unavailable`.
+- **Results.** A command looks exactly like the grammar's. `0` is a silent kind none
+  (`slm_not_a_command`). A one-number answer cannot express clarify or a plan; the code for
+  several picks (clarify with a question built from the menu, a plan as kind none with
+  `slm_plan_needs_v2` and `args.steps`) stays for an answer format that names more than one.
+  Every 6b intent has `args.source: "slm"`, `slm_latency_ms`, `model`. See
+  [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
 - **Known weakness (Phi-4-mini).** It is good at "which menu item is this?" and poor at "is
-  this a command at all?": words with an action word in them ("send my love to everyone at
-  home") get a confident pick (click Send), and neither its stated confidence nor the token
-  probabilities separate those. The guards are upstream: command mode only, and the pre-filter.
-  `:bench` shows each pick under its row.
+  this a command at all?": "send my love to everyone at home" and "click send on whatsapp" get
+  click Send with probability 0.78 and 0.98. The guards are command mode only and the
+  pre-filter; a confirmation before a model-chosen click would catch the rest (needs agreeing
+  with the contract partner). `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
 ## Interpretations beyond the brief

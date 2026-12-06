@@ -108,8 +108,11 @@ slm:
   runtime: openvino             # foundry_local | openvino | none  (Foundry Local downloads are broken upstream, Dec 2026)
   model: phi-4-mini             # an alias; the runtime's own model id is looked up from /models
   endpoint: auto                # foundry_local: "auto" asks `foundry service status`; or e.g. http://127.0.0.1:5273/v1
-  openvino_endpoint: http://localhost:8000/v1   # OpenVINO Model Server (ovms.exe --rest_port 8000), OpenAI API under /v1
-  timeout_ms: 3000
+  openvino_endpoint: http://127.0.0.1:8000/v1   # OpenVINO Model Server (ovms.exe --rest_port 8000), OpenAI API under /v1.
+                                # 127.0.0.1, not localhost: .NET tries IPv6 first and loses ~2 s per connection
+                                # (the code rewrites localhost anyway).
+  timeout_ms: 1500              # both requests together (menu number, then app name if needed); a pick takes ~40 ms
+                                # once the server has read the menu, 0.2-0.7 s for a screen it has not
   availability_retry_s: 60      # when the model is unreachable, check again this often
   min_confidence: 0.6           # below this the words may be wrong: never escalate
   escalate_reasons: [no_match, not_said_alone, no_control_match]   # never not_valid_in_state
@@ -119,9 +122,9 @@ slm:
   control_word_similarity: 0.6
   max_controls: 50              # controls on the menu, nearest to the focus first
   max_steps: 3
-  # The model answers with numbers from a menu of what could be meant on this screen (every
-  # command valid now, one item per usable control). Its own confidence must reach this to act;
-  # below it, a silent kind none (slm_not_confident).
+  # The model answers with one number from a menu of what could be meant on this screen (every
+  # command valid now, one item per usable control). The server's probability for that number
+  # must reach this to act; below it, a silent kind none (slm_not_confident).
   min_answer_confidence: 0.6
   # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
   # phrases exactly anyway.

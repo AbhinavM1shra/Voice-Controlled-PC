@@ -47,6 +47,7 @@ while (true)
     {
         if (!line.StartsWith(':')) speech.Emit(line);
         else if (!Meta(line[1..].Trim())) break;
+        else pipeline.Prewarm(screen.Current); // the screen may have changed: let 6b send the new menu ahead
     }
     catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
     {
