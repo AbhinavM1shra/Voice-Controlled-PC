@@ -86,6 +86,19 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(speech.Confidence * matchScore), span);
     }
 
+    /// <summary>
+    /// A &lt;control&gt; phrase whose spoken name fits no control on screen: no clear match and
+    /// no two close enough to ask about. <see cref="Build"/> would give kind none.
+    /// </summary>
+    public bool FindsNoControl(PhraseMatch match, ScreenSnapshot screen)
+    {
+        if (match.Pattern.Slot != SlotKind.Control) return false;
+        var ranked = matcher.Rank(match.SlotText, screen.Controls);
+        var candidates = ranked.Where(r => Score.AtLeast(r.Score, _t.ClarifyFloor)).ToList();
+        var clarify = candidates.Count >= 2 && Score.AtMost(candidates[0].Score - candidates[1].Score, _t.ClarifyWithin);
+        return !clarify && (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept));
+    }
+
     private static IntentTarget? TargetOf(CommandDef command, ScreenSnapshot screen) => command.Target switch
     {
         CommandTarget.FocusedField => Targets.FocusedField(screen),

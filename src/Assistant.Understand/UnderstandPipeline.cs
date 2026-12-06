@@ -58,7 +58,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
-        var route = _router.Route(speech, screen, State, _clock);
+        var route = Route(speech, screen, _clock);
         var intent = route.Decision.Mode switch
         {
             Mode.Command => _commands.Build(route, speech, screen, State, _intentIds.Next(), _clock),
@@ -68,6 +68,25 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         };
         if (intent is not null) State.Apply(intent, screen);
         return (route.Decision, intent);
+    }
+
+    /// <summary>
+    /// Block 5, plus one rule that needs the screen's controls: while dictating into a text
+    /// field, a "click &lt;control&gt;" phrase that fits no control on screen is typed, not
+    /// dropped ("click here" in an email). In command mode it stays kind none.
+    /// </summary>
+    private RouteResult Route(SpeechResult speech, ScreenSnapshot screen, IClock clock)
+    {
+        var route = _router.Route(speech, screen, State, clock);
+        var typeInstead = route.Decision.Mode == Mode.Command
+            && !route.CommandListening
+            && State.Mode == RouterMode.Normal
+            && screen.FocusedField is not null
+            && route.Match is { } match
+            && _commands.FindsNoControl(match, screen);
+        return typeInstead
+            ? route with { Decision = route.Decision with { Mode = Mode.Dictation }, Match = null }
+            : route;
     }
 
     /// <summary>
@@ -107,7 +126,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
         if (words.Count < 2 || words.Any(w => w.StartMs is null || w.EndMs is null)) return null;
 
-        var whole = _router.Route(speech, screen, State, ZeroClock.Instance);
+        var whole = Route(speech, screen, ZeroClock.Instance);
         if (whole.Decision.Mode != Mode.Dictation || whole.Escaped) return null;
 
         var stretches = new List<(int From, int To)>(); // word ranges, To exclusive
@@ -128,7 +147,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         var groups = new List<(int From, int To, bool Command)>();
         foreach (var (start, end) in stretches)
         {
-            var route = _router.Route(Part(speech, start, end), probeScreen, State, ZeroClock.Instance);
+            var route = Route(Part(speech, start, end), probeScreen, ZeroClock.Instance);
             var isCommand = route.Decision.Mode == Mode.Command;
             if (isCommand && route.Match is { } match)
             {

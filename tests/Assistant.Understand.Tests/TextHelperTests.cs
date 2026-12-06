@@ -73,8 +73,12 @@ public class TextHelperTests
     [Fact]
     public void Scroll_with_extra_words_is_not_said_alone()
     {
-        var (decision, _) = new Run().Say("scroll down three please | 0.95");
+        var (decision, _) = new Run().Say("scroll down three now | 0.95");
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.False(decision.Checks.SaidAlone);
+
+        // A trailing polite word is skipped.
+        var (_, intent) = new Run().Say("scroll down three please | 0.95");
+        Assert.Equal(3, intent!.Args["amount"]!.GetValue<int>());
     }
 }

@@ -9,13 +9,16 @@ namespace Assistant.Understand.Routing;
 /// <param name="Match">The best phrase match, when the decision is command (null if nothing matched).</param>
 /// <param name="AllPass">All four checks passed, so a command decision can run. False in
 /// command mode for an utterance that is not a usable command: Block 6 reports kind none.</param>
+/// <param name="CommandListening">Command mode (no focused field, "command mode") or a leading
+/// "command": the user cannot be dictating, so nothing is ever typed.</param>
 public sealed record RouteResult(
     ModeDecision Decision,
     NormalizedUtterance Normalized,
     IReadOnlyList<NormToken> Body,
     bool Escaped,
     PhraseMatch? Match,
-    bool AllPass = true);
+    bool AllPass = true,
+    bool CommandListening = false);
 
 /// <summary>
 /// Block 5: is this a command or dictated text? Normalise, run four checks, route.
@@ -95,7 +98,7 @@ public sealed class ModeRouter
             Checks = checks,
             DictationStyle = ResolveStyle(screen, state),
         };
-        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass);
+        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode);
     }
 
     private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords) =>
@@ -117,7 +120,8 @@ public sealed class ModeRouter
     }
 
     /// <summary>
-    /// The tokens without leading fillers and polite words ("umm", "please") and without a
+    /// The tokens without leading fillers and polite words ("umm", "please"), trailing polite
+    /// words ("click send please"), and a
     /// trailing "on / in [the] &lt;focused app&gt;" ("on outlook" while Outlook has focus).
     /// </summary>
     private List<NormToken> Core(IReadOnlyList<NormToken> tokens, ScreenSnapshot screen)
@@ -126,9 +130,10 @@ public sealed class ModeRouter
         while (start < tokens.Count && (_config.IsFiller(tokens[start].Text) || _config.PoliteWords.Contains(tokens[start].Text))) start++;
 
         var end = tokens.Count;
+        while (end > start && _config.PoliteWords.Contains(tokens[end - 1].Text)) end--;
         var app = TextNorm.Parts(screen.FocusedApp.Name);
         if (app.Count > 0 && end - start > app.Count
-            && tokens.Skip(end - app.Count).Select(t => t.Text).SequenceEqual(app, StringComparer.Ordinal))
+            && tokens.Skip(end - app.Count).Take(app.Count).Select(t => t.Text).SequenceEqual(app, StringComparer.Ordinal))
         {
             var cut = end - app.Count;
             if (cut - 1 > start && _config.AppSuffixArticles.Contains(tokens[cut - 1].Text)) cut--;

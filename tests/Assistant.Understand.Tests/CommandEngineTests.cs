@@ -34,7 +34,10 @@ public class CommandEngineTests
     [Fact]
     public void Nothing_close_enough_is_kind_none()
     {
-        var (decision, intent) = new Run().Say("click banana | 0.95");
+        // Command mode. In a text field the words are typed instead (CommandExtrasTests).
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var (decision, intent) = run.Say("click banana | 0.95");
 
         Assert.Equal(Mode.Command, decision.Mode);
         Assert.Equal(IntentKind.None, intent!.Kind);
