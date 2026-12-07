@@ -7,3 +7,5 @@ TestResults/
 *.user
 *.swp
 demo/output/
+# Run logs (the partner app's run.jsonl holds every word said): never committed
+*.jsonl
