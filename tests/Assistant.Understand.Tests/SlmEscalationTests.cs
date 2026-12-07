@@ -167,6 +167,56 @@ public class SlmEscalationTests
 
     // ---- What its answer may become ----------------------------------------------------------
 
+    // ---- The other-app guard ------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_pick_when_the_words_name_another_app_is_rejected()
+    {
+        // In Outlook the menu holds Outlook's Send: picking it for "on whatsapp" sends the wrong message.
+        var assist = FakeAssist.Picking("click Send", probability: 0.98);
+        var (_, intent) = await CommandMode(assist).SayAsync("click send on whatsapp | 0.95");
+
+        Assert.Single(assist.Asks);
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(SlmEscalation.ReasonOtherApp, Reason(intent));
+        Assert.Contains("whatsapp", Rejected(intent));
+        Assert.Equal("slm", intent.Args["source"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("send it on outlook | 0.95")]          // the focused app
+    [InlineData("hit send in microsoft outlook | 0.95")]
+    public async Task Naming_the_focused_app_passes(string line)
+    {
+        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync(line);
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal("Send", intent.Target!.Name);
+    }
+
+    [Fact]
+    public async Task Switching_to_the_app_named_passes()
+    {
+        var assist = FakeAssist.Picking("switch to <app>", app: "WhatsApp");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        Assert.Equal(IntentAction.SwitchApp, intent!.Action);
+    }
+
+    [Fact]
+    public async Task Switching_to_a_different_app_than_the_one_named_is_rejected()
+    {
+        var assist = FakeAssist.Picking("switch to <app>", app: "Teams");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        Assert.Equal(SlmEscalation.ReasonOtherApp, Reason(intent!));
+    }
+
+    [Fact]
+    public void Risk_words_for_block_9_are_in_understand_yaml()
+    {
+        Assert.Superset(
+            new HashSet<string> { "send", "delete", "remove", "discard", "pay", "buy", "submit", "sign out" },
+            Run.Data.Config.RiskWords.ToHashSet());
+    }
+
     [Fact]
     public async Task Zero_is_a_silent_not_a_command()
     {

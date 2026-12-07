@@ -48,7 +48,7 @@ var pipeline = new UnderstandPipeline(data, clock, assist: assist);
 pipeline.Escalation.Log += message => Console.WriteLine($"  (6b: {message})");
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
-using var executor = new Executor(new SafetyGate(), HandlerSet.Create(windows.Platform), screen, clock);
+using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }), HandlerSet.Create(windows.Platform), screen, clock);
 var session = new LiveSession(options, pipeline, screen, executor, windows, clock);
 session.Watch();
 

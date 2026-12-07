@@ -24,11 +24,14 @@ public sealed class SlmEscalation
     public const string ReasonPlanNeedsV2 = "slm_plan_needs_v2";
     /// <summary>The model picked something, but with confidence below slm.min_answer_confidence. Silent.</summary>
     public const string ReasonNotConfident = "slm_not_confident";
+    /// <summary>The words name an app that is not the focused one ("click send on whatsapp" in Outlook): the pick would act on the wrong app.</summary>
+    public const string ReasonOtherApp = "slm_other_app";
 
     private readonly SlmConfig _config;
     private readonly ILanguageAssist _assist;
     private readonly ActionCatalog _actions;
     private readonly SlmPrompt _prompt;
+    private readonly IReadOnlySet<string> _knownApps;
 
     public SlmEscalation(UnderstandData data, ILanguageAssist assist)
     {
@@ -36,6 +39,7 @@ public sealed class SlmEscalation
         _assist = assist;
         _actions = new ActionCatalog(data.Commands);
         _prompt = new SlmPrompt(_actions, _config);
+        _knownApps = data.Config.KnownApps;
     }
 
     public ILanguageAssist Assist => _assist;
@@ -157,6 +161,11 @@ public sealed class SlmEscalation
         {
             Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}");
             return Fallback(grammar, ReasonInvalid, latency, model, problem, clock);
+        }
+        if (OtherApp(heard, screen, response!) is { } other)
+        {
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (names {other}, not the focused app): {said}");
+            return Fallback(grammar, ReasonOtherApp, latency, model, $"the words name {other}, not {screen.FocusedApp.Name}", clock);
         }
         Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
         return Map(response! with { Model = model }, grammar, speech, screen, latency, clock);
@@ -353,6 +362,42 @@ public sealed class SlmEscalation
         return spec.FixedArgs.Any(f => JsonNode.DeepEquals(f, rest))
             ? null
             : $"{spec.Wire}: args {given} are not one of {string.Join(" / ", spec.FixedArgs.Select(f => f.ToJsonString()))}";
+    }
+
+    /// <summary>
+    /// The other-app guard: an app (known_apps) the words name that is not the focused app, or
+    /// null. "click send on whatsapp" in Outlook names WhatsApp, and the menu only holds this
+    /// screen's controls, so any pick would act on the wrong app. A pick that opens or switches
+    /// to the app named is what was asked for, and passes.
+    /// </summary>
+    public string? OtherApp(string heard, ScreenSnapshot screen, SlmResponse pick)
+    {
+        var words = TextNorm.Parts(heard);
+        var focused = TextNorm.Simplify(screen.FocusedApp.Name);
+        var pickedApp = pick.Steps is [{ Action: "open_app" or "switch_app" } step] && step.Args["app"] is JsonValue v
+            && v.TryGetValue<string>(out var a) ? TextNorm.Simplify(a) : null;
+        foreach (var app in _knownApps.OrderByDescending(a => a.Length))
+        {
+            if (!ContainsPhrase(words, app.Split(' '))) continue;
+            if (SameApp(app, focused) || (pickedApp is not null && SameApp(app, pickedApp))) continue;
+            return app;
+        }
+        return null;
+    }
+
+    /// <summary>"teams" and "microsoft teams", "edge" and "microsoft edge" are one app.</summary>
+    private static bool SameApp(string a, string b) =>
+        a.Length > 0 && b.Length > 0 && (a == b || a.EndsWith(" " + b, StringComparison.Ordinal) || b.EndsWith(" " + a, StringComparison.Ordinal));
+
+    private static bool ContainsPhrase(IReadOnlyList<string> words, string[] phrase)
+    {
+        for (var i = 0; i + phrase.Length <= words.Count; i++)
+        {
+            var all = true;
+            for (var j = 0; j < phrase.Length && all; j++) all = words[i + j] == phrase[j];
+            if (all) return true;
+        }
+        return false;
     }
 
     // ---- Mapping back to intents ------------------------------------------------------------

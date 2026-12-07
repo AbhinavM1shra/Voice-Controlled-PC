@@ -70,12 +70,13 @@ public sealed class Executor : IDisposable
         try
         {
             if (IsDisposed) return Task.FromResult(Publish(intent, ActOutcome.Cancelled(), [], "executor disposed"));
-            switch (_gate.Decide(intent))
+            var verdict = _gate.Judge(intent);
+            switch (verdict.Decision)
             {
                 case GateDecision.Drop:
-                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(), [], $"gate: dropped (kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
+                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(), [], $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
                 case GateDecision.Ask:
-                    return Task.FromResult(Ask(intent));
+                    return Task.FromResult(Ask(intent, verdict.Reason ?? GateReasons.Confidence));
             }
             return intent.Action == IntentAction.Stop ? Task.FromResult(Stop(intent)) : Enqueue(intent);
         }
@@ -134,7 +135,7 @@ public sealed class Executor : IDisposable
 
     // ---- Asking ---------------------------------------------------------------------------
 
-    private ActionResult Ask(Intent intent)
+    private ActionResult Ask(Intent intent, string reason)
     {
         var pending = new PendingConfirm(intent);
         pending.Timer = _time.CreateTimer(_ => Expire(pending), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -150,8 +151,10 @@ public sealed class Executor : IDisposable
             replaced.Timer?.Dispose();
             Publish(replaced.Intent, ActOutcome.Dropped(), [], "a newer question replaced this one");
         }
-        var outcome = new ActOutcome { Status = ActionStatus.NeedsConfirm, Say = ConfirmSay(SayKeys.ConfirmAsk, intent) };
-        return Publish(intent, outcome, [], $"gate: ask (confidence {intent.Confidence})");
+        var say = ConfirmSay(SayKeys.ConfirmAsk, intent);
+        say.Args["reason"] = reason;
+        var outcome = new ActOutcome { Status = ActionStatus.NeedsConfirm, Say = say };
+        return Publish(intent, outcome, [], $"gate: ask ({reason}, confidence {intent.Confidence})");
     }
 
     private void Expire(PendingConfirm pending)

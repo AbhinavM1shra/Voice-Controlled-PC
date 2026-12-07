@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
+using Assistant.Act.Safety;
 using Assistant.Act.Tests.Support;
 using Assistant.Contracts;
 
@@ -62,6 +63,24 @@ public class ExecutorTests
 
         Assert.Equal(ActionStatus.Done, result.Status);
         Assert.Single(handler.Calls);
+    }
+
+    [Theory]
+    [InlineData("Bold", 0.7, "confidence")]
+    [InlineData("Send", 0.7, "risky_control")]
+    [InlineData("Send", 0.98, "risky_control")]
+    public async Task The_question_says_why_block_9_asks(string name, double confidence, string reason)
+    {
+        var handler = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)),
+            safety: new SafetyOptions { RiskWords = ["send"] }, time: new ManualTime());
+
+        var asked = await t.Executor.Run(Intents.Command(IntentAction.Invoke, confidence, new IntentTarget("c1", name, "Button", "Outlook")));
+
+        Assert.Equal(ActionStatus.NeedsConfirm, asked.Status);
+        Assert.Equal(reason, asked.Say!.Args["reason"]!.GetValue<string>());
+        Assert.Empty(handler.Calls);
+        ContractSchema.AssertValid(asked);
     }
 
     [Fact]
@@ -352,7 +371,9 @@ public class ExecutorTests
         using var t = new TestExecutor(TestExecutor.With());
         var args = new JsonObject { ["mode"] = "dictation", ["source"] = "slm", ["model"] = "phi" };
 
-        var result = await t.Executor.Run(Intents.Command(IntentAction.SetMode, args: args)).WaitAsync(Wait);
+        var asked = await t.Executor.Run(Intents.Command(IntentAction.SetMode, args: args)).WaitAsync(Wait);
+        Assert.Equal(ActionStatus.NeedsConfirm, asked.Status); // Block 9: 6b chose it
+        var result = await t.Executor.Confirm()!.WaitAsync(Wait);
 
         Assert.Equal("""{"mode":"dictation"}""", result.Say!.Args.ToJsonString());
     }

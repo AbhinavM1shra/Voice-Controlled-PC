@@ -112,6 +112,13 @@ capitalize:
   classes: [weekdays, months]
   only_next_to_number: [may, march]
 
+# Block 9 (the safety gate), not Part 2: an invoke on a control whose name contains one of these
+# words or phrases always asks first, at any confidence ("click send" -> "Send?"). Whole words
+# only: "Sent Items" and "PayPal" do not match. Block 6b's picks and close_window always ask too.
+risk_words: [send, delete, remove, discard, erase, wipe, pay, buy, purchase, order, checkout,
+             check out, submit, sign out, log out, logout, sign off, uninstall, reset, publish,
+             post, transfer, unsubscribe, empty trash, empty recycle bin]
+
 # Block 6b: in command mode, when the grammar gives kind none, ask a small on-device language
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
 slm:

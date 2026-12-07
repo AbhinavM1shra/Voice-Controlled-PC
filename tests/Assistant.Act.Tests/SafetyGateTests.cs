@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Assistant.Act.Safety;
 using Assistant.Act.Tests.Support;
 using Assistant.Contracts;
@@ -69,5 +70,101 @@ public class SafetyGateTests
         Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.88, Intents.Send)));
         Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.5, Intents.Send)));
         Assert.Equal(GateDecision.Drop, gate.Decide(Intents.Command(IntentAction.Invoke, 0.49, Intents.Send)));
+    }
+}
+
+/// <summary>Block 9's risk rules: what never runs without a yes, however sure Part 2 is.</summary>
+public class SafetyGateRiskTests
+{
+    private static readonly SafetyGate Gate = new(new SafetyOptions { RiskWords = ["send", "delete", "sign out", "pay"] });
+
+    private static IntentTarget Control(string name, string type = "Button") => new("c9", name, type, "Outlook");
+
+    [Theory]
+    [InlineData("Send")]
+    [InlineData("Send now")]
+    [InlineData("Send/Receive")]
+    [InlineData("Delete all")]
+    [InlineData("Sign out")]
+    [InlineData("Pay £20")]
+    public void An_invoke_on_a_risky_control_asks_however_confident(string name)
+    {
+        var verdict = Gate.Judge(Intents.Command(IntentAction.Invoke, 0.98, Control(name)));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.RiskyControl), verdict);
+    }
+
+    [Theory]
+    [InlineData("Sent Items")]
+    [InlineData("PayPal")]
+    [InlineData("Undelete")]
+    [InlineData("Sign")]
+    [InlineData("Bold")]
+    public void Other_names_run_whole_words_only(string name)
+    {
+        Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Control(name))));
+    }
+
+    [Fact]
+    public void Only_invoke_is_checked_against_the_risk_list()
+    {
+        Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Command(IntentAction.Toggle, 0.98, Control("Delete after sending", "CheckBox"))));
+        Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Command(IntentAction.Focus, 0.98, Control("Send"))));
+    }
+
+    [Fact]
+    public void Click_send_on_whatsapp_at_098_asks_first()
+    {
+        // The grammar's own "click send" (said with "on whatsapp" or not) used to run at once.
+        var verdict = Gate.Judge(Intents.Command(IntentAction.Invoke, 0.98, Intents.Send));
+        Assert.Equal(GateDecision.Ask, verdict.Decision);
+    }
+
+    [Theory]
+    [InlineData(0.78)] // "send my love to everyone at home": the model's click Send
+    [InlineData(0.99)]
+    public void Every_block_6b_pick_asks_first(double confidence)
+    {
+        var args = new JsonObject { ["source"] = "slm", ["model"] = "fake" };
+        var bold = new IntentTarget("c2", "Bold", "Button", "Word");
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Slm), Gate.Judge(Intents.Command(IntentAction.Invoke, confidence, bold, args)));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Slm), Gate.Judge(Intents.Command(IntentAction.Invoke, confidence, Intents.Send, args)));
+    }
+
+    [Fact]
+    public void Close_window_always_asks_first()
+    {
+        var verdict = Gate.Judge(Intents.Command(IntentAction.CloseWindow, 0.99));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.CloseWindow), verdict);
+    }
+
+    [Fact]
+    public void Below_the_ask_band_a_risky_command_is_still_dropped()
+    {
+        var verdict = Gate.Judge(Intents.Command(IntentAction.Invoke, 0.59, Intents.Send));
+        Assert.Equal(new GateVerdict(GateDecision.Drop, GateReasons.LowConfidence), verdict);
+    }
+
+    [Fact]
+    public void A_plain_command_in_the_ask_band_says_confidence()
+    {
+        var verdict = Gate.Judge(Intents.Command(IntentAction.Invoke, 0.7, Control("Bold")));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Confidence), verdict);
+    }
+
+    [Fact]
+    public void Kind_none_and_dictation_are_not_risky()
+    {
+        Assert.Equal(GateDecision.Drop, Gate.Decide(Intents.NoneKind(0.99)));
+        Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Dictation("send it to everyone", 0.99)));
+        Assert.Null(Gate.RiskOf(Intents.Dictation("delete", 0.99)));
+    }
+
+    [Fact]
+    public void Without_a_risk_list_6b_picks_and_close_window_still_ask()
+    {
+        var gate = new SafetyGate();
+        Assert.Equal(GateDecision.Run, gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Intents.Send)));
+        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.CloseWindow, 0.98)));
+        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Intents.Send, new JsonObject { ["source"] = "slm" })));
     }
 }

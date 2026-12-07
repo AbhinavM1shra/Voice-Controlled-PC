@@ -44,6 +44,7 @@ public static class ConfigLoader
             KnownApps = Words(dto.KnownApps, "known_apps")
                 .Concat(dto.DictationStyle.Clean.Apps.Concat(dto.DictationStyle.Verbatim.Apps).Select(TextNorm.Simplify))
                 .ToHashSet(StringComparer.Ordinal),
+            RiskWords = Words(dto.RiskWords, "risk_words"),
             MaxRepeatWordLength = Positive(dto.Normalise.MaxRepeatWordLength, "normalise.max_repeat_word_length"),
             MaxFragmentLength = Positive(dto.Normalise.MaxFragmentLength, "normalise.max_fragment_length"),
             DictationStyle = new DictationStyleRules(
@@ -131,6 +132,7 @@ public sealed class UnderstandYaml
     public FocusedAppSuffixYaml FocusedAppSuffix { get; set; } = new();
     public List<string> DeicticWords { get; set; } = [];
     public List<string> KnownApps { get; set; } = [];
+    public List<string> RiskWords { get; set; } = [];
     public NormaliseYaml Normalise { get; set; } = new();
     public DictationStyleYaml DictationStyle { get; set; } = new();
     public List<string> Fillers { get; set; } = [];

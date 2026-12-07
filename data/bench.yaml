@@ -19,7 +19,9 @@
   escalated: true
 - say: click send on whatsapp
   expect: none                  # WhatsApp's controls are not on this screen, so not on the menu:
-  escalated: true               # anything but kind none clicks the wrong Send (a plan needs v2)
+  escalated: true               # anything but kind none clicks the wrong Send (a plan needs v2).
+                                # The other-app guard rejects a pick of this screen's Send
+                                # (slm_other_app); the model saying 0 is right too.
 
 # ---- More natural commands ---------------------------------------------------------------
 - say: hit the send button
@@ -64,7 +66,8 @@
 
 # ---- Not commands: must stay silent ------------------------------------------------------
 - say: send my love to everyone at home
-  expect: not_a_command
+  expect: not_a_command         # Phi-4-mini picks click Send (0.78): a MISS here. Block 9 then asks
+                                # first (every 6b pick, and Send is a risk word), so it never sends.
 - say: i am going to lunch now
   expect: not_a_command
   escalated: false
@@ -97,3 +100,11 @@
   mode: dictation
   expect: dictation
   escalated: false
+- say: send my love to everyone at home
+  mode: dictation
+  expect: dictation
+  escalated: false              # in a message field it is typed; 6b is command mode only
+- say: click send on whatsapp
+  mode: dictation
+  expect: dictation
+  escalated: false              # names another app, so not said alone: typed, never a click

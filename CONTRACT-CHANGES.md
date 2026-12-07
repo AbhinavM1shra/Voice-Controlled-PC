@@ -15,6 +15,7 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 | `reason: "slm_unavailable"` | kind none after block 6b | The SLM timed out (slm.timeout_ms) or the service died mid-call. |
 | `reason: "slm_not_a_command"` | kind none after block 6b | The SLM answered 0: the words are not a request to the computer. Silent: nothing for the user. |
 | `reason: "slm_not_confident"` | kind none after block 6b | The SLM picked a menu item, but the server's probability for it is below `slm.min_answer_confidence`. Silent. |
+| `reason: "slm_other_app"` | kind none after block 6b | The words name an app other than the focused one ("click send on whatsapp" in Outlook): the menu only holds this screen's controls, so the pick would act on the wrong app. `args.slm_rejected` names the app. A pick that opens or switches to that app passes. |
 | `reason: "slm_plan_needs_v2"` + `args.steps` | kind none after block 6b | A valid 2-3 step plan. v1 has no `kind: "plan"`, so it travels as kind none with the validated steps; Part 4 can ignore it until v2. Not emitted now: the model answers with one menu number, which cannot express a plan. |
 | `args.grammar_reason` | kind none after block 6b | The grammar's own reason, kept when 6b replaces `reason`. |
 | `args.source: "slm"`, `args.slm_latency_ms`, `args.model` | every intent block 6b touched | Shows which intents came from the model, how long it took, and which model. |
@@ -66,8 +67,10 @@ What each status means:
 - **`already`**: nothing to do; for example, Bold was already on.
 - **`failed`**: tried and it did not work, or the target was not there.
 - **`blocked`**: a pre-flight check stopped it before any input was sent.
-- **`needs_confirm`**: Block 9 wants a yes first (confidence between 0.60 and 0.85). The intent
-  waits 10 s for a yes; a later `dropped` result follows if the user says no or the time runs out.
+- **`needs_confirm`**: Block 9 wants a yes first: confidence between 0.60 and 0.85, or a risky
+  command at any confidence from 0.60 (a block 6b pick, `close_window`, an invoke on a control
+  named in `risk_words`). The intent waits 10 s for a yes; a later `dropped` result follows if
+  the user says no or the time runs out.
 - **`dropped`**: Block 9 dropped it (kind `none`, or confidence below 0.60), the user said no, or
   the question expired.
 - **`not_supported`**: no handler for this action yet.
@@ -96,7 +99,7 @@ Say keys (`SayKeys`), with the args each one carries:
 
 | Key | Args | When |
 | --- | --- | --- |
-| `confirm.ask` | `action`, `name` | needs_confirm |
+| `confirm.ask` | `action`, `name`, `reason` (`confidence` · `slm` · `close_window` · `risky_control`; added for the risk rules) | needs_confirm |
 | `confirm.rejected` | `action`, `name` | The user said no |
 | `not_supported` | `action` | No handler |
 | `clarify.ask` | `question`, `options` (list of names) | kind clarify (`ask_user`) |

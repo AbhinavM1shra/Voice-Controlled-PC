@@ -79,9 +79,10 @@ model what was meant. It is optional: with no model running, everything works gr
   [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
 - **Known weakness (Phi-4-mini).** It is good at "which menu item is this?" and poor at "is
   this a command at all?": "send my love to everyone at home" and "click send on whatsapp" get
-  click Send with probability 0.78 and 0.98. The guards are command mode only and the
-  pre-filter; a confirmation before a model-chosen click would catch the rest (needs agreeing
-  with the contract partner). `:bench` shows each pick under its row.
+  click Send with probability 0.78 and 0.98. The guards: command mode only, the pre-filter,
+  the **other-app guard** (words that name an app other than the focused one reject the pick:
+  `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app), and
+  Block 9, which asks before running any 6b pick. `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
 ## Interpretations beyond the brief
@@ -193,11 +194,18 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
 | `src/Assistant.Live` | Console: typed speech through Part 2 and Blocks 9 + 10 on the real desktop (see [Testing block by block](#testing-block-by-block)) |
 | `tests/Assistant.Act.Tests` | xUnit with a fake platform (no desktop needed); `contract/action-result-examples.json` validated against the schema |
 
-- **Block 9 looks at confidence only.** At or above 0.85 the intent runs. From 0.60 to 0.85 it
+- **Block 9 looks at the intent only.** At or above 0.85 a command runs. From 0.60 to 0.85 it
   asks first (`needs_confirm`, say `confirm.ask`): yes within 10 s runs it, no drops it
   (`confirm.rejected`), silence drops it without a word, and a new question replaces the old
   one. Below 0.60, or `kind: none`, it is dropped. Dictation is not gated; clarify runs (it
   asks the question).
+- **Risky commands always ask first** ("confirm send, delete, pay"), at any confidence from
+  0.60 up: every block 6b pick (`args.source: "slm"`), `close_window`, and an invoke on a
+  control whose name holds a word or phrase from `risk_words` in `data/understand.yaml` (send,
+  delete, remove, discard, pay, buy, submit, sign out, ...; whole words, so "Sent Items" and
+  "PayPal" do not count). `confirm.ask` carries `reason`: `confidence`, `slm`, `close_window`
+  or `risky_control`. Below 0.60 they are still dropped. `SafetyOptions.RiskWords` is empty
+  unless the caller passes the list; Assistant.Live and Assistant.Act.Try do.
 - **One action at a time, in order.** `stop` jumps the queue and cancels the running action,
   the queue and any pending question. Timeouts: 3 s, 10 s for `open_app` (`timeout`,
   `app_not_responding`). The executor never throws; anything unexpected is `failed`,

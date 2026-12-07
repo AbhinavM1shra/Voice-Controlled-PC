@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
   </ItemGroup>
 

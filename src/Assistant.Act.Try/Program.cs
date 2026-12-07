@@ -34,7 +34,7 @@ catch (ArgumentException e)
 var clock = new SystemClock();
 var options = new ExecutorOptions();
 using var windows = new WindowsPlatform();
-using var executor = new Executor(new SafetyGate(), HandlerSet.Create(windows.Platform), new NoScreen(clock), clock, options);
+using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = Assistant.Understand.UnderstandData.Load().Config.RiskWords }), HandlerSet.Create(windows.Platform), new NoScreen(clock), clock, options);
 
 // The first UI Automation call takes about a second: make it now, not inside the action's timing.
 try

@@ -980,7 +980,17 @@ public class HandlerTests
             Intents.Command(IntentAction.OpenApp, args: App("minesweeper")),
         ];
         var results = new List<ActionResult>();
-        foreach (var intent in intents) results.Add(await t.Executor.Run(intent).WaitAsync(Wait));
+        foreach (var intent in intents)
+        {
+            var result = await t.Executor.Run(intent).WaitAsync(Wait);
+            // Block 9 asks before close_window at any confidence: say yes, so its handler still runs.
+            if (result.Status == ActionStatus.NeedsConfirm)
+            {
+                ContractSchema.AssertValid(result);
+                result = await t.Executor.Confirm()!.WaitAsync(Wait);
+            }
+            results.Add(result);
+        }
 
         Assert.Equal(
             [ActionStatus.Done, ActionStatus.Failed, ActionStatus.Done, ActionStatus.Done, ActionStatus.NotSupported,

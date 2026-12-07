@@ -71,6 +71,11 @@ public sealed record UnderstandConfig
     /// plus the dictation_style apps. Any other name goes to block 6b, which may still name it.
     /// </summary>
     public required IReadOnlySet<string> KnownApps { get; init; }
+    /// <summary>
+    /// For Block 9, not Part 2: an invoke on a control whose name holds one of these (simplified)
+    /// words or phrases always asks first ("send", "sign out").
+    /// </summary>
+    public IReadOnlySet<string> RiskWords { get; init; } = new HashSet<string>();
     public required int MaxRepeatWordLength { get; init; }
     public required int MaxFragmentLength { get; init; }
     public required DictationStyleRules DictationStyle { get; init; }
