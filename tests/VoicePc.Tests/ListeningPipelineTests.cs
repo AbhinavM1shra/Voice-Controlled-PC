@@ -1,0 +1,283 @@
+using NUnit.Framework;
+using VoicePc.Activation;
+using VoicePc.Activation.Vad;
+using VoicePc.Audio;
+using VoicePc.Speech;
+
+namespace VoicePc.Tests;
+
+/// <summary>
+/// Layer 1+2 pipeline behaviour with a deterministic energy "VAD" (a tone is speech, silence is not),
+/// so gate, lookback, release tail, mute, device changes and timings can be checked exactly.
+/// </summary>
+[TestFixture]
+public class ListeningPipelineTests
+{
+    private static readonly TimeSpan T0 = TimeSpan.FromSeconds(1000);
+    private const double FrameMs = 32.0;
+
+    private sealed class Harness
+    {
+        public Harness(ListeningOptions? options = null)
+        {
+            Activation = new ActivationController();
+            Pipeline = new ListeningPipeline(new EnergyVad(), Activation, Events.Add, (options ?? new ListeningOptions()) with { UseAudioClock = true });
+        }
+
+        public ActivationController Activation { get; }
+        public ListeningPipeline Pipeline { get; }
+        public List<SpeechEvent> Events { get; } = [];
+        public List<AudioSegment> Segments => Events.OfType<UtteranceEnded>().Select(e => e.Segment).ToList();
+
+        /// <summary>Feeds 16 kHz audio in 10 ms packets starting at T0 + <paramref name="at"/> seconds.</summary>
+        public void Feed(float[] audio, double at = 0, bool discontinuity = false)
+        {
+            var packets = TestAudio.Packets(audio, SpeechAudio.SampleRate, T0 + TimeSpan.FromSeconds(at), 160);
+            for (int i = 0; i < packets.Count; i++)
+            {
+                var p = packets[i];
+                if (i == 0 && discontinuity)
+                {
+                    p = new CapturePacket { Samples = p.Samples, SampleRate = p.SampleRate, Timestamp = p.Timestamp, Discontinuity = true };
+                }
+                Pipeline.Process(p);
+            }
+        }
+
+        public static TimeSpan At(double seconds) => T0 + TimeSpan.FromSeconds(seconds);
+    }
+
+    private static float[] Tone(double seconds) => TestAudio.Sine(440, seconds, SpeechAudio.SampleRate, 0.3);
+
+    private static float[] Quiet(double seconds) => TestAudio.Silence(seconds);
+
+    private static double Sec(TimeSpan t) => (t - T0).TotalSeconds;
+
+    [Test]
+    public void HandsFreeCutsUtterancesAtPauses()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0), Tone(0.4), Quiet(1.0)));
+
+        var segs = h.Segments;
+        Assert.That(segs, Has.Count.EqualTo(2));
+        Assert.That(Sec(segs[0].SpeechStart), Is.EqualTo(1.0).Within(FrameMs / 1000));
+        Assert.That(Sec(segs[0].SpeechEnd), Is.EqualTo(1.5).Within(FrameMs / 1000));
+        Assert.That(Sec(segs[0].StartTime), Is.EqualTo(0.7).Within(FrameMs / 1000)); // 300 ms pre-roll
+        Assert.That(segs[0].Duration.TotalSeconds, Is.EqualTo(0.3 + 0.5 + 0.15).Within(2 * FrameMs / 1000));
+        Assert.That(segs[0].PauseBefore.TotalSeconds, Is.EqualTo(1.0).Within(FrameMs / 1000));
+        Assert.That(segs[0].PauseAfter.TotalMilliseconds, Is.InRange(300, 300 + FrameMs));
+        Assert.That(segs[0].Trigger, Is.EqualTo(ActivationTrigger.HandsFree));
+        Assert.That(segs[0].EndReason, Is.EqualTo(SegmentEndReason.Pause));
+        Assert.That(segs[1].PauseBefore.TotalSeconds, Is.EqualTo(1.0).Within(FrameMs / 1000));
+        Assert.That((segs[0].EmittedAt - segs[0].SpeechEnd).TotalMilliseconds, Is.InRange(300, 300 + FrameMs));
+        Assert.That(segs[0].SpeechLevelDbfs, Is.EqualTo(20 * Math.Log10(0.3 / Math.Sqrt(2))).Within(1.0));
+    }
+
+    [Test]
+    public void StreamedAudioMatchesTheFinalSegment()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.6), Quiet(1.0)));
+
+        var started = h.Events.OfType<UtteranceStarted>().Single();
+        var chunks = h.Events.OfType<UtteranceAudio>().Where(a => a.UtteranceId == started.UtteranceId).ToList();
+        var segment = h.Segments.Single();
+        int ended = h.Events.FindIndex(e => e is UtteranceEnded);
+        Assert.That(h.Events.FindIndex(e => e is UtteranceStarted), Is.LessThan(h.Events.FindIndex(e => e is UtteranceAudio)));
+        Assert.That(h.Events.FindLastIndex(e => e is UtteranceAudio), Is.LessThan(ended));
+        Assert.That(chunks[0].StartSample, Is.EqualTo(segment.StartSample));
+        for (int i = 1; i < chunks.Count; i++)
+        {
+            Assert.That(chunks[i].StartSample, Is.EqualTo(chunks[i - 1].StartSample + chunks[i - 1].Samples.Length), "chunks are contiguous");
+        }
+        float[] streamed = chunks.SelectMany(c => c.Samples).ToArray();
+        Assert.That(streamed.Length, Is.GreaterThanOrEqualTo(segment.Samples.Length));
+        Assert.That(streamed.Take(segment.Samples.Length).ToArray(), Is.EqualTo(segment.Samples));
+    }
+
+    [Test]
+    public void NothingIsHeardWhileTheGateIsClosed()
+    {
+        var h = new Harness();
+
+        h.Feed(TestAudio.Concat(Quiet(0.5), Tone(1.0), Quiet(1.0)));
+
+        Assert.That(h.Events.OfType<UtteranceStarted>(), Is.Empty);
+        Assert.That(h.Events.OfType<InputLevel>().Any(), Is.True);
+        Assert.That(h.Pipeline.Listening, Is.False);
+    }
+
+    [Test]
+    public void TalkKeyLookbackKeepsAWordStartedBeforeThePress()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(1.2), shift: false); // 200 ms after the word began
+        h.Activation.TalkKeyUp(Harness.At(2.5));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.6), Quiet(2.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(Sec(seg.SpeechStart), Is.EqualTo(1.0).Within(FrameMs / 1000));
+        Assert.That(Sec(seg.StartTime), Is.GreaterThanOrEqualTo(0.7 - FrameMs / 1000)); // never before press − 500 ms
+        Assert.That(seg.Trigger, Is.EqualTo(ActivationTrigger.PushToTalk));
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Pause));
+    }
+
+    [Test]
+    public void ReleasingWhileSpeakingKeepsTheTailThenEnds()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(2.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(2.0), Quiet(1.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Released));
+        Assert.That(Sec(seg.EndTime), Is.EqualTo(2.3).Within(FrameMs / 1000)); // release + 300 ms tail
+        Assert.That(seg.PauseAfter, Is.EqualTo(TimeSpan.Zero));
+        Assert.That(h.Pipeline.Listening, Is.False);
+    }
+
+    [Test]
+    public void ReleasingAfterTheUserStoppedEndsWithoutWaitingForThePause()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(1.3));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.25), Quiet(1.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Released));
+        // Closed once 150 ms of silence followed the word, well before the 300 ms command pause.
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(150, 150 + 2 * FrameMs));
+    }
+
+    [Test]
+    public void ShiftWithTheTalkKeyIsCarriedToTheSegment()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.5), shift: true);
+        h.Activation.TalkKeyUp(Harness.At(2.5));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(2.0)));
+
+        Assert.That(h.Segments.Single().ShiftHeld, Is.True);
+    }
+
+    [Test]
+    public void PlaybackMutesListeningAndClosesTheUtterance()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Activation.BeginPlayback(Harness.At(1.5));
+        h.Activation.EndPlayback(Harness.At(2.5));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(1.0), Quiet(1.0), Tone(0.5), Quiet(1.0)));
+
+        var segs = h.Segments;
+        Assert.That(segs, Has.Count.EqualTo(2));
+        Assert.That(segs[0].EndReason, Is.EqualTo(SegmentEndReason.Muted));
+        Assert.That(Sec(segs[0].EndTime), Is.EqualTo(1.5).Within(FrameMs / 1000));
+        Assert.That(Sec(segs[1].SpeechStart), Is.EqualTo(3.0).Within(FrameMs / 1000));
+    }
+
+    [Test]
+    public void ADeviceChangeEndsTheUtterance()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5)));
+        h.Feed(TestAudio.Concat(Tone(0.5), Quiet(1.0)), at: 1.5, discontinuity: true);
+
+        var segs = h.Segments;
+        Assert.That(segs[0].EndReason, Is.EqualTo(SegmentEndReason.DeviceChanged));
+        Assert.That(Sec(segs[0].EndTime), Is.EqualTo(1.5).Within(FrameMs / 1000));
+        Assert.That(segs, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void CancelledUtterancesAreMarked()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Activation.CancelUtterance(Harness.At(1.5));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(1.0), Quiet(1.0)));
+
+        Assert.That(h.Segments[0].EndReason, Is.EqualTo(SegmentEndReason.Cancelled));
+    }
+
+    [Test]
+    public void TypingDuringAPressCancelsItAndStopsListeningAtOnce()
+    {
+        // What the talk-key hook sends when a letter goes down while the talk key is held.
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(1.5));
+        h.Activation.CancelUtterance(Harness.At(1.5));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(2.0), Quiet(1.0)));
+
+        var seg = h.Segments.Single(); // no release tail: nothing more, though the speech went on
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Cancelled));
+        Assert.That(Sec(seg.EndTime), Is.EqualTo(1.5).Within(FrameMs / 1000));
+        Assert.That(h.Pipeline.Listening, Is.False);
+    }
+
+    [Test]
+    public void DictationModeWaitsLongerThanCommandMode()
+    {
+        float[] twoWords = TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.5), Tone(0.4), Quiet(1.5));
+
+        var command = new Harness();
+        command.Activation.SetHandsFree(true, Harness.At(0));
+        command.Feed(twoWords);
+
+        var dictation = new Harness();
+        dictation.Activation.SetMode(RecognitionMode.Dictation, Harness.At(0));
+        dictation.Activation.SetHandsFree(true, Harness.At(0));
+        dictation.Feed(twoWords);
+
+        Assert.That(command.Segments, Has.Count.EqualTo(2));
+        Assert.That(dictation.Segments, Has.Count.EqualTo(1));
+        Assert.That(dictation.Segments[0].Mode, Is.EqualTo(RecognitionMode.Dictation));
+        Assert.That(dictation.Segments[0].VoicedSpans, Has.Count.EqualTo(2));
+        Assert.That((dictation.Segments[0].EmittedAt - dictation.Segments[0].SpeechEnd).TotalMilliseconds, Is.InRange(800, 800 + FrameMs));
+    }
+
+    [Test]
+    public void FlushClosesAnOpenUtterance()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(1.0)));
+
+        h.Pipeline.Flush();
+
+        Assert.That(h.Segments.Single().EndReason, Is.EqualTo(SegmentEndReason.Flushed));
+    }
+
+    [Test]
+    public void ActivationChangesArePublished()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.5), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(1.0));
+
+        h.Feed(Quiet(2.0));
+
+        var changes = h.Events.OfType<ActivationChanged>().ToList();
+        Assert.That(changes.Count, Is.GreaterThanOrEqualTo(2));
+        Assert.That(changes[0].TalkKeyHeld, Is.True);
+        Assert.That(changes[0].GateOpen, Is.True);
+        Assert.That(changes[1].TalkKeyHeld, Is.False);
+    }
+}

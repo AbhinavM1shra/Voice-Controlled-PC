@@ -1,0 +1,21 @@
+<Project>
+  <!-- Central package versions. Checked on 5 Dec 2026:
+       - NAudio 3.3.0 (19 Oct 2026) is the current release; its low-level AudioClient exposes the
+         stream category, automatic stream routing and per-packet QPC timestamps used by Layer 1.
+       - org.k2fsa.sherpa.onnx 2.0.3 (22 Nov 2026) matches the sherpa-onnx 2.0.3 release on PyPI.
+         Layer 2 uses its VAD; Layer 3 its offline and online recognisers plus a few C API calls
+         the C# wrapper does not expose (per-stream hotwords, JSON results; see SherpaNative.cs).
+         If NuGet does not have 2.0.3, use the newest 2.0.x and run `dotnet test`.
+       - NUnit / adapter / TRX versions are the ones NAudio's own test projects use on .NET 10. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="NAudio.Core" Version="3.3.0" />
+    <PackageVersion Include="NAudio.Wasapi" Version="3.3.0" />
+    <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
+    <PackageVersion Include="NUnit" Version="4.5.1" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="6.1.0" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.2.1" />
+  </ItemGroup>
+</Project>
