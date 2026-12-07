@@ -9,9 +9,9 @@ public class CommandCatalogTests
     private static readonly CommandCatalog Catalog = Run.Data.Commands;
 
     [Fact]
-    public void Has_about_35_commands()
+    public void Has_about_45_commands()
     {
-        Assert.InRange(Catalog.Commands.Count, 35, 45);
+        Assert.InRange(Catalog.Commands.Count, 40, 55); // 41 plus the ported short forms and default mode
     }
 
     [Theory]

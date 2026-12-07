@@ -21,7 +21,8 @@ public class CommandPhrasesTests
         Assert.Contains("switch to", phrases);   // from "switch to <app>"
         Assert.Contains("undo", phrases);        // a whole one-word command
         Assert.Contains("command mode", phrases);
-        Assert.DoesNotContain("click", phrases); // one word cut from "click <control>"
+        Assert.DoesNotContain("press", phrases); // one word cut from "press <control>"
+        Assert.Contains("click", phrases);       // the short form "click", a whole one-word command
         Assert.Equal(phrases.Count, phrases.Distinct().Count());
     }
 

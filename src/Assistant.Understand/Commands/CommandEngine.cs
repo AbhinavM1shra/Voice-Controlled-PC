@@ -20,6 +20,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         if (route.Match is not { } match || !route.AllPass) return NotACommand(route, speech, screen, intentId, clock);
         var command = match.Command;
         var span = Timing.Span(speech, route.Body.Skip(match.Start).Take(match.End - match.Start).Select(t => t.WordIndex));
+        if (command.V2Action is { } wanted) return NeedsV2(route, match, wanted, speech, screen, intentId, clock, span);
 
         var kind = IntentKind.Command;
         var action = command.Action;
@@ -129,6 +130,28 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         var span = Timing.Span(speech, route.Body.Select(t => t.WordIndex));
         return IntentFactory.Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, args, speech.Confidence, span);
     }
+
+    /// <summary>
+    /// A command phrase whose action contract v1 does not have ("forward", "louder", a bare
+    /// number): kind none, reason needs_v2_action, args.v2_action naming it, so nothing runs and
+    /// block 6b is not asked to guess something else.
+    /// </summary>
+    private static Intent NeedsV2(RouteResult route, PhraseMatch match, string wanted, SpeechResult speech, ScreenSnapshot screen,
+        int intentId, IClock clock, (long Start, long End) span)
+    {
+        var args = new JsonObject
+        {
+            ["heard"] = string.Join(' ', route.Body.Select(t => t.Text)),
+            ["matched_phrase"] = match.Pattern.Text,
+            ["reason"] = ReasonNeedsV2,
+            ["v2_action"] = wanted,
+        };
+        if (match.Pattern.Slot == SlotKind.Number) args["amount"] = NumberWords.TryParse(match.SlotTokens.Select(t => t.Text).ToList());
+        return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, args, speech.Confidence, span);
+    }
+
+    /// <summary>kind none: the phrase is a command whose action needs contract v2.</summary>
+    public const string ReasonNeedsV2 = "needs_v2_action";
 
     private static Intent Make(
         SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock,

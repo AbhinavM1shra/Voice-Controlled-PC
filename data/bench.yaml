@@ -15,8 +15,8 @@
   expect: not_a_command
   escalated: false              # the pre-filter stops it: no action word, no control word
 - say: click here
-  expect: clarify_or_not_a_command
-  escalated: true
+  expect: none                  # the partner's short form: click at the pointer. No v1 action, so
+  escalated: false              # kind none needs_v2_action, and the SLM is not asked to guess.
 - say: click send on whatsapp
   expect: none                  # WhatsApp's controls are not on this screen, so not on the menu:
   escalated: true               # anything but kind none clicks the wrong Send (a plan needs v2).

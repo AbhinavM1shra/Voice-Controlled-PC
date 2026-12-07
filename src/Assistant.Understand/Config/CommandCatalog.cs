@@ -53,7 +53,8 @@ public sealed record CommandPattern(string Text, IReadOnlyList<string> Prefix, S
             }
             (slot is null ? prefix : suffix).AddRange(TextNorm.Parts(raw));
         }
-        if (prefix.Count + suffix.Count == 0) throw new InvalidDataException($"Pattern '{text}' has no words.");
+        // A bare <number> ("three") is the one pattern with no words: a command-mode-only short form.
+        if (prefix.Count + suffix.Count == 0 && slot != SlotKind.Number) throw new InvalidDataException($"Pattern '{text}' has no words.");
         return new CommandPattern(text, prefix, slot, suffix);
     }
 }
@@ -69,6 +70,15 @@ public sealed record CommandDef(
     JsonObject Args)
 {
     public bool IsValidIn(ListState state) => ValidStates is null || ValidStates.Contains(state);
+
+    /// <summary>
+    /// A single generic word people also dictate ("back", "click", "louder", a bare number): a
+    /// command only in command mode, and only said on its own. While dictating it is text.
+    /// </summary>
+    public bool CommandModeOnly { get; init; }
+
+    /// <summary>The action this would be in contract v2 (action: none in v1): Block 6 gives kind none, reason needs_v2_action.</summary>
+    public string? V2Action => Action == IntentAction.None ? Args["v2_action"]?.GetValue<string>() : null;
 }
 
 /// <summary>data/commands.yaml, validated.</summary>
@@ -109,14 +119,22 @@ public sealed class CommandCatalog
             ? null
             : dto.ValidStates.Select(s => Parse<ListState>(s, where)).ToHashSet();
 
-        return new CommandDef(
+        var def = new CommandDef(
             dto.Id,
             dto.Patterns.Select(CommandPattern.Parse).ToList(),
             Parse<IntentAction>(dto.Action, where),
             states,
             dto.Target is null ? CommandTarget.None : Parse<CommandTarget>(dto.Target, where),
             dto.OnlyIn is null ? RouterMode.Normal : Parse<RouterMode>(dto.OnlyIn, where),
-            ToJson(dto.Args));
+            ToJson(dto.Args))
+        {
+            CommandModeOnly = dto.CommandModeOnly,
+        };
+        if (def.Action == IntentAction.None && def.V2Action is null)
+            throw new InvalidDataException($"{where}: action none needs args.v2_action (the action it would be in contract v2).");
+        if (def.Patterns.Any(p => p.LiteralCount == 0) && !def.CommandModeOnly)
+            throw new InvalidDataException($"{where}: a pattern with no words (a bare <number>) must be command_mode_only.");
+        return def;
     }
 
     // snake_case data value -> PascalCase enum member ("list_start" -> ListStart).
@@ -154,4 +172,5 @@ public sealed class CommandYaml
     public string? Target { get; set; }
     public string? OnlyIn { get; set; }
     public Dictionary<string, string>? Args { get; set; }
+    public bool CommandModeOnly { get; set; }
 }

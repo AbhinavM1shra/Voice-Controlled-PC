@@ -26,8 +26,8 @@ In the harness, type `click send | 0.93`, or `c c close this | 0.81 | hands_free
 `:app word`, `:list numbered`, `:field off` (no text field: command mode), `:example C`, `:help`.
 Block 6b: `:slm status`, `:slm on|off`, `:bench` (runs `data/bench.yaml`).
 
-The full test suite, `data/suite.yaml` (116 cases over grammar, dictation, modes, lists and the
-SLM), runs with `:suite`: every case with the SLM and grammar only, written to
+The full test suite, `data/suite.yaml` (128 cases over grammar, dictation, modes, lists, the SLM
+and the Block 5 ports), runs with `:suite`: every case with the SLM and grammar only, written to
 `demo/output/suite-results.csv` (one row per case: expected, got, why it missed, the model's pick).
 
 ```powershell
@@ -84,6 +84,32 @@ model what was meant. It is optional: with no model running, everything works gr
   `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app), and
   Block 9, which asks before running any 6b pick. `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
+
+## Ported from the partner's Block 5
+
+Four behaviours of the partner's Block 5 (his Layer 4: `Router`, `BuiltInPhrases`,
+`ModeManager`), rebuilt in Part 2, since his Block 5 is not on the main path:
+
+- **Chains.** In command mode, "open notepad and switch to word" gives two `mode.decision` +
+  `intent` pairs, in order, same `utterance_id`. Only when every part between "and" / "then"
+  (`chain.connectors`) is a whole command that would run, and at most `chain.max_commands` (4).
+  Not chained: a part that acts on a control after one that opens, switches, closes or minimises
+  a window (that control is on a screen Part 2 has not seen). Otherwise the utterance runs whole,
+  as before (kind none, then 6b). Never while dictating. His version also splits at punctuation
+  and finds the fewest commands covering run-on speech ("open chrome close edge"); not ported.
+- **One-word short forms** (`command_mode_only` in commands.yaml): "back", "forward", "click",
+  "click here", "click that", a bare number, "louder", "quieter". Commands only in command mode
+  and only said on their own; while dictating they are typed ("Back."). "back" is `go_back`. The
+  rest have no action in contract v1: kind none, reason `needs_v2_action`, `args.v2_action`
+  (`go_forward`, `click_pointer`, `click_number` with `amount`, `volume_up`, `volume_down`), never
+  sent to 6b. So "click here" in command mode no longer goes to 6b (suite M03 changed).
+- **"default mode"** ("auto mode", "automatic mode"): `set_mode` with `mode: "default"`, which
+  drops a spoken "command mode" / "dictation mode" so focus decides again.
+- **Installed apps.** `UnderstandData.WithApps(names)` adds names the `<app>` slot accepts, kept
+  apart from `known_apps` so block 6b's other-app guard is unchanged. `Assistant.Voice` fills it
+  from Block 12's app index: his `StartMenuApps` scan and `AppNameIndex` spoken names. The same
+  names are Block 4's hotwords, and Block 10's open_app / switch_app start an app by its
+  shortcut (`InstalledApps`). Harness and Live do not scan, so they keep `known_apps` only.
 
 ## Interpretations beyond the brief
 

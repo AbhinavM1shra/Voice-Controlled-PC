@@ -59,6 +59,12 @@ public sealed record UnderstandConfig
     public required IReadOnlySet<string> ForceCommandWords { get; init; }
     /// <summary>A command phrase between internal gaps this long is split out of a dictated utterance.</summary>
     public required int CommandPauseMs { get; init; }
+    /// <summary>"and" / "then": join chained commands in command mode (dropped).</summary>
+    public IReadOnlySet<string> ChainConnectors { get; init; } = new HashSet<string>();
+    /// <summary>Installed apps from Block 12's app index (simplified spoken names): the &lt;app&gt; slot accepts them too. Empty unless a host adds them.</summary>
+    public IReadOnlySet<string> InstalledApps { get; init; } = new HashSet<string>();
+    /// <summary>The most commands one utterance may chain; below 2 turns chaining off.</summary>
+    public int MaxChainedCommands { get; init; }
     /// <summary>"please": skipped at the start of a command, like fillers.</summary>
     public required IReadOnlySet<string> PoliteWords { get; init; }
     /// <summary>"on" / "in" before the focused app's name at the end of a command.</summary>

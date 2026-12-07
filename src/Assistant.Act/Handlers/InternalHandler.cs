@@ -78,7 +78,8 @@ public static class HandlerSet
     /// Every action Block 10 performs. Not here, so not_supported: list_start, list_next,
     /// list_end, indent, outdent, delete and restore (stop is the executor's own).
     /// </summary>
-    public static Dictionary<IntentAction, IActionHandler> Create(ActPlatform platform)
+    /// <param name="installed">Installed apps (Block 12's app index) open_app and switch_app also know; null: the app table only.</param>
+    public static Dictionary<IntentAction, IActionHandler> Create(ActPlatform platform, InstalledApps? installed = null)
     {
         var set = Internal();
         set[IntentAction.Toggle] = new ToggleHandler(platform);
@@ -87,8 +88,8 @@ public static class HandlerSet
         set[IntentAction.Collapse] = new ExpandCollapseHandler(platform, expand: false);
         set[IntentAction.Focus] = new FocusHandler(platform);
         set[IntentAction.Scroll] = new ScrollHandler(platform);
-        set[IntentAction.OpenApp] = new OpenAppHandler(platform);
-        set[IntentAction.SwitchApp] = new SwitchAppHandler(platform);
+        set[IntentAction.OpenApp] = new OpenAppHandler(platform, installed);
+        set[IntentAction.SwitchApp] = new SwitchAppHandler(platform, installed);
         set[IntentAction.MinimizeWindow] = new MinimizeHandler(platform);
         set[IntentAction.CloseWindow] = new CloseWindowHandler(platform);
         set[IntentAction.TypeText] = new TypeTextHandler(platform);

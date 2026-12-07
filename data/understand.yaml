@@ -37,6 +37,13 @@ pauses:
   # Partner architecture default for the command pause.
   command_pause_ms: 300
 
+# Several commands in one breath (ported from the partner's Block 5), command mode only:
+# "open notepad and switch to word" runs both, in order, when every part between these words
+# is a whole command on its own. Otherwise the utterance runs whole, as before.
+chain:
+  connectors: [and, then]
+  max_commands: 4
+
 # Names the <app> slot of "open <app>" / "switch to <app>" accepts, with the dictation_style apps
 # below. The snapshot does not list installed apps, so this is a fixed list. Without it the slot
 # took any words: "open your heart" opened an app called "your heart", "switch to word and make
@@ -149,7 +156,7 @@ slm:
   min_answer_confidence: 0.6
   # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
   # phrases exactly anyway.
-  menu_exclude: [pause_listening, stop, command_mode, dictation_mode, clean_mode, verbatim_mode, spelling_mode]
+  menu_exclude: [pause_listening, stop, command_mode, dictation_mode, default_mode, clean_mode, verbatim_mode, spelling_mode]
 
 lists:
   numbered_marker: "1. "        # decided

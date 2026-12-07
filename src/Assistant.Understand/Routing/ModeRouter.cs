@@ -34,12 +34,15 @@ public sealed class ModeRouter
     private readonly UnderstandConfig _config;
     private readonly CommandCatalog _commands;
     private readonly Normalizer _normalizer;
+    private readonly IReadOnlySet<string> _appNames;
 
     public ModeRouter(UnderstandConfig config, CommandCatalog commands)
     {
         _config = config;
         _commands = commands;
         _normalizer = new Normalizer(config.MaxRepeatWordLength, config.MaxFragmentLength);
+        // The <app> slot: known_apps plus any installed apps a host added (UnderstandData.WithApps).
+        _appNames = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
     }
 
     public RouteResult Route(SpeechResult speech, ScreenSnapshot screen, PipelineState state, IClock clock)
@@ -49,9 +52,14 @@ public sealed class ModeRouter
         var live = _commands.LiveIn(state.Mode).ToList();
         var maxNameWords = screen.Controls.Where(c => c.Enabled).Select(c => TextNorm.Parts(c.Name).Count).DefaultIfEmpty(0).Max();
 
-        var lead = state.Mode == RouterMode.Normal ? LeadOf(tokens, live, maxNameWords) : Lead.None;
+        var always = live.Where(c => !c.CommandModeOnly).ToList();
+        var lead = state.Mode == RouterMode.Normal ? LeadOf(tokens, always, maxNameWords) : Lead.None;
         var escaped = lead == Lead.Escape;
         var body = lead == Lead.None ? tokens : tokens.Skip(1).ToList();
+        var commandMode = state.Mode == RouterMode.Normal
+            && (lead == Lead.ForceCommand || (lead == Lead.None && state.ListeningMode(screen) == Mode.Command));
+        // "back", "click", "louder", a bare number: commands only in command mode; while dictating they are words.
+        if (!commandMode) live = always;
 
         var matches = Matches(body, live, maxNameWords);
         // A whole phrase whose only free part is a <control> or <app> slot may have swallowed
@@ -77,8 +85,6 @@ public sealed class ModeRouter
             SaidAlone: best is { IsFull: true },
             Confident: Score.AtLeast(RoutingConfidence(speech, normalized), _config.Thresholds.Confident));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
-        var commandMode = state.Mode == RouterMode.Normal
-            && (lead == Lead.ForceCommand || (lead == Lead.None && state.ListeningMode(screen) == Mode.Command));
 
         Mode mode;
         if (body.Count == 0) mode = Mode.Ignore;
@@ -102,7 +108,9 @@ public sealed class ModeRouter
     }
 
     private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords) =>
-        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _config.KnownApps)
+        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _appNames)
+            // A generic one-word command counts only said on its own: "back" inside "go back to the start" is text.
+            .Where(m => m.IsFull || !m.Command.CommandModeOnly)
             .Select(m => m.IsFull && !SlotFits(m, maxNameWords) ? m with { IsFull = false } : m)
             .ToList();
 

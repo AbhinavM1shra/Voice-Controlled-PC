@@ -11,7 +11,10 @@
 # valid_states  List states where the command is valid: any | none | bullet | numbered
 # target     For patterns without a slot: focused_field | focused_window | none (default none)
 # only_in    Router mode where the command is live: normal (default) | sleep | spelling
-# args       Fixed args copied into the intent.
+# args       Fixed args copied into the intent. With action none, args.v2_action names the
+#            action it would be in contract v2 (Block 6 gives kind none, needs_v2_action).
+# command_mode_only  true: a command only in command mode and only said on its own (the
+#            partner's one-word short forms); while dictating the words are typed.
 
 # ---- Apps and windows ------------------------------------------------------------------
 - id: open_app
@@ -41,6 +44,54 @@
   patterns: ["go back"]
   action: go_back
   target: focused_window
+  valid_states: [any]
+
+# ---- Short forms (ported from the partner's Block 5) ------------------------------------
+# Single generic words people also dictate. command_mode_only: a command only in command mode,
+# and only said on its own; while dictating they are typed ("Back."). Contract v1 has no action
+# for forward, volume, clicking at the pointer or clicking a numbered item: action none with
+# args.v2_action, so Block 6 gives kind none, reason needs_v2_action (nothing runs, 6b is not
+# asked to guess).
+- id: back_short
+  patterns: ["back"]
+  action: go_back
+  target: focused_window
+  command_mode_only: true
+  valid_states: [any]
+
+- id: forward_short
+  patterns: ["forward"]
+  action: none
+  args: { v2_action: go_forward }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: click_short
+  patterns: ["click", "click that", "click here"]
+  action: none
+  args: { v2_action: click_pointer }   # click where the mouse pointer is
+  command_mode_only: true
+  valid_states: [any]
+
+- id: number_short
+  patterns: ["<number>"]
+  action: none
+  args: { v2_action: click_number }    # click the item showing this number (a numbers overlay)
+  command_mode_only: true
+  valid_states: [any]
+
+- id: louder_short
+  patterns: ["louder"]
+  action: none
+  args: { v2_action: volume_up }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: quieter_short
+  patterns: ["quieter"]
+  action: none
+  args: { v2_action: volume_down }
+  command_mode_only: true
   valid_states: [any]
 
 # ---- Controls --------------------------------------------------------------------------
@@ -168,6 +219,13 @@
   patterns: ["dictation mode"]
   action: set_mode
   args: { mode: dictation }
+  valid_states: [any]
+
+# Drops a spoken "command mode" / "dictation mode": focus decides again.
+- id: default_mode
+  patterns: ["default mode", "auto mode", "automatic mode"]
+  action: set_mode
+  args: { mode: default }
   valid_states: [any]
 
 - id: clean_mode

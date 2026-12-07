@@ -719,8 +719,10 @@
 - id: M03
   group: M SLM must stay silent
   say: click here
-  expect: clarify_or_not_a_command
-  escalated: true
+  expect: none
+  args: { reason: needs_v2_action, v2_action: click_pointer }
+  escalated: false
+  note: the partner's short form (click at the pointer, Block 5 port); no v1 action, so never asked
 - id: M04
   group: M SLM must stay silent
   say: i will send it tomorrow
@@ -834,3 +836,90 @@
   expect: none
   escalated: false
   note: min_confidence is 0.6 and 0.6 itself passes, so 0.55
+
+# ==== P. Ported from the partner's Block 5: chains, short forms, default mode ===================
+- id: P01
+  group: P ported from the partner's Block 5
+  say: open notepad and switch to word
+  expect: command
+  action: switch_app
+  args: { app: word }
+  results: 2
+  escalated: false
+  note: two commands in one breath (command mode); the second is scored
+- id: P02
+  group: P ported from the partner's Block 5
+  say: copy then paste
+  expect: command
+  action: paste
+  results: 2
+  escalated: false
+- id: P03
+  group: P ported from the partner's Block 5
+  say: select all and then copy
+  expect: command
+  action: copy
+  results: 2
+  escalated: false
+- id: P04
+  group: P ported from the partner's Block 5
+  say: open notepad and switch to word
+  mode: dictation
+  expect: dictation
+  results: 1
+  escalated: false
+  note: never chained while dictating
+- id: P05
+  group: P ported from the partner's Block 5
+  say: back
+  expect: command
+  action: go_back
+  escalated: false
+- id: P06
+  group: P ported from the partner's Block 5
+  say: back
+  mode: dictation
+  expect: dictation
+  args: { text: "Back." }
+  note: one-word short forms are commands only in command mode
+- id: P07
+  group: P ported from the partner's Block 5
+  say: forward
+  expect: none
+  args: { reason: needs_v2_action, v2_action: go_forward }
+  escalated: false
+- id: P08
+  group: P ported from the partner's Block 5
+  say: louder
+  expect: none
+  args: { reason: needs_v2_action, v2_action: volume_up }
+  escalated: false
+- id: P09
+  group: P ported from the partner's Block 5
+  say: three
+  expect: none
+  amount: 3
+  args: { reason: needs_v2_action, v2_action: click_number }
+  escalated: false
+- id: P10
+  group: P ported from the partner's Block 5
+  say: click
+  mode: dictation
+  expect: dictation
+  args: { text: "Click." }
+- id: P11
+  group: P ported from the partner's Block 5
+  say: default mode
+  before: [command mode]
+  mode: dictation
+  expect: command
+  action: set_mode
+  args: { mode: default }
+  escalated: false
+- id: P12
+  group: P ported from the partner's Block 5
+  say: thanks for the update
+  before: [command mode, default mode]
+  mode: dictation
+  expect: dictation
+  note: after "default mode" the focused field decides again

@@ -230,7 +230,7 @@ public class SlmEscalationTests
     [Fact]
     public async Task A_pick_the_model_found_unlikely_is_a_silent_kind_none()
     {
-        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send", probability: 0.33)).SayAsync("click here | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send", probability: 0.33)).SayAsync("click over there | 0.95");
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonNotConfident, Reason(intent));
         Assert.Null(intent.Args["slm_rejected"]);

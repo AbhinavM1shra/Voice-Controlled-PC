@@ -44,13 +44,15 @@ catch (ArgumentException e)
 }
 
 var clock = new SystemClock();
-var data = UnderstandData.Load();
+// Block 12's app index (the partner's Start-menu scan): "open spotify" for any installed app.
+var apps = AppIndex.Scan();
+var data = UnderstandData.Load().WithApps(apps.Spoken);
 var assist = LanguageAssist.Create(data.Config.Slm);
 var pipeline = new UnderstandPipeline(data, clock, assist: assist);
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
 using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }),
-    HandlerSet.Create(windows.Platform), screen, clock);
+    HandlerSet.Create(windows.Platform, apps.Apps), screen, clock);
 
 Console.WriteLine("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...");
 VoicePcSpeechSource speech;
@@ -63,6 +65,7 @@ try
         WavPath = options.WavPath,
         TalkKey = options.TalkKey,
         LiveCaptions = options.LiveCaptions,
+        FixedHotwords = apps.DisplayNames,
     }, clock);
 }
 catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)
@@ -73,6 +76,7 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 
 await using var session = new VoiceSession(options, data, pipeline, screen, executor, windows, speech, clock);
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
+Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps from the Start menu ({apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 session.Start();
 Console.WriteLine(options.WavPath is not null

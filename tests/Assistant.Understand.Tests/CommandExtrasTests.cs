@@ -87,12 +87,12 @@ public class CommandExtrasTests
     {
         var run = new Run();
         run.Screen.SetFieldFocused(false);
-        var (decision, intent) = run.Say("click here | 0.95");
+        var (decision, intent) = run.Say("click over there | 0.95");
         Assert.Equal(Mode.Command, decision.Mode);
         Assert.Equal(IntentKind.None, intent!.Kind);
-        Assert.Equal("here", intent.Args["control_query"]!.GetValue<string>());
+        Assert.Equal("over there", intent.Args["control_query"]!.GetValue<string>());
 
-        var forced = new Run().Say("command click here | 0.95").Intent!;
+        var forced = new Run().Say("command click over there | 0.95").Intent!;
         Assert.Equal(IntentKind.None, forced.Kind);
     }
 

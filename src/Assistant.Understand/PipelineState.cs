@@ -74,6 +74,12 @@ public sealed class PipelineState
                         ChosenMode = chosen;
                         _chosenFor = FocusKey(screen);
                         break;
+                    case "default":
+                        // "default mode": drop the spoken choice, so focus decides again.
+                        Mode = RouterMode.Normal;
+                        ChosenMode = null;
+                        _chosenFor = null;
+                        break;
                     case not null:
                         Mode = RouterMode.Normal; // "listening": wake up, stop spelling
                         break;

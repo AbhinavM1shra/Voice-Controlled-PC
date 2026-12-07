@@ -37,6 +37,8 @@ public static class ConfigLoader
             EscapeWords = escapeWords,
             ForceCommandWords = forceCommandWords,
             CommandPauseMs = Positive(dto.Pauses.CommandPauseMs, "pauses.command_pause_ms"),
+            ChainConnectors = Words(dto.Chain.Connectors, "chain.connectors"),
+            MaxChainedCommands = Positive(dto.Chain.MaxCommands, "chain.max_commands"),
             PoliteWords = Words(dto.PoliteWords, "polite_words"),
             AppSuffixPrepositions = Words(dto.FocusedAppSuffix.Prepositions, "focused_app_suffix.prepositions"),
             AppSuffixArticles = Words(dto.FocusedAppSuffix.Articles, "focused_app_suffix.articles"),
@@ -128,6 +130,7 @@ public sealed class UnderstandYaml
     public List<string> EscapeWords { get; set; } = [];
     public List<string> ForceCommandWords { get; set; } = [];
     public PausesYaml Pauses { get; set; } = new();
+    public ChainYaml Chain { get; set; } = new();
     public List<string> PoliteWords { get; set; } = [];
     public FocusedAppSuffixYaml FocusedAppSuffix { get; set; } = new();
     public List<string> DeicticWords { get; set; } = [];
@@ -158,6 +161,12 @@ public sealed class ThresholdsYaml
 public sealed class PausesYaml
 {
     public int CommandPauseMs { get; set; }
+}
+
+public sealed class ChainYaml
+{
+    public List<string> Connectors { get; set; } = [];
+    public int MaxCommands { get; set; }
 }
 
 public sealed class SlmYaml

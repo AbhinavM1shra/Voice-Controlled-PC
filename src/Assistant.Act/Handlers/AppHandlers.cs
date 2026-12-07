@@ -44,17 +44,52 @@ public static class AppTable
     private static bool Is(TopWindow window, string process) => string.Equals(window.ProcessName, process, StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>
-/// open_app: an app from <see cref="AppTable"/>. Already has a window: switch to it. Otherwise
-/// shell-start it and poll the top-level windows for a new one of that app (8 s).
-/// No pre-flight: it does not type into the foreground window.
-/// </summary>
-public sealed class OpenAppHandler(ActPlatform platform) : OsHandler(platform, preFlight: false)
+/// <summary>An installed app from Block 12's app index: a Start-menu shortcut, for apps <see cref="AppTable"/> does not know.</summary>
+/// <param name="Name">Its display name ("Spotify").</param>
+/// <param name="Shortcut">The shortcut the shell starts (.lnk, .url or .appref-ms).</param>
+/// <param name="Aliases">args.app values that mean it ("spotify"; "edge" for "Microsoft Edge").</param>
+public sealed record InstalledApp(string Name, string Shortcut, IReadOnlyList<string> Aliases);
+
+/// <summary>Installed apps by spoken name (the first app to claim a name keeps it).</summary>
+public sealed class InstalledApps
 {
+    private readonly Dictionary<string, InstalledApp> _byAlias = new(StringComparer.Ordinal);
+
+    public InstalledApps(IEnumerable<InstalledApp> apps)
+    {
+        foreach (var app in apps)
+        foreach (var alias in app.Aliases.Append(app.Name))
+        {
+            var key = AppTable.Simplify(alias);
+            if (key.Length > 0) _byAlias.TryAdd(key, app);
+        }
+    }
+
+    public static InstalledApps None { get; } = new([]);
+
+    public int Count => _byAlias.Values.Distinct().Count();
+
+    public InstalledApp? Find(string? app) => app is null ? null : _byAlias.GetValueOrDefault(AppTable.Simplify(app));
+}
+
+/// <summary>
+/// open_app: an app from <see cref="AppTable"/>, else an installed app (its Start-menu shortcut).
+/// Already has a window: switch to it. Otherwise shell-start it and poll the top-level windows
+/// for a new one of that app (8 s). No pre-flight: it does not type into the foreground window.
+/// </summary>
+public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installed = null) : OsHandler(platform, preFlight: false)
+{
+    private readonly InstalledApps _installed = installed ?? InstalledApps.None;
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var app = context.Arg("app") ?? "";
-        if (AppTable.Find(app) is not { } entry) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app));
+        if (AppTable.Find(app) is not { } entry)
+        {
+            return _installed.Find(app) is { } other
+                ? await OpenInstalledAsync(context, other, cancel).ConfigureAwait(false)
+                : ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app));
+        }
 
         var windows = Windows.TopLevelWindows();
         if (windows.FirstOrDefault(entry.Owns) is { } existing)
@@ -91,28 +126,78 @@ public sealed class OpenAppHandler(ActPlatform platform) : OsHandler(platform, p
             StateAfter = "open",
         };
     }
+
+    /// <summary>
+    /// An app known only by its shortcut: its window is found by name (process, else title).
+    /// After the launch, a new window with its name, else the first new window of any app.
+    /// </summary>
+    private async Task<ActOutcome> OpenInstalledAsync(ActContext context, InstalledApp app, CancellationToken cancel)
+    {
+        var windows = Windows.TopLevelWindows();
+        if (SwitchAppHandler.ByName(windows, app.Name) is { } existing)
+        {
+            context.Note($"{app.Name} already has a window: switching to it");
+            return await new SwitchAppHandler(Platform).SwitchToAsync(context, existing, app.Name, cancel).ConfigureAwait(false);
+        }
+
+        var before = windows.Select(w => w.Handle).ToHashSet();
+        try
+        {
+            Platform.Launcher.Start(app.Shortcut, "");
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            context.Note($"could not start {app.Shortcut}: {e.Message}");
+            return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app.Name), ExecMethod.Shell);
+        }
+
+        TopWindow? opened;
+        using (context.Verifying())
+        {
+            opened = await Waits.UntilAsync(() =>
+            {
+                var fresh = Windows.TopLevelWindows().Where(w => !before.Contains(w.Handle) && !SwitchAppHandler.IsShell(w)).ToList();
+                return SwitchAppHandler.ByName(fresh, app.Name) ?? fresh.FirstOrDefault();
+            }, Timings.OpenWait, Timings.Poll, cancel).ConfigureAwait(false);
+        }
+        if (opened is null)
+        {
+            return ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppDidntOpen, app.Name), ExecMethod.Shell, verified: false);
+        }
+        context.Note($"started {app.Shortcut}: \"{opened.Title}\" ({opened.ProcessName})");
+        return ActOutcome.Done(ExecMethod.Shell, Say.App(SayKeys.AppOpened, app.Name), verified: true) with
+        {
+            StateBefore = "closed",
+            StateAfter = "open",
+        };
+    }
 }
 
 /// <summary>
 /// switch_app: finds the app's top-level window (app table, else process name, else title),
 /// restores it if minimized, brings it to the front and checks GetForegroundWindow.
 /// </summary>
-public sealed class SwitchAppHandler(ActPlatform platform) : OsHandler(platform, preFlight: false)
+public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? installed = null) : OsHandler(platform, preFlight: false)
 {
+    private readonly InstalledApps _installed = installed ?? InstalledApps.None;
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var app = context.Arg("app") ?? context.Intent.Target?.App ?? "";
-        var (window, name) = FindWindow(Windows.TopLevelWindows(), app);
+        var (window, name) = FindWindow(Windows.TopLevelWindows(), app, _installed);
         if (window is null) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, name));
         return await SwitchToAsync(context, window, name, cancel).ConfigureAwait(false);
     }
 
-    /// <summary>The app's top-level window (app table, else process name, else title) and what to call the app.</summary>
-    public static (TopWindow? Window, string Name) FindWindow(IReadOnlyList<TopWindow> windows, string app)
+    /// <summary>
+    /// The app's top-level window (app table, else process name, else title) and what to call the
+    /// app. An installed app ("vs code" for "Visual Studio Code") is looked for by its display name first.
+    /// </summary>
+    public static (TopWindow? Window, string Name) FindWindow(IReadOnlyList<TopWindow> windows, string app, InstalledApps? installed = null)
     {
-        var entry = AppTable.Find(app);
-        var window = entry is not null ? windows.FirstOrDefault(entry.Owns) : ByName(windows, app);
-        return (window, entry?.Name ?? app);
+        if (AppTable.Find(app) is { } entry) return (windows.FirstOrDefault(entry.Owns), entry.Name);
+        if (installed?.Find(app) is { } known) return (ByName(windows, known.Name) ?? ByName(windows, app), known.Name);
+        return (ByName(windows, app), app);
     }
 
     public async Task<ActOutcome> SwitchToAsync(ActContext context, TopWindow window, string name, CancellationToken cancel)
@@ -147,13 +232,16 @@ public sealed class SwitchAppHandler(ActPlatform platform) : OsHandler(platform,
     }
 
     /// <summary>An app the table does not know: its process name ("outlook"), else a window title containing it ("WhatsApp").</summary>
-    private static TopWindow? ByName(IReadOnlyList<TopWindow> windows, string app)
+    internal static TopWindow? ByName(IReadOnlyList<TopWindow> windows, string app)
     {
         var simple = AppTable.Simplify(app);
         if (simple.Length == 0) return null;
         var squashed = simple.Replace(" ", "");
-        var candidates = windows.Where(w => w.ClassName != "Progman" && w.ClassName != "Shell_TrayWnd").ToList();
+        var candidates = windows.Where(w => !IsShell(w)).ToList();
         return candidates.FirstOrDefault(w => string.Equals(w.ProcessName, squashed, StringComparison.OrdinalIgnoreCase))
             ?? candidates.FirstOrDefault(w => w.Title.Contains(simple, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>The desktop and the taskbar: windows of explorer.exe that are not apps.</summary>
+    internal static bool IsShell(TopWindow window) => window.ClassName is "Progman" or "Shell_TrayWnd";
 }

@@ -138,7 +138,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
-        var parts = Split(speech, screen);
+        var parts = Split(speech, screen) ?? Chain(speech, screen);
         if (parts is null) return [Process(speech, screen)];
 
         var results = new List<(ModeDecision, Intent?)>();
@@ -186,21 +186,73 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         {
             var route = Route(Part(speech, start, end), probeScreen, ZeroClock.Instance);
             var isCommand = route.Decision.Mode == Mode.Command;
-            if (isCommand && route.Match is { } match)
-            {
-                probeScreen = match.Command.Action switch
-                {
-                    IntentAction.ListStart when match.Command.Args["list_type"]?.GetValue<string>() is { } type
-                        && ContractEnum.TryParse<ListState>(type, out var started) => probeScreen with { ListState = started },
-                    IntentAction.ListEnd => probeScreen with { ListState = ListState.None },
-                    _ => probeScreen,
-                };
-            }
+            if (isCommand && route.Match is { } match) probeScreen = After(match, probeScreen);
             if (!isCommand && groups.Count > 0 && !groups[^1].Command) groups[^1] = (groups[^1].From, end, false);
             else groups.Add((start, end, isCommand));
         }
         if (!groups.Any(g => g.Command)) return null;
         return groups.Select(g => (Part(speech, g.From, g.To), g.From)).ToList();
+    }
+
+    /// <summary>The screen a later part will see: list_state follows the list commands.</summary>
+    private static ScreenSnapshot After(PhraseMatch match, ScreenSnapshot screen) => match.Command.Action switch
+    {
+        IntentAction.ListStart when match.Command.Args["list_type"]?.GetValue<string>() is { } type
+            && ContractEnum.TryParse<ListState>(type, out var started) => screen with { ListState = started },
+        IntentAction.ListEnd => screen with { ListState = ListState.None },
+        _ => screen,
+    };
+
+    /// <summary>
+    /// Several commands in one breath, ported from the partner's Block 5: in command mode, an
+    /// utterance that is not one command but splits at "and" / "then" (chain.connectors, dropped)
+    /// into 2 to chain.max_commands parts, each a whole command on its own that would run ("open
+    /// notepad and switch to word"). Each part becomes its own mode.decision and intent, in order,
+    /// with the same utterance_id. Anything else runs whole, as before (kind none, then 6b). Not
+    /// chained: a part that acts on a control after one that opens, switches, closes or
+    /// minimises a window, since that control is on a screen Part 2 has not seen.
+    /// </summary>
+    private List<(SpeechResult Part, int Offset)>? Chain(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (_config.MaxChainedCommands < 2 || _config.ChainConnectors.Count == 0) return null;
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Command) return null;
+
+        // Typed speech may have no word list: then the words are the text's, with no timings.
+        var timed = speech.Words.Count > 0;
+        var words = timed
+            ? speech.Words
+            : speech.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => new WordInfo(w, null, null, null)).ToList();
+        if (words.Count < 3 || !words.Any(w => _config.ChainConnectors.Contains(Text.TextNorm.Simplify(w.W)))) return null;
+        if (Route(speech, screen, ZeroClock.Instance).AllPass) return null; // already one command
+
+        var ranges = new List<(int From, int To)>();
+        var from = 0;
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (!_config.ChainConnectors.Contains(Text.TextNorm.Simplify(words[i].W))) continue;
+            if (i > from) ranges.Add((from, i));
+            from = i + 1;
+        }
+        if (from < words.Count) ranges.Add((from, words.Count));
+        if (ranges.Count < 2 || ranges.Count > _config.MaxChainedCommands) return null;
+
+        var parts = new List<(SpeechResult Part, int Offset)>();
+        var probe = screen;
+        var windowChanged = false;
+        foreach (var (start, end) in ranges)
+        {
+            var part = timed
+                ? Part(speech, start, end)
+                : speech with { Text = string.Join(' ', words.Skip(start).Take(end - start).Select(w => w.W)), Words = [] };
+            var route = Route(part, probe, ZeroClock.Instance);
+            if (route is not { AllPass: true, Decision.Mode: Mode.Command, Match: { IsFull: true } match } || match.Command.V2Action is not null) return null;
+            if (windowChanged && match.Pattern.Slot == SlotKind.Control) return null;
+            windowChanged |= match.Command.Action is IntentAction.OpenApp or IntentAction.SwitchApp
+                or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
+            probe = After(match, probe);
+            parts.Add((part, timed ? start : 0));
+        }
+        return parts;
     }
 
     /// <summary>Words [from, to) as their own speech.final. Timing fields stay the utterance's, so spans line up.</summary>

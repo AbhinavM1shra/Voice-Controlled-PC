@@ -42,6 +42,21 @@ Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11.
 7. **FastConformer live captions licence.** Off by default here (`--live-captions` turns them
    on) until the NVIDIA NGC terms for `FastConformerStreaming80ms` are settled.
 
+8. **Start-menu entries with their paths.** `StartMenuApps.DisplayNames()` returns names only,
+   and Block 10 needs something to start. A `StartMenuApps.Entries()` giving (display name,
+   shortcut path) would do. *Workaround:* `StartMenuShortcuts.Paths()` in `Assistant.Voice`
+   lists the same two folders for each shortcut's path; his scan still decides which names exist.
+
+9. **Aliases per app, and the built-in alias table.** `AppNameIndex` gives the set of spoken
+   names but not which app each belongs to, and its built-in aliases ("browser" -> Edge,
+   "mail" -> Outlook) are private. *Workaround:* one `AppNameIndex([name])` per app to get that
+   app's aliases; the built-in aliases are left out (they have no shortcut here, and would make
+   "files" or "mail" an app name in ordinary sentences).
+
+10. **Packaged apps.** Windows 11's Notepad, Calculator, Settings and other Store apps have no
+    shortcut in the Start-menu folders, so the index misses them (his Layer 7 plan mentions
+    packaged apps and AppIDs). *Workaround:* Block 10's own app table starts the common ones.
+
 ## Next joint piece (not started)
 
 - **His status bar shows `action.result`.** Today `VoicePc.Bar` shows what his own pipeline did.
@@ -55,3 +70,8 @@ Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11.
 - Talk key, hands-free toggle and `ActivationController.SetMode` are public and used as they
   are: Part 2's mode is pushed to his Block 2 on every change (docs/voicepc-mapping.md, 2b).
 - `MutableHotwordSource` takes the screen's names and Part 2's command phrases per snapshot.
+- `StartMenuApps` and `AppNameIndex` are used as they are for Block 12's app index: Part 2's
+  `<app>` slot, Block 4's fixed hotwords (his display names) and Block 10's open_app.
+- From his Block 5 (`Router`, `BuiltInPhrases`, `ModeManager`), ported into Part 2 rather than
+  referenced, since his Block 5 is not on the main path: chaining with "and" / "then" (up to 4),
+  the command-mode-only short forms, and "default mode".

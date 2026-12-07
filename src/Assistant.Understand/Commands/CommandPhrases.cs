@@ -24,7 +24,8 @@ public static class CommandPhrases
         var minWords = mode == Mode.Dictation ? 2 : 1;
         var phrases = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var pattern in catalog.LiveIn(routerMode).SelectMany(c => c.Patterns))
+        // Short forms ("click that") are not commands while dictating, so not hotwords then either.
+        foreach (var pattern in catalog.LiveIn(routerMode).Where(c => mode != Mode.Dictation || !c.CommandModeOnly).SelectMany(c => c.Patterns))
         {
             foreach (var run in new[] { pattern.Prefix, pattern.Suffix })
             {

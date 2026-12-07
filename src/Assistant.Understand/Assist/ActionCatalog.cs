@@ -40,7 +40,8 @@ public sealed class ActionCatalog
     public ActionCatalog(CommandCatalog commands)
     {
         Commands = commands.Commands
-            .Where(c => c.OnlyIn == RouterMode.Normal && c.Action is not (IntentAction.AskUser or IntentAction.None or IntentAction.TypeText))
+            // Short forms ("back") duplicate a full command ("go back") on the menu, so they stay off it.
+            .Where(c => c.OnlyIn == RouterMode.Normal && !c.CommandModeOnly && c.Action is not (IntentAction.AskUser or IntentAction.None or IntentAction.TypeText))
             .ToList();
         _byWire = Commands
             .GroupBy(c => c.Action)
