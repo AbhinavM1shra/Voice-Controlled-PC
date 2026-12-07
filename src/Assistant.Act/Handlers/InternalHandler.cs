@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
+using Assistant.Act.Platform;
 using Assistant.Contracts;
 
 namespace Assistant.Act.Handlers;
@@ -71,5 +72,28 @@ public static class HandlerSet
     {
         var handler = new InternalHandler();
         return InternalHandler.Actions.ToDictionary(a => a, IActionHandler (_) => handler);
+    }
+
+    /// <summary>
+    /// Every action Block 10 performs. Not here, so not_supported: list_start, list_next,
+    /// list_end, indent, outdent, delete and restore (stop is the executor's own).
+    /// </summary>
+    public static Dictionary<IntentAction, IActionHandler> Create(ActPlatform platform)
+    {
+        var set = Internal();
+        set[IntentAction.Toggle] = new ToggleHandler(platform);
+        set[IntentAction.Invoke] = new InvokeHandler(platform);
+        set[IntentAction.Expand] = new ExpandCollapseHandler(platform, expand: true);
+        set[IntentAction.Collapse] = new ExpandCollapseHandler(platform, expand: false);
+        set[IntentAction.Focus] = new FocusHandler(platform);
+        set[IntentAction.Scroll] = new ScrollHandler(platform);
+        set[IntentAction.OpenApp] = new OpenAppHandler(platform);
+        set[IntentAction.SwitchApp] = new SwitchAppHandler(platform);
+        set[IntentAction.MinimizeWindow] = new MinimizeHandler(platform);
+        set[IntentAction.CloseWindow] = new CloseWindowHandler(platform);
+        set[IntentAction.TypeText] = new TypeTextHandler(platform);
+        var keys = new KeysHandler(platform);
+        foreach (var action in KeysHandler.Actions) set[action] = keys;
+        return set;
     }
 }

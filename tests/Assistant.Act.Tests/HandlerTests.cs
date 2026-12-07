@@ -1,0 +1,964 @@
+using System.ComponentModel;
+using System.Reflection;
+using System.Text.Json.Nodes;
+using Assistant.Act.Execution;
+using Assistant.Act.Handlers;
+using Assistant.Act.Platform;
+using Assistant.Act.Tests.Support;
+using Assistant.Contracts;
+
+namespace Assistant.Act.Tests;
+
+/// <summary>Each handler's decisions (Phase 4), with the fake platform: Outlook in front, snapshot 900 current.</summary>
+public class HandlerTests
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+
+    private static readonly IntentTarget Bold = new("c9", "Bold", "CheckBox", "Outlook");
+    private static readonly IntentTarget AttachFile = new("c2", "Attach File", "Button", "Outlook");
+    private static readonly IntentTarget SentItems = new("c3", "Sent Items", "TreeItem", "Outlook");
+
+    private static async Task<(ActOutcome Outcome, ActContext Context)> Run(FakePlatform fake, IActionHandler handler, Intent intent)
+    {
+        var context = fake.Context(intent);
+        var outcome = await handler.ExecuteAsync(context, CancellationToken.None).WaitAsync(Wait);
+        return (outcome, context);
+    }
+
+    private static Task<(ActOutcome Outcome, ActContext Context)> Run(FakePlatform fake, IActionHandler handler, IntentAction action, IntentTarget? target = null, JsonObject? args = null) =>
+        Run(fake, handler, Intents.Command(action, target: target, args: args));
+
+    private static string Text(SayMessage? say, string arg) => say!.Args[arg]!.GetValue<string>();
+
+    private static int Number(SayMessage? say, string arg) => say!.Args[arg]!.GetValue<int>();
+
+    private static JsonObject App(string app) => new() { ["app"] = app };
+
+    // ---- toggle ----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Toggle_already_on_does_nothing()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.On;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold, new JsonObject { ["state"] = "on" });
+
+        Assert.Equal(ActionStatus.Already, outcome.Status);
+        Assert.Equal(SayKeys.ToggleAlreadyOn, outcome.Say!.Key);
+        Assert.Equal("Bold", Text(outcome.Say, "name"));
+        Assert.Equal("on", outcome.StateBefore);
+        Assert.Empty(bold.Calls);
+    }
+
+    [Fact]
+    public async Task Toggle_without_a_state_flips_and_verifies()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.UiAutomation, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.Equal(("off", "on"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal(SayKeys.ToggleOn, outcome.Say!.Key);
+        Assert.Equal(IntentAction.Toggle, outcome.Undo!.Action);
+        Assert.Equal("off", outcome.Undo.Args["state"]!.GetValue<string>());
+        Assert.Equal(["Toggle"], bold.Calls);
+    }
+
+    [Fact]
+    public async Task Toggle_off_from_on_says_off()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.On;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold, new JsonObject { ["state"] = "off" });
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(SayKeys.ToggleOff, outcome.Say!.Key);
+        Assert.Equal(ToggleValue.Off, bold.ToggleState);
+    }
+
+    [Fact]
+    public async Task Toggle_presses_again_past_indeterminate()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+        bold.OnToggle = () => bold.ToggleState = bold.ToggleState == ToggleValue.Off ? ToggleValue.Indeterminate : ToggleValue.On;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold, new JsonObject { ["state"] = "on" });
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(["Toggle", "Toggle"], bold.Calls);
+    }
+
+    [Fact]
+    public async Task Toggle_that_does_not_change_is_not_changed()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+        bold.OnToggle = () => { };
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold);
+
+        Assert.Equal(ActionStatus.Failed, outcome.Status);
+        Assert.Equal(ActionErrors.NotChanged, outcome.Error);
+        Assert.False(outcome.Verified);
+        Assert.Equal(("off", "off"), (outcome.StateBefore, outcome.StateAfter));
+    }
+
+    [Fact]
+    public async Task Toggle_without_the_pattern_is_pattern_missing()
+    {
+        var fake = new FakePlatform();
+        fake.AddControl("Bold", "CheckBox");
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold);
+
+        Assert.Equal(ActionErrors.PatternMissing, outcome.Error);
+        Assert.Equal(SayKeys.FailedPatternMissing, outcome.Say!.Key);
+        Assert.Equal("toggle", Text(outcome.Say, "action"));
+    }
+
+    [Fact]
+    public async Task Toggle_target_gone()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold);
+
+        Assert.Equal(ActionStatus.Failed, outcome.Status);
+        Assert.Equal(ActionErrors.TargetGone, outcome.Error);
+        Assert.Equal(SayKeys.FailedTargetGone, outcome.Say!.Key);
+        Assert.Equal("Bold", Text(outcome.Say, "name"));
+    }
+
+    [Fact]
+    public async Task Toggle_on_a_disabled_control_is_not_enabled()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+        bold.IsEnabled = false;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, Bold);
+
+        Assert.Equal(ActionErrors.NotEnabled, outcome.Error);
+        Assert.Empty(bold.Calls);
+    }
+
+    // ---- invoke ----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Invoke_that_opens_a_window_is_verified()
+    {
+        var fake = new FakePlatform();
+        var send = fake.AddControl("Send", "Button", "SendButton");
+        send.CanInvoke = true;
+        send.OnInvoke = () => fake.Windows.Add(9, 100, "OUTLOOK", "Check Names", "#32770");
+
+        var (outcome, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Intents.Send);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.UiAutomation, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.Equal(SayKeys.InvokeDone, outcome.Say!.Key);
+        Assert.Equal("Send", Text(outcome.Say, "name"));
+    }
+
+    [Fact]
+    public async Task Invoke_with_no_visible_change_is_done_but_not_verified()
+    {
+        var fake = new FakePlatform();
+        var send = fake.AddControl("Send", "Button", "SendButton");
+        send.CanInvoke = true;
+
+        var (outcome, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Intents.Send);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.False(outcome.Verified);
+    }
+
+    [Fact]
+    public async Task Invoke_still_running_counts_as_invoked()
+    {
+        var fake = new FakePlatform();
+        var send = fake.AddControl("Send", "Button", "SendButton");
+        send.CanInvoke = true;
+        send.InvokeResult = InvokeOutcome.StillRunning;
+
+        var (outcome, context) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Intents.Send);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Contains(context.Notes, n => n.Contains("still running", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Invoke_falls_back_to_select_then_click()
+    {
+        var fake = new FakePlatform();
+        var folder = fake.AddControl("Sent Items", "TreeItem", "Folder_SentItems");
+        folder.CanSelect = true;
+
+        var (selected, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, SentItems);
+        Assert.Equal(ExecMethod.UiAutomation, selected.Method);
+        Assert.Equal(["Select"], folder.Calls);
+
+        folder.CanSelect = false;
+        folder.Clickable = true;
+        folder.Calls.Clear();
+        var (clicked, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, SentItems);
+        Assert.Equal(ActionStatus.Done, clicked.Status);
+        Assert.Equal(ExecMethod.Mouse, clicked.Method);
+        Assert.Equal(["Click"], folder.Calls);
+    }
+
+    [Fact]
+    public async Task Invoke_with_no_way_to_act_is_pattern_missing()
+    {
+        var fake = new FakePlatform();
+        fake.AddControl("Send", "Button", "SendButton");
+
+        var (outcome, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Intents.Send);
+
+        Assert.Equal(ActionErrors.PatternMissing, outcome.Error);
+    }
+
+    // ---- expand / collapse -----------------------------------------------------------------
+
+    [Fact]
+    public async Task Expand_uses_the_pattern_and_undoes_with_collapse()
+    {
+        var fake = new FakePlatform();
+        var attach = fake.AddControl("Attach File", "Button", "AttachFile");
+        attach.ExpandState = ExpandValue.Collapsed;
+
+        var (outcome, _) = await Run(fake, new ExpandCollapseHandler(fake.Platform, expand: true), IntentAction.Expand, AttachFile);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.True(outcome.Verified);
+        Assert.Equal(("collapsed", "expanded"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal(SayKeys.ExpandDone, outcome.Say!.Key);
+        Assert.Equal(IntentAction.Collapse, outcome.Undo!.Action);
+    }
+
+    [Fact]
+    public async Task Collapse_when_already_collapsed_is_already()
+    {
+        var fake = new FakePlatform();
+        var attach = fake.AddControl("Attach File", "Button", "AttachFile");
+        attach.ExpandState = ExpandValue.Collapsed;
+
+        var (outcome, _) = await Run(fake, new ExpandCollapseHandler(fake.Platform, expand: false), IntentAction.Collapse, AttachFile);
+
+        Assert.Equal(ActionStatus.Already, outcome.Status);
+        Assert.Equal(SayKeys.CollapseAlready, outcome.Say!.Key);
+        Assert.Empty(attach.Calls);
+    }
+
+    [Fact]
+    public async Task Expand_without_the_pattern_falls_back_to_invoke()
+    {
+        var fake = new FakePlatform();
+        var attach = fake.AddControl("Attach File", "Button", "AttachFile");
+        attach.CanInvoke = true;
+
+        var (outcome, context) = await Run(fake, new ExpandCollapseHandler(fake.Platform, expand: true), IntentAction.Expand, AttachFile);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Null(outcome.Verified);
+        Assert.Equal(["Invoke"], attach.Calls);
+        Assert.Contains(context.Notes, n => n.Contains("no ExpandCollapse", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Expand_that_does_not_open_is_not_changed()
+    {
+        var fake = new FakePlatform();
+        var attach = fake.AddControl("Attach File", "Button", "AttachFile");
+        attach.ExpandState = ExpandValue.Collapsed;
+        attach.ExpandCollapseWorks = false;
+
+        var (outcome, _) = await Run(fake, new ExpandCollapseHandler(fake.Platform, expand: true), IntentAction.Expand, AttachFile);
+
+        Assert.Equal(ActionErrors.NotChanged, outcome.Error);
+    }
+
+    // ---- focus -----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Focus_next_presses_tab_and_reports_where_focus_went()
+    {
+        var fake = new FakePlatform();
+        var to = new FakeUiElement { Name = "To", ControlType = "Edit", Parent = fake.Window };
+        fake.Input.OnPress = _ => fake.Tree.Focused = to;
+
+        var (outcome, _) = await Run(fake, new FocusHandler(fake.Platform), IntentAction.Focus, args: new JsonObject { ["direction"] = "next" });
+
+        Assert.Equal(["Tab"], fake.Input.Pressed);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.Keyboard, outcome.Method);
+        Assert.Equal("To", Text(outcome.Say, "name"));
+        Assert.Equal(("Message body", "To"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal("previous", outcome.Undo!.Args["direction"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Focus_previous_presses_shift_tab()
+    {
+        var fake = new FakePlatform();
+        var to = new FakeUiElement { Name = "To", ControlType = "Edit" };
+        fake.Input.OnPress = _ => fake.Tree.Focused = to;
+
+        await Run(fake, new FocusHandler(fake.Platform), IntentAction.Focus, args: new JsonObject { ["direction"] = "previous" });
+
+        Assert.Equal(["Shift+Tab"], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Focus_on_a_control_sets_focus_and_checks_it()
+    {
+        var fake = new FakePlatform();
+        var folder = fake.AddControl("Sent Items", "TreeItem", "Folder_SentItems");
+        folder.OnFocus = () => fake.Tree.Focused = folder;
+
+        var (outcome, _) = await Run(fake, new FocusHandler(fake.Platform), IntentAction.Focus, SentItems);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.True(outcome.Verified);
+        Assert.Equal(SayKeys.FocusDone, outcome.Say!.Key);
+    }
+
+    [Fact]
+    public async Task Focus_that_does_not_move_is_not_changed()
+    {
+        var fake = new FakePlatform();
+        fake.AddControl("Sent Items", "TreeItem", "Folder_SentItems");
+
+        var (outcome, _) = await Run(fake, new FocusHandler(fake.Platform), IntentAction.Focus, SentItems);
+
+        Assert.Equal(ActionErrors.NotChanged, outcome.Error);
+        Assert.Equal("Message body", outcome.StateAfter);
+    }
+
+    // ---- scroll ----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Scroll_uses_the_focused_elements_scrollable_ancestor()
+    {
+        var fake = new FakePlatform();
+        fake.Body.VerticalScrollPercent = 0;
+
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform), IntentAction.Scroll,
+            args: new JsonObject { ["direction"] = "down", ["amount"] = 3 });
+
+        Assert.Equal(["ScrollDown", "ScrollDown", "ScrollDown"], fake.Body.Calls);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(("0", "30"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal(SayKeys.ScrollDone, outcome.Say!.Key);
+        Assert.Equal(3, Number(outcome.Say, "amount"));
+        Assert.Equal("up", outcome.Undo!.Args["direction"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Scroll_at_the_bottom_is_already()
+    {
+        var fake = new FakePlatform();
+        fake.Body.VerticalScrollPercent = 100;
+
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform), IntentAction.Scroll);
+
+        Assert.Equal(ActionStatus.Already, outcome.Status);
+        Assert.Equal(SayKeys.ScrollAlready, outcome.Say!.Key);
+        Assert.Empty(fake.Body.Calls);
+    }
+
+    [Fact]
+    public async Task Scroll_falls_back_to_the_first_scrollable_in_the_window()
+    {
+        var fake = new FakePlatform();
+        var list = fake.AddControl("Message list", "List");
+        list.VerticalScrollPercent = 50;
+
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform), IntentAction.Scroll, args: new JsonObject { ["direction"] = "up" });
+
+        Assert.Equal(["ScrollUp"], list.Calls);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+    }
+
+    [Fact]
+    public async Task Scroll_with_nothing_scrollable_is_pattern_missing()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform), IntentAction.Scroll);
+
+        Assert.Equal(ActionErrors.PatternMissing, outcome.Error);
+    }
+
+    // ---- open_app / switch_app -------------------------------------------------------------
+
+    [Fact]
+    public async Task Open_an_unknown_app_is_app_not_found()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("minesweeper"));
+
+        Assert.Equal(ActionStatus.Failed, outcome.Status);
+        Assert.Equal(ActionErrors.AppNotFound, outcome.Error);
+        Assert.Equal(SayKeys.FailedAppNotFound, outcome.Say!.Key);
+        Assert.Equal("minesweeper", Text(outcome.Say, "app"));
+        Assert.Empty(fake.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task Open_starts_the_app_and_waits_for_its_window()
+    {
+        var fake = new FakePlatform();
+        fake.Launcher.OnStart = _ => fake.Windows.Add(5, 500, "Notepad", "Untitled - Notepad", "Notepad");
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("notepad"));
+
+        Assert.Equal(["notepad.exe"], fake.Launcher.Started);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.Shell, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.Equal(SayKeys.AppOpened, outcome.Say!.Key);
+        Assert.Equal("Notepad", Text(outcome.Say, "app"));
+    }
+
+    [Fact]
+    public async Task Open_that_never_shows_a_window_is_app_didnt_open()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("notepad"));
+
+        Assert.Equal(ActionErrors.AppDidntOpen, outcome.Error);
+        Assert.False(outcome.Verified);
+        Assert.Equal(SayKeys.FailedAppDidntOpen, outcome.Say!.Key);
+    }
+
+    [Fact]
+    public async Task Open_an_app_that_is_already_open_switches_to_it()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(2, 200, "WINWORD", "Report.docx - Word", "OpusApp");
+
+        var (outcome, context) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("Microsoft  Word"));
+
+        Assert.Empty(fake.Launcher.Started);
+        Assert.Equal(2, fake.Windows.ForegroundHandle);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(SayKeys.AppSwitched, outcome.Say!.Key);
+        Assert.Equal("Word", Text(outcome.Say, "app"));
+        Assert.Contains(context.Notes, n => n.Contains("already has a window", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Open_file_explorer_ignores_the_taskbar_and_settings_is_found_in_its_frame()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(8, 800, "explorer", "", "Shell_TrayWnd");
+        fake.Windows.Add(7, 700, "ApplicationFrameHost", "Settings", "ApplicationFrameWindow");
+        fake.Launcher.OnStart = _ => fake.Windows.Add(6, 800, "explorer", "Home - File Explorer", "CabinetWClass");
+
+        var (explorer, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("file explorer"));
+        var (settings, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("settings"));
+
+        Assert.Equal(["explorer.exe"], fake.Launcher.Started);
+        Assert.Equal(SayKeys.AppOpened, explorer.Say!.Key);
+        Assert.Equal(SayKeys.AppSwitched, settings.Say!.Key);
+        Assert.Equal(7, fake.Windows.ForegroundHandle);
+    }
+
+    [Fact]
+    public async Task Open_when_the_shell_cannot_start_it_is_app_not_found()
+    {
+        var fake = new FakePlatform();
+        fake.Launcher.OnStart = _ => throw new Win32Exception(2, "The system cannot find the file specified");
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("word"));
+
+        Assert.Equal(ActionErrors.AppNotFound, outcome.Error);
+        Assert.Equal(ExecMethod.Shell, outcome.Method);
+    }
+
+    [Fact]
+    public async Task Open_skips_the_pre_flight_checks()
+    {
+        var fake = new FakePlatform();
+        fake.FocusOtherApp();
+        fake.Windows.Elevated.Add(200);
+        fake.Launcher.OnStart = _ => fake.Windows.Add(5, 500, "Notepad", "Untitled - Notepad", "Notepad");
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("notepad"));
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+    }
+
+    [Fact]
+    public async Task Switch_to_the_app_in_front_is_already()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("outlook"));
+
+        Assert.Equal(ActionStatus.Already, outcome.Status);
+        Assert.Equal(SayKeys.AppSwitched, outcome.Say!.Key);
+        Assert.Empty(fake.Windows.Calls);
+    }
+
+    [Fact]
+    public async Task Switch_restores_a_minimized_window_and_brings_it_to_the_front()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(2, 200, "WINWORD", "Report.docx - Word", "OpusApp");
+        fake.Windows.Minimized.Add(2);
+
+        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("word"));
+
+        Assert.Equal(["Restore:2", "BringToFront:2"], fake.Windows.Calls);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.Win32, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.Equal(("minimized", "foreground"), (outcome.StateBefore, outcome.StateAfter));
+    }
+
+    [Fact]
+    public async Task Switch_finds_an_unknown_app_by_window_title()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(3, 300, "ApplicationFrameHost", "WhatsApp", "ApplicationFrameWindow");
+
+        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("whatsapp"));
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(3, fake.Windows.ForegroundHandle);
+    }
+
+    [Fact]
+    public async Task Switch_that_windows_refuses_is_not_changed()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(2, 200, "WINWORD", "Report.docx - Word", "OpusApp");
+        fake.Windows.BringToFrontWorks = false;
+
+        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("word"));
+
+        Assert.Equal(ActionErrors.NotChanged, outcome.Error);
+        Assert.False(outcome.Verified);
+    }
+
+    [Fact]
+    public async Task Switch_to_an_app_with_no_window_is_app_not_found()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("word"));
+
+        Assert.Equal(ActionErrors.AppNotFound, outcome.Error);
+        Assert.Equal("Word", Text(outcome.Say, "app"));
+    }
+
+    // ---- minimize / close ------------------------------------------------------------------
+
+    [Fact]
+    public async Task Minimize_uses_the_window_pattern_and_undoes_by_switching_back()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnSetWindowState = state =>
+        {
+            fake.Window.WindowState = state;
+            if (state == WindowVisual.Minimized) fake.Windows.Minimized.Add(1);
+        };
+
+        var (outcome, _) = await Run(fake, new MinimizeHandler(fake.Platform), IntentAction.MinimizeWindow);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.UiAutomation, outcome.Method);
+        Assert.Equal(("normal", "minimized"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal(SayKeys.WindowMinimized, outcome.Say!.Key);
+        Assert.Equal(IntentAction.SwitchApp, outcome.Undo!.Action);
+        Assert.Equal("Outlook", outcome.Undo.Args["app"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Minimize_falls_back_to_show_window()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnSetWindowState = _ => { };
+
+        var (outcome, context) = await Run(fake, new MinimizeHandler(fake.Platform), IntentAction.MinimizeWindow);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.Win32, outcome.Method);
+        Assert.Contains("Minimize:1", fake.Windows.Calls);
+        Assert.Contains(context.Notes, n => n.Contains("ShowWindow", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Close_that_closes_is_verified()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => fake.Windows.Remove(1);
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.UiAutomation, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.Equal(("open", "closed"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal(SayKeys.WindowClosed, outcome.Say!.Key);
+        Assert.Equal("Outlook", Text(outcome.Say, "app"));
+    }
+
+    [Fact]
+    public async Task Close_that_shows_a_save_dialog_is_done_but_not_verified()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => fake.Windows.Add(9, 100, "OUTLOOK", "Microsoft Outlook", "#32770");
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.False(outcome.Verified);
+        Assert.Equal("dialog", outcome.StateAfter);
+        Assert.Equal(SayKeys.CloseDialogShown, outcome.Say!.Key);
+    }
+
+    [Fact]
+    public async Task Close_that_shows_a_dialog_inside_the_window_is_also_dialog_shown()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => fake.Window.ChildWindows = 1;
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(SayKeys.CloseDialogShown, outcome.Say!.Key);
+        Assert.False(outcome.Verified);
+    }
+
+    [Fact]
+    public async Task Close_without_the_window_pattern_posts_wm_close()
+    {
+        var fake = new FakePlatform();
+        fake.Window.WindowState = null;
+        fake.Windows.OnPostClose = handle => fake.Windows.Remove(handle);
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(["PostClose:1"], fake.Windows.Calls);
+        Assert.Equal(ExecMethod.Win32, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.DoesNotContain("CloseWindow", fake.Window.Calls);
+    }
+
+    [Fact]
+    public async Task Close_that_throws_falls_back_to_wm_close()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => throw new InvalidOperationException("window pattern not available");
+        fake.Windows.OnPostClose = handle => fake.Windows.Remove(handle);
+
+        var (outcome, context) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ExecMethod.Win32, outcome.Method);
+        Assert.Equal(SayKeys.WindowClosed, outcome.Say!.Key);
+        Assert.Contains(context.Notes, n => n.Contains("WM_CLOSE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Close_that_leaves_the_window_open_says_still_open()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.False(outcome.Verified);
+        Assert.Equal(SayKeys.CloseStillOpen, outcome.Say!.Key);
+    }
+
+    [Fact]
+    public async Task Close_an_elevated_window_is_blocked_before_any_call()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Elevated.Add(100);
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Blocked, outcome.Status);
+        Assert.Equal(ActionErrors.ElevatedWindow, outcome.Error);
+        Assert.Empty(fake.Window.Calls);
+        Assert.Empty(fake.Windows.Calls);
+    }
+
+    // ---- keys ------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Copy_is_verified_by_the_clipboard_sequence()
+    {
+        var fake = new FakePlatform();
+        fake.Input.OnPress = _ => fake.Windows.Clipboard++;
+
+        var (outcome, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Copy);
+
+        Assert.Equal(["Ctrl+C"], fake.Input.Pressed);
+        Assert.Equal(ExecMethod.Keyboard, outcome.Method);
+        Assert.True(outcome.Verified);
+        Assert.Equal(SayKeys.CopyDone, outcome.Say!.Key);
+    }
+
+    [Fact]
+    public async Task Copy_with_nothing_selected_is_not_verified()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Copy);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.False(outcome.Verified);
+    }
+
+    [Theory]
+    [InlineData(IntentAction.Paste, "Ctrl+V", SayKeys.PasteDone, true)]
+    [InlineData(IntentAction.Undo, "Ctrl+Z", SayKeys.UndoDone, false)]
+    [InlineData(IntentAction.GoBack, "Alt+Left", SayKeys.GoBackDone, false)]
+    [InlineData(IntentAction.NewParagraph, "Enter", SayKeys.NewParagraphDone, true)]
+    public async Task Shortcut_keys(IntentAction action, string keys, string sayKey, bool undoable)
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new KeysHandler(fake.Platform), action);
+
+        Assert.Equal([keys], fake.Input.Pressed);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Null(outcome.Verified);
+        Assert.Equal(sayKey, outcome.Say!.Key);
+        Assert.Equal(undoable, outcome.Undo is { Action: IntentAction.Undo });
+    }
+
+    [Fact]
+    public async Task Select_all_presses_ctrl_a_and_other_selects_are_not_supported()
+    {
+        var fake = new FakePlatform();
+
+        var (all, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Select, args: new JsonObject { ["scope"] = "all" });
+        var (word, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Select, args: new JsonObject { ["scope"] = "word" });
+        var (bare, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Select);
+
+        Assert.Equal(["Ctrl+A"], fake.Input.Pressed);
+        Assert.Equal(SayKeys.SelectAll, all.Say!.Key);
+        Assert.All([word, bare], o =>
+        {
+            Assert.Equal(ActionStatus.NotSupported, o.Status);
+            Assert.Equal(ActionErrors.UnknownAction, o.Error);
+            Assert.Equal("select", Text(o.Say, "action"));
+        });
+    }
+
+    [Fact]
+    public async Task New_line_is_shift_enter_in_rich_text_and_enter_elsewhere()
+    {
+        var fake = new FakePlatform();
+        await Run(fake, new KeysHandler(fake.Platform), IntentAction.NewLine);
+
+        fake.Screen = Screens.Outlook(field: new FocusedField("Notes", "Edit", FieldKind.PlainText, IsPassword: false));
+        await Run(fake, new KeysHandler(fake.Platform), IntentAction.NewLine);
+
+        Assert.Equal(["Shift+Enter", "Enter"], fake.Input.Pressed);
+    }
+
+    [Theory]
+    [InlineData(IntentAction.NewLine)]
+    [InlineData(IntentAction.NewParagraph)]
+    public async Task Enter_in_a_terminal_is_blocked(IntentAction action)
+    {
+        var fake = new FakePlatform();
+        fake.Screen = Screens.Outlook(field: new FocusedField("Terminal", "Document", FieldKind.Terminal, IsPassword: false));
+
+        var (outcome, _) = await Run(fake, new KeysHandler(fake.Platform), action);
+
+        Assert.Equal(ActionStatus.Blocked, outcome.Status);
+        Assert.Equal(ActionErrors.TerminalEnter, outcome.Error);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Keys_wait_for_held_modifiers_then_block()
+    {
+        var fake = new FakePlatform();
+        fake.Input.Held = () => ["Ctrl"];
+
+        var (outcome, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Paste);
+
+        Assert.Equal(ActionErrors.KeysHeld, outcome.Error);
+        Assert.Equal("Ctrl", outcome.Say!.Args["keys"]![0]!.GetValue<string>());
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Keys_are_not_sent_to_another_app()
+    {
+        var fake = new FakePlatform();
+        fake.FocusOtherApp();
+
+        var (outcome, _) = await Run(fake, new KeysHandler(fake.Platform), IntentAction.Paste);
+
+        Assert.Equal(ActionErrors.FocusChanged, outcome.Error);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    // ---- type_text -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Type_text_types_and_says_what_was_typed()
+    {
+        var fake = new FakePlatform();
+
+        var (outcome, _) = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation("hello world"));
+
+        Assert.Equal(["hello world"], fake.Input.Typed);
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(ExecMethod.Keyboard, outcome.Method);
+        Assert.Null(outcome.Verified);
+        Assert.False(outcome.Sensitive);
+        Assert.Equal(SayKeys.Typed, outcome.Say!.Key);
+        Assert.Equal(11, Number(outcome.Say, "chars"));
+        Assert.Equal("hello world", Text(outcome.Say, "text"));
+        Assert.Equal(IntentAction.Undo, outcome.Undo!.Action);
+        Assert.Equal(11, outcome.TextLength);
+    }
+
+    [Fact]
+    public async Task Type_text_into_a_password_field_from_the_snapshot_is_sensitive()
+    {
+        var fake = new FakePlatform();
+        fake.Screen = Screens.Outlook(field: new FocusedField("Password", "Edit", FieldKind.PlainText, IsPassword: true));
+
+        var (outcome, _) = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation("hunter2"));
+
+        Assert.True(outcome.Sensitive);
+        Assert.Equal(SayKeys.TypedPassword, outcome.Say!.Key);
+        Assert.Equal(7, Number(outcome.Say, "chars"));
+        Assert.Null(outcome.Say.Args["text"]);
+    }
+
+    [Fact]
+    public async Task Type_text_into_a_live_password_field_is_sensitive()
+    {
+        var fake = new FakePlatform();
+        fake.Body.IsPassword = true;
+
+        var (outcome, _) = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation("hunter2"));
+
+        Assert.True(outcome.Sensitive);
+        Assert.Equal(SayKeys.TypedPassword, outcome.Say!.Key);
+    }
+
+    // ---- the whole set, through the executor -----------------------------------------------
+
+    private static readonly IntentAction[] Unsupported =
+    [
+        IntentAction.ListStart, IntentAction.ListNext, IntentAction.ListEnd, IntentAction.Indent,
+        IntentAction.Outdent, IntentAction.Delete, IntentAction.Restore,
+    ];
+
+    [Fact]
+    public void The_handler_set_covers_every_action_but_the_unsupported_ones_and_stop()
+    {
+        var set = HandlerSet.Create(new FakePlatform().Platform);
+
+        var missing = Enum.GetValues<IntentAction>().Where(a => !set.ContainsKey(a)).Order().ToList();
+
+        Assert.Equal([.. Unsupported.Append(IntentAction.Stop).Order()], missing);
+    }
+
+    public static TheoryData<IntentAction> UnsupportedActions => new(Unsupported);
+
+    [Theory]
+    [MemberData(nameof(UnsupportedActions))]
+    public async Task Unsupported_actions_are_not_supported_end_to_end(IntentAction action)
+    {
+        var fake = new FakePlatform();
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), screen: new StaticScreen(fake.Screen));
+
+        var result = await t.Executor.Run(Intents.Command(action)).WaitAsync(Wait);
+
+        Assert.Equal(ActionStatus.NotSupported, result.Status);
+        Assert.Equal(ActionErrors.UnknownAction, result.Error);
+        Assert.Equal(SayKeys.NotSupported, result.Say!.Key);
+        Assert.Equal(ContractEnum.ToWire(action), Text(result.Say, "action"));
+        Assert.Empty(fake.Input.Pressed);
+        ContractSchema.AssertValid(result);
+    }
+
+    [Fact]
+    public async Task Typing_a_password_end_to_end_never_logs_the_text()
+    {
+        var fake = new FakePlatform();
+        fake.Body.IsPassword = true;
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), screen: new StaticScreen(fake.Screen));
+
+        var result = await t.Executor.Run(Intents.Dictation("hunter2 swordfish")).WaitAsync(Wait);
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.True(result.Sensitive);
+        Assert.Equal(["hunter2 swordfish"], fake.Input.Typed);
+        ContractSchema.AssertValid(result);
+        var line = JsonNode.Parse(Assert.Single(t.LogLines))!;
+        Assert.Equal(17, line["text_length"]!.GetValue<int>());
+        Assert.DoesNotContain("swordfish", File.ReadAllText(t.LogPath));
+        Assert.DoesNotContain("swordfish", ContractJson.Serialize(result));
+    }
+
+    [Fact]
+    public async Task Handler_results_through_the_executor_match_the_schema_and_use_known_keys()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+        fake.Body.VerticalScrollPercent = 0;
+        fake.Launcher.OnStart = _ => fake.Windows.Add(5, 500, "Notepad", "Untitled - Notepad", "Notepad");
+        fake.Window.OnClose = () => fake.Windows.Add(9, 100, "OUTLOOK", "Microsoft Outlook", "#32770");
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), screen: new StaticScreen(fake.Screen));
+
+        Intent[] intents =
+        [
+            Intents.Command(IntentAction.Toggle, target: Bold),
+            Intents.Command(IntentAction.Invoke, target: Intents.Send), // not there: target_gone
+            Intents.Command(IntentAction.Scroll, args: new JsonObject { ["amount"] = 2 }),
+            Intents.Command(IntentAction.Copy),
+            Intents.Command(IntentAction.Select),
+            Intents.Command(IntentAction.CloseWindow),
+            Intents.Dictation("hello"),
+            Intents.Command(IntentAction.OpenApp, args: App("notepad")),
+            Intents.Command(IntentAction.OpenApp, args: App("minesweeper")),
+        ];
+        var results = new List<ActionResult>();
+        foreach (var intent in intents) results.Add(await t.Executor.Run(intent).WaitAsync(Wait));
+
+        Assert.Equal(
+            [ActionStatus.Done, ActionStatus.Failed, ActionStatus.Done, ActionStatus.Done, ActionStatus.NotSupported,
+             ActionStatus.Done, ActionStatus.Done, ActionStatus.Done, ActionStatus.Failed],
+            results.Select(r => r.Status));
+        var sayKeys = typeof(SayKeys).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToHashSet();
+        foreach (var result in results)
+        {
+            ContractSchema.AssertValid(result);
+            Assert.Contains(result.Say!.Key, sayKeys);
+            if (result.Error is { } error) Assert.Contains(error, ActionErrors.All);
+        }
+    }
+}
