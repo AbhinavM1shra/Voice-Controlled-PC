@@ -17,5 +17,8 @@ public sealed class WindowsPlatform : IDisposable
 
     public ActPlatform Platform { get; }
 
+    /// <summary>The UI Automation thread, for <see cref="LiveScreenModel"/>.</summary>
+    internal UiaThread Uia => _uia;
+
     public void Dispose() => _uia.Dispose();
 }

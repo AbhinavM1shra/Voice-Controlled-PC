@@ -190,6 +190,7 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
 | --- | --- |
 | `src/Assistant.Act` | Block 9 `Safety/SafetyGate`; Block 10 `Execution/Executor`, `Resolve/` (target, pre-flight checks), `Handlers/`, `Platform/` (interfaces) and `Platform/Windows` (FlaUI UIA3 on one thread, CsWin32) |
 | `src/Assistant.Act.Try` | Console: runs one action on the real desktop and prints its `action.result` |
+| `src/Assistant.Live` | Console: typed speech through Part 2 and Blocks 9 + 10 on the real desktop (see [Testing block by block](#testing-block-by-block)) |
 | `tests/Assistant.Act.Tests` | xUnit with a fake platform (no desktop needed); `contract/action-result-examples.json` validated against the schema |
 
 - **Block 9 looks at confidence only.** At or above 0.85 the intent runs. From 0.60 to 0.85 it
@@ -249,3 +250,64 @@ Decided while building (say if you want them changed):
   so it may report `close.still_open` instead.
 - **The try-it result** has `snapshot_id` -1, below the schema's minimum of 1. Real intents
   always carry a snapshot id.
+
+## Testing block by block
+
+Every block has unit tests that need no desktop, and a way to try it by hand. The harness and
+`Assistant.Live` take a typed line in place of speech: `text | confidence | activation | profile`.
+
+| Block | Unit tests (`--filter` on these classes) | By hand |
+| --- | --- | --- |
+| 5 mode router | `ModeRouterTests`, `ListeningModeTests`, `NormalizerTests`, `PauseSplitTests` | harness: the `mode.decision` line; `:field off` for command mode |
+| 6 command engine | `CommandEngineTests`, `CommandExtrasTests`, `CommandCatalogTests`, `ControlMatcherTests` | harness with `demo/block6-demo.txt` |
+| 6b SLM escalation | `SlmEscalationTests`, `BenchIntegrationTests` | harness `:slm status`, `:bench` |
+| 7 dictation | `DictationEngineTests`, `DictationPropertyTests`, `TextHelperTests` | harness with `demo/block7-demo.txt` |
+| Part 2 as a whole | `ExampleTests` (examples A-F), `ContractTests` | harness, `:suite` |
+| 9 safety gate | `SafetyGateTests` | `Assistant.Act.Try ... --conf 0.7` asks first; add `--confirm` to say yes |
+| 10 executor | `ExecutorTests`, `HandlerTests`, `ResolveTests`, `ActionResultContractTests` | `Assistant.Act.Try` |
+| Part 3 stand-in | `ScreenReadingTests` | `Assistant.Live`, `:screen` |
+| 5 to 10 together | | `Assistant.Live` |
+
+```powershell
+dotnet test tests/Assistant.Understand.Tests --filter "FullyQualifiedName~ModeRouterTests"
+dotnet test tests/Assistant.Act.Tests --filter "FullyQualifiedName~SafetyGateTests|FullyQualifiedName~HandlerTests"
+```
+
+The Understand tests reference the harness, so close a running harness first: its files are
+locked while it runs and the build cannot copy over them.
+
+### Part 2 into Blocks 9 + 10, live
+
+`Assistant.Live` starts where Block 5 starts and ends where Block 10 ends. For each typed
+line it reads the window in front with UI Automation, runs Part 2 on that snapshot, then
+Block 9 and Block 10, and prints the `mode.decision`, `intent` and `action.result` and what
+Block 11 would say. The screen reading stands in for Part 3: the app, the focused text field
+and up to 300 usable controls nearest the focus, with `list_state` always none and no events.
+A big window such as a browser can take a second or more to read.
+
+```powershell
+dotnet run --project src/Assistant.Live -- --app notepad
+Get-Content demo/live-notepad.txt | dotnet run --project src/Assistant.Live -- --app notepad
+Get-Content demo/live-word.txt | dotnet run --project src/Assistant.Live -- --app word
+```
+
+`--app` brings that app to the front before each line and the console back after. Without it,
+switch to the window yourself within `--delay` seconds (default 3). `--no-act` stops after
+Part 2. An action on the window in front is not run while the console itself is in front.
+Meta commands: `:screen` (what Part 2 sees), `:app word`, `:app off`, `:delay 5`, `:act off`,
+`:help`, `:quit`.
+
+What it did on Notepad and Word:
+
+| Typed | Part 2 | Blocks 9 + 10 |
+| --- | --- | --- |
+| `open notepad` | command `open_app` | Notepad opens (`app.opened`) |
+| `select all` | command `select`, scope all | Ctrl+A |
+| `um so the meeting is moved to thursday` | dictation | types "So the meeting is moved to Thursday." |
+| `new line` | command `new_line` | Enter |
+| `toggle bold` (in Word) | command `toggle`, target Bold, 0.95 | Bold on, verified (`toggle.on`) |
+| `toggle bolt \| 0.9` (in Word) | command `toggle` Bold, 0.765 (sounds like Bold) | `needs_confirm`: `yes` toggles it, `no` drops it (`confirm.rejected`) |
+
+To reach Block 9's question, the speech must be confident and the match less than exact.
+In a text field, a command phrase heard below 0.85 fails Block 5's `confident` check and is
+typed: `toggle bold | 0.7` types "Toggle bold.". In command mode it becomes kind none.

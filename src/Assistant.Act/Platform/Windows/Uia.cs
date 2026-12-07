@@ -33,7 +33,11 @@ internal sealed class UiaThread : IDisposable
     public UIA3Automation Automation { get; }
 
     /// <summary>Runs <paramref name="call"/> on the UIA thread and waits for it (at most the call wait).</summary>
-    public T Run<T>(Func<T> call) => Wait(Post(call), _callWait) is { Done: true } r ? r.Value! : throw ActException.NotResponding("UI Automation did not answer in time");
+    public T Run<T>(Func<T> call) => Run(call, _callWait);
+
+    /// <summary>As <see cref="Run{T}(Func{T})"/>, waiting at most <paramref name="wait"/>.</summary>
+    public T Run<T>(Func<T> call, TimeSpan wait) =>
+        Wait(Post(call), wait) is { Done: true } r ? r.Value! : throw ActException.NotResponding("UI Automation did not answer in time");
 
     public void Run(Action call) => Run(() =>
     {

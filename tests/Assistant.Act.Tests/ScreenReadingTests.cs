@@ -1,0 +1,61 @@
+using Assistant.Act.Platform.Windows;
+using Assistant.Contracts;
+using Seen = Assistant.Act.Platform.Windows.ScreenReading.SeenControl;
+
+namespace Assistant.Act.Tests;
+
+/// <summary>What the live screen model (the Part 3 stand-in) keeps from a UI Automation read.</summary>
+public class ScreenReadingTests
+{
+    [Theory]
+    [InlineData("WindowsTerminal", "TermControl", "Document", FieldKind.Terminal)]
+    [InlineData("cmd", "ConsoleWindowClass", "Document", FieldKind.Terminal)]
+    [InlineData("Code", "Chrome_RenderWidgetHostHWND", "Edit", FieldKind.Code)]
+    [InlineData("Notepad", "RichEditD2DPT", "Document", FieldKind.PlainText)]
+    [InlineData("WINWORD", "_WwG", "Document", FieldKind.RichText)]
+    [InlineData("OUTLOOK", "RichEdit20WPT", "Edit", FieldKind.RichText)]
+    [InlineData("mspaint", "Edit", "Edit", FieldKind.PlainText)]
+    public void Field_kind_from_process_class_and_type(string process, string className, string controlType, FieldKind expected) =>
+        Assert.Equal(expected, ScreenReading.GuessKind(process, className, controlType));
+
+    [Theory]
+    [InlineData("WINWORD", "Microsoft Word", "Word")]
+    [InlineData("Notepad", "Notepad", "Notepad")]
+    [InlineData("OUTLOOK", "Microsoft Outlook", "Outlook")]
+    [InlineData("WhatsApp", "WhatsApp", "WhatsApp")]
+    [InlineData("someapp", null, "someapp")]
+    public void App_name_as_part_2_knows_it(string process, string? description, string expected) =>
+        Assert.Equal(expected, ScreenReading.AppName(process, description));
+
+    [Theory]
+    [InlineData("Edit", false, true)]
+    [InlineData("Document", false, true)]
+    [InlineData("Document", true, false)]
+    [InlineData("Button", false, false)]
+    public void Only_a_writable_edit_or_document_is_a_text_field(string controlType, bool readOnly, bool expected) =>
+        Assert.Equal(expected, ScreenReading.IsTextField(controlType, readOnly));
+
+    [Fact]
+    public void Controls_are_the_window_then_usable_ones_nearest_the_focus()
+    {
+        var window = new Seen("Document1 - Word", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true, false);
+        Seen[] seen =
+        [
+            new("Far", "Button", "", [900, 700, 20, 20], [ControlPattern.Invoke], true, false),
+            new("Bold", "Button", "Bold", [110, 110, 20, 20], [ControlPattern.Toggle], true, false),
+            new("Disabled", "Button", "", [100, 100, 20, 20], [ControlPattern.Invoke], false, false),
+            new("Hidden", "Button", "", [100, 100, 20, 20], [ControlPattern.Invoke], true, true),
+            new("Label", "Text", "", [100, 100, 20, 20], [], true, false),
+            new("", "Button", "", [100, 100, 20, 20], [ControlPattern.Invoke], true, false),
+            new("Zero size", "Button", "", [100, 100, 0, 0], [ControlPattern.Invoke], true, false),
+            new("Italic", "Button", "Italic", [140, 110, 20, 20], [ControlPattern.Toggle], true, false),
+        ];
+
+        var controls = ScreenReading.Choose(window, seen, focus: [100, 100, 20, 20], max: 3);
+
+        Assert.Equal(["Document1 - Word", "Bold", "Italic"], controls.Select(c => c.Name));
+        Assert.Equal(["c1", "c2", "c3"], controls.Select(c => c.Id));
+        Assert.Equal([ControlPattern.Toggle], controls[1].Patterns);
+        Assert.Equal([110, 110, 20, 20], controls[1].Rect);
+    }
+}

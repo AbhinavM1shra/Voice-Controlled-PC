@@ -1,0 +1,11 @@
+# Part 2 into Blocks 9 + 10 on Word. Lines starting with # are skipped.
+#   Get-Content demo/live-word.txt | dotnet run --project src/Assistant.Live -- --app word
+open word
+toggle bold
+hello from the live test
+toggle bold
+# "bolt" sounds like Bold: confidence 0.9 x 0.85 = 0.765, so Block 9 asks first.
+toggle bolt | 0.9
+yes
+toggle bolt | 0.9
+no

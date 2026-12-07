@@ -102,12 +102,17 @@ public sealed class SwitchAppHandler(ActPlatform platform) : OsHandler(platform,
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var app = context.Arg("app") ?? context.Intent.Target?.App ?? "";
-        var entry = AppTable.Find(app);
-        var windows = Windows.TopLevelWindows();
-        var window = entry is not null ? windows.FirstOrDefault(entry.Owns) : ByName(windows, app);
-        var name = entry?.Name ?? app;
+        var (window, name) = FindWindow(Windows.TopLevelWindows(), app);
         if (window is null) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, name));
         return await SwitchToAsync(context, window, name, cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>The app's top-level window (app table, else process name, else title) and what to call the app.</summary>
+    public static (TopWindow? Window, string Name) FindWindow(IReadOnlyList<TopWindow> windows, string app)
+    {
+        var entry = AppTable.Find(app);
+        var window = entry is not null ? windows.FirstOrDefault(entry.Owns) : ByName(windows, app);
+        return (window, entry?.Name ?? app);
     }
 
     public async Task<ActOutcome> SwitchToAsync(ActContext context, TopWindow window, string name, CancellationToken cancel)

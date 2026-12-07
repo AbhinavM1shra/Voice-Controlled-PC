@@ -1,0 +1,8 @@
+# Part 2 into Blocks 9 + 10 on Notepad. Lines starting with # are skipped.
+#   Get-Content demo/live-notepad.txt | dotnet run --project src/Assistant.Live -- --app notepad
+open notepad
+:screen
+select all
+um so the meeting is moved to thursday
+new line
+bring the q4 report please
