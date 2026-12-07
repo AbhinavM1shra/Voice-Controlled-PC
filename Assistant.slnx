@@ -4,6 +4,7 @@
     <Project Path="src/Assistant.Understand/Assistant.Understand.csproj" />
     <Project Path="src/Assistant.Harness/Assistant.Harness.csproj" />
     <Project Path="src/Assistant.Act/Assistant.Act.csproj" />
+    <Project Path="src/Assistant.Act.Try/Assistant.Act.Try.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Assistant.Understand.Tests/Assistant.Understand.Tests.csproj" />

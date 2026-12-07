@@ -179,3 +179,65 @@ Aligned with the partner architecture (Layer 4 and 5a), with no change to any me
   `removed[].word_index` still points into the whole utterance. A list command updates
   `list_state` for the stretches after it. `Process` keeps one result per utterance (the
   examples use it).
+
+## Blocks 9 + 10: safety gate and action executor
+
+Takes an `intent` and performs it on Windows. Every intent gets exactly one `action.result`
+(new message, see [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md)) for Block 11, which speaks it
+through the screen reader. Windows only (`net10.0-windows`); no Part 2 project references it.
+
+| Project | What |
+| --- | --- |
+| `src/Assistant.Act` | Block 9 `Safety/SafetyGate`; Block 10 `Execution/Executor`, `Resolve/` (target, pre-flight checks), `Handlers/`, `Platform/` (interfaces) and `Platform/Windows` (FlaUI UIA3 on one thread, CsWin32) |
+| `src/Assistant.Act.Try` | Console: runs one action on the real desktop and prints its `action.result` |
+| `tests/Assistant.Act.Tests` | xUnit with a fake platform (no desktop needed); `contract/action-result-examples.json` validated against the schema |
+
+- **Block 9 looks at confidence only.** At or above 0.85 the intent runs. From 0.60 to 0.85 it
+  asks first (`needs_confirm`, say `confirm.ask`): yes within 10 s runs it, no drops it
+  (`confirm.rejected`), silence drops it without a word, and a new question replaces the old
+  one. Below 0.60, or `kind: none`, it is dropped. Dictation is not gated; clarify runs (it
+  asks the question).
+- **One action at a time, in order.** `stop` jumps the queue and cancels the running action,
+  the queue and any pending question. Timeouts: 3 s, 10 s for `open_app` (`timeout`,
+  `app_not_responding`). The executor never throws; anything unexpected is `failed`,
+  `exception`.
+- **Pre-flight checks** before every OS action except `open_app` and `switch_app`:
+  `focus_changed` (only when the intent's snapshot is still the latest, otherwise skipped and
+  logged), `elevated_window`, `keys_held` (waits 300 ms), `terminal_enter`, and `not_enabled`
+  for a control. A blocked action makes no OS call.
+- **Actions.** toggle, invoke, expand, collapse, focus, scroll, open_app (Notepad, Word, Edge,
+  File Explorer, Settings; an open window is switched to), switch_app, minimize_window,
+  close_window, copy, paste, undo, go_back, select all, new_line, new_paragraph, type_text, and
+  the internal ones (pause_listening, set_mode, captions_toggle, show_changes, ask_user).
+  `not_supported`: list_start, list_next, list_end, indent, outdent, delete, restore, and select
+  without scope `all`.
+- **Log.** `demo/output/act-log.jsonl`, one line per result with the executor's notes.
+  Typed text is never logged, only its length. The last 20 results with an `undo` are kept.
+
+Try it: bring the window to the front during the `--delay` (default 3 s). The intent has
+`snapshot_id` -1 (there is no screen model here), so `focus_changed` is skipped and the target
+is found by name. `--conf` below 0.85 gives `needs_confirm`; `--confirm` says yes. `--help`
+lists the options.
+
+```powershell
+dotnet run --project src/Assistant.Act.Try -- toggle Bold --state on --conf 0.95 --delay 3
+dotnet run --project src/Assistant.Act.Try -- open_app notepad
+dotnet run --project src/Assistant.Act.Try -- type_text "hello world" --delay 3
+```
+
+Decided while building (say if you want them changed):
+
+- **`error`** is a string or null; one code beyond the brief, `exception`.
+- **toggle without `args.state` flips**: commands.yaml gives check/uncheck no state.
+- **`sensitive`** is also true when the live focused element is a password field, even if the
+  snapshot says otherwise.
+- **Undo for minimize** is `switch_app {app}` (restore is not supported).
+- **invoke is verified** when the foreground window, the number of windows or the focus
+  changes within 500 ms; otherwise it is `done` with `verified: false`.
+- **new_line** is Shift+Enter in rich text and Enter elsewhere. The try-it tool has no
+  snapshot, so it always sends Enter.
+- **close_window** waits 1.5 s. A save prompt that is a new window, or a window inside the
+  app's window, gives `close.dialog_shown`. Windows 11 Notepad draws its prompt inside the page,
+  so it may report `close.still_open` instead.
+- **The try-it result** has `snapshot_id` -1, below the schema's minimum of 1. Real intents
+  always carry a snapshot id.
