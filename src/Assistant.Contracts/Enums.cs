@@ -19,6 +19,7 @@ public enum MessageType
     [JsonStringEnumMemberName("screen.snapshot")] ScreenSnapshot,
     [JsonStringEnumMemberName("mode.decision")] ModeDecision,
     [JsonStringEnumMemberName("intent")] Intent,
+    [JsonStringEnumMemberName("action.result")] ActionResult,
 }
 
 public enum Activation { PushToTalk, HandsFree, WakeWord, Switch }
@@ -88,3 +89,9 @@ public enum ControlPattern { Invoke, Toggle, ExpandCollapse, Value, Scroll, Sele
 
 /// <summary>Kinds used in a dictation intent's args.removed[].kind.</summary>
 public enum RemovalKind { Filler, Repeat, SelfCorrection, EscapeWord }
+
+/// <summary>action.result status: what happened to the intent.</summary>
+public enum ActionStatus { Done, Already, Failed, Blocked, NeedsConfirm, Dropped, NotSupported, Cancelled, Timeout }
+
+/// <summary>action.result method: how Block 10 acted.</summary>
+public enum ExecMethod { Shell, Win32, UiAutomation, Keyboard, Mouse, Internal, None }

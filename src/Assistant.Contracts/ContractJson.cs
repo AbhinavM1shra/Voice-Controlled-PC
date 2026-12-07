@@ -68,6 +68,7 @@ public static class ContractJson
         MessageType.ScreenSnapshot => typeof(ScreenSnapshot),
         MessageType.ModeDecision => typeof(ModeDecision),
         MessageType.Intent => typeof(Intent),
+        MessageType.ActionResult => typeof(ActionResult),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

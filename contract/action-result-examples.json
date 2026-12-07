@@ -1,0 +1,260 @@
+{
+  "contract_version": 1,
+  "description": "action.result examples: Block 10's report to Block 11 after an intent. Each one validates against contract.schema.json.",
+  "examples": [
+    {
+      "id": "done",
+      "title": "\"turn bold on\" in Word: Bold was off, now on",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 330412,
+        "intent_id": 310,
+        "utterance_id": 47,
+        "snapshot_id": 906,
+        "action": "toggle",
+        "target": {
+          "control_id": "c2",
+          "name": "Bold",
+          "control_type": "Button",
+          "app": "Word"
+        },
+        "status": "done",
+        "verified": true,
+        "method": "ui_automation",
+        "state_before": "off",
+        "state_after": "on",
+        "error": null,
+        "sensitive": false,
+        "say": {
+          "key": "toggle.on",
+          "args": {
+            "name": "Bold"
+          }
+        },
+        "undo": {
+          "action": "toggle",
+          "args": {
+            "state": "off"
+          }
+        },
+        "exec_ms": 41,
+        "verify_ms": 18
+      }
+    },
+    {
+      "id": "already",
+      "title": "\"turn bold on\" again: Bold is already on, nothing pressed",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 334120,
+        "intent_id": 311,
+        "utterance_id": 48,
+        "snapshot_id": 907,
+        "action": "toggle",
+        "target": {
+          "control_id": "c2",
+          "name": "Bold",
+          "control_type": "Button",
+          "app": "Word"
+        },
+        "status": "already",
+        "verified": true,
+        "method": "ui_automation",
+        "state_before": "on",
+        "state_after": "on",
+        "error": null,
+        "sensitive": false,
+        "say": {
+          "key": "toggle.already_on",
+          "args": {
+            "name": "Bold"
+          }
+        },
+        "undo": null,
+        "exec_ms": 12,
+        "verify_ms": 0
+      }
+    },
+    {
+      "id": "failed_target_gone",
+      "title": "\"click attach file\" in Outlook, but the message window closed first: the button is not found within 1.5 s",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 412630,
+        "intent_id": 306,
+        "utterance_id": 49,
+        "snapshot_id": 911,
+        "action": "invoke",
+        "target": {
+          "control_id": "c2",
+          "name": "Attach File",
+          "control_type": "Button",
+          "app": "Outlook"
+        },
+        "status": "failed",
+        "verified": null,
+        "method": "none",
+        "state_before": null,
+        "state_after": null,
+        "error": "target_gone",
+        "sensitive": false,
+        "say": {
+          "key": "failed.target_gone",
+          "args": {
+            "name": "Attach File"
+          }
+        },
+        "undo": null,
+        "exec_ms": 1503,
+        "verify_ms": 0
+      }
+    },
+    {
+      "id": "blocked_elevated_window",
+      "title": "\"click end task\" in Task Manager, which runs as administrator: blocked before any input is sent",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 520210,
+        "intent_id": 312,
+        "utterance_id": 50,
+        "snapshot_id": 920,
+        "action": "invoke",
+        "target": {
+          "control_id": "c5",
+          "name": "End task",
+          "control_type": "Button",
+          "app": "Task Manager"
+        },
+        "status": "blocked",
+        "verified": null,
+        "method": "none",
+        "state_before": null,
+        "state_after": null,
+        "error": "elevated_window",
+        "sensitive": false,
+        "say": {
+          "key": "blocked.elevated_window",
+          "args": {
+            "app": "Task Manager"
+          }
+        },
+        "undo": null,
+        "exec_ms": 3,
+        "verify_ms": 0
+      }
+    },
+    {
+      "id": "blocked_focus_changed",
+      "title": "\"close this\" said in Word, but Outlook was in front by the time it ran: blocked, nothing closed",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 541880,
+        "intent_id": 313,
+        "utterance_id": 51,
+        "snapshot_id": 908,
+        "action": "close_window",
+        "target": {
+          "control_id": "c1",
+          "name": "Report.docx - Word",
+          "control_type": "Window",
+          "app": "Word"
+        },
+        "status": "blocked",
+        "verified": null,
+        "method": "none",
+        "state_before": null,
+        "state_after": null,
+        "error": "focus_changed",
+        "sensitive": false,
+        "say": {
+          "key": "blocked.focus_changed",
+          "args": {
+            "app": "Word"
+          }
+        },
+        "undo": null,
+        "exec_ms": 2,
+        "verify_ms": 0
+      }
+    },
+    {
+      "id": "needs_confirm",
+      "title": "Example C, \"c-c-close this\" at confidence 0.81: between 0.60 and 0.85, so Block 9 asks first",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 313357,
+        "intent_id": 303,
+        "utterance_id": 43,
+        "snapshot_id": 905,
+        "action": "close_window",
+        "target": {
+          "control_id": "c1",
+          "name": "Report.docx - Word",
+          "control_type": "Window",
+          "app": "Word"
+        },
+        "status": "needs_confirm",
+        "verified": null,
+        "method": "none",
+        "state_before": null,
+        "state_after": null,
+        "error": null,
+        "sensitive": false,
+        "say": {
+          "key": "confirm.ask",
+          "args": {
+            "action": "close_window",
+            "name": "Report.docx - Word"
+          }
+        },
+        "undo": null,
+        "exec_ms": 0,
+        "verify_ms": 0
+      }
+    },
+    {
+      "id": "done_type_text_sensitive",
+      "title": "Dictation into a password field: typed, and the text is never in the result or the log",
+      "result": {
+        "type": "action.result",
+        "v": 1,
+        "t_ms": 610455,
+        "intent_id": 314,
+        "utterance_id": 52,
+        "snapshot_id": 930,
+        "action": "type_text",
+        "target": {
+          "control_id": "c3",
+          "name": "Password",
+          "control_type": "Edit",
+          "app": "Edge"
+        },
+        "status": "done",
+        "verified": null,
+        "method": "keyboard",
+        "state_before": null,
+        "state_after": null,
+        "error": null,
+        "sensitive": true,
+        "say": {
+          "key": "typed.password",
+          "args": {
+            "chars": 12
+          }
+        },
+        "undo": {
+          "action": "undo",
+          "args": {}
+        },
+        "exec_ms": 64,
+        "verify_ms": 0
+      }
+    }
+  ]
+}

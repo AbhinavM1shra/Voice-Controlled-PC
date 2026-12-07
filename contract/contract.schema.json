@@ -33,6 +33,9 @@
     },
     {
       "$ref": "#/$defs/intent"
+    },
+    {
+      "$ref": "#/$defs/action.result"
     }
   ],
   "$defs": {
@@ -812,6 +815,267 @@
         "confidence",
         "t_start_ms",
         "t_end_ms"
+      ],
+      "additionalProperties": false
+    },
+    "action.result": {
+      "type": "object",
+      "description": "Block 10 -> Block 11: what happened to one intent. Sent after every intent, including dropped ones.",
+      "properties": {
+        "type": {
+          "const": "action.result"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: milliseconds since the app started (monotonic)."
+        },
+        "intent_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Copied from the intent."
+        },
+        "utterance_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Ties together every message of one utterance."
+        },
+        "snapshot_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Copied from the intent."
+        },
+        "action": {
+          "enum": [
+            "invoke",
+            "toggle",
+            "expand",
+            "collapse",
+            "focus",
+            "scroll",
+            "open_app",
+            "switch_app",
+            "close_window",
+            "minimize_window",
+            "go_back",
+            "copy",
+            "paste",
+            "select",
+            "delete",
+            "undo",
+            "stop",
+            "pause_listening",
+            "set_mode",
+            "show_changes",
+            "restore",
+            "captions_toggle",
+            "type_text",
+            "list_start",
+            "list_next",
+            "list_end",
+            "indent",
+            "outdent",
+            "new_paragraph",
+            "new_line",
+            "ask_user",
+            "none"
+          ],
+          "description": "Copied from the intent."
+        },
+        "target": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Copied from the intent.",
+          "properties": {
+            "control_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "control_type": {
+              "type": "string"
+            },
+            "app": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "control_id",
+            "name",
+            "control_type",
+            "app"
+          ],
+          "additionalProperties": false
+        },
+        "status": {
+          "enum": [
+            "done",
+            "already",
+            "failed",
+            "blocked",
+            "needs_confirm",
+            "dropped",
+            "not_supported",
+            "cancelled",
+            "timeout"
+          ]
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True: the change was seen. False: acted, but no change was seen. Null: nothing to check."
+        },
+        "method": {
+          "enum": [
+            "shell",
+            "win32",
+            "ui_automation",
+            "keyboard",
+            "mouse",
+            "internal",
+            "none"
+          ]
+        },
+        "state_before": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For example 'off' before a toggle; null when the action has no state."
+        },
+        "state_after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Error code (list in CONTRACT-CHANGES.md); null when nothing went wrong."
+        },
+        "sensitive": {
+          "type": "boolean",
+          "description": "The focused field is a password: never speak the typed text."
+        },
+        "say": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "A message key for Block 11 and its values; null means stay silent.",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "args": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "key",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        "undo": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "How to reverse the action on the same target; null when it cannot be reversed.",
+          "properties": {
+            "action": {
+              "enum": [
+                "invoke",
+                "toggle",
+                "expand",
+                "collapse",
+                "focus",
+                "scroll",
+                "open_app",
+                "switch_app",
+                "close_window",
+                "minimize_window",
+                "go_back",
+                "copy",
+                "paste",
+                "select",
+                "delete",
+                "undo",
+                "stop",
+                "pause_listening",
+                "set_mode",
+                "show_changes",
+                "restore",
+                "captions_toggle",
+                "type_text",
+                "list_start",
+                "list_next",
+                "list_end",
+                "indent",
+                "outdent",
+                "new_paragraph",
+                "new_line",
+                "ask_user",
+                "none"
+              ]
+            },
+            "args": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        "exec_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Time spent acting, verification excluded."
+        },
+        "verify_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Time spent checking that the action worked."
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "intent_id",
+        "utterance_id",
+        "snapshot_id",
+        "action",
+        "target",
+        "status",
+        "verified",
+        "method",
+        "state_before",
+        "state_after",
+        "error",
+        "sensitive",
+        "say",
+        "undo",
+        "exec_ms",
+        "verify_ms"
       ],
       "additionalProperties": false
     }
