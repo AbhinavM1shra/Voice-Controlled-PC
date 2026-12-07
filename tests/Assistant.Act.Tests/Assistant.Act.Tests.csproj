@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Assistant.Act\Assistant.Act.csproj" />
   </ItemGroup>
 
   <ItemGroup>
