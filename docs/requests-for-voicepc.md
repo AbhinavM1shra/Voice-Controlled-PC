@@ -4,7 +4,13 @@ What this repo needs from https://github.com/AbhinavM1shra/Voice-Controlled-PC t
 not expose today, and how it is worked around meanwhile. His repo is the submodule
 `external/voice-controlled-pc`, pinned at 55b6afa, and is never edited here. His "Layer N" is
 our Block numbering as follows: Layers 1-3 = Blocks 1-4, Layer 4 = Block 5, Layer 5 = Block 6,
-Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11.
+Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11. Within Layers 1-3,
+Layer 1 is Block 1 (capture), Layer 2 is Blocks 2 and 3 (activation, VAD, end of utterance) and
+Layer 3 is Block 4 (recognition). README.md "Full pipeline" has the whole table.
+
+Up to date with this repo's `voice-pipeline` branch: real voice into Part 2, the Block 9 risk
+rules, the Block 5 ports, the recovery commands. Nothing below blocks the main path; each item
+has a workaround.
 
 ## Open
 
@@ -62,8 +68,11 @@ Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11.
 - **His status bar shows `action.result`.** Today `VoicePc.Bar` shows what his own pipeline did.
   On the main path (his Blocks 1-4 -> our Blocks 5-7 -> our Blocks 9-10) it should show our
   `action.result` and Block 11's `say`: "Done", "Block 9 asks: close this window? yes or no",
-  "Heard ... say 'type that'". Needs an agreed way for this repo to push results to his bar
-  (an event on a shared interface, or the bar hosting Part 2).
+  "Heard 'thanks for the update'. Say 'type that' to type it." Needs an agreed way for this repo
+  to push results to his bar (an event on a shared interface, or the bar hosting Part 2), and
+  words for each say key: the list is in CONTRACT-CHANGES.md. New since the first list:
+  `heard.type_that {heard}`, `deleted.dictation {chars}`, `failed.nothing_to_delete`.
+  `heard.type_that` carries the user's words, so the bar must not log them.
 
 ## Done
 
@@ -75,3 +84,9 @@ Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11.
 - From his Block 5 (`Router`, `BuiltInPhrases`, `ModeManager`), ported into Part 2 rather than
   referenced, since his Block 5 is not on the main path: chaining with "and" / "then" (up to 4),
   the command-mode-only short forms, and "default mode".
+- The recovery commands ("type that", "make that a command") need nothing from his code. His
+  Block 5's `dictation.scratch` ("scratch that") is the same idea as Block 10's new delete of the
+  last dictation: Backspace for the length Block 10 logged. Only "make that a command" sends that
+  delete today; Part 2's own "delete that" / "scratch that" is still `not_supported`.
+- His WAV replay (`--wav` in `Assistant.Voice`) checks new phrases end to end through his
+  Blocks 1-4 with no microphone: a file in, contract messages out, nothing written.

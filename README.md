@@ -34,6 +34,85 @@ and the Block 5 ports), runs with `:suite`: every case with the SLM and grammar 
 ":suite" | dotnet run --project src/Assistant.Harness
 ```
 
+## Full pipeline: Blocks 1 to 12
+
+The main path is his Blocks 1-4 -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10. Block 12
+feeds Part 2 the screen and Block 4 the names on it, and Block 11 is told what happened.
+`Assistant.Voice` runs all of it in one process on the real desktop. "His" is the partner's
+repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC), a git
+submodule at `external/voice-controlled-pc` pinned to 55b6afa and never edited here. His
+"Layer N" is our Block numbering as in [docs/requests-for-voicepc.md](docs/requests-for-voicepc.md).
+
+| Block | What it does | Repo | Project (classes) |
+| --- | --- | --- | --- |
+| 1 | Audio capture: the microphone (WASAPI), 16 kHz mono, 32 ms frames, a RAM ring buffer | his | `VoicePc.Audio`, `VoicePc.Platform.Windows` (`WasapiSpeechCapture`) |
+| 2 | Activation and voice activity: talk key (Right Shift) or hands-free, Silero VAD | his | `VoicePc.Activation` (`ActivationController`, `SileroVad`), `VoicePc.Platform.Windows` (`TalkKeyHook`) |
+| 3 | End of utterance: 300 ms of pause in command mode, 800 ms while dictating; Part 2 sets the mode | his | `VoicePc.Activation` (`Endpointer`, `ListeningHost`) |
+| 4 | Recognition: Parakeet TDT 0.6B v2 with hotwords (the screen's names, command phrases, app names) -> `speech.final` | his, mapped here | `VoicePc.Recognition` (`RecognitionHost`, `SherpaOfflineRecognizer`); `Assistant.Speech.VoicePc` turns his events into contract messages ([docs/voicepc-mapping.md](docs/voicepc-mapping.md)) |
+| 5 | Mode router: command or dictation, four checks, pause rule, chains | this | `Assistant.Understand` (`Routing/ModeRouter`, `UnderstandPipeline`) |
+| 6 | Command engine: phrases -> intents, control matching, recovery commands | this | `Assistant.Understand` (`Commands/CommandEngine`, `UnderstandPipeline`) |
+| 6b | SLM escalation for a command-mode kind none (optional) | this | `Assistant.Understand` (`Assist/SlmEscalation`, `OpenVinoAssist`) |
+| 7 | Dictation: fillers, repeats, self-corrections, lists | this | `Assistant.Understand` (`Dictation/DictationEngine`, `ListStateMachine`) |
+| 8 | Not defined in either repo: no project implements it and none of his layers maps to it | - | - |
+| 9 | Safety gate: drop, ask first, or run | this | `Assistant.Act` (`Safety/SafetyGate`) |
+| 10 | Action executor: UI Automation, keyboard, apps; one `action.result` per intent | this | `Assistant.Act` (`Execution/Executor`, `Handlers/*`) |
+| 11 | Feedback: `action.result.say` keys as words | this sends the keys; his bar shows his own pipeline today | `Assistant.Act` fills `say`; the consoles print "Block 11 would say". His `VoicePc.Feedback` and `VoicePc.Bar` showing our results is the next joint piece |
+| 12 | Screen and context: focused app, field and controls -> `screen.snapshot`; focus changes; the installed-app index | this, with his parts | `Assistant.Act` (`Platform/Windows/LiveScreenModel`, the Part 3 stand-in); `Assistant.Voice` (`AppIndex`) over his `StartMenuApps` and `AppNameIndex`; his `FocusWatcher` |
+
+Projects in this repo beyond Part 2: `Assistant.Act` (Blocks 9 and 10, and the screen read),
+`Assistant.Act.Try` (one action by hand), `Assistant.Live` (typed lines through Blocks 5-10),
+`Assistant.Speech.VoicePc` (his Blocks 1-4 behind `ISpeechSource`) and `Assistant.Voice` (the
+whole path, spoken). The Windows ones target `net10.0-windows`; `Assistant.Contracts` and
+`Assistant.Understand` reference none of them and use no Windows APIs.
+
+### Run it
+
+Needs Windows 11, the .NET 10 SDK, a microphone and about 1 GB free for the models.
+
+```powershell
+git submodule update --init external/voice-controlled-pc
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
+```
+
+```powershell
+dotnet run --project src/Assistant.Voice
+```
+
+The models script is his. It downloads, and SHA-256 checks, into
+`external/voice-controlled-pc/models`:
+
+- Silero VAD 6.3 (MIT), used by Block 2.
+- Parakeet TDT 0.6B v2 int8 (CC-BY-4.0, about 480 MB), used by Block 4.
+
+`-NoLive` skips FastConformer streaming (about 450 MB). That model is used only for live
+captions (`--live-captions`), which are off until its NVIDIA NGC terms are settled.
+`--models <dir>` or `$env:VOICEPC_MODELS` points elsewhere.
+
+Hold Right Shift while you speak, or start with `--hands-free` (a double tap of the talk key
+toggles it). Options:
+
+| Option | Effect |
+| --- | --- |
+| `--talk-key <key>` | Use another talk key, for example F9. |
+| `--no-act` | Stop after Part 2. |
+| `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
+| `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. |
+| `--log-words` | Add the words heard to that log. Development only. |
+| `--pretty` | Indent the JSON. |
+
+While it runs, type `:act on|off`, `:screen`, `:hands-free on|off`, `:help` or `:quit`.
+
+The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
+To use it, run OpenVINO Model Server with Phi-4-mini at `http://127.0.0.1:8000/v1`; see Block 6b
+below.
+
+Microphone audio never touches the disk: it stays in his in-memory buffers from Block 1 to Block
+4. What to say, and what each line should do, is in
+[demo/voice-demo.md](demo/voice-demo.md).
+
 ## Block 6b: SLM escalation
 
 In command mode, when the grammar gives `kind: none`, Part 2 can ask a small on-device language
