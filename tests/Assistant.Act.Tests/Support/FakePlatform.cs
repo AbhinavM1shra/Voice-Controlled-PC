@@ -1,0 +1,318 @@
+using Assistant.Act.Execution;
+using Assistant.Act.Platform;
+using Assistant.Contracts;
+
+namespace Assistant.Act.Tests.Support;
+
+/// <summary>A UI element the test controls. Default behaviour mimics a well-behaved app.</summary>
+public sealed class FakeUiElement : IUiElement
+{
+    public string Name { get; set; } = "";
+    public string AutomationId { get; set; } = "";
+    public string ControlType { get; set; } = "Button";
+    public bool IsEnabled { get; set; } = true;
+    public bool IsPassword { get; set; }
+    public int ProcessId { get; set; } = 100;
+    public nint WindowHandle { get; set; }
+    public IUiElement? Parent { get; set; }
+    public List<string> Calls { get; } = [];
+
+    public bool SameAs(IUiElement other) => ReferenceEquals(this, other);
+
+    public ToggleValue? ToggleState { get; set; }
+    /// <summary>Replaces the default (flip between on and off).</summary>
+    public Action? OnToggle { get; set; }
+
+    public void Toggle()
+    {
+        Calls.Add("Toggle");
+        if (OnToggle is not null) OnToggle();
+        else ToggleState = ToggleState == ToggleValue.On ? ToggleValue.Off : ToggleValue.On;
+    }
+
+    public bool CanInvoke { get; set; }
+    public InvokeOutcome InvokeResult { get; set; } = InvokeOutcome.Completed;
+    public Action? OnInvoke { get; set; }
+
+    public InvokeOutcome Invoke(TimeSpan wait)
+    {
+        Calls.Add("Invoke");
+        OnInvoke?.Invoke();
+        return InvokeResult;
+    }
+
+    public bool CanSelect { get; set; }
+    public Action? OnSelect { get; set; }
+
+    public void Select()
+    {
+        Calls.Add("Select");
+        OnSelect?.Invoke();
+    }
+
+    public bool Clickable { get; set; }
+
+    public bool TryClick()
+    {
+        Calls.Add("Click");
+        return Clickable;
+    }
+
+    public ExpandValue? ExpandState { get; set; }
+    public bool ExpandCollapseWorks { get; set; } = true;
+
+    public void Expand()
+    {
+        Calls.Add("Expand");
+        if (ExpandCollapseWorks) ExpandState = ExpandValue.Expanded;
+    }
+
+    public void Collapse()
+    {
+        Calls.Add("Collapse");
+        if (ExpandCollapseWorks) ExpandState = ExpandValue.Collapsed;
+    }
+
+    public Action? OnFocus { get; set; }
+
+    public void SetFocus()
+    {
+        Calls.Add("SetFocus");
+        OnFocus?.Invoke();
+    }
+
+    public double? VerticalScrollPercent { get; set; }
+    public double ScrollStep { get; set; } = 10;
+
+    public void ScrollVertical(bool down)
+    {
+        Calls.Add(down ? "ScrollDown" : "ScrollUp");
+        if (VerticalScrollPercent is { } p) VerticalScrollPercent = Math.Clamp(p + (down ? ScrollStep : -ScrollStep), 0, 100);
+    }
+
+    public WindowVisual? WindowState { get; set; }
+    /// <summary>Replaces the default (the state is set).</summary>
+    public Action<WindowVisual>? OnSetWindowState { get; set; }
+
+    public void SetWindowState(WindowVisual state)
+    {
+        Calls.Add($"SetWindowState:{state}");
+        if (OnSetWindowState is not null) OnSetWindowState(state);
+        else WindowState = state;
+    }
+
+    public Action? OnClose { get; set; }
+
+    public void CloseWindow()
+    {
+        Calls.Add("CloseWindow");
+        OnClose?.Invoke();
+    }
+
+    public int ChildWindows { get; set; }
+
+    public int ChildWindowCount() => ChildWindows;
+}
+
+/// <summary>Window elements by handle, a focused element, and a flat list FindFirst searches.</summary>
+public sealed class FakeUiTree : IUiTree
+{
+    public Dictionary<nint, FakeUiElement> Windows { get; } = [];
+    public IUiElement? Focused { get; set; }
+    public List<FakeUiElement> Descendants { get; } = [];
+    public List<ElementQuery> Queries { get; } = [];
+
+    public IUiElement? FromHandle(nint window) => Windows.GetValueOrDefault(window);
+
+    public IUiElement? FocusedElement() => Focused;
+
+    public IUiElement? FindFirst(IUiElement root, ElementQuery query)
+    {
+        lock (Queries) Queries.Add(query);
+        lock (Descendants) return Descendants.FirstOrDefault(e => Matches(e, query));
+    }
+
+    public IUiElement? FindFirstScrollable(IUiElement root)
+    {
+        lock (Descendants) return Descendants.FirstOrDefault(e => e.VerticalScrollPercent is not null);
+    }
+
+    private static bool Matches(FakeUiElement e, ElementQuery q) =>
+        (string.IsNullOrEmpty(q.AutomationId) || e.AutomationId == q.AutomationId)
+        && (string.IsNullOrEmpty(q.Name) || string.Equals(e.Name, q.Name, StringComparison.OrdinalIgnoreCase))
+        && (string.IsNullOrEmpty(q.ControlType) || string.Equals(e.ControlType, q.ControlType, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>Top-level windows and processes the test sets up.</summary>
+public sealed class FakeWindowManager : IWindowManager
+{
+    public nint ForegroundHandle { get; set; }
+    public Dictionary<nint, int> ProcessIds { get; } = [];
+    public Dictionary<int, string> ProcessNames { get; } = [];
+    public HashSet<int> Elevated { get; } = [];
+    public bool SelfIsElevated { get; set; }
+    public List<TopWindow> Windows { get; } = [];
+    public HashSet<nint> Minimized { get; } = [];
+    public bool BringToFrontWorks { get; set; } = true;
+    public uint Clipboard { get; set; } = 7;
+    public List<string> Calls { get; } = [];
+    public Action<nint>? OnPostClose { get; set; }
+
+    public nint Foreground() => ForegroundHandle;
+
+    public int ProcessIdOf(nint window) => ProcessIds.GetValueOrDefault(window);
+
+    public string ProcessName(int processId) => ProcessNames.GetValueOrDefault(processId, "");
+
+    public bool IsElevated(int processId) => Elevated.Contains(processId);
+
+    public IReadOnlyList<TopWindow> TopLevelWindows()
+    {
+        lock (Windows) return [.. Windows];
+    }
+
+    public bool Exists(nint window)
+    {
+        lock (Windows) return Windows.Any(w => w.Handle == window);
+    }
+
+    public bool IsMinimized(nint window) => Minimized.Contains(window);
+
+    public void Restore(nint window)
+    {
+        Calls.Add($"Restore:{window}");
+        Minimized.Remove(window);
+    }
+
+    public void Minimize(nint window)
+    {
+        Calls.Add($"Minimize:{window}");
+        Minimized.Add(window);
+    }
+
+    public bool BringToFront(nint window)
+    {
+        Calls.Add($"BringToFront:{window}");
+        if (BringToFrontWorks) ForegroundHandle = window;
+        return BringToFrontWorks;
+    }
+
+    public void PostClose(nint window)
+    {
+        Calls.Add($"PostClose:{window}");
+        OnPostClose?.Invoke(window);
+    }
+
+    public uint ClipboardSequence() => Clipboard;
+
+    /// <summary>Adds a top-level window and its process.</summary>
+    public TopWindow Add(nint handle, int processId, string process, string title, string className = "")
+    {
+        var window = new TopWindow(handle, processId, process, title, className);
+        lock (Windows) Windows.Add(window);
+        ProcessIds[handle] = processId;
+        ProcessNames[processId] = process;
+        return window;
+    }
+
+    public void Remove(nint handle)
+    {
+        lock (Windows) Windows.RemoveAll(w => w.Handle == handle);
+    }
+}
+
+/// <summary>Records keys and typing; the test sets which modifiers are held.</summary>
+public sealed class FakeInput : IInput
+{
+    /// <summary>Called on every check; default: nothing held.</summary>
+    public Func<IReadOnlyList<string>> Held { get; set; } = () => [];
+    public List<string> Pressed { get; } = [];
+    public List<string> Typed { get; } = [];
+    public Action<Key[]>? OnPress { get; set; }
+
+    public IReadOnlyList<string> HeldModifiers() => Held();
+
+    public void Press(params Key[] chord)
+    {
+        Pressed.Add(string.Join('+', chord));
+        OnPress?.Invoke(chord);
+    }
+
+    public void Type(string text) => Typed.Add(text);
+}
+
+public sealed class FakeLauncher : IAppLauncher
+{
+    public List<string> Started { get; } = [];
+    public Action<string>? OnStart { get; set; }
+
+    public void Start(string fileOrUri)
+    {
+        Started.Add(fileOrUri);
+        OnStart?.Invoke(fileOrUri);
+    }
+}
+
+/// <summary>
+/// All the fakes, set up as Outlook in front (window 1, process 100) with the Outlook snapshot
+/// (id 900) current. Short timings so failure paths finish fast.
+/// </summary>
+public sealed class FakePlatform
+{
+    public static readonly ActTimings Fast = new()
+    {
+        Poll = TimeSpan.FromMilliseconds(5),
+        FindTimeout = TimeSpan.FromMilliseconds(60),
+        KeysHeldWait = TimeSpan.FromMilliseconds(40),
+        InvokeWait = TimeSpan.FromMilliseconds(30),
+        ChangeWait = TimeSpan.FromMilliseconds(40),
+        CloseWait = TimeSpan.FromMilliseconds(80),
+        OpenWait = TimeSpan.FromMilliseconds(150),
+    };
+
+    public FakePlatform()
+    {
+        Windows.Add(1, 100, "OUTLOOK", "Re: Quarterly review - Message", "rctrl_renwnd32");
+        Windows.ForegroundHandle = 1;
+        Window = new FakeUiElement
+        {
+            Name = "Re: Quarterly review - Message", ControlType = "Window", WindowHandle = 1, ProcessId = 100,
+            WindowState = WindowVisual.Normal,
+        };
+        Tree.Windows[1] = Window;
+        Body = new FakeUiElement { Name = "Message body", ControlType = "Document", AutomationId = "Body", Parent = Window };
+        Tree.Focused = Body;
+        Tree.Descendants.Add(Body);
+    }
+
+    public FakeUiTree Tree { get; } = new();
+    public FakeWindowManager Windows { get; } = new();
+    public FakeInput Input { get; } = new();
+    public FakeLauncher Launcher { get; } = new();
+    public ScreenSnapshot Screen { get; set; } = Screens.Outlook();
+
+    /// <summary>The Outlook window element (handle 1).</summary>
+    public FakeUiElement Window { get; }
+
+    /// <summary>The focused message body.</summary>
+    public FakeUiElement Body { get; }
+
+    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast);
+
+    public ActContext Context(Intent intent) => new(intent, Screen, TimeProvider.System);
+
+    /// <summary>Adds a control to the Outlook window.</summary>
+    public FakeUiElement AddControl(string name, string type = "Button", string automationId = "")
+    {
+        var control = new FakeUiElement { Name = name, ControlType = type, AutomationId = automationId, Parent = Window };
+        lock (Tree.Descendants) Tree.Descendants.Add(control);
+        return control;
+    }
+
+    /// <summary>Some other app in front (focus has moved since the snapshot).</summary>
+    public void FocusOtherApp(string process = "WINWORD", int processId = 200, nint handle = 2)
+    {
+        Windows.Add(handle, processId, process, "Report.docx - Word", "OpusApp");
+        Windows.ForegroundHandle = handle;
+    }
+}

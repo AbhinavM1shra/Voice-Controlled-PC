@@ -1,0 +1,266 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using Assistant.Act.Execution;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Conditions;
+using FlaUI.Core.Definitions;
+using FlaUI.Core.Exceptions;
+using FlaUI.UIA3;
+using UiaControlType = FlaUI.Core.Definitions.ControlType;
+
+namespace Assistant.Act.Platform.Windows;
+
+/// <summary>
+/// The one thread that makes UI Automation calls, with the one <see cref="UIA3Automation"/>.
+/// Never the console or a UI thread. Callers block until their call is done or the wait runs out.
+/// </summary>
+internal sealed class UiaThread : IDisposable
+{
+    private readonly BlockingCollection<Action> _work = new();
+    private readonly Thread _thread;
+    private readonly TimeSpan _callWait;
+
+    public UiaThread(TimeSpan uiaTimeout, TimeSpan callWait)
+    {
+        _callWait = callWait;
+        var ready = new TaskCompletionSource<UIA3Automation>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _thread = new Thread(() => Loop(uiaTimeout, ready)) { IsBackground = true, Name = "Assistant.Act UI Automation" };
+        _thread.SetApartmentState(ApartmentState.MTA); // UIA clients are meant to run in the MTA
+        _thread.Start();
+        Automation = ready.Task.GetAwaiter().GetResult();
+    }
+
+    public UIA3Automation Automation { get; }
+
+    /// <summary>Runs <paramref name="call"/> on the UIA thread and waits for it (at most the call wait).</summary>
+    public T Run<T>(Func<T> call) => Wait(Post(call), _callWait) is { Done: true } r ? r.Value! : throw ActException.NotResponding("UI Automation did not answer in time");
+
+    public void Run(Action call) => Run(() =>
+    {
+        call();
+        return true;
+    });
+
+    /// <summary>Queues <paramref name="call"/> on the UIA thread.</summary>
+    public Task<T> Post<T>(Func<T> call)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Thread.CurrentThread == _thread)
+        {
+            Complete(done, call);
+            return done.Task;
+        }
+        _work.Add(() => Complete(done, call));
+        return done.Task;
+    }
+
+    /// <summary>Waits for a posted call. Done false: still running. Rethrows its exception, mapped.</summary>
+    public static (bool Done, T? Value) Wait<T>(Task<T> task, TimeSpan wait)
+    {
+        try
+        {
+            if (!task.Wait(wait)) return (false, default);
+        }
+        catch (AggregateException)
+        {
+            // rethrown below as the original exception
+        }
+        try
+        {
+            return (true, task.GetAwaiter().GetResult());
+        }
+        catch (Exception e) when (Map(e) is { } mapped)
+        {
+            throw mapped;
+        }
+    }
+
+    public void Dispose() => _work.CompleteAdding();
+
+    /// <summary>UI Automation failures as action errors: element gone, or the app not answering.</summary>
+    public static ActException? Map(Exception e) => e switch
+    {
+        ActException => null,
+        ElementNotAvailableException => ActException.TargetGone("the element is no longer available", e),
+        COMException { HResult: UiaElementNotAvailable } => ActException.TargetGone("the element is no longer available", e),
+        TimeoutException => ActException.NotResponding("UI Automation timed out", e),
+        COMException { HResult: UiaTimeout } => ActException.NotResponding("UI Automation timed out", e),
+        _ => null,
+    };
+
+    private const int UiaElementNotAvailable = unchecked((int)0x80040201);
+    private const int UiaTimeout = unchecked((int)0x80131505);
+
+    private static void Complete<T>(TaskCompletionSource<T> done, Func<T> call)
+    {
+        try
+        {
+            done.SetResult(call());
+        }
+        catch (Exception e)
+        {
+            done.SetException(e);
+        }
+    }
+
+    private void Loop(TimeSpan uiaTimeout, TaskCompletionSource<UIA3Automation> ready)
+    {
+        UIA3Automation automation;
+        try
+        {
+            automation = new UIA3Automation();
+            automation.ConnectionTimeout = uiaTimeout;
+            automation.TransactionTimeout = uiaTimeout;
+        }
+        catch (Exception e)
+        {
+            ready.SetException(e);
+            return;
+        }
+        ready.SetResult(automation);
+        foreach (var item in _work.GetConsumingEnumerable()) item(); // each item catches its own exceptions
+        automation.Dispose();
+        _work.Dispose();
+    }
+}
+
+/// <summary>An <see cref="IUiElement"/> over a FlaUI element. Every call runs on the UIA thread.</summary>
+internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUiElement
+{
+    public AutomationElement Raw { get; } = element;
+
+    public string Name => uia.Run(() => Raw.Properties.Name.ValueOrDefault ?? "");
+    public string AutomationId => uia.Run(() => Raw.Properties.AutomationId.ValueOrDefault ?? "");
+    public string ControlType => uia.Run(() => Raw.Properties.ControlType.ValueOrDefault.ToString());
+    public bool IsEnabled => uia.Run(() => Raw.Properties.IsEnabled.ValueOrDefault);
+    public bool IsPassword => uia.Run(() => Raw.Properties.IsPassword.ValueOrDefault);
+    public int ProcessId => uia.Run(() => Raw.Properties.ProcessId.ValueOrDefault);
+    public nint WindowHandle => uia.Run(() => (nint)Raw.Properties.NativeWindowHandle.ValueOrDefault);
+
+    public IUiElement? Parent => uia.Run(() => Raw.Parent) is { } parent ? new UiaElement(uia, parent) : null;
+
+    public bool SameAs(IUiElement other) => other is UiaElement o && uia.Run(() => Raw.Equals(o.Raw));
+
+    public ToggleValue? ToggleState => uia.Run(() => Raw.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault) switch
+    {
+        null => null,
+        FlaUI.Core.Definitions.ToggleState.On => ToggleValue.On,
+        FlaUI.Core.Definitions.ToggleState.Off => ToggleValue.Off,
+        _ => ToggleValue.Indeterminate,
+    };
+
+    public void Toggle() => uia.Run(() => Pattern(Raw.Patterns.Toggle.PatternOrDefault, "Toggle").Toggle());
+
+    public bool CanInvoke => uia.Run(() => Raw.Patterns.Invoke.IsSupported);
+
+    public InvokeOutcome Invoke(TimeSpan wait)
+    {
+        var call = uia.Post(() =>
+        {
+            Pattern(Raw.Patterns.Invoke.PatternOrDefault, "Invoke").Invoke();
+            return true;
+        });
+        return UiaThread.Wait(call, wait).Done ? InvokeOutcome.Completed : InvokeOutcome.StillRunning;
+    }
+
+    public bool CanSelect => uia.Run(() => Raw.Patterns.SelectionItem.IsSupported);
+
+    public void Select() => uia.Run(() => Pattern(Raw.Patterns.SelectionItem.PatternOrDefault, "SelectionItem").Select());
+
+    public bool TryClick()
+    {
+        var point = uia.Run(() => Raw.TryGetClickablePoint(out var p) ? p : (System.Drawing.Point?)null);
+        if (point is not { } clickAt) return false;
+        FlaUI.Core.Input.Mouse.Click(clickAt);
+        return true;
+    }
+
+    public ExpandValue? ExpandState => uia.Run(() => Raw.Patterns.ExpandCollapse.PatternOrDefault?.ExpandCollapseState.ValueOrDefault) switch
+    {
+        null => null,
+        ExpandCollapseState.Expanded => ExpandValue.Expanded,
+        ExpandCollapseState.Collapsed => ExpandValue.Collapsed,
+        ExpandCollapseState.PartiallyExpanded => ExpandValue.PartiallyExpanded,
+        _ => ExpandValue.LeafNode,
+    };
+
+    public void Expand() => uia.Run(() => Pattern(Raw.Patterns.ExpandCollapse.PatternOrDefault, "ExpandCollapse").Expand());
+
+    public void Collapse() => uia.Run(() => Pattern(Raw.Patterns.ExpandCollapse.PatternOrDefault, "ExpandCollapse").Collapse());
+
+    public void SetFocus() => uia.Run(() => Raw.Focus());
+
+    public double? VerticalScrollPercent => uia.Run(() =>
+        Raw.Patterns.Scroll.PatternOrDefault is { } scroll && scroll.VerticallyScrollable.ValueOrDefault
+            ? scroll.VerticalScrollPercent.ValueOrDefault
+            : (double?)null);
+
+    public void ScrollVertical(bool down) => uia.Run(() =>
+        Pattern(Raw.Patterns.Scroll.PatternOrDefault, "Scroll")
+            .Scroll(ScrollAmount.NoAmount, down ? ScrollAmount.SmallIncrement : ScrollAmount.SmallDecrement));
+
+    public WindowVisual? WindowState => uia.Run(() => Raw.Patterns.Window.PatternOrDefault?.WindowVisualState.ValueOrDefault) switch
+    {
+        null => null,
+        WindowVisualState.Minimized => WindowVisual.Minimized,
+        WindowVisualState.Maximized => WindowVisual.Maximized,
+        _ => WindowVisual.Normal,
+    };
+
+    public void SetWindowState(WindowVisual state) => uia.Run(() =>
+        Pattern(Raw.Patterns.Window.PatternOrDefault, "Window").SetWindowVisualState(state switch
+        {
+            WindowVisual.Minimized => WindowVisualState.Minimized,
+            WindowVisual.Maximized => WindowVisualState.Maximized,
+            _ => WindowVisualState.Normal,
+        }));
+
+    public void CloseWindow() => uia.Run(() => Pattern(Raw.Patterns.Window.PatternOrDefault, "Window").Close());
+
+    public int ChildWindowCount() => uia.Run(() => Raw.FindAllChildren(cf => cf.ByControlType(UiaControlType.Window)).Length);
+
+    private static T Pattern<T>(T? pattern, string name) where T : class =>
+        pattern ?? throw new InvalidOperationException($"The element has no {name} pattern.");
+}
+
+/// <summary>Finding elements with FlaUI, on the UIA thread.</summary>
+internal sealed class UiaTree(UiaThread uia) : IUiTree
+{
+    public IUiElement? FromHandle(nint window) =>
+        window == 0 ? null : Wrap(uia.Run(() => uia.Automation.FromHandle(window)));
+
+    public IUiElement? FocusedElement() => Wrap(uia.Run(() => uia.Automation.FocusedElement()));
+
+    public IUiElement? FindFirst(IUiElement root, ElementQuery query)
+    {
+        var raw = Raw(root);
+        return Wrap(uia.Run(() =>
+        {
+            var cf = uia.Automation.ConditionFactory;
+            var parts = new List<ConditionBase>();
+            if (!string.IsNullOrEmpty(query.AutomationId)) parts.Add(cf.ByAutomationId(query.AutomationId));
+            if (!string.IsNullOrEmpty(query.Name)) parts.Add(cf.ByName(query.Name, PropertyConditionFlags.IgnoreCase));
+            if (!string.IsNullOrEmpty(query.ControlType))
+            {
+                if (!Enum.TryParse<UiaControlType>(query.ControlType, ignoreCase: true, out var type)) return null;
+                parts.Add(cf.ByControlType(type));
+            }
+            if (parts.Count == 0) return null;
+            ConditionBase condition = parts.Count == 1 ? parts[0] : new AndCondition([.. parts]);
+            var found = raw.FindAllDescendants(condition);
+            return found.FirstOrDefault(e => !e.Properties.IsOffscreen.ValueOrDefault) ?? found.FirstOrDefault();
+        }));
+    }
+
+    public IUiElement? FindFirstScrollable(IUiElement root)
+    {
+        var raw = Raw(root);
+        return Wrap(uia.Run(() =>
+            raw.FindFirstDescendant(new PropertyCondition(uia.Automation.PropertyLibrary.Scroll.VerticallyScrollable, true))));
+    }
+
+    private UiaElement? Wrap(AutomationElement? element) => element is null ? null : new UiaElement(uia, element);
+
+    private static AutomationElement Raw(IUiElement element) =>
+        element is UiaElement uiaElement ? uiaElement.Raw : throw new ArgumentException("Not a UI Automation element.", nameof(element));
+}
