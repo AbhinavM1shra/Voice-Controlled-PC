@@ -1,0 +1,261 @@
+using System.Text.Json.Nodes;
+using Assistant.Contracts;
+using Assistant.Understand;
+
+namespace Assistant.Voice.Tests;
+
+/// <summary>Fixed app time for the pipeline.</summary>
+internal sealed class FixedClock : IClock
+{
+    public long NowMs { get; set; } = 1000;
+}
+
+/// <summary>Screens and typed speech for the console's tests.</summary>
+internal static class Fixtures
+{
+    public static readonly UnderstandData Data = UnderstandData.Load();
+    private static int _ids;
+
+    public static ScreenSnapshot Screen(string process = "notepad", FocusedField? field = null) => new()
+    {
+        TMs = 1000,
+        SnapshotId = Interlocked.Increment(ref _ids),
+        FocusedApp = new FocusedApp(process, process == "notepad" ? "Notepad" : process, "Untitled"),
+        FocusedField = field,
+        ListState = ListState.None,
+        Controls = [],
+    };
+
+    public static readonly FocusedField TextArea = new("Text editor", "Document", FieldKind.PlainText, false);
+
+    public static SpeechResult Speech(string text, double confidence = 0.95, int id = 1) => new()
+    {
+        TMs = 2000,
+        UtteranceId = id,
+        Text = text,
+        Confidence = confidence,
+        Words = [],
+        Activation = Activation.PushToTalk,
+        EndReason = EndReason.Silence,
+        Profile = Profile.Default,
+        AudioMs = 900,
+        LatencyMs = 300,
+        Model = "test",
+    };
+}
+
+/// <summary>
+/// 2b: one source of truth for the listening mode. Block 2 hears about each change of Part 2's
+/// mode (focus, "command mode", sleep and wake), worked out from the latest snapshot, not per
+/// utterance.
+/// </summary>
+public class ModeSyncTests
+{
+    private readonly UnderstandPipeline _pipeline = new(Fixtures.Data, new FixedClock());
+    private readonly List<Mode> _told = [];
+
+    private ModeSync Sync() => new(_pipeline.State, _told.Add);
+
+    [Fact]
+    public void Focus_decides_with_no_spoken_choice()
+    {
+        var sync = Sync();
+
+        Assert.True(sync.Update(Fixtures.Screen()));
+        Assert.False(sync.Update(Fixtures.Screen())); // unchanged: Block 2 is not told again
+        Assert.True(sync.Update(Fixtures.Screen(field: Fixtures.TextArea)));
+        Assert.True(sync.Update(Fixtures.Screen()));
+
+        Assert.Equal([Mode.Command, Mode.Dictation, Mode.Command], _told);
+    }
+
+    [Fact]
+    public async Task A_spoken_mode_holds_while_focus_stays_and_clears_when_it_moves()
+    {
+        var sync = Sync();
+        var field = Fixtures.Screen(field: Fixtures.TextArea);
+        sync.Update(field);
+
+        await _pipeline.ProcessAllAsync(Fixtures.Speech("command mode"), field);
+        sync.Update(field);
+        Assert.Equal(Mode.Command, sync.Current);
+
+        sync.Update(Fixtures.Screen("winword", Fixtures.TextArea)); // focus moved: focus decides again
+        Assert.Equal([Mode.Dictation, Mode.Command, Mode.Dictation], _told);
+    }
+
+    [Fact]
+    public async Task Sleep_and_wake()
+    {
+        var sync = Sync();
+        var screen = Fixtures.Screen();
+        sync.Update(screen);
+
+        await _pipeline.ProcessAllAsync(Fixtures.Speech("go to sleep"), screen);
+        sync.Update(screen);
+        Assert.Equal(Mode.Sleep, sync.Current);
+
+        await _pipeline.ProcessAllAsync(Fixtures.Speech("wake up", id: 2), screen);
+        sync.Update(screen);
+        Assert.Equal([Mode.Command, Mode.Sleep, Mode.Command], _told);
+    }
+}
+
+/// <summary>2f and the privacy rule: the utterance log carries no words unless --log-words.</summary>
+public class VoiceLogTests
+{
+    private static async Task<JsonObject> EntryFor(string text, bool logWords)
+    {
+        var pipeline = new UnderstandPipeline(Fixtures.Data, new FixedClock());
+        var speech = Fixtures.Speech(text, 0.93);
+        var results = await pipeline.ProcessAllAsync(speech, Fixtures.Screen(field: Fixtures.TextArea));
+        var times = new UtteranceTimes { SpeechStartMs = 1000, SpeechEndMs = 1700, TranscriptMs = 2000, DecodeMs = 110, Hotwords = 30, IntentMs = 2004 };
+        return VoiceLog.Entry(speech, results, [], times, logWords);
+    }
+
+    [Fact]
+    public async Task No_words_by_default()
+    {
+        const string secret = "my bank pin is four four two one";
+        var entry = await EntryFor(secret, logWords: false);
+
+        Assert.Null(entry["text"]);
+        var words = WordsIn(entry);
+        foreach (var word in secret.Split(' ').Where(w => w.Length > 2))
+        {
+            Assert.DoesNotContain(word, words);
+        }
+        // Lengths, confidences, routes and timings are there.
+        Assert.Equal(secret.Length, entry["chars"]!.GetValue<int>());
+        Assert.Equal(0.93, entry["confidence"]!.GetValue<double>());
+        Assert.Equal("dictation", entry["routes"]![0]!["mode"]!.GetValue<string>());
+        Assert.Equal(300, entry["timings_ms"]!["end_of_speech_to_transcript"]!.GetValue<long>());
+        Assert.Equal(110, entry["timings_ms"]!["decode"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public async Task Dictation_args_never_reach_the_log()
+    {
+        // The intent's args hold the typed text; only reason and source are copied.
+        var entry = await EntryFor("um the meeting moved to thursday", logWords: false);
+
+        Assert.DoesNotContain("thursday", WordsIn(entry));
+        Assert.DoesNotContain("meeting", WordsIn(entry));
+    }
+
+    /// <summary>Every word in every string value and property name of the entry, lowercased.</summary>
+    private static HashSet<string> WordsIn(JsonNode? node)
+    {
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        void Add(string text)
+        {
+            foreach (var w in System.Text.RegularExpressions.Regex.Matches(text.ToLowerInvariant(), @"[a-z0-9]+")) words.Add(w.ToString()!);
+        }
+        void Walk(JsonNode? n)
+        {
+            switch (n)
+            {
+                case JsonObject o:
+                    foreach (var (key, value) in o)
+                    {
+                        Add(key);
+                        Walk(value);
+                    }
+                    break;
+                case JsonArray a:
+                    foreach (var item in a) Walk(item);
+                    break;
+                case JsonValue v when v.TryGetValue<string>(out var s):
+                    Add(s);
+                    break;
+            }
+        }
+        Walk(node);
+        return words;
+    }
+
+    [Fact]
+    public async Task Log_words_adds_the_text_for_development()
+    {
+        var entry = await EntryFor("open notepad", logWords: true);
+
+        Assert.Equal("open notepad", entry["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_log_file_gets_one_line_per_utterance()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"voice-log-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            using (var log = new VoiceLog(path, logWords: false))
+            {
+                log.Write(await EntryFor("open notepad", false));
+                log.Write(await EntryFor("new line", false));
+            }
+            var lines = File.ReadAllLines(path);
+            Assert.Equal(2, lines.Length);
+            Assert.All(lines, l => Assert.NotNull(JsonNode.Parse(l)!["utterance_id"]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void No_log_file_when_the_path_is_none()
+    {
+        var options = VoiceOptions.Parse(["--log", "none"]);
+        Assert.Null(options.LogPath);
+        using var log = new VoiceLog(options.LogPath, false);
+        log.Write(new JsonObject()); // nothing to write to, no throw
+    }
+}
+
+/// <summary>The console's options and its yes/no reading while Block 9 waits.</summary>
+public class VoiceOptionsTests
+{
+    [Fact]
+    public void Defaults_act_with_no_words_logged()
+    {
+        var options = VoiceOptions.Parse([]);
+
+        Assert.True(options.Act);
+        Assert.False(options.LogWords);
+        Assert.False(options.LiveCaptions);
+        Assert.False(options.HandsFree);
+        Assert.EndsWith("voice-log.jsonl", options.LogPath);
+    }
+
+    [Fact]
+    public void Flags()
+    {
+        var options = VoiceOptions.Parse(["--hands-free", "--no-act", "--log-words", "--talk-key", "F9", "--wav", "a.wav", "--models", "m", "--live-captions", "--pretty"]);
+
+        Assert.True(options.HandsFree);
+        Assert.False(options.Act);
+        Assert.True(options.LogWords);
+        Assert.Equal("F9", options.TalkKey);
+        Assert.Equal("a.wav", options.WavPath);
+        Assert.Equal("m", options.ModelsDir);
+        Assert.True(options.LiveCaptions);
+        Assert.True(options.Pretty);
+    }
+
+    [Theory]
+    [InlineData("--bogus")]
+    [InlineData("--wav")]
+    public void Bad_options_throw(string arg) => Assert.Throws<ArgumentException>(() => VoiceOptions.Parse([arg]));
+
+    [Theory]
+    [InlineData("Yes.", true)]
+    [InlineData("yeah", true)]
+    [InlineData("Do it!", true)]
+    [InlineData("No.", false)]
+    [InlineData("cancel", false)]
+    [InlineData("Don't.", false)]
+    [InlineData("yes send it", null)]
+    [InlineData("toggle bold", null)]
+    public void Yes_or_no(string heard, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(heard));
+}

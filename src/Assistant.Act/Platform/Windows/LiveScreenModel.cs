@@ -25,11 +25,19 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     public ScreenSnapshot Current { get; private set; } = ScreenReading.Empty(0, clock.NowMs);
 
     /// <summary>Reads the foreground window now; the result is also <see cref="Current"/>.</summary>
-    public ScreenSnapshot Capture()
+    public ScreenSnapshot Capture() => Capture(withControls: true);
+
+    /// <summary>
+    /// The focused app and text field only (no controls): a few milliseconds, for keeping the
+    /// listening mode current as focus moves. Also <see cref="Current"/>.
+    /// </summary>
+    public ScreenSnapshot CaptureFocus() => Capture(withControls: false);
+
+    private ScreenSnapshot Capture(bool withControls)
     {
         var windows = platform.Platform.Windows;
         var handle = windows.Foreground();
-        var id = _nextSnapshotId++;
+        var id = Interlocked.Increment(ref _nextSnapshotId) - 1;
         if (handle == 0)
         {
             return Current = ScreenReading.Empty(id, clock.NowMs);
@@ -41,7 +49,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var title = windows.TopLevelWindows().FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
         var app = new FocusedApp(exe, ScreenReading.AppName(processName, description), title);
 
-        var read = platform.Uia.Run(() => Read(handle, processId), TimeSpan.FromSeconds(20));
+        var read = platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
             ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword)
             : null;
@@ -62,7 +70,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     private sealed record WindowRead(int[] WindowRect, string WindowAutomationId, FieldRead? Field, List<ScreenReading.SeenControl> Controls);
 
     /// <summary>On the UIA thread: the focused element (if it is in this process) and every control, cached in one pass.</summary>
-    private WindowRead Read(nint handle, int processId)
+    private WindowRead Read(nint handle, int processId, bool withControls)
     {
         var automation = platform.Uia.Automation;
         var window = automation.FromHandle(handle);
@@ -101,6 +109,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         foreach (var (id, _) in patterns) cache.Add(id);
 
         var controls = new List<ScreenReading.SeenControl>();
+        if (!withControls) return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, controls);
         using (cache.Activate())
         {
             foreach (var e in window.FindAllDescendants())

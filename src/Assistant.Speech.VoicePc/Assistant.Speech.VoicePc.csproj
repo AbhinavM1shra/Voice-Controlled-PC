@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Blocks 1-4 from the partner repo (external/voice-controlled-pc, pinned), run in-process behind
+       ISpeechSource: microphone -> VAD and endpointing -> Parakeet -> speech.final for Part 2. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Assistant.Speech.VoicePc</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Audio\VoicePc.Audio.csproj" />
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Activation\VoicePc.Activation.csproj" />
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Recognition\VoicePc.Recognition.csproj" />
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Routing\VoicePc.Routing.csproj" />
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Platform.Windows\VoicePc.Platform.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

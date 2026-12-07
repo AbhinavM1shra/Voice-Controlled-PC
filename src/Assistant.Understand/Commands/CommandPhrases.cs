@@ -1,0 +1,42 @@
+using Assistant.Contracts;
+using Assistant.Understand.Config;
+
+namespace Assistant.Understand.Commands;
+
+/// <summary>
+/// Hotwords for Block 4 (the diagram's Block 12 -> Block 4 arrow), from commands.yaml: the literal
+/// runs of the patterns live in the mode, the way the partner's Block 4 builds its own ("switch to
+/// &lt;app&gt;" gives "switch to"; "new line" stays whole). Command mode keeps runs of two words or
+/// more and whole one-word patterns ("undo"); dictation mode keeps only runs of two words or more,
+/// so prose is not pulled towards "open" or "click". One-word runs cut from a longer pattern
+/// ("click") are never kept. Lowercase; Block 4 adds the capitalised forms.
+/// </summary>
+public static class CommandPhrases
+{
+    public static IReadOnlyList<string> Hotwords(CommandCatalog catalog, Mode mode)
+    {
+        var routerMode = mode switch
+        {
+            Mode.Sleep => RouterMode.Sleep,
+            Mode.Spelling => RouterMode.Spelling,
+            _ => RouterMode.Normal,
+        };
+        var minWords = mode == Mode.Dictation ? 2 : 1;
+        var phrases = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pattern in catalog.LiveIn(routerMode).SelectMany(c => c.Patterns))
+        {
+            foreach (var run in new[] { pattern.Prefix, pattern.Suffix })
+            {
+                var words = run.Where(w => !w.All(char.IsAsciiDigit)).ToList();
+                var wholeOneWord = pattern.Slot is null && words.Count == 1;
+                if (words.Count >= Math.Max(2, minWords) || (wholeOneWord && minWords == 1))
+                {
+                    var phrase = string.Join(' ', words);
+                    if (seen.Add(phrase)) phrases.Add(phrase);
+                }
+            }
+        }
+        return phrases;
+    }
+}

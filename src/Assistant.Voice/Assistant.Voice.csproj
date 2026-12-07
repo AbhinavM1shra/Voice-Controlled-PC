@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The full pipeline on the real desktop: microphone -> partner Blocks 1-4 -> Part 2 (Blocks 5-7)
+       -> Blocks 9 + 10. Like Assistant.Live, with speech instead of typed lines. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Assistant.Voice</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
+    <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+    <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,62 @@
+using Assistant.Contracts;
+using Assistant.Understand.Commands;
+using Assistant.Understand.Tests.Support;
+
+namespace Assistant.Understand.Tests;
+
+/// <summary>
+/// 2d: the command phrases handed to Block 4 as hotwords for the current mode. Multi-word runs
+/// only while dictating, so prose is not pulled towards "click" or "undo".
+/// </summary>
+public class CommandPhrasesTests
+{
+    private static IReadOnlyList<string> For(Mode mode) => CommandPhrases.Hotwords(Run.Data.Commands, mode);
+
+    [Fact]
+    public void Command_mode_has_whole_phrases_and_literal_runs()
+    {
+        var phrases = For(Mode.Command);
+
+        Assert.Contains("new line", phrases);
+        Assert.Contains("switch to", phrases);   // from "switch to <app>"
+        Assert.Contains("undo", phrases);        // a whole one-word command
+        Assert.Contains("command mode", phrases);
+        Assert.DoesNotContain("click", phrases); // one word cut from "click <control>"
+        Assert.Equal(phrases.Count, phrases.Distinct().Count());
+    }
+
+    [Fact]
+    public void Dictation_mode_has_only_multi_word_phrases()
+    {
+        var phrases = For(Mode.Dictation);
+
+        Assert.NotEmpty(phrases);
+        Assert.All(phrases, p => Assert.Contains(' ', p));
+        Assert.Contains("new line", phrases);
+        Assert.DoesNotContain("undo", phrases);
+    }
+
+    [Fact]
+    public void Asleep_only_the_wake_phrases()
+    {
+        var phrases = For(Mode.Sleep);
+
+        Assert.Contains("wake up", phrases);
+        Assert.Contains("start listening", phrases);
+        Assert.DoesNotContain("new line", phrases);
+    }
+
+    [Fact]
+    public void Lowercase_with_no_digits_or_slots()
+    {
+        foreach (var mode in new[] { Mode.Command, Mode.Dictation, Mode.Spelling, Mode.Sleep })
+        {
+            Assert.All(For(mode), p =>
+            {
+                Assert.Equal(p.ToLowerInvariant(), p);
+                Assert.DoesNotContain('<', p);
+                Assert.False(p.Split(' ').Any(w => w.All(char.IsAsciiDigit)), p);
+            });
+        }
+    }
+}

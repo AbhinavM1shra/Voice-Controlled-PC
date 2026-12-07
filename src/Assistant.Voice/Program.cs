@@ -1,0 +1,117 @@
+using Assistant.Act.Execution;
+using Assistant.Act.Handlers;
+using Assistant.Act.Platform.Windows;
+using Assistant.Act.Safety;
+using Assistant.Contracts;
+using Assistant.Speech.VoicePc;
+using Assistant.Understand;
+using Assistant.Understand.Assist;
+using Assistant.Voice;
+
+// The full pipeline on the real desktop: the partner's Blocks 1-4 (microphone, VAD, Parakeet) ->
+// Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10. Like Assistant.Live, with speech instead of
+// typed lines. Hold Right Shift and speak, or --hands-free.
+//   dotnet run --project src/Assistant.Voice
+
+const string Usage = """
+    Usage: dotnet run --project src/Assistant.Voice -- [options]
+
+      --hands-free       listen without holding the talk key (a double tap of it toggles this too)
+      --talk-key <key>   the talk key (default RightShift; e.g. F9, RightCtrl)
+      --models <dir>     the models folder (default: external/voice-controlled-pc/models)
+      --no-act           stop after Part 2: show the intent, do nothing
+      --wav <file>       replay a 16 kHz WAV file instead of the microphone, then exit (for tests)
+      --log <file>|none  the utterance log (default demo/output/voice-log.jsonl): ids, routes,
+                         confidences, timings and lengths; no words
+      --log-words        development only: also write the words heard to that log
+      --live-captions    live captions (FastConformer; its licence is unresolved, so off by default)
+      --pretty           indented JSON
+
+    Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
+    While it runs, type: :act on|off, :screen, :hands-free on|off, :help, :quit
+    """;
+
+VoiceOptions options;
+try
+{
+    options = VoiceOptions.Parse(args);
+}
+catch (ArgumentException e)
+{
+    Console.Error.WriteLine(e.Message);
+    Console.Error.WriteLine(Usage);
+    return 2;
+}
+
+var clock = new SystemClock();
+var data = UnderstandData.Load();
+var assist = LanguageAssist.Create(data.Config.Slm);
+var pipeline = new UnderstandPipeline(data, clock, assist: assist);
+using var windows = new WindowsPlatform();
+var screen = new LiveScreenModel(windows, clock);
+using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }),
+    HandlerSet.Create(windows.Platform), screen, clock);
+
+Console.WriteLine("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...");
+VoicePcSpeechSource speech;
+try
+{
+    speech = VoicePcSpeechSource.Create(new VoicePcOptions
+    {
+        ModelsDir = options.ModelsDir,
+        HandsFree = options.HandsFree,
+        WavPath = options.WavPath,
+        TalkKey = options.TalkKey,
+        LiveCaptions = options.LiveCaptions,
+    }, clock);
+}
+catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)
+{
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
+
+await using var session = new VoiceSession(options, data, pipeline, screen, executor, windows, speech, clock);
+foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
+Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
+session.Start();
+Console.WriteLine(options.WavPath is not null
+    ? "Replaying the file..."
+    : options.HandsFree
+        ? "Listening hands-free. Speak; type :help for commands."
+        : $"Hold {speech.TalkKeyName} and speak (double tap it for hands-free). Type :help for commands.");
+if (!options.Act) Console.WriteLine("--no-act: Part 2 only, nothing is done.");
+
+if (options.WavPath is not null)
+{
+    await session.DrainAsync();
+    return 0;
+}
+
+while (Console.ReadLine() is { } line)
+{
+    line = line.Trim();
+    if (line.Length == 0) continue;
+    var parts = line.TrimStart(':').Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    var arg = parts.Length > 1 ? parts[1] : "";
+    switch (parts.FirstOrDefault()?.ToLowerInvariant())
+    {
+        case "quit" or "exit" or "q":
+            return 0;
+        case "act":
+            session.Options = session.Options with { Act = arg != "off" };
+            session.Print(session.Options.Act ? "  (acting)" : "  (Part 2 only)");
+            break;
+        case "screen":
+            session.Post(session.ShowScreenAsync);
+            break;
+        case "hands-free":
+            speech.SetHandsFree(arg != "off");
+            session.Print(arg != "off" ? "  (hands-free on)" : $"  (hands-free off: hold {speech.TalkKeyName})");
+            break;
+        default:
+            session.Print(Usage);
+            break;
+    }
+}
+return 0;

@@ -6,9 +6,12 @@
     <Project Path="src/Assistant.Act/Assistant.Act.csproj" />
     <Project Path="src/Assistant.Act.Try/Assistant.Act.Try.csproj" />
     <Project Path="src/Assistant.Live/Assistant.Live.csproj" />
+    <Project Path="src/Assistant.Speech.VoicePc/Assistant.Speech.VoicePc.csproj" />
+    <Project Path="src/Assistant.Voice/Assistant.Voice.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Assistant.Understand.Tests/Assistant.Understand.Tests.csproj" />
     <Project Path="tests/Assistant.Act.Tests/Assistant.Act.Tests.csproj" />
+    <Project Path="tests/Assistant.Voice.Tests/Assistant.Voice.Tests.csproj" />
   </Folder>
 </Solution>

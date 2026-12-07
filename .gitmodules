@@ -1,0 +1,3 @@
+[submodule "external/voice-controlled-pc"]
+	path = external/voice-controlled-pc
+	url = https://github.com/AbhinavM1shra/Voice-Controlled-PC

@@ -1,0 +1,189 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Assistant.Act.Execution;
+using Assistant.Contracts;
+using Assistant.Understand;
+using Assistant.Understand.Config;
+
+namespace Assistant.Voice;
+
+/// <summary>Command-line options.</summary>
+public sealed record VoiceOptions
+{
+    public string? ModelsDir { get; init; }
+    public bool HandsFree { get; init; }
+    /// <summary>Replay a 16 kHz WAV file instead of the microphone (for tests); exits when it ends.</summary>
+    public string? WavPath { get; init; }
+    public string? TalkKey { get; init; }
+    public bool Act { get; init; } = true;
+    /// <summary>Development only: also write the words to the utterance log (never by default).</summary>
+    public bool LogWords { get; init; }
+    public bool LiveCaptions { get; init; }
+    public bool Pretty { get; init; }
+    /// <summary>The utterance log; null: none.</summary>
+    public string? LogPath { get; init; } = VoiceLog.DefaultPath();
+
+    public static VoiceOptions Parse(IReadOnlyList<string> args)
+    {
+        var options = new VoiceOptions();
+        for (var i = 0; i < args.Count; i++)
+        {
+            string Value() => i + 1 < args.Count ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
+            options = args[i] switch
+            {
+                "--models" => options with { ModelsDir = Value() },
+                "--hands-free" => options with { HandsFree = true },
+                "--wav" => options with { WavPath = Value() },
+                "--talk-key" => options with { TalkKey = Value() },
+                "--no-act" => options with { Act = false },
+                "--log-words" => options with { LogWords = true },
+                "--log" => options with { LogPath = Value() is var p && p == "none" ? null : p },
+                "--live-captions" => options with { LiveCaptions = true },
+                "--pretty" => options with { Pretty = true },
+                _ => throw new ArgumentException($"Unknown option {args[i]}."),
+            };
+        }
+        return options;
+    }
+}
+
+/// <summary>
+/// One source of truth for the listening mode: Part 2's. Asleep or spelling as Part 2's router
+/// says; otherwise Part 2's own rule on the latest snapshot (a spoken "command mode" / "dictation
+/// mode" while focus stays put, else a focused text field means dictation). Each change goes to
+/// Block 2, which ends speech after 300 ms in command mode and 800 ms in dictation, so the mode is
+/// known before speech ends rather than worked out per utterance.
+/// </summary>
+public sealed class ModeSync(PipelineState state, Action<Mode> apply)
+{
+    public Mode? Current { get; private set; }
+
+    public static Mode ModeFor(PipelineState state, ScreenSnapshot screen) => state.Mode switch
+    {
+        RouterMode.Sleep => Mode.Sleep,
+        RouterMode.Spelling => Mode.Spelling,
+        _ => state.ListeningMode(screen),
+    };
+
+    /// <summary>Works the mode out for this snapshot and tells Block 2 if it changed. True when it changed.</summary>
+    public bool Update(ScreenSnapshot screen)
+    {
+        var mode = ModeFor(state, screen);
+        if (mode == Current) return false;
+        Current = mode;
+        apply(mode);
+        return true;
+    }
+}
+
+/// <summary>Per-utterance timings, app milliseconds (null: not seen).</summary>
+public sealed record UtteranceTimes
+{
+    public long? SpeechStartMs { get; set; }
+    public long? SpeechEndMs { get; set; }
+    public long? ClosedMs { get; set; }
+    public long? TranscriptMs { get; set; }
+    /// <summary>Block 3's own decode time (inside end of speech -> transcript, with the end-of-speech pause).</summary>
+    public long? DecodeMs { get; set; }
+    public int? Hotwords { get; set; }
+    public long? ScreenReadMs { get; set; }
+    /// <summary>How long the transcript waited for the screen read (0: it was ready first).</summary>
+    public long? ScreenWaitMs { get; set; }
+    public long? IntentMs { get; set; }
+    public long? ActionDoneMs { get; set; }
+
+    public static long? Between(long? from, long? to) => from is { } a && to is { } b ? b - a : null;
+}
+
+/// <summary>
+/// The utterance log (2f): every utterance's confidence, route and timings, one JSON line each,
+/// so the "confident" threshold can be set from real speech. No words unless --log-words: ids,
+/// reasons, confidences, timings and lengths only. Audio is never written anywhere.
+/// </summary>
+public sealed class VoiceLog(string? path, bool logWords) : IDisposable
+{
+    private readonly Lock _gate = new();
+    private StreamWriter? _writer;
+
+    public static string DefaultPath() =>
+        Path.Combine(Path.GetDirectoryName(ActLog.DefaultPath())!, "voice-log.jsonl");
+
+    public static JsonObject Entry(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results,
+        IReadOnlyList<ActionResult> actions, UtteranceTimes times, bool logWords)
+    {
+        var entry = new JsonObject
+        {
+            ["t_ms"] = speech.TMs,
+            ["utterance_id"] = speech.UtteranceId,
+            ["confidence"] = speech.Confidence,
+            ["word_conf"] = new JsonArray(speech.Words.Select(w => (JsonNode?)(w.Conf is { } c ? JsonValue.Create(c) : null)).ToArray()),
+            ["words"] = speech.Words.Count,
+            ["chars"] = speech.Text.Length,
+            ["audio_ms"] = speech.AudioMs,
+            ["latency_ms"] = speech.LatencyMs,
+            ["activation"] = ContractEnum.ToWire(speech.Activation),
+            ["end_reason"] = ContractEnum.ToWire(speech.EndReason),
+            ["model"] = speech.Model,
+            ["hotwords"] = times.Hotwords,
+            ["routes"] = new JsonArray(results.Select(r => (JsonNode)Route(r.Decision, r.Intent)).ToArray()),
+            ["actions"] = new JsonArray(actions.Select(a => (JsonNode)new JsonObject
+            {
+                ["intent_id"] = a.IntentId,
+                ["status"] = ContractEnum.ToWire(a.Status),
+                ["error"] = a.Error,
+                ["say"] = a.Say?.Key,
+                ["gate_reason"] = a.Say?.Key == SayKeys.ConfirmAsk ? a.Say.Args["reason"]?.DeepClone() : null,
+            }).ToArray()),
+            ["timings_ms"] = new JsonObject
+            {
+                ["speech"] = UtteranceTimes.Between(times.SpeechStartMs, times.SpeechEndMs),
+                ["end_of_speech_to_transcript"] = UtteranceTimes.Between(times.SpeechEndMs, times.TranscriptMs),
+                ["decode"] = times.DecodeMs,
+                ["transcript_to_intent"] = UtteranceTimes.Between(times.TranscriptMs, times.IntentMs),
+                ["intent_to_action_done"] = UtteranceTimes.Between(times.IntentMs, times.ActionDoneMs),
+                ["screen_read"] = times.ScreenReadMs,
+                ["screen_wait"] = times.ScreenWaitMs,
+            },
+        };
+        if (logWords) entry["text"] = speech.Text;
+        return entry;
+    }
+
+    private static JsonObject Route(ModeDecision decision, Intent? intent) => new()
+    {
+        ["mode"] = ContractEnum.ToWire(decision.Mode),
+        ["known_phrase"] = decision.Checks.KnownPhrase,
+        ["valid_in_state"] = decision.Checks.ValidInState,
+        ["said_alone"] = decision.Checks.SaidAlone,
+        ["confident"] = decision.Checks.Confident,
+        ["kind"] = intent is null ? null : ContractEnum.ToWire(intent.Kind),
+        ["action"] = intent is null ? null : ContractEnum.ToWire(intent.Action),
+        ["reason"] = intent?.Args["reason"]?.DeepClone(),
+        ["source"] = intent?.Args["source"]?.DeepClone(),
+        ["intent_conf"] = intent?.Confidence,
+    };
+
+    public void Write(JsonObject entry)
+    {
+        if (path is null) return;
+        lock (_gate)
+        {
+            if (_writer is null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                _writer = new StreamWriter(path, append: true) { AutoFlush = true };
+            }
+            _writer.WriteLine(entry.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+        }
+    }
+
+    public bool LogsWords => logWords;
+
+    public void Dispose()
+    {
+        lock (_gate) _writer?.Dispose();
+    }
+
+    internal static string Ms(long? ms) => ms is { } v ? v.ToString(CultureInfo.InvariantCulture) + " ms" : "?";
+}

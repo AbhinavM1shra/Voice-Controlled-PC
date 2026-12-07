@@ -1,0 +1,295 @@
+using Assistant.Contracts;
+using VoicePc;
+using VoicePc.Activation;
+using VoicePc.Activation.Input;
+using VoicePc.Activation.Vad;
+using VoicePc.Audio;
+using VoicePc.Platform.Windows.Audio;
+using VoicePc.Platform.Windows.Input;
+using VoicePc.Recognition;
+using VoicePc.Recognition.Models;
+using VoicePc.Recognition.Sherpa;
+using VoicePc.Speech;
+
+namespace Assistant.Speech.VoicePc;
+
+/// <summary>Settings for <see cref="VoicePcSpeechSource"/>.</summary>
+public sealed record VoicePcOptions
+{
+    /// <summary>The models folder; null: $VOICEPC_MODELS, else models/ or external/voice-controlled-pc/models/ found upwards.</summary>
+    public string? ModelsDir { get; init; }
+
+    /// <summary>Listen without the talk key (Block 1-2's hands-free mode). The talk key's double tap also toggles it.</summary>
+    public bool HandsFree { get; init; }
+
+    /// <summary>Replay this 16 kHz WAV file at real speed instead of the microphone (hands-free, no talk key). For tests.</summary>
+    public string? WavPath { get; init; }
+
+    /// <summary>The talk key, as the partner's KeyNames reads it ("RightShift", "F9"); null: Right Shift.</summary>
+    public string? TalkKey { get; init; }
+
+    /// <summary>
+    /// Block 3's live captions (FastConformer, speech.partial). Off by default: the model's licence
+    /// (NVIDIA NGC terms) is unresolved, and Part 2 never acts on partial text.
+    /// </summary>
+    public bool LiveCaptions { get; init; }
+
+    /// <summary>Check every Parakeet file against its pinned SHA-256 before loading (about a second).</summary>
+    public bool VerifyModels { get; init; } = true;
+
+    public int AsrThreads { get; init; } = 4;
+
+    /// <summary>Phrases biasing every utterance (app names); the screen's go to <see cref="VoicePcSpeechSource.ScreenHotwords"/>.</summary>
+    public IReadOnlyList<string> FixedHotwords { get; init; } = [];
+}
+
+/// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
+/// <param name="TMs">App time of the start of speech.</param>
+public sealed record SpeechStart(int UtteranceId, long TMs, Contracts.Activation Activation);
+
+/// <summary>Speech ended: Block 2 closed the utterance (the transcript follows).</summary>
+/// <param name="SpeechEndMs">App time the speech itself ended.</param>
+/// <param name="ClosedMs">App time Block 2 closed the utterance (after the end-of-speech pause).</param>
+public sealed record SpeechEnd(int UtteranceId, long SpeechEndMs, long ClosedMs, EndReason Reason, bool Cancelled);
+
+/// <summary>Block 3's own figures for one decode, raised just before its speech.final or speech.no_speech.</summary>
+/// <param name="DecodeMs">The partner's decode time (Transcript.DecodeTime): part of latency_ms, which runs from the end of speech.</param>
+/// <param name="Hotwords">How many hotwords the decode was biased towards.</param>
+/// <param name="ShiftHeld">Shift was held with the talk key (the partner's "force typing"; Part 2 has no field for it yet).</param>
+public sealed record DecodeInfo(int UtteranceId, int DecodeMs, int Hotwords, bool ShiftHeld);
+
+/// <summary>
+/// Blocks 1-4 from the partner repo, in-process, wired the way its VoicePc.Bar/VoiceSession.cs
+/// does (ListeningHost -> RecognitionHost; not its Block 5, RoutingHost): WASAPI microphone (or a
+/// WAV replay), Silero VAD and the endpointer (300 ms in command mode, 800 ms in dictation; see
+/// <see cref="SetMode"/>), Parakeet TDT with hotwords. Each final transcript becomes speech.final
+/// (or speech.no_speech when it has no words). Audio stays in memory: nothing is written to disk.
+/// Events are raised on a background thread, in utterance order.
+/// </summary>
+public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
+{
+    private readonly VoicePcOptions _options;
+    private readonly AppClock _clock;
+    private readonly ListeningHost _listening;
+    private readonly RecognitionHost _recognition;
+    private readonly ISegmentRecognizer _final;
+    private readonly IStreamingRecognizer? _live;
+    private TalkKeyHook? _talkKey;
+    private Task? _pump;
+    private int _disposed;
+
+    private VoicePcSpeechSource(VoicePcOptions options, AppClock clock, ActivationController activation, ListeningHost listening,
+        RecognitionHost recognition, ISegmentRecognizer final, IStreamingRecognizer? live, MutableHotwordSource screenHotwords, IReadOnlyList<string> notes)
+    {
+        _options = options;
+        _clock = clock;
+        Activation = activation;
+        _listening = listening;
+        _recognition = recognition;
+        _final = final;
+        _live = live;
+        ScreenHotwords = screenHotwords;
+        Notes = notes;
+    }
+
+    public event Action<SpeechResult> OnFinal = delegate { };
+    public event Action<SpeechPartial> OnPartial = delegate { };
+
+    /// <summary>Sound, but no words (a cough): speech.no_speech.</summary>
+    public event Action<SpeechNoSpeech> OnNoSpeech = delegate { };
+
+    /// <summary>Speech started: the trigger for reading the screen and for block 6b's prewarm.</summary>
+    public event Action<SpeechStart> OnSpeechStarted = delegate { };
+
+    /// <summary>The utterance closed (its transcript follows unless it was cancelled).</summary>
+    public event Action<SpeechEnd> OnSpeechEnded = delegate { };
+
+    /// <summary>Block 3's decode time and hotword count, just before each final.</summary>
+    public event Action<DecodeInfo> OnDecoded = delegate { };
+
+    /// <summary>Something the user should know: microphone state, recognition errors, the talk key.</summary>
+    public event Action<string> OnNotice = delegate { };
+
+    /// <summary>Block 2's controls: talk key, hands-free, the mode that picks the end-of-speech pause.</summary>
+    public ActivationController Activation { get; }
+
+    /// <summary>The screen's hotwords (control names, command phrases for the mode), replaced per snapshot.</summary>
+    public MutableHotwordSource ScreenHotwords { get; }
+
+    /// <summary>What was loaded, for the console.</summary>
+    public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>"Right Shift" for the talk key.</summary>
+    public string TalkKeyName => KeyNames.Describe(TalkKeyCode(_options));
+
+    /// <summary>Completes when a replayed WAV file has been processed and its last event raised.</summary>
+    public Task Finished => _pump ?? Task.CompletedTask;
+
+    /// <summary>
+    /// Block 12 -> Block 4: the hotwords for the screen in front, read once per utterance by the
+    /// final pass: the on-screen control names and the command phrases for the current mode, each
+    /// also with a capital first letter (the recogniser capitalises a phrase's first word).
+    /// </summary>
+    public void SetScreenHotwords(IEnumerable<string> controlNames, IEnumerable<string> commandPhrases) =>
+        ScreenHotwords.Set(HotwordLists.WithCapitals(controlNames.Concat(commandPhrases)));
+
+    /// <summary>Loads the models and builds Blocks 1-4 (slow: seconds). Throws when a model is missing.</summary>
+    public static VoicePcSpeechSource Create(VoicePcOptions options, IClock clock)
+    {
+        var modelsDir = ModelsFolder.Resolve(options.ModelsDir);
+        var notes = new List<string> { $"Models: {modelsDir}" };
+        var sileroPath = Path.Combine(modelsDir, "silero_vad.onnx");
+        if (!File.Exists(sileroPath))
+        {
+            throw new FileNotFoundException($"{sileroPath} not found. Run external\\voice-controlled-pc\\scripts\\get-models.ps1 -NoLive, or pass --models <folder>.");
+        }
+        var parakeet = ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, modelsDir)
+            ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run external\\voice-controlled-pc\\scripts\\get-models.ps1 -NoLive.");
+        parakeet.EnsurePresent();
+        if (options.VerifyModels) parakeet.VerifyHashes();
+
+        var screenHotwords = new MutableHotwordSource();
+        IHotwordSource hotwords = options.FixedHotwords.Count > 0
+            ? new CompositeHotwordSource(screenHotwords, new StaticHotwordSource(options.FixedHotwords))
+            : screenHotwords;
+        ISegmentRecognizer? final = null;
+        IStreamingRecognizer? live = null;
+        ListeningHost? listening = null;
+        try
+        {
+            final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true });
+            notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {ModelCatalog.ParakeetTdtV2Int8.Licence}");
+            if (options.LiveCaptions)
+            {
+                var spec = ModelCatalog.FastConformerStreaming80ms;
+                var files = ModelFiles.Locate(spec, modelsDir) ?? throw new FileNotFoundException($"--live-captions: {spec.Name} not found in {modelsDir}.");
+                files.EnsurePresent();
+                if (options.VerifyModels) files.VerifyHashes();
+                live = new SherpaStreamingRecognizer(new SherpaStreamingOptions { Model = files });
+                notes.Add($"Live captions: {live.Name}, {spec.Licence}");
+            }
+
+            var activation = new ActivationController();
+            var replay = options.WavPath is not null;
+            activation.SetMode(RecognitionMode.Command);
+            if (options.HandsFree || replay) activation.SetHandsFree(true);
+            IAudioSource source = replay
+                ? new WavFileSource(options.WavPath!, realTime: true)
+                : new WasapiSpeechCapture(new WasapiCaptureOptions());
+            var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
+            listening = new ListeningHost(source, vad, activation, new ListeningOptions());
+            var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions());
+            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : "Input: the default microphone (WASAPI, speech category)");
+            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes);
+        }
+        catch
+        {
+            final?.Dispose();
+            live?.Dispose();
+            listening?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            throw;
+        }
+    }
+
+    /// <summary>Starts listening, and the talk key unless a WAV file is replayed.</summary>
+    public void Start()
+    {
+        _pump = Task.Run(PumpAsync);
+        _recognition.Start();
+        _listening.Start();
+        if (_options.WavPath is null)
+        {
+            _talkKey = new TalkKeyHook(Activation, new PushToTalkOptions { VirtualKey = TalkKeyCode(_options) });
+            if (_talkKey.ShortcutWarning is { } warning) OnNotice(warning);
+            _talkKey.KeyUpLost += _ => OnNotice($"{TalkKeyName}'s release never reached voice control (a Windows prompt or an admin window had the keyboard), so listening stopped.");
+        }
+    }
+
+    /// <summary>
+    /// Part 2's mode, so Block 2 ends speech after the right pause: 300 ms in command mode, 800 ms
+    /// in dictation (the partner's defaults). Call whenever Part 2's mode can change.
+    /// </summary>
+    public void SetMode(Mode mode) => Activation.SetMode(SpeechMapping.RecognitionModeOf(mode));
+
+    public void SetHandsFree(bool on) => Activation.SetHandsFree(on);
+
+    private async Task PumpAsync()
+    {
+        await foreach (var e in _recognition.Events.ReadAllAsync().ConfigureAwait(false))
+        {
+            try
+            {
+                switch (e)
+                {
+                    case UtteranceStarted s:
+                        OnSpeechStarted(new SpeechStart(checked((int)s.UtteranceId), _clock.Ms(s.SpeechStart), SpeechMapping.ActivationOf(s.Trigger)));
+                        break;
+                    case UtteranceEnded ended:
+                        var segment = ended.Segment;
+                        OnSpeechEnded(new SpeechEnd(checked((int)segment.Id), _clock.Ms(segment.SpeechEnd), _clock.Ms(ended.Time),
+                            SpeechMapping.EndReasonOf(segment.EndReason), segment.EndReason == SegmentEndReason.Cancelled));
+                        break;
+                    case TranscriptPartial p:
+                        OnPartial(new SpeechPartial { TMs = _clock.Ms(p.Time), UtteranceId = checked((int)p.UtteranceId), Text = p.Text });
+                        break;
+                    case TranscriptFinal f:
+                        OnDecoded(SpeechMapping.DecodeOf(f));
+                        switch (SpeechMapping.FromFinal(f, _clock))
+                        {
+                            case SpeechResult result: OnFinal(result); break;
+                            case SpeechNoSpeech none: OnNoSpeech(none); break;
+                        }
+                        break;
+                    case RecognitionError error:
+                        OnNotice($"Block 3 could not decode utterance {error.UtteranceId}: {error.Message}");
+                        break;
+                    case CaptureStatusChanged status:
+                        OnNotice($"Microphone: {status.Status.State}{(status.Status.DeviceName is { } d ? $" ({d})" : "")}{(status.Status.Detail is { } detail ? $": {detail}" : "")}");
+                        break;
+                    case AudioDropped dropped:
+                        OnNotice($"Audio lost: {dropped.Packets} packet(s), {dropped.Reason}");
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                // A handler's bug must not stop the speech stream.
+                OnNotice($"Speech event handler failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+    }
+
+    private static int TalkKeyCode(VoicePcOptions options) => options.TalkKey is { } name ? KeyNames.Parse(name) : KeyNames.RightShift;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+        _talkKey?.Dispose();
+        await _listening.DisposeAsync().ConfigureAwait(false);
+        await _recognition.DisposeAsync().ConfigureAwait(false);
+        if (_pump is not null) await _pump.ConfigureAwait(false);
+        _final.Dispose();
+        _live?.Dispose();
+    }
+}
+
+/// <summary>Where the models are: --models, $VOICEPC_MODELS, else models/ or external/voice-controlled-pc/models/ searched upwards.</summary>
+public static class ModelsFolder
+{
+    public static string Resolve(string? explicitDir)
+    {
+        if (explicitDir is not null) return Path.GetFullPath(explicitDir);
+        if (Environment.GetEnvironmentVariable("VOICEPC_MODELS") is { Length: > 0 } fromEnv && Directory.Exists(fromEnv)) return Path.GetFullPath(fromEnv);
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+            {
+                foreach (var candidate in new[] { Path.Combine(dir.FullName, "models"), Path.Combine(dir.FullName, "external", "voice-controlled-pc", "models") })
+                {
+                    if (File.Exists(Path.Combine(candidate, "silero_vad.onnx"))) return candidate;
+                }
+            }
+        }
+        return Path.GetFullPath(Path.Combine("external", "voice-controlled-pc", "models"));
+    }
+}
