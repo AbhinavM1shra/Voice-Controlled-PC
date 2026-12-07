@@ -104,6 +104,7 @@ Error codes (`ActionErrors`):
 | `unknown_action` | not_supported | No handler for this action yet. |
 | `exception` | failed | An unexpected error; the act log has the details. |
 | `nothing_to_delete` | failed | `delete` of the last dictation: what Block 10 typed last is not that `args.intent_id` (something else acted since, or the typing did not finish), or focus is no longer in the element it was typed into. Nothing is removed. |
+| `duplicate_intent_id` | dropped | Block 8 (the intent bus): an intent with an `intent_id` it had published already. It never reached Block 9; nothing was done, `method` is `none`, `say` is null. Made by Block 8, so it is not in Block 10's act log. |
 
 Say keys (`SayKeys`), with the args each one carries:
 
@@ -148,3 +149,12 @@ out of its lines; Block 11 still gets the whole result.
 
 `CONTRACT.md` has no field reference for `action.result` yet: until the contract partner agrees
 the addition, this section is the reference.
+
+## Block 8 (intent bus): no message changes
+
+Block 8 carries `intent` and `action.result` unchanged. What it adds is a rule about
+`intent_id`: every source draws ids from Block 8's one counter, so ids are unique across sources
+and increase in the order Block 9 sees them. A source with no counter of its own may publish
+an intent with `intent_id` 0, which the schema does not allow; Block 8 gives it the next id
+before Block 9 or any observer sees it, so no message with id 0 is ever emitted. The one new
+error code is `duplicate_intent_id`, in the table above.

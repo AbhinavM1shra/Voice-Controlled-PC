@@ -38,9 +38,13 @@ public interface IUnderstandPipeline
 /// <summary>Running intent_id counter.</summary>
 public sealed class Sequence(int start = 1)
 {
+    private readonly Func<int>? _source;
     private int _next = start;
 
-    public int Next() => Interlocked.Increment(ref _next) - 1;
+    /// <summary>Ids from another counter: Block 8's (<c>new Sequence(bus.NextId)</c>), so every source shares one.</summary>
+    public Sequence(Func<int> source) : this() => _source = source;
+
+    public int Next() => _source?.Invoke() ?? Interlocked.Increment(ref _next) - 1;
 }
 
 public sealed class UnderstandPipeline : IUnderstandPipeline

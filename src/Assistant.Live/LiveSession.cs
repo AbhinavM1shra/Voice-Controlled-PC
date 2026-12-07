@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
@@ -79,10 +78,10 @@ public static class SpeechLine
 
 /// <summary>
 /// One typed utterance at a time: bring the target window forward, read it (live screen model),
-/// run Part 2, run Blocks 9 + 10, print every message.
+/// run Part 2, run Blocks 9 + 10 through Block 8, print every message.
 /// </summary>
 public sealed class LiveSession(
-    LiveOptions options, IUnderstandPipeline pipeline, LiveScreenModel screen, Executor executor, WindowsPlatform windows, IClock clock)
+    LiveOptions options, IUnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus, WindowsPlatform windows, IClock clock)
 {
     private readonly nint _console = windows.Platform.Windows.Foreground();
     private int _utteranceId = 1;
@@ -91,7 +90,7 @@ public sealed class LiveSession(
     public LiveOptions Options { get; set; } = options;
 
     /// <summary>Prints an expired question: the executor drops it on its own, outside any call.</summary>
-    public void Watch() => executor.ResultReady += result =>
+    public void Watch() => bus.ResultPublished += result =>
     {
         if (result.IntentId == _askedIntentId && result.Status == ActionStatus.Dropped && result.Say is null)
         {
@@ -102,7 +101,7 @@ public sealed class LiveSession(
 
     public async Task SayAsync(string line)
     {
-        if (executor.Pending is not null && line.ToLowerInvariant() is "yes" or "no")
+        if (bus.Pending is not null && line.ToLowerInvariant() is "yes" or "no")
         {
             await AnswerAsync(line.Equals("yes", StringComparison.OrdinalIgnoreCase)).ConfigureAwait(false);
             return;
@@ -124,7 +123,7 @@ public sealed class LiveSession(
                 Console.WriteLine($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch windows during the delay, or use --app.");
                 continue;
             }
-            var result = await executor.Run(intent).ConfigureAwait(false);
+            var result = await bus.Publish(intent).ConfigureAwait(false); // Block 8: the only way to Block 9
             Report(result);
         }
         ReturnToConsole();
@@ -150,16 +149,16 @@ public sealed class LiveSession(
     {
         if (!yes)
         {
-            if (executor.Reject() is { } rejected) Report(rejected);
+            if (await bus.Reject().ConfigureAwait(false) is { } rejected) Report(rejected);
             _askedIntentId = null;
             return;
         }
         // The pending intent acts on the window it was meant for: bring it back first.
         if (!await BringTargetAsync().ConfigureAwait(false)) return;
-        if (executor.Confirm() is { } confirmed)
+        if (await bus.Confirm().ConfigureAwait(false) is { } confirmed)
         {
             _askedIntentId = null;
-            Report(await confirmed.ConfigureAwait(false));
+            Report(confirmed);
         }
         else
         {

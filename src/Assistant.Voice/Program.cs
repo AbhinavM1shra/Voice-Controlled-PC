@@ -48,11 +48,13 @@ var clock = new SystemClock();
 var apps = AppIndex.Scan();
 var data = UnderstandData.Load().WithApps(apps.Spoken);
 var assist = LanguageAssist.Create(data.Config.Slm);
-var pipeline = new UnderstandPipeline(data, clock, assist: assist);
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
 using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }),
     HandlerSet.Create(windows.Platform, apps.Apps), screen, clock);
+// Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
+using var bus = new IntentBus(executor, clock);
+var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
 
 Console.WriteLine("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...");
 VoicePcSpeechSource speech;
@@ -74,7 +76,7 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
     return 1;
 }
 
-await using var session = new VoiceSession(options, data, pipeline, screen, executor, windows, speech, clock);
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock);
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps from the Start menu ({apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");

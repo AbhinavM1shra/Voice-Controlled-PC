@@ -10,9 +10,9 @@ namespace Assistant.Act.Execution;
 /// every one. The safety gate decides first: drop, ask (one pending slot, expires after
 /// <see cref="ExecutorOptions.ConfirmWindow"/>), or run. <c>stop</c> skips the queue: it cancels
 /// the running action, the queued ones and any pending question. Never throws: every failure
-/// becomes a result.
+/// becomes a result. In the apps it is reached only through Block 8 (<see cref="IntentBus"/>).
 /// </summary>
-public sealed class Executor : IDisposable
+public sealed class Executor : IDisposable, IIntentRunner
 {
     private readonly SafetyGate _gate;
     private readonly IReadOnlyDictionary<IntentAction, IActionHandler> _handlers;

@@ -35,6 +35,7 @@ var clock = new SystemClock();
 var options = new ExecutorOptions();
 using var windows = new WindowsPlatform();
 using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = Assistant.Understand.UnderstandData.Load().Config.RiskWords }), HandlerSet.Create(windows.Platform), new NoScreen(clock), clock, options);
+using var bus = new IntentBus(executor, clock); // Block 8: the one door to Block 9
 
 // The first UI Automation call takes about a second: make it now, not inside the action's timing.
 try
@@ -51,14 +52,14 @@ if (request.DelaySeconds > 0)
     await Task.Delay(TimeSpan.FromSeconds(request.DelaySeconds));
 }
 
-var result = await executor.Run(TryArgs.Intent(request, clock));
+var result = await bus.Publish(TryArgs.Intent(request, clock));
 Print(result);
 if (result.Status == ActionStatus.NeedsConfirm)
 {
-    if (request.Confirm && executor.Confirm() is { } confirmed)
+    if (request.Confirm && await bus.Confirm() is { } confirmed)
     {
         Console.Error.WriteLine("--confirm: the user said yes.");
-        result = await confirmed;
+        result = confirmed;
         Print(result);
     }
     else

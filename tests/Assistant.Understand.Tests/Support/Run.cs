@@ -15,11 +15,11 @@ public sealed class Run
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 
     public Run(FakeApp app = FakeApp.Outlook, ListState list = ListState.None, Understand.Assist.ILanguageAssist? assist = null,
-        UnderstandData? data = null)
+        UnderstandData? data = null, Sequence? intentIds = null)
     {
         Screen = new FakeScreenModel(new ScriptedClock(9_000), app);
         if (list != ListState.None) Screen.SetListState(list);
-        Pipeline = new UnderstandPipeline(data ?? Data, new ScriptedClock(10_000), assist: assist);
+        Pipeline = new UnderstandPipeline(data ?? Data, new ScriptedClock(10_000), intentIds, assist: assist);
     }
 
     /// <summary>Through ProcessAllAsync (block 6b included); the last result.</summary>

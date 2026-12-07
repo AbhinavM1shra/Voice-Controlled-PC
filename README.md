@@ -36,7 +36,7 @@ and the Block 5 ports), runs with `:suite`: every case with the SLM and grammar 
 
 ## Full pipeline: Blocks 1 to 12
 
-The main path is his Blocks 1-4 -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10. Block 12
+The main path is his Blocks 1-4 -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 8 -> Block 9 -> Block 10. Block 12
 feeds Part 2 the screen and Block 4 the names on it, and Block 11 is told what happened.
 `Assistant.Voice` runs all of it in one process on the real desktop. "His" is the partner's
 repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC), a git
@@ -53,7 +53,7 @@ submodule at `external/voice-controlled-pc` pinned to 55b6afa and never edited h
 | 6 | Command engine: phrases -> intents, control matching, recovery commands | this | `Assistant.Understand` (`Commands/CommandEngine`, `UnderstandPipeline`) |
 | 6b | SLM escalation for a command-mode kind none (optional) | this | `Assistant.Understand` (`Assist/SlmEscalation`, `OpenVinoAssist`) |
 | 7 | Dictation: fillers, repeats, self-corrections, lists | this | `Assistant.Understand` (`Dictation/DictationEngine`, `ListStateMachine`) |
-| 8 | Not defined in either repo: no project implements it and none of his layers maps to it | - | - |
+| 8 | Intent bus: the one door to Block 9 for every source; `intent_id`s, publish order, observers (see [Block 8](#block-8-intent-bus)) | this | `Assistant.Contracts` (`IntentBus`, `IIntentRunner`); Part 2 draws its ids from it (`Sequence(bus.NextId)`) |
 | 9 | Safety gate: drop, ask first, or run | this | `Assistant.Act` (`Safety/SafetyGate`) |
 | 10 | Action executor: UI Automation, keyboard, apps; one `action.result` per intent | this | `Assistant.Act` (`Execution/Executor`, `Handlers/*`) |
 | 11 | Feedback: `action.result.say` keys as words | this sends the keys; his bar shows his own pipeline today | `Assistant.Act` fills `say`; the consoles print "Block 11 would say". His `VoicePc.Feedback` and `VoicePc.Bar` showing our results is the next joint piece |
@@ -321,6 +321,36 @@ Aligned with the partner architecture (Layer 4 and 5a), with no change to any me
   `list_state` for the stretches after it. `Process` keeps one result per utterance (the
   examples use it).
 
+## Block 8: intent bus
+
+The single place every intent meets before Block 9, whatever its source: Part 2 (Blocks 6, 6b
+and 7) and the recovery commands today; keys, switches, gestures and the pointer (`intent.source`)
+later. `IntentBus` in `Assistant.Contracts`: in process, in memory, no Windows APIs.
+
+- **One door.** `Assistant.Voice`, `Assistant.Live` and `Assistant.Act.Try` hold the bus, never
+  the executor: `Publish(intent)`, and `Confirm()` / `Reject()` for Block 9's question. Only the
+  bus calls Block 9 (`IIntentRunner`, which `Executor` implements), so nothing gets past the
+  safety gate, recovery commands and chains included.
+- **Not a second queue.** A `System.Threading.Channels` channel with one reader, which hands each
+  intent to Block 9 and does not wait for its action. Block 10's queue still runs one action at
+  a time, and "stop" still skips that queue: it cancels the running action, the queued ones and
+  any question. Yes and no go through the channel too, so they keep their place in line.
+- **Order and identity.** Intents reach Block 9 in the order they were published. The bus owns
+  the `intent_id` counter: Part 2 draws from it (`new Sequence(bus.NextId)`), an intent
+  published with `intent_id` 0 gets the next id, and the counter moves past any higher id it
+  sees. An id published already (within the last 4096) never reaches Block 9: its
+  `action.result` is `dropped`, error `duplicate_intent_id`.
+- **Observers.** `IntentPublished` (each intent as it goes to Block 9) and `ResultPublished`
+  (every `action.result`: Block 10's and the bus's own). The consoles use it for the expired
+  question today; it is the event his status bar would take. An observer that throws is skipped.
+- **Messages unchanged.** The bus carries the contract's `intent` and `action.result` as they
+  are; the one addition is the error code ([CONTRACT-CHANGES.md](CONTRACT-CHANGES.md)). Not in
+  v1: priorities between sources, transport between processes, persistence. It logs nothing.
+- **Known limit.** The voice and Live consoles still wait for each action's result before they
+  take the next utterance (the next screen read should show what the last action did). So a
+  spoken "stop" during a long `type_text` waits for it to finish, although Blocks 8 and 10
+  would both let it through at once.
+
 ## Blocks 9 + 10: safety gate and action executor
 
 Takes an `intent` and performs it on Windows. Every intent gets exactly one `action.result`
@@ -413,6 +443,7 @@ Every block has unit tests that need no desktop, and a way to try it by hand. Th
 | 6b SLM escalation | `SlmEscalationTests`, `BenchIntegrationTests` | harness `:slm status`, `:bench` |
 | 7 dictation | `DictationEngineTests`, `DictationPropertyTests`, `TextHelperTests` | harness with `demo/block7-demo.txt` |
 | Part 2 as a whole | `ExampleTests` (examples A-F), `ContractTests` | harness, `:suite` |
+| 8 intent bus | `IntentBusTests` (both projects), `Block8BoundaryTests` | every console below goes through it |
 | 9 safety gate | `SafetyGateTests` | `Assistant.Act.Try ... --conf 0.7` asks first; add `--confirm` to say yes |
 | 10 executor | `ExecutorTests`, `HandlerTests`, `ResolveTests`, `ActionResultContractTests` | `Assistant.Act.Try` |
 | Part 3 stand-in | `ScreenReadingTests` | `Assistant.Live`, `:screen` |
@@ -430,7 +461,7 @@ locked while it runs and the build cannot copy over them.
 
 `Assistant.Live` starts where Block 5 starts and ends where Block 10 ends. For each typed
 line it reads the window in front with UI Automation, runs Part 2 on that snapshot, then
-Block 9 and Block 10, and prints the `mode.decision`, `intent` and `action.result` and what
+Blocks 8, 9 and 10, and prints the `mode.decision`, `intent` and `action.result` and what
 Block 11 would say. The screen reading stands in for Part 3: the app, the focused text field
 and up to 300 usable controls nearest the focus, with `list_state` always none and no events.
 A big window such as a browser can take a second or more to read.

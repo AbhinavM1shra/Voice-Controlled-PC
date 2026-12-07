@@ -66,11 +66,12 @@ has a workaround.
 ## Next joint piece (not started)
 
 - **His status bar shows `action.result`.** Today `VoicePc.Bar` shows what his own pipeline did.
-  On the main path (his Blocks 1-4 -> our Blocks 5-7 -> our Blocks 9-10) it should show our
-  `action.result` and Block 11's `say`: "Done", "Block 9 asks: close this window? yes or no",
-  "Heard 'thanks for the update'. Say 'type that' to type it." Needs an agreed way for this repo
-  to push results to his bar (an event on a shared interface, or the bar hosting Part 2), and
-  words for each say key: the list is in CONTRACT-CHANGES.md. New since the first list:
+  On the main path (his Blocks 1-4 -> our Blocks 5-7 -> Block 8 -> our Blocks 9-10) it should
+  show our `action.result` and Block 11's `say`: "Done", "Block 9 asks: close this window? yes or
+  no", "Heard 'thanks for the update'. Say 'type that' to type it." Block 8's
+  `IntentBus.ResultPublished` is the event to take: every `action.result`, in process. Still
+  needed: a way for his bar to subscribe from this process (the bar hosted here, or Part 2
+  hosting it), and words for each say key: the list is in CONTRACT-CHANGES.md. New since the first list:
   `heard.type_that {heard}`, `deleted.dictation {chars}`, `failed.nothing_to_delete`.
   `heard.type_that` carries the user's words, so the bar must not log them.
 

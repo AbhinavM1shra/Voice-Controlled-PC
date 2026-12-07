@@ -44,12 +44,14 @@ catch (Exception e) when (e is ArgumentException or FormatException)
 var clock = new SystemClock();
 var data = UnderstandData.Load();
 var assist = LanguageAssist.Create(data.Config.Slm);
-var pipeline = new UnderstandPipeline(data, clock, assist: assist);
-pipeline.Escalation.Log += message => Console.WriteLine($"  (6b: {message})");
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
 using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }), HandlerSet.Create(windows.Platform), screen, clock);
-var session = new LiveSession(options, pipeline, screen, executor, windows, clock);
+// Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
+using var bus = new IntentBus(executor, clock);
+var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
+pipeline.Escalation.Log += message => Console.WriteLine($"  (6b: {message})");
+var session = new LiveSession(options, pipeline, screen, bus, windows, clock);
 session.Watch();
 
 var interactive = !Console.IsInputRedirected;

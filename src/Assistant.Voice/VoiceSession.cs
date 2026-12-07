@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.Channels;
-using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
@@ -27,7 +26,7 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly IUnderstandPipeline _pipeline;
     private readonly UnderstandData _data;
     private readonly LiveScreenModel _screen;
-    private readonly Executor _executor;
+    private readonly IntentBus _bus;
     private readonly WindowsPlatform _windows;
     private readonly VoicePcSpeechSource _speech;
     private readonly IClock _clock;
@@ -48,14 +47,14 @@ public sealed class VoiceSession : IAsyncDisposable
         public long DoneMs { get; set; }
     }
 
-    public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, Executor executor,
+    public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
         WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock)
     {
         Options = options;
         _data = data;
         _pipeline = pipeline;
         _screen = screen;
-        _executor = executor;
+        _bus = bus;
         _windows = windows;
         _speech = speech;
         _clock = clock;
@@ -104,7 +103,7 @@ public sealed class VoiceSession : IAsyncDisposable
         });
         _speech.OnPartial += partial => Print($"  ... {partial.Text}");
         _speech.OnNotice += notice => Print($"  ({notice})");
-        _executor.ResultReady += result =>
+        _bus.ResultPublished += result =>
         {
             if (result.IntentId == _askedIntentId && result.Status == ActionStatus.Dropped && result.Say is null)
             {
@@ -228,7 +227,7 @@ public sealed class VoiceSession : IAsyncDisposable
         Print("-- speech.final");
         Print(ContractJson.Serialize(speech, Options.Pretty));
 
-        if (_executor.Pending is not null && YesOrNo(speech.Text) is { } yes)
+        if (_bus.Pending is not null && YesOrNo(speech.Text) is { } yes)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
             await AnswerAsync(yes).ConfigureAwait(false);
@@ -257,7 +256,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
                 continue;
             }
-            var result = await _executor.Run(intent).ConfigureAwait(false);
+            var result = await _bus.Publish(intent).ConfigureAwait(false); // Block 8: the only way to Block 9
             actions.Add(result);
             Report(result);
         }
@@ -283,14 +282,14 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         if (!yes)
         {
-            if (_executor.Reject() is { } rejected) Report(rejected);
+            if (await _bus.Reject().ConfigureAwait(false) is { } rejected) Report(rejected);
             _askedIntentId = null;
             return;
         }
-        if (_executor.Confirm() is { } confirmed)
+        if (await _bus.Confirm().ConfigureAwait(false) is { } confirmed)
         {
             _askedIntentId = null;
-            Report(await confirmed.ConfigureAwait(false));
+            Report(confirmed);
         }
         else
         {

@@ -74,11 +74,14 @@ public static class ActionErrors
     public const string Exception = "exception";
     /// <summary>delete of the last dictation: what Block 10 typed last is not that dictation, or not in this field.</summary>
     public const string NothingToDelete = "nothing_to_delete";
+    /// <summary>Block 8: an intent with an intent_id already published; it never reached Block 9.</summary>
+    public const string DuplicateIntentId = "duplicate_intent_id";
 
     public static IReadOnlyList<string> All { get; } =
     [
         FocusChanged, ElevatedWindow, KeysHeld, TerminalEnter, TargetGone, NotEnabled, PatternMissing,
         AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception, NothingToDelete,
+        DuplicateIntentId,
     ];
 }
 
