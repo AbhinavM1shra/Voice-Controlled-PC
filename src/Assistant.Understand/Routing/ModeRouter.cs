@@ -5,7 +5,9 @@ using Assistant.Understand.Text;
 namespace Assistant.Understand.Routing;
 
 /// <param name="Body">Tokens after a leading escape or force-command word (all tokens if there was none).</param>
-/// <param name="Escaped">Started with an escape word ("literal", "type"): always dictation.</param>
+/// <param name="Escaped">Started with an escape word ("literal", "type"): always dictation. Also set when a
+/// recovery forces the words to dictation and they start with an escape or "command" word: that
+/// first word is not typed.</param>
 /// <param name="Match">The best phrase match, when the decision is command (null if nothing matched).</param>
 /// <param name="AllPass">All four checks passed, so a command decision can run. False in
 /// command mode for an utterance that is not a usable command: Block 6 reports kind none.</param>
@@ -45,7 +47,12 @@ public sealed class ModeRouter
         _appNames = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
     }
 
-    public RouteResult Route(SpeechResult speech, ScreenSnapshot screen, PipelineState state, IClock clock)
+    /// <param name="force">
+    /// For the recovery commands (Part 2's Block 6): route these words as dictation ("type that") or
+    /// as a command ("make that a command") whatever the listening mode, as a leading escape or
+    /// "command" word would. A leading escape or "command" word already in the words is dropped.
+    /// </param>
+    public RouteResult Route(SpeechResult speech, ScreenSnapshot screen, PipelineState state, IClock clock, Mode? force = null)
     {
         var normalized = _normalizer.Normalize(speech);
         var tokens = normalized.Tokens;
@@ -54,10 +61,16 @@ public sealed class ModeRouter
 
         var always = live.Where(c => !c.CommandModeOnly).ToList();
         var lead = state.Mode == RouterMode.Normal ? LeadOf(tokens, always, maxNameWords) : Lead.None;
-        var escaped = lead == Lead.Escape;
+        var escaped = force switch
+        {
+            Mode.Dictation => lead != Lead.None,
+            Mode.Command => false,
+            _ => lead == Lead.Escape,
+        };
         var body = lead == Lead.None ? tokens : tokens.Skip(1).ToList();
-        var commandMode = state.Mode == RouterMode.Normal
-            && (lead == Lead.ForceCommand || (lead == Lead.None && state.ListeningMode(screen) == Mode.Command));
+        var commandMode = state.Mode == RouterMode.Normal && (force is null
+            ? lead == Lead.ForceCommand || (lead == Lead.None && state.ListeningMode(screen) == Mode.Command)
+            : force == Mode.Command);
         // "back", "click", "louder", a bare number: commands only in command mode; while dictating they are words.
         if (!commandMode) live = always;
 
@@ -90,7 +103,7 @@ public sealed class ModeRouter
         if (body.Count == 0) mode = Mode.Ignore;
         else if (state.Mode == RouterMode.Sleep) mode = allPass ? Mode.Command : Mode.Sleep;
         else if (state.Mode == RouterMode.Spelling) mode = allPass ? Mode.Command : Mode.Spelling;
-        else if (escaped) mode = Mode.Dictation;
+        else if (escaped || force == Mode.Dictation) mode = Mode.Dictation;
         else if (commandMode) mode = Mode.Command;
         else mode = allPass ? Mode.Command : Mode.Dictation;
 

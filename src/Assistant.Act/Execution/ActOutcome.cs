@@ -19,6 +19,8 @@ public sealed record ActOutcome
     public UndoStep? Undo { get; init; }
     /// <summary>type_text only: how many characters were typed. The log keeps this; never the text.</summary>
     public int? TextLength { get; init; }
+    /// <summary>type_text only: the element that had focus when typing, if UI Automation could say.</summary>
+    public Platform.IUiElement? TypedInto { get; init; }
 
     public static ActOutcome Done(ExecMethod method, SayMessage? say, bool? verified = null) =>
         new() { Status = ActionStatus.Done, Method = method, Say = say, Verified = verified };

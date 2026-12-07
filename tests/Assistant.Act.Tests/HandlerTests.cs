@@ -915,7 +915,8 @@ public class HandlerTests
 
         var missing = Enum.GetValues<IntentAction>().Where(a => !set.ContainsKey(a)).Order().ToList();
 
-        Assert.Equal([.. Unsupported.Append(IntentAction.Stop).Order()], missing);
+        // delete has a handler for the last dictation ("make that a command"); any other delete is still not_supported.
+        Assert.Equal([.. Unsupported.Where(a => a != IntentAction.Delete).Append(IntentAction.Stop).Order()], missing);
     }
 
     public static TheoryData<IntentAction> UnsupportedActions => new(Unsupported);

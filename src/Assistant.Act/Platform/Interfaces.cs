@@ -108,7 +108,7 @@ public interface IWindowManager
     uint ClipboardSequence();
 }
 
-public enum Key { Ctrl, Shift, Alt, Tab, Enter, Left, A, C, V, Z }
+public enum Key { Ctrl, Shift, Alt, Tab, Enter, Left, A, C, V, Z, Backspace }
 
 /// <summary>Synthetic keyboard input.</summary>
 public interface IInput

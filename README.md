@@ -111,6 +111,36 @@ Four behaviours of the partner's Block 5 (his Layer 4: `Router`, `BuiltInPhrases
   names are Block 4's hotwords, and Block 10's open_app / switch_app start an app by its
   shortcut (`InstalledApps`). Harness and Live do not scan, so they keep `known_apps` only.
 
+## Recovery commands: "type that", "make that a command"
+
+For when the mode guessed wrong. Both are in commands.yaml (`args.recovery`) and off the 6b menu
+(`slm.menu_exclude`); Part 2's Block 6 handles them itself.
+
+- **Block 11's hint.** A command-mode utterance that ends kind none with no SLM pick (no match, a
+  failed check, no such control, or 6b found nothing) gets `say: heard.type_that {heard}` on its
+  dropped `action.result`: "Heard 'thanks for the update'. Say 'type that' to type it." Not for
+  a command v1 lacks (`needs_v2_action`) or a model pick below its threshold (silent by design).
+- **"type that"** ("type it") types the last words heard, cleaned as Block 7 would for the
+  focused field: one `type_text` with this utterance's id, `args.recovery: "type_that"` and
+  `args.from_utterance_id`. The last words heard are the last utterance (or part) Part 2 routed
+  that was not a recovery phrase or a setting ("command mode"); a leading "command" or escape
+  word is left out. While dictating it types the last words again.
+- **"make that a command"** ("make it a command", "that was a command") gives two pairs. First a
+  `delete` with `args.scope: "last_dictation"` and `args.intent_id` naming the last `type_text`
+  Part 2 sent (only while nothing but settings came after it). Block 10 presses Backspace once per
+  character it logged for that intent, and only if that `type_text` finished, is still the last
+  thing it did (settings, drops and not_supported in between are fine) and focus is still on the
+  element it typed into; otherwise `failed nothing_to_delete` and nothing is removed. Then the
+  same words routed as a command through Blocks 5 and 6, with 6b if they come out kind none.
+- **Confidence.** Both use the confidence of the recovery phrase, not of the earlier words: the
+  user has seen the typed text or heard it read back, and says what it was.
+- **Kept in memory only.** The last words heard live in `PipelineState` (`LastHeard`,
+  `LastDictation`), never on disk.
+- **Known limits.** Block 9 judges the delete and the command separately: if the delete is asked
+  about (confidence between `AskAt` and `RunAt`) the command still runs at once, and the delete
+  then finds something else acted and removes nothing. An app that changes typed text (Word's
+  AutoCorrect turning "--" into a dash) makes the logged length wrong by that much.
+
 ## Interpretations beyond the brief
 
 Agreed with the contract owner:
@@ -242,12 +272,14 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
   for a control. A blocked action makes no OS call.
 - **Actions.** toggle, invoke, expand, collapse, focus, scroll, open_app (Notepad, Word, Edge,
   File Explorer, Settings; an open window is switched to), switch_app, minimize_window,
-  close_window, copy, paste, undo, go_back, select all, new_line, new_paragraph, type_text, and
-  the internal ones (pause_listening, set_mode, captions_toggle, show_changes, ask_user).
-  `not_supported`: list_start, list_next, list_end, indent, outdent, delete, restore, and select
-  without scope `all`.
-- **Log.** `demo/output/act-log.jsonl`, one line per result with the executor's notes.
-  Typed text is never logged, only its length. The last 20 results with an `undo` are kept.
+  close_window, copy, paste, undo, go_back, select all, new_line, new_paragraph, type_text, delete
+  of the last dictation ("make that a command": Backspace x the logged length), and the internal
+  ones (pause_listening, set_mode, captions_toggle, show_changes, ask_user).
+  `not_supported`: list_start, list_next, list_end, indent, outdent, restore, any other delete,
+  and select without scope `all`.
+- **Log.** `demo/output/act-log.jsonl`, one line per result with the executor's notes. No
+  words: typed text only as its length, and the say args that carry words (`text`, `heard`) are
+  left out of the line. The last 20 results with an `undo` are kept.
 
 Try it: bring the window to the front during the `--delay` (default 3 s). The intent has
 `snapshot_id` -1 (there is no screen model here), so `focus_changed` is skipped and the target

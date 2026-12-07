@@ -143,6 +143,31 @@ public class VoiceLogTests
         Assert.DoesNotContain("meeting", WordsIn(entry));
     }
 
+    [Fact]
+    public async Task Block_11s_heard_hint_reaches_the_log_as_its_key_only()
+    {
+        // Command mode: "thanks for the update" is kind none, and Block 10 says heard.type_that {heard}.
+        var pipeline = new UnderstandPipeline(Fixtures.Data, new FixedClock());
+        var speech = Fixtures.Speech("thanks for the update", 0.93);
+        var results = await pipeline.ProcessAllAsync(speech, Fixtures.Screen());
+        var none = Assert.Single(results).intent!;
+        var hint = new ActionResult
+        {
+            TMs = 2010, IntentId = none.IntentId, UtteranceId = none.UtteranceId, SnapshotId = none.SnapshotId,
+            Action = IntentAction.None, Target = null, Status = ActionStatus.Dropped, Verified = null,
+            Method = ExecMethod.None, StateBefore = null, StateAfter = null, Error = null, Sensitive = false,
+            Say = Act.Execution.HeardHint.For(none), Undo = null, ExecMs = 0, VerifyMs = 0,
+        };
+        Assert.Equal(SayKeys.HeardTypeThat, hint.Say!.Key);
+        var times = new UtteranceTimes { SpeechStartMs = 1000, SpeechEndMs = 1700, TranscriptMs = 2000, IntentMs = 2004 };
+
+        var entry = VoiceLog.Entry(speech, results, [hint], times, logWords: false);
+
+        Assert.Equal(SayKeys.HeardTypeThat, entry["actions"]![0]!["say"]!.GetValue<string>());
+        Assert.DoesNotContain("thanks", WordsIn(entry));
+        Assert.DoesNotContain("update", WordsIn(entry));
+    }
+
     /// <summary>Every word in every string value and property name of the entry, lowercased.</summary>
     private static HashSet<string> WordsIn(JsonNode? node)
     {

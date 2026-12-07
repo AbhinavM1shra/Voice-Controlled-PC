@@ -29,6 +29,9 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
 
     public TimeProvider Time { get; } = time;
 
+    /// <summary>What Block 10 typed last, while nothing else has acted since: for the delete of the last dictation.</summary>
+    public TypedRecord? LastTyped { get; init; }
+
     public IReadOnlyList<string> Notes
     {
         get { lock (_lock) return [.. _notes]; }
@@ -75,3 +78,13 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
         public void Dispose() => owner.AddVerify(owner.Time.GetElapsedTime(start).Ticks);
     }
 }
+
+/// <summary>
+/// The last type_text Block 10 finished, while no other action that could change the text or the
+/// focus has run since. "make that a command" removes exactly this: Backspace x <see cref="Chars"/>.
+/// </summary>
+/// <param name="IntentId">The type_text intent.</param>
+/// <param name="Chars">Characters typed: the length the act log keeps.</param>
+/// <param name="Element">The element that had focus when typing, if UI Automation could say.</param>
+/// <param name="Process">The focused app's process then, from the screen snapshot.</param>
+public sealed record TypedRecord(int IntentId, int Chars, Platform.IUiElement? Element, string? Process);

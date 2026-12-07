@@ -78,24 +78,49 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public async Task<IReadOnlyList<(ModeDecision decision, Intent? intent)>> ProcessAllAsync(
         SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
     {
-        var results = ProcessAll(speech, screen).ToList();
-        for (var i = 0; i < results.Count; i++)
+        var steps = Steps(speech, screen);
+        var results = new List<(ModeDecision decision, Intent? intent)>(steps.Count);
+        foreach (var (decision, intent, recovered) in steps)
         {
-            var (decision, intent) = results[i];
-            if (intent is null || !Escalation.ShouldEscalate(decision, intent, speech, screen, State)) continue;
-            var better = await Escalation.EscalateAsync(intent, decision, speech, screen, State, _clock, ct).ConfigureAwait(false);
+            // A recovered command is judged on the words it came from ("make that a command").
+            var words = recovered ?? speech;
+            if (intent is null || !Escalation.ShouldEscalate(decision, intent, words, screen, State))
+            {
+                results.Add((decision, intent));
+                continue;
+            }
+            var better = await Escalation.EscalateAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
             State.Apply(better, screen);
-            results[i] = (decision, better);
+            results.Add((decision, better));
         }
         return results;
     }
 
     public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
 
+    /// <summary>
+    /// One result. "make that a command" gives two (the delete, then the command): this returns
+    /// the delete only, so use <see cref="ProcessAll"/> for live speech.
+    /// </summary>
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
+        var first = Step(speech, screen)[0];
+        return (first.Decision, first.Intent);
+    }
+
+    /// <param name="Recovered">The earlier words a recovery command acted on, with this utterance's
+    /// id; null for an ordinary result.</param>
+    private sealed record StepResult(ModeDecision Decision, Intent? Intent, SpeechResult? Recovered);
+
+    /// <summary>Blocks 5, 6 and 7 on one utterance or part of one: one result, or two for "make that a command".</summary>
+    private List<StepResult> Step(SpeechResult speech, ScreenSnapshot screen)
+    {
         State.Observe(screen);
+        var listening = State.Mode == RouterMode.Normal;
         var route = Route(speech, screen, _clock);
+        var recovery = route.Match?.Command.Recovery;
+        if (recovery is not null && route is { AllPass: true, Decision.Mode: Mode.Command }) return Recover(recovery, route, speech, screen);
+
         var intent = route.Decision.Mode switch
         {
             Mode.Command => _commands.Build(route, speech, screen, State, _intentIds.Next(), _clock),
@@ -104,8 +129,95 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             _ => null, // sleep, ignore
         };
         if (intent is not null) State.Apply(intent, screen);
-        return (route.Decision, intent);
+        if (listening && recovery is null && route.Decision.Mode is Mode.Command or Mode.Dictation) State.Heard(speech, intent);
+        return [new(route.Decision, intent, null)];
     }
+
+    /// <summary>
+    /// The recovery commands (Block 6). "type that": the last words heard, routed as dictation on
+    /// this screen so Block 7 cleans them for the focused field; one type_text. "make that a
+    /// command": a delete of the last dictation (args.scope last_dictation, args.intent_id naming
+    /// its type_text; Block 10 presses Backspace for the length it logged), then the same words
+    /// routed as a command through Blocks 5 and 6 (6b may still help with a kind none). Both
+    /// carry this utterance's id and span, plus args.recovery and args.from_utterance_id. With
+    /// nothing to act on: kind none, reason nothing_heard or no_dictation.
+    /// </summary>
+    private List<StepResult> Recover(string recovery, RouteResult route, SpeechResult speech, ScreenSnapshot screen)
+    {
+        var match = route.Match!;
+        var span = Timing.Span(speech, route.Body.Skip(match.Start).Take(match.End - match.Start).Select(t => t.WordIndex));
+        if (recovery == RecoveryCommands.TypeThat)
+        {
+            if (State.LastHeard is not { } heard) return [new(route.Decision, Nothing(route, speech, screen, ReasonNothingHeard, span), null)];
+            var words = Vouched(heard, speech);
+            var typing = _router.Route(words, screen, State, _clock, force: Mode.Dictation);
+            if (typing.Decision.Mode != Mode.Dictation) return [new(route.Decision, Nothing(route, speech, screen, ReasonNothingHeard, span), null)];
+            var typed = Mark(_dictation.Build(typing, words, screen, _intentIds.Next(), _clock), recovery, heard, span);
+            if (typed.Kind == IntentKind.Dictation) State.Retyped(heard, typed);
+            return [new(typing.Decision, typed, words)];
+        }
+
+        if (State.LastDictation is not { } last) return [new(route.Decision, Nothing(route, speech, screen, ReasonNoDictation, span), null)];
+        var delete = IntentFactory.Make(speech, screen, _intentIds.Next(), _clock, IntentKind.Command, IntentAction.Delete,
+            Targets.FocusedField(screen),
+            new JsonObject
+            {
+                ["matched_phrase"] = match.Pattern.Text,
+                ["scope"] = ScopeLastDictation,
+                ["intent_id"] = last.IntentId,
+                ["recovery"] = recovery,
+                ["from_utterance_id"] = last.Words.UtteranceId,
+            },
+            speech.Confidence, span);
+        State.Apply(delete, screen);
+        State.Unmade();
+
+        var said = Vouched(last.Words, speech);
+        var asCommand = _router.Route(said, screen, State, _clock, force: Mode.Command);
+        Intent? command = null;
+        if (asCommand.Decision.Mode == Mode.Command)
+        {
+            command = Mark(_commands.Build(asCommand, said, screen, State, _intentIds.Next(), _clock), recovery, last.Words, span);
+            State.Apply(command, screen);
+        }
+        return [new(route.Decision, delete, null), new(asCommand.Decision, command, said)];
+    }
+
+    /// <summary>
+    /// The earlier words, as part of this utterance: its id, and its confidence, since the user has
+    /// seen or heard them back ("Heard '...'", the typed text) and now says what they meant.
+    /// </summary>
+    private static SpeechResult Vouched(SpeechResult words, SpeechResult now) =>
+        words with { UtteranceId = now.UtteranceId, Confidence = now.Confidence };
+
+    /// <summary>A recovered intent: this utterance's span, and where its words came from.</summary>
+    private static Intent Mark(Intent intent, string recovery, SpeechResult from, (long Start, long End) span)
+    {
+        var args = (JsonObject)intent.Args.DeepClone();
+        args["recovery"] = recovery;
+        args["from_utterance_id"] = from.UtteranceId;
+        return intent with { Args = args, TStartMs = span.Start, TEndMs = span.End };
+    }
+
+    /// <summary>A recovery command with nothing to act on: kind none, the same args shape as Block 6's.</summary>
+    private Intent Nothing(RouteResult route, SpeechResult speech, ScreenSnapshot screen, string reason, (long Start, long End) span) =>
+        IntentFactory.Make(speech, screen, _intentIds.Next(), _clock, IntentKind.None, IntentAction.None, null,
+            new JsonObject
+            {
+                ["heard"] = string.Join(' ', route.Body.Select(t => t.Text)),
+                ["matched_phrase"] = route.Match?.Pattern.Text,
+                ["reason"] = reason,
+            },
+            speech.Confidence, span);
+
+    /// <summary>kind none: "type that", but nothing has been heard yet.</summary>
+    public const string ReasonNothingHeard = "nothing_heard";
+
+    /// <summary>kind none: "make that a command", but no dictation was sent since the last command.</summary>
+    public const string ReasonNoDictation = "no_dictation";
+
+    /// <summary>The delete's args.scope: only what Block 10 typed for args.intent_id.</summary>
+    public const string ScopeLastDictation = "last_dictation";
 
     /// <summary>
     /// Block 5, plus one rule that needs the screen's controls: while dictating into a text
@@ -135,22 +247,28 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// into the whole utterance's words. A list command changes list_state for the parts after
     /// it. Without timings, gaps or a command stretch, this is <see cref="Process"/>.
     /// </summary>
-    public IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen)
+    public IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen) =>
+        Steps(speech, screen).Select(s => (s.Decision, s.Intent)).ToList();
+
+    private List<StepResult> Steps(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
         var parts = Split(speech, screen) ?? Chain(speech, screen);
-        if (parts is null) return [Process(speech, screen)];
+        if (parts is null) return Step(speech, screen);
 
-        var results = new List<(ModeDecision, Intent?)>();
+        var results = new List<StepResult>();
         var current = screen;
         foreach (var (part, offset) in parts)
         {
-            var (decision, intent) = Process(part, current);
-            if (intent is not null) ShiftWordIndices(intent, offset);
-            results.Add((decision, intent));
-            if (intent?.Args["new_list_state"]?.GetValue<string>() is { } list && ContractEnum.TryParse<ListState>(list, out var state))
+            foreach (var step in Step(part, current))
             {
-                current = current with { ListState = state };
+                // A recovered intent's removed[] points into its own earlier words, not this utterance's.
+                if (step is { Intent: { } intent, Recovered: null }) ShiftWordIndices(intent, offset);
+                results.Add(step);
+                if (step.Intent?.Args["new_list_state"]?.GetValue<string>() is { } list && ContractEnum.TryParse<ListState>(list, out var state))
+                {
+                    current = current with { ListState = state };
+                }
             }
         }
         return results;

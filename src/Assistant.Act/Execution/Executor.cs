@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Assistant.Act.Handlers;
 using Assistant.Act.Safety;
 using Assistant.Contracts;
 
@@ -28,6 +30,7 @@ public sealed class Executor : IDisposable
     private readonly Task _worker;
     private Work? _current;
     private PendingConfirm? _pending;
+    private TypedRecord? _lastTyped;
     private bool _disposed;
 
     public Executor(
@@ -61,6 +64,12 @@ public sealed class Executor : IDisposable
     /// <summary>The last results that can be undone, oldest first.</summary>
     public IReadOnlyList<ActionResult> UndoJournal => _journal.Items;
 
+    /// <summary>The last type_text, while nothing else has acted since; what the delete of the last dictation removes.</summary>
+    public TypedRecord? LastTyped
+    {
+        get { lock (_lock) return _lastTyped; }
+    }
+
     /// <summary>
     /// Gate, then act. Completes when the intent's result is known: at once for dropped,
     /// needs_confirm and stop; after the queue reaches it otherwise.
@@ -74,7 +83,7 @@ public sealed class Executor : IDisposable
             switch (verdict.Decision)
             {
                 case GateDecision.Drop:
-                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(), [], $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
+                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(HeardHint.For(intent)), [], $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
                 case GateDecision.Ask:
                     return Task.FromResult(Ask(intent, verdict.Reason ?? GateReasons.Confidence));
             }
@@ -300,7 +309,7 @@ public sealed class Executor : IDisposable
             return;
         }
 
-        var context = new ActContext(intent, CurrentScreen(), _time);
+        var context = new ActContext(intent, CurrentScreen(), _time) { LastTyped = LastTyped };
         var start = _time.GetTimestamp();
         ActOutcome outcome;
         string? note = null;
@@ -371,10 +380,32 @@ public sealed class Executor : IDisposable
     private bool Finish(Work work, ActOutcome outcome, ActContext? context, TimeSpan exec, TimeSpan verify, string? note)
     {
         if (Interlocked.Exchange(ref work.Finished, 1) == 1) return false;
+        Track(work.Intent, outcome, context);
         var notes = context?.Notes ?? [];
         var result = Publish(work.Intent, outcome, notes, note, exec, verify);
         work.Done.TrySetResult(result);
         return true;
+    }
+
+    /// <summary>
+    /// Keeps <see cref="LastTyped"/>: set by a finished type_text, kept across what did not act
+    /// (settings, not_supported, blocked, already), cleared by anything else that ran, by a
+    /// type_text that did not finish (its length is unknown) and by the delete that used it.
+    /// </summary>
+    private void Track(Intent intent, ActOutcome outcome, ActContext? context)
+    {
+        TypedRecord? next;
+        if (intent.Action == IntentAction.TypeText)
+        {
+            next = outcome is { Status: ActionStatus.Done, TextLength: > 0 }
+                ? new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, context?.Screen?.FocusedApp.Process)
+                : null;
+        }
+        else if (intent.Action == IntentAction.Delete && outcome.Status != ActionStatus.NotSupported) next = null;
+        else if (InternalHandler.Actions.Contains(intent.Action)
+            || outcome.Status is ActionStatus.NotSupported or ActionStatus.Blocked or ActionStatus.Already) return;
+        else next = null;
+        lock (_lock) _lastTyped = next;
     }
 
     private ActionResult Publish(Intent intent, ActOutcome outcome, IReadOnlyList<string> notes, string? note,
@@ -443,5 +474,30 @@ public sealed class Executor : IDisposable
     {
         public Intent Intent { get; } = intent;
         public ITimer? Timer { get; set; }
+    }
+}
+
+/// <summary>
+/// Block 11's hint for a command-mode kind none that no SLM pick replaced: "Heard '&lt;words&gt;'.
+/// Say 'type that' to type it." Only when Part 2 did not understand the words as a command (no
+/// match, a failed check, no control by that name, or 6b found nothing); not for a command
+/// contract v1 lacks (needs_v2_action), a model pick below its threshold (silent by design), a
+/// recovery with nothing to act on, or a kind none without heard words (fillers only).
+/// </summary>
+public static class HeardHint
+{
+    /// <summary>The args.reason values that get the hint.</summary>
+    public static IReadOnlySet<string> Reasons { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "no_match", "not_valid_in_state", "not_said_alone", "not_confident", "no_control_match",
+        "slm_not_a_command", "slm_unavailable", "slm_invalid",
+    };
+
+    public static SayMessage? For(Intent intent)
+    {
+        if (intent.Kind != IntentKind.None) return null;
+        if (intent.Args["reason"] is not JsonValue reason || !reason.TryGetValue<string>(out var why) || !Reasons.Contains(why)) return null;
+        if (intent.Args["heard"] is not JsonValue heard || !heard.TryGetValue<string>(out var words) || string.IsNullOrWhiteSpace(words)) return null;
+        return Say.Of(SayKeys.HeardTypeThat, ("heard", words));
     }
 }

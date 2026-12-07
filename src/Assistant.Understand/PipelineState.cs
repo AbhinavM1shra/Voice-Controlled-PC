@@ -53,9 +53,41 @@ public sealed class PipelineState
     /// <summary>The last three commands Part 2 sent, oldest first ("invoke Send"), for the SLM prompt.</summary>
     public IReadOnlyList<string> RecentCommands => _recent.ToList();
 
+    /// <summary>
+    /// The words of the last utterance (or part of one) Part 2 routed, other than a recovery
+    /// command: what "type that" types. In memory only, never logged.
+    /// </summary>
+    public SpeechResult? LastHeard { get; private set; }
+
+    /// <summary>
+    /// The last type_text Part 2 sent, with the words it came from, while nothing that acts has
+    /// been sent since (only settings such as "command mode"): what "make that a command" removes
+    /// and runs. In memory only, never logged.
+    /// </summary>
+    public LastDictation? LastDictation { get; private set; }
+
+    /// <summary>A routed utterance (not a recovery command, not a setting) and what Part 2 made of it.</summary>
+    internal void Heard(SpeechResult words, Intent? intent)
+    {
+        if (intent is { Kind: IntentKind.Command } && IsSetting(intent.Action)) return; // "command mode" is not what to type
+        LastHeard = words;
+        if (intent is { Kind: IntentKind.Dictation, Action: IntentAction.TypeText }) LastDictation = new(words, intent.IntentId);
+    }
+
+    /// <summary>"type that" typed the last words heard: that is now the last dictation.</summary>
+    internal void Retyped(SpeechResult words, Intent intent) => LastDictation = new(words, intent.IntentId);
+
+    /// <summary>"make that a command" used the last dictation up.</summary>
+    internal void Unmade() => LastDictation = null;
+
+    /// <summary>Settings: they neither type nor act on the screen, so the last dictation stays the last.</summary>
+    private static bool IsSetting(IntentAction action) =>
+        action is IntentAction.SetMode or IntentAction.PauseListening or IntentAction.CaptionsToggle or IntentAction.ShowChanges;
+
     internal void Apply(Intent intent, ScreenSnapshot screen)
     {
         if (intent.Kind != IntentKind.Command) return;
+        if (!IsSetting(intent.Action)) LastDictation = null;
         _recent.Enqueue(intent.Target is { } t ? $"{ContractEnum.ToWire(intent.Action)} {t.Name}" : ContractEnum.ToWire(intent.Action));
         while (_recent.Count > 3) _recent.Dequeue();
         switch (intent.Action)
@@ -95,3 +127,7 @@ public sealed class PipelineState
     private static string FocusKey(ScreenSnapshot screen) =>
         $"{screen.FocusedApp.Process}\n{screen.FocusedField?.Name}\n{screen.FocusedField?.ControlType}";
 }
+
+/// <param name="Words">The utterance (or part) it was dictated from.</param>
+/// <param name="IntentId">Its type_text intent: the delete names it, and Block 10 checks it typed it last.</param>
+public sealed record LastDictation(SpeechResult Words, int IntentId);

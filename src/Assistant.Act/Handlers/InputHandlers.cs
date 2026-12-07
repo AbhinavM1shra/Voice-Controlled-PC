@@ -72,7 +72,8 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     protected override Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var text = context.Arg("text") ?? "";
-        var sensitive = context.Screen?.FocusedField?.IsPassword == true || FocusedOrNull()?.IsPassword == true;
+        var focused = FocusedOrNull();
+        var sensitive = context.Screen?.FocusedField?.IsPassword == true || focused?.IsPassword == true;
         if (text.Length > 0) Platform.Input.Type(text, cancel);
 
         var say = text.Length == 0 ? null
@@ -87,6 +88,74 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             Say = say,
             Undo = text.Length > 0 ? Undo.Of(IntentAction.Undo) : null,
             TextLength = text.Length,
+            TypedInto = focused,
         });
     }
+}
+
+/// <summary>
+/// delete. Only the recovery form is supported: args.scope last_dictation ("make that a command")
+/// removes what Block 10 typed for args.intent_id, by pressing Backspace once per character it
+/// logged, and only if that type_text is still the last thing Block 10 did and focus is still
+/// on the element (else on the app) it typed into. Anything else fails nothing_to_delete and
+/// removes nothing. Every other delete ("delete that") stays not_supported.
+/// </summary>
+public sealed class DeleteHandler(ActPlatform platform) : OsHandler(platform)
+{
+    /// <summary>The delete's args.scope for the last dictation (Part 2's Block 6 sends it).</summary>
+    public const string ScopeLastDictation = "last_dictation";
+
+    protected override ActOutcome? Refuse(ActContext context) =>
+        context.Arg("scope") == ScopeLastDictation ? null : ActOutcome.NotSupported(IntentAction.Delete);
+
+    protected override Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        var typed = context.LastTyped;
+        if (typed is null || typed.IntentId != context.IntArg("intent_id"))
+        {
+            context.Note(typed is null ? "nothing typed since the last action" : $"the last type_text is intent {typed.IntentId}");
+            return Task.FromResult(NothingToDelete());
+        }
+        if (!StillThere(context, typed))
+        {
+            context.Note("focus is not where that text was typed");
+            return Task.FromResult(NothingToDelete());
+        }
+
+        var pressed = 0;
+        for (; pressed < typed.Chars && !cancel.IsCancellationRequested; pressed++) Platform.Input.Press(Key.Backspace);
+        if (pressed < typed.Chars) context.Note($"stopped after {pressed} of {typed.Chars}");
+        return Task.FromResult(new ActOutcome
+        {
+            Status = ActionStatus.Done,
+            Method = ExecMethod.Keyboard,
+            Verified = null,
+            Say = Say.Of(SayKeys.DeletedDictation, ("chars", pressed)),
+            Undo = Undo.Of(IntentAction.Undo),
+            TextLength = pressed,
+        });
+    }
+
+    /// <summary>The same element has focus, or, when UI Automation could not say then or now, the same app.</summary>
+    private bool StillThere(ActContext context, TypedRecord typed)
+    {
+        var focused = FocusedOrNull();
+        if (typed.Element is not null && focused is not null) return SameElement(typed.Element, focused);
+        return typed.Process is null || string.Equals(typed.Process, context.Screen?.FocusedApp.Process, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool SameElement(Platform.IUiElement a, Platform.IUiElement b)
+    {
+        try
+        {
+            return a.SameAs(b);
+        }
+        catch (ActException)
+        {
+            return false;
+        }
+    }
+
+    private static ActOutcome NothingToDelete() =>
+        ActOutcome.Failed(ActionErrors.NothingToDelete, Say.Of(SayKeys.FailedNothingToDelete));
 }

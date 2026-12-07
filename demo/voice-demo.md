@@ -32,11 +32,24 @@ is for.
 | 9 | Word | "toggle bold" | `toggle` Bold: the B button turns on |
 | 10 | Word | "this part is bold" | typed `This part is bold.` in bold |
 | 11 | Word | "toggle bold" | Bold off |
-| 12 | Desktop: press Win+D first | "thanks for the update" | no text field, so command mode: kind `none`, reason `no_match`. Nothing is typed |
+| 12 | Desktop: press Win+D first | "thanks for the update" | no text field, so command mode: kind `none`, reason `no_match`. Nothing is typed. Block 11: `heard.type_that` ("Heard 'thanks for the update'. Say 'type that' to type it.") |
+| 13 | Desktop | "switch to notepad" | `switch_app`: Notepad in front, dictation mode |
+| 14 | Notepad | "command mode" | `set_mode` command: `(listening mode: command, ...)`, the cursor stays in the page |
+| 15 | Notepad | "thanks for the update" | kind `none`, reason `no_match`; Block 11: `heard.type_that` again |
+| 16 | Notepad | "type that" | `type_text` `Thanks for the update.` in the page (`args.recovery` type_that, `from_utterance_id` = row 15's) |
+| 17 | Notepad | "default mode" | `set_mode` default: focus decides again, so dictation |
+| 18 | Notepad | "literal select all" | the escape word: typed `Select all.` |
+| 19 | Notepad | "make that a command" | two pairs. `delete` (`scope` last_dictation, `intent_id` = row 18's): Block 10 presses Backspace 11 times, `deleted.dictation {chars: 11}`. Then `select` all: the page is selected |
+| 20 | Notepad | "make that a command" | used up: kind `none`, reason `no_dictation`. Nothing removed |
 
 Then type `:quit`. Close Notepad and Word without saving.
 
 What to look for in the output:
+
+- **Recovery (rows 12-20).** `type that` reuses the words of the utterance before it, so the
+  intent's `args.from_utterance_id` names that one. "make that a command" removes only what Block
+  10 typed for that intent, and only if nothing else acted since; otherwise
+  `failed nothing_to_delete` and the text stays.
 
 - **Heard text and confidence.** Each word's confidence too; the utterance's is the lowest word.
 - **`screen: ... read in N ms from the start of speech`.** The control read starts when you start

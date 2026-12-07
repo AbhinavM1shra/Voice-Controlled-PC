@@ -169,6 +169,27 @@
   target: focused_field
   valid_states: [any]
 
+# ---- Recovery ---------------------------------------------------------------------------
+# args.recovery marks them; Part 2 handles them itself rather than sending the action as is.
+# type_that: types the last words heard, cleaned as Block 7 would, into the focused element
+#   (command mode heard dictation: "Heard '...'. Say 'type that' to type it.").
+# make_that_a_command: a delete of the last dictation (Block 10 presses Backspace for the
+#   length it logged when it typed it), then the same words run as a command through
+#   Blocks 5-6. Both are off the 6b menu (slm.menu_exclude).
+- id: type_that
+  patterns: ["type that", "type it"]
+  action: type_text
+  target: focused_field
+  args: { recovery: type_that }
+  valid_states: [any]
+
+- id: make_that_a_command
+  patterns: ["make that a command", "make it a command", "that was a command"]
+  action: delete
+  target: focused_field
+  args: { recovery: make_that_a_command }
+  valid_states: [any]
+
 - id: copy
   patterns: ["copy", "copy that", "copy it"]
   action: copy

@@ -79,6 +79,24 @@ public sealed record CommandDef(
 
     /// <summary>The action this would be in contract v2 (action: none in v1): Block 6 gives kind none, reason needs_v2_action.</summary>
     public string? V2Action => Action == IntentAction.None ? Args["v2_action"]?.GetValue<string>() : null;
+
+    /// <summary>
+    /// <see cref="RecoveryCommands.TypeThat"/> or <see cref="RecoveryCommands.MakeThatACommand"/>
+    /// (args.recovery): Part 2 handles the phrase itself instead of sending the action as is.
+    /// </summary>
+    public string? Recovery => Args["recovery"]?.GetValue<string>();
+}
+
+/// <summary>The recovery commands' args.recovery values (data/commands.yaml).</summary>
+public static class RecoveryCommands
+{
+    /// <summary>"type that": type the last words heard, cleaned as Block 7 would.</summary>
+    public const string TypeThat = "type_that";
+
+    /// <summary>"make that a command": delete the last dictation, then run its words as a command.</summary>
+    public const string MakeThatACommand = "make_that_a_command";
+
+    public static IReadOnlyList<string> All { get; } = [TypeThat, MakeThatACommand];
 }
 
 /// <summary>data/commands.yaml, validated.</summary>
@@ -134,6 +152,8 @@ public sealed class CommandCatalog
             throw new InvalidDataException($"{where}: action none needs args.v2_action (the action it would be in contract v2).");
         if (def.Patterns.Any(p => p.LiteralCount == 0) && !def.CommandModeOnly)
             throw new InvalidDataException($"{where}: a pattern with no words (a bare <number>) must be command_mode_only.");
+        if (def.Recovery is { } recovery && !RecoveryCommands.All.Contains(recovery))
+            throw new InvalidDataException($"{where}: args.recovery '{recovery}' is not one of {string.Join(", ", RecoveryCommands.All)}.");
         return def;
     }
 

@@ -72,11 +72,13 @@ public static class ActionErrors
     public const string UnknownAction = "unknown_action";
     /// <summary>An unexpected error; the log has the details.</summary>
     public const string Exception = "exception";
+    /// <summary>delete of the last dictation: what Block 10 typed last is not that dictation, or not in this field.</summary>
+    public const string NothingToDelete = "nothing_to_delete";
 
     public static IReadOnlyList<string> All { get; } =
     [
         FocusChanged, ElevatedWindow, KeysHeld, TerminalEnter, TargetGone, NotEnabled, PatternMissing,
-        AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception,
+        AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception, NothingToDelete,
     ];
 }
 
@@ -187,4 +189,15 @@ public static class SayKeys
     public const string Typed = "typed";
     /// <summary>{chars}: typed into a password field; the text is never included.</summary>
     public const string TypedPassword = "typed.password";
+
+    // Recovery commands: "type that" and "make that a command" (Part 2 Block 6, Block 10)
+    /// <summary>{chars}: "make that a command" removed the last dictation's typed text.</summary>
+    public const string DeletedDictation = "deleted.dictation";
+    /// <summary>{}: "make that a command", but what Block 10 typed last is not that dictation; nothing was removed.</summary>
+    public const string FailedNothingToDelete = "failed.nothing_to_delete";
+    /// <summary>
+    /// {heard}: a command-mode kind none with no SLM pick. Block 11: "Heard '&lt;heard&gt;'. Say 'type that' to
+    /// type it." Carries the words, so a log must leave its args out.
+    /// </summary>
+    public const string HeardTypeThat = "heard.type_that";
 }

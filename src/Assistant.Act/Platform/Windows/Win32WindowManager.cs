@@ -245,6 +245,7 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
         Platform.Key.C => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_C,
         Platform.Key.V => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_V,
         Platform.Key.Z => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_Z,
+        Platform.Key.Backspace => FlaUI.Core.WindowsAPI.VirtualKeyShort.BACK,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 }

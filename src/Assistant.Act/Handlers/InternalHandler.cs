@@ -76,7 +76,8 @@ public static class HandlerSet
 
     /// <summary>
     /// Every action Block 10 performs. Not here, so not_supported: list_start, list_next,
-    /// list_end, indent, outdent, delete and restore (stop is the executor's own).
+    /// list_end, indent, outdent and restore (stop is the executor's own). delete only removes
+    /// the last dictation ("make that a command"); any other delete is not_supported.
     /// </summary>
     /// <param name="installed">Installed apps (Block 12's app index) open_app and switch_app also know; null: the app table only.</param>
     public static Dictionary<IntentAction, IActionHandler> Create(ActPlatform platform, InstalledApps? installed = null)
@@ -93,6 +94,7 @@ public static class HandlerSet
         set[IntentAction.MinimizeWindow] = new MinimizeHandler(platform);
         set[IntentAction.CloseWindow] = new CloseWindowHandler(platform);
         set[IntentAction.TypeText] = new TypeTextHandler(platform);
+        set[IntentAction.Delete] = new DeleteHandler(platform);
         var keys = new KeysHandler(platform);
         foreach (var action in KeysHandler.Actions) set[action] = keys;
         return set;

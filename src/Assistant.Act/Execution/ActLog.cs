@@ -5,10 +5,15 @@ namespace Assistant.Act.Execution;
 
 /// <summary>
 /// Appends one JSON line per action.result: {"result": {...}, "text_length": n or null, "notes": [...]}.
-/// Typed text is never written here: type_text logs its length only. Logging never throws.
+/// No words are written here: the say args that carry them (<see cref="WordArgs"/>: typed's text,
+/// heard.type_that's heard) are left out of the line, and type_text logs its length only. Block 11
+/// still gets the whole result. Logging never throws.
 /// </summary>
 public sealed class ActLog(string path)
 {
+    /// <summary>Say args that hold the user's words, never written to the log.</summary>
+    public static IReadOnlyList<string> WordArgs { get; } = ["text", "heard"];
+
     private readonly Lock _lock = new();
 
     public string Path { get; } = path;
@@ -19,7 +24,7 @@ public sealed class ActLog(string path)
         {
             var line = new JsonObject
             {
-                ["result"] = ContractJson.ToNode(result),
+                ["result"] = WithoutWords(ContractJson.ToNode(result)),
                 ["text_length"] = textLength,
                 ["notes"] = new JsonArray([.. notes.Select(n => (JsonNode?)JsonValue.Create(n))]),
             };
@@ -37,6 +42,15 @@ public sealed class ActLog(string path)
         catch (UnauthorizedAccessException)
         {
         }
+    }
+
+    private static JsonNode WithoutWords(JsonNode result)
+    {
+        if (result["say"]?["args"] is JsonObject args)
+        {
+            foreach (var name in WordArgs) args.Remove(name);
+        }
+        return result;
     }
 
     /// <summary>demo/output/act-log.jsonl in the repo (found by walking up to Assistant.slnx), else under the current folder.</summary>

@@ -23,6 +23,10 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 | `reason: "needs_v2_action"` + `args.v2_action` (+ `args.amount`) | kind none from Block 6 | A short form ported from the partner's Block 5 whose action v1 does not have: "forward" (`go_forward`), "louder" / "quieter" (`volume_up` / `volume_down`), "click", "click here", "click that" (`click_pointer`), a bare number (`click_number`, with `amount`). Command mode only; never sent to 6b. Becomes a command once v2 adds the action. |
 | `set_mode` with `args.mode: "default"` | "default mode", "auto mode" | Drops a spoken "command mode" / "dictation mode", so focus decides again. Block 11 says `mode.changed {mode: "default"}`. |
 | Several `mode.decision` + `intent` per utterance in command mode | "open notepad and switch to word" | Chained commands (ported from the partner's Block 5): one pair per command, in order, same `utterance_id`, as the pause rule already does while dictating. No new field. |
+| `args.recovery`, `args.from_utterance_id` | intents made by "type that" / "make that a command" | Recovery commands (Part 2's Block 6). `recovery` is `type_that` or `make_that_a_command`; `from_utterance_id` is the earlier utterance whose words were used. The intent has this utterance's `utterance_id`, `t_start_ms` / `t_end_ms` (where the recovery phrase was said) and its confidence (the user has seen or heard the words back and vouches for them). A dictation intent's `verbatim` and `removed[].word_index` refer to the earlier utterance's words. |
+| "type that" -> `mode.decision` (mode `dictation`) + kind `dictation` `type_text` | "type that", "type it" | Types the last words heard (not a recovery phrase, not a setting such as "command mode"), cleaned as Block 7 would for the focused field. `mode.decision.normalized_text` and `checks` are those words'. |
+| "make that a command" -> `delete` with `args.scope: "last_dictation"`, `args.intent_id`, then the words' own `mode.decision` + `intent` | "make that a command", "make it a command", "that was a command" | Two pairs, same `utterance_id`. The delete names the last `type_text` Part 2 sent (only while nothing but settings came after it); Block 10 presses Backspace for the length it logged for that intent. Then the same words routed as a command through Blocks 5 and 6 (6b may still pick one for a kind none). v1's `delete` has no args; these are new. |
+| `reason: "nothing_heard"`, `reason: "no_dictation"` | kind none from a recovery command | "type that" with nothing heard yet; "make that a command" with no dictation since the last command (or already made a command). Silent; never sent to 6b. |
 
 ## Proposed for v2 (needs a schema change, so not emitted yet)
 
@@ -98,6 +102,7 @@ Error codes (`ActionErrors`):
 | `app_not_responding` | timeout | The action did not finish in time. |
 | `unknown_action` | not_supported | No handler for this action yet. |
 | `exception` | failed | An unexpected error; the act log has the details. |
+| `nothing_to_delete` | failed | `delete` of the last dictation: what Block 10 typed last is not that `args.intent_id` (something else acted since, or the typing did not finish), or focus is no longer in the element it was typed into. Nothing is removed. |
 
 Say keys (`SayKeys`), with the args each one carries:
 
@@ -133,6 +138,12 @@ Say keys (`SayKeys`), with the args each one carries:
 | `copy.done`, `paste.done`, `undo.done`, `go_back.done`, `select.all`, `new_line.done`, `new_paragraph.done` | | Keys |
 | `typed` | `chars`, `text` | type_text |
 | `typed.password` | `chars` (never the text) | type_text into a password field |
+| `deleted.dictation` | `chars` | "make that a command": the last dictation's text was removed |
+| `failed.nothing_to_delete` | | "make that a command": nothing removed (see `nothing_to_delete`) |
+| `heard.type_that` | `heard` (the words) | A dropped command-mode kind none that no SLM pick replaced, for reasons `no_match`, `not_valid_in_state`, `not_said_alone`, `not_confident`, `no_control_match`, `slm_not_a_command`, `slm_unavailable`, `slm_invalid`. Block 11: "Heard '<heard>'. Say 'type that' to type it." Not for `needs_v2_action`, `slm_not_confident` (silent by design), `slm_other_app` or a recovery's own kind none. Dropped results had no `say` before. |
+
+The act log (`demo/output/act-log.jsonl`) leaves the say args that carry words (`text`, `heard`)
+out of its lines; Block 11 still gets the whole result.
 
 `CONTRACT.md` has no field reference for `action.result` yet: until the contract partner agrees
 the addition, this section is the reference.
