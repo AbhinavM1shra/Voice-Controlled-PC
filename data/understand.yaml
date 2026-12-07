@@ -157,7 +157,7 @@ slm:
   # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
   # phrases exactly anyway.
   menu_exclude: [pause_listening, stop, command_mode, dictation_mode, default_mode, clean_mode, verbatim_mode, spelling_mode,
-                 type_that, make_that_a_command]
+                 type_that, make_that_a_command, scratch_that]
 
 lists:
   numbered_marker: "1. "        # decided

@@ -113,6 +113,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private sealed record StepResult(ModeDecision Decision, Intent? Intent, SpeechResult? Recovered);
 
     /// <summary>Blocks 5, 6 and 7 on one utterance or part of one: one result, or two for "make that a command".</summary>
+    /// <remarks>"scratch that" gives one: the delete of the last dictation.</remarks>
     private List<StepResult> Step(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
@@ -138,9 +139,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// this screen so Block 7 cleans them for the focused field; one type_text. "make that a
     /// command": a delete of the last dictation (args.scope last_dictation, args.intent_id naming
     /// its type_text; Block 10 presses Backspace for the length it logged), then the same words
-    /// routed as a command through Blocks 5 and 6 (6b may still help with a kind none). Both
-    /// carry this utterance's id and span, plus args.recovery and args.from_utterance_id. With
-    /// nothing to act on: kind none, reason nothing_heard or no_dictation.
+    /// routed as a command through Blocks 5 and 6 (6b may still help with a kind none). "scratch
+    /// that": the same delete, and nothing after it. All carry this utterance's id and span, plus
+    /// args.recovery and args.from_utterance_id. With nothing to act on: kind none, reason
+    /// nothing_heard or no_dictation.
     /// </summary>
     private List<StepResult> Recover(string recovery, RouteResult route, SpeechResult speech, ScreenSnapshot screen)
     {
@@ -171,6 +173,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             speech.Confidence, span);
         State.Apply(delete, screen);
         State.Unmade();
+        if (recovery == RecoveryCommands.ScratchThat) return [new(route.Decision, delete, null)];
 
         var said = Vouched(last.Words, speech);
         var asCommand = _router.Route(said, screen, State, _clock, force: Mode.Command);
@@ -213,7 +216,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// <summary>kind none: "type that", but nothing has been heard yet.</summary>
     public const string ReasonNothingHeard = "nothing_heard";
 
-    /// <summary>kind none: "make that a command", but no dictation was sent since the last command.</summary>
+    /// <summary>kind none: "make that a command" or "scratch that", but no dictation was sent since the last command.</summary>
     public const string ReasonNoDictation = "no_dictation";
 
     /// <summary>The delete's args.scope: only what Block 10 typed for args.intent_id.</summary>

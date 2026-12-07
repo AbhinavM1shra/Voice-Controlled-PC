@@ -62,7 +62,7 @@ public sealed class PipelineState
     /// <summary>
     /// The last type_text Part 2 sent, with the words it came from, while nothing that acts has
     /// been sent since (only settings such as "command mode"): what "make that a command" removes
-    /// and runs. In memory only, never logged.
+    /// and runs, and what "scratch that" removes. In memory only, never logged.
     /// </summary>
     public LastDictation? LastDictation { get; private set; }
 
@@ -77,7 +77,7 @@ public sealed class PipelineState
     /// <summary>"type that" typed the last words heard: that is now the last dictation.</summary>
     internal void Retyped(SpeechResult words, Intent intent) => LastDictation = new(words, intent.IntentId);
 
-    /// <summary>"make that a command" used the last dictation up.</summary>
+    /// <summary>"make that a command" or "scratch that" used the last dictation up.</summary>
     internal void Unmade() => LastDictation = null;
 
     /// <summary>Settings: they neither type nor act on the screen, so the last dictation stays the last.</summary>

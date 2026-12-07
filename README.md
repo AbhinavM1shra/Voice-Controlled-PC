@@ -190,10 +190,10 @@ Four behaviours of the partner's Block 5 (his Layer 4: `Router`, `BuiltInPhrases
   names are Block 4's hotwords, and Block 10's open_app / switch_app start an app by its
   shortcut (`InstalledApps`). Harness and Live do not scan, so they keep `known_apps` only.
 
-## Recovery commands: "type that", "make that a command"
+## Recovery commands: "type that", "make that a command", "scratch that"
 
-For when the mode guessed wrong. Both are in commands.yaml (`args.recovery`) and off the 6b menu
-(`slm.menu_exclude`); Part 2's Block 6 handles them itself.
+For when the mode guessed wrong, or the words came out wrong. All three are in commands.yaml
+(`args.recovery`) and off the 6b menu (`slm.menu_exclude`); Part 2's Block 6 handles them itself.
 
 - **Block 11's hint.** A command-mode utterance that ends kind none with no SLM pick (no match, a
   failed check, no such control, or 6b found nothing) gets `say: heard.type_that {heard}` on its
@@ -211,8 +211,13 @@ For when the mode guessed wrong. Both are in commands.yaml (`args.recovery`) and
   thing it did (settings, drops and not_supported in between are fine) and focus is still on the
   element it typed into; otherwise `failed nothing_to_delete` and nothing is removed. Then the
   same words routed as a command through Blocks 5 and 6, with 6b if they come out kind none.
-- **Confidence.** Both use the confidence of the recovery phrase, not of the earlier words: the
-  user has seen the typed text or heard it read back, and says what it was.
+- **"scratch that"** sends the same `delete` of the last dictation (`args.recovery:
+  "scratch_that"`), and nothing after it. One level only: a second "scratch that" is kind none,
+  reason `no_dictation`. "delete that" and "delete it" stay a plain `delete` (`not_supported` in
+  Block 10), since in command mode they can mean the selected item.
+- **Confidence.** "type that" and "make that a command" use the confidence of the recovery
+  phrase, not of the earlier words: the user has seen the typed text or heard it read back, and
+  says what it was.
 - **Kept in memory only.** The last words heard live in `PipelineState` (`LastHeard`,
   `LastDictation`), never on disk.
 - **Known limits.** Block 9 judges the delete and the command separately: if the delete is asked
@@ -352,8 +357,8 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
 - **Actions.** toggle, invoke, expand, collapse, focus, scroll, open_app (Notepad, Word, Edge,
   File Explorer, Settings; an open window is switched to), switch_app, minimize_window,
   close_window, copy, paste, undo, go_back, select all, new_line, new_paragraph, type_text, delete
-  of the last dictation ("make that a command": Backspace x the logged length), and the internal
-  ones (pause_listening, set_mode, captions_toggle, show_changes, ask_user).
+  of the last dictation ("make that a command", "scratch that": Backspace x the logged length),
+  and the internal ones (pause_listening, set_mode, captions_toggle, show_changes, ask_user).
   `not_supported`: list_start, list_next, list_end, indent, outdent, restore, any other delete,
   and select without scope `all`.
 - **Log.** `demo/output/act-log.jsonl`, one line per result with the executor's notes. No

@@ -84,9 +84,11 @@ has a workaround.
 - From his Block 5 (`Router`, `BuiltInPhrases`, `ModeManager`), ported into Part 2 rather than
   referenced, since his Block 5 is not on the main path: chaining with "and" / "then" (up to 4),
   the command-mode-only short forms, and "default mode".
-- The recovery commands ("type that", "make that a command") need nothing from his code. His
-  Block 5's `dictation.scratch` ("scratch that") is the same idea as Block 10's new delete of the
-  last dictation: Backspace for the length Block 10 logged. Only "make that a command" sends that
-  delete today; Part 2's own "delete that" / "scratch that" is still `not_supported`.
+- The recovery commands ("type that", "make that a command", "scratch that") need nothing from
+  his code. "scratch that" now does what his Block 5's `dictation.scratch` does: removes the last
+  dictation, here by Backspace for the length Block 10 logged. One level only, where his phrase
+  list suggests more. His `dictation.scratch` also takes "delete that" and "undo that"; here
+  "delete that" stays a plain `delete` (`not_supported`), since in command mode it can mean the
+  selection, and "undo that" is Ctrl+Z.
 - His WAV replay (`--wav` in `Assistant.Voice`) checks new phrases end to end through his
   Blocks 1-4 with no microphone: a file in, contract messages out, nothing written.

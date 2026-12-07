@@ -41,15 +41,17 @@ is for.
 | 18 | Notepad | "literal select all" | the escape word: typed `Select all.` |
 | 19 | Notepad | "make that a command" | two pairs. `delete` (`scope` last_dictation, `intent_id` = row 18's): Block 10 presses Backspace 11 times, `deleted.dictation {chars: 11}`. Then `select` all: the page is selected |
 | 20 | Notepad | "make that a command" | used up: kind `none`, reason `no_dictation`. Nothing removed |
+| 21 | Notepad: click at the end of the text first (row 19 selected it all) | "this line goes away" | typed `This line goes away.` (20 characters) |
+| 22 | Notepad | "scratch that" | `delete` (`scope` last_dictation, `recovery` scratch_that): Block 10 presses Backspace 20 times, `deleted.dictation {chars: 20}`. The line is gone; nothing else runs |
 
 Then type `:quit`. Close Notepad and Word without saving.
 
 What to look for in the output:
 
-- **Recovery (rows 12-20).** `type that` reuses the words of the utterance before it, so the
-  intent's `args.from_utterance_id` names that one. "make that a command" removes only what Block
-  10 typed for that intent, and only if nothing else acted since; otherwise
-  `failed nothing_to_delete` and the text stays.
+- **Recovery (rows 12-22).** `type that` reuses the words of the utterance before it, so the
+  intent's `args.from_utterance_id` names that one. "make that a command" and "scratch that"
+  remove only what Block 10 typed for that intent, and only if nothing else acted since;
+  otherwise `failed nothing_to_delete` and the text stays.
 
 - **Heard text and confidence.** Each word's confidence too; the utterance's is the lowest word.
 - **`screen: ... read in N ms from the start of speech`.** The control read starts when you start

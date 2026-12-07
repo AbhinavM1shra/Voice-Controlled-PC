@@ -94,7 +94,8 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
 }
 
 /// <summary>
-/// delete. Only the recovery form is supported: args.scope last_dictation ("make that a command")
+/// delete. Only the recovery form is supported: args.scope last_dictation ("make that a command",
+/// "scratch that")
 /// removes what Block 10 typed for args.intent_id, by pressing Backspace once per character it
 /// logged, and only if that type_text is still the last thing Block 10 did and focus is still
 /// on the element (else on the app) it typed into. Anything else fails nothing_to_delete and

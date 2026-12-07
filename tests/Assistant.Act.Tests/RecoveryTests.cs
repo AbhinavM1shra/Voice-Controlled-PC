@@ -8,9 +8,9 @@ namespace Assistant.Act.Tests;
 
 /// <summary>
 /// Block 10's side of the recovery commands: the delete of the last dictation ("make that a
-/// command") presses Backspace for exactly the length Block 10 logged when it typed it, and only
-/// while that type_text is still the last thing it did, in the same element. And Block 11's hint
-/// for a command-mode kind none: "Heard '...'. Say 'type that' to type it."
+/// command", "scratch that") presses Backspace for exactly the length Block 10 logged when it
+/// typed it, and only while that type_text is still the last thing it did, in the same element.
+/// And Block 11's hint for a command-mode kind none: "Heard '...'. Say 'type that' to type it."
 /// </summary>
 public class RecoveryTests
 {
@@ -204,6 +204,28 @@ public class RecoveryTests
         Assert.Equal(ActionStatus.NotSupported, result.Status);
         Assert.Equal(0, Backspaces(fake));
         Assert.NotNull(run.Executor.LastTyped); // "delete that" did nothing, so the dictation can still be removed
+    }
+
+    [Fact]
+    public async Task Scratch_that_sends_the_same_delete()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        var typed = Intents.Dictation("Hello there.");
+        await run.Executor.Run(typed);
+        var scratch = Intents.Command(IntentAction.Delete, args: new JsonObject
+        {
+            ["matched_phrase"] = "scratch that",
+            ["scope"] = DeleteHandler.ScopeLastDictation,
+            ["intent_id"] = typed.IntentId,
+            ["recovery"] = "scratch_that",
+        });
+
+        var result = await Valid(run.Executor.Run(scratch));
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Equal(SayKeys.DeletedDictation, result.Say!.Key);
+        Assert.Equal(12, Backspaces(fake));
     }
 
     // ---- Block 11's hint -----------------------------------------------------------------------

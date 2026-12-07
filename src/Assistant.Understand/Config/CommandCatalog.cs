@@ -81,8 +81,8 @@ public sealed record CommandDef(
     public string? V2Action => Action == IntentAction.None ? Args["v2_action"]?.GetValue<string>() : null;
 
     /// <summary>
-    /// <see cref="RecoveryCommands.TypeThat"/> or <see cref="RecoveryCommands.MakeThatACommand"/>
-    /// (args.recovery): Part 2 handles the phrase itself instead of sending the action as is.
+    /// One of <see cref="RecoveryCommands.All"/> (args.recovery): Part 2 handles the phrase itself
+    /// instead of sending the action as is.
     /// </summary>
     public string? Recovery => Args["recovery"]?.GetValue<string>();
 }
@@ -96,7 +96,10 @@ public static class RecoveryCommands
     /// <summary>"make that a command": delete the last dictation, then run its words as a command.</summary>
     public const string MakeThatACommand = "make_that_a_command";
 
-    public static IReadOnlyList<string> All { get; } = [TypeThat, MakeThatACommand];
+    /// <summary>"scratch that": delete the last dictation, nothing more.</summary>
+    public const string ScratchThat = "scratch_that";
+
+    public static IReadOnlyList<string> All { get; } = [TypeThat, MakeThatACommand, ScratchThat];
 }
 
 /// <summary>data/commands.yaml, validated.</summary>

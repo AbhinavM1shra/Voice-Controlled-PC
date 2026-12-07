@@ -81,7 +81,8 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
 
 /// <summary>
 /// The last type_text Block 10 finished, while no other action that could change the text or the
-/// focus has run since. "make that a command" removes exactly this: Backspace x <see cref="Chars"/>.
+/// focus has run since. "make that a command" and "scratch that" remove exactly this: Backspace x
+/// <see cref="Chars"/>.
 /// </summary>
 /// <param name="IntentId">The type_text intent.</param>
 /// <param name="Chars">Characters typed: the length the act log keeps.</param>

@@ -8,7 +8,7 @@ namespace Assistant.Understand.Tests;
 /// <summary>
 /// The recovery commands in Part 2 (Block 6): "type that" types the last words heard, cleaned as
 /// Block 7 would; "make that a command" deletes the last dictation (Block 10 removes what it
-/// typed) and runs the same words as a command through Blocks 5 and 6.
+/// typed) and runs the same words as a command through Blocks 5 and 6; "scratch that" only deletes.
 /// </summary>
 public class RecoveryTests
 {
@@ -267,13 +267,86 @@ public class RecoveryTests
         Assert.Equal("Thanks for the update.", Arg(typed!, "text"));
     }
 
+    // ---- "scratch that" -----------------------------------------------------------------------
+
+    [Fact]
+    public void Scratch_that_deletes_the_last_dictation_and_nothing_more()
+    {
+        var run = new Run();
+        var (_, typed) = run.Say("hello there | 0.95");
+
+        var (decision, delete) = Assert.Single(run.SayAll("scratch that | 0.95"));
+
+        Assert.Equal(Mode.Command, decision.Mode);
+        Assert.Equal(IntentKind.Command, delete!.Kind);
+        Assert.Equal(IntentAction.Delete, delete.Action);
+        Assert.Equal(UnderstandPipeline.ScopeLastDictation, Arg(delete, "scope"));
+        Assert.Equal(typed!.IntentId, IntArg(delete, "intent_id"));
+        Assert.Equal(RecoveryCommands.ScratchThat, Arg(delete, "recovery"));
+        Assert.Equal(typed.UtteranceId, IntArg(delete, "from_utterance_id"));
+    }
+
+    [Fact]
+    public void Scratch_that_in_command_mode_after_type_that()
+    {
+        var run = CommandMode();
+        run.Say("thanks for the update | 0.9");
+        var (_, typed) = Assert.Single(run.SayAll("type that | 0.95"));
+
+        var (_, delete) = Assert.Single(run.SayAll("scratch that | 0.95"));
+
+        Assert.Equal(typed!.IntentId, IntArg(delete!, "intent_id"));
+    }
+
+    [Fact]
+    public void Scratch_that_with_no_dictation_is_kind_none()
+    {
+        var run = new Run();
+        run.Say("hello there | 0.95");
+        run.Say("new line | 0.95");
+
+        var (_, intent) = Assert.Single(run.SayAll("scratch that | 0.95"));
+
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(UnderstandPipeline.ReasonNoDictation, Arg(intent, "reason"));
+    }
+
+    [Fact]
+    public void Scratch_that_uses_the_dictation_up()
+    {
+        var run = new Run();
+        run.Say("select all | 0.5");
+        run.SayAll("scratch that | 0.95");
+
+        var (_, intent) = Assert.Single(run.SayAll("make that a command | 0.95"));
+
+        Assert.Equal(UnderstandPipeline.ReasonNoDictation, Arg(intent!, "reason"));
+    }
+
+    [Theory]
+    [InlineData("delete that")]
+    [InlineData("delete it")]
+    public void Delete_that_stays_a_plain_delete(string said)
+    {
+        var run = new Run();
+        run.Say("hello there | 0.95");
+
+        var (_, intent) = Assert.Single(run.SayAll($"{said} | 0.95"));
+
+        Assert.Equal(IntentAction.Delete, intent!.Action);
+        Assert.Null(intent.Args["scope"]);
+        Assert.Null(intent.Args["recovery"]);
+        Assert.Null(run.Pipeline.State.LastDictation); // a command since the dictation
+    }
+
     // ---- Config -------------------------------------------------------------------------------
 
     [Fact]
-    public void Both_are_off_the_6b_menu()
+    public void All_three_are_off_the_6b_menu()
     {
         Assert.Contains("type_that", Run.Data.Config.Slm.MenuExclude);
         Assert.Contains("make_that_a_command", Run.Data.Config.Slm.MenuExclude);
+        Assert.Contains("scratch_that", Run.Data.Config.Slm.MenuExclude);
         var catalog = new ActionCatalog(Run.Data.Commands);
         Assert.DoesNotContain(catalog.Commands, c => c.Recovery is not null);
     }

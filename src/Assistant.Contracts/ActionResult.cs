@@ -190,10 +190,10 @@ public static class SayKeys
     /// <summary>{chars}: typed into a password field; the text is never included.</summary>
     public const string TypedPassword = "typed.password";
 
-    // Recovery commands: "type that" and "make that a command" (Part 2 Block 6, Block 10)
-    /// <summary>{chars}: "make that a command" removed the last dictation's typed text.</summary>
+    // Recovery commands: "type that", "make that a command", "scratch that" (Part 2 Block 6, Block 10)
+    /// <summary>{chars}: "make that a command" or "scratch that" removed the last dictation's typed text.</summary>
     public const string DeletedDictation = "deleted.dictation";
-    /// <summary>{}: "make that a command", but what Block 10 typed last is not that dictation; nothing was removed.</summary>
+    /// <summary>{}: "make that a command" or "scratch that", but what Block 10 typed last is not that dictation; nothing was removed.</summary>
     public const string FailedNothingToDelete = "failed.nothing_to_delete";
     /// <summary>
     /// {heard}: a command-mode kind none with no SLM pick. Block 11: "Heard '&lt;heard&gt;'. Say 'type that' to

@@ -164,7 +164,7 @@
   valid_states: [any]
 
 - id: delete_that
-  patterns: ["delete that", "delete it", "scratch that"]
+  patterns: ["delete that", "delete it"]
   action: delete
   target: focused_field
   valid_states: [any]
@@ -175,7 +175,10 @@
 #   (command mode heard dictation: "Heard '...'. Say 'type that' to type it.").
 # make_that_a_command: a delete of the last dictation (Block 10 presses Backspace for the
 #   length it logged when it typed it), then the same words run as a command through
-#   Blocks 5-6. Both are off the 6b menu (slm.menu_exclude).
+#   Blocks 5-6.
+# scratch_that: the same delete of the last dictation, and nothing after it. ("delete that"
+#   stays a plain delete, not_supported in Block 10: in command mode it can mean the selection.)
+# All three are off the 6b menu (slm.menu_exclude).
 - id: type_that
   patterns: ["type that", "type it"]
   action: type_text
@@ -188,6 +191,13 @@
   action: delete
   target: focused_field
   args: { recovery: make_that_a_command }
+  valid_states: [any]
+
+- id: scratch_that
+  patterns: ["scratch that"]
+  action: delete
+  target: focused_field
+  args: { recovery: scratch_that }
   valid_states: [any]
 
 - id: copy
