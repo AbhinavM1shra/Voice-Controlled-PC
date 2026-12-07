@@ -252,8 +252,8 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
 /// <summary>Starts apps with the shell. The returned Process is not used: Notepad, Edge and Explorer hand off to another process.</summary>
 internal sealed class ShellAppLauncher : IAppLauncher
 {
-    public void Start(string fileOrUri)
+    public void Start(string fileOrUri, string arguments)
     {
-        using var _ = Process.Start(new ProcessStartInfo(fileOrUri) { UseShellExecute = true });
+        using var _ = Process.Start(new ProcessStartInfo(fileOrUri, arguments) { UseShellExecute = true });
     }
 }

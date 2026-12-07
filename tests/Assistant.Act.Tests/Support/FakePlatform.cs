@@ -250,12 +250,13 @@ public sealed class FakeInput : IInput
 
 public sealed class FakeLauncher : IAppLauncher
 {
+    /// <summary>What was started, with its arguments after a space ("winword.exe /w").</summary>
     public List<string> Started { get; } = [];
     public Action<string>? OnStart { get; set; }
 
-    public void Start(string fileOrUri)
+    public void Start(string fileOrUri, string arguments)
     {
-        Started.Add(fileOrUri);
+        Started.Add(arguments.Length == 0 ? fileOrUri : $"{fileOrUri} {arguments}");
         OnStart?.Invoke(fileOrUri);
     }
 }

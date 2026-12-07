@@ -9,7 +9,9 @@ namespace Assistant.Act.Handlers;
 /// <param name="Name">What to call it when speaking.</param>
 /// <param name="Launch">What the shell starts.</param>
 /// <param name="Aliases">args.app values that mean this app (lowercase, single spaces).</param>
-public sealed record AppEntry(string Name, string Launch, IReadOnlyList<string> Aliases, IReadOnlyList<string> Processes, Func<TopWindow, bool> Owns);
+/// <param name="Arguments">Command-line arguments for <paramref name="Launch"/> ("" for none).</param>
+public sealed record AppEntry(
+    string Name, string Launch, IReadOnlyList<string> Aliases, IReadOnlyList<string> Processes, Func<TopWindow, bool> Owns, string Arguments = "");
 
 /// <summary>The apps open_app knows. Others: app_not_found.</summary>
 public static class AppTable
@@ -17,8 +19,9 @@ public static class AppTable
     public static IReadOnlyList<AppEntry> Entries { get; } =
     [
         new("Notepad", "notepad.exe", ["notepad"], ["notepad"], w => Is(w, "notepad")),
+        // /w: a blank document, not the Start screen, so there is text to type into and Bold to toggle.
         new("Word", "winword.exe", ["word", "microsoft word", "ms word", "winword"], ["winword"],
-            w => Is(w, "winword") && w.ClassName == "OpusApp"),
+            w => Is(w, "winword") && w.ClassName == "OpusApp", Arguments: "/w"),
         new("Edge", "msedge.exe", ["edge", "microsoft edge", "msedge"], ["msedge"],
             w => Is(w, "msedge") && w.ClassName == "Chrome_WidgetWin_1"),
         // explorer.exe also owns the taskbar and desktop; only its folder windows count.
@@ -63,7 +66,7 @@ public sealed class OpenAppHandler(ActPlatform platform) : OsHandler(platform, p
         var before = windows.Select(w => w.Handle).ToHashSet();
         try
         {
-            Platform.Launcher.Start(entry.Launch);
+            Platform.Launcher.Start(entry.Launch, entry.Arguments);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or FileNotFoundException)
         {

@@ -239,8 +239,9 @@ Decided while building (say if you want them changed):
   one sent, and a capital could lose its Shift ("thursday"). At 20 ms it was right every time.
   100 characters take about 3 s, so type_text's timeout grows by 40 ms a character, and `stop`
   ends typing part-way. Shortcut keys pause 25 ms between keys for the same reason.
-- **open_app word** opens Word's Start screen, not a document. Until a document is open there
-  is no Bold to toggle (`target_gone`).
+- **open_app word** starts Word with `/w`: a blank document, not the Start screen, which has
+  no text to type into and no Bold to toggle. If Word is already open, it switches to Word's
+  window as it is, Start screen included.
 - **new_line** is Shift+Enter in rich text and Enter elsewhere. The try-it tool has no
   snapshot, so it always sends Enter.
 - **close_window** waits 1.5 s. A save prompt that is a new window, or a window inside the

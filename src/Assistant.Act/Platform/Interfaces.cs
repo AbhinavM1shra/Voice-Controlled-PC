@@ -124,8 +124,8 @@ public interface IInput
 /// <summary>Starts apps.</summary>
 public interface IAppLauncher
 {
-    /// <summary>Shell-executes a file name or URI ("notepad.exe", "ms-settings:").</summary>
-    void Start(string fileOrUri);
+    /// <summary>Shell-executes a file name or URI ("notepad.exe", "ms-settings:") with command-line arguments ("" for none).</summary>
+    void Start(string fileOrUri, string arguments);
 }
 
 /// <summary>Waits and timeouts the handlers use.</summary>

@@ -437,6 +437,19 @@ public class HandlerTests
     }
 
     [Fact]
+    public async Task Open_word_starts_it_with_a_blank_document()
+    {
+        var fake = new FakePlatform();
+        fake.Launcher.OnStart = _ => fake.Windows.Add(4, 400, "WINWORD", "Document1 - Word", "OpusApp");
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("word"));
+
+        Assert.Equal(["winword.exe /w"], fake.Launcher.Started);
+        Assert.Equal(SayKeys.AppOpened, outcome.Say!.Key);
+        Assert.Equal("Word", Text(outcome.Say, "app"));
+    }
+
+    [Fact]
     public async Task Open_that_never_shows_a_window_is_app_didnt_open()
     {
         var fake = new FakePlatform();
