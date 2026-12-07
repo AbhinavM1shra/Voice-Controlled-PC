@@ -117,7 +117,8 @@ public interface IInput
     IReadOnlyList<string> HeldModifiers();
     /// <summary>Presses the keys together, releases them in reverse order.</summary>
     void Press(params Key[] chord);
-    void Type(string text);
+    /// <summary>Types the text one character at a time (see <see cref="ActTimings.KeyGap"/>); stops when cancelled.</summary>
+    void Type(string text, CancellationToken cancel);
 }
 
 /// <summary>Starts apps.</summary>
@@ -143,6 +144,13 @@ public sealed record ActTimings
     public TimeSpan CloseWait { get; init; } = TimeSpan.FromMilliseconds(1500);
     /// <summary>open_app: how long the new window has to appear.</summary>
     public TimeSpan OpenWait { get; init; } = TimeSpan.FromSeconds(8);
+    /// <summary>
+    /// Pause after each typed character and each key of a shortcut. Windows 11 Notepad reads
+    /// injected keys late: at 15 ms a character it sometimes typed the wrong one (a later
+    /// character, or a capital lost its Shift); at 20 ms it was right every time. 100 characters
+    /// take about 3 s.
+    /// </summary>
+    public TimeSpan KeyGap { get; init; } = TimeSpan.FromMilliseconds(25);
 }
 
 /// <summary>Everything a handler may touch.</summary>

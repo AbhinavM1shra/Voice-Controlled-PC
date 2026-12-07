@@ -265,6 +265,14 @@ public class ExecutorTests
     }
 
     [Fact]
+    public void Type_text_gets_40_ms_more_per_character()
+    {
+        var options = new ExecutorOptions();
+        Assert.Equal(TimeSpan.FromSeconds(7), options.TimeoutFor(Intents.Dictation(new string('a', 100))));
+        Assert.Equal(TimeSpan.FromSeconds(3), options.TimeoutFor(Intents.Command(IntentAction.Invoke, target: Intents.Send)));
+    }
+
+    [Fact]
     public async Task A_throwing_handler_fails_and_the_executor_keeps_going()
     {
         var throwing = new FakeHandler((_, _) => throw new InvalidOperationException("boom"));

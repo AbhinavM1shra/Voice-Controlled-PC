@@ -159,8 +159,11 @@ internal sealed class Win32WindowManager : IWindowManager
     private static unsafe nint Handle(HWND hwnd) => (nint)hwnd.Value;
 }
 
-/// <summary>Keyboard through FlaUI (SendInput) and GetAsyncKeyState.</summary>
-internal sealed class Win32Input : IInput
+/// <summary>
+/// Keyboard through SendInput, one key at a time with <see cref="ActTimings.KeyGap"/> between
+/// keys, and GetAsyncKeyState for held modifiers.
+/// </summary>
+internal sealed class Win32Input(TimeSpan gap) : IInput
 {
     public IReadOnlyList<string> HeldModifiers()
     {
@@ -172,10 +175,61 @@ internal sealed class Win32Input : IInput
         return held;
     }
 
-    public void Press(params Key[] chord) =>
-        FlaUI.Core.Input.Keyboard.TypeSimultaneously([.. chord.Select(ToVirtualKey)]);
+    /// <summary>
+    /// Each key down with a pause after it, then each key up in reverse order. Sent all at once
+    /// (FlaUI TypeSimultaneously), an app still busy with earlier input can see Ctrl already
+    /// released and type "a" for Ctrl+A.
+    /// </summary>
+    public void Press(params Key[] chord)
+    {
+        var keys = chord.Select(ToVirtualKey).ToList();
+        foreach (var key in keys)
+        {
+            FlaUI.Core.Input.Keyboard.Press(key);
+            Thread.Sleep(gap);
+        }
+        for (var i = keys.Count - 1; i >= 0; i--)
+        {
+            FlaUI.Core.Input.Keyboard.Release(keys[i]);
+            Thread.Sleep(gap);
+        }
+    }
 
-    public void Type(string text) => FlaUI.Core.Input.Keyboard.Type(text);
+    /// <summary>
+    /// Each character as a Unicode key event (KEYEVENTF_UNICODE): the event carries the character,
+    /// so there is no Shift to lose and no keyboard layout involved (FlaUI Keyboard.Type typed
+    /// "thursday" for "Thursday" in Windows 11 Notepad). A surrogate pair goes in one SendInput.
+    /// The pause after each character is what keeps a slow app from typing the wrong character.
+    /// Dictated text has no line breaks: new_line and new_paragraph are actions.
+    /// </summary>
+    public void Type(string text, CancellationToken cancel)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var units = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
+            var inputs = new INPUT[units * 2];
+            for (var u = 0; u < units; u++)
+            {
+                inputs[2 * u] = Unicode(text[i + u], KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE);
+                inputs[(2 * u) + 1] = Unicode(text[i + u], KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+            }
+            var sent = PInvoke.SendInput(inputs, Marshal.SizeOf<INPUT>());
+            if (sent != inputs.Length)
+            {
+                // Something blocked the input part-way (UIPI, a secure desktop): never report it as typed.
+                throw new InvalidOperationException($"SendInput took {sent} of {inputs.Length} key events after {i} characters");
+            }
+            i += units - 1;
+            if (cancel.WaitHandle.WaitOne(gap)) cancel.ThrowIfCancellationRequested();
+        }
+    }
+
+    private static INPUT Unicode(char character, KEYBD_EVENT_FLAGS flags) => new()
+    {
+        type = INPUT_TYPE.INPUT_KEYBOARD,
+        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = 0, wScan = character, dwFlags = flags } },
+    };
 
     private static bool Down(VIRTUAL_KEY key) => (PInvoke.GetAsyncKeyState((int)key) & 0x8000) != 0;
 

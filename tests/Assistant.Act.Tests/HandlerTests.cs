@@ -866,6 +866,27 @@ public class HandlerTests
         Assert.Equal(SayKeys.TypedPassword, outcome.Say!.Key);
     }
 
+    [Fact]
+    public async Task Stop_ends_typing_part_way()
+    {
+        var fake = new FakePlatform();
+        var typing = new TaskCompletionSource();
+        fake.Input.OnType = cancel =>
+        {
+            typing.TrySetResult();
+            cancel.WaitHandle.WaitOne(Wait);
+            cancel.ThrowIfCancellationRequested();
+        };
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), screen: new StaticScreen(fake.Screen));
+
+        var running = t.Executor.Run(Intents.Dictation("a long dictated paragraph"));
+        await typing.Task.WaitAsync(Wait);
+        var stop = await t.Executor.Run(Intents.Command(IntentAction.Stop)).WaitAsync(Wait);
+
+        Assert.Equal(SayKeys.Stopped, stop.Say!.Key);
+        Assert.Equal(ActionStatus.Cancelled, (await running.WaitAsync(Wait)).Status);
+    }
+
     // ---- the whole set, through the executor -----------------------------------------------
 
     private static readonly IntentAction[] Unsupported =

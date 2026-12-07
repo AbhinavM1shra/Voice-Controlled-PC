@@ -2,7 +2,7 @@ namespace Assistant.Act.Platform.Windows;
 
 /// <summary>
 /// The real platform: UI Automation on its own thread (2 s connection and transaction timeouts),
-/// Win32 through CsWin32, FlaUI keyboard, shell launcher. Dispose to stop the UIA thread.
+/// Win32 through CsWin32, paced SendInput keyboard, shell launcher. Dispose to stop the UIA thread.
 /// </summary>
 public sealed class WindowsPlatform : IDisposable
 {
@@ -11,7 +11,8 @@ public sealed class WindowsPlatform : IDisposable
     public WindowsPlatform(ActTimings? timings = null)
     {
         _uia = new UiaThread(uiaTimeout: TimeSpan.FromSeconds(2), callWait: TimeSpan.FromSeconds(5));
-        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(), new Win32Input(), new ShellAppLauncher(), timings ?? new ActTimings());
+        var actTimings = timings ?? new ActTimings();
+        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(), new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings);
     }
 
     public ActPlatform Platform { get; }

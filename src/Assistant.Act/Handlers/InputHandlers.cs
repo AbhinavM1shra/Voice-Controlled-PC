@@ -63,8 +63,9 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
 }
 
 /// <summary>
-/// type_text: types args.text with the keyboard. Sensitive when the snapshot's focused field or
-/// the live focused element is a password: then the result and the log never carry the text.
+/// type_text: types args.text with the keyboard, one character at a time (stop or the timeout
+/// ends it part-way). Sensitive when the snapshot's focused field or the live focused element is
+/// a password: then the result and the log never carry the text.
 /// </summary>
 public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
 {
@@ -72,7 +73,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     {
         var text = context.Arg("text") ?? "";
         var sensitive = context.Screen?.FocusedField?.IsPassword == true || FocusedOrNull()?.IsPassword == true;
-        if (text.Length > 0) Platform.Input.Type(text);
+        if (text.Length > 0) Platform.Input.Type(text, cancel);
 
         var say = text.Length == 0 ? null
             : sensitive ? Say.Of(SayKeys.TypedPassword, ("chars", text.Length))

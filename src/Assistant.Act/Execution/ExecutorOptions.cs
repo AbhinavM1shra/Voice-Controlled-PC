@@ -20,5 +20,20 @@ public sealed record ExecutorOptions
     /// <summary>JSON-lines log of every result; null: no log. Default: demo/output/act-log.jsonl in the repo.</summary>
     public string? LogPath { get; init; } = ActLog.DefaultPath();
 
+    /// <summary>type_text types one character at a time (25 ms each), so it gets this much more per character.</summary>
+    public TimeSpan TypingTimePerChar { get; init; } = TimeSpan.FromMilliseconds(40);
+
     public TimeSpan TimeoutFor(IntentAction action) => action == IntentAction.OpenApp ? OpenAppTimeout : ActionTimeout;
+
+    /// <summary>As <see cref="TimeoutFor(IntentAction)"/>, plus <see cref="TypingTimePerChar"/> for each character of type_text.</summary>
+    public TimeSpan TimeoutFor(Intent intent)
+    {
+        var timeout = TimeoutFor(intent.Action);
+        if (intent.Action == IntentAction.TypeText
+            && intent.Args["text"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var text))
+        {
+            timeout += TypingTimePerChar * text.Length;
+        }
+        return timeout;
+    }
 }

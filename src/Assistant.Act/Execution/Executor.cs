@@ -304,13 +304,13 @@ public sealed class Executor : IDisposable
         try
         {
             var task = Task.Run(() => handler.ExecuteAsync(context, work.Cancel.Token), CancellationToken.None);
-            outcome = await task.WaitAsync(_options.TimeoutFor(intent.Action), _time, work.Cancel.Token).ConfigureAwait(false);
+            outcome = await task.WaitAsync(_options.TimeoutFor(intent), _time, work.Cancel.Token).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             work.Cancel.Cancel(); // ask the handler to give up; it is not waited for
             outcome = TimedOut(context);
-            note = $"no result within {_options.TimeoutFor(intent.Action).TotalSeconds:0.#} s";
+            note = $"no result within {_options.TimeoutFor(intent).TotalSeconds:0.#} s";
         }
         catch (OperationCanceledException) when (work.Cancel.IsCancellationRequested)
         {

@@ -234,6 +234,13 @@ Decided while building (say if you want them changed):
 - **Undo for minimize** is `switch_app {app}` (restore is not supported).
 - **invoke is verified** when the foreground window, the number of windows or the focus
   changes within 500 ms; otherwise it is `done` with `verified: false`.
+- **Typing is paced.** Each character goes as a Unicode key event, 25 ms apart. Windows 11
+  Notepad reads injected keys late: sent in a burst, later characters all came out as the last
+  one sent, and a capital could lose its Shift ("thursday"). At 20 ms it was right every time.
+  100 characters take about 3 s, so type_text's timeout grows by 40 ms a character, and `stop`
+  ends typing part-way. Shortcut keys pause 25 ms between keys for the same reason.
+- **open_app word** opens Word's Start screen, not a document. Until a document is open there
+  is no Bold to toggle (`target_gone`).
 - **new_line** is Shift+Enter in rich text and Enter elsewhere. The try-it tool has no
   snapshot, so it always sends Enter.
 - **close_window** waits 1.5 s. A save prompt that is a new window, or a window inside the

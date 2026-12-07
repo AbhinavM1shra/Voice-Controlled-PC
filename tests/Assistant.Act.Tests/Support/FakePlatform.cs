@@ -238,7 +238,14 @@ public sealed class FakeInput : IInput
         OnPress?.Invoke(chord);
     }
 
-    public void Type(string text) => Typed.Add(text);
+    /// <summary>Runs while typing (after the text is recorded): a test can block it until cancelled.</summary>
+    public Action<CancellationToken>? OnType { get; set; }
+
+    public void Type(string text, CancellationToken cancel)
+    {
+        Typed.Add(text);
+        OnType?.Invoke(cancel);
+    }
 }
 
 public sealed class FakeLauncher : IAppLauncher
