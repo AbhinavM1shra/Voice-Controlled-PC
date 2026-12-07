@@ -244,7 +244,7 @@ static async Task KeyLoop(ActivationController activation, RoutingHost? routing,
         await Task.Delay(Timeout.Infinite, stop).ContinueWith(_ => { });
         return;
     }
-    var modes = Enum.GetValues<RecognitionMode>();
+    var modes = Enum.GetValues<RecognitionMode>().Where(m => m != RecognitionMode.Spelling).ToArray(); // Spelling is shelved
     while (!stop.IsCancellationRequested)
     {
         if (!Console.KeyAvailable)
@@ -272,7 +272,7 @@ static async Task KeyLoop(ActivationController activation, RoutingHost? routing,
                 routing.Request(routing.Mode switch
                 {
                     RecognitionMode.Command => ControlAction.DictationMode,
-                    RecognitionMode.Dictation => ControlAction.SpellingMode,
+                    RecognitionMode.Dictation => ControlAction.Sleep, // Spelling is shelved
                     RecognitionMode.Spelling => ControlAction.Sleep,
                     _ => ControlAction.CommandMode,
                 });

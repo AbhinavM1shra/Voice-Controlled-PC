@@ -111,6 +111,12 @@ public sealed class FocusWatcher : IDisposable
             {
                 return null;
             }
+            int pid = Int(element, UIA_ProcessIdPropertyId);
+            if (pid == Environment.ProcessId)
+            {
+                // Our own status bar or panels (Layer 9): never a reason to change mode.
+                return null;
+            }
             int controlType = Int(element, UIA_ControlTypePropertyId);
             bool password = Bool(element, UIA_IsPasswordPropertyId);
             bool valuePattern = Bool(element, UIA_IsValuePatternAvailablePropertyId);
@@ -123,7 +129,6 @@ public sealed class FocusWatcher : IDisposable
                 ControlTypeDocument => textPattern && !readOnly,
                 _ => false,
             };
-            int pid = Int(element, UIA_ProcessIdPropertyId);
             return new FocusInfo(textInput, password, ProcessName(pid), ControlTypeName(controlType), null);
         }
         finally

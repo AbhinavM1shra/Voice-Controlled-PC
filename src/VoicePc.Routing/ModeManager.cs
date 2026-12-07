@@ -13,11 +13,18 @@ namespace VoicePc.Routing;
 public sealed class ModeManager
 {
     private readonly ActivationController? activation;
+    private readonly bool spelling;
     private readonly List<SpeechEvent> pending = [];
 
-    public ModeManager(ActivationController? activation, RecognitionMode startMode = RecognitionMode.Command, bool followFocus = true)
+    /// <param name="spelling">Spelling mode is shelved: unless true, nothing enters it (a Spelling start mode becomes Command).</param>
+    public ModeManager(ActivationController? activation, RecognitionMode startMode = RecognitionMode.Command, bool followFocus = true, bool spelling = false)
     {
         this.activation = activation;
+        this.spelling = spelling;
+        if (startMode == RecognitionMode.Spelling && !spelling)
+        {
+            startMode = RecognitionMode.Command;
+        }
         Mode = startMode;
         BaseMode = startMode is RecognitionMode.Command or RecognitionMode.Dictation ? startMode : RecognitionMode.Command;
         Policy = followFocus ? ModePolicy.Auto : ModePolicy.Manual;
@@ -75,6 +82,8 @@ public sealed class ModeManager
                 BaseMode = RecognitionMode.Dictation;
                 SetMode(RecognitionMode.Dictation, time, "dictation mode", force: true);
                 break;
+            case ControlAction.SpellingMode when !spelling:
+                break; // shelved
             case ControlAction.SpellingMode:
                 if (Mode is RecognitionMode.Command or RecognitionMode.Dictation)
                 {

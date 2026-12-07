@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using VoicePc.Execution;
 using VoicePc.Routing;
 using VoicePc.Speech;
 
@@ -211,6 +212,55 @@ public sealed class JsonlTrace : IDisposable
                     w.WriteString("app", fc.Focus.Application);
                     w.WriteString("control", fc.Focus.ControlType);
                     // Never the element's name or value: it can be private.
+                });
+                break;
+            case PlanQueued pq:
+                Write("plan_queued", pq.Time, w =>
+                {
+                    w.WriteNumber("plan", pq.PlanId);
+                    w.WriteNumber("id", pq.UtteranceId);
+                    w.WriteBoolean("preview", pq.Preview);
+                    w.WriteStartArray("steps");
+                    foreach (var step in pq.Steps)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("kind", step.Kind.ToString());
+                        w.WriteString("title", step.Title);
+                        w.WriteString("command", step.CommandId);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                });
+                break;
+            case StepStarted ss:
+                Write("step_started", ss.Time, w =>
+                {
+                    w.WriteNumber("plan", ss.PlanId);
+                    w.WriteNumber("step", ss.Index);
+                });
+                break;
+            case StepFinished sf:
+                Write("step_finished", sf.Time, w =>
+                {
+                    w.WriteNumber("plan", sf.PlanId);
+                    w.WriteNumber("step", sf.Index);
+                    w.WriteString("status", sf.Status.ToString());
+                    w.WriteString("message", sf.Message);
+                });
+                break;
+            case PlanFinished pf:
+                Write("plan_finished", pf.Time, w =>
+                {
+                    w.WriteNumber("plan", pf.PlanId);
+                    w.WriteString("outcome", pf.Outcome.ToString());
+                    w.WriteString("message", pf.Message);
+                });
+                break;
+            case UserNotice n:
+                Write("notice", n.Time, w =>
+                {
+                    w.WriteString("kind", n.Kind.ToString());
+                    w.WriteString("text", n.Text);
                 });
                 break;
         }

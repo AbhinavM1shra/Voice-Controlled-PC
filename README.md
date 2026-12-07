@@ -1,8 +1,10 @@
-# Voice PC Control PoC — Layers 1–4
+# Voice PC Control PoC — Layers 1–4 and 9 (feedback bar)
 
-Audio capture (Layer 1), activation and endpointing (Layer 2), speech recognition (Layer 3) and the
-mode manager and router (Layer 4) of the Voice PC Control PoC, in C#/.NET 10 as the architecture doc
-specifies. Speech goes in at the microphone; routed decisions come out for Layers 5 and 8:
+Audio capture (Layer 1), activation and endpointing (Layer 2), speech recognition (Layer 3), the
+mode manager and router (Layer 4) and the feedback bar (Layer 9) of the Voice PC Control PoC, in
+C#/.NET 10 as the architecture doc specifies. Speech goes in at the microphone; routed decisions come
+out for Layers 5 and 8, and `vpc-bar` shows all of it in a Voice Access-style bar at the top of the
+screen:
 
 ```
 WASAPI shared mode (Speech category, follows the default mic, engine → 16 kHz mono float)
@@ -13,14 +15,20 @@ WASAPI shared mode (Speech category, follows the default mic, engine → 16 kHz 
   → live:  FastConformer streaming (80 ms look-ahead) → TranscriptPartial every 200 ms (Layer 3)
   → final: gain → Parakeet TDT 0.6B v2 + hotwords → TranscriptFinal
            (cased, punctuated, word timings, confidence)
-  → mode manager: Command · Dictation · Spelling · Sleep (follows focus)               (Layer 4)
+  → mode manager: Command · Dictation · Sleep (follows focus; Spelling shelved)       (Layer 4)
   → router: CommandRoute → Layer 5 · DictationTextRoute / DictationCommandRoute /
             SpellingRoute → Layer 8 · ControlRoute (handled here) · IgnoredRoute
+            + UtteranceRouted (closes each utterance's batch of routes)
+  → plan runner: one plan per utterance, one step at a time, "stop" halts      (Layers 7/10 skeleton)
+            (previewed until Layers 5, 7 and 8 exist)
+  → feedback model → status bar: mic · mode · live caption → final text with its commands marked ·
+            Now / Next · result · hints · help · history · earcons · screen-reader notices (Layer 9)
 ```
 
 Why each value was chosen, and what comparable systems use:
-[docs/layers-1-2-decisions.md](docs/layers-1-2-decisions.md) and
-[docs/layers-3-4-decisions.md](docs/layers-3-4-decisions.md).
+[docs/layers-1-2-decisions.md](docs/layers-1-2-decisions.md),
+[docs/layers-3-4-decisions.md](docs/layers-3-4-decisions.md) and
+[docs/layer-9-decisions.md](docs/layer-9-decisions.md).
 
 ## Projects
 
@@ -31,12 +39,16 @@ Why each value was chosen, and what comparable systems use:
 | `VoicePc.Activation` | 2 | `ActivationController`, `PushToTalkKey`, `SileroVad`, `Endpointer`, `ListeningPipeline`, `ListeningHost` |
 | `VoicePc.Recognition` | 3 | `RecognitionHost` (live and final workers), `SherpaOfflineRecognizer` (Parakeet, hotwords, confidences), `SherpaStreamingRecognizer` (captions), `ModelCatalog` (pinned models), hotword sources, `GainNormalizer` |
 | `VoicePc.Routing` | 4 | `RoutingHost`, `Router`, `ModeManager`, `PhraseGrammar` with `BuiltInPhrases` (control, dictation and the first command set), `SpellingParser`, `AppNameIndex` |
-| `VoicePc.Platform.Windows` | 1–4 | `WasapiSpeechCapture` (microphone), `TalkKeyHook` (keyboard hook), device list, `FocusWatcher` (UI Automation: is a text field focused?), `StartMenuApps` |
+| `VoicePc.Execution` | 7/10 | `PlanRunner` (one plan per utterance, one step at a time, stop at first failure, "stop" halts), `IStepRunner`, `PreviewStepRunner` (until Layers 5, 7 and 8 exist) |
+| `VoicePc.Feedback` | 9 | `FeedbackModel` (everything the bar decides: caption, decision, Now/Next, results, hints, spelling, history, earcon and screen-reader cues), `BarState`, `CommandText`, `PhraseDisplay`. No UI framework |
+| `VoicePc.Platform.Windows` | 1–4 | `WasapiSpeechCapture` (microphone), `TalkKeyHook` (keyboard hook), device list, `FocusWatcher` (UI Automation: is a text field focused? ignores our own windows), `StartMenuApps` |
 | `VoicePc.Listen` | harness | `vpc-listen`: live mic or WAV replay; prints utterances, live captions, transcripts and routing decisions; optional playback and trace |
-| `tests/VoicePc.Tests` | — | 171 NUnit tests (portable parts, threaded WAV replay, real Silero, Parakeet and FastConformer) |
+| `VoicePc.Bar` | 9 | `vpc-bar` (WPF): the status bar docked at the top like Voice Access (or floating), never taking focus; help and history panels; earcons; UI Automation notifications |
+| `tests/VoicePc.Tests` | — | 209 NUnit tests (portable parts, threaded WAV replay, real Silero, Parakeet and FastConformer, feedback model, plan runner) |
 
-Everything targets plain `net10.0`; the Windows project is marked `[SupportedOSPlatform("windows")]`,
-so the solution also builds and tests on Linux.
+Everything targets plain `net10.0` except `vpc-bar` (`net10.0-windows`, WPF, with
+`EnableWindowsTargeting`); the Windows project is marked `[SupportedOSPlatform("windows")]`, so the
+solution also builds and tests on Linux.
 
 ## Run it on the laptop
 
@@ -51,7 +63,10 @@ powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1
 dotnet build -c Release
 dotnet test
 
-# 3. Listen: captions, transcripts and what Layer 4 did with each utterance
+# 3. The bar: captions, commands, Now / Next and results at the top of the screen
+dotnet run --project src\VoicePc.Bar -c Release -- --trace run.jsonl
+
+# …or the console harness, with every timing (both accept the same options)
 dotnet run --project src\VoicePc.Listen -c Release -- --trace run.jsonl
 ```
 
@@ -76,14 +91,17 @@ hands-free from any app.
 
 * **Modes** follow focus: a text field means Dictation, anything else Command (the doc's rule). Say
   "dictation mode" or "command mode" to fix the mode, "default mode" to follow focus again;
-  "spelling mode" / "spell that" to spell; "go to sleep" … "wake up"; "stop listening" /
+  "go to sleep" … "wake up"; "stop listening" /
   "start listening" for hands-free. The `[mode]` and `[focus]` lines show every change.
 * **Commands while dictating**: a phrase is a command only if it is an exact command phrase, said on
   its own with a pause (≥ 300 ms) before and after, and recognised confidently (≥ 0.6). So "next
   item" after a pause starts a new list item, while "please click save on the form" stays text.
 * **Escapes**: "type …" types the words even if they are a command; "command …" runs them as a
   command; **Left Shift + Right Shift** (talk key with Shift) types whatever you say.
-* **Spelling**: letters, the NATO alphabet, digits and symbols ("cap delta", "one two three",
+* **Spelling** is shelved for now (7 Dec): nothing enters it — not the phrases ("spelling mode",
+  "spell that"), not `--mode spelling`, not the M key. The code stays; to bring it back set
+  `RoutingOptions.Spelling = true` and build the grammar with `BuiltInPhrases.CreateGrammar(spelling: true)`.
+  When on, it takes letters, the NATO alphabet, digits and symbols ("cap delta", "one two three",
   "dash"); "backspace", then "done" (or "cancel").
 * **Commands** in Command mode go to Layer 5 even without a grammar match ("command, no grammar match
   → Layer 5"), so its LLM fallback and "Did you mean…?" can handle them. Several commands in one
@@ -108,6 +126,62 @@ modes, add `--realtime` so they behave as they would live.
 All options: `vpc-listen --help` (models folder, `--asr`/`--live` choice, hotword file,
 `--command-pause`, `--min-confidence`, `--manual-mode`, threads, …).
 
+## The bar (vpc-bar)
+
+`vpc-bar` runs the same Layers 1–4 as `vpc-listen` and shows them in a bar docked at the top of the
+screen, as Voice Access does: maximised windows move down instead of hiding under it, and clicking it
+never takes focus from the app you are dictating into. From left to right:
+
+```
+ (mic)  [Command    ]  “open chrome close ed…”                         ⟳ NOW 1/2  Open Google Chrome    PREVIEW  ■ ? ⏱ 📌 ✕
+        follows focus  ⓘ hint line                                        NEXT  Close Microsoft Edge
+```
+
+* **Microphone**: grey = not listening (hold Right Shift); filled = listening, with a ring that follows
+  your voice; moon = asleep; warning = microphone problem (the hint says what to do). Click it to turn
+  hands-free listening on or off.
+* **Mode**: Command, Dictation or Sleeping, and whether it follows focus. Click to cycle
+  default → command → dictation.
+* **Caption**: your words while you speak (lighter: they can still change), then the final text with
+  every command in it shown as a chip, and what the router decided ("2 commands", "Text + 1 command",
+  "Not a known command"). The line under it explains surprises ("Typed as text. To run a command while
+  dictating, pause before and after it.").
+* **Now / Next**: the command running now and the one after it ("Open Chrome, close Edge" in one breath
+  is two steps), then the result for a few seconds.
+* **PREVIEW**: Layers 5, 7 and 8 are not built yet, so commands and text are shown, not carried out.
+  Phrases that are not commands, and apps that are not installed, are reported the way Layer 5 will.
+* **Buttons**: stop (while something runs; or say "stop"), what can I say (or say it), history,
+  dock/float, close.
+
+Options of its own: `--float`, `--no-earcons`, `--no-announce`, `--preview-step <ms>`; everything else
+is as `vpc-listen` (`--talk-key`, `--hands-free`, `--mode`, `--models`, `--trace`, …). To watch the
+bar without speaking, replay a recording: `--wav recording.wav` (played at real speed).
+
+### First check: the bar (not yet run on the laptop)
+
+1. `dotnet build -c Release` builds `vpc-bar` too (first build downloads the WPF targeting pack).
+2. Start it: the bar appears docked at the top; maximised windows shrink below it. The hint says
+   "Loading speech models…", then "Ready. Hold Right Shift and speak…".
+3. With Notepad focused, click the bar: the caret stays in Notepad (the bar never takes focus), and the
+   mode chip stays on Dictation.
+4. In Command mode, hold Right Shift and say "open Chrome, close Edge": live caption while you speak,
+   then two command chips, "2 commands", NOW 1/2 Open Google Chrome · NEXT Close Microsoft Edge, then
+   "Open Google Chrome → Close Microsoft Edge · shown, not carried out".
+5. Say "open note R" → "No app called “note r” found" in red with an error sound; say "okay" → "Not a
+   command I know: “Okay”", neutral, no sound.
+6. In Notepad, dictate "I will click save later" in one breath → caption with "Text"; pause, "new line",
+   pause → a chip and "Dictation command".
+7. Say "what can I say" → the help panel for the current mode; "stop" closes it.
+8. Double-tap Right Shift → rising chime, ring follows your voice; again → falling chime.
+9. "go to sleep" → moon, dimmed caption, "Sleeping · say “wake up”"; "wake up" → back.
+10. (Spelling is shelved.) "spelling mode" → nothing changes mode: in Command mode it is "Not a known
+    command", while dictating it is text.
+11. Pin button → the bar floats at the top centre and the screen space comes back; drag it; pin again
+    → docked. Switch Windows to dark/light mode → the bar follows.
+12. With Narrator on, "open Chrome" → Narrator reads the result. (If not, note it: notifications from
+    a background window may be filtered.)
+13. Close (✕) → the reserved strip at the top is released at once.
+
 ## First-check list
 
 ### Layers 3–4 (first laptop run 6 Dec: Command mode only; steps 3–8 and 11–12 still to try)
@@ -123,7 +197,7 @@ All options: `vpc-listen --help` (models folder, `--asr`/`--live` choice, hotwor
    say "I will click save later" in one breath → `→ text`.
 5. "type next item" → `→ text "next item" ("type")`. "command mode" → `[mode] command (fixed)`;
    "default mode" → `(follows focus)` again.
-6. "spelling mode", then "alpha bravo", "cap charlie", "done" → `spell "ab"`, `spell "C"`, `spelling done`.
+6. (Shelved 7 Dec — skip.) "spelling mode" no longer switches modes; `--mode spelling` is refused.
 7. "go to sleep" → `[mode] sleep`; anything else is `ignored`; "wake up" → back.
 8. Esc while speaking → the utterance is cancelled and `control: Stop` is printed.
 9. Note the `Speech end → final transcript` median at exit: expect about 0.5–0.7 s for commands and
@@ -215,6 +289,19 @@ routing.RequestStop();                               // Esc: cancel and announce
 
 Every event of Layers 2 and 3 is passed through to `routing.Events`, so one reader sees the whole
 story in order. Route events carry `SpeechEnd`, so Layers 5 and 8 can log speech-to-action latency.
+After the routes of each final transcript comes an `UtteranceRouted` with all of them, so a chain
+("Open Chrome, close Edge") is known to be complete.
+
+Layers 5, 7 and 8 plug into the plan runner, which the bar already shows:
+
+```csharp
+// Implement IStepRunner (one step at a time, honour the cancellation token: it is "stop" / Esc).
+var plans = new PlanRunner(myRunner, describe: route => CommandText.Title(route), trace: trace);
+plans.Start();
+// For every routing event: plans.Observe(e);  its PlanQueued / StepStarted / StepFinished /
+// PlanFinished events go to the FeedbackModel (vpc-bar does this). Questions and suggestions
+// ("Did you mean “close Word”?") go to the bar as UserNotice events.
+```
 
 ## Privacy
 

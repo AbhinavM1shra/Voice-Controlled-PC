@@ -20,11 +20,11 @@ public class RouterTests
         router = NewRouter(RecognitionMode.Command);
     }
 
-    private Router NewRouter(RecognitionMode start, RoutingOptions? options = null, bool followFocus = false)
+    private Router NewRouter(RecognitionMode start, RoutingOptions? options = null, bool followFocus = false, bool spelling = false)
     {
-        var grammar = BuiltInPhrases.CreateGrammar();
+        var grammar = BuiltInPhrases.CreateGrammar(spelling: spelling);
         grammar.Slots.SetVocabulary("app", new AppNameIndex([]).Contains);
-        var modes = new ModeManager(activation, start, followFocus);
+        var modes = new ModeManager(activation, start, followFocus, spelling);
         modes.Initialize(TimeSpan.Zero);
         return new Router(grammar, modes, options ?? new RoutingOptions());
     }
@@ -301,9 +301,36 @@ public class RouterTests
     }
 
     [Test]
+    public void SpellingModeIsShelvedByDefault()
+    {
+        // Shelved on 7 Dec 2026: no phrase, request or start-up mode enters Spelling, and its phrases
+        // are neither recognised nor biased towards, until RoutingOptions.Spelling is turned back on.
+        var command = Say("Spelling mode.").Single();
+        Assert.That(command, Is.InstanceOf<CommandRoute>());
+        Assert.That(((CommandRoute)command).Match, Is.Null);
+        Assert.That(router.Modes.Mode, Is.EqualTo(RecognitionMode.Command));
+
+        router = NewRouter(RecognitionMode.Dictation);
+        Assert.That(Say("Spell that.").Single(), Is.InstanceOf<DictationTextRoute>());
+        Assert.That(router.Modes.Mode, Is.EqualTo(RecognitionMode.Dictation));
+
+        var modes = new ModeManager(activation, RecognitionMode.Spelling);
+        Assert.That(modes.Mode, Is.EqualTo(RecognitionMode.Command));
+        Assert.That(modes.Apply(ControlAction.SpellingMode, TimeSpan.Zero), Is.Empty);
+        Assert.That(modes.Mode, Is.EqualTo(RecognitionMode.Command));
+
+        var grammar = BuiltInPhrases.CreateGrammar();
+        Assert.That(grammar.Entries.Any(e => e.Action == ControlAction.SpellingMode || e.Id.StartsWith("spelling.", StringComparison.Ordinal)), Is.False);
+        Assert.That(GrammarHotwords.ForMode(grammar, RecognitionMode.Command), Does.Not.Contain("spelling mode"));
+        Assert.That(GrammarHotwords.ForDictation(grammar), Does.Not.Contain("spell that"));
+    }
+
+    // The shelved spelling code, kept working for when it is picked up again (spelling: true).
+
+    [Test]
     public void SpellingCollectsCharactersUntilDone()
     {
-        router = NewRouter(RecognitionMode.Dictation);
+        router = NewRouter(RecognitionMode.Dictation, spelling: true);
         Say("Spell that.");
         Assert.That(router.Modes.Mode, Is.EqualTo(RecognitionMode.Spelling));
         Assert.That(((SpellingRoute)Say("Cap alpha bravo.").Single()).Characters, Is.EqualTo("Ab"));
@@ -319,7 +346,7 @@ public class RouterTests
     [Test]
     public void LettersAndDoneInOneBreathSpellAndFinish()
     {
-        router = NewRouter(RecognitionMode.Spelling);
+        router = NewRouter(RecognitionMode.Spelling, spelling: true);
         var routes = Say("x ray yankee zulu done");
         Assert.That(((SpellingRoute)routes[0]).Characters, Is.EqualTo("xyz"));
         Assert.That(((SpellingRoute)routes[1]).Action, Is.EqualTo(SpellingAction.Done));

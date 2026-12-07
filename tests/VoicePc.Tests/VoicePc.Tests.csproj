@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Tests for the portable parts of Layers 1–4. Same setup as NAudio's own test projects on
+  <!-- Tests for the portable parts of Layers 1–4 and of Layer 9 (feedback model, plan runner). Same setup as NAudio's own test projects on
        .NET 10: NUnit 4 on Microsoft.Testing.Platform (see global.json), so `dotnet test` works on
        Windows and Linux. Tests that need a model (Silero, Parakeet, FastConformer) run when it is in
        models/ or $VOICEPC_MODELS (scripts/get-models.*) and are skipped otherwise; they use the
@@ -22,5 +22,7 @@
     <ProjectReference Include="..\..\src\VoicePc.Activation\VoicePc.Activation.csproj" />
     <ProjectReference Include="..\..\src\VoicePc.Recognition\VoicePc.Recognition.csproj" />
     <ProjectReference Include="..\..\src\VoicePc.Routing\VoicePc.Routing.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Execution\VoicePc.Execution.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Feedback\VoicePc.Feedback.csproj" />
   </ItemGroup>
 </Project>

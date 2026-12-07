@@ -67,7 +67,7 @@ internal sealed class ListenArgs
           --ort-spin               Let ONNX Runtime's threads spin (off by default: slow on Intel hybrid CPUs)
 
         Router (Layer 4)
-          --mode <m>               Start in command (default) | dictation | spelling | sleep
+          --mode <m>               Start in command (default) | dictation | sleep
           --manual-mode            Do not switch between command and dictation mode by focus
           --min-confidence <p>     Word confidence needed for a command while dictating (default 0.6)
 
@@ -118,6 +118,10 @@ internal sealed class ListenArgs
                     break;
                 case "--mode":
                     a.Mode = Enum.Parse<RecognitionMode>(Next(), ignoreCase: true);
+                    if (a.Mode == RecognitionMode.Spelling)
+                    {
+                        throw new ArgumentException("Spelling mode is shelved for now: use --mode command, dictation or sleep.");
+                    }
                     break;
                 case "--command-pause":
                     a.CommandPauseMs = int.Parse(Next(), CultureInfo.InvariantCulture);

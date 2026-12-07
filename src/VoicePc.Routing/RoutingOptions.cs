@@ -27,6 +27,13 @@ public sealed record RoutingOptions
     /// </summary>
     public bool SplitAtPauses { get; init; } = true;
 
+    /// <summary>
+    /// Spelling mode is shelved (7 Dec 2026) and off: no phrase, request or start-up mode enters it,
+    /// and the router's grammar leaves out its phrases (<see cref="Grammar.BuiltInPhrases.CreateGrammar"/>).
+    /// The code stays; set this to true (and build the grammar with <c>spelling: true</c>) to bring it back.
+    /// </summary>
+    public bool Spelling { get; init; }
+
     /// <summary>Mode at start-up (the doc's default is Command mode unless a text field has focus).</summary>
     public RecognitionMode StartMode { get; init; } = RecognitionMode.Command;
 

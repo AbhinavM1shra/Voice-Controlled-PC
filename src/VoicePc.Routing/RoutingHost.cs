@@ -35,8 +35,8 @@ public sealed class RoutingHost : IAsyncDisposable
         this.trace = trace;
         this.useEventTime = useEventTime;
         Options = options ?? new RoutingOptions();
-        var modes = new ModeManager(activation, Options.StartMode, Options.FollowFocus);
-        Router = new Router(grammar ?? BuiltInPhrases.CreateGrammar(), modes, Options);
+        var modes = new ModeManager(activation, Options.StartMode, Options.FollowFocus, Options.Spelling);
+        Router = new Router(grammar ?? BuiltInPhrases.CreateGrammar(spelling: Options.Spelling), modes, Options);
         mode = (int)modes.Mode;
     }
 
@@ -109,7 +109,11 @@ public sealed class RoutingHost : IAsyncDisposable
                 {
                     case TranscriptFinal final:
                         Forward(final);
-                        PublishAll(Router.Route(final, useEventTime ? final.Time : MonoClock.Now));
+                        var time = useEventTime ? final.Time : MonoClock.Now;
+                        var routed = Router.Route(final, time);
+                        PublishAll(routed);
+                        // Closes the batch, so a reader knows every part of a chain has arrived.
+                        Publish(new UtteranceRouted(time, final.Segment.Id, final.Transcript.Text, routed.OfType<RouteEvent>().ToArray()));
                         break;
                     case FocusChanged focus:
                         Publish(focus);

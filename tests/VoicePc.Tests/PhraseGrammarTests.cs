@@ -89,7 +89,7 @@ public class PhraseGrammarTests
     [Test]
     public void EntriesOnlyMatchInTheirModes()
     {
-        var grammar = BuiltInPhrases.CreateGrammar();
+        var grammar = BuiltInPhrases.CreateGrammar(spelling: true); // spelling is shelved; its phrases opt in
         var done = PhraseNormalizer.Normalize("done");
         Assert.That(grammar.Match(done, RecognitionMode.Spelling)!.Match.Id, Is.EqualTo("spelling.done"));
         Assert.That(grammar.Match(done, RecognitionMode.Dictation), Is.Null);
@@ -139,7 +139,7 @@ public class PhraseGrammarTests
     [Test]
     public void CommandPhrasesBecomeHotwordsForCommandModeOnly()
     {
-        var grammar = BuiltInPhrases.CreateGrammar();
+        var grammar = BuiltInPhrases.CreateGrammar(spelling: true); // spelling is shelved; its phrases opt in
         var command = GrammarHotwords.ForMode(grammar, RecognitionMode.Command);
         Assert.That(command, Does.Contain("show desktop"));
         Assert.That(command, Does.Contain("Show desktop"));

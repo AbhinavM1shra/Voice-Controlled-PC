@@ -152,6 +152,15 @@ public sealed record ControlRoute(TimeSpan Time, long UtteranceId, string Text, 
 public sealed record IgnoredRoute(TimeSpan Time, long UtteranceId, string Text, RecognitionMode Mode, RouteReason Reason, string Detail)
     : RouteEvent(Time, UtteranceId, Text, Mode, Reason);
 
+/// <summary>
+/// Every routing decision for one final transcript has been published (it follows them, in order).
+/// Lets Layers 5, 8 and 9 treat a chain such as "Open Chrome, close Edge" as one plan without guessing
+/// when the last part has arrived. <see cref="Routes"/> is empty when nothing was routed.
+/// </summary>
+/// <param name="Text">The final transcript.</param>
+/// <param name="Routes">The decisions, in spoken order (the same objects published before this event).</param>
+public sealed record UtteranceRouted(TimeSpan Time, long UtteranceId, string Text, IReadOnlyList<RouteEvent> Routes) : SpeechEvent(Time);
+
 /// <summary>The mode or mode policy changed (status bar, traces).</summary>
 public sealed record RoutingModeChanged(TimeSpan Time, RecognitionMode Mode, ModePolicy Policy, RecognitionMode BaseMode, string Reason) : SpeechEvent(Time);
 

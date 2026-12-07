@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- vpc-bar: Layers 1–4 with Layer 9's status bar instead of a console (architecture doc, Layer 9
+       "Status bar: a top-docked, always-on-top window that never takes focus"). Docks to the top of the
+       screen like Windows Voice Access (an app bar, so maximised windows move down), or floats; shows
+       the live caption, the final text with its commands marked, the step running now and the next one,
+       results, hints, a "what can I say" list and a history; plays earcons and raises UI Automation
+       notifications for screen readers. WPF rather than WinUI 3 because the bar and the later overlays
+       need no-activate, click-through, top-docked windows, which the architecture doc already assigns
+       to Win32/WPF; all decisions about what to show live in VoicePc.Feedback, so a WinUI 3 host can
+       reuse them. Until Layers 5, 7 and 8 exist, steps are previewed (shown, not carried out).
+       EnableWindowsTargeting lets the solution still build on Linux. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>vpc-bar</AssemblyName>
+    <RootNamespace>VoicePc.Bar</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Audio\VoicePc.Audio.csproj" />
+    <ProjectReference Include="..\VoicePc.Activation\VoicePc.Activation.csproj" />
+    <ProjectReference Include="..\VoicePc.Recognition\VoicePc.Recognition.csproj" />
+    <ProjectReference Include="..\VoicePc.Routing\VoicePc.Routing.csproj" />
+    <ProjectReference Include="..\VoicePc.Execution\VoicePc.Execution.csproj" />
+    <ProjectReference Include="..\VoicePc.Feedback\VoicePc.Feedback.csproj" />
+    <ProjectReference Include="..\VoicePc.Platform.Windows\VoicePc.Platform.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The WPF SDK drops System.IO from the implicit usings (its Path clashes with
+         System.Windows.Shapes.Path). Nothing here imports System.Windows.Shapes (BarWindow uses an
+         alias), so bring System.IO back for this project and for the files shared with vpc-listen. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The same options and model loading as vpc-listen, so both accept the same flags. -->
+    <Compile Include="..\VoicePc.Listen\ListenArgs.cs" Link="Shared\ListenArgs.cs" />
+    <Compile Include="..\VoicePc.Listen\ModelSetup.cs" Link="Shared\ModelSetup.cs" />
+  </ItemGroup>
+</Project>

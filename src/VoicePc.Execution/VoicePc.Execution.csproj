@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Running what the router decided, one action at a time (architecture doc, Layer 7 "Executor" and
+       Layer 10 "Running a plan"): each utterance's actions become a plan whose steps run in spoken
+       order, the plan stops at the first failure, and "stop" / Esc halts it at once. Every step
+       reports StepStarted / StepFinished, which the status bar (Layer 9) shows as "Now … Next …".
+       Until Layers 5, 7 and 8 exist, PreviewStepRunner shows what would happen without doing it.
+       Portable: depends only on VoicePc.Core. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Execution</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoicePc.Tests" />
+  </ItemGroup>
+</Project>

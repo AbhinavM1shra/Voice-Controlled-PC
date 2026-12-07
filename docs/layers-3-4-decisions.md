@@ -5,6 +5,12 @@ and router), on top of the Layers 1–2 that were tested on the laptop on 5 Dec.
 left open, or that implementation forced, was checked against what similar tools publish before it
 was made. Values marked *doc* come straight from the architecture document.
 
+> **7 Dec: Spelling mode is shelved.** Nothing enters it any more — not the phrases ("spelling mode",
+> "spell that", …), not `--mode spelling` (refused), not vpc-listen's M key. The grammar leaves out its
+> phrases, so they are neither recognised nor used as hotwords nor listed in help. The code below
+> (router, `SpellingParser`, the bar's spelling display) stays and is still tested; to bring it back
+> set `RoutingOptions.Spelling = true` and build the grammar with `BuiltInPhrases.CreateGrammar(spelling: true)`.
+
 ## Layer 3 · Speech recognition
 
 | Decision | Choice | What comparable systems / docs do | Why |

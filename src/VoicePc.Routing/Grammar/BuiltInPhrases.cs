@@ -117,7 +117,15 @@ public static class BuiltInPhrases
     ];
 
     /// <summary>Everything, ready to match.</summary>
-    public static PhraseGrammar CreateGrammar(Grammar.SlotTypes? slots = null) => new([.. Control, .. Spelling, .. Dictation, .. Commands], slots);
+    /// <param name="spelling">
+    /// Spelling mode is shelved (7 Dec 2026): unless this is true, the grammar leaves out the phrases
+    /// that enter Spelling mode ("spelling mode", "spell that", …) and the words used inside it
+    /// ("done", "backspace", …), so they are never recognised, never biased towards and never listed
+    /// in "what can I say". The entries stay in <see cref="Control"/> and <see cref="Spelling"/>, ready
+    /// to switch back on together with <see cref="RoutingOptions.Spelling"/>.
+    /// </param>
+    public static PhraseGrammar CreateGrammar(Grammar.SlotTypes? slots = null, bool spelling = false) =>
+        new([.. Control.Where(e => spelling || e.Action != ControlAction.SpellingMode), .. (spelling ? Spelling : []), .. Dictation, .. Commands], slots);
 
     private static PhraseEntry Ctl(string id, ControlAction action, IReadOnlySet<RecognitionMode> modes, params string[] phrases) =>
         new() { Id = id, Target = PhraseTarget.Control, Action = action, Modes = modes, Phrases = phrases };
