@@ -78,19 +78,31 @@ catch (Exception e) when (e is HttpRequestException or InvalidOperationException
 var prompt = new SlmPrompt(new ActionCatalog(data.Commands), config);
 var clock = new SystemClock();
 Console.WriteLine($"Block 6b prompt length, counted by {model} at {baseUrl}");
-Console.WriteLine($"  {"screen",-14} {"field",-6} {"controls",8} {"menu",5} {"chars",6} {"prewarm",8} {"longest",8} {"read ms",8}");
+Console.WriteLine($"  {"screen",-14} {"field",-6} {"controls",8} {"menu",5} {"chars",6} {"prewarm",8} {"longest",8} {"read ms",8} {"warm ms",8}");
 
 var longest = 0;
 async Task Measure(string name, ScreenSnapshot snapshot)
 {
     var menu = prompt.Menu(snapshot);
     var screenPart = prompt.ScreenPart(menu, snapshot);
-    // What Prewarm sends (the screen part alone), then the longest live prompt on that screen.
-    var (prewarmTokens, readMs) = await Count(screenPart);
-    var (fullTokens, _) = await Count(screenPart + LongTail);
+    // What Prewarm sends (the screen part alone: "read ms" is reading a screen the server has not
+    // seen), then the longest live question on that screen ("warm ms": after prewarm).
+    int prewarmTokens, fullTokens;
+    long readMs, warmMs;
+    try
+    {
+        (prewarmTokens, readMs) = await Count(screenPart);
+        (fullTokens, warmMs) = await Count(screenPart + LongTail);
+    }
+    catch (HttpRequestException e)
+    {
+        // An NPU server refuses a prompt longer than it was compiled for (--max_prompt_len).
+        Console.WriteLine($"  {name,-14} {snapshot.Controls.Count,15} {menu.Count,5}  refused by the server ({(int?)e.StatusCode})");
+        return;
+    }
     longest = Math.Max(longest, fullTokens);
     Console.WriteLine($"  {name,-14} {(snapshot.FocusedField is null ? "none" : "text"),-6} {snapshot.Controls.Count,8} {menu.Count,5} " +
-                      $"{(prompt.System.Length + screenPart.Length + LongTail.Length),6} {prewarmTokens,8} {fullTokens,8} {readMs,8}");
+                      $"{(prompt.System.Length + screenPart.Length + LongTail.Length),6} {prewarmTokens,8} {fullTokens,8} {readMs,8} {warmMs,8}");
 }
 
 async Task<(int Tokens, long Ms)> Count(string user)

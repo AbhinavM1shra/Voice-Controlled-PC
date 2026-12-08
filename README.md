@@ -107,8 +107,8 @@ toggles it). Options:
 While it runs, type `:act on|off`, `:screen`, `:hands-free on|off`, `:help` or `:quit`.
 
 The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
-To use it, run OpenVINO Model Server with Phi-4-mini at `http://127.0.0.1:8000/v1`; see Block 6b
-below.
+To use it, run OpenVINO Model Server with Phi-4-mini at `http://127.0.0.1:8000/v1`
+(`scripts\ovms-gpu.ps1`); see Block 6b below.
 
 Microphone audio never touches the disk: it stays in his in-memory buffers from Block 1 to Block
 4. What to say, and what each line should do, is in
@@ -164,6 +164,76 @@ model what was meant. It is optional: with no model running, everything works gr
   `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app), and
   Block 9, which asks before running any 6b pick. `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
+
+### Block 6b on the NPU (experiment, 2026-12-08)
+
+Can Block 6b's model run on the NPU instead of the GPU? Part 2's code path is the same either
+way: it talks to whatever OpenVINO Model Server is on `127.0.0.1:8000`. **Result: it stays on
+the GPU.** On the NPU every question takes about 1 s; on the GPU it takes about 50 ms.
+
+The machine: Intel Core Ultra 7 258V, with the Intel AI Boost NPU (NPU4, driver 32.0.100.4240,
+2025-08-29) and the Arc 140V GPU (driver 32.0.101.6326). The server is OVMS 2026.5.0 (OpenVINO
+2026.5), and it sees CPU, GPU and NPU.
+
+| Script | Serves |
+| --- | --- |
+| `scripts\ovms-gpu.ps1` | The default. The GPU model in use: `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64), with its own `graph.pbtxt` |
+| `scripts\ovms-npu.ps1` | `microsoft/Phi-4-mini-instruct` exported for the NPU (`optimum-cli export openvino --weight-format int4 --sym --ratio 1.0 --group-size 128`, into `%USERPROFILE%\ovms-models\npu`), with `--target_device NPU`, `--max_prompt_len 1536`, `--enable_prefix_caching true` and `--cache_dir`. `-Device GPU` serves the same model on the GPU |
+
+**Prompt length.** The NPU compiles for a fixed prompt length. `Assistant.SlmProbe` reads real
+screens the way `Assistant.Live` does and builds the 6b menu with Part 2's own `SlmPrompt`. It
+then asks the server for `usage.prompt_tokens`, counting the system prompt, the chat template,
+three recent commands and a long phrase. It prints counts only.
+
+| Screen | Controls read | Menu items | Prompt tokens |
+| --- | --- | --- | --- |
+| Harness Outlook / Word | 3-4 | 18-31 | 291-355 |
+| Notepad | 26 | 88 | 761 |
+| Edge (blank page, settings) | 36-38 | 107-112 | 1023-1047 |
+| Word (blank document) | 118 | 143 | 1133 |
+
+`slm.max_controls` (50) bounds the menu, so Word's 1133 is close to the longest prompt any screen
+gives. `--max_prompt_len 1536` leaves a quarter spare. A longer prompt is refused by the server,
+and 6b then falls back to grammar only (`slm_unavailable`).
+
+**NPU against GPU.** The new export ran on both devices, with only the device changed: the same
+suite (128 cases) and bench (24), and the same screens.
+
+| | NPU | GPU |
+| --- | --- | --- |
+| Load, cold (compiling) | 124.4 s | 16.3 s |
+| Load, cached (`--cache_dir`) | 7.0 s | 4.0 s |
+| 6b latency in the suite, with prewarm: p50 / p95 | 982 / 1106 ms | 51 / 87 ms |
+| Same, without prewarm | 970 / 1294 ms | 44 / 127 ms |
+| Bench, with / without prewarm: p50 / p95 | 953 / 1075, 960 / 1099 ms | 54 / 68, 46 / 154 ms |
+| Real screens, first question: Notepad / Word / Edge | 975 / 2124 / 980 ms | 283 / 454 / 365 ms |
+| Real screens, after prewarm | 917 / 1010 / 969 ms | 509 / 86 / 69 ms |
+| Suite matched, with / without prewarm | 117 / 117 of 128 | 114 / 113 of 128 |
+| Group L (SLM natural commands), with / without prewarm | 23 / 23 of 29 | 20 / 19 of 29 |
+| Over 6b's 1.5 s budget (`slm_unavailable`) | L22 (both runs), L23 (without prewarm) | none |
+| Failed to compile | nothing | nothing |
+
+For reference, the GPU model in use (`scripts\ovms-gpu.ps1`) on the same suite matched 115 of 128
+both ways. It got group L 21 and 20 of 29, at 46 / 56 ms with prewarm and 49 / 145 ms without.
+
+What it found:
+
+- **The NPU takes about 1 s per question, read or not.** Prewarm and prefix caching save
+  nothing there: OVMS runs the NPU with its legacy (non-batching) pipeline. A pick that needs an
+  app name asks two questions, so it does not fit 6b's 1.5 s (`slm.timeout_ms`). Neither does
+  the first question on some screens.
+- **The same weights pick differently on each device.** The NPU got more of group L right
+  (23 against 20). Runs on one device also differ by a row or two between prewarm and no
+  prewarm, where two menu items are nearly tied.
+- **Decision: keep the GPU.** The rule was to make the NPU the default only if its p95 after
+  prewarm came within 2x of the GPU's, with equal accuracy. It is 1106 ms against 87 ms, about
+  13x. There is no `slm.device` setting: the device belongs to the server, so the default is
+  which script runs, and that stays `scripts\ovms-gpu.ps1`. Nothing in Part 2 changes.
+
+```powershell
+dotnet run --project src/Assistant.SlmProbe
+dotnet run --project src/Assistant.Harness    # then :suite --no-prewarm, :suite, :bench --no-prewarm, :bench
+```
 
 ## Ported from the partner's Block 5
 

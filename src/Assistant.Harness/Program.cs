@@ -112,8 +112,9 @@ bool Meta(string command)
                   :example A..F              replay a worked example from examples.json and diff it
                   :slm on|off                block 6b: ask the SLM when a command fails (or grammar only)
                   :slm status                runtime, model, availability, endpoint
-                  :bench [file] [--csv path] [--compare]   score labelled utterances (default data/bench.yaml); --compare also runs grammar only
-                  :suite [--csv path]        the full test suite (data/suite.yaml), with --compare, saved to demo/output/suite-results.csv
+                  :bench [file] [--csv path] [--compare] [--no-prewarm]   score labelled utterances (default data/bench.yaml); --compare also runs grammar only;
+                    --no-prewarm: Block 6b does not send the menu ahead, so the first question on each screen reads it
+                  :suite [--csv path] [--no-prewarm]   the full test suite (data/suite.yaml), with --compare, saved to demo/output/suite-results.csv
                   :quit
                 """);
             break;
@@ -123,12 +124,14 @@ bool Meta(string command)
 
 void RunBench(string[] options)
 {
-    // :bench [file] [--csv path] [--compare]   (--compare: also run grammar only, same rows, side by side)
+    // :bench [file] [--csv path] [--compare] [--no-prewarm]   (--compare: also run grammar only, same rows, side by side)
     string? path = null, csv = null;
     var compare = false;
+    var prewarm = true;
     for (var i = 0; i < options.Length; i++)
     {
         if (options[i] == "--compare") compare = true;
+        else if (options[i] == "--no-prewarm") prewarm = false;
         else if (options[i] == "--csv" && i + 1 < options.Length) csv = options[++i];
         else path = path is null ? options[i] : $"{path} {options[i]}";
     }
@@ -140,11 +143,11 @@ void RunBench(string[] options)
     }
     if (assist is OpenAiCompatibleAssist remote) remote.WaitForCheckAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
     Console.WriteLine($"  bench {path}");
-    Console.WriteLine($"  slm: {(assist is IDescribeAssist d ? d.Describe() : assist.GetType().Name)}; escalation {(pipeline.Escalation.Enabled ? "on" : "off")}");
+    Console.WriteLine($"  slm: {(assist is IDescribeAssist d ? d.Describe() : assist.GetType().Name)}; escalation {(pipeline.Escalation.Enabled ? "on" : "off")}; prewarm {(prewarm ? "on" : "off")}");
     if (!assist.IsAvailable) Console.WriteLine("  (no SLM: rows that need it will MISS; the escalated: false rows still prove it is not called)");
     var rows = Bench.Load(path);
     var summary = Bench.RunAsync(data, assist, rows, pipeline.Escalation.Enabled,
-        r => Console.WriteLine(Bench.Describe(r))).GetAwaiter().GetResult();
+        r => Console.WriteLine(Bench.Describe(r)), prewarm).GetAwaiter().GetResult();
     foreach (var line in Bench.Report(summary)) Console.WriteLine(line);
 
     BenchSummary? grammarOnly = null;
