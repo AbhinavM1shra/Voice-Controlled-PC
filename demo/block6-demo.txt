@@ -13,6 +13,7 @@ click sent | 0.9
 click banana | 0.95
 click send when you are ready | 0.95
 click send | 0.70
+click send | 0.50
 
 # Lists on the fake Word screen:
 :app word

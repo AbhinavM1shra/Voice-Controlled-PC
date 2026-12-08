@@ -2,7 +2,10 @@
 # Values marked "decided" come from the build brief; the rest are drafts to edit.
 
 thresholds:
-  confident: 0.85               # decided: speech confidence needed for `confident`
+  # decided (2026-12-08, from the field test: README "Field test"): speech confidence needed for
+  # `confident`. Was 0.85, which typed or dropped most short commands heard right. Block 9
+  # (SafetyGate) still runs a command only at 0.85 and asks "yes or no" between 0.60 and 0.85.
+  confident: 0.60
   control_accept: 0.80          # decided: accept the top control match at or above this
   clarify_within: 0.10          # decided: top two this close -> ask the user
   clarify_floor: 0.70           # agreed for example E: both clarify options must reach this

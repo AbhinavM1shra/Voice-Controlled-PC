@@ -66,16 +66,29 @@ public class ModeRouterTests
     [Fact]
     public void Low_confidence_command_phrase_is_dictation()
     {
-        var (decision, _) = new Run().Say("click send | 0.70");
+        var (decision, _) = new Run().Say("click send | 0.50");
 
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.Equal(new ModeChecks(true, true, true, Confident: false), decision.Checks);
     }
 
     [Fact]
+    public void A_command_heard_between_060_and_085_is_a_command_that_Block_9_asks_about()
+    {
+        // thresholds.confident 0.60 (2026-12-08, the field test): Part 2 sends it; Block 9 asks below 0.85.
+        var (decision, intent) = new Run().Say("click send | 0.70");
+
+        Assert.Equal(Mode.Command, decision.Mode);
+        Assert.True(decision.Checks.Confident);
+        Assert.Equal(IntentAction.Invoke, intent!.Action);
+        Assert.Equal(0.70, intent.Confidence);
+    }
+
+    [Fact]
     public void Confidence_exactly_at_threshold_is_confident()
     {
-        Assert.True(new Run().Say("click send | 0.85").Decision.Checks.Confident);
+        Assert.True(new Run().Say("click send | 0.60").Decision.Checks.Confident);
+        Assert.False(new Run().Say("click send | 0.59").Decision.Checks.Confident);
     }
 
     [Fact]
@@ -92,7 +105,7 @@ public class ModeRouterTests
     [Fact]
     public void Stammer_without_word_confidences_falls_back_to_speech_confidence()
     {
-        var (decision, _) = new Run(FakeApp.Word).Say("c c close this | 0.81 | hands_free | stammer");
+        var (decision, _) = new Run(FakeApp.Word).Say("c c close this | 0.55 | hands_free | stammer");
 
         Assert.False(decision.Checks.Confident);
         Assert.Equal(Mode.Dictation, decision.Mode);
@@ -101,7 +114,7 @@ public class ModeRouterTests
     [Fact]
     public void Low_confidence_words_that_remain_still_fail()
     {
-        var (decision, _) = new Run(FakeApp.Word).Say("c:0.9 c:0.9 close:0.7 this:0.8 | 0.95 | stammer");
+        var (decision, _) = new Run(FakeApp.Word).Say("c:0.9 c:0.9 close:0.4 this:0.6 | 0.95 | stammer"); // the words left average 0.50
 
         Assert.False(decision.Checks.Confident);
     }

@@ -68,11 +68,11 @@ has a workaround.
     list", Parakeet spells "list" as "▁li" 0.00 "st" 0.04, instead of the "▁l" "ist" 1.00 it
     gives unbiased. Casing splits the probability too: "▁W" 0.35 in "Switch to Word.". His
     `TranscriptBuilder` takes the geometric mean of a word's tokens, and the lowest word becomes
-    the utterance's confidence, so a correctly heard command fails Part 2's 0.85 bar. *Ask:*
+    the utterance's confidence, so a correctly heard command fails Block 9's 0.85 (and, before 2026-12-08, Part 2's). *Ask:*
     report a confidence that does not suffer from the boost, for example the unbiased decode's
     for words both decodes agree on, or a case-insensitive word probability.
     *Workaround:* `HotwordRecheck` (`Assistant.Speech.VoicePc`) wraps his `ISegmentRecognizer`.
-    A boosted decode of up to six words under the bar is decoded again without hotwords, and
+    A boosted decode of up to six words under 0.85 is decoded again without hotwords, and
     where the words agree each keeps its better confidence.
 
 ## Next joint piece

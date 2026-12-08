@@ -450,7 +450,7 @@ as the typed suite is. Each miss says why:
 ```powershell
 dotnet run --project src/Assistant.Field
 dotnet run --project src/Assistant.Field -- --only A,F --tokens
-dotnet run --project src/Assistant.Field -- --confident 0.60
+dotnet run --project src/Assistant.Field -- --confident 0.85
 ```
 
 Options: `--voices`, `--rate`, `--only`, `--slm`, `--csv` (default
@@ -465,9 +465,9 @@ cases typed match 87.
 
 | `thresholds.confident` | David | Zira | Block 9 asks first |
 | --- | --- | --- | --- |
-| 0.85 (the decided value, in use) | 72 | 71 | 0 |
+| 0.85 (until 2026-12-08) | 72 | 71 | 0 |
 | 0.75 | 82 | 82 | 9 |
-| 0.60 | 85 | 84 | 11-12 |
+| 0.60 (in use since 2026-12-08) | 85 | 84 | 11-12 |
 
 What it found:
 
@@ -475,14 +475,14 @@ What it found:
   mean of its tokens' probabilities, and an utterance takes its lowest word. Casing and other
   spellings of the same word split that probability: in "Switch to Word." the token "▁W" gets
   0.35, because "word" took the rest. So "click send" scores 0.76-0.79, "command mode"
-  0.78-0.80 and "exit list" 0.82, all heard right. The threshold is not changed here: it is a
-  decided value. Block 9 would ask "yes or no" between 0.60 and 0.85, but Part 2 types or drops a
-  command below 0.85 before Block 9 sees it. Lowering the threshold breaks no case that passes
-  at 0.85.
+  0.78-0.80 and "exit list" 0.82, all heard right. At 0.85, Part 2 typed or dropped such a
+  command before Block 9 saw it. Lowering the threshold breaks no case that passes at 0.85, so on
+  2026-12-08 the user lowered `thresholds.confident` to 0.60. A command heard at 0.60 to 0.85 now
+  reaches Block 9, which asks "yes or no" first; only at 0.85 and above does it run at once.
 - **Hotwords can push a word heard right to near zero.** Biased towards "start bullet list",
   Parakeet spells "list" as "▁li" 0.00 "st" 0.04, instead of "▁l" "ist" 1.00. Block 4's recheck
   (`HotwordRecheck` in `Assistant.Speech.VoicePc`, wrapping his recogniser) handles this. When a
-  boosted decode of up to six words comes back under `thresholds.confident`, the same audio is
+  boosted decode of up to six words comes back under 0.85 (what Block 9 runs without asking), the same audio is
   decoded again without hotwords:
   - if the words are the same (ignoring case and punctuation), each word keeps its better
     confidence;
@@ -499,7 +499,7 @@ What it found:
 
 Real voice scores lower than these synthetic voices. Known phrases said on their own got 0.06 to
 0.48 in the first `Assistant.Voice` run (`demo/output/voice-log.jsonl` holds the confidences;
-no words).
+no words): still under 0.60.
 
 ## Testing block by block
 
@@ -562,6 +562,7 @@ What it did on Notepad and Word:
 | `toggle bold` (in Word) | command `toggle`, target Bold, 0.95 | Bold on, verified (`toggle.on`) |
 | `toggle bolt \| 0.9` (in Word) | command `toggle` Bold, 0.765 (sounds like Bold) | `needs_confirm`: `yes` toggles it, `no` drops it (`confirm.rejected`) |
 
-To reach Block 9's question, the speech must be confident and the match less than exact.
-In a text field, a command phrase heard below 0.85 fails Block 5's `confident` check and is
-typed: `toggle bold | 0.7` types "Toggle bold.". In command mode it becomes kind none.
+Block 9 asks when the command's confidence is between 0.60 and 0.85: speech heard at that level
+(`toggle bold | 0.7`), or a match less than exact (`toggle bolt | 0.9`). In a text field, a
+command phrase heard below 0.60 fails Block 5's `confident` check and is typed:
+`toggle bold | 0.5` types "Toggle bold.". In command mode it becomes kind none.

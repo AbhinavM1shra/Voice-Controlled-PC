@@ -81,7 +81,7 @@ public class ListeningModeTests
     }
 
     [Theory]
-    [InlineData("click send | 0.70", "not_confident", "click <control>")]
+    [InlineData("click send | 0.50", "not_confident", "click <control>")]
     [InlineData("click send when you are ready | 0.95", "not_said_alone", "click <control>")]
     [InlineData("next item | 0.95", "not_valid_in_state", "next item")]
     public void Command_mode_failures_say_why(string line, string reason, string phrase)

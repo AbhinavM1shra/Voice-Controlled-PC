@@ -15,9 +15,10 @@ action done. Each one is also logged to `demo/output/voice-log.jsonl`, without t
 
 Block 2 ends an utterance after 300 ms of silence in command mode and 800 ms while dictating.
 Part 2 sets the mode from the focus, so the console prints `(listening mode: ...)` when it
-changes. If a command's confidence prints below 0.85, Part 2 does not treat it as a command
-(rule 2f: the threshold stays put). In a text field it is typed instead; that is what the log
-is for.
+changes. If a command's confidence prints below 0.60, Part 2 does not treat it as a command: in a text
+field it is typed instead, which is what the log is for. From 0.60 to 0.85 it is a command and
+Block 9 asks "yes or no" first (`thresholds.confident` was 0.85 until 2026-12-08; see README,
+"Field test").
 
 | # | Where | Say | Expected |
 | --- | --- | --- | --- |

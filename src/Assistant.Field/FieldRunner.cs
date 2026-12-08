@@ -32,7 +32,7 @@ public static class Causes
     public const string Misheard = "misheard";
     /// <summary>Heard right, but the typed case misses too: Part 2's known limit, nothing to do with speech.</summary>
     public const string AlsoTyped = "also_typed";
-    /// <summary>Heard right, below thresholds.confident (0.85): typed as text, or kind none.</summary>
+    /// <summary>Heard right, below thresholds.confident (0.60): typed as text, or kind none.</summary>
     public const string NotConfident = "not_confident";
     /// <summary>Heard right and confident, typed matches, spoken does not: word timings, pauses.</summary>
     public const string SpokenOnly = "spoken_only";

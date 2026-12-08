@@ -58,9 +58,10 @@
   say: click send
   mode: dictation
   confidence: 0.70
-  expect: dictation
-  args: { text: "Click send." }
-  note: 0.70 is too sure to drop and too unsure to act on
+  expect: command
+  action: invoke
+  control: Send
+  note: since 2026-12-08 (thresholds.confident 0.60, from the field test) a command; Block 9 asks first below 0.85
 - id: A06
   group: A grammar commands while typing
   say: click send when you are ready

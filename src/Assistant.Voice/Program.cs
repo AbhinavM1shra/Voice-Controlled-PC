@@ -52,7 +52,8 @@ var data = UnderstandData.Load().WithApps(apps.Spoken);
 var assist = LanguageAssist.Create(data.Config.Slm);
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
-using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }),
+var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
+using var executor = new Executor(new SafetyGate(safety),
     HandlerSet.Create(windows.Platform, apps.Apps), screen, clock);
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
@@ -70,7 +71,8 @@ try
         TalkKey = options.TalkKey,
         LiveCaptions = options.LiveCaptions,
         FixedHotwords = apps.DisplayNames,
-        HotwordRecheckBelow = data.Config.Thresholds.Confident, // Block 4: below Part 2's bar, decode again without hotwords
+        // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
+        HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
     }, clock);
 }
 catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)

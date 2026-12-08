@@ -45,8 +45,8 @@ public sealed record VoicePcOptions
     /// <summary>
     /// Block 4's check on its own hotwords (<see cref="HotwordRecheck"/>): a short utterance whose
     /// boosted decode comes back below this confidence is decoded again without hotwords, and keeps
-    /// the better confidence of each word when the words are the same. Assistant.Voice passes Part
-    /// 2's thresholds.confident. Null: never (one decode, as before).
+    /// the better confidence of each word when the words are the same. Assistant.Voice passes what
+    /// Block 9 runs without asking (0.85), above Part 2's thresholds.confident. Null: never (one decode).
     /// </summary>
     public double? HotwordRecheckBelow { get; init; }
 }

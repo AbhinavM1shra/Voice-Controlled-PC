@@ -31,7 +31,7 @@ const string Usage = """
       --no-hotwords      decode without Block 4's hotwords (to see what they change)
       --tokens           also print Block 4's tokens and their probabilities
       --no-recheck       one decode only (no Block 4 hotword recheck: Assistant.Voice does it)
-      --confident <x>    try another thresholds.confident (data/understand.yaml: 0.85) without editing it
+      --confident <x>    try another thresholds.confident (data/understand.yaml: 0.60) without editing it
     """;
 
 // Block 9 (SafetyGate): a command runs at 0.85 and above, and is asked about from 0.60.
@@ -110,8 +110,8 @@ if (parakeet is null)
 }
 parakeet.EnsurePresent();
 using var sherpa = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = 4, EnableHotwords = true });
-// The decode Assistant.Voice does: Block 4's recheck below Part 2's bar.
-ISegmentRecognizer recognizer = recheckOn ? new HotwordRecheck(sherpa, data.Config.Thresholds.Confident) : sherpa;
+// The decode Assistant.Voice does: Block 4's recheck below what Block 9 runs without asking.
+ISegmentRecognizer recognizer = recheckOn ? new HotwordRecheck(sherpa, Math.Max(data.Config.Thresholds.Confident, BlockNineRunsAt)) : sherpa;
 var runner = new FieldRunner(data, recognizer, assist, slm, hotwordsOn);
 
 var results = new List<FieldResult>();

@@ -12,8 +12,10 @@ click sent | 0.94
 click sand | 0.93
 #> clicks Attach File
 click attach file | 0.93
-#> types "Click send." (confidence 0.70 is too low to act on)
+#> clicks Send, but Block 9 asks "yes or no" first (confidence 0.70 is between 0.60 and 0.85)
 click send | 0.70
+#> types "Click send." (confidence 0.50 is under 0.60: too low to act on)
+click send | 0.50
 #> types "Click send when you are ready." (not said on its own)
 click send when you are ready | 0.95
 #> types "Click here." (no button called "here", so the words are kept)
