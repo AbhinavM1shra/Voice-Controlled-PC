@@ -158,3 +158,12 @@ and increase in the order Block 9 sees them. A source with no counter of its own
 an intent with `intent_id` 0, which the schema does not allow; Block 8 gives it the next id
 before Block 9 or any observer sees it, so no message with id 0 is ever emitted. The one new
 error code is `duplicate_intent_id`, in the table above.
+
+## Block 11 (his status bar): intents from its buttons, no field changes
+
+The bar's stop and mode buttons publish ordinary v1 `intent`s on Block 8 with
+`source: "pointer"`, `kind: "command"`, `confidence` 1 and no target: `stop`, and `set_mode` with
+the spoken phrases' own `args.mode` (`command`, `dictation`, `default`, `listening`). A button
+press is not an utterance, but the schema needs `utterance_id` and `snapshot_id` of at least 1,
+so they carry the last utterance heard (1 before anything was said) and the latest snapshot;
+`source` tells them apart from speech. `t_ms`, `t_start_ms` and `t_end_ms` are the press time.

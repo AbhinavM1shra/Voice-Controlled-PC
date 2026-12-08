@@ -2,7 +2,7 @@
 
 What this repo needs from https://github.com/AbhinavM1shra/Voice-Controlled-PC that its code does
 not expose today, and how it is worked around meanwhile. His repo is the submodule
-`external/voice-controlled-pc`, pinned at 55b6afa, and is never edited here. His "Layer N" is
+`external/voice-controlled-pc`, pinned at 4a4537b, and is never edited here. His "Layer N" is
 our Block numbering as follows: Layers 1-3 = Blocks 1-4, Layer 4 = Block 5, Layer 5 = Block 6,
 Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11. Within Layers 1-3,
 Layer 1 is Block 1 (capture), Layer 2 is Blocks 2 and 3 (activation, VAD, end of utterance) and
@@ -63,37 +63,32 @@ has a workaround.
     shortcut in the Start-menu folders, so the index misses them (his Layer 7 plan mentions
     packaged apps and AppIDs). *Workaround:* Block 10's own app table starts the common ones.
 
-## Next joint piece (in progress)
+## Next joint piece
 
-- **His status bar shows our path.** At 55b6afa `VoicePc.Bar` is its own app (`vpc-bar`) with
-  `internal` window classes, and it starts its own pipeline. His apps only preview steps: nothing
-  of his acts yet, and `run.jsonl`'s `app.open` lines are router decisions only. So the bar
-  should show our path (his Blocks 1-4 -> our Blocks 5-7 -> Block 8 -> our Blocks 9-10).
-  - **His side (offered, 2026-12-08):** move the windows, theme, earcons and docking into a WPF
-    class library. Its public entry point would take a stream of his events instead of starting
-    his pipeline, plus optional callbacks for the bar's mic, mode and stop buttons. `vpc-bar`
-    becomes a thin app on top of it.
-  - **Our answers:** host it in process, on its own WPF UI thread in `Assistant.Voice` (a plain
-    console app, not WinUI 3). There is no named pipe, so the words on the bar never leave the
-    process. The buttons control our pipeline: stop and mode come back as callbacks that we
-    publish on Block 8 as `stop` / `set_mode` intents (`source: pointer`); the mic goes to his
-    talk-key / hands-free switch, as today.
-  - **Our side (done):** `BarFeed` in `Assistant.Voice` produces his events, checked by
-    `BarFeedTests` through his own `FeedbackModel`:
-    - his Blocks 1-4 events, unchanged (`VoicePcSpeechSource.OnEvent`; never the audio);
-    - Part 2's decisions as `UtteranceRouted`;
-    - one plan of one step per Block 8 intent (`PlanQueued` with `Preview: false`, then
-      `StepStarted`, `StepFinished` and `PlanFinished`);
-    - Block 9's question as a `UserNotice` Question held for its 10 s window;
-    - the `heard.type_that` hint as a `UserNotice` Hint.
-  - **Still open:** words for each say key (Block 11 is his). `BarFeed` uses short step titles
-    ("Open Notepad") and error codes in words ("app not found") meanwhile. The key list is in
-    CONTRACT-CHANGES.md. New since the first list: `heard.type_that {heard}`,
-    `deleted.dictation {chars}`, `failed.nothing_to_delete`. `heard.type_that` carries the
-    user's words, so the bar must not log them.
+- **Words for each say key.** Block 11 is his. His bar shows our path now (see Done), with
+  `BarFeed`'s short step titles ("Open Notepad") and error codes in words ("app not found")
+  meanwhile. The key list is in CONTRACT-CHANGES.md. New since the first list:
+  `heard.type_that {heard}`, `deleted.dictation {chars}`, `failed.nothing_to_delete`.
+  `heard.type_that` carries the user's words, so the bar must not log them.
 
 ## Done
 
+- **His status bar shows our path** (his 4a4537b, 2026-12-08). We asked for the bar in our
+  process, with buttons that control our pipeline. He split `VoicePc.Bar` into a WPF library
+  with one public entry point, `FeedbackBar` (item 13 of his docs/layer-9-decisions.md); `vpc-bar`
+  is now a thin app on it (`VoicePc.Bar.App`). `Assistant.Voice` opens the bar on its own UI
+  thread (`--no-bar` leaves it off; never with `--wav`), so the words on it never leave the
+  process:
+  - `BarFeed` sends his events: his Blocks 1-4's own (never the audio), Part 2's decisions as
+    `UtteranceRouted`, Part 2's listening mode as `RoutingModeChanged`, one plan of one step per
+    Block 8 intent (`Preview: false`), Block 9's question and the `heard.type_that` hint as
+    `UserNotice`s, and a warning when an action is not run because the console is in front;
+  - the stop button publishes a `stop` intent on Block 8 at once (`source: pointer`), not behind
+    the utterance being handled;
+  - the mode buttons become `set_mode` intents (`source: pointer`) after Part 2's own state
+    follows (`UnderstandPipeline.Accept`), as if "command mode" had been said;
+  - the microphone button goes to his `ActivationController`, as the talk key does;
+  - the ? panel lists Part 2's grammar (`BarHelp`), not his.
 - Talk key, hands-free toggle and `ActivationController.SetMode` are public and used as they
   are: Part 2's mode is pushed to his Block 2 on every change (docs/voicepc-mapping.md, 2b).
 - `MutableHotwordSource` takes the screen's names and Part 2's command phrases per snapshot.

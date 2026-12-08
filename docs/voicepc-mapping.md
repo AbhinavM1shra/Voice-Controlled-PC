@@ -2,7 +2,7 @@
 
 `src/Assistant.Speech.VoicePc` runs the partner's Blocks 1-4 in-process and turns what they
 emit into contract messages for Part 2. The partner's repo is the git submodule
-`external/voice-controlled-pc`, pinned at 55b6afa. Nothing in it is edited. The partner calls
+`external/voice-controlled-pc`, pinned at 4a4537b. Nothing in it is edited. The partner calls
 these "Layers". His Layers 1-3 are our Blocks 1-4, and his Layer 4 (`RoutingHost`, his Block 5)
 is not on this path: Part 2 is.
 

@@ -23,6 +23,8 @@ public sealed record VoiceOptions
     public bool Pretty { get; init; }
     /// <summary>The utterance log; null: none.</summary>
     public string? LogPath { get; init; } = VoiceLog.DefaultPath();
+    /// <summary>Block 11: the partner's status bar at the top of the screen (never with --wav).</summary>
+    public bool Bar { get; init; } = true;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -41,6 +43,7 @@ public sealed record VoiceOptions
                 "--log" => options with { LogPath = Value() is var p && p == "none" ? null : p },
                 "--live-captions" => options with { LiveCaptions = true },
                 "--pretty" => options with { Pretty = true },
+                "--no-bar" => options with { Bar = false },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }

@@ -103,6 +103,19 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
 
     /// <summary>
+    /// A setting that was not said: Block 11's bar buttons today, keys and switches later
+    /// (intent.source). Part 2's own state follows it as if it had been heard ("command mode",
+    /// "wake up"). Settings only (set_mode, pause_listening, captions_toggle, show_changes);
+    /// anything else is ignored and false is returned. Call it where <see cref="Process"/> runs.
+    /// </summary>
+    public bool Accept(Intent setting, ScreenSnapshot screen)
+    {
+        if (setting.Kind != IntentKind.Command || !PipelineState.IsSetting(setting.Action)) return false;
+        State.Apply(setting, screen);
+        return true;
+    }
+
+    /// <summary>
     /// One result. "make that a command" gives two (the delete, then the command): this returns
     /// the delete only, so use <see cref="ProcessAll"/> for live speech.
     /// </summary>

@@ -7,6 +7,7 @@ using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Voice;
+using VoicePc.Bar;
 
 // The full pipeline on the real desktop: the partner's Blocks 1-4 (microphone, VAD, Parakeet) ->
 // Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10. Like Assistant.Live, with speech instead of
@@ -26,6 +27,7 @@ const string Usage = """
       --log-words        development only: also write the words heard to that log
       --live-captions    live captions (FastConformer; its licence is unresolved, so off by default)
       --pretty           indented JSON
+      --no-bar           no status bar (Block 11: the partner's bar at the top of the screen)
 
     Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
     While it runs, type: :act on|off, :screen, :hands-free on|off, :help, :quit
@@ -76,10 +78,36 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
     return 1;
 }
 
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock);
+// Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
+// file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
+var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed);
+FeedbackBar? bar = null;
+if (feed is not null)
+{
+    try
+    {
+        bar = await FeedbackBar.StartAsync(new FeedbackBarOptions
+        {
+            Activation = speech.Activation,
+            TalkKeyName = speech.TalkKeyName,
+            OnStop = () => { _ = session.StopPressedAsync(); },
+            OnModeRequested = session.ModePressed,
+            Help = mode => BarHelp.Sections(data.Commands, mode),
+        });
+        feed.Published += bar.Post;
+        _ = bar.Closed.ContinueWith(_ => session.Print("  (Block 11: the bar was closed; voice control carries on here)"), TaskScheduler.Default);
+    }
+    catch (Exception e)
+    {
+        Console.WriteLine($"  Block 11: the bar did not open ({e.GetType().Name}: {e.Message}); carrying on without it.");
+    }
+}
+await using var shownBar = bar;
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps from the Start menu ({apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
+Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
 session.Start();
 Console.WriteLine(options.WavPath is not null
     ? "Replaying the file..."

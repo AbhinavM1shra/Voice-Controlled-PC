@@ -120,6 +120,9 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// <summary>Block 2's controls: talk key, hands-free, the mode that picks the end-of-speech pause.</summary>
     public ActivationController Activation { get; }
 
+    /// <summary>App time on his clock (his events' Time); Block 11's feed uses the same one.</summary>
+    public AppClock Clock => _clock;
+
     /// <summary>The screen's hotwords (control names, command phrases for the mode), replaced per snapshot.</summary>
     public MutableHotwordSource ScreenHotwords { get; }
 

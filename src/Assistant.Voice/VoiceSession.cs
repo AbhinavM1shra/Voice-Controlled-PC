@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
@@ -9,6 +10,7 @@ using Assistant.Understand;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Focus;
+using VoicePc.Routing;
 
 namespace Assistant.Voice;
 
@@ -17,13 +19,16 @@ namespace Assistant.Voice;
 /// screen is read (the Part 3 stand-in) so the snapshot is ready when the transcript arrives, and
 /// block 6b's menu is sent ahead; Part 2 makes the mode.decision and intent; Block 9 gates it and
 /// Block 10 acts. Focus changes keep Part 2's listening mode, and so Block 2's end-of-speech pause,
-/// current before anyone speaks. One utterance at a time, in order.
+/// current before anyone speaks. One utterance at a time, in order. Block 11: with a
+/// <see cref="BarFeed"/>, the partner's status bar shows all of it, and its stop and mode buttons
+/// come back here as intents (source pointer) on Block 8.
 /// </summary>
 public sealed class VoiceSession : IAsyncDisposable
 {
     private const int MaxHotwordControls = 100;
 
-    private readonly IUnderstandPipeline _pipeline;
+    private readonly UnderstandPipeline _pipeline;
+    private readonly BarFeed? _bar;
     private readonly UnderstandData _data;
     private readonly LiveScreenModel _screen;
     private readonly IntentBus _bus;
@@ -41,6 +46,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private Task? _worker;
     private ScreenSnapshot? _lastFull;
     private int? _askedIntentId;
+    private int _lastUtteranceId;
+    private int _lastSnapshotId;
 
     private sealed record ScreenRead(Task<ScreenSnapshot> Snapshot, long StartedMs)
     {
@@ -48,8 +55,9 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
-        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock)
+        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null)
     {
+        _bar = bar;
         Options = options;
         _data = data;
         _pipeline = pipeline;
@@ -60,7 +68,11 @@ public sealed class VoiceSession : IAsyncDisposable
         _clock = clock;
         _log = new VoiceLog(options.LogPath, options.LogWords);
         _console = windows.Platform.Windows.Foreground();
-        _mode = new ModeSync(pipeline.State, speech.SetMode);
+        _mode = new ModeSync(pipeline.State, mode =>
+        {
+            speech.SetMode(mode);
+            bar?.ModeChanged(mode, pipeline.State.ChosenMode is not null);
+        });
         pipeline.Escalation.Log += message => Print($"  (6b: {message})");
     }
 
@@ -111,6 +123,12 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print("  (Block 9: no yes or no within 10 s: dropped)");
             }
         };
+
+        if (_bar is not null)
+        {
+            _speech.OnEvent += _bar.Speech; // his Blocks 1-4: mic, levels, captions, transcripts
+            _bar.Watch(_bus);               // Block 8: each intent and its action.result
+        }
 
         Post(FocusMovedAsync); // the mode before the first word
         _worker = Task.Run(WorkAsync);
@@ -188,6 +206,7 @@ public sealed class VoiceSession : IAsyncDisposable
     /// <summary>Every snapshot: the mode to Block 2, the hotwords to Block 4, and block 6b's menu sent ahead in command mode.</summary>
     private void Prepare(ScreenSnapshot snapshot)
     {
+        Volatile.Write(ref _lastSnapshotId, snapshot.SnapshotId);
         if (snapshot.Controls.Count > 1) _lastFull = snapshot;
         if (_mode.Update(snapshot))
         {
@@ -220,6 +239,7 @@ public sealed class VoiceSession : IAsyncDisposable
         var times = Times(speech.UtteranceId);
         _times.TryRemove(speech.UtteranceId, out _);
         times.TranscriptMs = speech.TMs;
+        Volatile.Write(ref _lastUtteranceId, speech.UtteranceId);
         Print("");
         Print($"#{speech.UtteranceId} heard \"{speech.Text}\" confidence {speech.Confidence:0.00} " +
               $"(words {string.Join(" ", speech.Words.Select(w => w.Conf is { } c ? c.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "?"))}) " +
@@ -243,6 +263,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
         var results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
         times.IntentMs = _clock.NowMs;
+        _bar?.Routed(speech, results);
         var actions = new List<ActionResult>();
         foreach (var (decision, intent) in results)
         {
@@ -254,6 +275,7 @@ public sealed class VoiceSession : IAsyncDisposable
             if (ActsOnForeground(intent.Action) && _windows.Platform.Windows.Foreground() == _console)
             {
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
+                _bar?.Warn(speech.UtteranceId, "Not run: it would act on the voice console. Switch to the app first.");
                 continue;
             }
             var result = await _bus.Publish(intent).ConfigureAwait(false); // Block 8: the only way to Block 9
@@ -296,6 +318,71 @@ public sealed class VoiceSession : IAsyncDisposable
             Print("  (nothing is waiting for a yes any more)");
         }
     }
+
+    // ---- Block 11's buttons ------------------------------------------------------------------
+
+    /// <summary>
+    /// The bar's stop button: a stop intent straight onto Block 8, which hands it to Block 10 at
+    /// once, so it does not wait behind the utterance being handled. Any thread.
+    /// </summary>
+    public async Task StopPressedAsync()
+    {
+        var stop = Pressed(IntentAction.Stop, [], Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
+        Print("");
+        Print("  (Block 11: the bar's stop button)");
+        Report(await _bus.Publish(stop).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// The bar's mode buttons. On the session's worker, in order with speech: Part 2's state follows
+    /// (as if "command mode" had been said), the listening mode moves, then the set_mode intent goes
+    /// through Block 8 like the spoken one.
+    /// </summary>
+    public void ModePressed(ControlAction action)
+    {
+        if (ModeArg(action) is not { } mode) return;
+        Post(async () =>
+        {
+            var snapshot = _screen.CaptureFocus();
+            var intent = Pressed(IntentAction.SetMode, new JsonObject { ["mode"] = mode }, Volatile.Read(ref _lastUtteranceId), snapshot.SnapshotId, _clock.NowMs);
+            Print("");
+            Print($"  (Block 11: the bar asked for {mode} mode)");
+            _pipeline.Accept(intent, snapshot);
+            Prepare(snapshot);
+            Report(await _bus.Publish(intent).ConfigureAwait(false));
+        });
+    }
+
+    /// <summary>set_mode's args.mode for a mode button of the bar; null for anything else.</summary>
+    public static string? ModeArg(ControlAction action) => action switch
+    {
+        ControlAction.CommandMode => "command",
+        ControlAction.DictationMode => "dictation",
+        ControlAction.AutoMode => "default",
+        ControlAction.Wake => "listening",
+        _ => null,
+    };
+
+    /// <summary>
+    /// A button's intent: source pointer, confidence 1, no target. It has no utterance of its own; the
+    /// contract wants utterance_id and snapshot_id of at least 1, so it carries the last utterance
+    /// heard and the latest snapshot. intent_id 0: Block 8 gives it the next one.
+    /// </summary>
+    public static Intent Pressed(IntentAction action, JsonObject args, int lastUtteranceId, int snapshotId, long nowMs) => new()
+    {
+        TMs = nowMs,
+        IntentId = 0,
+        UtteranceId = Math.Max(1, lastUtteranceId),
+        SnapshotId = Math.Max(1, snapshotId),
+        Source = IntentSource.Pointer,
+        Kind = IntentKind.Command,
+        Action = action,
+        Target = null,
+        Args = args,
+        Confidence = 1,
+        TStartMs = nowMs,
+        TEndMs = nowMs,
+    };
 
     /// <summary>Everything but opening or switching apps, stop and the internal actions acts on the window in front.</summary>
     private static bool ActsOnForeground(IntentAction action) =>

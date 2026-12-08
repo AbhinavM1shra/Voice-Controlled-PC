@@ -81,7 +81,7 @@ public sealed class PipelineState
     internal void Unmade() => LastDictation = null;
 
     /// <summary>Settings: they neither type nor act on the screen, so the last dictation stays the last.</summary>
-    private static bool IsSetting(IntentAction action) =>
+    internal static bool IsSetting(IntentAction action) =>
         action is IntentAction.SetMode or IntentAction.PauseListening or IntentAction.CaptionsToggle or IntentAction.ShowChanges;
 
     internal void Apply(Intent intent, ScreenSnapshot screen)

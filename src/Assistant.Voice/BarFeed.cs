@@ -4,6 +4,7 @@ using Assistant.Speech.VoicePc;
 using VoicePc.Execution;
 using VoicePc.Routing;
 using VoicePc.Speech;
+using RecognitionMode = global::VoicePc.RecognitionMode;
 
 namespace Assistant.Voice;
 
@@ -54,6 +55,26 @@ public sealed class BarFeed(AppClock clock)
     {
         bus.IntentPublished += Started;
         bus.ResultPublished += Finished;
+    }
+
+    /// <summary>
+    /// Part 2's listening mode changed (focus moved, a spoken "command mode", the bar's buttons).
+    /// Part 2 decides the mode, not his router, so this stands in for his RoutingModeChanged.
+    /// </summary>
+    public void ModeChanged(Mode mode, bool chosen)
+    {
+        var shown = SpeechMapping.RecognitionModeOf(mode);
+        lock (_lock)
+        {
+            Emit(new RoutingModeChanged(Now(), shown, chosen ? ModePolicy.Manual : ModePolicy.Auto,
+                shown is RecognitionMode.Sleep or RecognitionMode.Spelling ? RecognitionMode.Command : shown, chosen ? "chosen" : "focus"));
+        }
+    }
+
+    /// <summary>A warning for the bar, such as an action not run because the console is in front.</summary>
+    public void Warn(int utteranceId, string text)
+    {
+        lock (_lock) Emit(new UserNotice(Now(), NoticeKind.Warning, text) { UtteranceId = utteranceId });
     }
 
     /// <summary>One routing decision, in his terms.</summary>

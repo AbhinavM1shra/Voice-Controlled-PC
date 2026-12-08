@@ -13,6 +13,8 @@
     <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
     <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+    <!-- Block 11: the partner's status bar (a WPF library since 4a4537b), hosted in this process. -->
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Bar\VoicePc.Bar.csproj" />
   </ItemGroup>
 
 </Project>

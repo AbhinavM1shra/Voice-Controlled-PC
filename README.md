@@ -40,7 +40,7 @@ The main path is his Blocks 1-4 -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 8 -> Blo
 feeds Part 2 the screen and Block 4 the names on it, and Block 11 is told what happened.
 `Assistant.Voice` runs all of it in one process on the real desktop. "His" is the partner's
 repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC), a git
-submodule at `external/voice-controlled-pc` pinned to 55b6afa and never edited here. His
+submodule at `external/voice-controlled-pc` pinned to 4a4537b and never edited here. His
 "Layer N" is our Block numbering as in [docs/requests-for-voicepc.md](docs/requests-for-voicepc.md).
 
 | Block | What it does | Repo | Project (classes) |
@@ -56,7 +56,7 @@ submodule at `external/voice-controlled-pc` pinned to 55b6afa and never edited h
 | 8 | Intent bus: the one door to Block 9 for every source; `intent_id`s, publish order, observers (see [Block 8](#block-8-intent-bus)) | this | `Assistant.Contracts` (`IntentBus`, `IIntentRunner`); Part 2 draws its ids from it (`Sequence(bus.NextId)`) |
 | 9 | Safety gate: drop, ask first, or run | this | `Assistant.Act` (`Safety/SafetyGate`) |
 | 10 | Action executor: UI Automation, keyboard, apps; one `action.result` per intent | this | `Assistant.Act` (`Execution/Executor`, `Handlers/*`) |
-| 11 | Feedback: `action.result.say` keys as words; his status bar | this sends the keys and feeds his bar; his bar draws it | `Assistant.Act` fills `say`; the consoles print "Block 11 would say". `Assistant.Voice` (`BarFeed`) turns his Blocks 1-4's events, Part 2's decisions and Block 8's intents and results into his events for his `VoicePc.Feedback` `FeedbackModel`. His window (`VoicePc.Bar`) is waiting on his library split ([docs/requests-for-voicepc.md](docs/requests-for-voicepc.md)) |
+| 11 | Feedback: `action.result.say` keys as words; his status bar | this sends the keys and feeds his bar; his bar draws it | `Assistant.Act` fills `say`; the consoles print "Block 11 would say". `Assistant.Voice` hosts his bar (`VoicePc.Bar`'s `FeedbackBar`, a WPF library since 4a4537b) on its own UI thread in the same process. `BarFeed` turns his Blocks 1-4's events, Part 2's decisions and mode, and Block 8's intents and results into his events; its stop and mode buttons come back as Block 8 intents (`source: pointer`); its ? panel lists Part 2's grammar (`BarHelp`) ([docs/requests-for-voicepc.md](docs/requests-for-voicepc.md)) |
 | 12 | Screen and context: focused app, field and controls -> `screen.snapshot`; focus changes; the installed-app index | this, with his parts | `Assistant.Act` (`Platform/Windows/LiveScreenModel`, the Part 3 stand-in); `Assistant.Voice` (`AppIndex`) over his `StartMenuApps` and `AppNameIndex`; his `FocusWatcher` |
 
 Projects in this repo beyond Part 2: `Assistant.Act` (Blocks 9 and 10, and the screen read),
@@ -102,6 +102,7 @@ toggles it). Options:
 | `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. |
 | `--log-words` | Add the words heard to that log. Development only. |
 | `--pretty` | Indent the JSON. |
+| `--no-bar` | No status bar. By default his bar (Block 11) sits at the top of the screen, as Voice Access does: what was heard, what runs and how it went, Block 9's questions, the mode, and stop, mode and microphone buttons. Never with `--wav`. |
 
 While it runs, type `:act on|off`, `:screen`, `:hands-free on|off`, `:help` or `:quit`.
 
@@ -446,7 +447,7 @@ Every block has unit tests that need no desktop, and a way to try it by hand. Th
 | 8 intent bus | `IntentBusTests` (both projects), `Block8BoundaryTests` | every console below goes through it |
 | 9 safety gate | `SafetyGateTests` | `Assistant.Act.Try ... --conf 0.7` asks first; add `--confirm` to say yes |
 | 10 executor | `ExecutorTests`, `HandlerTests`, `ResolveTests`, `ActionResultContractTests` | `Assistant.Act.Try` |
-| 11 bar feed | `BarFeedTests` (through his `FeedbackModel`) | not yet: his bar window first |
+| 11 bar | `BarFeedTests`, `Block11BarTests` (through his `FeedbackModel`), `AcceptSettingTests` | `Assistant.Voice`: the bar at the top of the screen |
 | Part 3 stand-in | `ScreenReadingTests` | `Assistant.Live`, `:screen` |
 | 5 to 10 together | | `Assistant.Live` |
 
