@@ -452,9 +452,10 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
   `app_not_responding`). The executor never throws; anything unexpected is `failed`,
   `exception`.
 - **Pre-flight checks** before every OS action except `open_app` and `switch_app`:
-  `focus_changed` (only when the intent's snapshot is still the latest, otherwise skipped and
-  logged), `elevated_window`, `keys_held` (waits 300 ms), `terminal_enter`, and `not_enabled`
-  for a control. A blocked action makes no OS call.
+  `focus_changed` (against the intent's snapshot while it is still the latest; after a "yes" to
+  Block 9, against the screen the question was asked on, since the "yes" itself starts a new
+  screen read; otherwise skipped and logged), `elevated_window`, `keys_held` (waits 300 ms),
+  `terminal_enter`, and `not_enabled` for a control. A blocked action makes no OS call.
 - **Actions.** toggle, invoke, expand, collapse, focus, scroll, open_app (Notepad, Word, Edge,
   File Explorer, Settings; an open window is switched to), switch_app, minimize_window,
   close_window, copy, paste, undo, go_back, select all, new_line, new_paragraph, type_text, delete

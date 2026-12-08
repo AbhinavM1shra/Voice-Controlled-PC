@@ -27,6 +27,13 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     /// <summary>The intent's own snapshot, or null once the screen model has moved on.</summary>
     public ScreenSnapshot? Snapshot => SnapshotMatches ? Screen : null;
 
+    /// <summary>
+    /// For an intent run after Block 9's question: the screen model's latest snapshot when the
+    /// question was asked. A spoken "yes" starts a new screen read, so by then the intent's own
+    /// snapshot is never the latest; focus_changed checks against this one instead.
+    /// </summary>
+    public ScreenSnapshot? AskedOn { get; init; }
+
     public TimeProvider Time { get; } = time;
 
     /// <summary>What Block 10 typed last, while nothing else has acted since: for the delete of the last dictation.</summary>

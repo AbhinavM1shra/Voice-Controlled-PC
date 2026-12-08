@@ -102,7 +102,7 @@ public sealed class Executor : IDisposable, IIntentRunner
         if (pending is null) return null;
         try
         {
-            return pending.Intent.Action == IntentAction.Stop ? Task.FromResult(Stop(pending.Intent)) : Enqueue(pending.Intent);
+            return pending.Intent.Action == IntentAction.Stop ? Task.FromResult(Stop(pending.Intent)) : Enqueue(pending.Intent, pending.AskedOn);
         }
         catch (Exception e)
         {
@@ -146,7 +146,8 @@ public sealed class Executor : IDisposable, IIntentRunner
 
     private ActionResult Ask(Intent intent, string reason)
     {
-        var pending = new PendingConfirm(intent);
+        // The screen the user is asked about: a "yes" must still find that app in front (PreFlight).
+        var pending = new PendingConfirm(intent) { AskedOn = CurrentScreen() };
         pending.Timer = _time.CreateTimer(_ => Expire(pending), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         PendingConfirm? replaced;
         lock (_lock)
@@ -247,9 +248,9 @@ public sealed class Executor : IDisposable, IIntentRunner
 
     // ---- The queue ------------------------------------------------------------------------
 
-    private Task<ActionResult> Enqueue(Intent intent)
+    private Task<ActionResult> Enqueue(Intent intent, ScreenSnapshot? askedOn = null)
     {
-        var work = new Work(intent);
+        var work = new Work(intent) { AskedOn = askedOn };
         lock (_lock)
         {
             if (_disposed) return Task.FromResult(Publish(intent, ActOutcome.Cancelled(), [], "executor disposed"));
@@ -309,7 +310,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             return;
         }
 
-        var context = new ActContext(intent, CurrentScreen(), _time) { LastTyped = LastTyped };
+        var context = new ActContext(intent, CurrentScreen(), _time) { LastTyped = LastTyped, AskedOn = work.AskedOn };
         var start = _time.GetTimestamp();
         ActOutcome outcome;
         string? note = null;
@@ -465,6 +466,10 @@ public sealed class Executor : IDisposable, IIntentRunner
     private sealed class Work(Intent intent)
     {
         public Intent Intent { get; } = intent;
+
+        /// <summary>For a confirmed intent: the latest snapshot when Block 9 asked.</summary>
+        public ScreenSnapshot? AskedOn { get; init; }
+
         public CancellationTokenSource Cancel { get; } = new();
         public TaskCompletionSource<ActionResult> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Finished;
@@ -473,6 +478,10 @@ public sealed class Executor : IDisposable, IIntentRunner
     private sealed class PendingConfirm(Intent intent)
     {
         public Intent Intent { get; } = intent;
+
+        /// <summary>The screen model's latest snapshot when the question was asked.</summary>
+        public ScreenSnapshot? AskedOn { get; init; }
+
         public ITimer? Timer { get; set; }
     }
 }

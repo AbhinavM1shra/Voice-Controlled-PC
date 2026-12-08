@@ -19,12 +19,16 @@ public sealed class PreFlight(ActPlatform platform)
         var processId = foreground == 0 ? 0 : windows.ProcessIdOf(foreground);
         var process = processId == 0 ? "" : windows.ProcessName(processId);
 
-        // focus_changed: only when the intent's snapshot is still the screen model's latest.
-        if (context.Snapshot is { } snapshot)
+        // focus_changed: against the intent's snapshot while it is the screen model's latest; for an
+        // intent confirmed after Block 9's question, against the screen the question was asked on
+        // (the "yes" starts a new screen read, so the intent's own snapshot is never the latest by
+        // then, and the target would be looked up by name in whatever app is in front).
+        if (FocusReference(context) is { } snapshot)
         {
             if (!SameProcess(process, snapshot.FocusedApp.Process))
             {
-                context.Note($"focus_changed: {process} is in front, the intent was for {snapshot.FocusedApp.Process}");
+                var when = context.Snapshot is null ? " when Block 9 asked" : "";
+                context.Note($"focus_changed: {process} is in front, the intent was for {snapshot.FocusedApp.Process}{when}");
                 return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, snapshot.FocusedApp.Name));
             }
         }
@@ -61,6 +65,13 @@ public sealed class PreFlight(ActPlatform platform)
         }
         return null;
     }
+
+    /// <summary>
+    /// The snapshot whose app must still be in front: the intent's own while it is the latest, else
+    /// the one Block 9 asked on (when it names an app: an empty screen model knows none).
+    /// </summary>
+    private static ScreenSnapshot? FocusReference(ActContext context) =>
+        context.Snapshot ?? (context.AskedOn is { FocusedApp.Process.Length: > 0 } asked ? asked : null);
 
     /// <summary>not_enabled: the control is disabled. Null: enabled.</summary>
     public static ActOutcome? CheckEnabled(IUiElement element, string name) =>
