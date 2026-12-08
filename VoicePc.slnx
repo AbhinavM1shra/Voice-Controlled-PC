@@ -10,6 +10,7 @@
     <Project Path="src/VoicePc.Platform.Windows/VoicePc.Platform.Windows.csproj" />
     <Project Path="src/VoicePc.Listen/VoicePc.Listen.csproj" />
     <Project Path="src/VoicePc.Bar/VoicePc.Bar.csproj" />
+    <Project Path="src/VoicePc.Bar.App/VoicePc.Bar.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/VoicePc.Tests/VoicePc.Tests.csproj" />

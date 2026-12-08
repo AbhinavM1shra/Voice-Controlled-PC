@@ -1,46 +1,26 @@
-using System.Threading.Channels;
-using System.Windows;
 using System.Windows.Threading;
 using VoicePc.Execution;
 using VoicePc.Feedback;
 using VoicePc.Routing;
-using VoicePc.Routing.Grammar;
 using VoicePc.Speech;
 
 namespace VoicePc.Bar;
 
-/// <summary>Handles "what can I say" itself (the bar shows the list); everything else goes to the inner runner.</summary>
-internal sealed class UiStepRunner(IStepRunner inner) : IStepRunner
-{
-    public bool IsPreview => inner.IsPreview;
-
-    public Task<StepResult> RunAsync(CommandStep step, CancellationToken cancel) => step.Route switch
-    {
-        CommandRoute { Match.Id: "help.what_can_i_say" } => Task.FromResult(StepResult.Success("Showing what you can say")),
-        _ => inner.RunAsync(step, cancel),
-    };
-}
-
 /// <summary>
-/// Joins the pieces on the UI thread: the pipeline's events and the plan runner's events go into the
-/// <see cref="FeedbackModel"/>; the model's state is drawn by the bar and the drop-down panel; its cues
-/// become earcons and screen-reader announcements; the bar's buttons become requests to Layers 2 and 4.
+/// Runs on the bar's UI thread and joins the pieces there: events go into the <see cref="FeedbackModel"/>;
+/// its state is drawn by the bar and the drop-down panel; its cues become earcons and screen-reader
+/// announcements; the bar's buttons become the host's callbacks (<see cref="FeedbackBarOptions"/>).
 /// </summary>
 internal sealed class BarController
 {
-    private readonly BarOptions options;
-    private readonly Application app;
+    private readonly FeedbackBarOptions options;
     private readonly Dispatcher dispatcher;
     private readonly FeedbackModel model;
     private readonly BarWindow bar;
     private readonly PanelWindow panel;
     private readonly Earcons? earcons;
     private readonly DispatcherTimer timer;
-    private readonly string talkKey;
     private Theme theme;
-    private VoiceSession? session;
-    private PlanRunner? plans;
-    private PhraseGrammar? helpGrammar;
     private bool historyOpen;
     private Panel shown = Panel.None;
     private RecognitionMode helpMode;
@@ -54,28 +34,30 @@ internal sealed class BarController
         History,
     }
 
-    public BarController(BarOptions options, Application app)
+    public BarController(FeedbackBarOptions options, Dispatcher dispatcher)
     {
         this.options = options;
-        this.app = app;
-        dispatcher = app.Dispatcher;
-        talkKey = VoiceSession.TalkKeyName(options.Listen);
-        bool replay = options.Listen.WavPath is not null;
+        this.dispatcher = dispatcher;
         model = new FeedbackModel(new FeedbackOptions
         {
-            TalkKeyName = talkKey,
-            PushToTalk = !replay,
-            Preview = true, // until Layers 5, 7 and 8 exist
-        }, options.Listen.Mode, followsFocus: options.Listen.FollowFocus && !replay);
+            TalkKeyName = options.TalkKeyName ?? "the talk key",
+            PushToTalk = options.TalkKeyName is not null,
+            Preview = options.Preview,
+        }, options.StartMode, options.FollowsFocus);
         theme = Theme.Detect();
-        bar = new BarWindow(theme, options.Float, new BarActions(
+        var features = new BarFeatures(
+            Microphone: options.Activation is not null,
+            Mode: options.OnModeRequested is not null,
+            Stop: options.OnStop is not null,
+            Help: options.Help is not null);
+        bar = new BarWindow(theme, options.Float, features, new BarActions(
             Microphone: OnMicrophone,
             Mode: OnMode,
             Stop: OnStop,
             Help: OnHelp,
             History: OnHistory,
             Dock: OnDock,
-            Close: () => _ = CloseAsync()));
+            Close: Close));
         bar.ThemeChanged += OnThemeChanged;
         panel = new PanelWindow(theme, () => { model.HideHelp(); historyOpen = false; Render(); });
         earcons = options.Earcons ? new Earcons() : null;
@@ -93,85 +75,10 @@ internal sealed class BarController
         bar.Show();
         Render();
         timer.Start();
-        _ = StartAsync();
     }
 
-    /// <summary>An unexpected exception on the UI thread: say so in the bar rather than vanish.</summary>
-    public void ReportCrash(Exception ex) =>
-        Apply(new UserNotice(MonoClock.Now, NoticeKind.Error, $"Something went wrong: {ex.Message}") { Duration = TimeSpan.FromMinutes(1) });
-
-    private async Task StartAsync()
-    {
-        Apply(new UserNotice(MonoClock.Now, NoticeKind.Info, "Loading speech models…") { Duration = TimeSpan.FromMinutes(2) });
-        try
-        {
-            session = await Task.Run(() => VoiceSession.Create(options.Listen, Post));
-        }
-        catch (Exception ex)
-        {
-            // Shown as a problem: the bar says "Voice control stopped" and the hint line gives the reason.
-            Apply(new CaptureStatusChanged(MonoClock.Now, new CaptureStatus(MicrophoneState.Stopped, null, null, ex.Message)));
-            return;
-        }
-        if (closing)
-        {
-            await session.DisposeAsync();
-            return;
-        }
-        helpGrammar = session.Grammar;
-        var runner = new UiStepRunner(new PreviewStepRunner(options.PreviewStep));
-        var started = session;
-        plans = new PlanRunner(runner, describe: route => CommandText.Title(route, started.AppDisplayName), trace: started.Trace);
-        plans.Start();
-        _ = Task.Run(() => PumpAsync(session.Events, toPlans: true));
-        _ = Task.Run(() => PumpAsync(plans.Events, toPlans: false));
-        try
-        {
-            session.Start();
-        }
-        catch (Exception ex)
-        {
-            Apply(new CaptureStatusChanged(MonoClock.Now, new CaptureStatus(MicrophoneState.Stopped, null, null, $"Could not start listening: {ex.Message}")));
-            return;
-        }
-        Apply(new UserNotice(MonoClock.Now, NoticeKind.Info, session.Replay
-            ? "Replaying the recording…"
-            : $"Ready. Hold {talkKey} and speak, or double-tap it for hands-free.") { Duration = TimeSpan.FromSeconds(6) });
-        if (session.Replay)
-        {
-            _ = session.Completion.ContinueWith(_ => Post(new UserNotice(MonoClock.Now, NoticeKind.Info, "The recording has finished.")
-            {
-                Duration = TimeSpan.FromMinutes(10),
-            }), TaskScheduler.Default);
-        }
-    }
-
-    private async Task PumpAsync(ChannelReader<SpeechEvent> events, bool toPlans)
-    {
-        try
-        {
-            await foreach (var e in events.ReadAllAsync().ConfigureAwait(false))
-            {
-                if (toPlans)
-                {
-                    plans?.Observe(e);
-                }
-                if (e is not UtteranceAudio) // audio chunks are for the recogniser, not the bar
-                {
-                    Post(e);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Post(new UserNotice(MonoClock.Now, NoticeKind.Error, $"Voice control stopped: {ex.Message}"));
-        }
-    }
-
-    /// <summary>From any thread.</summary>
-    private void Post(SpeechEvent e) => dispatcher.InvokeAsync(() => Apply(e), DispatcherPriority.Normal);
-
-    private void Apply(SpeechEvent e)
+    /// <summary>Takes in one event (UI thread).</summary>
+    public void Apply(SpeechEvent e)
     {
         if (closing)
         {
@@ -184,11 +91,30 @@ internal sealed class BarController
         Render();
     }
 
+    /// <summary>An unexpected exception on the UI thread: say so in the bar rather than vanish.</summary>
+    public void ReportCrash(Exception ex) =>
+        Apply(new UserNotice(MonoClock.Now, NoticeKind.Error, $"Something went wrong in the bar: {ex.Message}") { Duration = TimeSpan.FromMinutes(1) });
+
+    /// <summary>Closes both windows (the app bar gives its strip back) and ends the UI thread (UI thread).</summary>
+    public void Close()
+    {
+        if (closing)
+        {
+            return;
+        }
+        closing = true;
+        timer.Stop();
+        panel.Close();
+        bar.Close();
+        earcons?.Dispose();
+        dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+    }
+
     private void Give(FeedbackCue cue)
     {
         if (cue.Earcon != Earcon.None && earcons is not null)
         {
-            var activation = session?.Activation;
+            var activation = options.Activation;
             if (activation is null)
             {
                 earcons.Play(cue.Earcon);
@@ -219,12 +145,20 @@ internal sealed class BarController
         var state = model.Snapshot(MonoClock.Now);
         bar.Render(state);
         bar.SetHistoryOpen(historyOpen && !state.HelpVisible);
-        var want = state.HelpVisible ? Panel.Help : historyOpen ? Panel.History : Panel.None;
+        var want = state.HelpVisible && options.Help is not null ? Panel.Help : historyOpen ? Panel.History : Panel.None;
         switch (want)
         {
             case Panel.Help when shown != Panel.Help || helpMode != state.Mode:
-                helpGrammar ??= BuiltInPhrases.CreateGrammar();
-                panel.ShowHelp(HelpContent.For(helpGrammar, state.Mode, talkKey, pushToTalk: session is not { Replay: true }), state.ModeLabel);
+                IReadOnlyList<HelpSection> sections;
+                try
+                {
+                    sections = options.Help!(state.Mode);
+                }
+                catch (Exception ex)
+                {
+                    sections = [new HelpSection("Help is not available", [new HelpItem(ex.Message)])];
+                }
+                panel.ShowHelp(sections, state.ModeLabel);
                 helpMode = state.Mode;
                 break;
             case Panel.History:
@@ -252,43 +186,38 @@ internal sealed class BarController
 
     private void OnMicrophone()
     {
-        if (session?.Routing is { } routing)
+        if (model.Mode == RecognitionMode.Sleep && options.OnModeRequested is { } requestMode)
         {
-            routing.Request(model.Mode == RecognitionMode.Sleep ? ControlAction.Wake
-                : model.HandsFree ? ControlAction.StopListening : ControlAction.StartListening);
+            Callback(() => requestMode(ControlAction.Wake), "Waking up");
         }
         else
         {
-            session?.Activation.ToggleHandsFree();
+            options.Activation?.ToggleHandsFree();
         }
     }
 
     private void OnMode()
     {
-        if (session?.Routing is not { } routing)
+        if (options.OnModeRequested is not { } requestMode)
         {
             return;
         }
-        routing.Request(model.Mode switch
+        var action = model.Mode switch
         {
             RecognitionMode.Sleep => ControlAction.Wake,
             RecognitionMode.Spelling => ControlAction.AutoMode,
             _ when model.Policy == ModePolicy.Auto => ControlAction.CommandMode,
             RecognitionMode.Command => ControlAction.DictationMode,
             _ => ControlAction.AutoMode,
-        });
+        };
+        Callback(() => requestMode(action), "Changing the mode");
     }
 
     private void OnStop()
     {
-        if (session?.Routing is { } routing)
+        if (options.OnStop is { } stop)
         {
-            routing.RequestStop(); // cancels the utterance in progress; its Stop route also stops the plan runner
-        }
-        else
-        {
-            session?.Activation.CancelUtterance();
-            plans?.Stop();
+            Callback(stop, "Stop");
         }
     }
 
@@ -324,35 +253,19 @@ internal sealed class BarController
         Render();
     }
 
-    private async Task CloseAsync()
+    /// <summary>
+    /// Calls the host off the UI thread, so a slow handler never freezes the bar; a failure is shown in
+    /// the bar.
+    /// </summary>
+    private void Callback(Action action, string what) => _ = Task.Run(() =>
     {
-        if (closing)
-        {
-            return;
-        }
-        closing = true;
-        timer.Stop();
-        panel.Hide();
-        bar.SetDocked(false); // give the reserved strip back at once
-        bar.Hide();
         try
         {
-            if (session is not null)
-            {
-                await session.DisposeAsync();
-            }
-            if (plans is not null)
-            {
-                await plans.DisposeAsync();
-            }
+            action();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Shutting down: nothing useful to report.
+            dispatcher.InvokeAsync(() => Apply(new UserNotice(MonoClock.Now, NoticeKind.Error, $"{what} failed: {ex.Message}")));
         }
-        earcons?.Dispose();
-        panel.Close();
-        bar.Close();
-        app.Shutdown();
-    }
+    });
 }

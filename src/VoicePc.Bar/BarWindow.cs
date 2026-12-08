@@ -17,6 +17,9 @@ using Shapes = System.Windows.Shapes;
 namespace VoicePc.Bar;
 
 /// <summary>What the bar's controls ask the controller to do.</summary>
+/// <summary>Which controls do something in this host; the others are hidden or only show state.</summary>
+internal sealed record BarFeatures(bool Microphone, bool Mode, bool Stop, bool Help);
+
 internal sealed record BarActions(
     Action Microphone,
     Action Mode,
@@ -41,6 +44,7 @@ internal sealed class BarWindow : Window
     private const double FloatWidth = 1040;
 
     private readonly BarActions actions;
+    private readonly BarFeatures features;
     private Theme theme;
     private IntPtr hwnd;
     private AppBar? appBar;
@@ -79,9 +83,10 @@ internal sealed class BarWindow : Window
     private BarButton history = null!;
     private BarButton dock = null!;
 
-    public BarWindow(Theme theme, bool floating, BarActions actions)
+    public BarWindow(Theme theme, bool floating, BarFeatures features, BarActions actions)
     {
         this.theme = theme;
+        this.features = features;
         this.actions = actions;
         docked = !floating;
         Title = "Voice control";
@@ -172,7 +177,7 @@ internal sealed class BarWindow : Window
         RenderHint(s);
         RenderQueue(s);
         previewBadge.Visibility = s.Preview ? Visibility.Visible : Visibility.Collapsed;
-        stop.Button.Visibility = s.CanStop ? Visibility.Visible : Visibility.Collapsed;
+        stop.Button.Visibility = s.CanStop && features.Stop ? Visibility.Visible : Visibility.Collapsed;
         help.Active = s.HelpVisible;
         captionArea.Opacity = s.Mic == MicState.Sleeping ? 0.6 : 1;
         last = s;
@@ -230,9 +235,13 @@ internal sealed class BarWindow : Window
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(4, 0, 12, 0),
-            ToolTip = "Change mode: default (follows focus) → command → dictation",
+            ToolTip = features.Mode ? "Change mode: default (follows focus) → command → dictation" : "Mode",
         };
         modeChip.Click += (_, _) => actions.Mode();
+        if (!features.Mode)
+        {
+            modeChip.Cursor = null; // shows the mode; nothing to click
+        }
         Grid.SetColumn(modeChip, 1);
         grid.Children.Add(modeChip);
 
@@ -344,6 +353,11 @@ internal sealed class BarWindow : Window
             buttons.Children.Add(b.Button);
         }
         stop.Button.Visibility = Visibility.Collapsed;
+        help.Button.Visibility = features.Help ? Visibility.Visible : Visibility.Collapsed;
+        if (!features.Microphone)
+        {
+            mic.Button.Cursor = null;
+        }
         Grid.SetColumn(buttons, 5);
         grid.Children.Add(buttons);
 
@@ -402,7 +416,8 @@ internal sealed class BarWindow : Window
         ringScale.ScaleX = scale;
         ringScale.ScaleY = scale;
         string action = s.Mic == MicState.Sleeping ? "wake up" : s.HandsFree ? "stop hands-free listening" : "start hands-free listening";
-        mic.SetName($"{s.MicLabel}. Click to {action}.");
+        bool clickable = s.Mic == MicState.Sleeping ? features.Mode : features.Microphone;
+        mic.SetName(clickable ? $"{s.MicLabel}. Click to {action}." : $"{s.MicLabel}.");
     }
 
     private void RenderMode(BarState s)
@@ -415,7 +430,7 @@ internal sealed class BarWindow : Window
             _ => s.FollowsFocus ? "follows focus" : "fixed",
         };
         modeChip.Background = theme.ModeTint(s.Mode);
-        AutomationProperties.SetName(modeChip, $"{s.ModeLabel} mode, {modePolicy.Text}. Click to change.");
+        AutomationProperties.SetName(modeChip, features.Mode ? $"{s.ModeLabel} mode, {modePolicy.Text}. Click to change." : $"{s.ModeLabel} mode, {modePolicy.Text}.");
     }
 
     private void RenderCaption(BarState s)

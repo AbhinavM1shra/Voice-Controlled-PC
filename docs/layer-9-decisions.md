@@ -25,7 +25,8 @@ RoutingHost.Events (Layers 2–4, unchanged)            PlanRunner (VoicePc.Exec
 | `VoicePc.Routing` | `RoutingHost` publishes `UtteranceRouted` after the routes of each final transcript. Nothing else changed. |
 | `VoicePc.Execution` | `PlanRunner`, `IStepRunner`, `CommandStep`, `StepResult`, `PreviewStepRunner`. Portable. |
 | `VoicePc.Feedback` | `FeedbackModel` (everything the bar decides), `BarState`, `CommandText` (titles), `PhraseDisplay` (help wording). Portable, no UI framework. |
-| `VoicePc.Bar` | `vpc-bar`: the bar and drop-down panel (WPF), app-bar docking and no-activate interop, earcons, theme, pipeline wiring (`VoiceSession`), help built from the grammar. |
+| `VoicePc.Bar` | Since 8 Dec a WPF library: `FeedbackBar` (public) opens the bar and drop-down panel on their own UI thread in any .NET process; app-bar docking and no-activate interop, earcons, theme. |
+| `VoicePc.Bar.App` | `vpc-bar`: pipeline wiring (`VoiceSession`), help built from the grammar, the plan runner with the preview runner; opens the bar through `FeedbackBar`. |
 | `VoicePc.Platform.Windows` | `FocusWatcher` now ignores focus inside our own process, so the bar can never flip the mode. |
 
 ## Decisions
@@ -131,6 +132,19 @@ RoutingHost.Events (Layers 2–4, unchanged)            PlanRunner (VoicePc.Exec
 
 12. **Theme and DPI.** Follows the Windows app theme (light/dark) and high contrast, and rebuilds when
     either changes; per-monitor DPI v2 manifest, the app bar sized in physical pixels for its monitor.
+
+13. **Hostable in another process's own UI thread (8 Dec).** Assistant.Voice, a plain .NET 10
+    console app whose steps really run, hosts the bar in-process rather than over a pipe, so the
+    words shown never leave the process. `FeedbackBar.StartAsync` starts an STA thread with its own
+    WPF dispatcher (no `Application` object), shows the bar and returns; `Post`/`PumpAsync` take
+    events from any thread; `Closed` completes when the user closes it. The host's buttons are
+    callbacks — `OnStop`, `OnModeRequested(ControlAction)` (they become its `stop` / `set_mode`
+    intents), called on a thread-pool thread so a slow handler cannot freeze the bar — and the
+    microphone goes to the `ActivationController` the host passes, as in vpc-bar. A null callback
+    hides its control; `Help` is supplied by the host (`HelpSection`/`HelpItem` in VoicePc.Feedback),
+    because the host's commands are its own. The process is made per-monitor DPI aware before the
+    first window unless it already chose. vpc-bar now uses the same entry point, so the hosted path is
+    the one exercised every day.
 
 ## Verification
 

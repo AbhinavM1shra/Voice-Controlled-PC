@@ -52,7 +52,7 @@ internal sealed class PanelWindow : Window
         Content = Build();
     }
 
-    public void ShowHelp(IReadOnlyList<HelpContent.Section> sections, string mode)
+    public void ShowHelp(IReadOnlyList<HelpSection> sections, string mode)
     {
         title.Text = "What you can say";
         subtitle.Text = $"{mode} mode";

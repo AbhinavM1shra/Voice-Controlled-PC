@@ -43,10 +43,11 @@ Why each value was chosen, and what comparable systems use:
 | `VoicePc.Feedback` | 9 | `FeedbackModel` (everything the bar decides: caption, decision, Now/Next, results, hints, spelling, history, earcon and screen-reader cues), `BarState`, `CommandText`, `PhraseDisplay`. No UI framework |
 | `VoicePc.Platform.Windows` | 1–4 | `WasapiSpeechCapture` (microphone), `TalkKeyHook` (keyboard hook), device list, `FocusWatcher` (UI Automation: is a text field focused? ignores our own windows), `StartMenuApps` |
 | `VoicePc.Listen` | harness | `vpc-listen`: live mic or WAV replay; prints utterances, live captions, transcripts and routing decisions; optional playback and trace |
-| `VoicePc.Bar` | 9 | `vpc-bar` (WPF): the status bar docked at the top like Voice Access (or floating), never taking focus; help and history panels; earcons; UI Automation notifications |
+| `VoicePc.Bar` | 9 | The status bar as a WPF library: `FeedbackBar` opens it on its own UI thread inside any .NET process (docked at the top like Voice Access, or floating; never takes focus; help and history panels; earcons; UI Automation notifications) |
+| `VoicePc.Bar.App` | 9 | `vpc-bar`: Layers 1–4 shown in the bar, opened through `FeedbackBar` like any host |
 | `tests/VoicePc.Tests` | — | 209 NUnit tests (portable parts, threaded WAV replay, real Silero, Parakeet and FastConformer, feedback model, plan runner) |
 
-Everything targets plain `net10.0` except `vpc-bar` (`net10.0-windows`, WPF, with
+Everything targets plain `net10.0` except the bar and `vpc-bar` (`net10.0-windows`, WPF, with
 `EnableWindowsTargeting`); the Windows project is marked `[SupportedOSPlatform("windows")]`, so the
 solution also builds and tests on Linux.
 
@@ -64,7 +65,7 @@ dotnet build -c Release
 dotnet test
 
 # 3. The bar: captions, commands, Now / Next and results at the top of the screen
-dotnet run --project src\VoicePc.Bar -c Release -- --trace run.jsonl
+dotnet run --project src\VoicePc.Bar.App -c Release -- --trace run.jsonl
 
 # …or the console harness, with every timing (both accept the same options)
 dotnet run --project src\VoicePc.Listen -c Release -- --trace run.jsonl
@@ -157,9 +158,53 @@ Options of its own: `--float`, `--no-earcons`, `--no-announce`, `--preview-step 
 is as `vpc-listen` (`--talk-key`, `--hands-free`, `--mode`, `--models`, `--trace`, …). To watch the
 bar without speaking, replay a recording: `--wav recording.wav` (played at real speed).
 
+Since 8 Dec the bar is a library (`src\VoicePc.Bar`) and `vpc-bar` is its own project
+(`src\VoicePc.Bar.App`). Five files left over from the move can be deleted from `src\VoicePc.Bar`
+(the build already ignores them):
+
+```powershell
+Remove-Item src\VoicePc.Bar\Program.cs, src\VoicePc.Bar\BarOptions.cs, src\VoicePc.Bar\VoiceSession.cs, src\VoicePc.Bar\HelpContent.cs, src\VoicePc.Bar\app.manifest
+```
+
+### Hosting the bar in another app
+
+`FeedbackBar` opens the bar on its own WPF UI thread inside any .NET process, including a plain
+console app, so the words it shows stay in that process (screen readers can read it, as they read
+any window; `Announce = false` stops it pushing announcements to them).
+
+* **Project**: reference `src\VoicePc.Bar\VoicePc.Bar.csproj` and target `net10.0-windows`. The host
+  needs no `UseWPF`: the WPF runtime comes with the reference (if the build ever says otherwise, add
+  `<FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />`). Avoid turning on `UseWPF` in
+  a console host: it removes `System.IO` from the implicit usings.
+* **Events**: everything the bar shows comes from `SpeechEvent`s posted to it — Layers 2–4's stream
+  (`RoutingHost.Events`: mic state, levels, captions, finals, routes, `UtteranceRouted`, modes) and,
+  for Now / Next and results, `PlanQueued` / `StepStarted` / `StepFinished` / `PlanFinished`. Send
+  `Preview: false` when steps really run (no PREVIEW badge). Questions, warnings and suggestions go
+  in as `UserNotice`.
+* **Controls**: `OnStop` and `OnModeRequested` (`CommandMode`, `DictationMode`, `AutoMode`, `Wake`)
+  are called on a thread-pool thread, so a slow handler never freezes the bar; the microphone
+  button toggles hands-free on the `ActivationController` you pass (and earcons pause it while they
+  play). Leave a callback null and its control is hidden or only shows state; leave `Help` null and
+  the ? button is hidden.
+* **Lifetime**: `await bar.Closed` completes when the user closes the bar; `DisposeAsync` closes it.
+  Either way the docked strip is given back to the desktop.
+
+```csharp
+await using var bar = await FeedbackBar.StartAsync(new FeedbackBarOptions
+{
+    Activation = activation,                                   // Layer 2: talk key and hands-free
+    OnStop = () => intents.Post("stop"),
+    OnModeRequested = action => intents.Post("set_mode", action),
+});
+_ = bar.PumpAsync(routing.Events);                             // captions, transcripts, routes, modes
+bar.Post(new PlanQueued(MonoClock.Now, planId, utteranceId, steps, Preview: false));
+bar.Post(new StepStarted(MonoClock.Now, planId, 0));           // … StepFinished, PlanFinished as steps run
+await bar.Closed;
+```
+
 ### First check: the bar (not yet run on the laptop)
 
-1. `dotnet build -c Release` builds `vpc-bar` too (first build downloads the WPF targeting pack).
+1. `dotnet build -c Release` builds the bar and `vpc-bar` too (first build downloads the WPF targeting pack).
 2. Start it: the bar appears docked at the top; maximised windows shrink below it. The hint says
    "Loading speech models…", then "Ready. Hold Right Shift and speak…".
 3. With Notepad focused, click the bar: the caret stays in Notepad (the bar never takes focus), and the

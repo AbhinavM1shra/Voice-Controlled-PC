@@ -102,6 +102,29 @@ internal static class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool PlaySound(IntPtr pszSound, IntPtr hmod, uint fdwSound);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    private static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new(-4);
+
+    /// <summary>
+    /// Per-monitor DPI v2 for the whole process, as vpc-bar's manifest asks for. Must come before the
+    /// process's first window; fails harmlessly (and changes nothing) if the process already chose,
+    /// for example through its own manifest.
+    /// </summary>
+    public static void TryUsePerMonitorDpi()
+    {
+        try
+        {
+            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Before Windows 10 1703.
+        }
+    }
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
 
