@@ -177,7 +177,8 @@ any window; `Announce = false` stops it pushing announcements to them).
   `<FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />`). Avoid turning on `UseWPF` in
   a console host: it removes `System.IO` from the implicit usings.
 * **Events**: everything the bar shows comes from `SpeechEvent`s posted to it — Layers 2–4's stream
-  (`RoutingHost.Events`: mic state, levels, captions, finals, routes, `UtteranceRouted`, modes) and,
+  (`RoutingHost.Events`: mic state including Windows' mute, levels, `ListeningEnded` per hold,
+  captions, finals, routes, `UtteranceRouted`, modes) and,
   for Now / Next and results, `PlanQueued` / `StepStarted` / `StepFinished` / `PlanFinished`. Send
   `Preview: false` when steps really run (no PREVIEW badge). Questions, warnings and suggestions go
   in as `UserNotice`.
@@ -226,6 +227,14 @@ await bar.Closed;
 12. With Narrator on, "open Chrome" → Narrator reads the result. (If not, note it: notifications from
     a background window may be filtered.)
 13. Close (✕) → the reserved strip at the top is released at once.
+14. Press the mic-mute key (or mute the microphone in Quick Settings) → the mic button turns into a
+    crossed-out microphone, "Microphone muted · unmute it with the mic-mute key or in Quick Settings".
+    Hold Right Shift → "Your microphone is muted…" in amber, no captions. Unmute → "Microphone on",
+    and holding Right Shift captions again. `run.jsonl`: `capture` records carry `"muted":true`, and
+    each hold's `listening` record shows `"silent":true`.
+15. If the mute key mutes inside the driver instead (Windows still says unmuted), step 14 shows
+    no "Microphone muted"; holding Right Shift for a second then gives "No sound from the
+    microphone. Is it muted?", which goes away as soon as sound comes back.
 
 ## First-check list
 
@@ -270,7 +279,12 @@ longer splits the utterance in progress; only a change of microphone does.
 7. Plug in a headset (or change the default mic in Settings) mid-session → a new `[mic]` line, capture continues.
 8. Turn off *Settings > Privacy & security > Microphone > Let desktop apps access your microphone* → `AccessDenied` with instructions; turn it back on → capture resumes by itself.
 9. Right Shift no longer reaches other apps while this runs (it is swallowed); Left Shift still types capitals; other keys are unaffected.
-10. `run.jsonl` has an `utterance_ended` record per utterance with `endpoint_latency`.
+10. `run.jsonl` has an `utterance_ended` record per utterance with `endpoint_latency`, and a `listening`
+    record per hold or hands-free period (since 8 Dec): `utterances`, `speech_frames`, `silent_frames`,
+    `peak_dbfs`, `level_dbfs`, `silent`. A hold that produced nothing shows why: `"silent":true` (all
+    digital silence: the microphone is muted) or no `speech_frames` (sound, but nothing like speech).
+    vpc-listen prints `[mic] Heard nothing … the microphone sent only silence` for a silent hold, and
+    `MUTED in Windows` on `[mic]` lines while Windows has it muted.
 11. Start-up prints the `[keys]` line. Hold Right Shift for 10 s, then press it five times in a row → no Filter Keys or Sticky Keys prompt. Quit with **Q**; pressing Shift five times now shows the Sticky Keys prompt again (if its shortcut was on before).
 12. In Notepad, hold Right Shift and type a letter → the letter appears in lower case and the console shows no utterance (or one ending `Cancelled`).
 

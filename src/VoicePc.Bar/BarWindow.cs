@@ -402,6 +402,7 @@ internal sealed class BarWindow : Window
         (Brush fill, Brush fg, string glyph) = s.Mic switch
         {
             MicState.Problem => (theme.ErrorFill, theme.OnAccent, Glyph.Warning),
+            MicState.MutedInWindows => (theme.Subtle, theme.Warning, Glyph.MicOff),
             MicState.Sleeping => (theme.Subtle, theme.TextSecondary, Glyph.Moon),
             MicState.Listening or MicState.Hearing => (theme.Accent, theme.OnAccent, Glyph.Mic),
             MicState.Muted or MicState.Starting => (theme.Subtle, theme.TextTertiary, Glyph.Mic),

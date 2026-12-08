@@ -40,6 +40,48 @@ public sealed record ActivationChanged(
     RecognitionMode Mode,
     bool GateOpen) : SpeechEvent(Time);
 
+/// <summary>
+/// A listening session closed: one talk-key hold (with its lookback and release tail) or one hands-free
+/// period. It says what the microphone delivered while the gate was open, so a hold that produced no
+/// utterance can be explained: digital silence (a muted microphone), or sound that was never speech.
+/// </summary>
+/// <param name="ActivationId">The session, as numbered in <see cref="AudioSegment.ActivationId"/>.</param>
+/// <param name="Trigger">How the session was opened.</param>
+/// <param name="Start">Start of the audio examined (a talk-key press includes its lookback).</param>
+/// <param name="End">Where the session closed.</param>
+/// <param name="Reason">Why it closed.</param>
+/// <param name="Utterances">Utterances that started in the session.</param>
+/// <param name="Frames">32 ms frames examined.</param>
+/// <param name="SpeechFrames">Frames the VAD classified as speech.</param>
+/// <param name="SilentFrames">Frames quieter than <see cref="SilenceDbfs"/>.</param>
+/// <param name="PeakDbfs">The loudest frame's RMS level.</param>
+/// <param name="LevelDbfs">RMS level over the whole session.</param>
+public sealed record ListeningEnded(
+    TimeSpan Time,
+    long ActivationId,
+    ActivationTrigger Trigger,
+    TimeSpan Start,
+    TimeSpan End,
+    SegmentEndReason Reason,
+    int Utterances,
+    int Frames,
+    int SpeechFrames,
+    int SilentFrames,
+    float PeakDbfs,
+    float LevelDbfs) : SpeechEvent(Time)
+{
+    /// <summary>
+    /// Below this a frame is digital silence, as a muted microphone sends. A quiet room through the
+    /// laptop's array measured about −50 dBFS (7 Dec), so real input never gets this low.
+    /// </summary>
+    public const float SilenceDbfs = -90f;
+
+    public TimeSpan Duration => End - Start;
+
+    /// <summary>Every frame was digital silence: the microphone sent nothing at all.</summary>
+    public bool Silent => Frames > 0 && SilentFrames == Frames;
+}
+
 /// <summary>Microphone level for the status bar, about ten times a second.</summary>
 public sealed record InputLevel(TimeSpan Time, float RmsDbfs, float NoiseFloorDbfs, bool GateOpen, bool Speech) : SpeechEvent(Time);
 

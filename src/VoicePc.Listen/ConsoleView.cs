@@ -68,7 +68,14 @@ internal sealed class ConsoleView
                 {
                     text.Append($" · {c.Status.Detail}");
                 }
+                if (c.Status.DeviceMuted)
+                {
+                    text.Append(" · MUTED in Windows: unmute it (mic-mute key or Quick Settings) to be heard");
+                }
                 WriteLine(text.ToString());
+                break;
+            case ListeningEnded le when le.Utterances == 0 && le.Silent:
+                WriteLine($"[mic] Heard nothing for {le.Duration.TotalSeconds:0.0} s: the microphone sent only silence. Is it muted (mic-mute key, Quick Settings)?");
                 break;
             case ActivationChanged a:
                 talkKey = a.TalkKeyHeld;

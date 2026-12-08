@@ -108,6 +108,26 @@ public sealed class JsonlTrace : IDisposable
                     w.WriteString("device", c.Status.DeviceName);
                     w.WriteString("format", c.Status.Format);
                     w.WriteString("detail", c.Status.Detail);
+                    w.WriteBoolean("muted", c.Status.DeviceMuted);
+                });
+                break;
+            case ListeningEnded l:
+                // One per talk-key hold or hands-free period: what the microphone gave while listening.
+                Write("listening", l.Time, w =>
+                {
+                    w.WriteNumber("activation", l.ActivationId);
+                    w.WriteString("trigger", l.Trigger.ToString());
+                    w.WriteNumber("start", Seconds(l.Start));
+                    w.WriteNumber("end", Seconds(l.End));
+                    w.WriteNumber("duration", Seconds(l.Duration));
+                    w.WriteString("end_reason", l.Reason.ToString());
+                    w.WriteNumber("utterances", l.Utterances);
+                    w.WriteNumber("frames", l.Frames);
+                    w.WriteNumber("speech_frames", l.SpeechFrames);
+                    w.WriteNumber("silent_frames", l.SilentFrames);
+                    w.WriteNumber("peak_dbfs", Math.Round(l.PeakDbfs, 1));
+                    w.WriteNumber("level_dbfs", Math.Round(l.LevelDbfs, 1));
+                    w.WriteBoolean("silent", l.Silent);
                 });
                 break;
             case AudioDropped d:

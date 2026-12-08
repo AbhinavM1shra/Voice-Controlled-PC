@@ -42,6 +42,13 @@ public sealed class WasapiSpeechCapture : IAudioSource
     private volatile bool defaultDeviceChanged;
     private volatile bool reopenRequested;
 
+    // The Windows mute of the microphone the stream is on (the mic-mute key on most laptops, or Sound
+    // settings). A muted endpoint still delivers packets, all silence, so without this the user only
+    // sees that nothing is heard. Followed on the capture thread; the change notification sets flags.
+    private MMDevice? muteDevice;
+    private volatile bool deviceMuted;
+    private volatile bool muteChanged;
+
     public WasapiSpeechCapture(WasapiCaptureOptions? options = null)
     {
         this.options = options ?? new WasapiCaptureOptions();
@@ -120,6 +127,7 @@ public sealed class WasapiSpeechCapture : IAudioSource
             {
                 session = OpenSession();
                 backoff = TimeSpan.FromMilliseconds(500);
+                WatchMute();
                 Report(MicrophoneState.Capturing, session.DeviceName, session.FormatDescription, session.Detail);
                 RunSession(session);
             }
@@ -137,6 +145,7 @@ public sealed class WasapiSpeechCapture : IAudioSource
             }
             finally
             {
+                StopWatchingMute();
                 session?.Dispose();
             }
         }
@@ -177,6 +186,7 @@ public sealed class WasapiSpeechCapture : IAudioSource
                 {
                     // Windows moves a routed stream by itself; tell Layer 2 the acoustics changed.
                     markDiscontinuity = true;
+                    WatchMute(); // the new microphone has its own mute
                     Report(MicrophoneState.Capturing, DefaultDeviceName(), session.FormatDescription, $"{session.Detail}; Windows switched the default microphone");
                 }
                 else if (options.DeviceId is null)
@@ -188,6 +198,11 @@ public sealed class WasapiSpeechCapture : IAudioSource
             {
                 reopenRequested = false;
                 return; // the outer loop opens the new device
+            }
+            if (muteChanged)
+            {
+                muteChanged = false;
+                Report(MicrophoneState.Capturing, null, null, session.Detail);
             }
 
             int packetFrames = capture.GetNextPacketSize();
@@ -401,6 +416,74 @@ public sealed class WasapiSpeechCapture : IAudioSource
         }
     }
 
+    /// <summary>
+    /// Starts following the mute of the microphone in use: the pinned device, or the default one that a
+    /// routed stream follows. Best effort: without it, Layer 2 still reports holds that heard only silence.
+    /// </summary>
+    private void WatchMute()
+    {
+        StopWatchingMute();
+        deviceMuted = false; // until this device says otherwise
+        MMDevice? device = null;
+        try
+        {
+            if (enumerator is null)
+            {
+                return;
+            }
+            if (options.DeviceId is not null)
+            {
+                device = enumerator.GetDevice(options.DeviceId);
+            }
+            else if (!enumerator.TryGetDefaultAudioEndpoint(DataFlow.Capture, Role.Console, out device))
+            {
+                return;
+            }
+            AudioEndpointVolume volume = device.AudioEndpointVolume;
+            volume.OnVolumeNotification += OnVolumeNotification;
+            deviceMuted = volume.Mute;
+            muteDevice = device;
+            device = null; // kept until StopWatchingMute
+        }
+        catch (Exception)
+        {
+            deviceMuted = false; // unknown: say nothing rather than something wrong
+        }
+        finally
+        {
+            device?.Dispose();
+        }
+    }
+
+    private void StopWatchingMute()
+    {
+        if (muteDevice is not { } device)
+        {
+            return;
+        }
+        muteDevice = null;
+        try
+        {
+            device.AudioEndpointVolume.OnVolumeNotification -= OnVolumeNotification;
+        }
+        catch (Exception)
+        {
+            // The device may already be gone; disposing below still unregisters the notification.
+        }
+        device.Dispose();
+    }
+
+    // Windows' notification thread (NAudio found no synchronisation context on the capture thread):
+    // it fires for every volume change too, so only a change of mute raises the flag.
+    private void OnVolumeNotification(AudioVolumeNotificationData data)
+    {
+        if (data.Muted != deviceMuted)
+        {
+            deviceMuted = data.Muted;
+            muteChanged = true;
+        }
+    }
+
     private void OnDeviceStateChanged(object? sender, DeviceStateChangedEventArgs e)
     {
         // A pinned microphone came back: reopen now instead of waiting for the back-off.
@@ -429,7 +512,8 @@ public sealed class WasapiSpeechCapture : IAudioSource
         CaptureStatus status;
         lock (statusGate)
         {
-            status = new CaptureStatus(state, device ?? Status.DeviceName, format ?? (state == MicrophoneState.Capturing ? Status.Format : null), detail);
+            status = new CaptureStatus(state, device ?? Status.DeviceName, format ?? (state == MicrophoneState.Capturing ? Status.Format : null), detail,
+                DeviceMuted: state == MicrophoneState.Capturing && deviceMuted);
             if (status == Status)
             {
                 return;

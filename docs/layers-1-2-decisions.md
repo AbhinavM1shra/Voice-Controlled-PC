@@ -18,6 +18,7 @@ from the architecture document.
 | Pre-roll | **2 s RAM ring buffer**, never written to disk (*doc*) | — | Holds the 0.5 s talk-key lookback plus the 0.3 s leading pad. |
 | Timestamps | WASAPI's per-packet **QPC** position; `Stopwatch` for key presses | WASAPI reports each packet's QPC time in 100-ns units [1]. | Key presses and samples share one clock, so a press maps to the exact sample. |
 | Echo | **Half-duplex**: `BeginPlayback`/`EndPlayback` close the gate, plus a 150 ms guard (*doc*) | — | No echo canceller needed for the PoC. |
+| Windows mute (added 8 Dec) | Follow the capture endpoint's **mute** (`IAudioEndpointVolume`: read on open, then change notifications; for a routed stream the current default microphone) and report it as `CaptureStatus.DeviceMuted` | A muted endpoint still delivers packets, all silence. | On 8 Dec the bar heard nothing for a whole run because the microphone was muted, and nothing said so. |
 
 ## Layer 2 · Activation and endpointing
 
@@ -39,6 +40,7 @@ from the architecture document.
 | Padding | **300 ms** before speech, **150 ms** after | OpenAI's prefix padding defaults to 300 ms [20]; Silero pads 30 ms each side [19]. | Recognisers need the onset and the final consonant's decay. |
 | Long speech | Split at a **200 ms** pause after **15 s**; hard cut at **20 s** (*doc*) with `ContinuesPrevious` | sherpa-onnx, past its max speech length, drops min-silence to 0.1 s and raises the threshold to 0.9 to force a split [18]. | Splits at a breath rather than mid-word; keeps second-pass models inside their windows. |
 | Output | `UtteranceStarted` → `UtteranceAudio`* → `UtteranceEnded(AudioSegment)` on a `Channel` | — | Layer 3 streams partial captions from the chunks and finalises on the segment (*doc*: streaming loop, commit on endpoint). The segment carries pauses before/after, trigger, Shift flag, mode, end reason, voiced spans and levels. |
+| Session summary (added 8 Dec) | Each listening session (a hold with its lookback and tail, or a hands-free period) ends with **`ListeningEnded`**: frames, speech frames, silent frames (below −90 dBFS), peak and average level, utterances; traced as `listening` | — | A hold that produced no utterance can now say why: all digital silence (a mute Windows may not report) or sound that never looked like speech. A quiet room through the laptop's array measured about −50 dBFS, far above the silence line. |
 
 ## Measured here (Linux sandbox, 2 vCPU)
 

@@ -43,6 +43,15 @@ public sealed class ListeningPipeline : IDisposable
     private ActivationTrigger sessionTrigger;
     private bool lastFrameSpeech;
 
+    // What the session heard (published as ListeningEnded when it closes).
+    private TimeSpan sessionStart;
+    private int sessionUtterances;
+    private int sessionFrames;
+    private int sessionSpeechFrames;
+    private int sessionSilentFrames;
+    private double sessionSquares;
+    private double sessionPeakSquare;
+
     // Utterances.
     private long nextUtteranceId = 1;
     private OpenUtterance? current;
@@ -273,13 +282,29 @@ public sealed class ListeningPipeline : IDisposable
         endpointer.BeginSession(floorSample);
         nextVadFrame = floorSample / SpeechAudio.FrameSize;
         lastFrameSpeech = false;
+        sessionStart = front.Ring.TimeOfSample(floorSample);
+        sessionUtterances = 0;
+        sessionFrames = 0;
+        sessionSpeechFrames = 0;
+        sessionSilentFrames = 0;
+        sessionSquares = 0;
+        sessionPeakSquare = 0;
     }
 
     private void CloseSession(long atSample, SegmentEndReason reason)
     {
-        CloseUtterance(Math.Min(atSample, front.Ring.EndSample), reason);
+        long end = Math.Min(atSample, front.Ring.EndSample);
+        CloseUtterance(end, reason);
+        if (sessionOpen)
+        {
+            TimeSpan endTime = front.Ring.TimeOfSample(end);
+            publish(new ListeningEnded(Now, activationId, sessionTrigger, sessionStart, endTime < sessionStart ? sessionStart : endTime,
+                reason, sessionUtterances, sessionFrames, sessionSpeechFrames, sessionSilentFrames,
+                SpeechAudio.ToDbfs(Math.Sqrt(sessionPeakSquare)),
+                sessionFrames > 0 ? SpeechAudio.ToDbfs(Math.Sqrt(sessionSquares / sessionFrames)) : -120f));
+        }
         sessionOpen = false;
-        lastSessionEnd = Math.Min(atSample, front.Ring.EndSample);
+        lastSessionEnd = end;
         lastFrameSpeech = false;
     }
 
@@ -296,8 +321,10 @@ public sealed class ListeningPipeline : IDisposable
         long pause = SpeechAudio.TimeToSamples(options.Endpointer.PauseFor(mode));
         for (long index = Math.Max(nextVadFrame, front.Ring.OldestFrame); index <= lastFrame; index++)
         {
-            bool speech = vad.IsSpeech(front.Ring.Frame(index));
+            ReadOnlySpan<float> samples = front.Ring.Frame(index);
+            bool speech = vad.IsSpeech(samples);
             lastFrameSpeech = speech;
+            CountFrame(samples, speech);
             endpointerEvents.Clear();
             endpointer.OnFrame(index * SpeechAudio.FrameSize, SpeechAudio.FrameSize, speech, pause, endpointerEvents);
             HandleEndpointerEvents();
@@ -306,6 +333,27 @@ public sealed class ListeningPipeline : IDisposable
                 StreamUpTo((index + 1) * SpeechAudio.FrameSize);
             }
             nextVadFrame = index + 1;
+        }
+    }
+
+    private void CountFrame(ReadOnlySpan<float> samples, bool speech)
+    {
+        double squares = 0;
+        foreach (float x in samples)
+        {
+            squares += x * x;
+        }
+        double meanSquare = samples.Length == 0 ? 0 : squares / samples.Length;
+        sessionFrames++;
+        sessionSquares += meanSquare;
+        sessionPeakSquare = Math.Max(sessionPeakSquare, meanSquare);
+        if (SpeechAudio.ToDbfs(Math.Sqrt(meanSquare)) < ListeningEnded.SilenceDbfs)
+        {
+            sessionSilentFrames++;
+        }
+        if (speech)
+        {
+            sessionSpeechFrames++;
         }
     }
 
@@ -353,6 +401,7 @@ public sealed class ListeningPipeline : IDisposable
         TimeSpan pauseBefore = opened.ContinuesPrevious
             ? TimeSpan.Zero
             : speechStart - (lastSpeechEnd ?? firstFrameTime ?? speechStart);
+        sessionUtterances++;
         current = new OpenUtterance(nextUtteranceId++, activationId, opened.UtteranceStart, startTime, speechStart, pauseBefore,
             sessionTrigger, sessionTrigger == ActivationTrigger.PushToTalk && shiftAtPress, mode, opened.ContinuesPrevious,
             float.IsNaN(noiseFloorDb) ? -120f : noiseFloorDb);

@@ -60,7 +60,12 @@ public enum MicrophoneState
 /// <param name="DeviceName">Friendly name of the microphone, when known.</param>
 /// <param name="Format">The stream format actually delivered (for example "16000 Hz, 1 ch, float").</param>
 /// <param name="Detail">Extra detail: stream category, routing, or the error and what to do about it.</param>
-public sealed record CaptureStatus(MicrophoneState State, string? DeviceName, string? Format, string? Detail);
+/// <param name="DeviceMuted">
+/// Windows has the microphone muted (its endpoint mute: the mic-mute key on most laptops, or Sound
+/// settings), so the stream delivers silence. A mute done inside the driver may not show here; Layer 2's
+/// <see cref="ListeningEnded.Silent"/> catches that case.
+/// </param>
+public sealed record CaptureStatus(MicrophoneState State, string? DeviceName, string? Format, string? Detail, bool DeviceMuted = false);
 
 /// <summary>A half-open range of samples, relative to the start of a segment's audio.</summary>
 public readonly record struct SampleSpan(int Start, int Length)

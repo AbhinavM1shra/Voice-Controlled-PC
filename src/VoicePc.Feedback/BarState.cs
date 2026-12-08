@@ -25,6 +25,9 @@ public enum MicState
 
     /// <summary>No microphone, no access, or the pipeline stopped.</summary>
     Problem,
+
+    /// <summary>Windows has the microphone muted (mic-mute key or Sound settings): nothing can be heard.</summary>
+    MutedInWindows,
 }
 
 /// <summary>Where the caption is in an utterance's life.</summary>

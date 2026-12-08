@@ -370,4 +370,117 @@ public class FeedbackModelTests
         Advance(10);
         Assert.That(State.Hint, Is.Not.Null, "a question waits longer than a hint");
     }
+
+    // ---- A muted microphone (8 Dec) ----
+
+    private static CaptureStatus Capturing(bool muted) => new(MicrophoneState.Capturing, "Microphone Array", "16000 Hz", null, DeviceMuted: muted);
+
+    /// <summary>Ten level events a second, as Layer 2 sends them, for <paramref name="seconds"/>.</summary>
+    private void Levels(double seconds, float dbfs, bool gateOpen)
+    {
+        for (int i = 0; i < (int)Math.Round(seconds * 10); i++)
+        {
+            Advance(0.1);
+            Apply(new InputLevel(now, dbfs, -50, gateOpen, Speech: false));
+        }
+    }
+
+    private static ListeningEnded Hold(double seconds, bool silent, int utterances = 0) =>
+        new(TimeSpan.Zero, 1, ActivationTrigger.PushToTalk, TimeSpan.Zero, TimeSpan.FromSeconds(seconds), SegmentEndReason.Released,
+            utterances, Frames: 40, SpeechFrames: 0, SilentFrames: silent ? 40 : 0, PeakDbfs: silent ? -120 : -45, LevelDbfs: silent ? -120 : -52);
+
+    [Test]
+    public void AMicrophoneMutedInWindowsIsShownAndAnnounced()
+    {
+        Apply(new CaptureStatusChanged(now, Capturing(muted: true)));
+        Assert.That(State.Mic, Is.EqualTo(MicState.MutedInWindows));
+        Assert.That(State.MicLabel, Is.EqualTo("Microphone muted"));
+        Assert.That(State.IdleText, Does.Contain("mic-mute key"));
+        Assert.That(cues.Single().Announcement, Is.EqualTo("Microphone muted"));
+        Assert.That(cues.Single().Earcon, Is.EqualTo(Earcon.None)); // the user did it; Windows shows its own sign
+
+        cues.Clear();
+        Apply(new CaptureStatusChanged(now, Capturing(muted: false)));
+        Assert.That(State.Mic, Is.EqualTo(MicState.Ready));
+        Assert.That(cues.Single().Announcement, Is.EqualTo("Microphone on"));
+    }
+
+    [Test]
+    public void TalkingWhileMutedSaysSoInsteadOfListening()
+    {
+        Apply(new CaptureStatusChanged(now, Capturing(muted: true)));
+        cues.Clear();
+
+        Apply(new ActivationChanged(now, true, false, false, RecognitionMode.Command, true)); // talk key
+        Assert.That(State.Mic, Is.EqualTo(MicState.MutedInWindows));
+        Assert.That(State.Hint, Is.EqualTo(new HintView(NoticeKind.Warning, FeedbackModel.MutedText)));
+        Assert.That(cues.Single().Earcon, Is.EqualTo(Earcon.Error));
+        Assert.That(cues.Single().Important, Is.True);
+
+        // Silent levels while muted add nothing: the muted state already says why.
+        cues.Clear();
+        Levels(2, -120, gateOpen: true);
+        Assert.That(cues, Is.Empty);
+        Apply(new ActivationChanged(now, false, false, false, RecognitionMode.Command, false));
+
+        // Double-tap for hands-free while muted: the warning, not the "listening" chime.
+        Advance(2);
+        cues.Clear();
+        Apply(new ActivationChanged(now, false, true, false, RecognitionMode.Command, true));
+        Assert.That(cues.Single().Earcon, Is.EqualTo(Earcon.Error));
+
+        // Unmuting takes the warning away.
+        Apply(new CaptureStatusChanged(now, Capturing(muted: false)));
+        Assert.That(State.Hint, Is.Null);
+        Assert.That(State.Mic, Is.EqualTo(MicState.Listening));
+    }
+
+    [Test]
+    public void ListeningToSilenceWarnsOnceAndClearsWhenSoundReturns()
+    {
+        Apply(new ActivationChanged(now, false, true, false, RecognitionMode.Command, true));
+        cues.Clear();
+
+        Levels(0.9, -120, gateOpen: true);
+        Assert.That(cues, Is.Empty);
+        Levels(0.2, -120, gateOpen: true); // past one second of nothing at all
+        Assert.That(State.Hint, Is.EqualTo(new HintView(NoticeKind.Warning, FeedbackModel.SilenceText)));
+        Assert.That(cues.Single().Earcon, Is.EqualTo(Earcon.Error));
+        Assert.That(cues.Single().Announcement, Is.EqualTo(FeedbackModel.SilenceText));
+
+        Levels(3, -120, gateOpen: true);
+        Assert.That(cues, Has.Count.EqualTo(1)); // not repeated while it is showing
+
+        Levels(0.1, -48, gateOpen: true); // the user unmuted
+        Assert.That(State.Hint, Is.Null);
+    }
+
+    [Test]
+    public void AQuietRoomOrAClosedGateIsNotSilence()
+    {
+        Apply(new ActivationChanged(now, true, false, false, RecognitionMode.Command, true));
+        Levels(3, -58, gateOpen: true);   // quiet, but a working microphone
+        Levels(3, -120, gateOpen: false); // silent, but nobody is trying to talk
+        Assert.That(cues, Is.Empty);
+        Assert.That(State.Hint, Is.Null);
+    }
+
+    [Test]
+    public void AShortSilentHoldIsWarnedWhenItEnds()
+    {
+        Apply(Hold(0.6, silent: true)); // a tap: too short to say anything
+        Assert.That(cues, Is.Empty);
+
+        Apply(Hold(1.2, silent: false)); // heard the room, just no speech
+        Assert.That(cues, Is.Empty);
+
+        Apply(Hold(1.2, silent: true));
+        Assert.That(State.Hint!.Text, Is.EqualTo(FeedbackModel.SilenceText));
+        Assert.That(cues.Single().Earcon, Is.EqualTo(Earcon.Error));
+
+        cues.Clear();
+        Apply(new CaptureStatusChanged(now, Capturing(muted: true)));
+        Apply(Hold(1.2, silent: true)); // muted in Windows: the muted state explains it
+        Assert.That(cues.Select(c => c.Announcement), Is.EqualTo(new[] { "Microphone muted" }));
+    }
 }

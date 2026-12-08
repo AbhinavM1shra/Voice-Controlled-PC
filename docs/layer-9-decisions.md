@@ -145,6 +145,24 @@ RoutingHost.Events (Layers 2–4, unchanged)            PlanRunner (VoicePc.Exec
     because the host's commands are its own. The process is made per-monitor DPI aware before the
     first window unless it already chose. vpc-bar now uses the same entry point, so the hosted path is
     the one exercised every day.
+14. **Say when the microphone is muted (8 Dec).** On the first run after the split, the bar heard
+    nothing because the microphone was muted, and nothing on screen said so; the trace only showed
+    the gate opening with no utterance. Three changes:
+    - **Windows' mute** is followed by the capture (`IAudioEndpointVolume` through NAudio's
+      `MMDevice.AudioEndpointVolume`: read on open, change notifications after; for a routed stream,
+      the current default microphone) and carried as `CaptureStatus.DeviceMuted`. The bar shows a
+      crossed-out microphone, "Microphone muted · unmute it with the mic-mute key or in Quick
+      Settings", announces "Microphone muted" / "Microphone on" without a sound (the user did it,
+      and the laptop shows its own sign), and answers a talk-key press or hands-free while muted
+      with an amber warning and the error sound instead of "Listening".
+    - **Silence Windows does not report** (a mute inside the driver, say) is caught from the levels:
+      while listening, one second of nothing but digital silence (below −90 dBFS; a quiet room on
+      the laptop measured about −50) gives "No sound from the microphone. Is it muted?", once, and
+      it goes as soon as any sound arrives. A hold that ends sooner is judged from its summary
+      (below).
+    - **Every listening session is summarised** by Layer 2 (`ListeningEnded`: frames, speech frames,
+      silent frames, peak and average level, utterances) and traced as a `listening` record, so a
+      hold that produced nothing explains itself in `run.jsonl`.
 
 ## Verification
 
@@ -159,6 +177,11 @@ unavailable there.
 - **The bar**: type-checked with the real sources of every project against a stand-in of the WPF API
   it uses (the real signatures) and of the NuGet-backed classes; no errors or nullability warnings.
   It has **not** been compiled against real WPF or run. First real build and run: the laptop.
+- **8 Dec (mute and silence)**: NAudio 3.3.0 is now built from its tagged source in the sandbox, so
+  VoicePc.Audio and VoicePc.Platform.Windows (WASAPI capture included) are type-checked against the
+  real library, not a stand-in. The Layer 2 pipeline and endpointer tests now run there too (30 of
+  30, 4 new for `ListeningEnded`), and the feedback model's suite is 108 of 108 (5 new: muted
+  state, talking while muted, silence warning and its clearing, quiet room, short silent hold).
 
 ## Open, and next
 

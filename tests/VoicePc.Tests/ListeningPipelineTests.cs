@@ -280,4 +280,82 @@ public class ListeningPipelineTests
         Assert.That(changes[0].GateOpen, Is.True);
         Assert.That(changes[1].TalkKeyHeld, Is.False);
     }
+
+    // ---- ListeningEnded: what each listening session heard (8 Dec) ----
+
+    [Test]
+    public void EachHoldIsSummarisedAfterItsUtterance()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(2.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.6), Quiet(1.4)));
+
+        var ended = h.Events.OfType<ListeningEnded>().Single();
+        Assert.That(ended.ActivationId, Is.EqualTo(h.Segments.Single().ActivationId));
+        Assert.That(h.Events.IndexOf(ended), Is.GreaterThan(h.Events.FindIndex(e => e is UtteranceEnded)));
+        Assert.That(ended.Trigger, Is.EqualTo(ActivationTrigger.PushToTalk));
+        Assert.That(ended.Reason, Is.EqualTo(SegmentEndReason.Released));
+        Assert.That(ended.Utterances, Is.EqualTo(1));
+        Assert.That(Sec(ended.Start), Is.EqualTo(0.4).Within(FrameMs / 1000)); // press − 500 ms lookback
+        Assert.That(Sec(ended.End), Is.InRange(2.0, 2.3 + FrameMs / 1000));   // release, at most the 300 ms tail later
+        Assert.That(ended.Frames, Is.EqualTo((int)Math.Round(ended.Duration.TotalMilliseconds / FrameMs)).Within(1));
+        Assert.That(ended.SpeechFrames * FrameMs, Is.EqualTo(600).Within(2 * FrameMs));
+        Assert.That(ended.Silent, Is.False);
+        Assert.That(ended.PeakDbfs, Is.EqualTo(20 * Math.Log10(0.3 / Math.Sqrt(2))).Within(0.5));
+        Assert.That(ended.LevelDbfs, Is.LessThan(ended.PeakDbfs)); // the quiet part of the hold pulls the average down
+    }
+
+    [Test]
+    public void AHoldOnAMutedMicrophoneIsSilent()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(1.0), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(2.0));
+
+        h.Feed(Quiet(3.0)); // what a muted endpoint delivers: exact zeros
+
+        var ended = h.Events.OfType<ListeningEnded>().Single();
+        Assert.That(ended.Utterances, Is.EqualTo(0));
+        Assert.That(ended.SpeechFrames, Is.EqualTo(0));
+        Assert.That(ended.Frames, Is.GreaterThan(40)); // 500 ms lookback + 1 s hold
+        Assert.That(ended.SilentFrames, Is.EqualTo(ended.Frames));
+        Assert.That(ended.Silent, Is.True);
+        Assert.That(ended.PeakDbfs, Is.EqualTo(-120f));
+        Assert.That(ended.Duration.TotalSeconds, Is.EqualTo(1.5).Within(2 * FrameMs / 1000)); // nothing heard, so no tail
+    }
+
+    [Test]
+    public void AQuietRoomIsNotSilence()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(1.0), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(2.0));
+
+        h.Feed(TestAudio.Noise(3.0, -60, seed: 7)); // below the VAD, far above digital silence
+
+        var ended = h.Events.OfType<ListeningEnded>().Single();
+        Assert.That(ended.Utterances, Is.EqualTo(0));
+        Assert.That(ended.SpeechFrames, Is.EqualTo(0));
+        Assert.That(ended.SilentFrames, Is.EqualTo(0));
+        Assert.That(ended.Silent, Is.False);
+        Assert.That(ended.LevelDbfs, Is.EqualTo(-60).Within(1.0));
+    }
+
+    [Test]
+    public void HandsFreeIsOneSessionUntilItIsTurnedOff()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0.5));
+        h.Activation.SetHandsFree(false, Harness.At(4.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0), Tone(0.4), Quiet(2.0)));
+
+        var ended = h.Events.OfType<ListeningEnded>().Single();
+        Assert.That(ended.Trigger, Is.EqualTo(ActivationTrigger.HandsFree));
+        Assert.That(ended.Reason, Is.EqualTo(SegmentEndReason.ListeningStopped));
+        Assert.That(ended.Utterances, Is.EqualTo(2));
+        Assert.That(Sec(ended.End), Is.EqualTo(4.0).Within(FrameMs / 1000));
+    }
 }

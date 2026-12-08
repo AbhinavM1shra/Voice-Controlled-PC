@@ -12,6 +12,7 @@ internal static class Glyph
 {
     public const string Mic = "";
     public const string Moon = "";
+    public const string MicOff = "\uEC54"; // Segoe Fluent Icons / MDL2 "MicOff"
     public const string Warning = "";
     public const string Error = "";
     public const string Info = "";

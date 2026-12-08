@@ -35,6 +35,13 @@ public sealed record FeedbackOptions
     /// </summary>
     public TimeSpan MutedAfter { get; init; } = TimeSpan.FromMilliseconds(600);
 
+    /// <summary>
+    /// Listening that hears only digital silence for this long gets "No sound from the microphone"
+    /// (a mute Windows does not report, such as one inside the audio driver). Also the shortest
+    /// talk-key hold, lookback included, that gets it when the hold ends sooner.
+    /// </summary>
+    public TimeSpan SilenceWarning { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>Give up waiting for a final transcript after this long (the caption goes idle).</summary>
     public TimeSpan RecognisingTimeout { get; init; } = TimeSpan.FromSeconds(8);
 
@@ -65,6 +72,15 @@ public sealed record FeedbackOptions
 public sealed class FeedbackModel
 {
     private static readonly IReadOnlyList<FeedbackCue> NoCues = [];
+
+    /// <summary>Shown when the user tries to talk while Windows has the microphone muted.</summary>
+    public const string MutedText = "Your microphone is muted. Unmute it with the mic-mute key or in Quick Settings, then try again.";
+
+    /// <summary>Shown when listening hears only digital silence (a mute Windows does not report).</summary>
+    public const string SilenceText = "No sound from the microphone. Is it muted? Check the mic-mute key or Quick Settings.";
+
+    private static readonly HintView MutedHint = new(NoticeKind.Warning, MutedText);
+    private static readonly HintView SilenceHint = new(NoticeKind.Warning, SilenceText);
     private static readonly TimeSpan EarconRepeat = TimeSpan.FromSeconds(1.5);
 
     private readonly FeedbackOptions options;
@@ -96,6 +112,7 @@ public sealed class FeedbackModel
     private string? spelling;
     private bool preview;
     private bool help;
+    private TimeSpan? silentSince;
     private Earcon lastEarcon;
     private TimeSpan? lastEarconAt;
 
@@ -136,7 +153,7 @@ public sealed class FeedbackModel
             case InputLevel l:
                 level = Math.Clamp((l.RmsDbfs + 65.0) / 45.0, 0, 1);
                 gateOpen = l.GateOpen;
-                return NoCues;
+                return OnLevel(l, now);
             case UtteranceAudio:
                 return NoCues;
             case TranscriptPartial p:
@@ -155,6 +172,9 @@ public sealed class FeedbackModel
                 break;
             case ActivationChanged a:
                 OnActivation(a, now, cues);
+                break;
+            case ListeningEnded le:
+                OnListeningEnded(le, now, cues);
                 break;
             case UtteranceStarted s:
                 openUtterance = s.UtteranceId;
@@ -293,6 +313,7 @@ public sealed class FeedbackModel
     private void OnCapture(CaptureStatus status, TimeSpan now, List<FeedbackCue> cues)
     {
         string? before = problem;
+        bool wasMuted = DeviceMuted;
         capture = status;
         (problem, problemDetail) = status.State switch
         {
@@ -310,12 +331,77 @@ public sealed class FeedbackModel
         {
             cues.Add(Cue(Earcon.None, "Microphone ready", now));
         }
+
+        if (DeviceMuted && !wasMuted)
+        {
+            cues.Add(Cue(Earcon.None, "Microphone muted", now));
+        }
+        else if (!DeviceMuted && wasMuted)
+        {
+            if (hint == MutedHint || hint == SilenceHint)
+            {
+                hint = null;
+            }
+            if (status.State == MicrophoneState.Capturing)
+            {
+                cues.Add(Cue(Earcon.None, "Microphone on", now));
+            }
+        }
+    }
+
+    /// <summary>Windows reports the microphone muted (only meaningful while capturing).</summary>
+    private bool DeviceMuted => capture is { State: MicrophoneState.Capturing, DeviceMuted: true };
+
+    /// <summary>
+    /// A mute Windows does not report (inside the driver, say) still reaches us as digital silence: warn
+    /// once listening has heard nothing else for <see cref="FeedbackOptions.SilenceWarning"/>, and take
+    /// the warning back as soon as any sound arrives.
+    /// </summary>
+    private IReadOnlyList<FeedbackCue> OnLevel(InputLevel l, TimeSpan now)
+    {
+        if (l.RmsDbfs >= ListeningEnded.SilenceDbfs)
+        {
+            silentSince = null;
+            if (hint == SilenceHint)
+            {
+                hint = null; // the microphone works again
+            }
+            return NoCues;
+        }
+        if (!l.GateOpen || DeviceMuted)
+        {
+            silentSince = null; // the muted state already says why; not listening, nothing to warn about
+            return NoCues;
+        }
+        silentSince ??= now;
+        if (now - silentSince.Value < options.SilenceWarning || hint == SilenceHint)
+        {
+            return NoCues;
+        }
+        return [WarnSilence(now)];
+    }
+
+    /// <summary>A talk-key hold too short for the live check that still heard only digital silence.</summary>
+    private void OnListeningEnded(ListeningEnded le, TimeSpan now, List<FeedbackCue> cues)
+    {
+        silentSince = null;
+        if (le.Silent && le.Utterances == 0 && le.Duration >= options.SilenceWarning && !DeviceMuted && hint != SilenceHint)
+        {
+            cues.Add(WarnSilence(now));
+        }
+    }
+
+    private FeedbackCue WarnSilence(TimeSpan now)
+    {
+        SetHint(SilenceHint, now, options.NoticeHold);
+        return Cue(Earcon.Error, SilenceText, now, important: true);
     }
 
     private void OnActivation(ActivationChanged a, TimeSpan now, List<FeedbackCue> cues)
     {
         bool known = activationKnown;
         bool wasHandsFree = handsFree;
+        bool wasTalkKey = talkKey;
         talkKey = a.TalkKeyHeld;
         handsFree = a.HandsFree;
         gateOpen = a.GateOpen;
@@ -325,6 +411,14 @@ public sealed class FeedbackModel
         }
         muted = a.Muted;
         activationKnown = true;
+        bool startedListening = talkKey && !wasTalkKey || handsFree && !wasHandsFree;
+        if (startedListening && DeviceMuted)
+        {
+            // Nothing can be heard: say so instead of "Listening".
+            SetHint(MutedHint, now, options.NoticeHold);
+            cues.Add(Cue(Earcon.Error, MutedText, now, important: true));
+            return;
+        }
         if (known && handsFree != wasHandsFree && mode != RecognitionMode.Sleep)
         {
             cues.Add(handsFree
@@ -342,6 +436,10 @@ public sealed class FeedbackModel
         if (capture is null && !activationKnown || capture?.State is MicrophoneState.Starting or MicrophoneState.Reconnecting)
         {
             return MicState.Starting;
+        }
+        if (DeviceMuted)
+        {
+            return MicState.MutedInWindows;
         }
         if (mode == RecognitionMode.Sleep)
         {
@@ -361,6 +459,7 @@ public sealed class FeedbackModel
     private string MicLabel(MicState mic) => mic switch
     {
         MicState.Problem => "Microphone problem",
+        MicState.MutedInWindows => "Microphone muted",
         MicState.Starting => capture?.State == MicrophoneState.Reconnecting ? "Reconnecting" : "Starting",
         MicState.Sleeping => "Sleeping",
         MicState.Muted => "Paused",
@@ -372,6 +471,7 @@ public sealed class FeedbackModel
     private string IdleText(MicState mic) => mic switch
     {
         MicState.Problem => problem!,
+        MicState.MutedInWindows => "Microphone muted · unmute it with the mic-mute key or in Quick Settings",
         MicState.Starting => capture?.State == MicrophoneState.Reconnecting ? "Reconnecting to the microphone…" : "Starting…",
         MicState.Sleeping => "Sleeping · say “wake up”",
         MicState.Muted => "Paused while sound plays",
