@@ -20,6 +20,22 @@ public static class NumberWords
         ["sixty"] = 60, ["seventy"] = 70, ["eighty"] = 80, ["ninety"] = 90,
     };
 
+    /// <summary>
+    /// Words Block 4 writes for a number it heard ("Scroll up too."): one of these alone, right after
+    /// a command's own words, is that number. Never alone: a bare "for" is not 4.
+    /// </summary>
+    private static readonly Dictionary<string, int> SoundsLike = new(StringComparer.Ordinal)
+    {
+        ["to"] = 2, ["too"] = 2, ["for"] = 4, ["won"] = 1, ["ate"] = 8,
+    };
+
+    /// <summary>
+    /// A command's number slot: <see cref="TryParse"/>, or, when the slot follows the command's own
+    /// words (<paramref name="afterWords"/>: "scroll up &lt;number&gt;"), one word that sounds like a number.
+    /// </summary>
+    public static int? TryParseAfter(IReadOnlyList<string> tokens, bool afterWords) =>
+        TryParse(tokens) ?? (afterWords && tokens.Count == 1 && SoundsLike.TryGetValue(tokens[0], out var n) ? n : null);
+
     /// <summary>The value of normalised tokens that together say one number, or null.</summary>
     public static int? TryParse(IReadOnlyList<string> tokens)
     {

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Field test of Blocks 4-7 from audio: the suite's cases (data/suite.yaml) spoken by the
+       Windows voices installed here, heard by the partner's Block 4 (Parakeet with the
+       hotwords Assistant.Voice gives it) and understood by Part 2 (Blocks 5-7) on each case's
+       screen, then scored as the typed suite is. What breaks between typing and speaking shows
+       up case by case. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Assistant.Field</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
+    <ProjectReference Include="..\Assistant.Harness\Assistant.Harness.csproj" />
+    <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+  </ItemGroup>
+
+</Project>

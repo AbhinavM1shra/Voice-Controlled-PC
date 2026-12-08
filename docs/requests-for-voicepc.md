@@ -63,6 +63,18 @@ has a workaround.
     shortcut in the Start-menu folders, so the index misses them (his Layer 7 plan mentions
     packaged apps and AppIDs). *Workaround:* Block 10's own app table starts the common ones.
 
+11. **Word confidence under hotwords.** The field test (README, "Field test") found that a word
+    heard right while biased by a hotword can come back near zero. Biased towards "start bullet
+    list", Parakeet spells "list" as "▁li" 0.00 "st" 0.04, instead of the "▁l" "ist" 1.00 it
+    gives unbiased. Casing splits the probability too: "▁W" 0.35 in "Switch to Word.". His
+    `TranscriptBuilder` takes the geometric mean of a word's tokens, and the lowest word becomes
+    the utterance's confidence, so a correctly heard command fails Part 2's 0.85 bar. *Ask:*
+    report a confidence that does not suffer from the boost, for example the unbiased decode's
+    for words both decodes agree on, or a case-insensitive word probability.
+    *Workaround:* `HotwordRecheck` (`Assistant.Speech.VoicePc`) wraps his `ISegmentRecognizer`.
+    A boosted decode of up to six words under the bar is decoded again without hotwords, and
+    where the words agree each keeps its better confidence.
+
 ## Next joint piece
 
 - **Words for each say key.** Block 11 is his. His bar shows our path now (see Done), with

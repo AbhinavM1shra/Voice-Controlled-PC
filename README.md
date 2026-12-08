@@ -48,7 +48,7 @@ submodule at `external/voice-controlled-pc` pinned to 4a4537b and never edited h
 | 1 | Audio capture: the microphone (WASAPI), 16 kHz mono, 32 ms frames, a RAM ring buffer | his | `VoicePc.Audio`, `VoicePc.Platform.Windows` (`WasapiSpeechCapture`) |
 | 2 | Activation and voice activity: talk key (Right Shift) or hands-free, Silero VAD | his | `VoicePc.Activation` (`ActivationController`, `SileroVad`), `VoicePc.Platform.Windows` (`TalkKeyHook`) |
 | 3 | End of utterance: 300 ms of pause in command mode, 800 ms while dictating; Part 2 sets the mode | his | `VoicePc.Activation` (`Endpointer`, `ListeningHost`) |
-| 4 | Recognition: Parakeet TDT 0.6B v2 with hotwords (the screen's names, command phrases, app names) -> `speech.final` | his, mapped here | `VoicePc.Recognition` (`RecognitionHost`, `SherpaOfflineRecognizer`); `Assistant.Speech.VoicePc` turns his events into contract messages ([docs/voicepc-mapping.md](docs/voicepc-mapping.md)) |
+| 4 | Recognition: Parakeet TDT 0.6B v2 with hotwords (the screen's names, command phrases, app names) -> `speech.final`; a boosted decode that comes back unsure is checked without hotwords (`HotwordRecheck`, see "Field test") | his, mapped here | `VoicePc.Recognition` (`RecognitionHost`, `SherpaOfflineRecognizer`); `Assistant.Speech.VoicePc` turns his events into contract messages ([docs/voicepc-mapping.md](docs/voicepc-mapping.md)) |
 | 5 | Mode router: command or dictation, four checks, pause rule, chains | this | `Assistant.Understand` (`Routing/ModeRouter`, `UnderstandPipeline`) |
 | 6 | Command engine: phrases -> intents, control matching, recovery commands | this | `Assistant.Understand` (`Commands/CommandEngine`, `UnderstandPipeline`) |
 | 6b | SLM escalation for a command-mode kind none (optional) | this | `Assistant.Understand` (`Assist/SlmEscalation`, `OpenVinoAssist`) |
@@ -432,6 +432,75 @@ Decided while building (say if you want them changed):
 - **The try-it result** has `snapshot_id` -1, below the schema's minimum of 1. Real intents
   always carry a snapshot id.
 
+## Field test: Blocks 4-7 from audio
+
+`Assistant.Field` speaks every case of `data/suite.yaml` with each English Windows voice
+installed here (SAPI, through COM). It decodes each clip with his Block 4: Parakeet, with the
+hotwords `Assistant.Voice` would give it for that mode and screen, and with the recheck below.
+Part 2 then runs on the case's screen (the harness's Outlook or Word), and the result is scored
+as the typed suite is. Each miss says why:
+
+| Cause | Meaning |
+| --- | --- |
+| `misheard` | Block 4 wrote other words ("Click Cent.") |
+| `not_confident` | Heard right, but under `thresholds.confident` |
+| `spoken_only` | Heard right and confident; the case matches typed but not spoken (timings, pauses) |
+| `also_typed` | Part 2 misses the case typed too: not a speech problem |
+
+```powershell
+dotnet run --project src/Assistant.Field
+dotnet run --project src/Assistant.Field -- --only A,F --tokens
+dotnet run --project src/Assistant.Field -- --confident 0.60
+```
+
+Options: `--voices`, `--rate`, `--only`, `--slm`, `--csv` (default
+`demo/output/field-results.csv`), `--clips`, `--fresh`, `--models`, `--list`, `--tokens`,
+`--no-hotwords`, `--no-recheck` and `--confident` (tries another value without editing
+`data/understand.yaml`). The 11 cases that set their own confidence are left to the typed suite.
+The clips are synthetic speech kept in `%TEMP%\assistant-field`; no microphone audio is
+written.
+
+Results on 2026-12-08, from 117 spoken cases (voices David and Zira, grammar only). The same
+cases typed match 87.
+
+| `thresholds.confident` | David | Zira | Block 9 asks first |
+| --- | --- | --- | --- |
+| 0.85 (the decided value, in use) | 72 | 71 | 0 |
+| 0.75 | 82 | 82 | 9 |
+| 0.60 | 85 | 84 | 11-12 |
+
+What it found:
+
+- **Short commands heard right come back under 0.85.** A word's confidence is the geometric
+  mean of its tokens' probabilities, and an utterance takes its lowest word. Casing and other
+  spellings of the same word split that probability: in "Switch to Word." the token "▁W" gets
+  0.35, because "word" took the rest. So "click send" scores 0.76-0.79, "command mode"
+  0.78-0.80 and "exit list" 0.82, all heard right. The threshold is not changed here: it is a
+  decided value. Block 9 would ask "yes or no" between 0.60 and 0.85, but Part 2 types or drops a
+  command below 0.85 before Block 9 sees it. Lowering the threshold breaks no case that passes
+  at 0.85.
+- **Hotwords can push a word heard right to near zero.** Biased towards "start bullet list",
+  Parakeet spells "list" as "▁li" 0.00 "st" 0.04, instead of "▁l" "ist" 1.00. Block 4's recheck
+  (`HotwordRecheck` in `Assistant.Speech.VoicePc`, wrapping his recogniser) handles this. When a
+  boosted decode of up to six words comes back under `thresholds.confident`, the same audio is
+  decoded again without hotwords:
+  - if the words are the same (ignoring case and punctuation), each word keeps its better
+    confidence;
+  - if not, the boosted result stands.
+
+  It never changes a word. "close app" goes from 0.04 to 0.67, and "start bullet list" from 0.01
+  to 0.83. Only those utterances pay for a second decode. It is also asked of the partner
+  ([docs/requests-for-voicepc.md](docs/requests-for-voicepc.md), item 11).
+- **Numbers heard as words.** "scroll up 2" comes back as "Scroll up too." A number slot right
+  after a command's own words now takes "to"/"too" (2), "for" (4), "won" (1) and "ate" (8).
+  Never alone, and dictated text is never rewritten.
+- **Still lost:** homophones of control names, such as "click sent" heard as "Click Cent." and
+  "sent items" as "scent items".
+
+Real voice scores lower than these synthetic voices. Known phrases said on their own got 0.06 to
+0.48 in the first `Assistant.Voice` run (`demo/output/voice-log.jsonl` holds the confidences;
+no words).
+
 ## Testing block by block
 
 Every block has unit tests that need no desktop, and a way to try it by hand. The harness and
@@ -439,6 +508,7 @@ Every block has unit tests that need no desktop, and a way to try it by hand. Th
 
 | Block | Unit tests (`--filter` on these classes) | By hand |
 | --- | --- | --- |
+| 4 hotword recheck | `HotwordRecheckTests` | `Assistant.Field -- --tokens` (and `--no-recheck`) |
 | 5 mode router | `ModeRouterTests`, `ListeningModeTests`, `NormalizerTests`, `PauseSplitTests` | harness: the `mode.decision` line; `:field off` for command mode |
 | 6 command engine | `CommandEngineTests`, `CommandExtrasTests`, `CommandCatalogTests`, `ControlMatcherTests` | harness with `demo/block6-demo.txt` |
 | 6b SLM escalation | `SlmEscalationTests`, `BenchIntegrationTests` | harness `:slm status`, `:bench` |
@@ -449,6 +519,7 @@ Every block has unit tests that need no desktop, and a way to try it by hand. Th
 | 10 executor | `ExecutorTests`, `HandlerTests`, `ResolveTests`, `ActionResultContractTests` | `Assistant.Act.Try` |
 | 11 bar | `BarFeedTests`, `Block11BarTests` (through his `FeedbackModel`), `AcceptSettingTests` | `Assistant.Voice`: the bar at the top of the screen |
 | Part 3 stand-in | `ScreenReadingTests` | `Assistant.Live`, `:screen` |
+| 4 to 7 from audio | `FieldTests`, `NumberSoundsLikeTests` | `Assistant.Field`: the suite spoken |
 | 5 to 10 together | | `Assistant.Live` |
 
 ```powershell

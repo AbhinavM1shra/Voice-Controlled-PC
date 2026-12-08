@@ -83,7 +83,7 @@ public static class PhraseMatcher
                 {
                     if (!LiteralsAt(tokens, slotEnd, pattern.Suffix)) continue;
                     var candidate = tokens.Skip(slotStart).Take(slotEnd - slotStart).ToList();
-                    if (pattern.Slot == SlotKind.Number && NumberWords.TryParse(candidate.Select(t => t.Text).ToList()) is null) continue;
+                    if (pattern.Slot == SlotKind.Number && NumberWords.TryParseAfter(candidate.Select(t => t.Text).ToList(), pattern.Prefix.Count > 0) is null) continue;
                     // "open your heart", "switch to word and make it bold": an app slot holds only an app name.
                     if (pattern.Slot == SlotKind.App && knownApps is not null
                         && !knownApps.Contains(string.Join(' ', candidate.Select(t => t.Text)))) continue;

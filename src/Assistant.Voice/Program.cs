@@ -70,6 +70,7 @@ try
         TalkKey = options.TalkKey,
         LiveCaptions = options.LiveCaptions,
         FixedHotwords = apps.DisplayNames,
+        HotwordRecheckBelow = data.Config.Thresholds.Confident, // Block 4: below Part 2's bar, decode again without hotwords
     }, clock);
 }
 catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)

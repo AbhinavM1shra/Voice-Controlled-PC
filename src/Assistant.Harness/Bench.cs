@@ -129,7 +129,7 @@ public static class Bench
         line.Contains('|') ? line : $"{line} | {confidence.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>Stand-in for Parts 4 and 3: after a list command, the next snapshot reports the new list_state.</summary>
-    private static void FollowListState(FakeScreenModel screen, IReadOnlyList<(ModeDecision decision, Intent? intent)> results)
+    public static void FollowListState(FakeScreenModel screen, IReadOnlyList<(ModeDecision decision, Intent? intent)> results)
     {
         foreach (var (_, intent) in results)
         {

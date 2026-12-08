@@ -75,7 +75,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             case SlotKind.Number:
                 target = TargetOf(command, screen);
                 args["matched_phrase"] = match.Pattern.Text;
-                args["amount"] = NumberWords.TryParse(match.SlotTokens.Select(t => t.Text).ToList());
+                args["amount"] = NumberWords.TryParseAfter(match.SlotTokens.Select(t => t.Text).ToList(), match.Pattern.Prefix.Count > 0);
                 break;
             default:
                 target = TargetOf(command, screen);
@@ -146,7 +146,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             ["reason"] = ReasonNeedsV2,
             ["v2_action"] = wanted,
         };
-        if (match.Pattern.Slot == SlotKind.Number) args["amount"] = NumberWords.TryParse(match.SlotTokens.Select(t => t.Text).ToList());
+        if (match.Pattern.Slot == SlotKind.Number) args["amount"] = NumberWords.TryParseAfter(match.SlotTokens.Select(t => t.Text).ToList(), match.Pattern.Prefix.Count > 0);
         return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, args, speech.Confidence, span);
     }
 

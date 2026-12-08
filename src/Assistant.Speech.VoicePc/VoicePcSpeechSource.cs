@@ -41,6 +41,14 @@ public sealed record VoicePcOptions
 
     /// <summary>Phrases biasing every utterance (app names); the screen's go to <see cref="VoicePcSpeechSource.ScreenHotwords"/>.</summary>
     public IReadOnlyList<string> FixedHotwords { get; init; } = [];
+
+    /// <summary>
+    /// Block 4's check on its own hotwords (<see cref="HotwordRecheck"/>): a short utterance whose
+    /// boosted decode comes back below this confidence is decoded again without hotwords, and keeps
+    /// the better confidence of each word when the words are the same. Assistant.Voice passes Part
+    /// 2's thresholds.confident. Null: never (one decode, as before).
+    /// </summary>
+    public double? HotwordRecheckBelow { get; init; }
 }
 
 /// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
@@ -87,6 +95,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         _listening = listening;
         _recognition = recognition;
         _final = final;
+        if (final is HotwordRecheck recheck)
+        {
+            recheck.Rechecked += (same, cost) => OnNotice($"Block 4: heard unsure with hotwords, so decoded again without them ({cost.TotalMilliseconds:0} ms): " +
+                (same ? "the same words, so each word kept its better confidence" : "other words, so the boosted result stands"));
+        }
         _live = live;
         ScreenHotwords = screenHotwords;
         Notes = notes;
@@ -169,6 +182,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         {
             final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true });
             notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {ModelCatalog.ParakeetTdtV2Int8.Licence}");
+            if (options.HotwordRecheckBelow is { } below && final.SupportsHotwords)
+            {
+                final = new HotwordRecheck(final, below);
+                notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them");
+            }
             if (options.LiveCaptions)
             {
                 var spec = ModelCatalog.FastConformerStreaming80ms;
