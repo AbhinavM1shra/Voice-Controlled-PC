@@ -18,6 +18,9 @@ public sealed class AppClock
 
     /// <summary>A MonoClock time as app milliseconds (never below 0).</summary>
     public long Ms(TimeSpan mono) => Math.Max(0, (long)Math.Round((mono - _zero).TotalMilliseconds));
+
+    /// <summary>App milliseconds as a MonoClock time (for events sent back to the partner's bar, Block 11).</summary>
+    public TimeSpan Mono(long ms) => _zero + TimeSpan.FromMilliseconds(ms);
 }
 
 /// <summary>

@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\src\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Voice\Assistant.Voice.csproj" />
+    <!-- Block 11: the partner's bar model, to check what BarFeed's events would show (tests only). -->
+    <ProjectReference Include="..\..\external\voice-controlled-pc\src\VoicePc.Feedback\VoicePc.Feedback.csproj" />
   </ItemGroup>
 
   <ItemGroup>

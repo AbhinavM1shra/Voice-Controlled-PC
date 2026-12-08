@@ -104,6 +104,13 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// <summary>The utterance closed (its transcript follows unless it was cancelled).</summary>
     public event Action<SpeechEnd> OnSpeechEnded = delegate { };
 
+    /// <summary>
+    /// Every event of his Blocks 1-4, unchanged and in order, before it is mapped (microphone,
+    /// talk key, levels, live and final text): what his status bar reads (Block 11, via BarFeed).
+    /// The audio itself (<see cref="UtteranceAudio"/>) is not passed on.
+    /// </summary>
+    public event Action<SpeechEvent> OnEvent = delegate { };
+
     /// <summary>Block 3's decode time and hotword count, just before each final.</summary>
     public event Action<DecodeInfo> OnDecoded = delegate { };
 
@@ -217,6 +224,18 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     {
         await foreach (var e in _recognition.Events.ReadAllAsync().ConfigureAwait(false))
         {
+            if (e is not UtteranceAudio)
+            {
+                try
+                {
+                    OnEvent(e);
+                }
+                catch (Exception ex)
+                {
+                    // The bar's feed must not stop the speech stream either.
+                    OnNotice($"Speech event listener failed: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
             try
             {
                 switch (e)

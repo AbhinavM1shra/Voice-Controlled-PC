@@ -63,17 +63,34 @@ has a workaround.
     shortcut in the Start-menu folders, so the index misses them (his Layer 7 plan mentions
     packaged apps and AppIDs). *Workaround:* Block 10's own app table starts the common ones.
 
-## Next joint piece (not started)
+## Next joint piece (in progress)
 
-- **His status bar shows `action.result`.** Today `VoicePc.Bar` shows what his own pipeline did.
-  On the main path (his Blocks 1-4 -> our Blocks 5-7 -> Block 8 -> our Blocks 9-10) it should
-  show our `action.result` and Block 11's `say`: "Done", "Block 9 asks: close this window? yes or
-  no", "Heard 'thanks for the update'. Say 'type that' to type it." Block 8's
-  `IntentBus.ResultPublished` is the event to take: every `action.result`, in process. Still
-  needed: a way for his bar to subscribe from this process (the bar hosted here, or Part 2
-  hosting it), and words for each say key: the list is in CONTRACT-CHANGES.md. New since the first list:
-  `heard.type_that {heard}`, `deleted.dictation {chars}`, `failed.nothing_to_delete`.
-  `heard.type_that` carries the user's words, so the bar must not log them.
+- **His status bar shows our path.** At 55b6afa `VoicePc.Bar` is its own app (`vpc-bar`) with
+  `internal` window classes, and it starts its own pipeline. His apps only preview steps: nothing
+  of his acts yet, and `run.jsonl`'s `app.open` lines are router decisions only. So the bar
+  should show our path (his Blocks 1-4 -> our Blocks 5-7 -> Block 8 -> our Blocks 9-10).
+  - **His side (offered, 2026-12-08):** move the windows, theme, earcons and docking into a WPF
+    class library. Its public entry point would take a stream of his events instead of starting
+    his pipeline, plus optional callbacks for the bar's mic, mode and stop buttons. `vpc-bar`
+    becomes a thin app on top of it.
+  - **Our answers:** host it in process, on its own WPF UI thread in `Assistant.Voice` (a plain
+    console app, not WinUI 3). There is no named pipe, so the words on the bar never leave the
+    process. The buttons control our pipeline: stop and mode come back as callbacks that we
+    publish on Block 8 as `stop` / `set_mode` intents (`source: pointer`); the mic goes to his
+    talk-key / hands-free switch, as today.
+  - **Our side (done):** `BarFeed` in `Assistant.Voice` produces his events, checked by
+    `BarFeedTests` through his own `FeedbackModel`:
+    - his Blocks 1-4 events, unchanged (`VoicePcSpeechSource.OnEvent`; never the audio);
+    - Part 2's decisions as `UtteranceRouted`;
+    - one plan of one step per Block 8 intent (`PlanQueued` with `Preview: false`, then
+      `StepStarted`, `StepFinished` and `PlanFinished`);
+    - Block 9's question as a `UserNotice` Question held for its 10 s window;
+    - the `heard.type_that` hint as a `UserNotice` Hint.
+  - **Still open:** words for each say key (Block 11 is his). `BarFeed` uses short step titles
+    ("Open Notepad") and error codes in words ("app not found") meanwhile. The key list is in
+    CONTRACT-CHANGES.md. New since the first list: `heard.type_that {heard}`,
+    `deleted.dictation {chars}`, `failed.nothing_to_delete`. `heard.type_that` carries the
+    user's words, so the bar must not log them.
 
 ## Done
 
