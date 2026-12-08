@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Block 6b probe: how many of the model's tokens the 6b prompt takes on real screens
+       (Notepad, Word, Edge, read as Assistant.Live reads them) and on the harness's screens, as
+       the running model server counts them. The NPU compiles for a fixed prompt length
+       (scripts/ovms-npu.ps1 -MaxPromptLen), which must be above the longest. A test tool: Part 2
+       is used as it is. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Assistant.SlmProbe</RootNamespace>
+    <!-- IsWindowVisible (LibraryImport): Edge keeps hidden windows. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
+    <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+    <ProjectReference Include="..\Assistant.Harness\Assistant.Harness.csproj" />
+  </ItemGroup>
+
+</Project>

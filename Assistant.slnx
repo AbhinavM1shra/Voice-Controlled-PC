@@ -9,6 +9,7 @@
     <Project Path="src/Assistant.Speech.VoicePc/Assistant.Speech.VoicePc.csproj" />
     <Project Path="src/Assistant.Voice/Assistant.Voice.csproj" />
     <Project Path="src/Assistant.Field/Assistant.Field.csproj" />
+    <Project Path="src/Assistant.SlmProbe/Assistant.SlmProbe.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Assistant.Understand.Tests/Assistant.Understand.Tests.csproj" />
