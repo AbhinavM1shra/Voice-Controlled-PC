@@ -37,6 +37,12 @@ public enum SlmAsk
     AppName,
     /// <summary>The prompt up to the menu, sent ahead of time so the server has read it already. Answer ignored.</summary>
     Prewarm,
+    /// <summary>
+    /// Block 6b's first question on a screen with controls: the same as <see cref="Pick"/>, but the
+    /// menu holds only the commands without a control (the first items of the full menu, same
+    /// numbers). A sure pick there is used; anything else asks <see cref="Pick"/> with the full menu.
+    /// </summary>
+    PickCommand,
 }
 
 /// <param name="SystemPrompt">The fixed part: the task and the rules. Cacheable.</param>

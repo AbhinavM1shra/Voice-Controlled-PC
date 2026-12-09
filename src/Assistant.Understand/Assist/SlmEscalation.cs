@@ -104,9 +104,21 @@ public sealed class SlmEscalation
 
     /// <summary>
     /// Ask, validate, map. Returns the intent to send instead of <paramref name="grammar"/>.
-    /// One request for the menu number (one token); a second, short one only when the picked
-    /// item needs an app name. An amount comes from the words heard, not from the model.
-    /// Both requests together get at most slm.timeout_ms.
+    /// On a screen with controls, first the commands without a control alone (a short menu,
+    /// <see cref="SlmAsk.PickCommand"/>): a pick there at slm.min_answer_confidence or more is
+    /// used. Anything else (0, unsure, not a number) asks again with the full menu, controls
+    /// included (<see cref="SlmAsk.Pick"/>). One token each; a further short request only when
+    /// the picked item needs an app name. An amount comes from the words heard, not from the
+    /// model. All requests together get at most slm.timeout_ms.
+    /// <para>
+    /// Why two (Block 6b, measured 2026-12-09 on real screens, OVMS GPU): with 50 controls the
+    /// menu holds 110-130 items and Phi-4-mini is rarely sure of a plain command ("move down a
+    /// little" scroll down p 0.42-0.83, "make the window smaller" and "close this window" not
+    /// picked at all). On the commands alone (10-25 items) it got 0.97-1.00 for those, and still
+    /// answered 0 for talk ("close the deal by friday", "i will send it tomorrow": 0 at p 0.93).
+    /// The full menu's first items are the same commands with the same numbers
+    /// (<see cref="SlmPrompt.Menu"/>), so the prewarmed full menu also covers the short one.
+    /// </para>
     /// </summary>
     public async Task<Intent> EscalateAsync(Intent grammar, ModeDecision decision, SpeechResult speech, ScreenSnapshot screen,
         PipelineState state, IClock clock, CancellationToken ct = default)
@@ -114,15 +126,35 @@ public sealed class SlmEscalation
         var heard = Heard(grammar);
         var reason = grammar.Args["reason"]!.GetValue<string>();
         var menu = _prompt.Menu(screen);
+        var commandCount = menu.TakeWhile(i => i.Control is null).Count();
         var watch = Stopwatch.StartNew();
         var model = _assist.Model;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_config.TimeoutMs);
 
         SlmReply? reply;
+        var note = ""; // for the log: which menu the answer came from
         try
         {
-            reply = await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), 1, heard, reason, menu),
+            reply = null;
+            if (commandCount > 0 && commandCount < menu.Count)
+            {
+                var commands = menu.Take(commandCount).ToList();
+                var first = await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, commands, screen, state), 1, heard, reason, commands, SlmAsk.PickCommand),
+                    watch, timeout.Token, ct).ConfigureAwait(false);
+                if (first is not null && SlmText.MenuNumber(first.Text) is { } n && n >= 1 && n <= commandCount
+                    && (first.Probability ?? 1.0) >= _config.MinAnswerConfidence)
+                {
+                    reply = first;
+                    note = $" (from the {commandCount} commands alone)";
+                }
+                else
+                {
+                    note = first is null ? " (the commands alone: no answer)"
+                        : $" (the commands alone: \"{first.Text}\"{(first.Probability is { } fp ? $" p {fp:0.00}" : "")})";
+                }
+            }
+            reply ??= await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), 1, heard, reason, menu),
                 watch, timeout.Token, ct).ConfigureAwait(false);
         }
         catch (Exception e)
@@ -131,7 +163,7 @@ public sealed class SlmEscalation
         }
         if (reply is null)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> no answer after {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> no answer after {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
         }
         if (reply.Model.Length > 0) model = reply.Model;
@@ -139,21 +171,21 @@ public sealed class SlmEscalation
         var said = $"\"{reply.Text}\"" + (reply.Probability is { } pr ? $" p {pr:0.00}" : "");
         if (SlmText.MenuNumber(reply.Text) is not { } number)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}");
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}{note}");
             return Fallback(grammar, ReasonInvalid, watch.ElapsedMilliseconds, model, $"answer {said} is not a menu number", clock);
         }
         var item = number >= 1 && number <= menu.Count ? menu[number - 1] : null;
         said += item is null ? "" : $" = {item.Label}";
         if (number == 0)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> not a command ({said}) in {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> not a command ({said}) in {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonNotACommand, watch.ElapsedMilliseconds, model, null, clock);
         }
         // Runtimes that report no token probabilities: every pick counts as sure.
         var confidence = reply.Probability ?? 1.0;
         if (confidence < _config.MinAnswerConfidence)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonNotConfident, watch.ElapsedMilliseconds, model, null, clock);
         }
 
@@ -180,15 +212,15 @@ public sealed class SlmEscalation
         problem ??= Validate(response!, screen); // the menu only holds valid choices; check anyway
         if (problem is not null)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}");
+            Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}{note}");
             return Fallback(grammar, ReasonInvalid, latency, model, problem, clock);
         }
         if (OtherApp(heard, screen, response!) is { } other)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected (names {other}, not the focused app): {said}");
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (names {other}, not the focused app): {said}{note}");
             return Fallback(grammar, ReasonOtherApp, latency, model, $"the words name {other}, not {screen.FocusedApp.Name}", clock);
         }
-        Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
+        Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms{note}");
         return Map(response! with { Model = model }, grammar, speech, screen, latency, clock);
 
         Intent Unavailable(Exception e)
@@ -196,7 +228,7 @@ public sealed class SlmEscalation
             var what = e is TimeoutException or OperationCanceledException or HttpRequestException
                 ? $"no answer ({e.GetType().Name})"
                 : $"runtime error {e.GetType().Name}: {e.Message}";
-            Log?.Invoke($"slm: \"{heard}\" -> {what} after {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> {what} after {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
         }
     }

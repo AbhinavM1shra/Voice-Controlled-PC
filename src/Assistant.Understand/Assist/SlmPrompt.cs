@@ -69,11 +69,13 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
     /// Chrome (110 items) and the Claude app (116), and once the word "down" (slm_invalid). With
     /// these items first, scroll down is item 7: "move down a little" got it at p 0.83 and 0.80,
     /// and speech that is not a command stayed below slm.min_answer_confidence (2026-12-09, OVMS
-    /// GPU). The cost, on the suite's small made-up screens: 112-113 of 128 against 115. There,
-    /// "make it bold" now picks the item after "toggle Bold" (the model reads a label with the
-    /// number on the next line); Block 9 asks before any 6b pick runs, so it is a question, not
-    /// an action. Writing the number after the label ("toggle Bold: 11") fixed that on the suite
-    /// (117) but picked wrong controls on the real screens, so the layout stays.
+    /// GPU). It also makes the first items a menu of their own, with the same numbers, which
+    /// <see cref="SlmEscalation.EscalateAsync"/> asks first. On its own, this order cost the
+    /// suite's small made-up screens 2-3 rows (112-113 of 128 against 115; with the two
+    /// questions, 115): the model sometimes answers the number on the line after the item it
+    /// means ("make it bold" -> the item after "toggle Bold"). Writing the number after the
+    /// label ("toggle Bold: 11") fixed that on the suite but picked wrong controls on real
+    /// screens, so the "11. toggle Bold" layout stays.
     /// </para>
     /// </summary>
     public IReadOnlyList<MenuItem> Menu(ScreenSnapshot screen)

@@ -180,17 +180,34 @@ model what was meant. It is optional: with no model running, everything works gr
   this screen, numbered, from `commands.yaml`: each command valid in the list state, with one
   item per usable control for a `<control>` command (on the test Outlook screen: "2. switch to
   <app>", "7. scroll down", "11. click Send", "17. go to Sent Items"). The commands without a
-  control come first, then the control items: on a real screen those run to about 100, and with
-  them first "scroll down" was item 94-106 and the model was rarely sure of anything ("move down
-  a little": a wrong pick at p 0.12-0.14 on Chrome and the Claude app; with this order, scroll
-  down at p 0.80-0.83). On the suite's small made-up screens the order costs 2-3 rows (112-113 of
-  128 against 115). Left out: `slm.menu_exclude` (sleep, stop, the mode
+  control come first, then the control items. Left out: `slm.menu_exclude` (sleep, stop, the mode
   switches), commands that act on a field when none has focus, password fields, and controls
   beyond the 50 nearest the focus. The menu item's name is the command's first pattern. The
   model answers with the number alone, capped at one token ("6"; "0" for not a command); Part 2
   keeps the menu, so the number is the whole command (action, control, args, target). Only an
   `<app>` item asks a second short question for the app's name. An amount ("go down five") is
   read from the words heard. Confidence is the server's probability for that number token.
+- **The commands alone first.** On a screen with controls, the model is first asked with only
+  the commands without a control (10-25 items, the full menu's first items, same numbers). A pick
+  there at `slm.min_answer_confidence` or more is used; anything else (0, unsure, a word) asks
+  again with the full menu. A real screen's 50 controls make 110-130 items, and on those the
+  model was rarely sure of a plain command. Measured on VS Code (162 controls read), no text field:
+
+  | Said | Full menu (116 items) | Commands alone (10) |
+  | --- | --- | --- |
+  | "move down a little" | scroll down, p 0.71 | scroll down, p 0.99 |
+  | "go down a bit" | scroll down, p 0.51 | scroll down, p 1.00 |
+  | "make the window smaller" | 0 | minimise window, p 0.97 |
+  | "close this window" | 0 | close window, p 0.96 |
+  | "take me back" | the word "Go" | go back, p 0.75 |
+
+  Talk stayed 0 on the short menu ("close the deal by friday", "i will send it tomorrow": 0 at
+  p 0.93), and buttons ("press the bold button") got unsure picks there, so they go on to the
+  full menu. One miss: "we need to scroll through the report later" got scroll down at 0.95;
+  Block 9 asks before any 6b pick runs. The second question costs about 50-130 ms; the prewarmed
+  full menu covers the short one, which is its beginning. On the suite: 115 of 128, as with one
+  question (group L 21 of 29, M 13 of 16). With the commands first but one question it was
+  112-113: the model sometimes answers the number on the line after the item it means.
 - **How fast.** On a laptop (Phi-4-mini int4 on the Arc GPU, OVMS 2026.5): about 40-70 ms once
   the server has read the menu, 0.2-0.7 s for a screen it has not (15 to 50 controls), +0.12-0.17 s
   for an app name. So the menu is sent ahead (`Prewarm`): when a screen snapshot arrives and

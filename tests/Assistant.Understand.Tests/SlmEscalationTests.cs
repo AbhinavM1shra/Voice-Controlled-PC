@@ -28,9 +28,10 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("click Send");
         var (decision, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
 
-        var ask = Assert.Single(assist.Asks);
-        Assert.Equal("no_match", ask.Reason);
-        Assert.Equal(1, ask.MaxTokens); // one token: the menu number
+        // The commands alone first (Send is not there: 0), then the full menu.
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        Assert.All(assist.Asks, ask => Assert.Equal("no_match", ask.Reason));
+        Assert.All(assist.Asks, ask => Assert.Equal(1, ask.MaxTokens)); // one token: the menu number
         Assert.Equal(Mode.Command, decision.Mode);
         Assert.Equal(IntentKind.Command, intent!.Kind);
         Assert.Equal(IntentAction.Invoke, intent.Action);
@@ -66,22 +67,52 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("switch to <app>", app: "WhatsApp.");
         var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
 
-        Assert.Equal([SlmAsk.Pick, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentAction.SwitchApp, intent!.Action);
         Assert.Equal("WhatsApp", intent.Args["app"]!.GetValue<string>());
     }
 
     [Theory]
-    [InlineData("take me back | 0.95", "go back")]
-    [InlineData("shut this window | 0.95", "close this")]
-    [InlineData("get rid of this window | 0.95", "close this")]
-    [InlineData("move down a little | 0.95", "scroll down")]
-    public async Task Command_verbs_the_grammar_lacks_reach_the_slm(string line, string label)
+    [InlineData("take me back | 0.95", "go back", IntentAction.GoBack)]
+    [InlineData("shut this window | 0.95", "close window", IntentAction.CloseWindow)]
+    [InlineData("get rid of this window | 0.95", "close window", IntentAction.CloseWindow)]
+    [InlineData("move down a little | 0.95", "scroll down", IntentAction.Scroll)]
+    public async Task Command_verbs_the_grammar_lacks_reach_the_slm(string line, string label, IntentAction action)
     {
         var assist = FakeAssist.Picking(label);
         var (_, intent) = await CommandMode(assist).SayAsync(line);
-        Assert.Single(assist.Asks);
-        Assert.Equal("slm", intent!.Args["source"]!.GetValue<string>());
+        // A command without a control: picked from the short menu, one question.
+        Assert.Equal(SlmAsk.PickCommand, Assert.Single(assist.Asks).Ask);
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(action, intent.Action);
+        Assert.Equal("slm", intent.Args["source"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_unsure_pick_from_the_commands_alone_asks_the_full_menu()
+    {
+        // Real screens: the short menu is sure of plain commands, the full one often not.
+        var assist = new FakeAssist(r => r.Ask == SlmAsk.PickCommand
+            ? new SlmReply(FakeAssist.Number(r, "scroll down").ToString(), 0.42)
+            : new SlmReply(FakeAssist.Number(r, "scroll down").ToString(), 0.9));
+        var (_, intent) = await CommandMode(assist).SayAsync("move down a little | 0.95");
+
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        Assert.Equal(IntentAction.Scroll, intent!.Action);
+        Assert.Equal(0.855, intent.Confidence); // the full menu's answer
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("none")]
+    [InlineData("down")]
+    public async Task No_pick_from_the_commands_alone_asks_the_full_menu(string answer)
+    {
+        var assist = new FakeAssist(r => r.Ask == SlmAsk.PickCommand ? new SlmReply(answer, 0.9) : new SlmReply(FakeAssist.Number(r, "click Send").ToString(), 0.9));
+        var (_, intent) = await CommandMode(assist).SayAsync("hit the send button | 0.95");
+
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        Assert.Equal("Send", intent!.Target!.Name);
     }
 
     [Fact]
@@ -89,7 +120,7 @@ public class SlmEscalationTests
     {
         var assist = FakeAssist.Picking("open <app>", app: "Obsidian");
         var (_, intent) = await CommandMode(assist).SayAsync("open obsidian | 0.95");
-        Assert.Equal([SlmAsk.Pick, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentAction.OpenApp, intent!.Action);
         Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
     }
@@ -227,7 +258,7 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("click Send", probability: 0.98);
         var (_, intent) = await CommandMode(assist).SayAsync("click send on whatsapp | 0.95");
 
-        Assert.Single(assist.Asks);
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonOtherApp, Reason(intent));
         Assert.Contains("whatsapp", Rejected(intent));
@@ -403,7 +434,7 @@ public class SlmEscalationTests
         await run.SayAsync("click attach file | 0.95");
         await run.SayAsync("please send | 0.95");
         await run.SayAsync("please send it again | 0.95");
-        Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Asks[1].UserPrompt);
+        Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Asks[^1].UserPrompt); // the third utterance's
     }
 
     // ---- Prewarm -----------------------------------------------------------------------------
@@ -422,10 +453,16 @@ public class SlmEscalationTests
         Assert.Equal(1, prewarm.MaxTokens);
 
         await run.SayAsync("please send | 0.95");
-        var ask = assist.Asks.Single();
-        Assert.Equal(prewarm.SystemPrompt, ask.SystemPrompt);
-        Assert.StartsWith(prewarm.UserPrompt, ask.UserPrompt); // what the server read is reused
-        Assert.EndsWith("HEARD: \"please send\"\n", ask.UserPrompt);
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        var (commandsAlone, full) = (assist.Asks[0], assist.Asks[1]);
+        Assert.Equal(prewarm.SystemPrompt, full.SystemPrompt);
+        Assert.StartsWith(prewarm.UserPrompt, full.UserPrompt); // what the server read is reused
+        Assert.EndsWith("HEARD: \"please send\"\n", full.UserPrompt);
+        // The short menu is the full menu's first items: the prewarm covers it up to its last item.
+        Assert.Equal(prewarm.SystemPrompt, commandsAlone.SystemPrompt);
+        var screenPart = commandsAlone.UserPrompt[..commandsAlone.UserPrompt.IndexOf("RECENT COMMANDS", StringComparison.Ordinal)];
+        Assert.StartsWith(screenPart, prewarm.UserPrompt);
+        Assert.EndsWith("HEARD: \"please send\"\n", commandsAlone.UserPrompt);
 
         run.Screen.Focus(FakeApp.Word);
         run.Screen.SetFieldFocused(false);
