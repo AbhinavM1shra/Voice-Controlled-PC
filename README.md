@@ -101,10 +101,31 @@ toggles it). Options:
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
 | `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. |
 | `--log-words` | Add the words heard to that log. Development only. |
-| `--pretty` | Indent the JSON. |
+| `--apps [name]` | Block 12: list the installed apps it knows, or what one name starts, then exit. |
+| `--json` | Also print the contract messages (`speech.final`, `mode.decision`, `intent`, `action.result`) under each block's line. |
+| `--pretty` | `--json`, indented. |
 | `--no-bar` | No status bar. By default his bar (Block 11) sits at the top of the screen, as Voice Access does: what was heard, what runs and how it went, Block 9's questions, the mode, and stop, mode and microphone buttons. Never with `--wav`. |
 
-While it runs, type `:act on|off`, `:screen`, `:hands-free on|off`, `:help` or `:quit`.
+While it runs, type `:act on|off`, `:screen`, `:slm [on|off]` (is Block 6b's model answering?),
+`:apps [name]` (what an app name starts), `:json on|off`, `:hands-free on|off`, `:help` or `:quit`.
+
+Each utterance prints one line per block (2026-12-09), so you can see where it went:
+
+```text
+#4 heard "open calculator" confidence 0.96 ...
+  screen: Explorer "Downloads", no text field, 41 controls, ...
+  Block 5   command (known phrase yes, valid here yes, said alone yes, confident yes)
+  Block 6   open_app app=calculator, confidence 0.96
+  Block 6b  not asked: the grammar matched
+  Block 9/10 done: open_app (checked: it changed, by shell)
+```
+
+Block 6b's line says why the model was not asked ("dictation, not a command", "the model is not
+running", "speech confidence 0.55 is below slm.min_confidence 0.60", ...), what it picked, or why
+its answer was not used. At start-up a `Block 6b model:` line says whether the model answers, and
+a line appears whenever it starts or stops answering (checked every 5 s). A screen read that
+fails because an element vanished mid-read (a page loading) is read once more, then falls back to
+the focused app and field, so the words still reach Block 5 instead of being dropped.
 
 The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
 To use it, run OpenVINO Model Server with Phi-4-mini at `http://127.0.0.1:8000/v1`
@@ -257,7 +278,11 @@ Four behaviours of the partner's Block 5 (his Layer 4: `Router`, `BuiltInPhrases
   drops a spoken "command mode" / "dictation mode" so focus decides again.
 - **Installed apps.** `UnderstandData.WithApps(names)` adds names the `<app>` slot accepts, kept
   apart from `known_apps` so block 6b's other-app guard is unchanged. `Assistant.Voice` fills it
-  from Block 12's app index: his `StartMenuApps` scan and `AppNameIndex` spoken names. The same
+  from Block 12's app index: his `StartMenuApps` scan and `AppNameIndex` spoken names, plus
+  Windows' Apps folder (`shell:AppsFolder`, what Get-StartApps lists) for packaged apps with no
+  shortcut file: Calculator, Paint, Clock, the new Outlook, Teams, the Store (2026-12-09: 70
+  apps became 118 on the dev laptop). A shortcut file wins for the same name; the others start
+  by `shell:AppsFolder\<AppID>`. The same
   names are Block 4's hotwords, and Block 10's open_app / switch_app start an app by its
   shortcut (`InstalledApps`). Harness and Live do not scan, so they keep `known_apps` only.
 

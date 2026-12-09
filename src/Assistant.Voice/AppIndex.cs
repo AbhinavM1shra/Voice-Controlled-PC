@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Assistant.Act.Handlers;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Apps;
@@ -9,9 +10,11 @@ namespace Assistant.Voice;
 /// <summary>
 /// Block 12's app index, ported from the partner's Block 5 by reference: his Start-menu scan
 /// (<see cref="StartMenuApps"/>) and his spoken names (<see cref="AppNameIndex"/>: the full name,
-/// and the name without its vendor, "Microsoft Edge" -> "edge"). Part 2's &lt;app&gt; slot accepts
-/// every spoken name, Block 4 is biased towards the display names, and Block 10 starts an app by
-/// its shortcut. His built-in aliases ("browser", "mail", "files") are left out: they name apps
+/// and the name without its vendor, "Microsoft Edge" -> "edge"), plus Windows' Apps folder
+/// (<see cref="AppsFolder"/>), which has the packaged apps his scan cannot see: Calculator,
+/// Notepad, the new Outlook, Teams, the Store apps. Part 2's &lt;app&gt; slot accepts every spoken
+/// name, Block 4 is biased towards the display names, and Block 10 starts an app by its shortcut
+/// or its AppID. His built-in aliases ("browser", "mail", "files") are left out: they name apps
 /// with no shortcut here, and would make everyday words app names.
 /// </summary>
 public sealed class AppIndex
@@ -22,6 +25,7 @@ public sealed class AppIndex
         DisplayNames = displayNames;
         Apps = new InstalledApps(apps);
         Count = apps.Count;
+        FromAppsFolder = apps.Count(a => AppsFolder.IsTarget(a.Shortcut));
     }
 
     /// <summary>Spoken names, for Part 2 (<c>UnderstandData.WithApps</c>).</summary>
@@ -33,24 +37,37 @@ public sealed class AppIndex
     /// <summary>Name -> shortcut, for Block 10's open_app and switch_app.</summary>
     public InstalledApps Apps { get; }
 
-    /// <summary>Apps with a shortcut.</summary>
+    /// <summary>Apps that can be started (a shortcut or an AppID).</summary>
     public int Count { get; }
+
+    /// <summary>Of <see cref="Count"/>, the apps known only from the Apps folder (started by AppID).</summary>
+    public int FromAppsFolder { get; }
 
     public long ScanMs { get; private set; }
 
-    /// <summary>Reads the Start menu now (tens of ms).</summary>
+    /// <summary>Reads the Start menu and the Apps folder now (a few hundred ms).</summary>
     public static AppIndex Scan()
     {
         var watch = Stopwatch.StartNew();
-        var index = Build(StartMenuApps.DisplayNames(), StartMenuShortcuts.Paths());
+        var index = Build(StartMenuApps.DisplayNames(), StartMenuShortcuts.Paths(), AppsFolder.Targets(TimeSpan.FromSeconds(5)));
         index.ScanMs = watch.ElapsedMilliseconds;
         return index;
     }
 
     /// <param name="displayNames">Start-menu names, as his scan gives them.</param>
     /// <param name="shortcuts">Display name -> shortcut path; a name without one is still a spoken name.</param>
-    public static AppIndex Build(IReadOnlyList<string> displayNames, IReadOnlyDictionary<string, string> shortcuts)
+    /// <param name="appsFolder">Display name -> shell:AppsFolder target (<see cref="AppsFolder.Targets"/>). A
+    /// shortcut file wins for the same name; the others are added.</param>
+    public static AppIndex Build(IReadOnlyList<string> displayNames, IReadOnlyDictionary<string, string> shortcuts,
+        IReadOnlyDictionary<string, string>? appsFolder = null)
     {
+        if (appsFolder is { Count: > 0 })
+        {
+            var targets = new Dictionary<string, string>(shortcuts, StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, target) in appsFolder) targets.TryAdd(name, target);
+            shortcuts = targets;
+            displayNames = [.. displayNames.Concat(appsFolder.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+        }
         var index = new AppNameIndex(displayNames, includeWellKnown: false);
         var apps = new List<InstalledApp>();
         foreach (var raw in displayNames)
@@ -99,5 +116,72 @@ internal static class StartMenuShortcuts
             }
         }
         return paths;
+    }
+}
+
+/// <summary>
+/// Block 12: Windows' Apps folder (shell:AppsFolder, what Get-StartApps lists): each app's display
+/// name and the target the shell starts, shell:AppsFolder\&lt;AppID&gt;. Packaged apps (Store, MSIX)
+/// are only here: they have no shortcut file in the Start-menu folders (docs/requests-for-voicepc.md,
+/// item 10).
+/// </summary>
+public static class AppsFolder
+{
+    private const string Prefix = @"shell:AppsFolder\";
+
+    /// <summary>What the shell starts for an AppID ("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App").</summary>
+    public static string Target(string appId) => Prefix + appId;
+
+    public static bool IsTarget(string shortcut) => shortcut.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Display name -> target. Empty when the shell cannot be asked within <paramref name="wait"/>.</summary>
+    public static IReadOnlyDictionary<string, string> Targets(TimeSpan wait)
+    {
+        var targets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // The Shell objects are apartment-threaded: ask from an STA thread of our own.
+        var thread = new Thread(() => Read(targets)) { IsBackground = true, Name = "Block 12 Apps folder" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return thread.Join(wait) ? targets : new Dictionary<string, string>();
+    }
+
+    private static void Read(Dictionary<string, string> targets)
+    {
+        try
+        {
+            if (Type.GetTypeFromProgID("Shell.Application") is not { } type) return;
+            dynamic shell = Activator.CreateInstance(type)!;
+            dynamic? folder = shell.NameSpace("shell:AppsFolder");
+            if (folder is null) return;
+            dynamic items = folder.Items();
+            int count = items.Count;
+            for (var i = 0; i < count; i++)
+            {
+                dynamic item = items.Item(i);
+                string name = item.Name;
+                string appId = item.Path;
+                if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(appId)) targets.TryAdd(name.Trim(), Target(appId));
+            }
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            // No Apps folder: the Start-menu shortcuts alone.
+        }
+    }
+}
+
+/// <summary>Block 12, for :apps in the voice console: what a spoken app name finds, or the whole list.</summary>
+public static class AppLookup
+{
+    public static IReadOnlyList<string> Describe(AppIndex index, string name)
+    {
+        if (name.Length == 0) return [$"  Block 12: {index.Count} apps: {string.Join(", ", index.DisplayNames)}"];
+        var said = TextNorm.Simplify(name);
+        var heard = index.Spoken.Contains(said, StringComparer.OrdinalIgnoreCase) ? "Part 2's <app> slot takes it" : "not in Part 2's <app> slot";
+        if (AppTable.Find(said) is { } entry) return [$"  \"{name}\": {entry.Name}, from Block 10's own table ({entry.Launch}); {heard}"];
+        if (index.Apps.Find(said) is { } app) return [$"  \"{name}\": {app.Name}, started by {app.Shortcut}; {heard}"];
+        var words = TextNorm.Parts(said).Where(w => w.Length >= 3).ToList();
+        var close = index.DisplayNames.Where(n => words.Any(w => n.Contains(w, StringComparison.OrdinalIgnoreCase))).Take(10).ToList();
+        return [$"  \"{name}\": no installed app by that name{(close.Count > 0 ? $". Close: {string.Join(", ", close)}" : "")}"];
     }
 }

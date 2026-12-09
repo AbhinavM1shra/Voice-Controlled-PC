@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Assistant.Contracts;
@@ -52,20 +53,40 @@ public sealed class SlmEscalation
     /// <summary>One line per call: what was asked, what came back, what was rejected and why.</summary>
     public event Action<string>? Log;
 
+    /// <summary>Block 6b: each intent Part 2 did not send to the model, with <see cref="WhyNotEscalate"/>'s reason.</summary>
+    public event Action<Intent, string>? NotAsked;
+
+    internal void ReportNotAsked(Intent intent, string why) => NotAsked?.Invoke(intent, why);
+
     /// <summary>
     /// The escalation rule. All of: command mode; the grammar gave kind none; its reason is in
     /// escalate_reasons (never not_valid_in_state); speech confidence at least min_confidence;
     /// not asleep; the model is available; and the pre-filter passes.
     /// </summary>
     public bool ShouldEscalate(ModeDecision decision, Intent? intent, SpeechResult speech, ScreenSnapshot screen, PipelineState state) =>
-        Enabled && _config.Enabled
-        && decision.Mode == Mode.Command
-        && state.Mode == RouterMode.Normal
-        && intent is { Kind: IntentKind.None }
-        && intent.Args["reason"]?.GetValue<string>() is { } reason && _config.EscalateReasons.Contains(reason)
-        && Score.AtLeast(speech.Confidence, _config.MinConfidence)
-        && _assist.IsAvailable
-        && PassesPreFilter(Heard(intent), screen);
+        WhyNotEscalate(decision, intent, speech, screen, state) is null;
+
+    /// <summary>
+    /// Block 6b: why <see cref="ShouldEscalate"/> says no, in a few words (no words heard), or null
+    /// when it says yes. The checks run in the same order, so the model's availability is only
+    /// asked about when everything before it passed.
+    /// </summary>
+    public string? WhyNotEscalate(ModeDecision decision, Intent? intent, SpeechResult speech, ScreenSnapshot screen, PipelineState state)
+    {
+        if (!Enabled) return "6b is off (:slm off)";
+        if (!_config.Enabled) return "6b is off (slm.enabled: false)";
+        if (decision.Mode != Mode.Command) return "dictation, not a command";
+        if (state.Mode != RouterMode.Normal) return $"the router is in {state.Mode.ToString().ToLowerInvariant()} mode";
+        if (intent is null) return "no intent";
+        if (intent.Kind != IntentKind.None) return "the grammar matched";
+        var reason = intent.Args["reason"]?.GetValue<string>();
+        if (reason is null || !_config.EscalateReasons.Contains(reason)) return $"grammar reason {reason ?? "(none)"} is not sent to the model";
+        if (!Score.AtLeast(speech.Confidence, _config.MinConfidence))
+            return $"speech confidence {speech.Confidence.ToString("0.00", CultureInfo.InvariantCulture)} is below slm.min_confidence {_config.MinConfidence.ToString("0.00", CultureInfo.InvariantCulture)}";
+        if (!_assist.IsAvailable) return "the model is not running";
+        if (!PassesPreFilter(Heard(intent), screen)) return "no action word and no on-screen control name in the words";
+        return null;
+    }
 
     /// <summary>
     /// Worth asking only if the words contain an action word (click, open, send...) or a word

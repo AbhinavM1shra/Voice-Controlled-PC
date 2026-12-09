@@ -155,6 +155,57 @@ public class SlmEscalationTests
         Assert.Empty(off.Calls);
     }
 
+    [Theory]
+    [InlineData("thanks for the update | 0.95", "no action word and no on-screen control name in the words")]
+    [InlineData("please send | 0.55", "speech confidence 0.55 is below slm.min_confidence 0.60")]
+    [InlineData("next item | 0.95", "grammar reason not_valid_in_state is not sent to the model")]
+    [InlineData("click send | 0.95", "the grammar matched")]
+    public async Task Each_intent_not_sent_to_the_model_says_why(string line, string why)
+    {
+        var run = CommandMode(FakeAssist.Picking("click Send"));
+        var reasons = new List<string>();
+        run.Pipeline.Escalation.NotAsked += (_, reason) => reasons.Add(reason);
+
+        await run.SayAsync(line);
+
+        Assert.Equal([why], reasons);
+    }
+
+    [Fact]
+    public async Task Why_not_names_a_stopped_model_dictation_and_slm_off()
+    {
+        var down = FakeAssist.Picking("click Send");
+        down.IsAvailable = false;
+        Assert.Equal("the model is not running", await WhyNot(CommandMode(down), "please send | 0.95"));
+
+        var off = CommandMode(FakeAssist.Picking("click Send"));
+        off.Pipeline.Escalation.Enabled = false;
+        Assert.Equal("6b is off (:slm off)", await WhyNot(off, "please send | 0.95"));
+
+        Assert.Equal("dictation, not a command", await WhyNot(new Run(assist: FakeAssist.Picking("click Send")), "please send the report | 0.95"));
+
+        static async Task<string?> WhyNot(Run run, string line)
+        {
+            string? why = null;
+            run.Pipeline.Escalation.NotAsked += (_, reason) => why = reason;
+            await run.SayAsync(line);
+            return why;
+        }
+    }
+
+    [Fact]
+    public async Task An_intent_sent_to_the_model_raises_no_reason()
+    {
+        var run = CommandMode(FakeAssist.Picking("click Send"));
+        var reasons = new List<string>();
+        run.Pipeline.Escalation.NotAsked += (_, reason) => reasons.Add(reason);
+
+        var (_, intent) = await run.SayAsync("please send | 0.95");
+
+        Assert.Equal("slm", intent!.Args["source"]!.GetValue<string>());
+        Assert.Empty(reasons);
+    }
+
     [Fact]
     public void Pre_filter_lets_through_action_words_and_control_words()
     {

@@ -21,6 +21,10 @@ public sealed record VoiceOptions
     public bool LogWords { get; init; }
     public bool LiveCaptions { get; init; }
     public bool Pretty { get; init; }
+    /// <summary>Also print the contract messages (speech.final, mode.decision, intent, action.result) under each block's line.</summary>
+    public bool Json { get; init; }
+    /// <summary>Block 12: print the app index (every app, or what one name finds) and exit.</summary>
+    public string? ListApps { get; init; }
     /// <summary>The utterance log; null: none.</summary>
     public string? LogPath { get; init; } = VoiceLog.DefaultPath();
     /// <summary>Block 11: the partner's status bar at the top of the screen (never with --wav).</summary>
@@ -42,7 +46,9 @@ public sealed record VoiceOptions
                 "--log-words" => options with { LogWords = true },
                 "--log" => options with { LogPath = Value() is var p && p == "none" ? null : p },
                 "--live-captions" => options with { LiveCaptions = true },
-                "--pretty" => options with { Pretty = true },
+                "--pretty" => options with { Pretty = true, Json = true },
+                "--json" => options with { Json = true },
+                "--apps" => options with { ListApps = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? Value() : "" },
                 "--no-bar" => options with { Bar = false },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };

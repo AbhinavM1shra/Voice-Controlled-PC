@@ -26,11 +26,13 @@ const string Usage = """
                          confidences, timings and lengths; no words
       --log-words        development only: also write the words heard to that log
       --live-captions    live captions (FastConformer; its licence is unresolved, so off by default)
-      --pretty           indented JSON
+      --apps [name]      Block 12: list the installed apps it knows (or what one name finds), then exit
+      --json             also print the contract messages under each block's line
+      --pretty           --json, indented
       --no-bar           no status bar (Block 11: the partner's bar at the top of the screen)
 
     Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
-    While it runs, type: :act on|off, :screen, :hands-free on|off, :help, :quit
+    While it runs, type: :act on|off, :screen, :slm [on|off], :apps [name], :json on|off, :hands-free on|off, :help, :quit
     """;
 
 VoiceOptions options;
@@ -48,6 +50,18 @@ catch (ArgumentException e)
 var clock = new SystemClock();
 // Block 12's app index (the partner's Start-menu scan): "open spotify" for any installed app.
 var apps = AppIndex.Scan();
+if (options.ListApps is { } listApps)
+{
+    Console.WriteLine($"Block 12 app index: {apps.Count} apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, {apps.FromAppsFolder} more from the Apps folder), {apps.ScanMs} ms");
+    if (listApps.Length > 0)
+    {
+        foreach (var appLine in AppLookup.Describe(apps, listApps)) Console.WriteLine(appLine);
+        return 0;
+    }
+    foreach (var app in apps.Apps.All.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
+        Console.WriteLine($"  {app.Name,-40} {string.Join(", ", app.Aliases.Distinct(StringComparer.OrdinalIgnoreCase))}");
+    return 0;
+}
 var data = UnderstandData.Load().WithApps(apps.Spoken);
 var assist = LanguageAssist.Create(data.Config.Slm);
 using var windows = new WindowsPlatform();
@@ -108,7 +122,18 @@ if (feed is not null)
 }
 await using var shownBar = bar;
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
-Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps from the Start menu ({apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords");
+Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
+    $"{apps.FromAppsFolder} more from the Apps folder; {apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords. :apps <name> looks one up");
+// Block 6b: say whether the model answers, now and whenever that changes.
+await using var slm = new SlmWatch(assist, session.Print);
+var slmUp = await slm.FirstCheckAsync(TimeSpan.FromSeconds(3));
+Console.WriteLine($"  Block 6b model: {slm.Status()}");
+if (!slmUp && assist is not NullAssist)
+{
+    Console.WriteLine("    Not answering: a command the grammar does not know gets no second try. Start it in another window:");
+    Console.WriteLine("    powershell -ExecutionPolicy Bypass -File scripts\\ovms-gpu.ps1   (a line here says when it answers)");
+}
+slm.Start(TimeSpan.FromSeconds(5));
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
 session.Start();
@@ -141,6 +166,17 @@ while (Console.ReadLine() is { } line)
             break;
         case "screen":
             session.Post(session.ShowScreenAsync);
+            break;
+        case "slm":
+            if (arg is "on" or "off") pipeline.Escalation.Enabled = arg == "on";
+            session.Print($"  Block 6b: {(pipeline.Escalation.Enabled ? "on" : "off (:slm on)")}; model: {slm.Status()}");
+            break;
+        case "json":
+            session.Options = session.Options with { Json = arg != "off" };
+            session.Print(session.Options.Json ? "  (contract messages on)" : "  (contract messages off)");
+            break;
+        case "apps":
+            foreach (var appLine in AppLookup.Describe(apps, arg)) session.Print(appLine);
             break;
         case "hands-free":
             speech.SetHandsFree(arg != "off");

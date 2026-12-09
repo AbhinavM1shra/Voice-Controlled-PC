@@ -54,6 +54,37 @@ public class AppIndexTests
     }
 
     [Fact]
+    public void Packaged_apps_come_from_the_Apps_folder_and_start_by_AppID()
+    {
+        var folder = new Dictionary<string, string>
+        {
+            ["Calculator"] = AppsFolder.Target("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+            ["Microsoft Teams"] = AppsFolder.Target("MSTeams_8wekyb3d8bbwe!MSTeams"),
+            ["Microsoft Edge"] = AppsFolder.Target("MSEdge"),
+        };
+        var index = AppIndex.Build(Names, Links, folder);
+
+        Assert.Equal(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", index.Apps.Find("calculator")!.Shortcut);
+        Assert.Equal("Microsoft Teams", index.Apps.Find("teams")!.Name); // his vendor rule applies here too
+        Assert.Equal(@"C:\Start Menu\Microsoft Edge.lnk", index.Apps.Find("edge")!.Shortcut); // a shortcut file wins
+        Assert.Contains("Calculator", index.DisplayNames);
+        Assert.Contains("calculator", index.Spoken, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(2, index.FromAppsFolder);
+        Assert.Equal(Index.Count + 2, index.Count);
+    }
+
+    [Fact]
+    public void The_lookup_says_what_a_name_starts_and_suggests_close_names()
+    {
+        var folder = new Dictionary<string, string> { ["Calculator"] = AppsFolder.Target("Calc!App") };
+        var index = AppIndex.Build(Names, Links, folder);
+
+        Assert.Contains(@"Calculator, started by shell:AppsFolder\Calc!App", AppLookup.Describe(index, "Calculator")[0]);
+        Assert.Contains("Block 10's own table", AppLookup.Describe(index, "notepad")[0]);
+        Assert.Contains("Close: OBS Studio", AppLookup.Describe(index, "studio one")[0]);
+    }
+
+    [Fact]
     public void A_name_without_a_shortcut_is_spoken_but_cannot_be_started()
     {
         var index = AppIndex.Build(["Spotify", "Zoom"], new Dictionary<string, string> { ["Spotify"] = @"C:\s.lnk" });

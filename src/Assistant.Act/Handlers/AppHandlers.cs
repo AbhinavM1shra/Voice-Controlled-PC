@@ -69,6 +69,9 @@ public sealed class InstalledApps
 
     public int Count => _byAlias.Values.Distinct().Count();
 
+    /// <summary>Each app once.</summary>
+    public IReadOnlyList<InstalledApp> All => [.. _byAlias.Values.Distinct()];
+
     public InstalledApp? Find(string? app) => app is null ? null : _byAlias.GetValueOrDefault(AppTable.Simplify(app));
 }
 

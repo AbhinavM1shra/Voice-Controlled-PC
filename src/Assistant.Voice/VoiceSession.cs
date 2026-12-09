@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
@@ -41,6 +42,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
+    /// <summary>Block 6b's reason for not asking the model, by intent id, until the intent is printed.</summary>
+    private readonly ConcurrentDictionary<int, string> _notAsked = new();
     private readonly Lock _printGate = new();
     private FocusWatcher? _focus;
     private Task? _worker;
@@ -74,6 +77,7 @@ public sealed class VoiceSession : IAsyncDisposable
             bar?.ModeChanged(mode, pipeline.State.ChosenMode is not null);
         });
         pipeline.Escalation.Log += message => Print($"  (6b: {message})");
+        pipeline.Escalation.NotAsked += (intent, why) => _notAsked[intent.IntentId] = why;
     }
 
     public VoiceOptions Options { get; set; }
@@ -178,7 +182,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             try
             {
-                var snapshot = _screen.Capture();
+                var snapshot = CaptureSafely();
                 read.DoneMs = _clock.NowMs;
                 done.TrySetResult(snapshot);
                 Post(() =>
@@ -192,6 +196,32 @@ public sealed class VoiceSession : IAsyncDisposable
                 done.TrySetException(e);
             }
         });
+    }
+
+    /// <summary>
+    /// Block 12's full read for one utterance. An element that vanishes mid-read (a page loading, a
+    /// menu closing) fails the read: read once more, and if that fails too, the focused app and
+    /// field alone, so the words still reach Part 2 instead of being dropped.
+    /// </summary>
+    private ScreenSnapshot CaptureSafely()
+    {
+        try
+        {
+            return _screen.Capture();
+        }
+        catch (ActException)
+        {
+            // the screen changed while it was read: once more
+        }
+        try
+        {
+            return _screen.Capture();
+        }
+        catch (ActException e)
+        {
+            Print($"  (Block 12: the screen kept changing while it was read ({e.Message}); the focused app and field only)");
+            return _screen.CaptureFocus();
+        }
     }
 
     /// <summary>Focus moved: the focused app and field only (fast), so the mode follows before the next word.</summary>
@@ -227,7 +257,7 @@ public sealed class VoiceSession : IAsyncDisposable
             return (snapshot, read.DoneMs - read.StartedMs, _clock.NowMs - waitFrom);
         }
         var watch = Stopwatch.StartNew();
-        var now = _screen.Capture(); // no start of speech was seen: read it now
+        var now = CaptureSafely(); // no start of speech was seen: read it now
         Prepare(now);
         return (now, watch.ElapsedMilliseconds, watch.ElapsedMilliseconds);
     }
@@ -244,8 +274,11 @@ public sealed class VoiceSession : IAsyncDisposable
         Print($"#{speech.UtteranceId} heard \"{speech.Text}\" confidence {speech.Confidence:0.00} " +
               $"(words {string.Join(" ", speech.Words.Select(w => w.Conf is { } c ? c.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "?"))}) " +
               $"· {ContractEnum.ToWire(speech.Activation)}, {ContractEnum.ToWire(speech.EndReason)}, audio {speech.AudioMs} ms · mode {(_mode.Current is { } m ? ContractEnum.ToWire(m) : "?")}");
-        Print("-- speech.final");
-        Print(ContractJson.Serialize(speech, Options.Pretty));
+        if (Options.Json)
+        {
+            Print("-- speech.final");
+            Print(ContractJson.Serialize(speech, Options.Pretty));
+        }
 
         if (_bus.Pending is not null && YesOrNo(speech.Text) is { } yes)
         {
@@ -267,10 +300,16 @@ public sealed class VoiceSession : IAsyncDisposable
         var actions = new List<ActionResult>();
         foreach (var (decision, intent) in results)
         {
-            Print("-- mode.decision");
-            Print(ContractJson.Serialize(decision, Options.Pretty));
-            Print("-- intent");
-            Print(intent is null ? "(none)" : ContractJson.Serialize(intent, Options.Pretty));
+            string? notAsked = null;
+            if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
+            foreach (var line in BlockLines.Part2(decision, intent, notAsked)) Print(line);
+            if (Options.Json)
+            {
+                Print("-- mode.decision");
+                Print(ContractJson.Serialize(decision, Options.Pretty));
+                Print("-- intent");
+                Print(intent is null ? "(none)" : ContractJson.Serialize(intent, Options.Pretty));
+            }
             if (intent is null || !Options.Act) continue;
             if (ActsOnForeground(intent.Action) && _windows.Platform.Windows.Foreground() == _console)
             {
@@ -390,8 +429,12 @@ public sealed class VoiceSession : IAsyncDisposable
 
     private void Report(ActionResult result)
     {
-        Print("-- action.result");
-        Print(ContractJson.Serialize(result, Options.Pretty));
+        Print(BlockLines.Block9And10(result));
+        if (Options.Json)
+        {
+            Print("-- action.result");
+            Print(ContractJson.Serialize(result, Options.Pretty));
+        }
         Print($"  Block 11 would say: {(result.Say is { } s ? $"{s.Key} {s.Args.ToJsonString()}" : "(nothing)")}");
         if (result.Status == ActionStatus.NeedsConfirm)
         {

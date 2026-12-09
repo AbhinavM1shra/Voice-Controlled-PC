@@ -88,8 +88,14 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         {
             // A recovered command is judged on the words it came from ("make that a command").
             var words = recovered ?? speech;
-            if (intent is null || !Escalation.ShouldEscalate(decision, intent, words, screen, State))
+            if (intent is null)
             {
+                results.Add((decision, intent));
+                continue;
+            }
+            if (Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
+            {
+                Escalation.ReportNotAsked(intent, why);
                 results.Add((decision, intent));
                 continue;
             }

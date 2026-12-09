@@ -61,7 +61,8 @@ has a workaround.
 
 10. **Packaged apps.** Windows 11's Notepad, Calculator, Settings and other Store apps have no
     shortcut in the Start-menu folders, so the index misses them (his Layer 7 plan mentions
-    packaged apps and AppIDs). *Workaround:* Block 10's own app table starts the common ones.
+    packaged apps and AppIDs). *Workaround:* Block 12 reads Windows' Apps folder (`shell:AppsFolder`)
+    itself and starts those apps by `shell:AppsFolder\<AppID>` (2026-12-09).
 
 11. **Word confidence under hotwords.** The field test (README, "Field test") found that a word
     heard right while biased by a hotword can come back near zero. Biased towards "start bullet
