@@ -178,8 +178,13 @@ model what was meant. It is optional: with no model running, everything works gr
   .NET tries IPv6 first, which cost 2.1 s on every new connection to the IPv4-only server.
 - **The model picks one number from a menu.** Part 2 lists everything the user could mean on
   this screen, numbered, from `commands.yaml`: each command valid in the list state, with one
-  item per usable control for a `<control>` command ("6. click Send", "12. go to Sent Items",
-  "15. scroll down", "2. switch to <app>"). Left out: `slm.menu_exclude` (sleep, stop, the mode
+  item per usable control for a `<control>` command (on the test Outlook screen: "2. switch to
+  <app>", "7. scroll down", "11. click Send", "17. go to Sent Items"). The commands without a
+  control come first, then the control items: on a real screen those run to about 100, and with
+  them first "scroll down" was item 94-106 and the model was rarely sure of anything ("move down
+  a little": a wrong pick at p 0.12-0.14 on Chrome and the Claude app; with this order, scroll
+  down at p 0.80-0.83). On the suite's small made-up screens the order costs 2-3 rows (112-113 of
+  128 against 115). Left out: `slm.menu_exclude` (sleep, stop, the mode
   switches), commands that act on a field when none has focus, password fields, and controls
   beyond the 50 nearest the focus. The menu item's name is the command's first pattern. The
   model answers with the number alone, capped at one token ("6"; "0" for not a command); Part 2

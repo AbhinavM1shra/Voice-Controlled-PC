@@ -509,6 +509,27 @@ public class SlmEscalationTests
     }
 
     [Fact]
+    public void Menu_puts_the_commands_without_a_control_first()
+    {
+        // Block 6b: on a full screen the control items run to about 100; with them first, scroll
+        // down was item 94-106 and the model was rarely sure of it (Chrome, Claude: p 0.14-0.31).
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var controls = Enumerable.Range(1, 50)
+            .Select(i => new ControlInfo($"x{i}", $"Button {i}", "Button", $"B{i}", [i * 10, 0, 10, 10], [ControlPattern.Invoke], true))
+            .ToList();
+        var menu = run.Pipeline.Escalation.Prompt.Menu(run.Screen.Current with { Controls = controls });
+
+        var firstControl = menu.First(i => i.Control is not null).Number;
+        Assert.All(menu.Where(i => i.Control is null), i => Assert.True(i.Number < firstControl, $"{i.Label} is item {i.Number}"));
+        Assert.True(menu.Single(i => i.Label == "scroll down").Number <= 10);
+        Assert.Equal(Enumerable.Range(1, menu.Count), menu.Select(i => i.Number));
+        // Within each group, commands.yaml order, as before.
+        Assert.True(menu.Single(i => i.Label == "scroll up").Number < menu.Single(i => i.Label == "scroll down").Number);
+        Assert.True(menu.Single(i => i.Label == "click Button 1").Number < menu.Single(i => i.Label == "click Button 2").Number);
+    }
+
+    [Fact]
     public void Menu_never_offers_a_password_field_and_at_most_max_controls()
     {
         var run = new Run();

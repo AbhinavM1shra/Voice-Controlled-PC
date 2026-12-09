@@ -61,11 +61,26 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
     /// and commands that act on a field when no field has focus. A command whose pattern has a
     /// &lt;control&gt; slot gives one item per usable control (one with the pattern the action
     /// needs); a command that can also be said without a control gives a control-less item too.
+    /// <para>
+    /// Block 6b: the control-less items come first (commands.yaml order), then the control items.
+    /// On a real screen the control items run to 90-100 (click, expand, collapse, focus for up to
+    /// slm.max_controls controls), and with them first "scroll down" was item 94-106. Phi-4-mini
+    /// was then rarely sure of anything: "move down a little" got a wrong pick at p 0.12-0.14 on
+    /// Chrome (110 items) and the Claude app (116), and once the word "down" (slm_invalid). With
+    /// these items first, scroll down is item 7: "move down a little" got it at p 0.83 and 0.80,
+    /// and speech that is not a command stayed below slm.min_answer_confidence (2026-12-09, OVMS
+    /// GPU). The cost, on the suite's small made-up screens: 112-113 of 128 against 115. There,
+    /// "make it bold" now picks the item after "toggle Bold" (the model reads a label with the
+    /// number on the next line); Block 9 asks before any 6b pick runs, so it is a question, not
+    /// an action. Writing the number after the label ("toggle Bold: 11") fixed that on the suite
+    /// (117) but picked wrong controls on the real screens, so the layout stays.
+    /// </para>
     /// </summary>
     public IReadOnlyList<MenuItem> Menu(ScreenSnapshot screen)
     {
         var controls = Controls(screen);
-        var items = new List<MenuItem>();
+        var plainItems = new List<MenuItem>();
+        var controlItems = new List<MenuItem>();
         foreach (var command in actions.Commands)
         {
             if (config.MenuExclude.Contains(command.Id) || !command.IsValidIn(screen.ListState)) continue;
@@ -74,15 +89,15 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
             if (command.Patterns.FirstOrDefault(p => p.Slot == SlotKind.Control) is { } withControl)
             {
                 foreach (var c in controls.Where(c => spec.RequiredPattern is not { } p || c.Patterns.Contains(p)))
-                    items.Add(new MenuItem(items.Count + 1, withControl.Text.Replace("<control>", c.Name), spec, command, c));
+                    controlItems.Add(new MenuItem(0, withControl.Text.Replace("<control>", c.Name), spec, command, c));
             }
             if (command.Patterns.All(p => p.Slot == SlotKind.Control)) continue;
             var plain = command.Patterns.FirstOrDefault(p => p.Slot is null)
                 ?? command.Patterns.First(p => p.Slot != SlotKind.Control);
             var label = plain.Text.Replace("<this>", "this").Replace("<number>", "").Trim();
-            items.Add(new MenuItem(items.Count + 1, label, spec, command, null));
+            plainItems.Add(new MenuItem(0, label, spec, command, null));
         }
-        return items;
+        return [.. plainItems.Concat(controlItems).Select((item, i) => item with { Number = i + 1 })];
     }
 
     /// <summary>
