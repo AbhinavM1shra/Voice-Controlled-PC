@@ -72,6 +72,44 @@ public class SlmConsoleTests
     }
 
     [Fact]
+    public async Task After_the_test_question_a_long_warm_up_question_is_sent()
+    {
+        var server = new FakeServer();
+        using var assist = new OpenVinoAssist(Slm, server);
+        await using var watch = new SlmWatch(assist, _ => { });
+
+        Assert.True(await watch.FirstCheckAsync(TimeSpan.FromSeconds(5)));
+        var (answered, line) = await watch.TestAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(answered);
+        Assert.Contains("warm-up with a full screen's menu in", line);
+        Assert.Equal([SlmWatch.TestQuestion, SlmWatch.WarmUpQuestion], server.Questions);
+        // As long as a full screen's menu (Word's 143 items gave the longest real prompt, about 1130 tokens).
+        Assert.Equal(SlmWatch.WarmUpItems, SlmWatch.WarmUpQuestion.Split('\n').Count(l => l.Length > 0 && char.IsAsciiDigit(l[0])));
+        Assert.True(SlmWatch.WarmUpItems >= 140);
+        Assert.Contains($"\n{SlmWatch.WarmUpItems}. click ", SlmWatch.WarmUpQuestion);
+
+        // Asked again (the slm command), the text is the same, so the server answers it from its prefix cache.
+        await watch.TestAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(server.Questions[1], server.Questions[3]);
+    }
+
+    [Fact]
+    public async Task A_warm_up_with_no_answer_still_counts_the_model_as_answering()
+    {
+        var server = new FakeServer { FailWarmUp = true };
+        using var assist = new OpenVinoAssist(Slm, server);
+        await using var watch = new SlmWatch(assist, _ => { });
+
+        Assert.True(await watch.FirstCheckAsync(TimeSpan.FromSeconds(5)));
+        var (answered, line) = await watch.TestAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(answered);
+        Assert.Contains("answered \"5\"", line);
+        Assert.Contains("the warm-up got no answer", line);
+    }
+
+    [Fact]
     public async Task A_model_still_loading_is_waited_for()
     {
         var server = new FakeServer { LoadingFor = 2 };
@@ -161,10 +199,18 @@ public class SlmConsoleTests
     private sealed class FakeServer : HttpMessageHandler
     {
         public int LoadingFor { get; init; }
+        public bool FailWarmUp { get; init; }
+        public List<string> Questions { get; } = [];
         private int _modelCalls;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.Content is not null)
+            {
+                var question = System.Text.Json.Nodes.JsonNode.Parse(request.Content.ReadAsStringAsync(cancellationToken).Result)!["messages"]![1]!["content"]!.GetValue<string>();
+                lock (Questions) Questions.Add(question);
+                if (FailWarmUp && question == SlmWatch.WarmUpQuestion) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            }
             var json = request.RequestUri!.AbsolutePath.EndsWith("/models", StringComparison.Ordinal)
                 ? Interlocked.Increment(ref _modelCalls) <= LoadingFor
                     ? """{"data":[],"object":"list"}"""

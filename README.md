@@ -131,7 +131,12 @@ Block 6b's line says why the model was not asked ("dictation, not a command", "t
 running", "speech confidence 0.55 is below slm.min_confidence 0.60", ...), what it picked, or why
 its answer was not used. At start-up a `Block 6b model:` line says whether the model answers, and
 a line appears whenever it starts or stops answering (checked every 5 s); each time it comes up it
-is asked a test question ("What is 2 + 3?") and the line gives its answer and the time it took. A screen read that
+is asked a test question ("What is 2 + 3?") and the line gives its answer and the time it took.
+It is then sent one long warm-up question, a made-up menu as long as a full screen's (about 1500
+tokens). A freshly started GPU server is slow on its first long question only: 1433 ms for a
+1060-token menu it had never read, then 550-700 ms for each new one. Met during speech, that put
+the first pick on a VS Code screen past `slm.timeout_ms` (1.5 s, `slm_unavailable`); after the
+warm-up the first new screen took 653 ms. A screen read that
 fails because an element vanished mid-read (a page loading) is read once more, then falls back to
 the focused app and field, so the words still reach Block 5 instead of being dropped.
 
@@ -149,7 +154,7 @@ dotnet run --project src/Assistant.Voice -- --slm
   ...
   Starting it (ovms-gpu.ps1: OpenVINO Model Server, on the GPU); waiting up to 3 minutes...
   Running after 8 s.
-  test question "What is 2 + 3?" answered "5" in 564 ms
+  test question "What is 2 + 3?" answered "5" in 564 ms; warm-up with a full screen's menu in 1444 ms
   Block 6b works.
 ```
 

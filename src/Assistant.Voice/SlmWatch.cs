@@ -10,7 +10,8 @@ namespace Assistant.Voice;
 /// seconds (cheap: GET /v1/models), up or down; the runtime itself only re-checks every
 /// slm.availability_retry_s while down, and notices a stop only on a failed request. Each time
 /// the model comes up it is asked a test question (<see cref="TestAsync"/>), so "answering" means
-/// it really wrote an answer, not only that the server is there.
+/// it really wrote an answer, not only that the server is there, and then a long warm-up
+/// question, so the first screen read during speech is not the server's slow first one.
 /// </summary>
 public sealed class SlmWatch : IAsyncDisposable
 {
@@ -67,26 +68,70 @@ public sealed class SlmWatch : IAsyncDisposable
     }
 
     /// <summary>
-    /// Asks the model <see cref="TestQuestion"/> and says what it answered and how long it took:
-    /// 'test question "What is 2 + 3?" answered "5" in 640 ms'. The first answer after a start is
-    /// the slowest (the GPU readies itself); Block 6b's own picks then take about 40-700 ms.
+    /// Asks the model <see cref="TestQuestion"/> and says what it answered and how long it took,
+    /// then sends the warm-up (<see cref="WarmUpQuestion"/>): 'test question "What is 2 + 3?"
+    /// answered "5" in 193 ms; warm-up with a full screen's menu in 1444 ms'. Answered is the
+    /// test question's: the warm-up is only a speed-up.
     /// </summary>
     public async Task<(bool Answered, string Line)> TestAsync(TimeSpan wait)
     {
         if (_assist is not OpenAiCompatibleAssist runtime) return (false, "no test question (no model)");
         var request = new SlmRequest("Answer with one number and nothing else.", TestQuestion, 1, "", "", [], SlmAsk.Prewarm);
         using var cts = new CancellationTokenSource(wait);
+        string test;
         try
         {
             var reply = await runtime.CompleteAsync(request, cts.Token).ConfigureAwait(false);
-            return reply is null
-                ? (false, $"the server is up, but the test question got no answer ({(runtime.LastError.Length > 0 ? runtime.LastError : "empty reply")})")
-                : (true, $"test question \"{TestQuestion}\" answered \"{reply.Text.Trim()}\" in {reply.LatencyMs} ms");
+            if (reply is null) return (false, $"the server is up, but the test question got no answer ({(runtime.LastError.Length > 0 ? runtime.LastError : "empty reply")})");
+            test = $"test question \"{TestQuestion}\" answered \"{reply.Text.Trim()}\" in {reply.LatencyMs} ms";
         }
         catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException or InvalidOperationException)
         {
-            return (false, $"the server is up, but the test question got no answer ({(e is OperationCanceledException ? $"none within {wait.TotalSeconds:0} s" : e.Message)})");
+            return (false, $"the server is up, but the test question got no answer ({Why(e, wait)})");
         }
+        try
+        {
+            var warm = await runtime.CompleteAsync(new SlmRequest(WarmUpSystem, WarmUpQuestion, 1, "", "", [], SlmAsk.Prewarm), cts.Token).ConfigureAwait(false);
+            return (true, warm is null
+                ? $"{test}; the warm-up got no answer ({(runtime.LastError.Length > 0 ? runtime.LastError : "empty reply")}): the first new screen may be slow"
+                : $"{test}; warm-up with a full screen's menu in {warm.LatencyMs} ms");
+        }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException or InvalidOperationException)
+        {
+            return (true, $"{test}; the warm-up got no answer ({Why(e, wait)}): the first new screen may be slow");
+        }
+
+        static string Why(Exception e, TimeSpan wait) => e is OperationCanceledException ? $"none within {wait.TotalSeconds:0} s" : e.Message;
+    }
+
+    /// <summary>
+    /// Block 6b warm-up, sent after the test question: a throwaway question as long as a full
+    /// screen's menu (about 1500 tokens with the chat template; the longest real prompt is about
+    /// 1150). A freshly started GPU server is slow on its first long question only. Measured
+    /// 2026-12-09 on a second server: 1433 ms for a 1060-token menu it had never read, then
+    /// 550-700 ms for each new one; after this warm-up, 653 ms for the first. Paid during an
+    /// utterance, that first slow read put a VS Code screen's pick past slm.timeout_ms (1.5 s,
+    /// slm_unavailable). Paid here, before anyone speaks. The text never changes, so asking it
+    /// again (the slm command) comes from the server's prefix cache. Menu-shaped filler only:
+    /// nothing from the user or the screen.
+    /// </summary>
+    public static readonly string WarmUpQuestion = WarmUpText();
+
+    public const string WarmUpSystem =
+        "You control a computer by voice. Reply with the number of the menu item the user asked for, and nothing else. " +
+        "Reply 0 if the words are not a request to the computer.";
+
+    /// <summary>Menu items in <see cref="WarmUpQuestion"/>: about ten tokens each.</summary>
+    public const int WarmUpItems = 140;
+
+    private static string WarmUpText()
+    {
+        string[] words = ["file", "edit", "view", "go", "run", "terminal", "help", "explorer", "search", "source", "control",
+            "debug", "extensions", "panel", "editor", "tab", "close", "split", "toggle", "open", "settings", "accounts",
+            "manage", "output", "problems", "ports", "comments", "outline", "timeline", "minimap", "breadcrumbs", "status", "bar"];
+        var items = Enumerable.Range(1, WarmUpItems).Select(n =>
+            $"{n}. click {words[n % words.Length]} {words[n * 7 % words.Length]} {words[n * 13 % words.Length]} {1000 + n * 37 % 9000}");
+        return "MENU:\n" + string.Join('\n', items) + "\nHEARD: \"scroll down\"";
     }
 
     public void Start(TimeSpan every)
