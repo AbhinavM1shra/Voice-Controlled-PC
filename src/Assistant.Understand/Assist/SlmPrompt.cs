@@ -114,11 +114,17 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
 /// <summary>Reads the model's short answers. Shape only; <see cref="SlmEscalation"/> checks meaning.</summary>
 public static class SlmText
 {
-    /// <summary>The number the answer starts with ("6", " 12", "6. click Send"), or null.</summary>
+    // Block 6b: the prompt asks for 0 when nothing fits, but Phi-4-mini sometimes writes the word
+    // instead ("hello hello hello" -> "none", 2026-12-09), which then counted as slm_invalid.
+    private static readonly HashSet<string> NoneWords = new(StringComparer.OrdinalIgnoreCase) { "none", "nothing", "no", "zero", "null" };
+
+    /// <summary>The number the answer starts with ("6", " 12", "6. click Send"); 0 for a word meaning none ("none", "Nothing."); else null.</summary>
     public static int? MenuNumber(string text)
     {
-        var digits = new string([.. text.TrimStart().TakeWhile(char.IsAsciiDigit)]);
-        return digits.Length is > 0 and <= 4 ? int.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) : null;
+        var start = text.TrimStart();
+        var digits = new string([.. start.TakeWhile(char.IsAsciiDigit)]);
+        if (digits.Length is > 0 and <= 4) return int.Parse(digits, System.Globalization.CultureInfo.InvariantCulture);
+        return NoneWords.Contains(new string([.. start.TakeWhile(char.IsAsciiLetter)])) ? 0 : null;
     }
 
     /// <summary>An app name from "WhatsApp." or "\"Calculator\"": first line, outer quotes and end punctuation gone; null if empty.</summary>

@@ -279,6 +279,14 @@ public class SlmEscalationTests
     }
 
     [Fact]
+    public async Task None_written_as_a_word_is_also_not_a_command()
+    {
+        var (_, intent) = await CommandMode(FakeAssist.Saying("none", 0.46)).SayAsync("send my love to everyone | 0.95");
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
+    }
+
+    [Fact]
     public async Task A_pick_the_model_found_unlikely_is_a_silent_kind_none()
     {
         var (_, intent) = await CommandMode(FakeAssist.Picking("click Send", probability: 0.33)).SayAsync("click over there | 0.95");
@@ -530,6 +538,10 @@ public class SlmEscalationTests
     [InlineData("0", 0)]
     [InlineData("click Send (6)", null)]
     [InlineData("", null)]
+    [InlineData("none", 0)] // Phi-4-mini on "hello hello hello", 2026-12-09
+    [InlineData(" None.", 0)]
+    [InlineData("nothing", 0)]
+    [InlineData("nonexistent", null)]
     public void Menu_number_is_read_from_the_start_of_the_answer(string text, int? number) =>
         Assert.Equal(number, SlmText.MenuNumber(text));
 
