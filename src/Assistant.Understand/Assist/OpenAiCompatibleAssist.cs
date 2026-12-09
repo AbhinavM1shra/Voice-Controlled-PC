@@ -88,6 +88,9 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             var models = await _http.GetFromJsonAsync<JsonObject>($"{BaseUrl}/models", cts.Token).ConfigureAwait(false);
             var ids = (models?["data"] as JsonArray ?? [])
                 .Select(m => m?["id"]?.GetValue<string>()).OfType<string>().ToList();
+            // OVMS answers /models at once but lists the model only once it is loaded (a few
+            // seconds on the GPU); until then a question gets 404. An empty list is not "up".
+            if (ids.Count == 0) { MarkDown("the server lists no model yet (still loading)"); return; }
             ModelId = PickModel(ids, _config.Model) ?? _config.Model;
             _available = true;
             LastError = "";

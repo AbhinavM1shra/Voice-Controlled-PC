@@ -29,6 +29,10 @@ public sealed record VoiceOptions
     public string? LogPath { get; init; } = VoiceLog.DefaultPath();
     /// <summary>Block 11: the partner's status bar at the top of the screen (never with --wav).</summary>
     public bool Bar { get; init; } = true;
+    /// <summary>Block 6b: check the model (starting it if need be), ask it a test question, then exit.</summary>
+    public bool CheckSlm { get; init; }
+    /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
+    public bool StartSlm { get; init; } = true;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -50,6 +54,8 @@ public sealed record VoiceOptions
                 "--json" => options with { Json = true },
                 "--apps" => options with { ListApps = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? Value() : "" },
                 "--no-bar" => options with { Bar = false },
+                "--slm" => options with { CheckSlm = true },
+                "--no-slm-start" => options with { StartSlm = false },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
@@ -195,4 +201,19 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     }
 
     internal static string Ms(long? ms) => ms is { } v ? v.ToString(CultureInfo.InvariantCulture) + " ms" : "?";
+}
+
+/// <summary>
+/// A line typed in the voice console: "slm", ":slm off", "apps teams". The colon is optional, and
+/// a semicolon counts as one: Right Shift is the talk key and is swallowed while held, so a colon
+/// typed with it arrives as ';'.
+/// </summary>
+public static class ConsoleCommand
+{
+    /// <summary>The command word (lower case) and the rest; null for an empty line.</summary>
+    public static (string Name, string Arg)? Parse(string line)
+    {
+        var parts = line.Trim().TrimStart(':', ';').Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? null : (parts[0].ToLowerInvariant(), parts.Length > 1 ? parts[1] : "");
+    }
 }

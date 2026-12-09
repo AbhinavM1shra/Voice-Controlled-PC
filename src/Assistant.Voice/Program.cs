@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Threading.Channels;
 using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
@@ -6,6 +8,7 @@ using Assistant.Contracts;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
+using Assistant.Understand.Config;
 using Assistant.Voice;
 using VoicePc.Bar;
 
@@ -30,9 +33,16 @@ const string Usage = """
       --json             also print the contract messages under each block's line
       --pretty           --json, indented
       --no-bar           no status bar (Block 11: the partner's bar at the top of the screen)
+      --slm              Block 6b: check the model (starting it if it is not running), ask it a test
+                         question, then exit
+      --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
 
     Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
-    While it runs, type: :act on|off, :screen, :slm [on|off], :apps [name], :json on|off, :hands-free on|off, :help, :quit
+    While it runs, type in this window and press Enter (the ':' is optional):
+      slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
+      apps [name]       Block 12: the installed apps, or what one name opens
+      act on|off, screen, json on|off, hands-free on|off, help, quit
+    Closing the bar (its X button) quits too.
     """;
 
 VoiceOptions options;
@@ -64,6 +74,7 @@ if (options.ListApps is { } listApps)
 }
 var data = UnderstandData.Load().WithApps(apps.Spoken);
 var assist = LanguageAssist.Create(data.Config.Slm);
+if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
 var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
@@ -99,6 +110,8 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
 var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
 await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed);
+// Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
+var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;
 if (feed is not null)
 {
@@ -113,7 +126,12 @@ if (feed is not null)
             Help = mode => BarHelp.Sections(data.Commands, mode),
         });
         feed.Published += bar.Post;
-        _ = bar.Closed.ContinueWith(_ => session.Print("  (Block 11: the bar was closed; voice control carries on here)"), TaskScheduler.Default);
+        // His close button is "Close voice control", and his own app ends with it: so does this one
+        // (the microphone, the talk key and a model server this console started all stop).
+        _ = bar.Closed.ContinueWith(_ =>
+        {
+            if (quit.TrySetResult()) session.Print("  (Block 11: the bar was closed: voice control stops)");
+        }, TaskScheduler.Default);
     }
     catch (Exception e)
     {
@@ -123,16 +141,11 @@ if (feed is not null)
 await using var shownBar = bar;
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
-    $"{apps.FromAppsFolder} more from the Apps folder; {apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords. :apps <name> looks one up");
-// Block 6b: say whether the model answers, now and whenever that changes.
+    $"{apps.FromAppsFolder} more from the Apps folder; {apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords. Type apps <name> to look one up");
+// Block 6b: say whether the model answers (a test question), start it if nothing answers, and say
+// whenever that changes.
 await using var slm = new SlmWatch(assist, session.Print);
-var slmUp = await slm.FirstCheckAsync(TimeSpan.FromSeconds(3));
-Console.WriteLine($"  Block 6b model: {slm.Status()}");
-if (!slmUp && assist is not NullAssist)
-{
-    Console.WriteLine("    Not answering: a command the grammar does not know gets no second try. Start it in another window:");
-    Console.WriteLine("    powershell -ExecutionPolicy Bypass -File scripts\\ovms-gpu.ps1   (a line here says when it answers)");
-}
+using var slmServer = await StartSlmAsync();
 slm.Start(TimeSpan.FromSeconds(5));
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
@@ -140,8 +153,8 @@ session.Start();
 Console.WriteLine(options.WavPath is not null
     ? "Replaying the file..."
     : options.HandsFree
-        ? "Listening hands-free. Speak; type :help for commands."
-        : $"Hold {speech.TalkKeyName} and speak (double tap it for hands-free). Type :help for commands.");
+        ? "Listening hands-free. Speak. Type help and Enter here for commands; quit (or the bar's X) ends it."
+        : $"Hold {speech.TalkKeyName} and speak (double tap it for hands-free). Type help and Enter here for commands; quit (or the bar's X) ends it.");
 if (!options.Act) Console.WriteLine("--no-act: Part 2 only, nothing is done.");
 
 if (options.WavPath is not null)
@@ -150,41 +163,140 @@ if (options.WavPath is not null)
     return 0;
 }
 
-while (Console.ReadLine() is { } line)
+// The console's own input, read on a thread of its own so that the bar's close button can end the
+// loop while a line is half typed.
+var typed = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+new Thread(() =>
 {
-    line = line.Trim();
-    if (line.Length == 0) continue;
-    var parts = line.TrimStart(':').Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-    var arg = parts.Length > 1 ? parts[1] : "";
-    switch (parts.FirstOrDefault()?.ToLowerInvariant())
+    while (Console.ReadLine() is { } line) typed.Writer.TryWrite(line);
+    typed.Writer.TryComplete();
+})
+{ IsBackground = true, Name = "voice console input" }.Start();
+
+while (!quit.Task.IsCompleted)
+{
+    var next = typed.Reader.WaitToReadAsync().AsTask();
+    if (await Task.WhenAny(next, quit.Task) == quit.Task || !await next) break;
+    while (!quit.Task.IsCompleted && typed.Reader.TryRead(out var line))
     {
-        case "quit" or "exit" or "q":
-            return 0;
-        case "act":
-            session.Options = session.Options with { Act = arg != "off" };
-            session.Print(session.Options.Act ? "  (acting)" : "  (Part 2 only)");
-            break;
-        case "screen":
-            session.Post(session.ShowScreenAsync);
-            break;
-        case "slm":
-            if (arg is "on" or "off") pipeline.Escalation.Enabled = arg == "on";
-            session.Print($"  Block 6b: {(pipeline.Escalation.Enabled ? "on" : "off (:slm on)")}; model: {slm.Status()}");
-            break;
-        case "json":
-            session.Options = session.Options with { Json = arg != "off" };
-            session.Print(session.Options.Json ? "  (contract messages on)" : "  (contract messages off)");
-            break;
-        case "apps":
-            foreach (var appLine in AppLookup.Describe(apps, arg)) session.Print(appLine);
-            break;
-        case "hands-free":
-            speech.SetHandsFree(arg != "off");
-            session.Print(arg != "off" ? "  (hands-free on)" : $"  (hands-free off: hold {speech.TalkKeyName})");
-            break;
-        default:
-            session.Print(Usage);
-            break;
+        if (ConsoleCommand.Parse(line) is not (var command, var arg)) continue;
+        switch (command)
+        {
+            case "quit" or "exit" or "q":
+                quit.TrySetResult();
+                break;
+            case "act":
+                session.Options = session.Options with { Act = arg != "off" };
+                session.Print(session.Options.Act ? "  (acting)" : "  (Part 2 only)");
+                break;
+            case "screen":
+                session.Post(session.ShowScreenAsync);
+                break;
+            case "slm":
+                if (arg is "on" or "off") pipeline.Escalation.Enabled = arg == "on";
+                session.Print($"  Block 6b: {(pipeline.Escalation.Enabled ? "on" : "off (slm on)")}; model: {slm.Status()}" +
+                    (slmServer is null ? "" : slmServer.HasExited ? "; the server this console started has stopped" : "; server started by this console"));
+                if (assist is OpenAiCompatibleAssist) _ = Task.Run(async () => session.Print($"  Block 6b: {(await slm.TestAsync(TimeSpan.FromSeconds(30))).Line}"));
+                break;
+            case "json":
+                session.Options = session.Options with { Json = arg != "off" };
+                session.Print(session.Options.Json ? "  (contract messages on)" : "  (contract messages off)");
+                break;
+            case "apps":
+                foreach (var appLine in AppLookup.Describe(apps, arg)) session.Print(appLine);
+                break;
+            case "hands-free":
+                speech.SetHandsFree(arg != "off");
+                session.Print(arg != "off" ? "  (hands-free on)" : $"  (hands-free off: hold {speech.TalkKeyName})");
+                break;
+            default:
+                session.Print(Usage);
+                break;
+        }
     }
 }
+quit.TrySetResult();
 return 0;
+
+// Block 6b at start-up: a test question if the model answers; else the server started here (it
+// stops with this console), unless --no-slm-start, a replayed file, or nothing local to start.
+async Task<SlmServer?> StartSlmAsync()
+{
+    if (await slm.FirstCheckAsync(TimeSpan.FromSeconds(3)))
+    {
+        Console.WriteLine($"  Block 6b model: {slm.Status()}");
+        Console.WriteLine($"    {(await slm.TestAsync(TimeSpan.FromSeconds(10))).Line}");
+        return null;
+    }
+    if (assist is NullAssist)
+    {
+        Console.WriteLine($"  Block 6b model: {slm.Status()}");
+        return null;
+    }
+    var why = !options.StartSlm ? "--no-slm-start" : options.WavPath is not null ? "a replayed file" : null;
+    var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why) : null;
+    if (server is not null)
+    {
+        Console.WriteLine($"  Block 6b model: not running, so this console starts it ({SlmServer.ScriptName}: OpenVINO Model Server,");
+        Console.WriteLine("    Phi-4-mini on the GPU; about 10 s, and it stops when this console does). Commands the grammar");
+        Console.WriteLine("    knows work meanwhile; a line here says when the model answers.");
+        _ = server.Ended.ContinueWith(t =>
+        {
+            if (!quit.Task.IsCompleted) session.Print($"  (Block 6b: the model server stopped: {t.Result}; grammar only. {SlmServer.ScriptName} runs it by hand)");
+        }, TaskScheduler.Default);
+        return server;
+    }
+    Console.WriteLine($"  Block 6b model: {slm.Status()}");
+    Console.WriteLine($"    Not answering, and not started ({why}): a command the grammar does not know gets no second try.");
+    Console.WriteLine("    Start it in another window: powershell -ExecutionPolicy Bypass -File scripts\\ovms-gpu.ps1 (a line here says when it answers)");
+    return null;
+}
+
+// --slm: is the model there, does it answer? Starts it for the check (and stops it after) if need be.
+static async Task<int> CheckSlmAsync(ILanguageAssist assist, SlmConfig config, bool start)
+{
+    await using var watch = new SlmWatch(assist, Console.WriteLine);
+    Console.WriteLine("Block 6b check: is the model running, and does it answer?");
+    if (assist is NullAssist)
+    {
+        Console.WriteLine($"  {watch.Status()}");
+        return 1;
+    }
+    SlmServer? server = null;
+    try
+    {
+        if (!await watch.FirstCheckAsync(TimeSpan.FromSeconds(3)))
+        {
+            Console.WriteLine($"  Not running: {watch.Status()}");
+            if (!start)
+            {
+                Console.WriteLine("  --no-slm-start: not starting it.");
+                return 1;
+            }
+            server = SlmServer.TryStart(assist, config, out var why);
+            if (server is null)
+            {
+                Console.WriteLine($"  Cannot start it: {why}");
+                return 1;
+            }
+            Console.WriteLine($"  Starting it ({SlmServer.ScriptName}: OpenVINO Model Server, on the GPU); waiting up to 3 minutes...");
+            var startedAt = Stopwatch.StartNew();
+            if (!await watch.WaitUntilUpAsync(TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(3), server.Ended))
+            {
+                Console.WriteLine(server.Ended.IsCompleted ? $"  The server stopped: {await server.Ended}" : "  No answer within 3 minutes.");
+                return 1;
+            }
+            Console.WriteLine($"  Running after {startedAt.Elapsed.TotalSeconds:0} s.");
+        }
+        Console.WriteLine($"  {watch.Status()}");
+        var (answered, line) = await watch.TestAsync(TimeSpan.FromSeconds(60));
+        Console.WriteLine($"  {line}");
+        Console.WriteLine(answered ? "  Block 6b works." : "  Block 6b does not work yet.");
+        if (server is not null) Console.WriteLine("  Stopping the server this check started (the voice console starts its own).");
+        return answered ? 0 : 1;
+    }
+    finally
+    {
+        server?.Dispose();
+    }
+}

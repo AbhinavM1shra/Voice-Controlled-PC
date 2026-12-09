@@ -548,4 +548,24 @@ public class SlmEscalationTests
         Assert.Equal("http://127.0.0.1:8000/v1", OpenAiCompatibleAssist.Ipv4("http://localhost:8000/v1"));
         Assert.Equal("http://localhostess:8000/v1", OpenAiCompatibleAssist.Ipv4("http://localhostess:8000/v1"));
     }
+
+    // OVMS answers /v1/models at once, with an empty list until the model has loaded (a few s on
+    // the GPU), and 404 for a question meanwhile: empty is "still loading", not up.
+    [Theory]
+    [InlineData("""{"data":[],"object":"list"}""", false)]
+    [InlineData("""{"data":[{"id":"OpenVINO/Phi-4-mini-instruct-int4-ov"}],"object":"list"}""", true)]
+    public async Task A_server_that_lists_no_model_yet_is_still_loading(string models, bool available)
+    {
+        using var assist = new OpenVinoAssist(Run.Data.Config.Slm, new ModelsHandler(models));
+
+        Assert.Equal(available, await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
+        if (available) Assert.Equal("OpenVINO/Phi-4-mini-instruct-int4-ov", assist.Model);
+        else Assert.Contains("still loading", assist.LastError);
+    }
+
+    private sealed class ModelsHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") });
+    }
 }

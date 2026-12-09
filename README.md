@@ -106,8 +106,15 @@ toggles it). Options:
 | `--pretty` | `--json`, indented. |
 | `--no-bar` | No status bar. By default his bar (Block 11) sits at the top of the screen, as Voice Access does: what was heard, what runs and how it went, Block 9's questions, the mode, and stop, mode and microphone buttons. Never with `--wav`. |
 
-While it runs, type `:act on|off`, `:screen`, `:slm [on|off]` (is Block 6b's model answering?),
-`:apps [name]` (what an app name starts), `:json on|off`, `:hands-free on|off`, `:help` or `:quit`.
+| `--slm` | Block 6b: check the model (starting it if it is not running), ask it a test question, then exit. |
+| `--no-slm-start` | Block 6b: do not start the model server when it is not running. |
+
+While it runs, type in its window and press Enter (the `:` is optional, and `;` counts as one,
+since Right Shift, the talk key, is swallowed while held): `slm [on|off]` (is Block 6b's model
+answering? asks it a test question), `apps [name]` (what an app name starts), `act on|off`,
+`screen`, `json on|off`, `hands-free on|off`, `help` or `quit`. The bar's close button ("Close
+voice control") quits too, as in his own bar app: the microphone, the talk key and a model server
+this console started all stop (2026-12-09; before, the console carried on without the bar).
 
 Each utterance prints one line per block (2026-12-09), so you can see where it went:
 
@@ -123,13 +130,28 @@ Each utterance prints one line per block (2026-12-09), so you can see where it w
 Block 6b's line says why the model was not asked ("dictation, not a command", "the model is not
 running", "speech confidence 0.55 is below slm.min_confidence 0.60", ...), what it picked, or why
 its answer was not used. At start-up a `Block 6b model:` line says whether the model answers, and
-a line appears whenever it starts or stops answering (checked every 5 s). A screen read that
+a line appears whenever it starts or stops answering (checked every 5 s); each time it comes up it
+is asked a test question ("What is 2 + 3?") and the line gives its answer and the time it took. A screen read that
 fails because an element vanished mid-read (a page loading) is read once more, then falls back to
 the focused app and field, so the words still reach Block 5 instead of being dropped.
 
 The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
-To use it, run OpenVINO Model Server with Phi-4-mini at `http://127.0.0.1:8000/v1`
-(`scripts\ovms-gpu.ps1`); see Block 6b below.
+When nothing answers at `slm.openvino_endpoint` and that is this machine, the console starts
+`scripts\ovms-gpu.ps1` itself (OpenVINO Model Server with Phi-4-mini on the GPU, about 10 s to
+load), hidden, with its output kept in memory only, and stops it when the console ends: a Windows
+job object stops it even if the console is killed. A server you started yourself is left running.
+`--no-slm-start` turns this off. The server lists its model only once it is loaded, and Block 6b
+counts it as up only then (before, an empty list counted as up and the first questions got 404).
+See Block 6b below.
+
+```text
+dotnet run --project src/Assistant.Voice -- --slm
+  ...
+  Starting it (ovms-gpu.ps1: OpenVINO Model Server, on the GPU); waiting up to 3 minutes...
+  Running after 8 s.
+  test question "What is 2 + 3?" answered "5" in 564 ms
+  Block 6b works.
+```
 
 Microphone audio never touches the disk: it stays in his in-memory buffers from Block 1 to Block
 4. What to say, and what each line should do, is in
