@@ -427,7 +427,8 @@
   mode: dictation
   list: numbered
   expect: dictation
-  args: { text: "Review the budget." }
+  args: { text: "Review the budget" }
+  note: a short list item has no full stop (formatting.yaml lists.item_full_stop, 12 Dec)
 - id: J05
   group: J lists in Word
   say: next item
@@ -908,3 +909,58 @@
   mode: dictation
   expect: dictation
   note: after "default mode" the focused field decides again
+
+# ==== Q. Dictation formatting from context (12 Dec 2026, data/formatting.yaml) ==================
+- id: Q01
+  group: Q dictation formatting
+  say: it costs five hundred dollars
+  mode: dictation
+  expect: dictation
+  args: { text: "It costs $500." }
+- id: Q02
+  group: Q dictation formatting
+  say: i bought a lenovo thinkpad x one
+  mode: dictation
+  expect: dictation
+  args: { text: "I bought a Lenovo ThinkPad X1." }
+- id: Q03
+  group: Q dictation formatting
+  say: i have three kids and twenty five cousins
+  mode: dictation
+  expect: dictation
+  args: { text: "I have three kids and 25 cousins." }
+- id: Q04
+  group: Q dictation formatting
+  say: sales grew twenty percent in twenty twenty five
+  mode: dictation
+  expect: dictation
+  args: { text: "Sales grew 20% in 2025." }
+- id: Q05
+  group: Q dictation formatting
+  say: no one wants to meet at four thirty pm
+  mode: dictation
+  expect: dictation
+  args: { text: "No one wants to meet at 4:30 PM." }
+- id: Q06
+  group: Q dictation formatting
+  say: literal five hundred dollars
+  mode: dictation
+  expect: dictation
+  args: { text: "Five hundred dollars." }
+  note: literal is never formatted (cleaned and punctuated as before, no $500)
+- id: Q07
+  group: Q dictation formatting
+  say: i need three things / one milk / two eggs / three bread
+  app: word
+  mode: dictation
+  expect: dictation
+  args: { text: "Bread" }
+  results: 7
+  note: an implicit list - lead-in, list_start, item, list_next, item, list_next, item
+- id: Q08
+  group: Q dictation formatting
+  say: i have one cat and two dogs and three fish
+  mode: dictation
+  expect: dictation
+  args: { text: "I have one cat and two dogs and three fish." }
+  note: counting in prose is not a list

@@ -1,0 +1,806 @@
+using System.Globalization;
+using System.Text;
+using Assistant.Contracts;
+using Assistant.Understand.Text;
+
+namespace Assistant.Understand.Dictation.Formatting;
+
+/// <summary>What the formatter knows about where the text goes.</summary>
+/// <param name="Field">The focused field's kind, if any.</param>
+/// <param name="AppProcess">The focused app's process name ("EXCEL", "notepad").</param>
+/// <param name="TextBefore">Text just before the caret, when the screen model could read it.</param>
+public sealed record FormatContext(FieldKind? Field = null, string? AppProcess = null, string? TextBefore = null)
+{
+    public static readonly FormatContext None = new();
+
+    public static FormatContext Of(ScreenSnapshot? screen) =>
+        screen is null ? None : new(screen.FocusedField?.Kind, screen.FocusedApp.Process, screen.FocusedField?.TextBefore);
+}
+
+/// <summary>One rewrite the formatter made, for the voice log and for undoing.</summary>
+public sealed record FormatEdit(string Rule, string From, string To);
+
+public sealed record FormatResult(string Text, IReadOnlyList<FormatEdit> Edits);
+
+/// <summary>
+/// Step 1 of smarter dictation formatting (12 Dec 2026): decides how dictated words are written
+/// from the words around them, with rules only, in well under a millisecond. Runs on Block 7's
+/// finished text (cleaned, sentence-cased, spoken punctuation applied). In order, per position:
+/// <list type="number">
+/// <item>Vocabulary: the user's words, matched ignoring case, spaces and "one"/"1" ("think pad x one" -> "ThinkPad X1").</item>
+/// <item>Overrides: "numeral five" -> 5, "spelled twelve" -> twelve.</item>
+/// <item>Digit runs: four or more single digits ("four two four two") -> a code, 4242.</item>
+/// <item>Clock times ("four thirty pm" -> 4:30 PM, "at five thirty" -> at 5:30), dates ("june twenty
+/// first twenty twenty six" -> June 21, 2026), years after a cue ("in twenty twenty" -> in 2020).</item>
+/// <item>Names and models ("X one" -> X1, "Windows eleven" -> Windows 11, "iPhone fifteen pro" -> iPhone 15 Pro),
+/// labels ("page five" -> page 5).</item>
+/// <item>Money ("five hundred dollars" -> $500, "two million rupees" -> ₹2 million, "$5.50"), units
+/// ("twenty percent" -> 20%, "five kilograms" -> 5 kg), measures and ages (5 miles, 3 years old).</item>
+/// <item>Plain counts: idioms keep words ("no one", "one of"); a sentence starts with words; ranges
+/// keep one style ("between 5 and 15"); spreadsheets and code always digits; otherwise words below
+/// numbers.words_below (10), digits above, with thousands separators.</item>
+/// </list>
+/// It never drops or reorders words except the override words and the unit words it turns into symbols.
+/// </summary>
+public sealed class DictationFormatter(FormattingRules rules)
+{
+    public FormattingRules Rules { get; } = rules;
+
+    /// <summary>Vocabulary keys to entries, built once.</summary>
+    private readonly Dictionary<string, VocabularyEntry> _vocabulary = BuildIndex(rules);
+
+    /// <summary>Units' spoken forms split into words, built once.</summary>
+    private readonly List<(string[] Words, UnitRule Rule)> _units =
+        rules.Units.SelectMany(u => u.Said.Select(said => (said.Split(' '), u))).ToList();
+
+    private static Dictionary<string, VocabularyEntry> BuildIndex(FormattingRules rules)
+    {
+        var index = new Dictionary<string, VocabularyEntry>(StringComparer.Ordinal);
+        foreach (var entry in rules.Vocabulary)
+            foreach (var key in entry.Keys)
+                index.TryAdd(key, entry);
+        return index;
+    }
+
+    public FormatResult Format(string text, FormatContext? context = null)
+    {
+        if (!Rules.Enabled || string.IsNullOrWhiteSpace(text)) return new(text, []);
+        return new Pass(this, Rules, context ?? FormatContext.None, Tokenize(text)).Run();
+    }
+
+    // ---- tokens -------------------------------------------------------------------------------
+
+    /// <summary>A word with the punctuation around it: "(5," is Lead "(", Core "5", Trail ",".</summary>
+    internal sealed class Tok(string lead, string core, string trail, bool locked = false)
+    {
+        public string Lead { get; set; } = lead;
+        public string Core { get; set; } = core;
+        public string Trail { get; set; } = trail;
+        /// <summary>Written by a rule already (vocabulary, a number): later rules leave it.</summary>
+        public bool Locked { get; set; } = locked;
+        /// <summary>A word from the user's vocabulary ("ThinkPad X1"): a number after it is a model number.</summary>
+        public bool FromVocabulary { get; init; }
+        public string Key { get; } = KeyOf(core);
+
+        public override string ToString() => Lead + Core + Trail;
+    }
+
+    internal static string KeyOf(string core)
+    {
+        var sb = new StringBuilder(core.Length);
+        foreach (var ch in core.ToLowerInvariant())
+        {
+            if (ch is '\'' or '’' or '.') continue;
+            sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    internal static List<Tok> Tokenize(string text)
+    {
+        var list = new List<Tok>();
+        foreach (var raw in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var first = -1;
+            var last = -1;
+            for (var k = 0; k < raw.Length; k++)
+            {
+                if (!char.IsLetterOrDigit(raw[k])) continue;
+                if (first < 0) first = k;
+                last = k;
+            }
+            if (first < 0)
+            {
+                // Punctuation alone ("-", "&"): its own token with no core.
+                list.Add(new Tok(raw, "", ""));
+                continue;
+            }
+            // "-3" keeps its sign in the core.
+            if (first == 1 && raw[0] == '-' && char.IsAsciiDigit(raw[1])) first = 0;
+            var lead = raw[..first];
+            var core = raw[first..(last + 1)];
+            var trail = raw[(last + 1)..];
+            // "twenty-one", "forty-five": number words split so the reader sees each one.
+            var hyphenParts = core.Split('-');
+            if (hyphenParts.Length > 1 && hyphenParts.All(p => p.Length > 0 && NumberWords.IsNumberWord(p.ToLowerInvariant())))
+            {
+                for (var p = 0; p < hyphenParts.Length; p++)
+                {
+                    list.Add(new Tok(p == 0 ? lead : "", hyphenParts[p], p == hyphenParts.Length - 1 ? trail : ""));
+                }
+                continue;
+            }
+            list.Add(new Tok(lead, core, trail));
+        }
+        return list;
+    }
+
+    private static readonly char[] SentenceEnds = ['.', '!', '?'];
+
+    // ---- one pass ---------------------------------------------------------------------------
+
+    private sealed class Pass(DictationFormatter owner, FormattingRules r, FormatContext context, List<Tok> input)
+    {
+        private readonly List<Tok> _out = [];
+        private readonly List<FormatEdit> _edits = [];
+        private List<Tok> _in = input;
+        private int _forceDigitsAt = -1;
+        private bool _digitsEverywhere;
+        private bool _preferDigits;
+
+        public FormatResult Run()
+        {
+            _digitsEverywhere = context.Field is FieldKind.Code or FieldKind.Terminal
+                || (context.AppProcess is { } app && r.DigitsApps.Contains(TextNorm.Simplify(app)));
+            _preferDigits = PrefersDigits(context.TextBefore);
+            _in = ApplyVocabulary(_in);
+
+            var i = 0;
+            while (i < _in.Count)
+            {
+                var next = Step(i);
+                if (next <= i)
+                {
+                    _out.Add(_in[i]);
+                    next = i + 1;
+                }
+                i = next;
+            }
+            return new FormatResult(string.Join(' ', _out.Select(t => t.ToString()).Where(s => s.Length > 0)), _edits);
+        }
+
+        /// <summary>Tries every rule at <paramref name="i"/>; returns the index after what it wrote, or i to copy the token.</summary>
+        private int Step(int i)
+        {
+            var tok = _in[i];
+            if (tok.Locked || tok.Core.Length == 0) return i;
+
+            FixTrailingCurrency(tok);
+            if (Override(i) is int o) return o;
+            if (DigitRun(i) is int d) return d;
+            if (ClockTime(i) is int t) return t;
+            if (Date(i) is int dt) return dt;
+            if (Year(i) is int y) return y;
+            if (Number(i) is int n) return n;
+            return i;
+        }
+
+        // ---- vocabulary ----------------------------------------------------------------
+
+        private List<Tok> ApplyVocabulary(List<Tok> toks)
+        {
+            var index = owner._vocabulary;
+            if (index.Count == 0) return toks;
+
+            var result = new List<Tok>(toks.Count);
+            var i = 0;
+            while (i < toks.Count)
+            {
+                var matched = false;
+                for (var len = Math.Min(6, toks.Count - i); len >= 1 && !matched; len--)
+                {
+                    // Only inside one stretch of words: no sentence punctuation in the middle.
+                    if (Enumerable.Range(i, len - 1).Any(k => toks[k].Trail.Length > 0) || Enumerable.Range(i + 1, len - 1).Any(k => toks[k].Lead.Length > 0)) continue;
+                    var cores = toks.Skip(i).Take(len).Select(t => t.Core).ToList();
+                    if (cores.Any(c => c.Length == 0)) continue;
+                    var parts = cores.SelectMany(TextNorm.Parts).ToList();
+                    var keys = new[] { VocabularyKeys.Build(parts, digits: true), VocabularyKeys.Build(parts, digits: false) };
+                    foreach (var key in keys)
+                    {
+                        if (key.Length < 2 || !index.TryGetValue(key, out var entry)) continue;
+                        var said = string.Join(' ', cores);
+                        var first = toks[i];
+                        var last = toks[i + len - 1];
+                        // "Lenovo" already written right: keep the token as it is, but locked.
+                        result.Add(new Tok(first.Lead, entry.Written, last.Trail, locked: true) { FromVocabulary = true });
+                        if (!string.Equals(said, entry.Written, StringComparison.Ordinal)) _edits.Add(new("vocabulary", said, entry.Written));
+                        i += len;
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched)
+                {
+                    result.Add(toks[i]);
+                    i++;
+                }
+            }
+            return result;
+        }
+
+        // ---- overrides -----------------------------------------------------------------
+
+        /// <summary>"numeral five" -> 5; "spelled twelve" -> twelve. The override words are dropped.</summary>
+        private int? Override(int i)
+        {
+            foreach (var (prefixes, digits) in new[] { (r.DigitsPrefixes, true), (r.WordsPrefixes, false) })
+            {
+                foreach (var prefix in prefixes)
+                {
+                    if (!Matches(i, prefix)) continue;
+                    var at = i + prefix.Count;
+                    if (ParseAt(at) is not { } number) continue;
+                    string written;
+                    if (digits)
+                    {
+                        written = number.IsOrdinal ? NumberWords.OrdinalDigits((long)number.Value)
+                            : number.Scale is not null ? $"{number.ScaleBase} {number.Scale}"
+                            : number.IsDecimal || number.IsVersion ? number.Digits
+                            : number.Digits;
+                    }
+                    else
+                    {
+                        if (number.Value != decimal.Truncate(number.Value) || number.Value > 999_999_999 || number.IsVersion) continue;
+                        written = number.IsOrdinal ? NumberWords.ToOrdinalWords((long)number.Value) : NumberWords.ToWords((long)number.Value);
+                    }
+                    return Emit(i, number.End, written, digits ? "numeral" : "spelled", leadFrom: at);
+                }
+            }
+            return null;
+        }
+
+        // ---- digit runs ----------------------------------------------------------------
+
+        /// <summary>"four two four two" -> 4242; "nine eight oh one" -> 9801. A code, PIN or phone number.</summary>
+        private int? DigitRun(int i)
+        {
+            var sb = new StringBuilder();
+            var k = i;
+            while (k < _in.Count)
+            {
+                var t = _in[k];
+                if (k > i && (t.Locked || t.Lead.Length > 0)) break;
+                var key = t.Key;
+                int digit;
+                if (key.Length == 1 && char.IsAsciiDigit(key[0])) digit = key[0] - '0';
+                else if (NumberWords.IsUnit(key)) NumberWords.TryDigit(key, out digit);
+                else if (key is "oh" or "o" && sb.Length > 0) digit = 0;
+                else break;
+                sb.Append((char)('0' + digit));
+                k++;
+                if (t.Trail.Length > 0) break;
+            }
+            if (sb.Length < r.DigitRunMin) return null;
+            return Emit(i, k, sb.ToString(), "digit_run");
+        }
+
+        // ---- times, dates, years ------------------------------------------------------
+
+        /// <summary>"four thirty pm" -> 4:30 PM, "ten am" -> 10 AM, "at five thirty" -> at 5:30, "7 30 p m" -> 7:30 PM.</summary>
+        private int? ClockTime(int i)
+        {
+            if (!Hour(i, out var hour)) return null;
+            var k = i + 1;
+            int? minute = null;
+            if (_in[i].Trail.Length == 0 && Minute(k, out var m, out var afterMinute))
+            {
+                minute = m;
+                k = afterMinute;
+            }
+            var end = k;
+            string? meridiem = null;
+            if (_in[end - 1].Trail.Length == 0)
+            {
+                if (end < _in.Count && _in[end].Key is "am" or "pm" && !_in[end].Locked)
+                {
+                    meridiem = _in[end].Key == "am" ? r.Am : r.Pm;
+                    end++;
+                }
+                else if (end + 1 < _in.Count && _in[end].Key is "a" or "p" && _in[end].Trail.Length == 0 && _in[end + 1].Key == "m")
+                {
+                    meridiem = _in[end].Key == "a" ? r.Am : r.Pm;
+                    end += 2;
+                }
+            }
+            if (meridiem is null)
+            {
+                // No am / pm: a clock time only with minutes and a cue before ("at five thirty").
+                if (minute is null || _out.Count == 0 || !r.TimeCues.Contains(_out[^1].Key) || _out[^1].Trail.Length > 0) return null;
+                // "at five thirty dollars" is not a time.
+                if (IsUnitOrCurrencyAt(end)) return null;
+            }
+            var written = minute is int mm ? $"{hour}:{mm:00}" : hour.ToString(CultureInfo.InvariantCulture);
+            if (meridiem is not null) written += " " + meridiem;
+            return Emit(i, end, written, "time");
+        }
+
+        private bool Hour(int i, out int hour)
+        {
+            hour = 0;
+            var key = _in[i].Key;
+            if (NumberWords.SmallValue(key) is int v && !NumberWords.IsOrdinalWord(key) && v is >= 1 and <= 12) { hour = v; return true; }
+            if (key.Length is 1 or 2 && key.All(char.IsAsciiDigit) && int.Parse(key, CultureInfo.InvariantCulture) is >= 1 and <= 12 and var h) { hour = h; return true; }
+            return false;
+        }
+
+        /// <summary>"thirty", "forty five", "oh five", "fifteen", "30", "05".</summary>
+        private bool Minute(int k, out int minute, out int after)
+        {
+            minute = 0;
+            after = k;
+            if (k >= _in.Count || _in[k].Locked || _in[k].Lead.Length > 0) return false;
+            var key = _in[k].Key;
+            if (key.Length == 2 && key.All(char.IsAsciiDigit)) { minute = int.Parse(key, CultureInfo.InvariantCulture); after = k + 1; return minute < 60; }
+            if (key is "oh" or "o" && k + 1 < _in.Count && _in[k].Trail.Length == 0 && NumberWords.SmallValue(_in[k + 1].Key) is int u && u is >= 1 and <= 9 && NumberWords.IsUnit(_in[k + 1].Key))
+            {
+                minute = u;
+                after = k + 2;
+                return true;
+            }
+            var value = NumberWords.SmallValue(key);
+            if (value is null || NumberWords.IsOrdinalWord(key) || value < 10) return false;
+            minute = value.Value;
+            after = k + 1;
+            if (minute >= 20 && minute % 10 == 0 && _in[k].Trail.Length == 0 && k + 1 < _in.Count && NumberWords.IsUnit(_in[k + 1].Key) && NumberWords.SmallValue(_in[k + 1].Key) is int unit and > 0)
+            {
+                minute += unit;
+                after = k + 2;
+            }
+            return minute < 60;
+        }
+
+        /// <summary>"june twenty first" -> June 21; "march fifth twenty twenty six" -> March 5, 2026; "the twenty first of june" -> the 21st of June.</summary>
+        private int? Date(int i)
+        {
+            var tok = _in[i];
+            if (r.Months.TryGetValue(tok.Key, out var month) && tok.Trail.Length == 0)
+            {
+                // "march", "may" are also ordinary words: a date only when the recogniser gave them a capital.
+                if (r.AmbiguousMonths.Contains(tok.Key) && !char.IsUpper(tok.Core[0])) return null;
+                if (Day(i + 1) is not { } day) return null;
+                var end = day.End;
+                var written = $"{month} {day.Value}";
+                if ((_in[end - 1].Trail.Length == 0 || _in[end - 1].Trail == ",") && YearAt(end) is { } year)
+                {
+                    written += ", " + year.Year.ToString(CultureInfo.InvariantCulture);
+                    end = year.End;
+                }
+                return Emit(i, end, written, "date");
+            }
+            // Day then "of"? then month: "the twenty first of june", "21st June". A spelled cardinal
+            // needs "of" ("three June meetings" is not a date).
+            if (Day(i) is not { } d || d.End >= _in.Count || _in[d.End - 1].Trail.Length > 0) return null;
+            var k = d.End;
+            var of = _in[k].Key == "of" && _in[k].Trail.Length == 0;
+            if (of) k++;
+            if (k >= _in.Count || !r.Months.TryGetValue(_in[k].Key, out var m2)) return null;
+            if (!of && !d.Ordinal && !d.Digits) return null;
+            if (!of && r.AmbiguousMonths.Contains(_in[k].Key) && !char.IsUpper(_in[k].Core[0])) return null;
+            var dayText = of || d.Ordinal ? NumberWords.OrdinalDigits(d.Value) : d.Value.ToString(CultureInfo.InvariantCulture);
+            var text = of ? $"{dayText} of {m2}" : $"{dayText} {m2}";
+            var stop = k + 1;
+            if (_in[k].Trail.Length == 0 && YearAt(stop) is { } y)
+            {
+                text += " " + y.Year.ToString(CultureInfo.InvariantCulture);
+                stop = y.End;
+            }
+            return Emit(i, stop, text, "date");
+        }
+
+        private (int End, int Value, bool Ordinal, bool Digits)? Day(int k)
+        {
+            if (k >= _in.Count || _in[k].Locked) return null;
+            var key = _in[k].Key;
+            if (NumberWords.TryOrdinalDigits(key, out var od) && od is >= 1 and <= 31) return (k + 1, (int)od, true, true);
+            if (key.Length is 1 or 2 && key.All(char.IsAsciiDigit) && int.Parse(key, CultureInfo.InvariantCulture) is >= 1 and <= 31 and var dd) return (k + 1, dd, false, true);
+            if (NumberWords.SmallValue(key) is not int v) return null;
+            var ordinal = NumberWords.IsOrdinalWord(key);
+            var end = k + 1;
+            // "twenty first", "thirty one"
+            if (!ordinal && v is 20 or 30 && _in[k].Trail.Length == 0 && end < _in.Count && NumberWords.SmallValue(_in[end].Key) is int u and >= 1 and <= 9)
+            {
+                ordinal = NumberWords.IsOrdinalWord(_in[end].Key);
+                v += u;
+                end++;
+            }
+            return v is >= 1 and <= 31 ? (end, v, ordinal, false) : null;
+        }
+
+        /// <summary>A year at k: "twenty twenty six", "nineteen ninety", "two thousand twenty six", "2026".</summary>
+        private (int End, int Year)? YearAt(int k)
+        {
+            if (k >= _in.Count || _in[k].Locked || _in[k].Lead.Length > 0) return null;
+            var key = _in[k].Key;
+            if (key.Length == 4 && key.All(char.IsAsciiDigit)) return (k + 1, int.Parse(key, CultureInfo.InvariantCulture));
+            var keys = Keys(k);
+            if (NumberWords.ParseYearPairs(keys, 0) is { } pairs) return (k + pairs.End, pairs.Year);
+            if (NumberWords.Parse(keys, 0) is { IsOrdinal: false, IsDecimal: false, Scale: null } n && n.Value is >= 1000 and <= 2199 && !n.FromDigits)
+                return (k + n.End, (int)n.Value);
+            return null;
+        }
+
+        /// <summary>"in twenty twenty six" -> in 2026, "since two thousand nineteen" -> since 2019.</summary>
+        private int? Year(int i)
+        {
+            if (_out.Count == 0 || !r.YearCues.Contains(_out[^1].Key) || _out[^1].Trail.Length > 0) return null;
+            if (YearAt(i) is not { } year) return null;
+            if (_in[i].Key.All(char.IsAsciiDigit)) return null; // already digits
+            // "in twenty twenty minutes": the year must not be followed by a unit or measure.
+            if (IsUnitOrCurrencyAt(year.End) || IsMeasureAt(year.End)) return null;
+            return Emit(i, year.End, year.Year.ToString(CultureInfo.InvariantCulture), "year");
+        }
+
+        // ---- numbers in context ---------------------------------------------------------
+
+        private int? Number(int i)
+        {
+            if (ParseAt(i) is not { } n) return null;
+            var end = n.End;
+            var first = _in[i];
+            var prev = _out.Count > 0 ? _out[^1] : null;
+            var prevKey = prev is null ? "" : LastWordKey(prev);
+            var atStart = AtSentenceStart();
+            var forced = _forceDigitsAt == i;
+            _forceDigitsAt = -1;
+
+            // 1. Idioms keep their words: "no one", "one of", "the first".
+            if (!n.FromDigits && InIdiom(i, end)) return CopyWords(i, end);
+
+            // 2. Money: "five hundred dollars", "$" from a following currency word, cents.
+            if (!n.IsOrdinal && !n.IsVersion && CurrencyAt(end) is { } cur)
+            {
+                var k = cur.End;
+                var amount = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits);
+                // "and fifty cents"
+                if (n.Scale is null && !n.IsDecimal && k + 1 < _in.Count && _in[k - 1].Trail.Length == 0 && _in[k].Key == "and"
+                    && ParseAt(k + 1) is { IsOrdinal: false, IsDecimal: false, Scale: null } cents && cents.Value is >= 1 and <= 99
+                    && cents.End < _in.Count && r.MinorUnits.Contains(_in[cents.End].Key))
+                {
+                    amount = $"{MoneyDigits(n.Digits)}.{(int)cents.Value:00}";
+                    k = cents.End + 1;
+                }
+                else if (n.Scale is null && n.IsDecimal && n.Digits.Split('.')[1].Length == 1)
+                {
+                    amount = MoneyDigits(n.Digits) + "0";
+                }
+                return Emit(i, k, cur.Symbol + amount, "currency");
+            }
+
+            // 3. Units: "twenty percent" -> 20%, "five kilograms" -> 5 kg.
+            if (!n.IsOrdinal && !n.IsVersion && UnitAt(end) is { } unit)
+            {
+                var figure = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : Grouped(n);
+                return Emit(i, unit.End, figure + (unit.Rule.Joined ? "" : " ") + unit.Rule.Written, "unit");
+            }
+
+            // 4. Names and models: "X one" -> X1, "Windows eleven" -> Windows 11, "iPhone fifteen pro max", "RTX forty ninety".
+            if (!n.IsOrdinal && prev is not null && (prev.FromVocabulary ? VocabularyName(prev, end) : !prev.Locked && NameBefore(prev, prevKey, end) is not null))
+            {
+                var glue = !prev.FromVocabulary && NameBefore(prev, prevKey, end) is { Glue: true };
+                var digits = n.Digits;
+                var stop = end;
+                if (!n.FromDigits && !n.IsDecimal && PairsAt(i) is { } pairs && pairs.End > stop)
+                {
+                    digits = pairs.Digits;
+                    stop = pairs.End;
+                }
+                var said = Said(i, stop);
+                Tok tok;
+                if (glue)
+                {
+                    _out.RemoveAt(_out.Count - 1);
+                    tok = new Tok(prev.Lead, prev.Core + digits, _in[stop - 1].Trail, locked: true);
+                    said = prev.Core + " " + said;
+                }
+                else tok = new Tok(first.Lead, digits, _in[stop - 1].Trail, locked: true);
+                _out.Add(tok);
+                if (said != tok.Core) _edits.Add(new("name", said, tok.Core));
+                return Suffixes(stop, tok);
+            }
+
+            // 5. Labels: "page five", "step two", "version three", "chapter twelve".
+            if (!n.IsOrdinal && prev is not null && prev.Trail.Length == 0 && r.LabelNouns.Contains(prevKey))
+            {
+                return Emit(i, end, n.IsVersion || n.IsDecimal ? n.Digits : n.Digits, "label");
+            }
+
+            // 6. Versions and decimals are always digits.
+            if (n.IsVersion || n.IsDecimal) return Emit(i, end, n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : Grouped(n), "decimal");
+
+            // 7. Ages and measures: "three years old" -> 3 years old, "five miles" -> 5 miles, "fifty cents" -> 50 cents.
+            if (!n.IsOrdinal && (IsAgeAt(end) || IsMeasureAt(end) || end < _in.Count && r.MinorUnits.Contains(_in[end].Key) && _in[end].Key != "p"))
+            {
+                return Emit(i, end, Grouped(n), "measure");
+            }
+
+            // 8. Ranges and lists of numbers keep one style: "between five and fifteen" -> between 5 and 15.
+            var partner = RangePartner(end);
+            var bigPartner = partner is { } p && p.Value >= r.WordsBelow;
+
+            // 9. Ordinals: words for small ones ("first", "third"), digits above ("21st").
+            if (n.IsOrdinal)
+            {
+                var v = (long)n.Value;
+                var digits = _digitsEverywhere || v >= r.WordsBelow || forced;
+                if (digits && !atStart) return Emit(i, end, NumberWords.OrdinalDigits(v), "ordinal");
+                return n.FromDigits ? Emit(i, end, Cap(NumberWords.ToOrdinalWords(v), atStart), "ordinal") : CopyWords(i, end);
+            }
+
+            // 10. Plain counts.
+            var value = n.Value;
+            var wantDigits = _digitsEverywhere || forced || bigPartner || value >= r.WordsBelow || n.Scale is not null || (_preferDigits && value > 0);
+            if (atStart && !_digitsEverywhere && value <= 99 && value == decimal.Truncate(value) && value >= 0) wantDigits = false;
+            if (wantDigits)
+            {
+                if (partner is not null && (bigPartner || value >= r.WordsBelow)) _forceDigitsAt = partner.Value.Start;
+                var figure = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : Grouped(n);
+                return Emit(i, end, figure, "number");
+            }
+            // Words: from digits ("3 kids" -> "three kids"), or the words as said.
+            if (n.FromDigits)
+            {
+                if (value != decimal.Truncate(value) || value < 0) return CopyWords(i, end);
+                return Emit(i, end, Cap(NumberWords.ToWords((long)value), atStart), "number");
+            }
+            return CopyWords(i, end);
+        }
+
+        /// <summary>The number of a range or a short series right after this one: "to fifteen", "and 15", "or twenty".</summary>
+        private (int Start, decimal Value)? RangePartner(int end)
+        {
+            if (end >= _in.Count - 1) return null;
+            var connector = _in[end];
+            if (connector.Key is not ("to" or "and" or "or" or "through" or "thru" or "by" or "x") || connector.Locked) return null;
+            if (_in[end - 1].Trail.Length > 0 && _in[end - 1].Trail != ",") return null;
+            if (ParseAt(end + 1) is not { IsOrdinal: false } other) return null;
+            // "one to one meeting" and "one by one" are idioms, not ranges.
+            if (InIdiom(end + 1, other.End)) return null;
+            return (end + 1, other.Value);
+        }
+
+        // ---- context checks -------------------------------------------------------------
+
+        private sealed record NameMatch(bool Glue);
+
+        /// <summary>
+        /// Whether the word before a number makes it a model number: a single capital letter ("X") is
+        /// joined ("X1"); a brand ("Windows", "iPhone") or a capitalised name at a clause end gets a space.
+        /// </summary>
+        private NameMatch? NameBefore(Tok prev, string prevKey, int end)
+        {
+            if (prev.Trail.Length > 0 || prev.Core.Length == 0) return null;
+            var core = prev.Core;
+            var prevStart = _out.Count < 2 || _out[^2].Trail.IndexOfAny(SentenceEnds) >= 0;
+            // "X one", "A four": a single capital letter, not "I", not a sentence-initial "A".
+            if (core.Length == 1 && char.IsUpper(core[0]) && core != "I" && !(core == "A" && prevStart)) return new(true);
+            // "RTX 4090", "GPT 5": short all-capital names.
+            if (core.Length is >= 2 and <= 4 && core.All(char.IsUpper)) return new(false);
+            var capital = core.Any(char.IsUpper);
+            if (!capital || prevStart) return null;
+            if (r.Brands.Contains(prevKey)) return new(false);
+            // "Pixel eight.", "Galaxy S twenty four Ultra": a capitalised word, then the number at a clause end or before a suffix.
+            var clauseEnd = end >= _in.Count || _in[end - 1].Trail.Length > 0 || r.ModelSuffixes.Contains(_in[end].Key)
+                || (_in[end].Core.Length > 0 && char.IsUpper(_in[end].Core[0]));
+            return char.IsUpper(core[0]) && core != "I" && clauseEnd ? new(false) : null;
+        }
+
+        /// <summary>Model suffixes after a model number get capitals: "pro max" -> "Pro Max", "xl" -> "XL". Returns the index after them.</summary>
+        private int Suffixes(int k, Tok numberTok)
+        {
+            var end = k;
+            var last = numberTok;
+            while (end < _in.Count && last.Trail.Length == 0 && !_in[end].Locked && _in[end].Lead.Length == 0 && r.ModelSuffixes.Contains(_in[end].Key))
+            {
+                var s = _in[end];
+                var written = s.Core.Length <= 2 ? s.Core.ToUpperInvariant() : char.ToUpperInvariant(s.Core[0]) + s.Core[1..];
+                last = new Tok("", written, s.Trail, locked: true);
+                _out.Add(last);
+                end++;
+            }
+            return end;
+        }
+
+        /// <summary>A number right after a vocabulary name is a model number at a clause end or before a suffix: "Core Ultra seven".</summary>
+        private bool VocabularyName(Tok prev, int end) =>
+            prev.Trail.Length == 0 && prev.Core.Any(char.IsUpper)
+            && (end >= _in.Count || _in[end - 1].Trail.Length > 0 || r.ModelSuffixes.Contains(_in[end].Key)
+                || (_in[end].Core.Length > 0 && char.IsUpper(_in[end].Core[0])));
+
+        /// <summary>Model numbers said in pairs: "forty ninety" -> 4090, "thirty eighty" -> 3080.</summary>
+        private (int End, string Digits)? PairsAt(int k)
+        {
+            var keys = Keys(k);
+            if (keys.Count < 2) return null;
+            int? Two(string w) => NumberWords.IsOrdinalWord(w) ? null : NumberWords.SmallValue(w) is int v && v >= 10 ? v : null;
+            if (Two(keys[0]) is not int a) return null;
+            var q = 1;
+            if (Two(keys[q]) is not int b) return null;
+            q++;
+            if (b >= 20 && b % 10 == 0 && q < keys.Count && NumberWords.IsUnit(keys[q]) && NumberWords.SmallValue(keys[q]) is int u && u > 0) { b += u; q++; }
+            return (k + q, $"{a}{b:00}");
+        }
+
+        private bool InIdiom(int start, int end)
+        {
+            foreach (var idiom in r.Idioms)
+            {
+                // Any alignment of the idiom that covers [start, end).
+                for (var offset = 0; offset < idiom.Count; offset++)
+                {
+                    var from = start - offset;
+                    if (from < 0 || from + idiom.Count < end) continue;
+                    if (from + idiom.Count > _in.Count) continue;
+                    var ok = true;
+                    for (var q = 0; q < idiom.Count && ok; q++) ok = KeyAt(from + q) == idiom[q];
+                    if (ok) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The key of word k: from the output for words already written (so idioms see what was said), else the input.</summary>
+        private string KeyAt(int k) => k >= 0 && k < _in.Count ? _in[k].Key : "";
+
+        private (int End, string Symbol)? CurrencyAt(int k)
+        {
+            if (k >= _in.Count || _in[k].Locked) return null;
+            if (_in[k - 1].Trail.Length > 0) return null;
+            foreach (var (said, symbol) in r.Currencies)
+            {
+                if (Matches(k, said)) return (k + said.Count, symbol);
+            }
+            return null;
+        }
+
+        private (int End, UnitRule Rule)? UnitAt(int k)
+        {
+            if (k >= _in.Count || _in[k].Locked || _in[k - 1].Trail.Length > 0) return null;
+            (int End, UnitRule Rule)? best = null;
+            foreach (var (words, unit) in owner._units)
+            {
+                if (Matches(k, words) && (best is null || k + words.Length > best.Value.End)) best = (k + words.Length, unit);
+            }
+            // A one-letter or two-letter unit word must not be an ordinary word: "5 g" yes, "five m" no.
+            if (best is { } b && b.End == k + 1 && _in[k].Key.Length <= 2 && !_in[k].Core.Any(char.IsUpper) && !IsCommonUnitAbbreviation(_in[k].Key)) return null;
+            return best;
+        }
+
+        private static bool IsCommonUnitAbbreviation(string key) => key is "kg" or "km" or "cm" or "mm" or "mg" or "ml" or "gb" or "mb" or "tb" or "kb" or "kw" or "pc";
+
+        private bool IsUnitOrCurrencyAt(int k) => k < _in.Count && (UnitAt(k) is not null || CurrencyAt(k) is not null);
+
+        private bool IsMeasureAt(int k) => k < _in.Count && k > 0 && _in[k - 1].Trail.Length == 0 && !_in[k].Locked && r.MeasureNouns.Contains(_in[k].Key);
+
+        private bool IsAgeAt(int k) => k < _in.Count && k > 0 && _in[k - 1].Trail.Length == 0 && r.AgePhrases.Any(a => Matches(k, a));
+
+        private bool Matches(int k, IReadOnlyList<string> words)
+        {
+            if (k + words.Count > _in.Count) return false;
+            for (var q = 0; q < words.Count; q++)
+            {
+                var t = _in[k + q];
+                if (t.Locked || t.Key != words[q]) return false;
+                if (q < words.Count - 1 && t.Trail.Length > 0) return false;
+                if (q > 0 && t.Lead.Length > 0) return false;
+            }
+            return true;
+        }
+
+        private bool AtSentenceStart()
+        {
+            for (var k = _out.Count - 1; k >= 0; k--)
+            {
+                var t = _out[k];
+                var mark = (t.Core.Length > 0 ? t.Trail : t.Lead + t.Trail).TrimEnd('"', '\'', ')', '”', '’', ']');
+                if (t.Core.Length == 0 && mark.Length == 0) continue;
+                return mark.Length > 0 && SentenceEnds.Contains(mark[^1]);
+            }
+            return true;
+        }
+
+        /// <summary>The words from k up to the first sentence punctuation or locked word, as keys, for parsing.</summary>
+        private List<string> Keys(int k)
+        {
+            var keys = new List<string>();
+            for (var q = k; q < _in.Count; q++)
+            {
+                if (_in[q].Locked || (q > k && _in[q].Lead.Length > 0) || _in[q].Core.Length == 0) break;
+                keys.Add(_in[q].Key);
+                if (_in[q].Trail.Length > 0) break;
+            }
+            return keys;
+        }
+
+        private SpokenNumber? ParseAt(int k)
+        {
+            if (k >= _in.Count) return null;
+            var keys = Keys(k);
+            if (keys.Count == 0) return null;
+            var n = NumberWords.Parse(keys, 0);
+            return n is null ? null : n with { End = n.End + k };
+        }
+
+        /// <summary>Whether the text before the caret writes small counts in digits ("3 days") and never in words.</summary>
+        private bool PrefersDigits(string? before)
+        {
+            if (string.IsNullOrWhiteSpace(before)) return false;
+            var words = before.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(KeyOf).Select(w => w.Trim(',', ';', ':', '!', '?', ')', '(')).ToList();
+            var digits = 0;
+            var spelled = 0;
+            for (var k = 0; k + 1 < words.Count; k++)
+            {
+                var w = words[k];
+                var nextIsWord = words[k + 1].Length > 0 && char.IsLetter(words[k + 1][0]) && !r.Units.Any(u => u.Said.Contains(words[k + 1]));
+                if (!nextIsWord) continue;
+                if (w.Length == 1 && char.IsAsciiDigit(w[0]) && w != "0") digits++;
+                else if (NumberWords.SmallValue(w) is int v && v is >= 2 and < 10 && !NumberWords.IsOrdinalWord(w)) spelled++;
+            }
+            return digits >= 1 && spelled == 0;
+        }
+
+        // ---- writing ---------------------------------------------------------------------
+
+        private string Grouped(SpokenNumber n)
+        {
+            if (n.IsVersion) return n.Digits;
+            // Digits the recogniser wrote stay as written (it may have grouped them already).
+            if (n.FromDigits) return n.Digits.Length > 4 && !n.Digits.Contains(',') && Math.Abs(n.Value) >= 10_000 ? NumberWords.Group(n.Digits, r.IndianGrouping) : n.Digits;
+            return Math.Abs(n.Value) >= 1000 ? NumberWords.Group(n.Digits, r.IndianGrouping) : n.Digits;
+        }
+
+        private string MoneyDigits(string digits) => digits.Length > 3 && !digits.Contains(',') ? NumberWords.Group(digits, r.IndianGrouping) : digits;
+
+        private static string Cap(string text, bool cap) => cap && text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
+
+        private string Said(int from, int to) => string.Join(' ', _in.Skip(from).Take(to - from).Select(t => t.Core));
+
+        private static string LastWordKey(Tok t)
+        {
+            var parts = TextNorm.Parts(t.Core);
+            return parts.Count == 0 ? "" : parts[^1];
+        }
+
+        /// <summary>Replaces input words [from, to) with one written token; the first word's lead and the last word's trail stay.</summary>
+        private int Emit(int from, int to, string written, string rule, int? leadFrom = null)
+        {
+            var lead = _in[from].Lead + (leadFrom is int lf && lf != from ? _in[lf].Lead : "");
+            var trail = _in[to - 1].Trail;
+            // "$" already in the lead and the rule writes its own symbol: keep one.
+            if (written.Length > 0 && lead.EndsWith(written[0]) && "$₹€£¥".Contains(written[0])) lead = lead[..^1];
+            var said = Said(from, to);
+            var tok = new Tok(lead, written, trail, locked: true);
+            if (AtSentenceStart() && tok.Core.Length > 0 && char.IsLetter(tok.Core[0])) tok.Core = char.ToUpperInvariant(tok.Core[0]) + tok.Core[1..];
+            _out.Add(tok);
+            if (!string.Equals(said, tok.Core, StringComparison.Ordinal)) _edits.Add(new(rule, said, tok.Core));
+            return to;
+        }
+
+        private int CopyWords(int from, int to)
+        {
+            for (var k = from; k < to; k++)
+            {
+                _in[k].Locked = true;
+                _out.Add(_in[k]);
+            }
+            return to;
+        }
+
+        /// <summary>The recogniser's "500$": the symbol belongs before the figure.</summary>
+        private static void FixTrailingCurrency(Tok tok)
+        {
+            if (tok.Trail.Length == 0 || !"$₹€£¥".Contains(tok.Trail[0]) || !tok.Core.All(c => char.IsAsciiDigit(c) || c is '.' or ',')) return;
+            tok.Lead += tok.Trail[0];
+            tok.Trail = tok.Trail[1..];
+        }
+    }
+}

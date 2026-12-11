@@ -4,6 +4,7 @@ using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
+using Assistant.Understand.Dictation.Formatting;
 using Assistant.Understand.Routing;
 
 namespace Assistant.Understand;
@@ -73,6 +74,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly ModeRouter _router;
     private readonly CommandEngine _commands;
     private readonly DictationEngine _dictation;
+    private readonly FormattingRules _formatting;
     private readonly SpellingEngine _spelling = new();
     private readonly IControlMatcher _matcher;
 
@@ -93,7 +95,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             data.Config,
             matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore),
             new ListStateMachine(data.Config));
-        _dictation = new DictationEngine(data.Config);
+        _dictation = new DictationEngine(data.Config, data.Formatting);
+        _formatting = data.Formatting;
     }
 
     public PipelineState State { get; } = new();
@@ -365,8 +368,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         State.Observe(screen);
         // The list Part 2 started in this field, when the screen model cannot see it (2026-12-09).
         screen = State.WithTrackedList(screen);
+        if (SpokenList(speech, screen) is { } listed) return listed;
         var parts = Split(speech, screen) ?? Chain(speech, screen);
-        if (parts is null) return Step(speech, screen);
+        if (parts is null) return EndImplicitList(speech, screen) ?? Step(speech, screen);
 
         var results = new List<StepResult>();
         var current = screen;
@@ -384,6 +388,148 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             }
         }
         return results;
+    }
+
+    // ---- implicit lists (12 Dec 2026, formatting.yaml lists) ------------------------------------
+
+    /// <summary>
+    /// A list said without list commands: "I need three things one milk two eggs three bread"
+    /// (see <see cref="Dictation.Formatting.ImplicitLists"/> for the scoring). Runs as the same
+    /// steps the spoken commands give: the lead-in typed (ending in a colon), list_start, each item
+    /// typed, list_next between them, all marked args.implicit_list. In an open numbered list, an
+    /// utterance that starts with the next number ("three bread") is that item. When the first item
+    /// was typed alone in the last utterance ("one milk", then "two eggs"), that text is removed
+    /// first (delete of the last dictation) and both utterances become the list.
+    /// </summary>
+    private List<StepResult>? SpokenList(SpeechResult speech, ScreenSnapshot screen)
+    {
+        var rules = _formatting;
+        if (!rules.Enabled || !rules.ListsEnabled || speech.Words.Count < 2) return null;
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
+        if (!ImplicitLists.FieldTakesLists(screen, rules)) return null;
+        var whole = Route(speech, screen, ZeroClock.Instance);
+        if (whole.Decision.Mode != Mode.Dictation || whole.Escaped || whole.Decision.DictationStyle != DictationStyle.Clean) return null;
+        var before = screen.FocusedField?.TextBefore;
+
+        if (screen.ListState == ListState.Numbered)
+        {
+            var next = State.ListItemHasText ? Math.Max(State.ListItem, 1) + 1 : Math.Max(State.ListItem, 1);
+            if (ImplicitLists.Detect(speech.Words, rules, next, before, continuing: true) is not { LeadEnd: 0 } more) return null;
+            return RunList(speech, screen, more, fillsCurrentItem: !State.ListItemHasText);
+        }
+        if (screen.ListState != ListState.None) return null;
+
+        if (ImplicitLists.Detect(speech.Words, rules, 1, before) is { } list) return RunList(speech, screen, list, fillsCurrentItem: false);
+
+        // "one milk" typed as text last time, "two eggs" now: the two make the list.
+        if (ImplicitLists.StartsWithNumber(speech.Words) == 2 && State.LastDictation is { } last && last.Words.Words.Count > 0)
+        {
+            var prev = last.Words.Words;
+            var gap = (prev[^1].EndMs ?? 0) + rules.ListPauseMs + 500;
+            var shifted = speech.Words.Select(w => w with { StartMs = w.StartMs is int s ? s + gap : null, EndMs = w.EndMs is int e ? e + gap : null });
+            var joined = speech with { Words = [.. prev, .. shifted], Text = last.Words.Text + " " + speech.Text };
+            if (ImplicitLists.Detect(joined.Words, rules, 1, before, utteranceStarts: new HashSet<int> { prev.Count }) is { } spanning && spanning.Items[0].EnumFrom < prev.Count && spanning.Items[^1].EnumFrom >= prev.Count)
+            {
+                var delete = IntentFactory.Make(speech, screen, _intentIds.Next(), _clock, IntentKind.Command, IntentAction.Delete,
+                    Targets.FocusedField(screen),
+                    new JsonObject
+                    {
+                        ["scope"] = ScopeLastDictation,
+                        ["intent_id"] = last.IntentId,
+                        ["recovery"] = "implicit_list",
+                        ["from_utterance_id"] = last.Words.UtteranceId,
+                        ["implicit_list"] = true,
+                    },
+                    speech.Confidence, Timing.Span(speech, [0]));
+                State.Apply(delete, screen);
+                State.Unmade();
+                var results = new List<StepResult> { new(whole.Decision, delete, null) };
+                results.AddRange(RunList(joined with { UtteranceId = speech.UtteranceId }, screen, spanning, fillsCurrentItem: false, shift: false)!);
+                return results;
+            }
+        }
+        return null;
+    }
+
+    private List<StepResult>? RunList(SpeechResult speech, ScreenSnapshot screen, SpokenList list, bool fillsCurrentItem, bool shift = true)
+    {
+        var results = new List<StepResult>();
+        var current = screen;
+        void Run(SpeechResult part, int offset, Action<Intent>? mark)
+        {
+            foreach (var step in Step(part, current))
+            {
+                if (step is { Intent: { } intent, Recovered: null })
+                {
+                    if (shift) ShiftWordIndices(intent, offset);
+                    mark?.Invoke(intent);
+                }
+                results.Add(step);
+                if (step.Intent?.Args["new_list_state"]?.GetValue<string>() is { } state && ContractEnum.TryParse<ListState>(state, out var listState))
+                    current = current with { ListState = listState };
+            }
+        }
+
+        if (list.LeadEnd > 0) Run(Part(speech, 0, list.LeadEnd), 0, LeadIn);
+        for (var n = 0; n < list.Items.Count; n++)
+        {
+            var item = list.Items[n];
+            string? command = current.ListState == ListState.None ? "start numbered list"
+                : n == 0 && fillsCurrentItem ? null
+                : "next item";
+            if (command is not null) Run(Said(speech, command, item.EnumFrom), item.EnumFrom, MarkImplicit);
+            Run(Part(speech, item.From, item.To), item.From, null);
+        }
+        if (current.ListState == ListState.Numbered) State.ImplicitList = State.ImplicitList || screen.ListState == ListState.None;
+        LastSpokenList = list;
+        return results;
+    }
+
+    /// <summary>The last spoken list found (for tests and the voice log).</summary>
+    internal SpokenList? LastSpokenList { get; private set; }
+
+    /// <summary>
+    /// The open list was a spoken one, and this dictation is not its next item: the list ends first
+    /// (as "exit list" would), then the words are typed. "and ..." or "also ..." continue the item.
+    /// </summary>
+    private List<StepResult>? EndImplicitList(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (!State.ImplicitList || screen.ListState != ListState.Numbered || speech.Words.Count == 0) return null;
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
+        var whole = Route(speech, screen, ZeroClock.Instance);
+        if (whole.Decision.Mode != Mode.Dictation || whole.Escaped) return null;
+        if (_formatting.ContinuationWords.Contains(Text.TextNorm.Simplify(speech.Words[0].W))) return null;
+        var results = new List<StepResult>();
+        var current = screen;
+        foreach (var step in Step(Said(speech, "exit list", 0), current))
+        {
+            if (step.Intent is { } intent) MarkImplicit(intent);
+            results.Add(step);
+            if (step.Intent?.Args["new_list_state"]?.GetValue<string>() is { } state && ContractEnum.TryParse<ListState>(state, out var listState))
+                current = current with { ListState = listState };
+        }
+        if (current.ListState != ListState.None) return null; // the list command did not run: type as usual
+        results.AddRange(Step(speech, current));
+        return results;
+    }
+
+    /// <summary>Words the user did not say but whose command the list stands for, timed at word <paramref name="at"/>.</summary>
+    private static SpeechResult Said(SpeechResult speech, string phrase, int at)
+    {
+        var anchor = at < speech.Words.Count ? speech.Words[at] : speech.Words[^1];
+        var words = phrase.Split(' ').Select(w => new WordInfo(w, anchor.StartMs, anchor.EndMs, anchor.Conf)).ToList();
+        return speech with { Text = phrase, Words = words };
+    }
+
+    private static void MarkImplicit(Intent intent) => intent.Args["implicit_list"] = true;
+
+    /// <summary>The words before a spoken list end in a colon: "I need three things:".</summary>
+    private static void LeadIn(Intent intent)
+    {
+        if (intent.Kind != IntentKind.Dictation || intent.Args["text"]?.GetValue<string>() is not { Length: > 0 } text) return;
+        var trimmed = text.TrimEnd();
+        if (trimmed.EndsWith(':')) return;
+        intent.Args["text"] = (trimmed.EndsWith('.') || trimmed.EndsWith(',') || trimmed.EndsWith(';') ? trimmed[..^1] : trimmed) + ":";
     }
 
     /// <summary>The parts to run, with each part's first word index, or null to run the utterance whole.</summary>

@@ -324,7 +324,9 @@ public sealed class VoiceSession : IAsyncDisposable
         }
         var mode = _mode.Current ?? Mode.Command;
         var names = (_lastFull?.Controls ?? []).Skip(1).Select(c => c.Name).Where(n => n.Length is > 0 and <= 40).Distinct().Take(MaxHotwordControls);
-        _speech.SetScreenHotwords(names, CommandPhrases.Hotwords(_data.Commands, mode));
+        // 12 Dec 2026: while dictating, the user's vocabulary (formatting.yaml) is biased towards too.
+        var phrases = CommandPhrases.Hotwords(_data.Commands, mode);
+        _speech.SetScreenHotwords(names, mode == Mode.Dictation ? phrases.Concat(_data.Formatting.Hotwords) : phrases);
         if (mode == Mode.Command && snapshot.Controls.Count > 1) _pipeline.Prewarm(snapshot);
     }
 

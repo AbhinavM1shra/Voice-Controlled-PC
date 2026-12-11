@@ -7,10 +7,18 @@ type, nothing existing touched; the new intent action `format`; and seven more a
 V1 gate (review issue 5): new values in the action enums, also additive. Agree these with the contract partner before v2;
 see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 
+## Schema additions (optional fields)
+
+| Addition | Where | Why |
+| --- | --- | --- |
+| `focused_field.text_before` (string) | `screen.snapshot` | Added 12 Dec (dictation formatting): up to 120 characters before the caret, from UI Automation's text pattern, so dictated numbers follow the document's style. Never read for password fields. Optional: left out when unreadable. |
+
 ## In use now (inside v1's open `intent.args`)
 
 | Addition | Where | Why |
 | --- | --- | --- |
+| `args.formatted[]` (`rule`, `from`, `to`) | dictation `type_text` | Added 12 Dec (dictation formatting): each rewrite the formatter made ("five hundred dollars" -> "$500", rule `currency`). Left out when nothing was rewritten. `verbatim` keeps what was said. |
+| `args.implicit_list: true` | `list_start`, `list_next`, `list_end` made from a spoken list | Added 12 Dec: "I need three things one milk two eggs" was heard as a list, with no "start list" said. Same actions and args as the spoken commands. |
 | `reason: "no_control_match"` | kind none from a `<control>` phrase | Every command kind none now says why; block 6b branches on it. |
 | `reason: "slm_invalid"` | kind none after block 6b | The SLM answered, but validation rejected it (not a number, a number not on the menu, no app name for an app item). `args.slm_rejected` says what. |
 | `reason: "slm_unavailable"` | kind none after block 6b | The SLM timed out (slm.timeout_ms) or the service died mid-call. |

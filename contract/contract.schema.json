@@ -501,6 +501,10 @@
             },
             "is_password": {
               "type": "boolean"
+            },
+            "text_before": {
+              "type": "string",
+              "description": "Optional (12 Dec 2026, dictation formatting): up to 120 characters before the caret. Never for password fields."
             }
           },
           "required": [

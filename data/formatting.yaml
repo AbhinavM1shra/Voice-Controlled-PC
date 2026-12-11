@@ -1,0 +1,193 @@
+# Dictation formatting (12 Dec 2026): how dictated words are written, decided from context with
+# rules only (no model). Read by Assistant.Understand.Dictation.Formatting.FormattingRules.
+# Runs on every dictation in the clean style, after the cleaning pass and spoken punctuation.
+# "literal ..." and the verbatim style are never formatted. Set enabled: false to turn it all off.
+
+enabled: true
+
+numbers:
+  # A bare count below this is written in words ("three people"), from here up in digits
+  # ("12 people"). Money, units, times, dates, versions, labels and names always use digits.
+  words_below: 10
+  # Thousands separators for numbers made from words: western (1,000,000) or indian (10,00,000).
+  grouping: western
+  # Said right before a number: force digits ("numeral five" -> 5) or words ("spelled 12" -> twelve).
+  digits_prefixes: [numeral]
+  words_prefixes: [spelled, spelled out]
+  # This many single digits said in a row are a code or phone number, typed as one run of digits.
+  digit_run_min: 4
+  # Nouns that a number labels: "page five" -> "page 5", "step two" -> "step 2". Kept to nouns
+  # that are rarely followed by a counted noun, so "in case one of" stays prose.
+  label_nouns: [page, pages, chapter, step, steps, room, level, section, figure, fig, table, line, episode, season,
+    grade, gate, platform, flight, bus, route, apartment, apt, floor, part, volume, vol, act, scene, phase, round,
+    option, slide, row, column, version, release, build, update, rev, revision, model, suite, track, verse,
+    article, clause, exhibit, appendix, ward, sector, lane, highway, interstate, channel, ticket, pr,
+    batch, exercise, lesson, series, type, gen, generation, category, tier, wave, stage, v]
+  # Words that make the next number a year: "in twenty twenty six" -> "in 2026".
+  year_cues: [in, since, by, until, till, from, of, year, circa, before, after, during, through, between]
+  # "one" stays a word in these: "no one", "one of the", "the one".
+  idioms:
+    - no one
+    - one of
+    - one another
+    - one by one
+    - one or two
+    - one or the other
+    - one day
+    - one more
+    - one thing
+    - one way or another
+    - at one point
+    - the one
+    - this one
+    - that one
+    - which one
+    - every one
+    - each one
+    - any one
+    - some one
+    - a one
+    - the first
+    - first of all
+    - first time
+    - first thing
+    - second thought
+    - second guess
+    - second hand
+    - second nature
+    - one and only
+    - twenty four seven
+    - nine to five
+  # Brands and product lines: a number right after them is a model number ("Windows eleven" -> "Windows 11").
+  brands: [windows, iphone, ipad, pixel, galaxy, ryzen, core, xeon, ultra, thinkpad, ideapad, yoga, legion, surface,
+    xbox, playstation, ps, macbook, rtx, gtx, rx, arc, office, python, java, dotnet, net, android, ios, macos, ubuntu,
+    fedora, debian, chrome, firefox, edge, gpt, claude, qwen, llama, gemini, phi, mistral, parakeet, whisper, tesla,
+    boeing, airbus, ford, bmw, audi, honda, toyota, oneplus, nokia, moto, redmi, poco, vivo, oppo, realme,
+    nexus, kindle, echo, alexa, switch, quest, vision, apple, watch]
+  # A brand counts only when the recogniser wrote it with a capital and not at a sentence start,
+  # so "switch two lights" stays prose while "Nintendo Switch two" becomes "Switch 2".
+  # Words after a model number that belong to the name and get a capital: "iPhone fifteen pro max".
+  model_suffixes: [pro, max, plus, ultra, mini, air, lite, se, note, edge, fe, neo, prime, slim, fold, flip, x, xl, s]
+  # Apps where every number is typed in digits (spreadsheets, calculators). Matched on the process name.
+  digits_apps: [excel, calc, calculator, scalc, numbers, sheets]
+
+currency:
+  # The word said after an amount, and the symbol written before it: "500 dollars" -> "$500".
+  # A word with no amount before it ("the dollar fell", "a few dollars") is left alone.
+  symbols:
+    dollars: "$"
+    dollar: "$"
+    bucks: "$"
+    us dollars: "$"
+    usd: "$"
+    rupees: "₹"
+    rupee: "₹"
+    rs: "₹"
+    inr: "₹"
+    euros: "€"
+    euro: "€"
+    eur: "€"
+    pounds sterling: "£"
+    british pounds: "£"
+    quid: "£"
+    gbp: "£"
+    yen: "¥"
+  # Minor units joined to the amount: "five dollars and fifty cents" -> "$5.50".
+  minor_units: [cents, cent, paise, paisa, pence]
+  # Scale words kept after the figure: "two million dollars" -> "$2 million".
+  scale_words: [million, billion, trillion, lakh, lakhs, crore, crores]
+
+units:
+  # Said after a number: the written unit. joined: true writes it with no space ("20%", "30°C").
+  - { said: [percent, per cent], written: "%", joined: true }
+  - { said: [degrees celsius, degree celsius, celsius, degrees centigrade], written: "°C", joined: true }
+  - { said: [degrees fahrenheit, degree fahrenheit, fahrenheit], written: "°F", joined: true }
+  - { said: [kilograms, kilogram, kilos, kilo, kgs, kg], written: kg }
+  - { said: [grams, gram, gms], written: g }
+  - { said: [milligrams, milligram, mg], written: mg }
+  - { said: [kilometers per hour, kilometres per hour, km per hour, kmph], written: km/h }
+  - { said: [miles per hour, mph], written: mph }
+  - { said: [kilometers, kilometres, kilometer, kilometre, km, kms], written: km }
+  - { said: [centimeters, centimetres, centimeter, centimetre, cm], written: cm }
+  - { said: [millimeters, millimetres, millimeter, millimetre, mm], written: mm }
+  - { said: [meters, metres, meter, metre], written: m }
+  - { said: [milliliters, millilitres, milliliter, millilitre, ml], written: ml }
+  - { said: [liters, litres, liter, litre], written: L }
+  - { said: [terabytes, terabyte, tb], written: TB }
+  - { said: [gigabytes, gigabyte, gigs, gig, gb], written: GB }
+  - { said: [megabytes, megabyte, megs, mb], written: MB }
+  - { said: [kilobytes, kilobyte, kb], written: KB }
+  - { said: [gigahertz, ghz], written: GHz }
+  - { said: [megahertz, mhz], written: MHz }
+  - { said: [hertz, hz], written: Hz }
+  - { said: [milliamp hours, milliampere hours, mah], written: mAh }
+  - { said: [kilowatt hours, kilowatt hour, kwh], written: kWh }
+  - { said: [kilowatts, kilowatt, kw], written: kW }
+  - { said: [watts, watt], written: W }
+  - { said: [volts, volt], written: V }
+  - { said: [frames per second, fps], written: fps }
+  - { said: [milliseconds, millisecond], written: ms }
+  - { said: [megapixels, megapixel, mp], written: MP }
+
+# Measures written with digits but the word kept: "five miles" -> "5 miles", "three years old" -> "3 years old".
+measure_nouns: [miles, mile, feet, foot, ft, inches, yards, pounds, lbs, ounces, oz, gallons, acres, hectares,
+  calories, kcal, points, pts, bits, bytes, pixels, px, dpi, rpm, bpm, degrees]
+age_phrases: [years old, year old, months old, month old, weeks old, days old]
+
+time:
+  # "four thirty pm" -> "4:30 PM". am / pm words are matched without dots or spaces.
+  am: AM
+  pm: PM
+  # Words before a bare hour and minutes that make it a clock time: "at five thirty" -> "at 5:30".
+  cues: [at, by, around, until, till, before, after, from, about]
+
+dates:
+  months: [january, february, march, april, may, june, july, august, september, october, november, december,
+    jan, feb, mar, apr, jun, jul, aug, sep, sept, oct, nov, dec]
+  # Months that are also ordinary words: only a date when a day number is right next to them.
+  ambiguous_months: [may, march, mar, jan, sat, sun, dec]
+
+lists:
+  # Implicit lists: "I need three things one milk two eggs three bread" becomes a numbered list
+  # when enough signals agree. See ImplicitLists.cs for the scoring.
+  enabled: true
+  # Pause before an enumerator ("two", "second") that counts as a list pause, in milliseconds.
+  pause_ms: 250
+  # Score at or above this: a list. Below: typed as prose (say "make that a list"... later).
+  min_score: 6
+  # A short list item is typed without the full stop dictation adds ("Milk", not "Milk.").
+  # Applies to every list, spoken or started with "start numbered list".
+  item_full_stop: false
+  # Phrases before the first item that announce a list.
+  cues: [the following, following, here are, here is, here's, these are, things, items, steps, points, reasons,
+    ideas, options, tasks, goals, priorities, questions, issues, agenda, to do, todo, to-do, list, shopping list,
+    i need to buy, i need, we need, buy, bring, pack, include, includes, including, as follows]
+  # Words that end a list item early when they start the next utterance ("and", "also"): continuation.
+  continuation_words: [and, or, plus, with, but, also, then]
+  # Field names where a list never makes sense (single-line boxes).
+  single_line_fields: [search, address, url, find, subject, title, to, cc, bcc, name, username, email, phone]
+
+vocabulary:
+  # Your words: how they are written, and how they may be heard. Matching ignores case, spaces and
+  # "one" vs "1", so "think pad x one" and "Thinkpad X1" both become "ThinkPad X1". These words are
+  # also sent to the recogniser as hotwords while dictating.
+  - { written: ThinkPad X1 Carbon, spoken: [thinkpad x one carbon] }
+  - { written: ThinkPad X1, spoken: [think pad x one] }
+  - { written: Lenovo, spoken: [] }
+  - { written: Qwen, spoken: [quen, kwen, queen three] }
+  - { written: OpenVINO, spoken: [open vino, open veno] }
+  - { written: OVMS, spoken: [o v m s] }
+  - { written: Parakeet, spoken: [] }
+  - { written: GitHub, spoken: [git hub] }
+  - { written: Wispr Flow, spoken: [whisper flow] }
+  - { written: Core Ultra, spoken: [] }
+  - { written: iPhone, spoken: [i phone] }
+  - { written: macOS, spoken: [mac os] }
+  - { written: Wi-Fi, spoken: [wifi, wi fi] }
+  - { written: YouTube, spoken: [you tube] }
+  - { written: PowerPoint, spoken: [power point] }
+  - { written: OneDrive, spoken: [one drive] }
+  - { written: OneNote, spoken: [one note] }
+  - { written: ChatGPT, spoken: [chat gpt, chat g p t] }
+  - { written: .NET, spoken: [dot net] }
+  - { written: C#, spoken: [c sharp, see sharp] }

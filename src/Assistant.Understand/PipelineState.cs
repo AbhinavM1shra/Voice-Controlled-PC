@@ -47,6 +47,12 @@ public sealed class PipelineState
 
     private string? _listFor;
 
+    /// <summary>
+    /// 12 Dec 2026: the tracked list was started from a spoken list ("one milk two eggs"), not "start
+    /// numbered list". The next dictation that is not its next item ends it on its own.
+    /// </summary>
+    public bool ImplicitList { get; internal set; }
+
     /// <summary>The list Part 2 started here, while the screen model reports none for the same field.</summary>
     public ScreenSnapshot WithTrackedList(ScreenSnapshot screen) =>
         screen.ListState == ListState.None && TrackedList != ListState.None && _listFor == FocusKey(screen)
@@ -60,6 +66,7 @@ public sealed class PipelineState
         _listFor = list == ListState.None ? null : FocusKey(screen);
         if (list == ListState.None)
         {
+            ImplicitList = false;
             ListLevel = 0;
             ListItemHasText = false;
             ListItemTyped = "";

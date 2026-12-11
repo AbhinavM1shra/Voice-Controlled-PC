@@ -112,7 +112,16 @@ public sealed record SpeechNoSpeech : IContractMessage
 
 public sealed record FocusedApp(string Process, string Name, string WindowTitle);
 
-public sealed record FocusedField(string Name, string ControlType, FieldKind Kind, bool IsPassword);
+public sealed record FocusedField(string Name, string ControlType, FieldKind Kind, bool IsPassword)
+{
+    /// <summary>
+    /// Optional (12 Dec 2026, dictation formatting): up to 120 characters just before the caret, read
+    /// through UI Automation's text pattern, so the formatter can follow the document's own style
+    /// ("3 days" already written: digits). Never read for password fields. Left out when unreadable.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? TextBefore { get; init; }
+}
 
 /// <param name="Id">Stable within this snapshot.</param>
 /// <param name="Rect">[x, y, width, height] in screen pixels.</param>

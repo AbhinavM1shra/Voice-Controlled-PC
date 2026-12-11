@@ -27,6 +27,17 @@ public sealed record DictationArgs
     public required IReadOnlyList<RemovedSpan> Removed { get; init; }
     public required IReadOnlyList<string> Highlight { get; init; }
     public required FieldKind Format { get; init; }
+    /// <summary>12 Dec 2026: each rewrite the dictation formatter made; omitted when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FormattedSpan>? Formatted { get; init; }
+}
+
+/// <summary>One formatter rewrite: the rule, the words as said and what was typed instead.</summary>
+public sealed record FormattedSpan
+{
+    public required string Rule { get; init; }
+    public required string From { get; init; }
+    public required string To { get; init; }
 }
 
 public sealed record ClarifyOption(string ControlId, string Name, double MatchScore);

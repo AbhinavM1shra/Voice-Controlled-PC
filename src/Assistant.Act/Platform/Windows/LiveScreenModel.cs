@@ -5,6 +5,7 @@ using Assistant.Act.Handlers;
 using Assistant.Contracts;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.Core.Identifiers;
 
 namespace Assistant.Act.Platform.Windows;
@@ -66,7 +67,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 
         var read = platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
-            ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword)
+            ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword) { TextBefore = f.TextBefore }
             : null;
         var window = new ScreenReading.SeenControl(title, "Window", read.WindowAutomationId, read.WindowRect, [ControlPattern.Window], true, false);
         return Current = _recent.Add(new ScreenSnapshot
@@ -84,7 +85,45 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         });
     }
 
-    private sealed record FieldRead(string Name, string ControlType, string ClassName, bool IsPassword, bool ReadOnly, int[] Rect);
+    private sealed record FieldRead(string Name, string ControlType, string ClassName, bool IsPassword, bool ReadOnly, int[] Rect)
+    {
+        public string? TextBefore { get; init; }
+    }
+
+    /// <summary>Characters read before the caret for the dictation formatter (focused_field.text_before).</summary>
+    public const int TextBeforeChars = 120;
+
+    /// <summary>
+    /// 12 Dec 2026: up to <see cref="TextBeforeChars"/> characters before the caret, through the text
+    /// pattern (Word, Notepad, browsers' text areas); for a plain edit with only the value pattern, the
+    /// end of its value (the caret is usually there while dictating). Null when neither can be read.
+    /// </summary>
+    private static string? TextBeforeCaret(AutomationElement focused)
+    {
+        try
+        {
+            var text = focused.Patterns.Text.PatternOrDefault;
+            if (text is not null)
+            {
+                var selection = text.GetSelection();
+                if (selection.Length > 0)
+                {
+                    var range = selection[0].Clone();
+                    range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+                    range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -TextBeforeChars);
+                    var before = range.GetText(TextBeforeChars);
+                    return string.IsNullOrEmpty(before) ? null : before;
+                }
+            }
+            var value = focused.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault;
+            if (string.IsNullOrEmpty(value)) return null;
+            return value.Length <= TextBeforeChars ? value : value[^TextBeforeChars..];
+        }
+        catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException or ArgumentException or TimeoutException)
+        {
+            return null;
+        }
+    }
 
     private sealed record WindowRead(int[] WindowRect, string WindowAutomationId, FieldRead? Field, List<ScreenReading.SeenControl> Controls);
 
@@ -105,7 +144,10 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
                 focused.Properties.ClassName.ValueOrDefault ?? "",
                 focused.Properties.IsPassword.ValueOrDefault,
                 value is not null && value.IsReadOnly.ValueOrDefault,
-                Rect(focused.Properties.BoundingRectangle.ValueOrDefault));
+                Rect(focused.Properties.BoundingRectangle.ValueOrDefault))
+            {
+                TextBefore = focused.Properties.IsPassword.ValueOrDefault ? null : TextBeforeCaret(focused),
+            };
         }
 
         var element = automation.PropertyLibrary.Element;

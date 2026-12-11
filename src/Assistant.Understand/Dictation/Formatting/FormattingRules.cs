@@ -1,0 +1,224 @@
+using Assistant.Understand.Text;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace Assistant.Understand.Dictation.Formatting;
+
+/// <summary>A unit said after a number and how it is written: "percent" -> "%" (joined), "kilograms" -> "kg".</summary>
+public sealed record UnitRule(IReadOnlyList<string> Said, string Written, bool Joined);
+
+/// <summary>A word of the user's vocabulary: its written form and the forms it may be heard as (canonical keys).</summary>
+public sealed record VocabularyEntry(string Written, IReadOnlyList<string> Keys);
+
+/// <summary>
+/// data/formatting.yaml (12 Dec 2026): the tables the dictation formatter decides with. Every
+/// phrase list is kept simplified (lowercase, punctuation dropped, see <see cref="TextNorm.Simplify"/>).
+/// A missing file means formatting is off (<see cref="Off"/>), so older data folders keep working.
+/// </summary>
+public sealed record FormattingRules
+{
+    public static readonly FormattingRules Off = new() { Enabled = false };
+
+    public bool Enabled { get; init; }
+
+    // ---- numbers
+    public int WordsBelow { get; init; } = 10;
+    public bool IndianGrouping { get; init; }
+    public IReadOnlyList<IReadOnlyList<string>> DigitsPrefixes { get; init; } = [];
+    public IReadOnlyList<IReadOnlyList<string>> WordsPrefixes { get; init; } = [];
+    public int DigitRunMin { get; init; } = 4;
+    public IReadOnlySet<string> LabelNouns { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> YearCues { get; init; } = new HashSet<string>();
+    public IReadOnlyList<IReadOnlyList<string>> Idioms { get; init; } = [];
+    public IReadOnlySet<string> Brands { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> ModelSuffixes { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> DigitsApps { get; init; } = new HashSet<string>();
+
+    // ---- currency
+    public IReadOnlyList<(IReadOnlyList<string> Said, string Symbol)> Currencies { get; init; } = [];
+    public IReadOnlySet<string> MinorUnits { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> ScaleWords { get; init; } = new HashSet<string>();
+
+    // ---- units and measures
+    public IReadOnlyList<UnitRule> Units { get; init; } = [];
+    public IReadOnlySet<string> MeasureNouns { get; init; } = new HashSet<string>();
+    public IReadOnlyList<IReadOnlyList<string>> AgePhrases { get; init; } = [];
+
+    // ---- time and dates
+    public string Am { get; init; } = "AM";
+    public string Pm { get; init; } = "PM";
+    public IReadOnlySet<string> TimeCues { get; init; } = new HashSet<string>();
+    public IReadOnlyDictionary<string, string> Months { get; init; } = new Dictionary<string, string>();
+    public IReadOnlySet<string> AmbiguousMonths { get; init; } = new HashSet<string>();
+
+    // ---- lists
+    public bool ListsEnabled { get; init; }
+    public int ListPauseMs { get; init; } = 250;
+    public int ListMinScore { get; init; } = 6;
+    /// <summary>Keep Block 7's full stop on a short list item ("Milk."); false drops it ("Milk").</summary>
+    public bool ListItemFullStop { get; init; }
+    public IReadOnlyList<IReadOnlyList<string>> ListCues { get; init; } = [];
+    public IReadOnlySet<string> ContinuationWords { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> SingleLineFields { get; init; } = new HashSet<string>();
+
+    // ---- vocabulary
+    public IReadOnlyList<VocabularyEntry> Vocabulary { get; init; } = [];
+
+    /// <summary>The words to send to the recogniser as hotwords while dictating: every written form.</summary>
+    public IReadOnlyList<string> Hotwords => Enabled ? Vocabulary.Select(v => v.Written).Distinct(StringComparer.Ordinal).ToList() : [];
+
+    /// <summary>data/formatting.yaml next to understand.yaml; <see cref="Off"/> when there is none.</summary>
+    public static FormattingRules Load(string directory)
+    {
+        var path = Path.Combine(directory, "formatting.yaml");
+        return File.Exists(path) ? Parse(File.ReadAllText(path)) : Off;
+    }
+
+    public static FormattingRules Parse(string yaml)
+    {
+        var dto = new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance).Build()
+            .Deserialize<Dto>(yaml) ?? throw new InvalidDataException("formatting.yaml is empty.");
+        var n = dto.Numbers;
+        if (n.WordsBelow is < 0 or > 1000) throw new InvalidDataException("formatting.yaml numbers.words_below must be 0 to 1000.");
+        if (n.Grouping is not ("western" or "indian")) throw new InvalidDataException("formatting.yaml numbers.grouping must be western or indian.");
+        if (n.DigitRunMin < 2) throw new InvalidDataException("formatting.yaml numbers.digit_run_min must be 2 or more.");
+        if (dto.Lists.PauseMs < 0) throw new InvalidDataException("formatting.yaml lists.pause_ms must be 0 or more.");
+
+        var months = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var m in dto.Dates.Months.Select(Key))
+        {
+            // The written month: full names capitalised as said; short forms keep their own spelling with a capital.
+            months[m] = char.ToUpperInvariant(m[0]) + m[1..];
+        }
+
+        return new FormattingRules
+        {
+            Enabled = dto.Enabled,
+            WordsBelow = n.WordsBelow,
+            IndianGrouping = n.Grouping == "indian",
+            DigitsPrefixes = Phrases(n.DigitsPrefixes),
+            WordsPrefixes = Phrases(n.WordsPrefixes),
+            DigitRunMin = n.DigitRunMin,
+            LabelNouns = Set(n.LabelNouns),
+            YearCues = Set(n.YearCues),
+            Idioms = Phrases(n.Idioms),
+            Brands = Set(n.Brands),
+            ModelSuffixes = Set(n.ModelSuffixes),
+            DigitsApps = Set(n.DigitsApps),
+            Currencies = dto.Currency.Symbols
+                .Select(kv => ((IReadOnlyList<string>)Words(kv.Key), kv.Value))
+                .Where(c => c.Item1.Count > 0)
+                .OrderByDescending(c => c.Item1.Count)
+                .ToList(),
+            MinorUnits = Set(dto.Currency.MinorUnits),
+            ScaleWords = Set(dto.Currency.ScaleWords),
+            Units = dto.Units
+                .Select(u => new UnitRule(u.Said.Select(Key).Where(s => s.Length > 0).ToList(), u.Written, u.Joined))
+                .ToList(),
+            MeasureNouns = Set(dto.MeasureNouns),
+            AgePhrases = Phrases(dto.AgePhrases),
+            Am = dto.Time.Am,
+            Pm = dto.Time.Pm,
+            TimeCues = Set(dto.Time.Cues),
+            Months = months,
+            AmbiguousMonths = Set(dto.Dates.AmbiguousMonths),
+            ListsEnabled = dto.Lists.Enabled,
+            ListPauseMs = dto.Lists.PauseMs,
+            ListMinScore = dto.Lists.MinScore,
+            ListItemFullStop = dto.Lists.ItemFullStop,
+            ListCues = Phrases(dto.Lists.Cues),
+            ContinuationWords = Set(dto.Lists.ContinuationWords),
+            SingleLineFields = Set(dto.Lists.SingleLineFields),
+            Vocabulary = dto.Vocabulary
+                .Where(v => !string.IsNullOrWhiteSpace(v.Written))
+                .Select(v => new VocabularyEntry(v.Written.Trim(),
+                    v.Spoken.Append(v.Written).SelectMany(p => new[] { VocabularyKeys.Key(p), VocabularyKeys.PlainKey(p) }).Where(k => k.Length >= 2).Distinct(StringComparer.Ordinal).ToList()))
+                .ToList(),
+        };
+    }
+
+    private static string Key(string phrase) => TextNorm.Simplify(phrase);
+
+    private static IReadOnlyList<string> Words(string phrase) => TextNorm.Parts(phrase);
+
+    private static HashSet<string> Set(IEnumerable<string> phrases) =>
+        phrases.Select(Key).Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal);
+
+    private static List<IReadOnlyList<string>> Phrases(IEnumerable<string> phrases) =>
+        phrases.Select(Words).Where(w => w.Count > 0).OrderByDescending(w => w.Count).ToList();
+
+    // ---- YAML shapes ------------------------------------------------------------------------
+
+    private sealed class Dto
+    {
+        public bool Enabled { get; set; }
+        public NumbersDto Numbers { get; set; } = new();
+        public CurrencyDto Currency { get; set; } = new();
+        public List<UnitDto> Units { get; set; } = [];
+        public List<string> MeasureNouns { get; set; } = [];
+        public List<string> AgePhrases { get; set; } = [];
+        public TimeDto Time { get; set; } = new();
+        public DatesDto Dates { get; set; } = new();
+        public ListsDto Lists { get; set; } = new();
+        public List<VocabularyDto> Vocabulary { get; set; } = [];
+    }
+
+    private sealed class NumbersDto
+    {
+        public int WordsBelow { get; set; } = 10;
+        public string Grouping { get; set; } = "western";
+        public List<string> DigitsPrefixes { get; set; } = [];
+        public List<string> WordsPrefixes { get; set; } = [];
+        public int DigitRunMin { get; set; } = 4;
+        public List<string> LabelNouns { get; set; } = [];
+        public List<string> YearCues { get; set; } = [];
+        public List<string> Idioms { get; set; } = [];
+        public List<string> Brands { get; set; } = [];
+        public List<string> ModelSuffixes { get; set; } = [];
+        public List<string> DigitsApps { get; set; } = [];
+    }
+
+    private sealed class CurrencyDto
+    {
+        public Dictionary<string, string> Symbols { get; set; } = [];
+        public List<string> MinorUnits { get; set; } = [];
+        public List<string> ScaleWords { get; set; } = [];
+    }
+
+    private sealed class UnitDto
+    {
+        public List<string> Said { get; set; } = [];
+        public string Written { get; set; } = "";
+        public bool Joined { get; set; }
+    }
+
+    private sealed class TimeDto
+    {
+        public string Am { get; set; } = "AM";
+        public string Pm { get; set; } = "PM";
+        public List<string> Cues { get; set; } = [];
+    }
+
+    private sealed class DatesDto
+    {
+        public List<string> Months { get; set; } = [];
+        public List<string> AmbiguousMonths { get; set; } = [];
+    }
+
+    private sealed class ListsDto
+    {
+        public bool Enabled { get; set; }
+        public int PauseMs { get; set; } = 250;
+        public int MinScore { get; set; } = 6;
+        public bool ItemFullStop { get; set; }
+        public List<string> Cues { get; set; } = [];
+        public List<string> ContinuationWords { get; set; } = [];
+        public List<string> SingleLineFields { get; set; } = [];
+    }
+
+    private sealed class VocabularyDto
+    {
+        public string Written { get; set; } = "";
+        public List<string> Spoken { get; set; } = [];
+    }
+}

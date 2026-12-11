@@ -11,6 +11,9 @@ public sealed record UnderstandData(UnderstandConfig Config, CommandCatalog Comm
     /// <summary>data/plan-examples.yaml (Phase 3, slm.context_v2): solved requests retrieved as EXAMPLES.</summary>
     public IReadOnlyList<Assist.Context.PlanExample> Examples { get; init; } = [];
 
+    /// <summary>data/formatting.yaml (12 Dec 2026): how dictated numbers, money, units, names and lists are written; off when the file is missing.</summary>
+    public Dictation.Formatting.FormattingRules Formatting { get; init; } = Dictation.Formatting.FormattingRules.Off;
+
     public static string DefaultDirectory => Path.Combine(AppContext.BaseDirectory, "data");
 
     /// <summary>Overrides understand.yaml's slm.runtime for one run: $env:ASSISTANT_SLM_RUNTIME = "ollama" (10 Dec 2026).</summary>
@@ -28,7 +31,7 @@ public sealed record UnderstandData(UnderstandConfig Config, CommandCatalog Comm
         var commands = CommandCatalog.Parse(File.ReadAllText(Path.Combine(directory, "commands.yaml")));
         foreach (var id in config.Slm.MenuExclude.Where(id => !commands.Commands.Any(c => c.Id == id)))
             throw new InvalidDataException($"slm.menu_exclude: '{id}' is not a command id in commands.yaml.");
-        return new UnderstandData(config, commands) { Settings = SettingsCatalog.Load(directory), Examples = Assist.Context.Retrieval.LoadExamples(directory) };
+        return new UnderstandData(config, commands) { Settings = SettingsCatalog.Load(directory), Examples = Assist.Context.Retrieval.LoadExamples(directory), Formatting = Dictation.Formatting.FormattingRules.Load(directory) };
     }
 
     /// <summary>

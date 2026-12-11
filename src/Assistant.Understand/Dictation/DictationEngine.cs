@@ -1,5 +1,6 @@
 using Assistant.Contracts;
 using Assistant.Understand.Config;
+using Assistant.Understand.Dictation.Formatting;
 using Assistant.Understand.Routing;
 using Assistant.Understand.Text;
 
@@ -18,8 +19,10 @@ public sealed record CleanResult(string Text, IReadOnlyList<RemovedSpan> Removed
 /// the words as spoken. It only ever DELETES words: the result is always a subsequence of
 /// the verbatim words.
 /// </summary>
-public sealed class DictationEngine(UnderstandConfig config)
+public sealed class DictationEngine(UnderstandConfig config, FormattingRules? formatting = null)
 {
+    private readonly DictationFormatter _formatter = new(formatting ?? FormattingRules.Off);
+
     private static readonly HashSet<string> FirstPerson = ["i", "im", "ill", "ive", "id"];
 
     public Intent Build(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock)
@@ -29,6 +32,16 @@ public sealed class DictationEngine(UnderstandConfig config)
         var result = Clean(words, route.Decision.DictationStyle, escape);
         // "comma" -> ",": after cleaning, so cleaning still only deletes; "type comma" types the word.
         var text = escape is null ? SpokenPunctuation.Apply(result.Text) : result.Text;
+        // 12 Dec 2026: numbers, money, units, times, dates, names and the user's vocabulary written
+        // from context (formatting.yaml). Not for "literal ..." or the verbatim style.
+        IReadOnlyList<FormatEdit> edits = [];
+        if (escape is null && route.Decision.DictationStyle == DictationStyle.Clean && text.Length > 0)
+        {
+            var formatted = _formatter.Format(text, FormatContext.Of(screen));
+            text = formatted.Text;
+            edits = formatted.Edits;
+            if (screen.ListState != ListState.None && !_formatter.Rules.ListItemFullStop) text = ListItem(text);
+        }
 
         var args = new DictationArgs
         {
@@ -37,6 +50,7 @@ public sealed class DictationEngine(UnderstandConfig config)
             Removed = result.Removed,
             Highlight = result.Highlight,
             Format = screen.FocusedField?.Kind ?? FieldKind.Other,
+            Formatted = edits.Count == 0 ? null : edits.Select(e => new FormattedSpan { Rule = e.Rule, From = e.From, To = e.To }).ToList(),
         };
         // Only fillers ("um uh"): nothing to type.
         var empty = text.Length == 0;
@@ -47,6 +61,18 @@ public sealed class DictationEngine(UnderstandConfig config)
             empty ? IntentAction.None : IntentAction.TypeText,
             Targets.FocusedField(screen), noise ? Noise(args) : IntentArgs.From(args), speech.Confidence,
             Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
+    }
+
+    /// <summary>
+    /// A list item reads as a fragment: the full stop Block 7 adds is dropped when the item is one
+    /// short phrase ("Milk", "Review the budget"); an item of full sentences keeps its stops.
+    /// </summary>
+    internal static string ListItem(string text)
+    {
+        if (!text.EndsWith('.') || text.EndsWith("..", StringComparison.Ordinal)) return text;
+        var body = text[..^1];
+        if (body.IndexOfAny(['.', '!', '?']) >= 0) return text;
+        return body.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 12 ? body : text;
     }
 
     /// <summary>The kind none reason for a dictation dropped as noise.</summary>

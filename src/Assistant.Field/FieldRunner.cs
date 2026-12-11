@@ -104,7 +104,8 @@ public sealed class FieldRunner(UnderstandData data, ISegmentRecognizer recogniz
             _ => state.ListeningMode(screen),
         };
         var names = screen.Controls.Skip(1).Select(c => c.Name).Where(n => n.Length is > 0 and <= 40).Distinct().Take(MaxHotwordControls);
-        var hotwords = HotwordLists.WithCapitals(names.Concat(CommandPhrases.Hotwords(data.Commands, mode)).Concat(data.Config.KnownApps));
+        var vocabulary = mode == Mode.Dictation ? data.Formatting.Hotwords : [];
+        var hotwords = HotwordLists.WithCapitals(names.Concat(CommandPhrases.Hotwords(data.Commands, mode)).Concat(data.Config.KnownApps).Concat(vocabulary));
         var samples = Tts.ReadWav(clip, PadMs);
         var watch = Stopwatch.StartNew();
         var result = recognizer.Recognize(samples, recognizer.SupportsHotwords && hotwordsOn ? hotwords : null);

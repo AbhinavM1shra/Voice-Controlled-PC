@@ -24,9 +24,9 @@ public class PauseSplitTests
              IntentAction.TypeText, IntentAction.ListEnd, IntentAction.TypeText],
             results.Select(r => r.Intent!.Action));
         Assert.Equal("Agenda for Monday.", Text(results[0].Intent));
-        Assert.Equal("Review the budget.", Text(results[2].Intent));
-        Assert.Equal("Book the venue.", Text(results[4].Intent));
-        Assert.Equal("We meet at ten.", Text(results[6].Intent));
+        Assert.Equal("Review the budget", Text(results[2].Intent));
+        Assert.Equal("Book the venue", Text(results[4].Intent));
+        Assert.Equal("We meet at 10.", Text(results[6].Intent)); // 10 and up in digits (formatting.yaml numbers.words_below)
 
         // "next item" was valid because the list started earlier in the same utterance.
         Assert.True(results[3].Decision.Checks.ValidInState);
