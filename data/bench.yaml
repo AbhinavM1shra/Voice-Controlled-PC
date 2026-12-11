@@ -70,7 +70,7 @@
                                 # first (every 6b pick, and Send is a risk word), so it never sends.
 - say: i am going to lunch now
   expect: not_a_command
-  escalated: false
+  escalated: true               # 10 Dec 2026: 5+ words reach the planner (slm.prefilter_min_words); it answers none
 
 # ---- Never escalated -----------------------------------------------------------------------
 - say: click send

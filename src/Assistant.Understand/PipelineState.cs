@@ -29,6 +29,44 @@ public sealed class PipelineState
     public int ListItem { get; set; }
 
     /// <summary>
+    /// The list Part 2 started in the focused field, kept across utterances (2026-12-09, review
+    /// issue 4): the live screen model cannot read list_state (it always says none), so "next item"
+    /// said after "start bullet list" used to be typed as text. Cleared by "exit list" and when
+    /// focus moves to another app or field. See <see cref="WithTrackedList"/>.
+    /// </summary>
+    public ListState TrackedList { get; private set; }
+
+    /// <summary>Nesting level in the tracked list: indent adds one, outdent takes one off (0: top level).</summary>
+    public int ListLevel { get; set; }
+
+    /// <summary>Words were dictated into the current list item since it was started.</summary>
+    public bool ListItemHasText { get; set; }
+
+    /// <summary>What was typed to start the current item in plain text (indent and marker): "exit list" right after "next item" removes it.</summary>
+    public string ListItemTyped { get; set; } = "";
+
+    private string? _listFor;
+
+    /// <summary>The list Part 2 started here, while the screen model reports none for the same field.</summary>
+    public ScreenSnapshot WithTrackedList(ScreenSnapshot screen) =>
+        screen.ListState == ListState.None && TrackedList != ListState.None && _listFor == FocusKey(screen)
+            ? screen with { ListState = TrackedList }
+            : screen;
+
+    /// <summary>A list command changed the list in the focused field (args.new_list_state).</summary>
+    internal void TrackList(ScreenSnapshot screen, ListState list)
+    {
+        TrackedList = list;
+        _listFor = list == ListState.None ? null : FocusKey(screen);
+        if (list == ListState.None)
+        {
+            ListLevel = 0;
+            ListItemHasText = false;
+            ListItemTyped = "";
+        }
+    }
+
+    /// <summary>
     /// Command mode (every utterance is a command) or dictation mode (only exact, isolated,
     /// confident phrases are). The spoken choice wins; otherwise no focused field means
     /// command mode and a focused field means dictation mode.
@@ -45,6 +83,12 @@ public sealed class PipelineState
         {
             ChosenMode = null;
             _chosenFor = null;
+        }
+        // Another app or field: the list Part 2 was tracking is not there.
+        if (TrackedList != ListState.None && _listFor != FocusKey(screen))
+        {
+            TrackList(screen, ListState.None);
+            ListItem = 0;
         }
     }
 
@@ -71,7 +115,11 @@ public sealed class PipelineState
     {
         if (intent is { Kind: IntentKind.Command } && IsSetting(intent.Action)) return; // "command mode" is not what to type
         LastHeard = words;
-        if (intent is { Kind: IntentKind.Dictation, Action: IntentAction.TypeText }) LastDictation = new(words, intent.IntentId);
+        if (intent is { Kind: IntentKind.Dictation, Action: IntentAction.TypeText })
+        {
+            LastDictation = new(words, intent.IntentId);
+            if (TrackedList != ListState.None) ListItemHasText = true;
+        }
     }
 
     /// <summary>"type that" typed the last words heard: that is now the last dictation.</summary>
@@ -98,6 +146,7 @@ public sealed class PipelineState
             case IntentAction.SetMode:
                 switch (intent.Args["mode"]?.GetValue<string>())
                 {
+                    // Dormant since 9 Dec (issue 7): commands.yaml has no spelling phrase, so nothing sets this mode.
                     case "spelling":
                         Mode = RouterMode.Spelling;
                         break;

@@ -2,8 +2,9 @@
 
 Additions Part 2 makes or proposes on top of contract v1. **The version stays 1**: nothing here
 renames or removes a field, and every message still validates against `contract/contract.schema.json`.
-The one change to the contract files is the new `action.result` message (below): one more message
-type, nothing existing touched. Agree these with the contract partner before v2;
+The changes to the contract files are the new `action.result` message (below): one more message
+type, nothing existing touched; the new intent action `format`; and seven more actions for the
+V1 gate (review issue 5): new values in the action enums, also additive. Agree these with the contract partner before v2;
 see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 
 ## In use now (inside v1's open `intent.args`)
@@ -19,8 +20,11 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 | `reason: "slm_plan_needs_v2"` + `args.steps` | kind none after block 6b | A valid 2-3 step plan. v1 has no `kind: "plan"`, so it travels as kind none with the validated steps; Part 4 can ignore it until v2. Not emitted now: the model answers with one menu number, which cannot express a plan. |
 | `args.grammar_reason` | kind none after block 6b | The grammar's own reason, kept when 6b replaces `reason`. |
 | `args.source: "slm"`, `args.slm_latency_ms`, `args.model` | every intent block 6b touched | Shows which intents came from the model, how long it took, and which model. |
+| `args.slm_mode: "tool_calls"` | every command block 6b made with tool calls | Added 9 Dec (issue 7, decision 5): the intent came from a tool call (Qwen3-4B), not a menu pick. Its confidence is speech x 0.75: tool calls carry no token probabilities. |
+| `args.plan_id`, `args.plan_step`, `args.plan_steps` | each step of a block 6b plan | Added 9 Dec (issue 7). Several tool calls in one answer: one command intent per step, in order, same `utterance_id`, new `intent_id`s; `plan_id` is the first step's `intent_id`, `plan_step` counts from 1, `plan_steps` is the total (at most `slm.max_plan_steps`, 5). Block 9 asks once for the plan, on step 1. A one-step answer has none of these. This replaces `slm_plan_needs_v2` for tool calls: every step is a v1 command, so no schema change. |
 | `args.heard`, `args.matched_phrase`, `args.reason` | every command kind none | Already in use since the command-mode work; listed here for completeness. |
-| `reason: "needs_v2_action"` + `args.v2_action` (+ `args.amount`) | kind none from Block 6 | A short form ported from the partner's Block 5 whose action v1 does not have: "forward" (`go_forward`), "louder" / "quieter" (`volume_up` / `volume_down`), "click", "click here", "click that" (`click_pointer`), a bare number (`click_number`, with `amount`). Command mode only; never sent to 6b. Becomes a command once v2 adds the action. |
+| `reason: "needs_v2_action"` + `args.v2_action` (+ `args.amount`) | kind none from Block 6 | A short form ported from the partner's Block 5 whose action v1 does not have: "forward" (`go_forward`), "louder" / "quieter" (`volume_up` / `volume_down`), "click", "click here", "click that" (`click_pointer`). Command mode only; never sent to 6b. Becomes a command once v2 adds the action. A bare number was `click_number` here until 9 Dec; it is a command now (see `click_number` below). |
+| `reason: "no_such_number"` + `args.number` | kind none from Block 6 | Added 9 Dec (review issue 5). "click 9", or a bare "9" in command mode, when the snapshot has no control `c9`. Block 10's dropped result says `failed.no_such_number {number}`. Never sent to 6b. |
 | `set_mode` with `args.mode: "default"` | "default mode", "auto mode" | Drops a spoken "command mode" / "dictation mode", so focus decides again. Block 11 says `mode.changed {mode: "default"}`. |
 | Several `mode.decision` + `intent` per utterance in command mode | "open notepad and switch to word" | Chained commands (ported from the partner's Block 5): one pair per command, in order, same `utterance_id`, as the pause rule already does while dictating. No new field. |
 | `args.recovery`, `args.from_utterance_id` | intents made by "type that" / "make that a command" / "scratch that" | Recovery commands (Part 2's Block 6). `recovery` is `type_that`, `make_that_a_command` or `scratch_that`; `from_utterance_id` is the earlier utterance whose words were used. The intent has this utterance's `utterance_id`, `t_start_ms` / `t_end_ms` (where the recovery phrase was said) and its confidence (the user has seen or heard the words back and vouches for them). A dictation intent's `verbatim` and `removed[].word_index` refer to the earlier utterance's words. |
@@ -28,6 +32,13 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 | "make that a command" -> `delete` with `args.scope: "last_dictation"`, `args.intent_id`, then the words' own `mode.decision` + `intent` | "make that a command", "make it a command", "that was a command" | Two pairs, same `utterance_id`. The delete names the last `type_text` Part 2 sent (only while nothing but settings came after it); Block 10 presses Backspace for the length it logged for that intent. Then the same words routed as a command through Blocks 5 and 6 (6b may still pick one for a kind none). v1's `delete` has no args; these are new. |
 | "scratch that" -> `delete` with `args.scope: "last_dictation"`, `args.intent_id` | "scratch that" | One pair: the same delete as "make that a command", and nothing after it. "delete that" / "delete it" stay a plain `delete` with no args (`not_supported` in Block 10), since in command mode they can mean the selection. |
 | `reason: "nothing_heard"`, `reason: "no_dictation"` | kind none from a recovery command | "type that" with nothing heard yet; "make that a command" or "scratch that" with no dictation since the last command (or that dictation already removed). Silent; never sent to 6b. |
+| `reason: "noise"` | kind none from dictation | Added 10 Dec (practice-run gap 4). At most `thresholds.noise_dictation_max_words` (2) words heard below `thresholds.noise_dictation_below` (0.30): dropped, not typed. Silent on the bar ("too faint to type" in the history); "literal ..." is always typed. |
+| `args.item_empty` (boolean), `args.erase_chars` (integer) | `list_end` | Added 9 Dec (review issue 4). No screen model reads lists, so Part 2 keeps the list it started across utterances and says whether the item being ended is still empty (nothing dictated since "start list" / "next item"). Block 10 then presses Enter once instead of twice; in plain text it presses Backspace `erase_chars` times instead, over the indent and marker it typed to start that item. |
+| `args.level` (integer), `args.indent` (string) | `indent`, `outdent` | Added 9 Dec. `level` is the item's nesting level afterwards (0: top level). `indent` is what plain text (Markdown) adds or removes per level: two spaces under `"* "`, three under `"1. "`. Rich-text fields use Tab / Shift+Tab and ignore it. |
+| `args.already: true` | `outdent` | Added 9 Dec. Outdent at the top level: Block 10 does nothing and answers `already` with `list.already_outdented`. |
+| `marker` with the level's indent | `list_next` in plain text | `list_next`'s `marker` now starts with the item's indent (`"  * "` at level 1); still `""` in rich text, where the editor continues the list on Enter. |
+| `v2_action: "show_help"` | kind none `needs_v2_action` from "what can i say", "show commands", "show all commands" (`what_can_i_say`) | Added 9 Dec (issue 7): commands.yaml is now the one grammar, and his bar opens its help panel for this id, so the phrase moved here from his `BuiltInPhrases`. v1 has no help action, so it travels like "louder". Not command-mode only. |
+| No phrase sends `set_mode` `args.mode: "spelling"` | commands.yaml | Removed 9 Dec (issue 7): spelling was shelved on 7 Dec, so `spelling_mode` and `stop_spelling` left commands.yaml. The value stays valid in the contract; nothing emits it. No format change. |
 
 ## Proposed for v2 (needs a schema change, so not emitted yet)
 
@@ -35,7 +46,8 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 | --- | --- |
 | `intent.kind: "plan"` (with an action such as `run_plan`) and `args.steps` | Multi-step requests ("click send on whatsapp": switch app, then click). The schema's `kind` enum and the contract tests reject it today. Once agreed, `slm_plan_needs_v2` becomes `kind: "plan"`: a one-line change in `SlmEscalation.Map`. |
 | `steps[].control_name` | A step after `switch_app` / `open_app` acts on a window that is not in the current snapshot, so it cannot have a `control_id`. Part 4 resolves the name once that window's snapshot arrives. Block 6b no longer produces it: the model picks from the current screen's menu, which has nothing from the next window. Still needed if plans across apps are wanted. |
-| Actions `go_forward`, `volume_up`, `volume_down`, `click_pointer`, `click_number` | The partner's short forms (and his full commands "go forward", "volume up", "click 3") need them; today they travel as kind none `needs_v2_action` with `args.v2_action`. Part of C1 (new intent actions) in the v2 proposal. |
+| Actions `go_forward`, `volume_up`, `volume_down`, `click_pointer`, `show_help` | The partner's short forms (and his full commands "go forward", "volume up") need them; today they travel as kind none `needs_v2_action` with `args.v2_action`. Part of C1 (new intent actions) in the v2 proposal. (`click_number` was added on 9 Dec: see below.) |
+| The rest of review issue 5's list | Snap, show desktop, double-click, right-click, the grid, volume, settings, "what can I say", and Shift held to force typing (`Segment.ShiftHeld`). Not started. |
 
 ## Added: `action.result` (Block 10 -> Block 11)
 
@@ -104,14 +116,17 @@ Error codes (`ActionErrors`):
 | `unknown_action` | not_supported | No handler for this action yet. |
 | `exception` | failed | An unexpected error; the act log has the details. |
 | `nothing_to_delete` | failed | `delete` of the last dictation: what Block 10 typed last is not that `args.intent_id` (something else acted since, or the typing did not finish), or focus is no longer in the element it was typed into. Nothing is removed. |
+| `nothing_to_format` | failed | `format` with `scope: "that"`: Block 10 typed nothing since its last other action, or focus is no longer in the element it typed into. Nothing is pressed. |
 | `duplicate_intent_id` | dropped | Block 8 (the intent bus): an intent with an `intent_id` it had published already. It never reached Block 9; nothing was done, `method` is `none`, `say` is null. Made by Block 8, so it is not in Block 10's act log. |
 
 Say keys (`SayKeys`), with the args each one carries:
 
 | Key | Args | When |
 | --- | --- | --- |
-| `confirm.ask` | `action`, `name`, `reason` (`confidence` · `slm` · `close_window` · `risky_control`; added for the risk rules) | needs_confirm |
+| `confirm.ask` | `action`, `name`, `reason` (`confidence` · `slm` · `close_window` · `risky_control` · `risky_keys`; added for the risk rules, `risky_keys` on 9 Dec); `plan_steps` when the question is for a whole 6b plan (issue 7) | needs_confirm |
+| `confirm.plan_step` | `action`, `name`, `step`, `of` | needs_confirm for a later step of a 6b plan (issue 7): it waits for the answer to the plan's question, asked on step 1. Block 11 asks nothing more. |
 | `confirm.rejected` | `action`, `name` | The user said no |
+| `plan.step_skipped` | `action`, `name`, `step`, `of` | dropped: a later step of a 6b plan that did not run because the plan's question got a no, no answer or a newer question (stop gives cancelled instead) |
 | `not_supported` | `action` | No handler |
 | `clarify.ask` | `question`, `options` (list of names) | kind clarify (`ask_user`) |
 | `stopped` | `cancelled` (count) | `stop` |
@@ -142,6 +157,24 @@ Say keys (`SayKeys`), with the args each one carries:
 | `typed.password` | `chars` (never the text) | type_text into a password field |
 | `deleted.dictation` | `chars` | "make that a command" or "scratch that": the last dictation's text was removed |
 | `failed.nothing_to_delete` | | "make that a command" or "scratch that": nothing removed (see `nothing_to_delete`) |
+| `failed.no_dictation` | | Added 9 Dec (review issue 6). The dropped result of Part 2's kind none `no_dictation`: "scratch that" or "make that a command" with no dictation since the last command. The bar shows "Nothing to scratch: no dictation since the last command." |
+| `failed.not_caught` | | Added 10 Dec (practice-run gap 3). Block 9 dropped a command below the ask band (0.60). The bar shows "Didn't catch that. Say it again." as a failed step, with the error earcon. |
+| `failed.not_supported_yet` | `action` | Added 10 Dec (practice-run gap 1). The dropped result of Part 2's kind none `needs_v2_action`; `action` is its `v2_action` ("volume_up"). The bar shows "Not supported yet: volume up." |
+| `help.shown` | | Added 10 Dec (practice-run gap 1). "What can I say" (`needs_v2_action`, `v2_action: show_help`): the bar opens its help panel. |
+| `list.started` | `list_type` (`bullet` · `numbered`) | list_start |
+| `list.next` | `item_number` (numbered lists only) | list_next |
+| `list.ended` | | list_end |
+| `list.indented`, `list.outdented` | | indent / outdent |
+| `list.already_outdented` | | outdent at the top level (status `already`) |
+| `format.done` | `style`, `scope` | format |
+| `format.already` | `style`, `scope` | "bold on" when Block 10 already turned bold on in this field, or "bold off" when it did not (status `already`) |
+| `failed.nothing_to_format` | `style` | format of "that" with nothing to format (see `nothing_to_format`) |
+| `keys.pressed` | `keys` (as shown: "Ctrl+S") | press_keys |
+| `numbers.shown` | `count` | show_numbers on |
+| `numbers.hidden` | | show_numbers off (status `already` if none were shown) |
+| `window.maximized`, `window.restored` | `app` | maximize_window / restore_window (status `already` if it was so) |
+| `cut.done`, `redo.done` | | Keys |
+| `failed.no_such_number` | `number` | The dropped result of Part 2's kind none `no_such_number` ("click 9" with no 9 on screen) |
 | `heard.type_that` | `heard` (the words) | A dropped command-mode kind none that no SLM pick replaced, for reasons `no_match`, `not_valid_in_state`, `not_said_alone`, `not_confident`, `no_control_match`, `slm_not_a_command`, `slm_unavailable`, `slm_invalid`. Block 11: "Heard '<heard>'. Say 'type that' to type it." Not for `needs_v2_action`, `slm_not_confident` (silent by design), `slm_other_app` or a recovery's own kind none. Dropped results had no `say` before. |
 
 The act log (`demo/output/act-log.jsonl`) leaves the say args that carry words (`text`, `heard`)
@@ -149,6 +182,73 @@ out of its lines; Block 11 still gets the whole result.
 
 `CONTRACT.md` has no field reference for `action.result` yet: until the contract partner agrees
 the addition, this section is the reference.
+
+## Added: intent action `format` (review issue 4, 9 Dec)
+
+The first additive contract-v2 action, agreed with the user for issue 4 (formatting). Like
+`action.result` it touches nothing that exists, so **the version stays 1**.
+
+Files:
+- `contract/contract.schema.json`: `"format"` after `"new_line"` in all three action enums
+  (`intent.action`, `action.result.action`, `action.result.undo.action`).
+- C#: `IntentAction.Format`, after `NewLine` (the contract tests compare the enums with the
+  schema's lists in order); `ActionErrors.NothingToFormat`; the `format.*` and `list.*` say keys
+  in the table above.
+- `data/commands.yaml`: the `format_*` commands.
+
+| Arg | Values | Meaning |
+| --- | --- | --- |
+| `style` | `bold` · `italic` · `underline` · `heading_1` · `heading_2` · `heading_3` · `normal` | What to apply. |
+| `scope` | `that` · `on` · `off` · `paragraph` | `that`: the last dictation Block 10 typed, still in the same element. `on` / `off`: what is typed next. `paragraph`: the caret's paragraph (headings, normal text). |
+
+Phrases: "bold that", "make that bold", "italicize that", "make that italic", "underline that";
+"bold on" / "start bold", "bold off" / "stop bold" / "end bold", and the same for italics and
+underline; "heading one" (or "1", or "make that a heading") to "heading three"; "normal text".
+The target is the focused field. "make it bold" and "bold this" are not phrases: block 6b keeps
+them as toggles of the app's Bold button.
+
+Block 10 uses the editor's own keys in a rich-text field (`focused_field.kind: rich_text`:
+Word, Outlook): Ctrl+B / I / U, with the last dictation selected first for `that`;
+Ctrl+Alt+1..3 for headings; Ctrl+Shift+N for normal text. Anywhere else it types Markdown:
+`**`, `*` or `<u>` .. `</u>` around the dictation or for on / off, and `# ` to `### ` at the
+start of the line. Normal text outside rich text and any format in a terminal are
+`not_supported`. On / off is remembered per app and field, so a repeat answers `already`.
+After a format the last dictation is still the last ("scratch that" removes it, with the
+Markdown marks).
+
+## Added: priority commands for the V1 gate (review issue 5, 9 Dec)
+
+The user chose to add a prioritised batch of the missing commands for the 18 Dec V1 gate,
+additively like `format`, so **the version stays 1**. Seven new actions, after `format` in all
+three schema action enums and in `IntentAction`, in this order: `press_keys`, `click_number`,
+`show_numbers`, `maximize_window`, `restore_window`, `cut`, `redo`. v1's own `restore` is left
+alone: Block 10 classes it as a field action, so it is not the window's restore, and it stays
+`not_supported`.
+
+| Action | Args | Target | Phrases | Block 10 |
+| --- | --- | --- | --- | --- |
+| `press_keys` | `keys`: wire names pressed together, modifiers first (`["ctrl", "s"]`). Names: `ctrl` `alt` `shift` `win`, `a`..`z`, `0`..`9`, `f1`..`f12`, `enter` `escape` `tab` `space` `backspace` `delete` `insert` `home` `end` `page_up` `page_down` `up` `down` `left` `right` (`KeyWireNames`). At most one key that is not a modifier. | none | "press &lt;keys&gt;": "press control s", "press alt f4", "press the enter key", "press page down" | One chord of marked input. An unknown name is `not_supported`. No undo. |
+| `click_number` | `number` (and `amount`, as every `<number>` slot) | control `c<number>` of the snapshot | "click &lt;number&gt;", "click number &lt;number&gt;", a bare number in command mode | The same as `invoke` on the target. |
+| `show_numbers` | `state`: `on` · `off` | none | "show numbers", "numbers on"; "hide numbers", "numbers off", "clear numbers" | Draws number N on control `cN` through a numbers overlay. **No overlay is built yet**, so it is `not_supported`; "click N" works anyway against the same numbering. |
+| `maximize_window` | | focused window | "maximise / maximize window", "... this" | WindowPattern, then ShowWindow SW_MAXIMIZE; verified by IsZoomed. Undo `restore_window`. |
+| `restore_window` | | focused window | "restore window", "restore this", "unmaximise / unmaximize window" | Normal size from maximised (or minimised). Undo `maximize_window` (or `minimize_window`). |
+| `cut` | | focused field | "cut", "cut that", "cut it" | Ctrl+X, verified by the clipboard like `copy`. Undo `undo`. |
+| `redo` | | focused field | "redo", "redo that" | Ctrl+Y. Undo `undo`. |
+
+- **"press" and controls.** "press &lt;keys&gt;" matches only when every word is part of a
+  key name, so "press send" is still `invoke` Send. When the words are key names, the keys win:
+  "press home" presses Home even if a Home button is on screen ("click home" clicks it).
+- **Numbering.** Number N is control `cN`: the screen model numbers `screen.controls` from 1 in
+  its own order. Part 2 resolves the target from the intent's snapshot. A future overlay must
+  draw the numbers from the same snapshot's ids and redraw whenever a new snapshot arrives, or
+  what the user sees and what "click N" clicks can disagree.
+- **Block 9.** press_keys asks first (`confirm.ask` reason `risky_keys`) for chords that close,
+  send or delete: Alt+F4, Ctrl+F4, Ctrl+W, Ctrl+Shift+W, Ctrl+Q, Ctrl+Enter, Alt+S, Ctrl+D, and
+  anything with Delete (`SafetyOptions.RiskKeys`). `click_number` on a control named in
+  `risk_words` asks like "click Send" (`risky_control`).
+- **Block 6b** never picks `press_keys` or `click_number`: one menu number cannot carry the keys
+  or the number (`slm.menu_exclude`).
+- **Not done** (the rest of issue 5): see "Proposed for v2" above.
 
 ## Block 8 (intent bus): no message changes
 
@@ -167,3 +267,110 @@ the spoken phrases' own `args.mode` (`command`, `dictation`, `default`, `listeni
 press is not an utterance, but the schema needs `utterance_id` and `snapshot_id` of at least 1,
 so they carry the last utterance heard (1 before anything was said) and the latest snapshot;
 `source` tells them apart from speech. `t_ms`, `t_start_ms` and `t_end_ms` are the press time.
+
+## 10 Dec 2026: system keys, press_keys `times`, and `screen.snapshot.open_apps`
+
+Field run of 10 Dec (14:12): "increase the volume", "turn on caps lock" and "increase the
+brightness" had no way to run.
+
+- **New `press_keys` key names:** `caps_lock`, `volume_up`, `volume_down`, `volume_mute`,
+  `play_pause`, `next_track`, `previous_track`, `brightness_up`, `brightness_down`
+  (`KeyWireNames`). Windows has no brightness key: Block 10 changes the built-in screen's
+  brightness through WMI, 10% a press, and an external monitor reports failed.
+- **`press_keys` `args.times`** (optional integer, 1 to 50): the chord's last key is tapped that
+  many times while the others stay held ("volume up" x 25). Missing means once.
+- **`screen.snapshot.open_apps`** (optional array of up to 12 app names, front first, no repeats):
+  the apps with a visible window. Left out when the screen model does not list them. Block 6b
+  shows them to the model; nothing else reads them.
+
+## 10 Dec 2026 (Phase 2): `system_get`, `system_set`, `open` (additive, behind `slm.native_tools`)
+
+Three new `intent.action` / `action.result` / undo enum values, after `redo`. Only Block 6b's
+planner sends them, and only with `slm.native_tools: true` in understand.yaml (off by default),
+so nothing on the wire changes while it is off.
+
+- **`system_get`** `args.property`: `volume`, `mute`, `brightness`, `dark_mode`. No target.
+- **`system_set`** `args.property` (as above, plus `media`), and `args.value` (absolute: `50`,
+  `on`, `off`, `next`, `previous`, `play_pause`) or `args.change` (relative: `+10`, `-20`, `up`,
+  `down`, `toggle`). Block 10 sets it in-process (Core Audio, WMI, the Personalize registry
+  values plus a `WM_SETTINGCHANGE` "ImmersiveColorSet" broadcast, media keys), then reads it
+  back: `done` only when the read-back agrees (a percent within 2), `failed` `not_changed`
+  otherwise, `already` when it was already so. `state_before` / `state_after` are "40%", "on".
+- **`open`** `args.uri` (an `ms-settings:` URI only; anything else is refused) and `args.name`,
+  or `args.app` (then it runs as `open_app`). Part 2 looks the page up in
+  data/settings-catalog.yaml. `done` when Settings is in front.
+- **New say keys:** `system.value` {property, value} ("Volume is 50%"), `system.done`
+  {property, value} (media), `failed.system` {property, problem}, `settings.opened` {name}.
+  No new error codes.
+
+## 10 Dec 2026 (Phase 3): `set_value`, `scroll_to`, control `landmark` / `state`, `minimized_apps` (additive, behind `slm.context_v2`)
+
+All additive. Only Block 6b's planner sends the new actions, and only with `slm.context_v2: true`
+in understand.yaml (off by default); the new snapshot fields are filled only when the host reads
+the screen in detail, which it does only with the same switch on. With it off nothing on the
+wire changes.
+
+- **`set_value`** (after `open`) on a target: `args.value`, a number for a slider (RangeValue,
+  clamped to its range) or text for a box (Value). Block 10 reads the value back: `done` when it
+  matches, `failed` `not_changed` when it does not, `already` when it was so. A text value is
+  `sensitive` and logged as a length only. A slider's undo is `set_value` with the old value.
+- **`scroll_to`** (after `set_value`) on a target: brings it into view (ScrollItem). Not verified.
+- **`screen.snapshot.controls[].landmark`** (optional): `title_bar`, `menu`, `navigation`,
+  `content`, `dialog`. **`controls[].state`** (optional): "checked", "collapsed", "selected",
+  "value=50", `value="Arial"` (never a password or a document's text).
+- **`screen.snapshot.minimized_apps`** (optional, up to 12): the open apps that are minimised.
+- **Control patterns:** `range_value` after `window`.
+- **New say keys:** `value.set` {name, value}, `scroll.to` {name}. No new error codes.
+- The planner's ui_toggle / ui_select / ui_expand / ui_invoke steps go out as the existing
+  `toggle` (with `args.state`), `invoke`, `expand` / `collapse`.
+
+## Phase 4 (11 Dec 2026): checks after every step, questions only for risky steps
+
+All additive. Three new switches in data/understand.yaml, all off by default
+(`$env:ASSISTANT_SWITCHES = "act.verify_retry,safety.confirm_risky_only,slm.route_settings"` for one run):
+
+- **After-checks (always on; they only check and report).** A step that says done without checking
+  itself is checked: type_text (the field's Value holds the text; not for passwords or fields with
+  no Value pattern), press_keys that open a tab or window (ctrl+t, ctrl+n, ctrl+shift+t, ctrl+shift+n:
+  the window in front, its title or the windows change), open_app (the new window is in front).
+  With the switch off a failed check leaves the status as before and sets `verified: false`
+  (`state_after` holds why); open_app only notes it.
+- **`act.verify_retry`.** A failed check gets one more try on the other path (type_text: the Value
+  pattern, only when none of the keys landed; open_app: brought to the front by its window), then
+  the step fails: `status: failed`, `error: not_changed`, `verified: false`, `state_after` = why,
+  say key **`failed.check`** `{action, name, why}`. Block 6b then stops the plan and says which step
+  and why (no model repair). A failed type_text check always stops the plan (typing again could
+  double the text).
+- **`safety.confirm_risky_only`.** Block 9 no longer asks for every 6b plan: a step asks only for
+  its own risk (risky control by risk_words, close_window, risky keys) or for unsure speech (the
+  ask band is unchanged). Safe steps before the first risky one run; that one asks once
+  (confirm.ask gains `plan_from`: the step it asks from; its intent's `plan_readback` reads back
+  the rest) and the yes covers the rest of the plan. With it on and the plan streamed, a safe
+  first step (open_app, switch_app, open, system_get/set, focus_field, scroll, ui_scroll_to,
+  ui_expand, ui_select, window minimise/maximise/restore) heard at 0.85 or more starts while the
+  rest decodes (intent arg `slm_early_start: true`).
+- **`slm.route_settings`.** Words that name exactly one system_set property (with a set/turn/mute
+  verb) or one Settings page (with open/show/go), in one step, are sent with that tool named
+  (`tool_choice: {type: function, function: {name}}`, which OVMS 2026.5 enforces).
+- **Plan endings.** `PlanNext.Say`: **`plan.done`** `{steps}` after the last step;
+  **`plan.stopped`** `{step, of, what, why}` whenever a plan stops.
+- **Not behind a switch (fixes):** BringToFront no longer taps Alt into a window that is already in
+  front and lifts the foreground lock with a zero mouse move first (Alt only as a fallback): on
+  Windows 26300 a lone Alt moved Notepad's focus to its File menu, so the editor was no longer the
+  focused text field. The CATALOG line of a Settings page now says its controls are changed with
+  ui_toggle / ui_set_value after it opens, and data/plan-examples.yaml has four page-then-control examples.
+
+### Phase 4 on by default (10 Dec 2026, 22:09), text or command in a text field
+
+- `act.verify_retry`, `safety.confirm_risky_only` and `slm.route_settings` are on by default
+  (`$env:ASSISTANT_SWITCHES = "-act.verify_retry,-safety.confirm_risky_only,-slm.route_settings"` turns them off for one run).
+- **Words in a text field (Block 5, not behind a switch).** A command verb first (after a request
+  form: routing.request_openers "could you", "please" ... and request_closers "for me"), at most
+  max_command_words, and ending at its object: an app, a control on screen (not the focused field),
+  an object word (routing.object_words: tab, status bar, menu ...) or "this" / "it" right after the
+  verb. routing.command_verbs gains shut, hide, show, toggle, turn, collapse, expand. "close the
+  window before it rains" is now text (it was a command: a window word anywhere counted).
+- **Intent arg `type_or_do: true`.** A request form with a command verb but no object at the end
+  ("could you open the door to the garden"): routed as a command, and Block 9 asks first with
+  confirm.ask `reason: "type_or_do"` (the bar adds: or say "type that" to type it). A 6b plan carries
+  it on its first step.

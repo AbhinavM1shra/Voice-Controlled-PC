@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Windows.Win32;
@@ -90,6 +91,10 @@ internal sealed class Win32WindowManager : IWindowManager
 
     public void Minimize(nint window) => PInvoke.ShowWindow(Hwnd(window), SHOW_WINDOW_CMD.SW_MINIMIZE);
 
+    public bool IsMaximized(nint window) => PInvoke.IsZoomed(Hwnd(window));
+
+    public void Maximize(nint window) => PInvoke.ShowWindow(Hwnd(window), SHOW_WINDOW_CMD.SW_MAXIMIZE);
+
     /// <summary>
     /// Windows only lets the foreground process change the foreground window. A synthetic Alt
     /// tap counts as the user's last input, which lifts that rule for the next call.
@@ -98,7 +103,21 @@ internal sealed class Win32WindowManager : IWindowManager
     {
         var hwnd = Hwnd(window);
         if (PInvoke.IsIconic(hwnd)) PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_RESTORE);
+        // Already in front: nothing to do. A lone Alt would land in that window, and since Windows
+        // 26300 Notepad's menu bar answers it by taking keyboard focus (the "File" menu), so the
+        // editor stops being the focused text field.
+        if (PInvoke.GetForegroundWindow() == hwnd) return true;
+        // Lift the lock with input no app reads as a key (a mouse move of zero); the Alt tap only if
+        // Windows still refuses.
+        Span<INPUT> nudge = [MarkedInput.Move()];
+        PInvoke.SendInput(nudge, Marshal.SizeOf<INPUT>());
+        if (Settle(hwnd)) return true;
         TapAlt();
+        return Settle(hwnd);
+    }
+
+    private static bool Settle(HWND hwnd)
+    {
         PInvoke.SetForegroundWindow(hwnd);
         for (var i = 0; i < 10; i++)
         {
@@ -116,17 +135,11 @@ internal sealed class Win32WindowManager : IWindowManager
     {
         Span<INPUT> inputs =
         [
-            Key(VIRTUAL_KEY.VK_MENU, KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY),
-            Key(VIRTUAL_KEY.VK_MENU, KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP),
+            MarkedInput.Key(VIRTUAL_KEY.VK_MENU, KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY),
+            MarkedInput.Key(VIRTUAL_KEY.VK_MENU, KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP),
         ];
         PInvoke.SendInput(inputs, Marshal.SizeOf<INPUT>());
     }
-
-    private static INPUT Key(VIRTUAL_KEY key, KEYBD_EVENT_FLAGS flags) => new()
-    {
-        type = INPUT_TYPE.INPUT_KEYBOARD,
-        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = key, dwFlags = flags } },
-    };
 
     private static unsafe bool IsCloaked(HWND hwnd)
     {
@@ -161,7 +174,7 @@ internal sealed class Win32WindowManager : IWindowManager
 
 /// <summary>
 /// Keyboard through SendInput, one key at a time with <see cref="ActTimings.KeyGap"/> between
-/// keys, and GetAsyncKeyState for held modifiers.
+/// keys, and GetAsyncKeyState for held modifiers. Every event carries <see cref="OwnInput.Marker"/>.
 /// </summary>
 internal sealed class Win32Input(TimeSpan gap) : IInput
 {
@@ -178,20 +191,77 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
     /// <summary>
     /// Each key down with a pause after it, then each key up in reverse order. Sent all at once
     /// (FlaUI TypeSimultaneously), an app still busy with earlier input can see Ctrl already
-    /// released and type "a" for Ctrl+A.
+    /// released and type "a" for Ctrl+A. Sent by us rather than FlaUI's Keyboard.Press/Release,
+    /// which cannot carry <see cref="OwnInput.Marker"/>.
     /// </summary>
     public void Press(params Key[] chord)
     {
+        if (Brightness.Step(chord) is int step) { Brightness.Change(step); return; }
         var keys = chord.Select(ToVirtualKey).ToList();
         foreach (var key in keys)
         {
-            FlaUI.Core.Input.Keyboard.Press(key);
+            SendKey(key, up: false);
             Thread.Sleep(gap);
         }
         for (var i = keys.Count - 1; i >= 0; i--)
         {
-            FlaUI.Core.Input.Keyboard.Release(keys[i]);
+            SendKey(keys[i], up: true);
             Thread.Sleep(gap);
+        }
+    }
+
+    /// <summary>
+    /// The chord's other keys down (a pause after each), then its last key pressed and released
+    /// <paramref name="times"/> times in one SendInput each with one pause after it (the pace
+    /// <see cref="Type"/> keeps), then the others up in reverse order. "Shift+Left" x 40 selects
+    /// the last dictation in 1 s, not the 4 s that 40 separate chords would take.
+    /// </summary>
+    public int Repeat(int times, CancellationToken cancel, params Key[] chord)
+    {
+        if (times <= 0 || chord.Length == 0) return 0;
+        if (Brightness.Step(chord) is int step) { Brightness.Change(step * times); return times; }
+        var keys = chord.Select(ToVirtualKey).ToList();
+        var held = keys.Take(keys.Count - 1).ToList();
+        var key = keys[^1];
+        var pressed = 0;
+        foreach (var modifier in held)
+        {
+            SendKey(modifier, up: false);
+            Thread.Sleep(gap);
+        }
+        try
+        {
+            for (; pressed < times && !cancel.IsCancellationRequested; pressed++)
+            {
+                KEYBD_EVENT_FLAGS flags = MarkedInput.IsExtended(key) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : default;
+                Span<INPUT> tap = [MarkedInput.Key(key, flags), MarkedInput.Key(key, flags | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP)];
+                if (PInvoke.SendInput(tap, Marshal.SizeOf<INPUT>()) != 2)
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
+                if (cancel.WaitHandle.WaitOne(gap)) break;
+            }
+        }
+        finally
+        {
+            for (var i = held.Count - 1; i >= 0; i--)
+            {
+                SendKey(held[i], up: true);
+                Thread.Sleep(gap);
+            }
+        }
+        return pressed;
+    }
+
+    /// <summary>One virtual key down or up. Arrows and the other extended keys get KEYEVENTF_EXTENDEDKEY, as on a real keyboard.</summary>
+    private static void SendKey(VIRTUAL_KEY key, bool up)
+    {
+        KEYBD_EVENT_FLAGS flags = MarkedInput.IsExtended(key) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : default;
+        if (up) flags |= KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP;
+        Span<INPUT> inputs = [MarkedInput.Key(key, flags)];
+        if (PInvoke.SendInput(inputs, Marshal.SizeOf<INPUT>()) != 1)
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error());
         }
     }
 
@@ -211,8 +281,8 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
             var inputs = new INPUT[units * 2];
             for (var u = 0; u < units; u++)
             {
-                inputs[2 * u] = Unicode(text[i + u], KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE);
-                inputs[(2 * u) + 1] = Unicode(text[i + u], KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+                inputs[2 * u] = MarkedInput.Unicode(text[i + u], KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE);
+                inputs[(2 * u) + 1] = MarkedInput.Unicode(text[i + u], KEYBD_EVENT_FLAGS.KEYEVENTF_UNICODE | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
             }
             var sent = PInvoke.SendInput(inputs, Marshal.SizeOf<INPUT>());
             if (sent != inputs.Length)
@@ -225,29 +295,126 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
         }
     }
 
-    private static INPUT Unicode(char character, KEYBD_EVENT_FLAGS flags) => new()
-    {
-        type = INPUT_TYPE.INPUT_KEYBOARD,
-        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = 0, wScan = character, dwFlags = flags } },
-    };
-
     private static bool Down(VIRTUAL_KEY key) => (PInvoke.GetAsyncKeyState((int)key) & 0x8000) != 0;
 
-    private static FlaUI.Core.WindowsAPI.VirtualKeyShort ToVirtualKey(Key key) => key switch
+    private static VIRTUAL_KEY ToVirtualKey(Key key) => key switch
     {
-        Platform.Key.Ctrl => FlaUI.Core.WindowsAPI.VirtualKeyShort.CONTROL,
-        Platform.Key.Shift => FlaUI.Core.WindowsAPI.VirtualKeyShort.SHIFT,
-        Platform.Key.Alt => FlaUI.Core.WindowsAPI.VirtualKeyShort.ALT,
-        Platform.Key.Tab => FlaUI.Core.WindowsAPI.VirtualKeyShort.TAB,
-        Platform.Key.Enter => FlaUI.Core.WindowsAPI.VirtualKeyShort.RETURN,
-        Platform.Key.Left => FlaUI.Core.WindowsAPI.VirtualKeyShort.LEFT,
-        Platform.Key.A => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_A,
-        Platform.Key.C => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_C,
-        Platform.Key.V => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_V,
-        Platform.Key.Z => FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_Z,
-        Platform.Key.Backspace => FlaUI.Core.WindowsAPI.VirtualKeyShort.BACK,
+        Platform.Key.Ctrl => VIRTUAL_KEY.VK_CONTROL,
+        Platform.Key.Shift => VIRTUAL_KEY.VK_SHIFT,
+        Platform.Key.Alt => VIRTUAL_KEY.VK_MENU,
+        Platform.Key.Tab => VIRTUAL_KEY.VK_TAB,
+        Platform.Key.Enter => VIRTUAL_KEY.VK_RETURN,
+        Platform.Key.Left => VIRTUAL_KEY.VK_LEFT,
+        Platform.Key.A => (VIRTUAL_KEY)'A',
+        Platform.Key.C => (VIRTUAL_KEY)'C',
+        Platform.Key.V => (VIRTUAL_KEY)'V',
+        Platform.Key.Z => (VIRTUAL_KEY)'Z',
+        Platform.Key.Backspace => VIRTUAL_KEY.VK_BACK,
+        Platform.Key.Right => VIRTUAL_KEY.VK_RIGHT,
+        Platform.Key.Home => VIRTUAL_KEY.VK_HOME,
+        Platform.Key.End => VIRTUAL_KEY.VK_END,
+        Platform.Key.Delete => VIRTUAL_KEY.VK_DELETE,
+        Platform.Key.B => (VIRTUAL_KEY)'B',
+        Platform.Key.I => (VIRTUAL_KEY)'I',
+        Platform.Key.U => (VIRTUAL_KEY)'U',
+        Platform.Key.N => (VIRTUAL_KEY)'N',
+        Platform.Key.D1 => (VIRTUAL_KEY)'1',
+        Platform.Key.D2 => (VIRTUAL_KEY)'2',
+        Platform.Key.D3 => (VIRTUAL_KEY)'3',
+        // press_keys (2026-12-09, review issue 5)
+        Platform.Key.Win => VIRTUAL_KEY.VK_LWIN,
+        Platform.Key.Escape => VIRTUAL_KEY.VK_ESCAPE,
+        Platform.Key.Space => VIRTUAL_KEY.VK_SPACE,
+        Platform.Key.Insert => VIRTUAL_KEY.VK_INSERT,
+        Platform.Key.PageUp => VIRTUAL_KEY.VK_PRIOR,
+        Platform.Key.PageDown => VIRTUAL_KEY.VK_NEXT,
+        Platform.Key.Up => VIRTUAL_KEY.VK_UP,
+        Platform.Key.Down => VIRTUAL_KEY.VK_DOWN,
+        >= Platform.Key.D and <= Platform.Key.Y => (VIRTUAL_KEY)char.ToUpperInvariant(key.ToString()[0]),
+        Platform.Key.D0 or (>= Platform.Key.D4 and <= Platform.Key.D9) => (VIRTUAL_KEY)key.ToString()[1],
+        >= Platform.Key.F1 and <= Platform.Key.F12 => (VIRTUAL_KEY)((int)VIRTUAL_KEY.VK_F1 + (key - Platform.Key.F1)),
+        Platform.Key.CapsLock => VIRTUAL_KEY.VK_CAPITAL,
+        Platform.Key.VolumeUp => VIRTUAL_KEY.VK_VOLUME_UP,
+        Platform.Key.VolumeDown => VIRTUAL_KEY.VK_VOLUME_DOWN,
+        Platform.Key.VolumeMute => VIRTUAL_KEY.VK_VOLUME_MUTE,
+        Platform.Key.MediaPlayPause => VIRTUAL_KEY.VK_MEDIA_PLAY_PAUSE,
+        Platform.Key.MediaNext => VIRTUAL_KEY.VK_MEDIA_NEXT_TRACK,
+        Platform.Key.MediaPrevious => VIRTUAL_KEY.VK_MEDIA_PREV_TRACK,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
+}
+
+/// <summary>
+/// Input events stamped with <see cref="OwnInput.Marker"/>, and the left click that replaces
+/// FlaUI's Mouse.Click (which, like FlaUI's Keyboard, cannot carry the marker).
+/// </summary>
+internal static class MarkedInput
+{
+    private static readonly object ClickGate = new();
+    private static long lastClickTimestamp;
+    private static System.Drawing.Point lastClickAt = new(int.MinValue, int.MinValue);
+
+    public static INPUT Key(VIRTUAL_KEY key, KEYBD_EVENT_FLAGS flags) => new()
+    {
+        type = INPUT_TYPE.INPUT_KEYBOARD,
+        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = key, dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
+    };
+
+    public static INPUT Unicode(char character, KEYBD_EVENT_FLAGS flags) => new()
+    {
+        type = INPUT_TYPE.INPUT_KEYBOARD,
+        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = 0, wScan = character, dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
+    };
+
+    /// <summary>A relative mouse move of zero: input that lifts the foreground lock and moves nothing.</summary>
+    public static INPUT Move() => Button(MOUSE_EVENT_FLAGS.MOUSEEVENTF_MOVE);
+
+    private static INPUT Button(MOUSE_EVENT_FLAGS flags) => new()
+    {
+        type = INPUT_TYPE.INPUT_MOUSE,
+        Anonymous = new INPUT._Anonymous_e__Union { mi = new MOUSEINPUT { dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
+    };
+
+    /// <summary>The keys a real keyboard sends with the extended-key flag (navigation block, right-hand modifiers, Windows keys, ...).</summary>
+    public static bool IsExtended(VIRTUAL_KEY key) => key is VIRTUAL_KEY.VK_INSERT or VIRTUAL_KEY.VK_DELETE
+        or VIRTUAL_KEY.VK_HOME or VIRTUAL_KEY.VK_END or VIRTUAL_KEY.VK_PRIOR or VIRTUAL_KEY.VK_NEXT
+        or VIRTUAL_KEY.VK_LEFT or VIRTUAL_KEY.VK_UP or VIRTUAL_KEY.VK_RIGHT or VIRTUAL_KEY.VK_DOWN
+        or VIRTUAL_KEY.VK_SNAPSHOT or VIRTUAL_KEY.VK_NUMLOCK or VIRTUAL_KEY.VK_RCONTROL or VIRTUAL_KEY.VK_RMENU
+        or VIRTUAL_KEY.VK_LWIN or VIRTUAL_KEY.VK_RWIN or VIRTUAL_KEY.VK_APPS or VIRTUAL_KEY.VK_DIVIDE;
+
+    /// <summary>
+    /// A left click at a screen point, as FlaUI's Mouse.Click(Point) did: the cursor is placed with
+    /// SetCursorPos (FlaUI's Mouse.Position, which retries once across monitors of different DPI),
+    /// the logical left button is sent (the physical right one when the buttons are swapped), and a
+    /// second click on the same spot within the double-click time waits it out, so two clicks are
+    /// never read as a double click.
+    /// </summary>
+    public static void LeftClick(System.Drawing.Point at)
+    {
+        lock (ClickGate)
+        {
+            FlaUI.Core.Input.Mouse.Position = at;
+            var doubleClickTime = TimeSpan.FromMilliseconds(FlaUI.Core.WindowsAPI.User32.GetDoubleClickTime());
+            var sinceLast = Stopwatch.GetElapsedTime(lastClickTimestamp);
+            if (at == lastClickAt && sinceLast < doubleClickTime)
+            {
+                Thread.Sleep(doubleClickTime - sinceLast + TimeSpan.FromMilliseconds(20));
+            }
+            var swapped = FlaUI.Core.Input.Mouse.AreButtonsSwapped;
+            Span<INPUT> inputs =
+            [
+                Button(swapped ? MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTDOWN : MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTDOWN),
+                Button(swapped ? MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTUP : MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTUP),
+            ];
+            var sent = PInvoke.SendInput(inputs, Marshal.SizeOf<INPUT>());
+            lastClickTimestamp = Stopwatch.GetTimestamp();
+            lastClickAt = at;
+            if (sent != inputs.Length)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+        }
+    }
 }
 
 /// <summary>Starts apps with the shell. The returned Process is not used: Notepad, Edge and Explorer hand off to another process.</summary>

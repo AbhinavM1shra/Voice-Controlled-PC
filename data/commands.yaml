@@ -5,8 +5,12 @@
 # patterns   Lowercase phrases. At most one slot per pattern:
 #              <control>  one or more words, fuzzy-matched against screen.controls[].name
 #              <this>     one of deictic_words (this / that / it): the focused window
-#              <app>      one or more words, passed through as args.app (no screen lookup)
+#              <app>      an app name (known_apps + installed apps), passed as args.app (no screen
+#                         lookup). In command mode also words that sound like exactly one ("open
+#                         nodepad" -> notepad, args.heard_app; scored phonetic_score, so Block 9 asks)
 #              <number>   a number, said as digits or words ("3", "three", "twenty one"): args.amount
+#              <keys>     key names, modifiers first ("control s", "alt f4", "page down"): args.keys.
+#                         Matches only if every word is part of a key name (Understand/Commands/KeyNames)
 # action     An intent.action from the contract.
 # valid_states  List states where the command is valid: any | none | bullet | numbered
 # target     For patterns without a slot: focused_field | focused_window | none (default none)
@@ -48,8 +52,9 @@
 
 # ---- Short forms (ported from the partner's Block 5) ------------------------------------
 # Single generic words people also dictate. command_mode_only: a command only in command mode,
-# and only said on its own; while dictating they are typed ("Back."). Contract v1 has no action
-# for forward, volume, clicking at the pointer or clicking a numbered item: action none with
+# and only said on its own; while dictating they are typed ("Back."). A bare number clicks the
+# numbered item (click_number, since 2026-12-09). Contract v1 has no action
+# for forward, volume or clicking at the pointer: action none with
 # args.v2_action, so Block 6 gives kind none, reason needs_v2_action (nothing runs, 6b is not
 # asked to guess).
 - id: back_short
@@ -75,8 +80,7 @@
 
 - id: number_short
   patterns: ["<number>"]
-  action: none
-  args: { v2_action: click_number }    # click the item showing this number (a numbers overlay)
+  action: click_number                 # click the item showing this number (control c<number>); since 2026-12-09
   command_mode_only: true
   valid_states: [any]
 
@@ -92,6 +96,65 @@
   action: none
   args: { v2_action: volume_down }
   command_mode_only: true
+  valid_states: [any]
+
+# "What can I say" (2026-12-09, issue 7: from the partner's built-in phrases, now that this file
+# is the one grammar). His bar opens its help panel for this id (VoicePc CommandIds.WhatCanISay);
+# contract v1 has no action for it, so here it is kind none, needs_v2_action, like "louder".
+- id: what_can_i_say
+  patterns: ["what can i say", "show commands", "show all commands"]
+  action: none
+  args: { v2_action: show_help }
+  valid_states: [any]
+
+# ---- Priority commands for the V1 gate (2026-12-09, review issue 5; CONTRACT-CHANGES.md) -
+# Before the controls on purpose: "press home" and "click 5" match both these and
+# "press <control>" / "click <control>" with the same number of words, and the first command in
+# this file wins a tie. "press send" is no key name, so it stays "press <control>".
+- id: press_keys
+  patterns: ["press <keys>", "hit <keys>"]         # args.keys: ["ctrl", "s"]; Block 9 asks first for risky keys (Alt+F4, Ctrl+Enter, Delete, ...)
+  action: press_keys
+  valid_states: [any]
+
+- id: click_number
+  patterns: ["click <number>", "click number <number>", "tap <number>"]   # args.number; the target is control c<number> of the snapshot
+  action: click_number
+  valid_states: [any]
+
+- id: show_numbers
+  patterns: ["show numbers", "numbers on"]
+  action: show_numbers
+  args: { state: "on" }
+  valid_states: [any]
+
+- id: hide_numbers
+  patterns: ["hide numbers", "numbers off", "clear numbers"]
+  action: show_numbers
+  args: { state: "off" }
+  valid_states: [any]
+
+- id: maximize_window
+  patterns: ["maximise <this>", "maximize <this>", "maximise window", "maximize window"]
+  action: maximize_window
+  target: focused_window
+  valid_states: [any]
+
+- id: restore_window
+  patterns: ["restore <this>", "restore window", "unmaximise window", "unmaximize window"]
+  action: restore_window
+  target: focused_window
+  valid_states: [any]
+
+- id: cut
+  patterns: ["cut", "cut that", "cut it"]
+  action: cut
+  target: focused_field
+  valid_states: [any]
+
+- id: redo
+  patterns: ["redo", "redo that"]
+  action: redo
+  target: focused_field
   valid_states: [any]
 
 # ---- Controls --------------------------------------------------------------------------
@@ -220,17 +283,18 @@
 
 # ---- Assistant control -----------------------------------------------------------------
 - id: stop
-  patterns: ["stop", "cancel"]
+  patterns: ["stop", "cancel", "stop that"]
   action: stop
   valid_states: [any]
 
 - id: pause_listening
-  patterns: ["pause listening", "stop listening", "go to sleep"]
+  patterns: ["pause listening", "stop listening", "go to sleep", "sleep mode", "voice access sleep",
+             "mic off", "microphone off", "turn off mic", "turn off microphone"]
   action: pause_listening
   valid_states: [any]
 
 - id: wake_up
-  patterns: ["wake up", "start listening"]
+  patterns: ["wake up", "start listening", "voice access wake up"]
   action: set_mode
   args: { mode: listening }
   only_in: sleep
@@ -241,20 +305,20 @@
 # With neither said, focus decides: no focused field -> command mode, a field -> dictation.
 # Moving focus to another field or app drops the spoken choice (the latest trigger wins).
 - id: command_mode
-  patterns: ["command mode"]
+  patterns: ["command mode", "commands mode", "switch to command mode", "switch to commands mode"]
   action: set_mode
   args: { mode: command }
   valid_states: [any]
 
 - id: dictation_mode
-  patterns: ["dictation mode"]
+  patterns: ["dictation mode", "switch to dictation mode"]
   action: set_mode
   args: { mode: dictation }
   valid_states: [any]
 
 # Drops a spoken "command mode" / "dictation mode": focus decides again.
 - id: default_mode
-  patterns: ["default mode", "auto mode", "automatic mode"]
+  patterns: ["default mode", "auto mode", "automatic mode", "switch to default mode", "switch to auto mode"]
   action: set_mode
   args: { mode: default }
   valid_states: [any]
@@ -271,19 +335,10 @@
   args: { dictation_style: verbatim }
   valid_states: [any]
 
-- id: spelling_mode
-  patterns: ["spelling mode", "start spelling", "spell that"]
-  action: set_mode
-  args: { mode: spelling }
-  valid_states: [any]
-
-# Leaves spelling and goes back to listening as before (command or dictation mode as it was).
-- id: stop_spelling
-  patterns: ["stop spelling", "end spelling", "done"]
-  action: set_mode
-  args: { mode: listening }
-  only_in: spelling
-  valid_states: [any]
+# Spelling mode is shelved (7 Dec 2026). Its two commands were removed on 9 Dec (issue 7) so
+# nothing can enter it: spelling_mode ("spelling mode", "start spelling", "spell that") and
+# stop_spelling ("stop spelling", "end spelling", "done", only_in spelling). Part 2's spelling
+# code is still there, dormant; put these back to bring spelling back.
 
 - id: show_changes
   patterns: ["show changes"]
@@ -310,21 +365,21 @@
 
 # ---- Lists -----------------------------------------------------------------------------
 - id: list_start_bullet
-  patterns: ["start list", "start bullet list", "start bulleted list"]
+  patterns: ["start list", "start bullet list", "start bulleted list", "start bullets list", "bulleted list"]
   action: list_start
   target: focused_field
   args: { list_type: bullet }
   valid_states: [none]
 
 - id: list_start_numbered
-  patterns: ["start numbered list"]
+  patterns: ["start numbered list", "numbered list"]
   action: list_start
   target: focused_field
   args: { list_type: numbered }
   valid_states: [none]
 
 - id: list_next
-  patterns: ["next item"]
+  patterns: ["next item", "next bullet", "next point"]
   action: list_next
   target: focused_field
   valid_states: [bullet, numbered]
@@ -342,19 +397,115 @@
   valid_states: [bullet, numbered]
 
 - id: list_end
-  patterns: ["exit list", "end list", "stop list"]
+  patterns: ["exit list", "end list", "stop list", "finish list"]
   action: list_end
   target: focused_field
   valid_states: [bullet, numbered]
 
 - id: new_paragraph
-  patterns: ["new paragraph"]
+  patterns: ["new paragraph", "next paragraph"]
   action: new_paragraph
   target: focused_field
   valid_states: [any]
 
 - id: new_line
-  patterns: ["new line"]
+  patterns: ["new line", "next line"]
   action: new_line
   target: focused_field
   valid_states: [any]
+
+# ---- Formatting (2026-12-09, review issue 4; contract action format, CONTRACT-CHANGES.md) --
+# args.style: bold | italic | underline | heading_1 | heading_2 | heading_3 | normal
+# args.scope: that (the last dictation) | on | off (what is typed next) | paragraph (the caret's)
+# Block 10 uses the app's own shortcuts in rich text and types Markdown elsewhere. "make it bold"
+# and "bold this" stay with block 6b (the suite's natural commands: toggle the Bold button).
+- id: format_bold_that
+  patterns: ["bold that", "make that bold"]
+  action: format
+  target: focused_field
+  args: { style: bold, scope: that }
+  valid_states: [any]
+
+- id: format_italic_that
+  patterns: ["italicize that", "italicise that", "italic that", "make that italic"]
+  action: format
+  target: focused_field
+  args: { style: italic, scope: that }
+  valid_states: [any]
+
+- id: format_underline_that
+  patterns: ["underline that", "make that underlined"]
+  action: format
+  target: focused_field
+  args: { style: underline, scope: that }
+  valid_states: [any]
+
+- id: format_bold_on
+  patterns: ["bold on", "start bold"]
+  action: format
+  target: focused_field
+  args: { style: bold, scope: "on" }
+  valid_states: [any]
+
+- id: format_bold_off
+  patterns: ["bold off", "stop bold", "end bold"]
+  action: format
+  target: focused_field
+  args: { style: bold, scope: "off" }
+  valid_states: [any]
+
+- id: format_italic_on
+  patterns: ["italics on", "italic on", "start italics", "start italic"]
+  action: format
+  target: focused_field
+  args: { style: italic, scope: "on" }
+  valid_states: [any]
+
+- id: format_italic_off
+  patterns: ["italics off", "italic off", "stop italics", "end italics", "stop italic"]
+  action: format
+  target: focused_field
+  args: { style: italic, scope: "off" }
+  valid_states: [any]
+
+- id: format_underline_on
+  patterns: ["underline on", "start underline"]
+  action: format
+  target: focused_field
+  args: { style: underline, scope: "on" }
+  valid_states: [any]
+
+- id: format_underline_off
+  patterns: ["underline off", "stop underline", "end underline"]
+  action: format
+  target: focused_field
+  args: { style: underline, scope: "off" }
+  valid_states: [any]
+
+- id: format_heading_1
+  patterns: ["heading one", "heading 1", "make that a heading", "make that heading one", "make that heading 1"]
+  action: format
+  target: focused_field
+  args: { style: heading_1, scope: paragraph }
+  valid_states: [none]
+
+- id: format_heading_2
+  patterns: ["heading two", "heading 2", "make that heading two", "make that heading 2"]
+  action: format
+  target: focused_field
+  args: { style: heading_2, scope: paragraph }
+  valid_states: [none]
+
+- id: format_heading_3
+  patterns: ["heading three", "heading 3", "make that heading three", "make that heading 3"]
+  action: format
+  target: focused_field
+  args: { style: heading_3, scope: paragraph }
+  valid_states: [none]
+
+- id: format_normal
+  patterns: ["normal text", "make that normal text"]
+  action: format
+  target: focused_field
+  args: { style: normal, scope: paragraph }
+  valid_states: [none]

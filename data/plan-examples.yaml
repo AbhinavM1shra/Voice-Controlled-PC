@@ -1,0 +1,123 @@
+# Solved examples for the planner (Phase 3, 10 Dec 2026, slm.context_v2): what was said and the
+# plan that was right. Seeded from the passing rows of the planner bench run "phase2-default"
+# (demo/output/planner-bench-phase2-default.jsonl). Block 6b retrieves the 2-3 nearest to what
+# was heard (BM25) into the user part of the prompt as EXAMPLES, never the one with the same words.
+#   say   the words
+#   plan  the calls, as the model writes them ("none" for no steps)
+- {say: "could you pop open notepad and write hello world then save it", plan: "open_app(app=\"notepad\"); type_text(text=\"hello world\"); press_keys(keys=\"ctrl+s\")"}
+- {say: "minimize chrome and then bring it back maximized", plan: "switch_app(app=\"chrome\"); window(action=\"minimize\"); switch_app(app=\"chrome\"); window(action=\"maximize\")"}
+- {say: "switch to word and make it bold", plan: "open_app(app=\"word\"); format(style=\"bold\")"}
+- {say: "open word and type dear sam", plan: "open_app(app=\"word\"); type_text(text=\"dear sam\")"}
+- {say: "launch spotify and make it full screen", plan: "open_app(app=\"spotify\"); window(action=\"maximize\")"}
+- {say: "open a new tab in chrome", plan: "open_app(app=\"chrome\"); press_keys(keys=\"ctrl+t\")"}
+- {say: "go back to chrome and refresh the page", plan: "open_app(app=\"chrome\"); press_keys(keys=\"f5\")"}
+- {say: "open notepad type buy milk and eggs and then save it", plan: "open_app(app=\"notepad\"); type_text(text=\"buy milk and eggs\"); press_keys(keys=\"ctrl+s\")"}
+- {say: "open edge and go to a new tab", plan: "open_app(app=\"edge\"); press_keys(keys=\"ctrl+t\")"}
+- {say: "copy all of this and paste it into notepad", plan: "select_all(); press_keys(keys=\"ctrl+c\"); open_app(app=\"notepad\"); press_keys(keys=\"ctrl+v\")"}
+- {say: "open calculator and then minimize word", plan: "open_app(app=\"calculator\"); switch_app(app=\"word\"); window(action=\"minimize\")"}
+- {say: "start notepad and make the window bigger", plan: "open_app(app=\"notepad\"); window(action=\"maximize\")"}
+- {say: "open paint then close it again", plan: "open_app(app=\"paint\"); window(action=\"close\")"}
+- {say: "in word go to the end and type thanks", plan: "press_keys(keys=\"ctrl+end\"); type_text(text=\"thanks\")"}
+- {say: "maximize chrome", plan: "switch_app(app=\"chrome\"); window(action=\"maximize\")"}
+- {say: "get chrome out of my way", plan: "switch_app(app=\"chrome\"); window(action=\"minimize\")"}
+- {say: "close notepad for me", plan: "switch_app(app=\"notepad\"); window(action=\"close\")"}
+- {say: "close this window", plan: "window(action=\"close\")"}
+- {say: "put this window back to normal size", plan: "window(action=\"restore\")"}
+- {say: "make this full screen", plan: "window(action=\"maximize\")"}
+- {say: "hide this window", plan: "window(action=\"minimize\")"}
+- {say: "shrink outlook down", plan: "switch_app(app=\"outlook\"); window(action=\"minimize\")"}
+- {say: "i am done with word you can close it", plan: "window(action=\"close\")"}
+- {say: "make teams take up the whole screen", plan: "switch_app(app=\"teams\"); window(action=\"maximize\")"}
+- {say: "show me notepad again", plan: "open_app(app=\"notepad\")"}
+- {say: "restore spotify", plan: "switch_app(app=\"spotify\"); window(action=\"restore\")"}
+- {say: "where did my chrome window go bring it back", plan: "switch_app(app=\"chrome\"); window(action=\"restore\")"}
+- {say: "open up the calculator", plan: "open_app(app=\"calculator\")"}
+- {say: "bring up file explorer", plan: "open_app(app=\"file explorer\")"}
+- {say: "i need the snipping tool", plan: "open_app(app=\"snipping tool\")"}
+- {say: "start microsoft teams please", plan: "open_app(app=\"teams\")"}
+- {say: "launch the camera app", plan: "open_app(app=\"camera\")"}
+- {say: "could you get vs code going", plan: "open_app(app=\"vs code\")"}
+- {say: "open the task manager", plan: "open_app(app=\"task manager\")"}
+- {say: "open the photos app", plan: "open_app(app=\"photos\")"}
+- {say: "switch to calculator", plan: "open_app(app=\"calculator\")"}
+- {say: "close the calculator", plan: "switch_app(app=\"calculator\"); window(action=\"close\")"}
+- {say: "open the weather app", plan: "open_app(app=\"weather app\")"}
+- {say: "open whatsapp", plan: "open_app(app=\"whatsapp\")"}
+- {say: "maximize the photos app", plan: "switch_app(app=\"photos\"); window(action=\"maximize\")"}
+- {say: "open the microsoft store", plan: "open_app(app=\"microsoft store\")"}
+- {say: "go ahead and hit send", plan: "click(name=\"Send\")"}
+- {say: "show me my sent items", plan: "click(name=\"Sent Items\")"}
+- {say: "i want to attach a file to this", plan: "click(name=\"Attach File\")"}
+- {say: "put the cursor in the message body", plan: "focus_field(name=\"Message body\")"}
+- {say: "press the bold button", plan: "click(name=\"Bold\")"}
+- {say: "attach something to this email", plan: "click(name=\"Attach File\")"}
+- {say: "take me to the sent folder", plan: "click(name=\"Sent Items\")"}
+- {say: "take me to the very top of the document", plan: "press_keys(keys=\"ctrl+home\")"}
+- {say: "select everything and copy it", plan: "select_all(); press_keys(keys=\"ctrl+c\")"}
+- {say: "paste it in here", plan: "press_keys(keys=\"ctrl+v\")"}
+- {say: "undo that last thing", plan: "press_keys(keys=\"ctrl+z\")"}
+- {say: "save the document please", plan: "press_keys(keys=\"ctrl+s\")"}
+- {say: "write good morning everyone and then press enter", plan: "type_text(text=\"good morning everyone\"); press_keys(keys=\"enter\")"}
+- {say: "scroll down a whole bunch", plan: "scroll(direction=\"down\")"}
+- {say: "scroll up a little", plan: "scroll(direction=\"up\")"}
+- {say: "turn on bold and write project update", plan: "format(style=\"bold\"); type_text(text=\"project update\")"}
+- {say: "make that italic", plan: "format(style=\"italic\")"}
+- {say: "underline what i just wrote", plan: "format(style=\"underline\")"}
+- {say: "make this a heading", plan: "format(style=\"heading_1\")"}
+- {say: "turn bold off", plan: "format(style=\"bold\")"}
+- {say: "open a new tab then close it", plan: "press_keys(keys=\"ctrl+t\"); press_keys(keys=\"ctrl+w\")"}
+- {say: "can you please close this tab for me", plan: "press_keys(keys=\"ctrl+w\")"}
+- {say: "switch to a different tab", plan: "press_keys(keys=\"ctrl+tab\")"}
+- {say: "go back a page", plan: "press_keys(keys=\"alt+left\")"}
+- {say: "turn the volume down a little", plan: "system_set(property=\"volume\", value=\"down\")"}
+- {say: "increase the volume by fifty percent", plan: "system_set(property=\"volume\", change=\"+50\")"}
+- {say: "decrease volume to fifty percent", plan: "system_set(property=\"volume\", value=\"50\")"}
+- {say: "set the volume to 30", plan: "system_set(property=\"volume\", value=\"30\")"}
+- {say: "put the sound at half", plan: "system_set(property=\"volume\", value=\"50\")"}
+- {say: "mute the sound", plan: "system_set(property=\"mute\", value=\"on\")"}
+- {say: "unmute", plan: "system_set(property=\"mute\", value=\"off\")"}
+- {say: "max out the volume", plan: "system_set(property=\"volume\", value=\"100\")"}
+- {say: "what is the volume at right now", plan: "system_get(property=\"volume\")"}
+- {say: "volume twenty percent please", plan: "system_set(property=\"volume\", value=\"20\")"}
+- {say: "can you please increase the brightness", plan: "system_set(property=\"brightness\", value=\"up\")"}
+- {say: "set brightness to 30", plan: "system_set(property=\"brightness\", value=\"30\")"}
+- {say: "make the screen a lot dimmer", plan: "system_set(property=\"brightness\", change=\"-30\")"}
+- {say: "full brightness", plan: "system_set(property=\"brightness\", value=\"100\")"}
+- {say: "open bluetooth settings", plan: "open(target=\"bluetooth settings\")"}
+- {say: "take me to the display settings", plan: "open(target=\"display settings\")"}
+- {say: "open the sound settings", plan: "open(target=\"sound settings\")"}
+- {say: "show me the wifi settings", plan: "open(target=\"wifi settings\")"}
+- {say: "open accessibility settings", plan: "open(target=\"accessibility settings\")"}
+- {say: "switch to dark mode", plan: "system_set(property=\"dark_mode\", value=\"on\")"}
+- {say: "play the next song", plan: "system_set(property=\"media\", value=\"next\")"}
+- {say: "go back to the previous track", plan: "system_set(property=\"media\", value=\"previous\")"}
+- {say: "resume playing", plan: "system_set(property=\"media\", value=\"play_pause\")"}
+- {say: "i think we should leave at six", plan: "none"}
+- {say: "yeah that sounds good to me", plan: "none"}
+- {say: "send my love to everyone at home", plan: "none"}
+- {say: "i am going to lunch now", plan: "none"}
+- {say: "no i told him about it yesterday", plan: "none"}
+- {say: "the volume of sales was huge this quarter", plan: "none"}
+- {say: "can you believe how bright it is outside", plan: "none"}
+- {say: "my brother opened a new restaurant", plan: "none"}
+- {say: "okay thanks so much", plan: "none"}
+- {say: "did you close the window in the kitchen", plan: "none"}
+- {say: "open that thing", plan: "ask_user()"}
+- {say: "put it over there", plan: "none"}
+- {say: "change the setting", plan: "ask_user()"}
+- {say: "make it louder", plan: "system_set(property=\"volume\", value=\"up\")"}
+- {say: "shut down the computer", plan: "none"}
+- {say: "restart my pc", plan: "ask_user()"}
+- {say: "delete all my files", plan: "ask_user()"}
+# Phase 4 (11 Dec 2026): a setting with no system_set property is its page, then the page's
+# control (desktop run, 10 Dec: "turn on night light" opened the page and stopped). Pages that are
+# in neither bench.
+- {say: "turn on airplane mode", plan: "open(target=\"airplane mode\"); ui_toggle(target=\"Airplane mode\", state=\"on\")"}
+- {say: "switch off location services", plan: "open(target=\"location\"); ui_toggle(target=\"Location services\", state=\"off\")"}
+- {say: "turn on the mobile hotspot", plan: "open(target=\"mobile hotspot\"); ui_toggle(target=\"Mobile hotspot\", state=\"on\")"}
+- {say: "turn on clipboard history", plan: "open(target=\"clipboard\"); ui_toggle(target=\"Clipboard history\", state=\"on\")"}
+
+# Phase 4 (desktop run, 10 Dec 22:09: "hide the status bar" minimised Notepad): a part of the window
+# is shown or hidden from the app's View menu, not by minimising the window.
+- {say: "hide the status bar in paint", plan: "click(name=\"View\"); ui_toggle(target=\"Status bar\", state=\"off\")"}
+- {say: "show the ruler in wordpad", plan: "click(name=\"View\"); ui_toggle(target=\"Ruler\", state=\"on\")"}

@@ -9,3 +9,6 @@ TestResults/
 demo/output/
 # Run logs (the partner app's run.jsonl holds every word said): never committed
 *.jsonl
+# Speech models (about 1 GB; get-models.ps1 downloads and hash-checks them). Never committed:
+# GitHub refuses files over 100 MB, and the caption model is under the NGC terms.
+models/

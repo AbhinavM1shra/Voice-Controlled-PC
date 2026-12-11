@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
 using Assistant.Contracts;
 using Assistant.Understand;
+using Assistant.Understand.Assist;
 using Assistant.Understand.Config;
 
 namespace Assistant.Voice;
@@ -29,6 +30,8 @@ public sealed record VoiceOptions
     public string? LogPath { get; init; } = VoiceLog.DefaultPath();
     /// <summary>Block 11: the partner's status bar at the top of the screen (never with --wav).</summary>
     public bool Bar { get; init; } = true;
+    /// <summary>Draw the bar as the Voice Island (a capsule at the top centre) instead of the strip.</summary>
+    public bool Island { get; init; }
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -50,6 +53,7 @@ public sealed record VoiceOptions
                 "--json" => options with { Json = true },
                 "--apps" => options with { ListApps = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? Value() : "" },
                 "--no-bar" => options with { Bar = false },
+                "--island" => options with { Island = true },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
@@ -119,10 +123,12 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         Path.Combine(Path.GetDirectoryName(ActLog.DefaultPath())!, "voice-log.jsonl");
 
     public static JsonObject Entry(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results,
-        IReadOnlyList<ActionResult> actions, UtteranceTimes times, bool logWords)
+        IReadOnlyList<ActionResult> actions, UtteranceTimes times, bool logWords, IReadOnlyList<string>? refused = null, JsonObject? slm = null)
     {
         var entry = new JsonObject
         {
+            ["time"] = LogSession.Now(), // wall clock and run id (10 Dec): t_ms restarts with every run
+            ["session"] = LogSession.Id,
             ["t_ms"] = speech.TMs,
             ["utterance_id"] = speech.UtteranceId,
             ["confidence"] = speech.Confidence,
@@ -155,7 +161,51 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
                 ["screen_wait"] = times.ScreenWaitMs,
             },
         };
+        // Actions not run because the console was in front (10 Dec): action and reason, no words.
+        if (refused is { Count: > 0 }) entry["refused"] = new JsonArray(refused.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
+        // Block 6b (Phase 0, 10 Dec 2026): the plan's step tool names and the repair rules that
+        // fired. Names only, no words.
+        if (slm is { Count: > 0 }) entry["slm"] = slm;
         if (logWords) entry["text"] = speech.Text;
+        return entry;
+    }
+
+    /// <summary>
+    /// Block 6b's field data for one utterance (Phase 0, 10 Dec 2026): the step tool names of its
+    /// plan and the SlmRepairs rules that fired while it was handled. Null when there is neither.
+    /// </summary>
+    public static JsonObject? Slm(IReadOnlyList<string>? planTools, IReadOnlyList<string> repairs)
+    {
+        if (planTools is null && repairs.Count == 0) return null;
+        var slm = new JsonObject();
+        if (planTools is not null) slm["plan_tools"] = new JsonArray(planTools.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
+        if (repairs.Count > 0) slm["repairs"] = new JsonArray(repairs.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
+        return slm;
+    }
+
+    /// <summary>
+    /// One step of a Block 6b plan and how it ended (Phase 0, 10 Dec 2026), as its own line: the
+    /// later steps run after the utterance's line is written. Tool and status names only, no words.
+    /// </summary>
+    public static JsonObject StepEntry(Intent intent, ActionResult result, IReadOnlyList<string> repairs)
+    {
+        var entry = new JsonObject
+        {
+            ["time"] = LogSession.Now(),
+            ["session"] = LogSession.Id,
+            ["kind"] = "plan_step",
+            ["utterance_id"] = intent.UtteranceId,
+            ["intent_id"] = intent.IntentId,
+            ["plan_id"] = intent.Args[SlmEscalation.PlanIdArg]?.DeepClone(),
+            ["step"] = intent.Args[SlmEscalation.PlanStepArg]?.DeepClone(),
+            ["steps"] = intent.Args[SlmEscalation.PlanStepsArg]?.DeepClone(),
+            ["tool"] = intent.Args["slm_step"]?.DeepClone(),
+            ["action"] = ContractEnum.ToWire(intent.Action),
+            ["status"] = ContractEnum.ToWire(result.Status),
+            ["error"] = result.Error,
+            ["repair"] = intent.Args["slm_repair"] is not null,
+        };
+        if (repairs.Count > 0) entry["repairs"] = new JsonArray(repairs.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
         return entry;
     }
 

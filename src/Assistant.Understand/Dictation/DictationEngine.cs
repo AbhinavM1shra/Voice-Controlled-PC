@@ -27,22 +27,46 @@ public sealed class DictationEngine(UnderstandConfig config)
         var words = TextNorm.SourceWords(speech);
         int? escape = route.Escaped ? route.Normalized.Tokens[0].WordIndex : null;
         var result = Clean(words, route.Decision.DictationStyle, escape);
+        // "comma" -> ",": after cleaning, so cleaning still only deletes; "type comma" types the word.
+        var text = escape is null ? SpokenPunctuation.Apply(result.Text) : result.Text;
 
         var args = new DictationArgs
         {
-            Text = result.Text,
+            Text = text,
             Verbatim = speech.Text,
             Removed = result.Removed,
             Highlight = result.Highlight,
             Format = screen.FocusedField?.Kind ?? FieldKind.Other,
         };
         // Only fillers ("um uh"): nothing to type.
-        var empty = result.Text.Length == 0;
+        var empty = text.Length == 0;
+        var noise = !empty && IsNoise(speech, words.Count, escape);
+        if (noise) empty = true;
         return IntentFactory.Make(speech, screen, intentId, clock,
             empty ? IntentKind.None : IntentKind.Dictation,
             empty ? IntentAction.None : IntentAction.TypeText,
-            Targets.FocusedField(screen), IntentArgs.From(args), speech.Confidence,
+            Targets.FocusedField(screen), noise ? Noise(args) : IntentArgs.From(args), speech.Confidence,
             Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
+    }
+
+    /// <summary>The kind none reason for a dictation dropped as noise.</summary>
+    public const string ReasonNoise = "noise";
+
+    /// <summary>
+    /// Practice-run gap 4 (10 Dec 2026): one or two words (thresholds.noise_dictation_max_words) heard
+    /// below thresholds.noise_dictation_below (0.30) are dropped, not typed: in the practice run such
+    /// dictations were breaths and room noise. Dropped rather than asked about, because a question for
+    /// every cough is worse than retyping a short word; the voice log keeps the drop (reason noise).
+    /// "literal ..." is always typed.
+    /// </summary>
+    public bool IsNoise(SpeechResult speech, int wordCount, int? escapeIndex = null) =>
+        escapeIndex is null && wordCount > 0 && wordCount <= config.Thresholds.NoiseMaxWords && speech.Confidence < config.Thresholds.NoiseBelow;
+
+    private static System.Text.Json.Nodes.JsonObject Noise(DictationArgs args)
+    {
+        var json = IntentArgs.From(args);
+        json["reason"] = ReasonNoise;
+        return json;
     }
 
     /// <param name="words">The verbatim words (speech.final words).</param>

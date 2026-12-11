@@ -196,6 +196,32 @@ public class CommandEngineTests
         Assert.Equal(2, next.Args["item_number"]!.GetValue<int>());
     }
 
+    [Theory]
+    [InlineData("click bold | 0.95")]
+    [InlineData("press bold | 0.95")]
+    [InlineData("click bold in word | 0.95")]
+    public void Click_on_a_toggle_button_is_a_toggle(string line)
+    {
+        // Review issue 6 (suite F11, J09): Bold has the Toggle pattern, so a click flips it.
+        var run = new Run(FakeApp.Word);
+        run.Screen.SetFieldFocused(false);
+        var (_, intent) = run.Say(line);
+
+        Assert.Equal(IntentAction.Toggle, intent!.Action);
+        Assert.Equal("Bold", intent.Target!.Name);
+        Assert.Null(intent.Args["state"]); // flip
+    }
+
+    [Fact]
+    public void Click_on_a_plain_button_stays_invoke()
+    {
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var (_, intent) = run.Say("click send | 0.95");
+
+        Assert.Equal(IntentAction.Invoke, intent!.Action);
+    }
+
     [Fact]
     public void Matcher_is_replaceable()
     {

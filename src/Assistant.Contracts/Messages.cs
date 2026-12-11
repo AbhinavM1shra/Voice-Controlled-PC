@@ -123,7 +123,20 @@ public sealed record ControlInfo(
     string AutomationId,
     IReadOnlyList<int> Rect,
     IReadOnlyList<ControlPattern> Patterns,
-    bool Enabled);
+    bool Enabled)
+{
+    /// <summary>
+    /// Optional (Phase 3, 10 Dec 2026): the part of the window the control is in: title_bar, menu
+    /// (menus, ribbons, toolbars), navigation (trees, side panes, tab lists), content or dialog.
+    /// Left out when the screen model does not group controls (slm.context_v2 off).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Landmark { get; init; }
+
+    /// <summary>Optional (Phase 3): the control's state as read: "checked", "unchecked", "value=50", "expanded", "collapsed", "selected".</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? State { get; init; }
+}
 
 /// <summary>screen.snapshot: what is on screen right now.</summary>
 public sealed record ScreenSnapshot : IContractMessage
@@ -137,6 +150,17 @@ public sealed record ScreenSnapshot : IContractMessage
     /// <summary>Whether the cursor is inside a list the assistant started.</summary>
     public required ListState ListState { get; init; }
     public required IReadOnlyList<ControlInfo> Controls { get; init; }
+    /// <summary>
+    /// Optional (10 Dec 2026, CONTRACT-CHANGES.md): the names of the apps with a visible window,
+    /// front first, no repeats, at most 12. Block 6b shows them to the model so "go back to my
+    /// email" can name Outlook. Left out when the screen model does not list them.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? OpenApps { get; init; }
+
+    /// <summary>Optional (Phase 3, 10 Dec 2026): which of <see cref="OpenApps"/> are minimised.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? MinimizedApps { get; init; }
 }
 
 // ---- Inside Part 2 (logs only, but tests assert on it) -------------------------------------

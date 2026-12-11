@@ -33,6 +33,24 @@ public interface IUnderstandPipeline
     /// the answer comes faster. Acts on nothing and never waits.
     /// </summary>
     void Prewarm(ScreenSnapshot screen) { }
+
+    /// <summary>
+    /// Block 6b's next round: after the intent with args.slm_continues has run, the rest of its
+    /// request on the window now in front (see <see cref="SlmEscalation.ContinueAsync"/>). Empty
+    /// when there is nothing left.
+    /// </summary>
+    Task<IReadOnlyList<Intent>> ContinueAsync(int intentId, ScreenSnapshot screen, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Intent>>([]);
+
+    /// <summary>The intent with args.slm_continues did not run (no, dropped, failed): its request ends there.</summary>
+    void Forget(int intentId) { }
+
+    /// <summary>
+    /// A step of a queued 6b plan has a result: the next step bound to <paramref name="screen"/>
+    /// (captured after that step ran), a repair, or nothing (see <see cref="SlmEscalation.NextAsync"/>).
+    /// </summary>
+    Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default) =>
+        Task.FromResult(PlanNext.Nothing);
 }
 
 /// <summary>Running intent_id counter.</summary>
@@ -56,12 +74,16 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly CommandEngine _commands;
     private readonly DictationEngine _dictation;
     private readonly SpellingEngine _spelling = new();
+    private readonly IControlMatcher _matcher;
 
     /// <param name="assist">The SLM for block 6b; null means grammar only.</param>
     public UnderstandPipeline(UnderstandData data, IClock clock, Sequence? intentIds = null, IControlMatcher? matcher = null,
         ILanguageAssist? assist = null)
     {
-        Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance);
+        var t0 = data.Config.Thresholds;
+        matcher ??= new LevenshteinControlMatcher(t0.PartialNameFactor, t0.PhoneticScore);
+        _matcher = matcher;
+        Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance, matcher);
         _clock = clock;
         _intentIds = intentIds ?? new Sequence();
         _config = data.Config;
@@ -99,14 +121,70 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, intent));
                 continue;
             }
-            var better = await Escalation.EscalateAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
-            State.Apply(better, screen);
-            results.Add((decision, better));
+            // One intent, or one per step of a tool-call plan (issue 7), all with this utterance's id.
+            var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+            foreach (var step in better)
+            {
+                State.Apply(step, screen);
+                results.Add((decision, step));
+            }
         }
         return results;
     }
 
     public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
+
+    public async Task<IReadOnlyList<Intent>> ContinueAsync(int intentId, ScreenSnapshot screen, CancellationToken ct = default)
+    {
+        State.Observe(screen);
+        var intents = await Escalation.ContinueAsync(intentId, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+        foreach (var intent in intents) State.Apply(intent, screen);
+        return intents;
+    }
+
+    public void Forget(int intentId) => Escalation.Forget(intentId);
+
+    /// <summary>
+    /// A later command of a chained utterance ("switch to notepad and close it"), after an earlier
+    /// one changed the window: its target is read again on <paramref name="screen"/>, the window now
+    /// in front. The third field run of 10 Dec asked "close ... Google Chrome?": close was bound to
+    /// the window the words were heard on. Window targets become the new window, field actions the
+    /// new focused field, a control the control with the same name there (unchanged if none).
+    /// </summary>
+    public Intent Rebind(Intent intent, ScreenSnapshot screen)
+    {
+        if (intent.Kind != IntentKind.Command || intent.Target is not { } target) return intent with { SnapshotId = screen.SnapshotId };
+        IntentTarget? fresh;
+        if (target.ControlType == "Window" || FieldActions.Contains(intent.Action) && target.ControlId is null)
+            fresh = target.ControlType == "Window" ? Targets.FocusedWindow(screen) : Targets.FocusedField(screen) ?? Targets.FocusedWindow(screen);
+        else if (FieldActions.Contains(intent.Action))
+            fresh = Targets.FocusedField(screen) ?? Targets.FocusedWindow(screen);
+        else
+        {
+            var ranked = _matcher.Rank(target.Name, screen.Controls);
+            fresh = ranked.Count > 0 && Score.AtLeast(ranked[0].Score, _config.Thresholds.ControlAccept) ? Targets.Of(ranked[0].Control, screen) : target;
+        }
+        return intent with { SnapshotId = screen.SnapshotId, Target = fresh };
+    }
+
+    /// <summary>Actions on the focused field: after a window change, the new window's field.</summary>
+    private static readonly HashSet<IntentAction> FieldActions =
+    [
+        IntentAction.TypeText, IntentAction.Select, IntentAction.Delete, IntentAction.Undo, IntentAction.Copy, IntentAction.Paste,
+        IntentAction.Format, IntentAction.NewLine, IntentAction.NewParagraph, IntentAction.Indent, IntentAction.Outdent, IntentAction.Restore,
+    ];
+
+    /// <summary>Actions after which the window in front is another one: a later command of the same utterance is read again on it.</summary>
+    public static bool ChangesWindow(IntentAction action) =>
+        action is IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
+
+    public async Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default)
+    {
+        State.Observe(screen);
+        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+        foreach (var intent in next.Intents) State.Apply(intent, screen);
+        return next;
+    }
 
     /// <summary>
     /// A setting that was not said: Block 11's bar buttons today, keys and switches later
@@ -127,7 +205,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// </summary>
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
-        var first = Step(speech, screen)[0];
+        State.Observe(screen);
+        var first = Step(speech, State.WithTrackedList(screen))[0];
         return (first.Decision, first.Intent);
     }
 
@@ -152,6 +231,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             Mode.Spelling => _spelling.Build(speech, screen, _intentIds.Next(), _clock),
             _ => null, // sleep, ignore
         };
+        // Phase 4: unsure whether words in a text field were text or a command: Block 9 asks "Do that, or type it?" first.
+        if (intent is not null && route.AskTypeOrDo) intent.Args[TypeOrDoArg] = true;
         if (intent is not null) State.Apply(intent, screen);
         if (listening && recovery is null && route.Decision.Mode is Mode.Command or Mode.Dictation) State.Heard(speech, intent);
         return [new(route.Decision, intent, null)];
@@ -236,6 +317,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             },
             speech.Confidence, span);
 
+    /// <summary>Phase 4: the intent arg for words in a text field that may be text or a command (Block 9 asks first).</summary>
+    public const string TypeOrDoArg = "type_or_do";
+
     /// <summary>kind none: "type that", but nothing has been heard yet.</summary>
     public const string ReasonNothingHeard = "nothing_heard";
 
@@ -279,6 +363,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private List<StepResult> Steps(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
+        // The list Part 2 started in this field, when the screen model cannot see it (2026-12-09).
+        screen = State.WithTrackedList(screen);
         var parts = Split(speech, screen) ?? Chain(speech, screen);
         if (parts is null) return Step(speech, screen);
 

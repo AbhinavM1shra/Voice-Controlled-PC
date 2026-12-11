@@ -15,6 +15,12 @@ thresholds:
   # scores this much. Only used when no control contains the words exactly as spoken, so
   # "sent" still asks between Send and Sent Items (example E). Above control_accept.
   phonetic_score: 0.85
+  # Practice-run gap 4 (10 Dec 2026): a dictation of at most noise_dictation_max_words words heard
+  # below noise_dictation_below is dropped as noise (kind none, reason noise), not typed. In the
+  # practice run breaths and room noise typed 1-2 word fragments. "literal ..." is always typed.
+  # noise_dictation_max_words: 0 turns this off.
+  noise_dictation_below: 0.30
+  noise_dictation_max_words: 2
 
 # "<escape word> <anything>" is always typed. "literal" is decided; "type" is from the
 # partner architecture (Layer 4: "type <words>" forces text).
@@ -57,6 +63,13 @@ known_apps: [Outlook, Word, Excel, PowerPoint, OneNote, Teams, Microsoft Teams, 
              Firefox, File Explorer, Explorer, Settings, Control Panel, Task Manager, Spotify, Zoom,
              Slack, Discord, Skype, VS Code, Terminal, Photos, Camera, Clock, Calendar, Mail, Maps,
              Snipping Tool, Microsoft Store, Store, Media Player, Acrobat, Adobe Reader]
+
+# Other names for an app (practice-run gap 6, 10 Dec 2026): what is said -> the name open_app and
+# switch_app get, which must be an app Block 10 knows (its table or an installed app's name).
+# The <app> slot accepts these too; they are not known_apps, so 6b's other-app check ignores them.
+app_aliases:
+  vs code: Visual Studio Code
+  code: Visual Studio Code
 
 # Words the <this> slot accepts ("close this" -> the focused window).
 deictic_words: [this, that, it]
@@ -133,25 +146,71 @@ risk_words: [send, delete, remove, discard, erase, wipe, pay, buy, purchase, ord
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
 slm:
   enabled: true
-  runtime: openvino             # foundry_local | openvino | none  (Foundry Local downloads are broken upstream, Dec 2026)
+  # OVMS on the GPU (scripts\ovms-gpu.ps1) is the default. Ollama instead (10 Dec 2026: ollama pull
+  # qwen3.5:4b; ollama serve): runtime: ollama here, or for one run $env:ASSISTANT_SLM_RUNTIME = "ollama".
+  # Ollama then uses ollama_tool_model below; on the CPU it takes 12-14 s a call (README).
+  runtime: openvino             # foundry_local | openvino | ollama | none  (Foundry Local downloads are broken upstream, Dec 2026)
   model: phi-4-mini             # an alias; the runtime's own model id is looked up from /models
+  # Issue 7 (decision 5, 9 Dec): Qwen3-4B calls one function per contract action, several for a
+  # plan. With no tool model on the server, 6b falls back to the menu (model above), so nothing
+  # breaks while OVMS still serves Phi-4-mini. "menu" forces the old path.
+  # planner (10 Dec redesign): a dozen typed step tools (open_app, window, click by name, type_text,
+  # press_keys, ...); the whole request is planned at once, read back in one question, and run one
+  # step at a time, each on a fresh screen, with one repair if a step fails. tool_calls is the old
+  # one-function-per-grammar-action form.
+  mode: planner                 # planner | tool_calls | menu
+  tool_model: qwen3-4b          # looked up in /models: OVMS's name for OpenVINO/Qwen3-4B-int4-ov
+  ollama_tool_model: qwen3.5:4b # runtime ollama only: Ollama's tag (ollama list)
+  tool_timeout_ms: 4000         # a tool-call answer is JSON, not one token (field runs: 0.6-2 s warm)
+  cold_tool_timeout_ms: 15000   # until the server has answered once: the first request compiles the model on the GPU (third run, 10 Dec: 4 s timed out)
+  max_plan_steps: 8             # more steps than this reject the whole plan
   endpoint: auto                # foundry_local: "auto" asks `foundry service status`; or e.g. http://127.0.0.1:5273/v1
+  ollama_endpoint: http://127.0.0.1:11434/v1      # Ollama's OpenAI API (runtime ollama)
   openvino_endpoint: http://127.0.0.1:8000/v1   # OpenVINO Model Server (ovms.exe --rest_port 8000), OpenAI API under /v1.
                                 # 127.0.0.1, not localhost: .NET tries IPv6 first and loses ~2 s per connection
                                 # (the code rewrites localhost anyway).
   timeout_ms: 1500              # both requests together (menu number, then app name if needed); a pick takes ~40 ms
                                 # once the server has read the menu, 0.2-0.7 s for a screen it has not
-  availability_retry_s: 60      # when the model is unreachable, check again this often
+  availability_retry_s: 10      # when the model is unreachable, check again this often (was 60)
   min_confidence: 0.6           # below this the words may be wrong: never escalate
-  escalate_reasons: [no_match, not_said_alone, no_control_match]   # never not_valid_in_state
-  # Pre-filter: escalate only if the words contain one of these, or a word close to a control name.
+  # Field run 10 Dec 2026: the speech confidence is the least sure word, so one misheard word kept
+  # clear sentences from the model ("switch to Word and go down a bit": 0.29 for "Word", the rest
+  # 0.94+). This many of the least sure words are skipped, in utterances of this many + 2 words or
+  # more. 0: the least sure word, as before. Block 9 asks before any 6b pick runs.
+  ignore_weakest_words: 1
+  # Phase 2 (10 Dec 2026), on by default since the person's go of 10 Dec, 13:17: the planner also offers system_get, system_set and open
+  # (volume, brightness, dark mode, media, Settings pages: Assistant.Act capabilities). Off: the
+  # planner's tools and prompt are exactly as before. One run: $env:ASSISTANT_SWITCHES = "slm.native_tools".
+  native_tools: true
+  # Phase 3 (10 Dec 2026): context v2 (screen by landmark, state line, retrieval, ui_* pattern tools,
+  # ui_find, streaming). On by default since the person's go of 10 Dec, 18:27. For one run with it off:
+  # $env:ASSISTANT_SWITCHES = "-slm.context_v2".
+  context_v2: true
+  # Phase 4 (11 Dec 2026), on by default since the person's go of 10 Dec, 22:09 (off for one run:
+  # "-slm.route_settings"): a request that strongly names one settings property or
+  # page and has a set/turn/open verb is sent with that tool named. One run: "slm.route_settings".
+  route_settings: true
+  # not_confident (field run 10 Dec, 14:12): "Press Alt F4" heard with one unsure word (0.29) was
+  # dropped by the grammar; 6b skips the weakest word (ignore_weakest_words), so it is asked.
+  escalate_reasons: [no_match, not_said_alone, no_control_match, not_confident]   # never not_valid_in_state
+  prefilter_min_words: 5        # this many words or more pass the pre-filter with no action word (0: off)
+  # Pre-filter: escalate only if the words contain one of these, an app name (known_apps), or a
+  # word close to a control name.
   action_words: [click, press, tap, open, close, scroll, switch, show, hide, go, make, turn, set,
                  select, copy, paste, delete, undo, save, send, type,
-                 move, shut, back, rid, minimise, minimize, maximise, maximize, launch, quit, exit]
+                 move, shut, back, rid, minimise, minimize, maximise, maximize, launch, quit, exit,
+                 hop, jump, head, take, bring, return, find, search, zoom, focus, pick, choose,
+                 check, uncheck, tick, expand, collapse, refresh, reload, bold, italic, underline,
+                 highlight, start, run, play, pause, mute, unmute, page, top, bottom, down, up,
+                 write, enter, put, fill, hit, submit, reply, print, new, add, then,
+                 increase, decrease, raise, lower, louder, quieter, softer, volume, brightness, brighter,
+                 dimmer, caps, tab, tabs, lock]   # 14:12 run: "increase volume", "close this tab"
                  # the second line from the test suite: "move down a little", "take me back",
-                 # "shut this window", "get rid of this window" never reached the SLM
+                 # "shut this window", "get rid of this window" never reached the SLM; the last
+                 # lines from the field run of 10 Dec ("hop over to Word" was never sent)
   control_word_similarity: 0.6
   max_controls: 50              # controls on the menu, nearest to the focus first
+  max_control_list_chars: 1500  # planner: the CONTROLS line stops near this length (about 400 tokens)
   max_steps: 3
   # The model answers with one number from a menu of what could be meant on this screen (every
   # command valid now, one item per usable control). The server's probability for that number
@@ -159,9 +218,46 @@ slm:
   min_answer_confidence: 0.6
   # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
   # phrases exactly anyway.
-  menu_exclude: [pause_listening, stop, command_mode, dictation_mode, default_mode, clean_mode, verbatim_mode, spelling_mode,
-                 type_that, make_that_a_command, scratch_that]
+  menu_exclude: [pause_listening, stop, command_mode, dictation_mode, default_mode, clean_mode, verbatim_mode,
+                 type_that, make_that_a_command, scratch_that,
+                 # 2026-12-09 (issue 5): one menu number cannot carry the keys or the number to click.
+                 press_keys, click_number, number_short]
 
 lists:
   numbered_marker: "1. "        # decided
   bullet_marker: "* "           # decided
+
+# Phase 2 (10 Dec 2026). On by default since 10 Dec, 13:17. For one run with it off:
+# $env:ASSISTANT_SWITCHES = "-routing.commands_in_text_fields".
+routing:
+  # In a text field, a short utterance that starts with a command verb and names an app or the
+  # window ("close notepad", "go to calculator", "restore the window") is routed as a command, as
+  # it is with no text field in front. Desktop bench, 10 Dec: six such commands were typed into
+  # Notepad. The grammar, or block 6b (Block 9 always asks first), takes it from there.
+  commands_in_text_fields: true
+  # Phase 4 (10 Dec, 22:09): "could you shut this notepad tab for me" and "hide the status bar" were
+  # typed into Notepad. A command now also starts with one of the added verbs (shut, hide, show,
+  # toggle, turn ...), may come in a request form (request_openers ... request_closers), and must END
+  # at its object: an app, a control on screen, or an object word ("close the window before it rains"
+  # stays text). A request form with a verb but no such object asks "Do that, or type it?".
+  command_verbs: [open, close, shut, minimise, minimize, maximise, maximize, restore, switch, launch, quit, exit, go, hide, show, toggle, turn, collapse, expand]
+  object_words: [window, tab, tabs, app, application, program, status bar, toolbar, menu, menu bar, ribbon, sidebar, side bar, panel, pane, title bar, address bar, search bar]
+  request_openers: [could you, can you, would you, will you, could you please, can you please, would you please, please, kindly]
+  request_closers: [for me, please, for me please, again, now, for me again]
+  window_words: [window, app, this, it]
+  max_command_words: 8
+
+# Phase 4 (11 Dec 2026). Every step's result is checked after it runs (always on: it only checks
+# and reports). act.verify_retry and safety.confirm_risky_only are on by default since 10 Dec, 22:09;
+# one run with them off: $env:ASSISTANT_SWITCHES = "-act.verify_retry,-safety.confirm_risky_only".
+act:
+  # A step whose check fails is tried once more on its other path (API then UI, or UI then keys)
+  # before the plan stops and says which step failed and why.
+  verify_retry: true
+
+safety:
+  # A 6b plan asks only when one of its steps is risky (send, delete, close with unsaved work, risky
+  # keys, buy/submit words), once, before that step; safe steps before it run. A plan of safe steps
+  # runs without the question, and its first step starts as soon as it has streamed in. The ask band
+  # for unsure speech is unchanged.
+  confirm_risky_only: true

@@ -519,6 +519,18 @@
           ],
           "description": "Whether the cursor is inside a list the assistant started."
         },
+        "minimized_apps": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional (Phase 3): which of open_apps are minimised."
+        },
+        "open_apps": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional: apps with a visible window, front first, no repeats. Block 6b shows them to the model."
+        },
         "controls": {
           "type": "array",
           "items": {
@@ -556,9 +568,18 @@
                     "value",
                     "scroll",
                     "selection_item",
-                    "window"
+                    "window",
+                    "range_value"
                   ]
                 }
+              },
+              "landmark": {
+                "enum": ["title_bar", "menu", "navigation", "content", "dialog"],
+                "description": "Optional (Phase 3): the part of the window the control is in."
+              },
+              "state": {
+                "type": "string",
+                "description": "Optional (Phase 3): checked, unchecked, value=..., expanded, collapsed, selected."
               },
               "enabled": {
                 "type": "boolean"
@@ -749,6 +770,19 @@
             "outdent",
             "new_paragraph",
             "new_line",
+            "format",
+            "press_keys",
+            "click_number",
+            "show_numbers",
+            "maximize_window",
+            "restore_window",
+            "cut",
+            "redo",
+            "system_get",
+            "system_set",
+            "open",
+            "set_value",
+            "scroll_to",
             "ask_user",
             "none"
           ]
@@ -881,6 +915,19 @@
             "outdent",
             "new_paragraph",
             "new_line",
+            "format",
+            "press_keys",
+            "click_number",
+            "show_numbers",
+            "maximize_window",
+            "restore_window",
+            "cut",
+            "redo",
+            "system_get",
+            "system_set",
+            "open",
+            "set_value",
+            "scroll_to",
             "ask_user",
             "none"
           ],
@@ -1031,6 +1078,19 @@
                 "outdent",
                 "new_paragraph",
                 "new_line",
+                "format",
+                "press_keys",
+                "click_number",
+                "show_numbers",
+                "maximize_window",
+                "restore_window",
+                "cut",
+                "redo",
+                "system_get",
+                "system_set",
+                "open",
+                "set_value",
+                "scroll_to",
                 "ask_user",
                 "none"
               ]

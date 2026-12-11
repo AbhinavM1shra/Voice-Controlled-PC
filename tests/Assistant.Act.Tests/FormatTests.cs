@@ -1,0 +1,404 @@
+using System.Text.Json.Nodes;
+using Assistant.Act.Execution;
+using Assistant.Act.Handlers;
+using Assistant.Act.Tests.Support;
+using Assistant.Contracts;
+
+namespace Assistant.Act.Tests;
+
+/// <summary>
+/// Review issue 4 (2026-12-09), Block 10's side: the keys list and format send in rich text
+/// (the editor's shortcuts and auto-format) and in plain text (Markdown), on / off tracking, the
+/// space before a dictation that follows Block 10's own, and what was typed last after a format.
+/// </summary>
+public class FormatTests
+{
+    private static readonly FocusedField PlainField = new("Text editor", "Edit", FieldKind.PlainText, IsPassword: false);
+    private static readonly FocusedField TerminalField = new("Terminal input", "Edit", FieldKind.Terminal, IsPassword: false);
+
+    private static (FakePlatform Fake, TestExecutor Run) Desktop(FocusedField? field = null)
+    {
+        var fake = new FakePlatform();
+        if (field is not null) fake.Screen = Screens.Outlook(field: field);
+        return (fake, new TestExecutor(HandlerSet.Create(fake.Platform), screen: new StaticScreen(fake.Screen)));
+    }
+
+    private static Intent Format(string style, string scope) =>
+        Intents.Command(IntentAction.Format, args: new JsonObject { ["style"] = style, ["scope"] = scope });
+
+    private static Intent List(IntentAction action, JsonObject? args = null) => Intents.Command(action, args: args);
+
+    private static Intent DeleteLast(int typedIntentId) =>
+        Intents.Command(IntentAction.Delete, args: new JsonObject
+        {
+            ["matched_phrase"] = "scratch that",
+            ["scope"] = DeleteHandler.ScopeLastDictation,
+            ["intent_id"] = typedIntentId,
+        });
+
+    private static async Task<ActionResult> Valid(Task<ActionResult> run)
+    {
+        var result = await run;
+        ContractSchema.AssertValid(result);
+        return result;
+    }
+
+    private static List<string> Times(int n, string key) => [.. Enumerable.Repeat(key, n)];
+
+    // ---- format, rich text ----------------------------------------------------------------------
+
+    [Fact]
+    public async Task Bold_that_in_rich_text_selects_the_dictation_and_presses_ctrl_b()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        var typed = Intents.Dictation("Hello there.");
+        await run.Executor.Run(typed);
+        var before = run.Executor.LastTyped;
+
+        var result = await Valid(run.Executor.Run(Format("bold", "that")));
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Equal(SayKeys.Formatted, result.Say!.Key);
+        Assert.Equal([.. Times(12, "Shift+Left"), "Ctrl+B", "Right"], fake.Input.Pressed);
+        Assert.Equal(before, run.Executor.LastTyped); // "scratch that" still removes it
+
+        await run.Executor.Run(DeleteLast(typed.IntentId));
+        Assert.Equal(12, fake.Input.Pressed.Count(p => p == "Backspace"));
+    }
+
+    [Fact]
+    public async Task Bold_that_leaves_out_the_space_block_10_put_before_the_dictation()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation("Hello."));
+        await run.Executor.Run(Intents.Dictation("How are you."));
+        Assert.Equal(["Hello.", " How are you."], fake.Input.Typed);
+
+        await Valid(run.Executor.Run(Format("italic", "that")));
+
+        Assert.Equal([.. Times(12, "Shift+Left"), "Ctrl+I", "Right"], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Format_that_with_nothing_typed_fails_and_presses_nothing()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        var result = await Valid(run.Executor.Run(Format("underline", "that")));
+
+        Assert.Equal(ActionStatus.Failed, result.Status);
+        Assert.Equal(ActionErrors.NothingToFormat, result.Error);
+        Assert.Equal(SayKeys.FailedNothingToFormat, result.Say!.Key);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Format_that_after_another_action_fails()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation("Hello there."));
+        await run.Executor.Run(Intents.Command(IntentAction.NewLine));
+        fake.Input.Pressed.Clear();
+
+        var result = await Valid(run.Executor.Run(Format("bold", "that")));
+
+        Assert.Equal(ActionErrors.NothingToFormat, result.Error);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task On_and_off_are_remembered_so_a_repeat_is_already_done()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        Assert.Equal(ActionStatus.Done, (await Valid(run.Executor.Run(Format("bold", "on")))).Status);
+        var again = await Valid(run.Executor.Run(Format("bold", "on")));
+        Assert.Equal(ActionStatus.Already, again.Status);
+        Assert.Equal(SayKeys.FormatAlready, again.Say!.Key);
+        Assert.Equal(ActionStatus.Done, (await Valid(run.Executor.Run(Format("bold", "off")))).Status);
+        Assert.Equal(ActionStatus.Already, (await Valid(run.Executor.Run(Format("bold", "off")))).Status);
+        Assert.Equal(ActionStatus.Already, (await Valid(run.Executor.Run(Format("italic", "off")))).Status); // never turned on
+
+        Assert.Equal(["Ctrl+B", "Ctrl+B"], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Bold_on_in_rich_text_keeps_the_last_dictation_so_the_next_one_gets_its_space()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation("Hello."));
+        await run.Executor.Run(Format("bold", "on"));
+        await run.Executor.Run(Intents.Dictation("World."));
+
+        Assert.Equal(["Hello.", " World."], fake.Input.Typed);
+    }
+
+    [Theory]
+    [InlineData("heading_1", "Ctrl+Alt+D1")]
+    [InlineData("heading_2", "Ctrl+Alt+D2")]
+    [InlineData("heading_3", "Ctrl+Alt+D3")]
+    [InlineData("normal", "Ctrl+Shift+N")]
+    public async Task Headings_in_rich_text_use_the_editor_shortcuts(string style, string keys)
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        var result = await Valid(run.Executor.Run(Format(style, "paragraph")));
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Equal([keys], fake.Input.Pressed);
+    }
+
+    // ---- format, plain text (Markdown) ------------------------------------------------------------
+
+    [Fact]
+    public async Task Bold_that_in_plain_text_wraps_the_dictation_in_markdown_and_scratch_that_removes_it_all()
+    {
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+        var typed = Intents.Dictation("Hello there.");
+        await run.Executor.Run(typed);
+
+        var result = await Valid(run.Executor.Run(Format("bold", "that")));
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Equal([.. Times(12, "Left"), .. Times(12, "Right")], fake.Input.Pressed);
+        Assert.Equal(["Hello there.", "**", "**"], fake.Input.Typed);
+        Assert.Equal(16, run.Executor.LastTyped!.Chars); // longer by the marks
+        Assert.Equal('*', run.Executor.LastTyped.LastChar);
+
+        await run.Executor.Run(DeleteLast(typed.IntentId));
+        Assert.Equal(16, fake.Input.Pressed.Count(p => p == "Backspace"));
+    }
+
+    [Theory]
+    [InlineData("italic", "*", "*")]
+    [InlineData("underline", "<u>", "</u>")]
+    public async Task On_and_off_in_plain_text_type_the_marks(string style, string open, string close)
+    {
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+
+        await Valid(run.Executor.Run(Format(style, "on")));
+        await Valid(run.Executor.Run(Format(style, "off")));
+
+        Assert.Equal([open, close], fake.Input.Typed);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Bold_on_in_plain_text_after_a_dictation_puts_a_space_first()
+    {
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation("Hello."));
+
+        await Valid(run.Executor.Run(Format("bold", "on")));
+
+        Assert.Equal(["Hello.", " **"], fake.Input.Typed);
+    }
+
+    [Fact]
+    public async Task A_dictation_after_bold_off_in_plain_text_gets_its_space()
+    {
+        // Issue 4 gap (9 Dec): "bold on", "word.", "bold off", "Next." came out as "**word.**Next.".
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+        await Valid(run.Executor.Run(Format("bold", "on")));
+        var word = Intents.Dictation("word.");
+        await run.Executor.Run(word);
+        await Valid(run.Executor.Run(Format("bold", "off")));
+        Assert.Equal(7, run.Executor.LastTyped!.Chars); // the words and the closing mark
+        Assert.Equal('*', run.Executor.LastTyped.LastChar);
+
+        await run.Executor.Run(Intents.Dictation("Next."));
+
+        Assert.Equal(["**", "word.", "**", " Next."], fake.Input.Typed);
+        Assert.Equal("**word.** Next.", string.Concat(fake.Input.Typed));
+    }
+
+    [Fact]
+    public async Task A_heading_in_plain_text_is_hashes_at_the_start_of_the_line()
+    {
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+
+        await Valid(run.Executor.Run(Format("heading_2", "paragraph")));
+
+        Assert.Equal(["Home", "End"], fake.Input.Pressed);
+        Assert.Equal(["## "], fake.Input.Typed);
+    }
+
+    [Fact]
+    public async Task Normal_text_in_plain_text_and_any_format_in_a_terminal_are_not_supported()
+    {
+        var (plainFake, plain) = Desktop(PlainField);
+        using (plain)
+        {
+            Assert.Equal(ActionStatus.NotSupported, (await Valid(plain.Executor.Run(Format("normal", "paragraph")))).Status);
+            Assert.Empty(plainFake.Input.Pressed);
+        }
+
+        var (termFake, term) = Desktop(TerminalField);
+        using (term)
+        {
+            Assert.Equal(ActionStatus.NotSupported, (await Valid(term.Executor.Run(Format("bold", "on")))).Status);
+            Assert.Equal(ActionStatus.NotSupported, (await Valid(term.Executor.Run(List(IntentAction.ListStart, new() { ["marker"] = "* " })))).Status);
+            Assert.Empty(termFake.Input.Pressed);
+            Assert.Empty(termFake.Input.Typed);
+        }
+    }
+
+    // ---- lists ------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task List_start_presses_enter_only_after_block_10s_own_typing()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        var first = await Valid(run.Executor.Run(List(IntentAction.ListStart, new() { ["marker"] = "* ", ["list_type"] = "bullet" })));
+        Assert.Equal(SayKeys.ListStarted, first.Say!.Key);
+        Assert.Empty(fake.Input.Pressed);
+        Assert.Equal(["* "], fake.Input.Typed);
+
+        await run.Executor.Run(Intents.Dictation("Milk."));
+        await Valid(run.Executor.Run(List(IntentAction.ListStart, new() { ["marker"] = "1. ", ["list_type"] = "numbered" })));
+        Assert.Equal(["Enter"], fake.Input.Pressed);
+        Assert.Equal("1. ", fake.Input.Typed[^1]);
+    }
+
+    [Fact]
+    public async Task List_next_types_the_marker_only_when_there_is_one()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        await Valid(run.Executor.Run(List(IntentAction.ListNext, new() { ["marker"] = "" })));          // rich text
+        await Valid(run.Executor.Run(List(IntentAction.ListNext, new() { ["marker"] = "2. " })));       // plain text
+
+        Assert.Equal(["Enter", "Enter"], fake.Input.Pressed);
+        Assert.Equal(["2. "], fake.Input.Typed);
+    }
+
+    [Fact]
+    public async Task List_end_presses_enter_twice_or_once_for_an_empty_item()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        await Valid(run.Executor.Run(List(IntentAction.ListEnd, new() { ["item_empty"] = false })));
+        Assert.Equal(["Enter", "Enter"], fake.Input.Pressed);
+
+        fake.Input.Pressed.Clear();
+        var result = await Valid(run.Executor.Run(List(IntentAction.ListEnd, new() { ["item_empty"] = true, ["erase_chars"] = 2 })));
+        Assert.Equal(SayKeys.ListEnded, result.Say!.Key);
+        Assert.Equal(["Enter"], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task List_end_on_an_empty_plain_text_item_erases_its_marker()
+    {
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+
+        await Valid(run.Executor.Run(List(IntentAction.ListEnd, new() { ["item_empty"] = true, ["erase_chars"] = 4 })));
+
+        Assert.Equal(Times(4, "Backspace"), fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Indent_and_outdent_in_rich_text_use_tab()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        Assert.Equal(SayKeys.ListIndented, (await Valid(run.Executor.Run(List(IntentAction.Indent, new() { ["level"] = 1 })))).Say!.Key);
+        Assert.Equal(SayKeys.ListOutdented, (await Valid(run.Executor.Run(List(IntentAction.Outdent, new() { ["level"] = 0 })))).Say!.Key);
+
+        Assert.Equal(["Home", "Tab", "End", "Home", "Shift+Tab", "End"], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Indent_and_outdent_in_plain_text_type_and_delete_the_spaces()
+    {
+        var (fake, run) = Desktop(PlainField);
+        using var _ = run;
+
+        await Valid(run.Executor.Run(List(IntentAction.Indent, new() { ["level"] = 1, ["indent"] = "   " })));
+        await Valid(run.Executor.Run(List(IntentAction.Outdent, new() { ["level"] = 0, ["indent"] = "   " })));
+
+        Assert.Equal(["   "], fake.Input.Typed);
+        Assert.Equal(["Home", "End", "Home", "Delete", "Delete", "Delete", "End"], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task Outdent_at_the_top_level_does_nothing()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        var result = await Valid(run.Executor.Run(List(IntentAction.Outdent, new() { ["level"] = 0, ["already"] = true })));
+
+        Assert.Equal(ActionStatus.Already, result.Status);
+        Assert.Equal(SayKeys.ListAlreadyOutdented, result.Say!.Key);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    // ---- the space before a dictation -------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Hello.", "How are you.", " How are you.")]
+    [InlineData("See (", "page two)", "page two)")]   // no space after an opening bracket
+    [InlineData("Hello", ", world.", ", world.")]     // none before closing punctuation
+    public async Task A_dictation_after_block_10s_own_gets_a_space_when_it_needs_one(string first, string second, string typed)
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation(first));
+
+        await run.Executor.Run(Intents.Dictation(second));
+
+        Assert.Equal(typed, fake.Input.Typed[^1]);
+        Assert.Equal(typed.Length - second.Length, run.Executor.LastTyped!.LeadingSpaces);
+    }
+
+    [Fact]
+    public async Task No_space_after_another_action_or_in_a_password_field()
+    {
+        var (fake, run) = Desktop();
+        using (run)
+        {
+            await run.Executor.Run(Intents.Dictation("Hello."));
+            await run.Executor.Run(Intents.Command(IntentAction.NewLine));
+            await run.Executor.Run(Intents.Dictation("Next line."));
+            Assert.Equal("Next line.", fake.Input.Typed[^1]);
+        }
+
+        var (pwFake, pw) = Desktop(new FocusedField("Password", "Edit", FieldKind.Other, IsPassword: true));
+        using (pw)
+        {
+            await pw.Executor.Run(Intents.Dictation("abc"));
+            await pw.Executor.Run(Intents.Dictation("def"));
+            Assert.Equal(["abc", "def"], pwFake.Input.Typed);
+        }
+    }
+
+    // ---- timeouts ---------------------------------------------------------------------------------
+
+    [Fact]
+    public void Format_and_delete_get_time_for_each_character_they_go_over()
+    {
+        var options = new ExecutorOptions();
+        var longText = new TypedRecord(1, 200, null, "OUTLOOK.EXE");
+
+        Assert.True(options.TimeoutFor(Format("bold", "that"), longText) > options.TimeoutFor(Format("bold", "that")));
+        Assert.True(options.TimeoutFor(DeleteLast(1), longText) > options.TimeoutFor(DeleteLast(1)));
+    }
+}

@@ -71,6 +71,7 @@ public static class BlockLines
         var what = ContractEnum.ToWire(r.Action) + (r.Target is { } t ? $" \"{t.Name}\"" : "");
         var detail = new List<string>();
         if (r.Error is { } error) detail.Add($"error {error}");
+        if (BarFeed.Notice(r.Say) is { } notice) detail.Add(notice); // not supported yet, help, didn't catch that (10 Dec)
         if (r.Verified is { } verified) detail.Add(verified ? "checked: it changed" : "checked: no change seen");
         if (r.StateBefore is not null || r.StateAfter is not null) detail.Add($"{r.StateBefore ?? "?"} -> {r.StateAfter ?? "?"}");
         if (r.Status is not (ActionStatus.NeedsConfirm or ActionStatus.Dropped or ActionStatus.Blocked)) detail.Add($"by {ContractEnum.ToWire(r.Method)}");

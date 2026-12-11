@@ -47,7 +47,7 @@ public class RecoveryTests
         using var _ = run;
         var typed = Intents.Dictation("Select all.");
         Assert.Equal(ActionStatus.Done, (await Valid(run.Executor.Run(typed))).Status);
-        Assert.Equal(new TypedRecord(typed.IntentId, 11, fake.Body, "OUTLOOK.EXE"), run.Executor.LastTyped);
+        Assert.Equal(new TypedRecord(typed.IntentId, 11, fake.Body, "OUTLOOK.EXE") with { LastChar = '.' }, run.Executor.LastTyped);
 
         var result = await Valid(run.Executor.Run(DeleteLast(typed.IntentId)));
 
@@ -122,7 +122,7 @@ public class RecoveryTests
         var typed = Intents.Dictation("Hello.");
         await run.Executor.Run(typed);
         await run.Executor.Run(Intents.NoneKind());                       // dropped by Block 9
-        await run.Executor.Run(Intents.Command(IntentAction.Indent));     // not_supported
+        await run.Executor.Run(Intents.Command(IntentAction.Restore));    // not_supported
 
         await run.Executor.Run(DeleteLast(typed.IntentId));
 
@@ -259,11 +259,9 @@ public class RecoveryTests
     }
 
     [Theory]
-    [InlineData("needs_v2_action")]     // a command v1 lacks ("forward")
     [InlineData("slm_not_confident")]   // a model pick below its threshold: silent by design
     [InlineData("slm_other_app")]
     [InlineData("nothing_heard")]       // "type that" with nothing to type
-    [InlineData("no_dictation")]
     public async Task Other_kind_none_stays_silent(string reason)
     {
         var (_, run) = Desktop();
@@ -272,6 +270,20 @@ public class RecoveryTests
         var result = await run.Executor.Run(None(reason));
 
         Assert.Null(result.Say);
+    }
+
+    [Fact]
+    public async Task Scratch_that_with_nothing_to_scratch_says_so()
+    {
+        // Review issue 6: kind none no_dictation used to be dropped in silence.
+        var (_, run) = Desktop();
+        using var _ = run;
+
+        var result = await Valid(run.Executor.Run(None("no_dictation")));
+
+        Assert.Equal(ActionStatus.Dropped, result.Status);
+        Assert.Equal(SayKeys.FailedNoDictation, result.Say!.Key);
+        Assert.Empty(result.Say.Args);
     }
 
     [Fact]

@@ -191,6 +191,43 @@ public class BarFeedTests
     }
 
     [Fact]
+    public async Task A_6b_plan_asks_once_and_says_how_many_steps_follow()
+    {
+        // Issue 7: the plan's question is on step 1; step 2 only waits for it (confirm.plan_step) and asks nothing.
+        using var rig = new Rig();
+        rig.Runner.Answer = intent => (ActionStatus.NeedsConfirm, null, intent.Action == IntentAction.CloseWindow
+            ? new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["action"] = "close_window", ["name"] = "", ["reason"] = "slm", ["plan_steps"] = 2 })
+            : new SayMessage(SayKeys.ConfirmPlanStep, new JsonObject { ["action"] = "scroll", ["name"] = "", ["step"] = 2, ["of"] = 2 }));
+
+        await rig.Bus.Publish(Make(IntentKind.Command, IntentAction.CloseWindow)).WaitAsync(Wait);
+        await rig.Bus.Publish(Make(IntentKind.Command, IntentAction.Scroll)).WaitAsync(Wait);
+
+        Assert.Equal(new HintView(NoticeKind.Question, "Close window, then 1 more step? Say yes or no."), rig.Bar().Hint);
+    }
+
+    [Fact]
+    public async Task A_planned_request_reads_back_every_step_in_its_one_question()
+    {
+        // The planner (10 Dec redesign): the first step carries the whole plan in words.
+        using var rig = new Rig();
+        rig.Runner.Answer = _ => (ActionStatus.NeedsConfirm, null,
+            new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["action"] = "open_app", ["name"] = "notepad", ["reason"] = "slm", ["plan_steps"] = 3 }));
+        var first = Make(IntentKind.Command, IntentAction.OpenApp, new JsonObject
+        {
+            ["app"] = "notepad",
+            ["plan_readback"] = "Open notepad, type “hello”, then press Ctrl+S",
+        });
+
+        await rig.Bus.Publish(first).WaitAsync(Wait);
+
+        Assert.Equal(new HintView(NoticeKind.Question, "Open notepad, type “hello”, then press Ctrl+S? Say yes or no."), rig.Bar().Hint);
+    }
+
+    [Fact]
+    public void A_typed_plan_step_is_titled_like_a_dictation() =>
+        Assert.Equal("Type “Dear Sam”", BarFeed.Title(Make(IntentKind.Command, IntentAction.TypeText, new JsonObject { ["text"] = "Dear Sam" })));
+
+    [Fact]
     public async Task Not_a_command_shows_Block_11s_type_that_hint_and_no_plan()
     {
         using var rig = new Rig();
@@ -201,6 +238,20 @@ public class BarFeedTests
 
         Assert.DoesNotContain(rig.Events, e => e is PlanQueued);
         Assert.Equal(new HintView(NoticeKind.Hint, "Heard “open world”. Say “type that” to type it."), rig.Bar().Hint);
+    }
+
+    [Fact]
+    public async Task Scratch_that_with_nothing_to_scratch_shows_a_hint_and_no_plan()
+    {
+        // Review issue 6: kind none no_dictation used to leave the bar unchanged.
+        using var rig = new Rig();
+        rig.Runner.Answer = _ => (ActionStatus.Dropped, null, new SayMessage(SayKeys.FailedNoDictation, new JsonObject()));
+
+        await rig.Bus.Publish(Make(IntentKind.None, IntentAction.None,
+            new JsonObject { ["heard"] = "scratch that", ["matched_phrase"] = "scratch that", ["reason"] = "no_dictation" })).WaitAsync(Wait);
+
+        Assert.DoesNotContain(rig.Events, e => e is PlanQueued);
+        Assert.Equal(new HintView(NoticeKind.Hint, BarFeed.NothingToScratch), rig.Bar().Hint);
     }
 
     [Fact]
@@ -297,6 +348,42 @@ public class BarFeedTests
     {
         Assert.Equal("Click Send", BarFeed.Title(Make(IntentKind.Command, IntentAction.Invoke, target: new IntentTarget("c1", "Send", "Button", "Outlook"))));
         Assert.Equal("Type “Hello there.”", BarFeed.Title(Make(IntentKind.Dictation, IntentAction.TypeText, new JsonObject { ["text"] = "Hello there." })));
+    }
+
+    [Theory]
+    [InlineData("format", "bold", "that", "Bold that")]
+    [InlineData("format", "italic", "that", "Italicize that")]
+    [InlineData("format", "italic", "on", "Italics on")]
+    [InlineData("format", "underline", "off", "Underline off")]
+    [InlineData("format", "heading_2", "paragraph", "Heading 2")]
+    [InlineData("format", "normal", "paragraph", "Normal text")]
+    [InlineData("list_start", "numbered", null, "Start numbered list")]
+    [InlineData("list_start", "bullet", null, "Start bulleted list")]
+    [InlineData("list_next", null, null, "Next item")]
+    [InlineData("list_end", null, null, "End list")]
+    [InlineData("indent", null, null, "Indent")]
+    [InlineData("outdent", null, null, "Outdent")]
+    public void Format_and_list_titles_say_what_they_do_not_the_field(string action, string? first, string? scope, string title)
+    {
+        var parsed = ContractEnum.Parse<IntentAction>(action);
+        var args = parsed == IntentAction.Format
+            ? new JsonObject { ["style"] = first, ["scope"] = scope }
+            : new JsonObject { ["list_type"] = first ?? "bullet" };
+        var field = new IntentTarget("c4", "Message body", "Document", "Outlook");
+
+        Assert.Equal(title, BarFeed.Title(Make(IntentKind.Command, parsed, args, field)));
+    }
+
+    [Fact]
+    public void Titles_for_the_issue_5_commands()
+    {
+        var keys = new JsonObject { ["keys"] = new JsonArray("ctrl", "shift", "page_down") };
+        Assert.Equal("Press Ctrl+Shift+Page Down", BarFeed.Title(Make(IntentKind.Command, IntentAction.PressKeys, keys)));
+        Assert.Equal("Press Alt+F4", BarFeed.Title(Make(IntentKind.Command, IntentAction.PressKeys, new JsonObject { ["keys"] = new JsonArray("alt", "f4") })));
+        Assert.Equal("Click 5 (Send)", BarFeed.Title(Make(IntentKind.Command, IntentAction.ClickNumber, new JsonObject { ["number"] = 5 },
+            new IntentTarget("c5", "Send", "Button", "Outlook"))));
+        Assert.Equal("Show numbers", BarFeed.Title(Make(IntentKind.Command, IntentAction.ShowNumbers, new JsonObject { ["state"] = "on" })));
+        Assert.Equal("Hide numbers", BarFeed.Title(Make(IntentKind.Command, IntentAction.ShowNumbers, new JsonObject { ["state"] = "off" })));
     }
 
     // ---- Blocks 1-4 ---------------------------------------------------------------------------

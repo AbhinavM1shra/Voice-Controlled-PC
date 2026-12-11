@@ -108,6 +108,20 @@ public class Block11BarTests
     }
 
     [Fact]
+    public void Help_groups_the_issue_5_commands()
+    {
+        var sections = BarHelp.Sections(Data.Commands, Mode.Command);
+        string[] Phrases(string title) => [.. sections.Single(s => s.Title == title).Items.Select(i => i.Phrase)];
+
+        Assert.Contains(Phrases("Numbers and keys"), p => p.StartsWith("press <keys>", StringComparison.Ordinal)); // and "hit <keys>" since 9 Dec
+        Assert.Contains("<number>", Phrases("Numbers and keys")); // a bare number runs now
+        Assert.Contains(Phrases("Apps and windows"), p => p.StartsWith("maximise", StringComparison.Ordinal));
+        Assert.Contains(Phrases("Editing"), p => p.StartsWith("redo", StringComparison.Ordinal));
+        Assert.Contains(Phrases("Formatting"), p => p.StartsWith("bold that", StringComparison.Ordinal));
+        Assert.DoesNotContain(sections, s => s.Title == "More");
+    }
+
+    [Fact]
     public void Help_lists_each_runnable_command_once()
     {
         var phrases = BarHelp.Sections(Data.Commands, Mode.Command).SkipLast(1).SelectMany(s => s.Items).Select(i => i.Phrase).ToList();

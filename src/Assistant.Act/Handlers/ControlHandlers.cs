@@ -12,9 +12,18 @@ public sealed class ToggleHandler(ActPlatform platform) : OsHandler(platform)
     {
         var (element, failure) = await TargetAsync(context, cancel).ConfigureAwait(false);
         if (failure is not null) return failure;
-        if (element!.ToggleState is not { } before) return PatternMissing(context);
+        return await FlipAsync(context, element!, context.Arg("state"), cancel).ConfigureAwait(false);
+    }
 
-        var wanted = context.Arg("state")?.ToLowerInvariant() switch
+    /// <summary>
+    /// Sets a Toggle-pattern element to <paramref name="state"/> (on, off, or null = flip) and checks
+    /// it got there. Also used by invoke for "click Bold" on a toggle button (review issue 6).
+    /// </summary>
+    internal async Task<ActOutcome> FlipAsync(ActContext context, IUiElement element, string? state, CancellationToken cancel)
+    {
+        if (element.ToggleState is not { } before) return PatternMissing(context);
+
+        var wanted = state?.ToLowerInvariant() switch
         {
             "on" => ToggleValue.On,
             "off" => ToggleValue.Off,
@@ -70,10 +79,15 @@ public sealed class ToggleHandler(ActPlatform platform) : OsHandler(platform)
 /// </summary>
 public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
 {
+    private readonly ToggleHandler _toggle = new(platform);
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var (element, failure) = await TargetAsync(context, cancel).ConfigureAwait(false);
         if (failure is not null) return failure;
+        // A toggle button ("click Bold"): flip it with the Toggle pattern and check the new state
+        // (review issue 6). Invoke would press it too, but could not say whether it changed.
+        if (element!.ToggleState is not null) return await _toggle.FlipAsync(context, element, null, cancel).ConfigureAwait(false);
 
         var foreground = Windows.Foreground();
         var windowCount = Windows.TopLevelWindows().Count;

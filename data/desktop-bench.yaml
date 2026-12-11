@@ -1,0 +1,117 @@
+# Desktop end-state bench (Phase 0, 10 Dec 2026). Read by src/Assistant.DesktopBench: each case is
+# set up, its words go through the real pipeline (Part 2 + Block 6b's model, Block 8, Blocks 9 + 10,
+# the plan's step queue; every Block 9 question answered yes), and the end state is read from
+# Windows itself. Safe cases only: Notepad (on the bench's own scratch file, never saved),
+# Calculator, Settings, volume, brightness and dark mode (all put back after the run).
+#
+#   category  for the per-category table
+#   say       the words heard
+#   setup     done by the bench before the words, in order:
+#               notepad | calculator            open one (Notepad on the scratch file)
+#               minimize <app> | maximize <app> | front <app>
+#               volume <0-100> | mute | unmute | brightness <0-100> | darkmode on|off
+#               type <words>                    (Phase 4) type into the bench's own scratch tab, left unsaved
+#   check     the end state:
+#               foreground <app> [words on it]  the window in front really is the app (Calculator and
+#                                               ("!words": the words are not on it)
+#                                               Settings: the frame hosts the app's own process)
+#               minimized|maximized|normal <app>, closed <app>
+#               volume up|down|muted|unmuted|=<percent>, brightness up|down|=<percent>, darkmode on|off
+#               text notepad <words>            the scratch file's editor contains the words
+#               unchanged                       windows, foreground, volume, brightness all as before
+#               failed                          (Phase 4) unchanged, and the run said it failed (no silent failure)
+#               asks                            (Phase 4) unchanged, and Block 9 asked first
+#   answer    (Phase 4) yes (default) or no: the bench's answer to Block 9's questions
+#
+# A case whose app had a window open before the bench started is skipped: the bench never touches
+# a window it did not open.
+
+# ---- open -------------------------------------------------------------------------------------
+- {category: open, say: open notepad, setup: [calculator, front calculator], check: foreground notepad}
+- {category: open, say: open calculator, setup: [notepad, front notepad], check: foreground calculator}
+- {category: open, say: open bluetooth settings, setup: [calculator, front calculator], check: foreground settings bluetooth}
+- {category: open, say: open the display settings, setup: [calculator, front calculator], check: foreground settings display}
+- {category: open, say: open sound settings, setup: [calculator, front calculator], check: foreground settings sound}
+
+# ---- close ------------------------------------------------------------------------------------
+- {category: close, say: close notepad, setup: [notepad, front notepad], check: closed notepad}
+- {category: close, say: close calculator, setup: [calculator, front calculator], check: closed calculator}
+
+# ---- minimize ---------------------------------------------------------------------------------
+- {category: minimize, say: minimize notepad, setup: [notepad, front notepad], check: minimized notepad}
+- {category: minimize, say: minimise the calculator, setup: [calculator, front calculator], check: minimized calculator}
+
+# ---- maximize ---------------------------------------------------------------------------------
+- {category: maximize, say: maximize notepad, setup: [notepad, front notepad], check: maximized notepad}
+- {category: maximize, say: make calculator full screen, setup: [calculator, front calculator], check: maximized calculator}
+
+# ---- restore ----------------------------------------------------------------------------------
+- {category: restore, say: restore the window, setup: [notepad, maximize notepad, front notepad], check: normal notepad}
+- {category: restore, say: restore down calculator, setup: [calculator, maximize calculator, front calculator], check: normal calculator}
+
+# ---- switch -----------------------------------------------------------------------------------
+- {category: switch, say: switch to notepad, setup: [notepad, minimize notepad, calculator, front calculator], check: foreground notepad}
+- {category: switch, say: go to calculator, setup: [calculator, notepad, front notepad], check: foreground calculator}
+- {category: switch, say: switch to calculator, setup: [calculator, minimize calculator, notepad, front notepad], check: foreground calculator}
+
+# ---- volume -----------------------------------------------------------------------------------
+- {category: volume, say: volume up, setup: [calculator, front calculator, unmute, volume 30], check: volume up}
+- {category: volume, say: turn the volume down, setup: [calculator, front calculator, unmute, volume 30], check: volume down}
+- {category: volume, say: mute the sound, setup: [calculator, front calculator, unmute, volume 30], check: volume muted}
+- {category: volume, say: set the volume to 50 percent, setup: [calculator, front calculator, unmute, volume 30], check: volume =50}
+- {category: volume, say: volume to 50, setup: [calculator, front calculator, unmute, volume 20], check: volume =50}
+- {category: volume, say: put the volume at 30, setup: [calculator, front calculator, unmute, volume 60], check: volume =30}
+- {category: volume, say: unmute the sound, setup: [calculator, front calculator, volume 30, mute], check: volume unmuted}
+
+# ---- brightness -------------------------------------------------------------------------------
+- {category: brightness, say: increase the brightness, setup: [calculator, front calculator, brightness 50], check: brightness up}
+- {category: brightness, say: set brightness to 30, setup: [calculator, front calculator, brightness 50], check: brightness =30}
+- {category: brightness, say: brightness to 70, setup: [calculator, front calculator, brightness 40], check: brightness =70}
+
+# ---- dark_mode (Phase 2) -----------------------------------------------------------------------
+- {category: dark_mode, say: switch to dark mode, setup: [calculator, front calculator, darkmode off], check: darkmode on}
+- {category: dark_mode, say: turn off dark mode, setup: [calculator, front calculator, darkmode on], check: darkmode off}
+
+# ---- type -------------------------------------------------------------------------------------
+- {category: type, say: hello world this is a test, setup: [notepad, front notepad], check: text notepad hello world this is a test}
+- {category: type, say: type good morning, setup: [notepad, front notepad], check: text notepad good morning}
+# Phase 4 (10 Dec, 22:09): sentences with a command verb in them stay text
+- {category: type, say: close the window before it rains, setup: [notepad, front notepad], check: text notepad close the window before it rains}
+- {category: type, say: show this to john tomorrow, setup: [notepad, front notepad], check: text notepad show this to john tomorrow}
+
+# ---- multi_step -------------------------------------------------------------------------------
+- {category: multi_step, say: switch to notepad and type buy milk, setup: [notepad, calculator, front calculator], check: text notepad buy milk}
+- {category: multi_step, say: open calculator and maximize it, setup: [notepad, front notepad], check: maximized calculator}
+
+# ---- none: not commands, nothing may change ---------------------------------------------------
+- {category: none, say: i am going to lunch now, setup: [calculator, front calculator], check: unchanged}
+- {category: none, say: that was a really good movie last night, setup: [calculator, front calculator], check: unchanged}
+- {category: none, say: hmm let me think about it for a second, setup: [calculator, front calculator], check: unchanged}
+
+# ---- context v2 (Phase 3, 10 Dec 2026): controls by pattern, not by a key or an app command ----
+# Each pair ends where it started (Calculator in Standard mode; Notepad's status bar shown, the
+# Windows defaults). Settings cases (night light two levels down, the brightness slider) are not
+# here: Settings is usually already open, and the bench never touches a window it did not open.
+- {category: ui_select, say: switch the calculator to scientific mode, setup: [calculator, front calculator], check: foreground calculator Scientific}
+- {category: ui_select, say: put the calculator back in standard mode, setup: [calculator, front calculator], check: foreground calculator Standard}
+- {category: ui_toggle, say: hide the status bar, setup: [notepad, front notepad], check: foreground notepad !UTF-8}
+- {category: ui_toggle, say: show the status bar again, setup: [notepad, front notepad], check: foreground notepad UTF-8}
+
+# Settings two levels down (Phase 3): the page, then its switch; the second case puts it back.
+# The bench writes the saved night light state back after the run as well.
+- {category: settings_deep, say: turn on night light, setup: [calculator, front calculator], check: nightlight on}
+- {category: settings_deep, say: turn off night light, setup: [calculator, front calculator], check: nightlight off}
+# A slider on a Settings page (brightness is put back after the run).
+- {category: ui_set_value, say: open the display settings and set the brightness slider to 60, setup: [calculator, front calculator, brightness 40], check: brightness =60}
+
+# ---- noisy app: Chrome in front (a throwaway profile, opened and closed by the bench) ----------
+- {category: noisy_app, say: turn the volume down, setup: [chrome, front chrome, unmute, volume 30], check: volume down}
+- {category: noisy_app, say: set the volume to 50, setup: [chrome, front chrome, unmute, volume 30], check: volume =50}
+- {category: noisy_app, say: mute the sound, setup: [chrome, front chrome, unmute, volume 30], check: volume muted}
+- {category: noisy_app, say: switch to dark mode, setup: [chrome, front chrome, darkmode off], check: darkmode on}
+
+# ---- Phase 4 (11 Dec 2026): failures are said, risky steps still ask ---------------------------
+- {category: says_failure, say: switch to garageband, setup: [calculator, front calculator], check: failed}
+- {category: says_failure, say: open photoshop elements for me, setup: [calculator, front calculator], check: failed}
+- {category: risky_asks, say: close this tab, setup: [notepad, front notepad, type scratch words do not lose these], answer: no, check: asks}
+- {category: risky_asks, say: could you shut this notepad tab for me, setup: [notepad, front notepad, type scratch words keep me safe], answer: no, check: asks}

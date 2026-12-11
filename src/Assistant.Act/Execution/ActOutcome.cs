@@ -21,6 +21,10 @@ public sealed record ActOutcome
     public int? TextLength { get; init; }
     /// <summary>type_text only: the element that had focus when typing, if UI Automation could say.</summary>
     public Platform.IUiElement? TypedInto { get; init; }
+    /// <summary>type_text only: spaces Block 10 put before the text (a dictation right after its own); part of <see cref="TextLength"/>.</summary>
+    public int LeadingSpaces { get; init; }
+    /// <summary>type_text only: the last character typed, so the next dictation knows whether it needs a space.</summary>
+    public char? LastChar { get; init; }
 
     public static ActOutcome Done(ExecMethod method, SayMessage? say, bool? verified = null) =>
         new() { Status = ActionStatus.Done, Method = method, Say = say, Verified = verified };

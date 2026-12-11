@@ -168,3 +168,62 @@ public class SafetyGateRiskTests
         Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Intents.Send, new JsonObject { ["source"] = "slm" })));
     }
 }
+
+/// <summary>Practice-run gaps 1, 3 and 5 (10 Dec 2026): Block 9 no longer asks for an exact app name, and no drop is wordless.</summary>
+public class PracticeRunGateTests
+{
+    private static readonly SafetyGate Gate = new();
+
+    [Theory]
+    [InlineData(IntentAction.OpenApp, 0.70)]
+    [InlineData(IntentAction.SwitchApp, 0.61)]
+    public void An_exact_app_name_runs_in_the_ask_band(IntentAction action, double confidence)
+    {
+        var verdict = Gate.Judge(Intents.Command(action, confidence, null, new JsonObject { ["app"] = "notepad" }));
+        Assert.Equal(new GateVerdict(GateDecision.Run, null), verdict);
+    }
+
+    [Fact]
+    public void A_sound_alike_app_name_still_asks()
+    {
+        var args = new JsonObject { ["app"] = "notepad", ["heard_app"] = "nodepad", ["match_score"] = 0.85 };
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Confidence), Gate.Judge(Intents.Command(IntentAction.OpenApp, 0.75, null, args)));
+    }
+
+    [Fact]
+    public void The_models_app_pick_and_a_low_confidence_app_name_keep_their_rules()
+    {
+        var slm = new JsonObject { ["app"] = "notepad", ["source"] = "slm" };
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Slm), Gate.Judge(Intents.Command(IntentAction.OpenApp, 0.99, null, slm)));
+        Assert.Equal(new GateVerdict(GateDecision.Drop, GateReasons.LowConfidence),
+            Gate.Judge(Intents.Command(IntentAction.OpenApp, 0.5, null, new JsonObject { ["app"] = "notepad" })));
+        // Close is still asked about, whatever the app.
+        Assert.Equal(GateDecision.Ask, Gate.Decide(Intents.Command(IntentAction.CloseWindow, 0.99, null, new JsonObject { ["app"] = "notepad" })));
+    }
+
+    [Fact]
+    public void The_option_turns_it_off()
+    {
+        var gate = new SafetyGate(new SafetyOptions { RunExactAppNames = false });
+        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.OpenApp, 0.7, null, new JsonObject { ["app"] = "notepad" })));
+    }
+
+    [Fact]
+    public void A_command_below_the_ask_band_says_not_caught()
+    {
+        var low = Intents.Command(IntentAction.Invoke, 0.4, Intents.Send);
+        Assert.Equal(SayKeys.FailedNotCaught, Act.Execution.HeardHint.ForDrop(low, GateReasons.LowConfidence)!.Key);
+        Assert.Null(Act.Execution.HeardHint.ForDrop(Intents.Dictation("hi", 0.2), GateReasons.LowConfidence));
+    }
+
+    [Theory]
+    [InlineData("volume_up", SayKeys.FailedNotSupportedYet)]
+    [InlineData("show_help", SayKeys.HelpShown)]
+    public void A_command_v1_lacks_is_no_longer_silent(string v2Action, string key)
+    {
+        var args = new JsonObject { ["heard"] = "louder", ["matched_phrase"] = "louder", ["reason"] = "needs_v2_action", ["v2_action"] = v2Action };
+        var say = Act.Execution.HeardHint.For(Intents.Make(IntentKind.None, IntentAction.None, 0.9, null, args, 900))!;
+        Assert.Equal(key, say.Key);
+        if (key == SayKeys.FailedNotSupportedYet) Assert.Equal("volume_up", say.Args["action"]!.GetValue<string>());
+    }
+}

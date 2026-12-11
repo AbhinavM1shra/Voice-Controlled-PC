@@ -11,6 +11,8 @@ namespace Assistant.Understand.Routing;
 /// <param name="Match">The best phrase match, when the decision is command (null if nothing matched).</param>
 /// <param name="AllPass">All four checks passed, so a command decision can run. False in
 /// command mode for an utterance that is not a usable command: Block 6 reports kind none.</param>
+/// <param name="AskTypeOrDo">Phase 4: in a text field, unsure whether the words were text or a command
+/// (<see cref="FieldCall.Ask"/>): routed as a command, and Block 9 asks first.</param>
 /// <param name="CommandListening">Command mode (no focused field, "command mode") or a leading
 /// "command": the user cannot be dictating, so nothing is ever typed.</param>
 public sealed record RouteResult(
@@ -20,7 +22,11 @@ public sealed record RouteResult(
     bool Escaped,
     PhraseMatch? Match,
     bool AllPass = true,
-    bool CommandListening = false);
+    bool CommandListening = false,
+    bool AskTypeOrDo = false);
+
+/// <summary>Phase 4: what words said in a text field are: text, a command, or unsure (ask "Do that, or type it?").</summary>
+public enum FieldCall { Text, Command, Ask }
 
 /// <summary>
 /// Block 5: is this a command or dictated text? Normalise, run four checks, route.
@@ -37,6 +43,7 @@ public sealed class ModeRouter
     private readonly CommandCatalog _commands;
     private readonly Normalizer _normalizer;
     private readonly IReadOnlySet<string> _appNames;
+    private readonly AppNames _soundsLikeApps;
 
     public ModeRouter(UnderstandConfig config, CommandCatalog commands)
     {
@@ -44,7 +51,10 @@ public sealed class ModeRouter
         _commands = commands;
         _normalizer = new Normalizer(config.MaxRepeatWordLength, config.MaxFragmentLength);
         // The <app> slot: known_apps plus any installed apps a host added (UnderstandData.WithApps).
-        _appNames = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
+        // Plus app_aliases ("vs code", 10 Dec), which Block 6 turns into the app they name.
+        var names = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
+        _appNames = config.AppAliases.Count == 0 ? names : names.Union(config.AppAliases.Keys).ToHashSet(StringComparer.Ordinal);
+        _soundsLikeApps = new AppNames(_appNames, config.Thresholds.ControlAccept, config.Thresholds.PhoneticScore);
     }
 
     /// <param name="force">
@@ -68,13 +78,18 @@ public sealed class ModeRouter
             _ => lead == Lead.Escape,
         };
         var body = lead == Lead.None ? tokens : tokens.Skip(1).ToList();
+        // Phase 4: in a text field, judged once: text, a command, or unsure (a command that asks first).
+        var field = force is null && lead == Lead.None && state.Mode == RouterMode.Normal && state.ListeningMode(screen) != Mode.Command
+            ? JudgeInTextField(tokens, screen) : FieldCall.Text;
         var commandMode = state.Mode == RouterMode.Normal && (force is null
-            ? lead == Lead.ForceCommand || (lead == Lead.None && state.ListeningMode(screen) == Mode.Command)
+            ? lead == Lead.ForceCommand || (lead == Lead.None && (state.ListeningMode(screen) == Mode.Command || (field != FieldCall.Text
+                // Only when the words were heard clearly (on by default since 10 Dec: "c c close this" at 0.55 stays dictation).
+                && Score.AtLeast(RoutingConfidence(speech, normalized), _config.Thresholds.Confident))))
             : force == Mode.Command);
         // "back", "click", "louder", a bare number: commands only in command mode; while dictating they are words.
         if (!commandMode) live = always;
 
-        var matches = Matches(body, live, maxNameWords);
+        var matches = Matches(body, live, maxNameWords, commandMode);
         // A whole phrase whose only free part is a <control> or <app> slot may have swallowed
         // the extra words ("click bold in word": control "bold in word"), so try without them.
         if (!escaped && !matches.Any(m => m.IsFull && m.Pattern.Slot is not (SlotKind.Control or SlotKind.App)))
@@ -84,7 +99,7 @@ public sealed class ModeRouter
             var core = Core(body, screen);
             if (core.Count > 0 && core.Count < body.Count)
             {
-                var coreMatches = Matches(core, live, maxNameWords);
+                var coreMatches = Matches(core, live, maxNameWords, commandMode);
                 if (coreMatches.Any(m => m.IsFull)) (body, matches) = (core, coreMatches);
             }
         }
@@ -117,11 +132,117 @@ public sealed class ModeRouter
             Checks = checks,
             DictationStyle = ResolveStyle(screen, state),
         };
-        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode);
+        var unsure = field == FieldCall.Ask && mode == Mode.Command && !state.ListeningMode(screen).Equals(Mode.Command);
+        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode, unsure);
     }
 
-    private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords) =>
-        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _appNames)
+    /// <summary>
+    /// routing.commands_in_text_fields (Phase 2, 10 Dec 2026; off by default): while a text field
+    /// has focus, a short utterance whose first word (after fillers and "please") is a command verb
+    /// and which names an app the &lt;app&gt; slot knows, or the window ("this", "window"), is a
+    /// command, as if no text field were in front. "close notepad", "go to calculator", "restore the
+    /// window" are; "open the door to the garden" and "close to the river" are not (no app, no window).
+    /// </summary>
+    public bool CommandInTextField(IReadOnlyList<NormToken> tokens, ScreenSnapshot screen) => JudgeInTextField(tokens, screen) != FieldCall.Text;
+
+    /// <summary>
+    /// Phase 4 (10 Dec 2026, 22:09; "could you shut this notepad tab for me" and "hide the status bar"
+    /// were typed into Notepad): words said in a text field are
+    /// <list type="bullet">
+    /// <item>a command: a command verb first (after fillers and a request form's "could you",
+    /// "please"), at most max_command_words, ending at an object (an app, a control on screen, an
+    /// object word such as "tab" or "status bar", or "this" / "it"); or a system setting (v2);</item>
+    /// <item>a question (<see cref="FieldCall.Ask"/>): a request form ("could you ... for me") with a
+    /// command verb, but no such object at the end: Block 9 asks "Do that, or type it?";</item>
+    /// <item>text: everything else ("open the door to the garden", "close the window before it
+    /// rains", "show this to john tomorrow").</item>
+    /// </list>
+    /// </summary>
+    public FieldCall JudgeInTextField(IReadOnlyList<NormToken> tokens, ScreenSnapshot screen)
+    {
+        var routing = _config.Routing;
+        if (!routing.CommandsInTextFields) return FieldCall.Text;
+        var words = Core(tokens, screen).Select(t => t.Text).ToList();
+        var request = StripRequest(words, routing) || tokens.Any(t => _config.PoliteWords.Contains(t.Text)); // Core already took "please" off
+        if (words.Count < 2) return FieldCall.Text;
+        var shortEnough = words.Count <= routing.MaxCommandWords;
+        if (shortEnough && _config.Slm.ContextV2 && SystemSetting(words)) return FieldCall.Command;
+        if (!routing.CommandVerbs.Contains(words[0])) return FieldCall.Text;
+        if (shortEnough && EndsAtObject(words, screen)) return FieldCall.Command;
+        return request && words.Count <= routing.MaxCommandWords + 4 ? FieldCall.Ask : FieldCall.Text;
+    }
+
+    /// <summary>Takes a request form's opening and ending off <paramref name="words"/>; true if there was one.</summary>
+    private static bool StripRequest(List<string> words, RoutingConfig routing)
+    {
+        var found = false;
+        foreach (var opener in routing.RequestOpeners.OrderByDescending(o => o.Length))
+        {
+            var parts = opener.Split(' ');
+            if (words.Count > parts.Length && words.Take(parts.Length).SequenceEqual(parts, StringComparer.Ordinal))
+            {
+                words.RemoveRange(0, parts.Length);
+                found = true;
+                break;
+            }
+        }
+        foreach (var closer in routing.RequestClosers.OrderByDescending(c => c.Length))
+        {
+            var parts = closer.Split(' ');
+            if (words.Count > parts.Length && words.Skip(words.Count - parts.Length).SequenceEqual(parts, StringComparer.Ordinal))
+            {
+                words.RemoveRange(words.Count - parts.Length, parts.Length);
+                found = true;
+                break;
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The words after the verb end at what the command acts on: "this" or "it" (right after a verb,
+    /// "maximize it", or in at most three
+    /// words: "show this to john" is text), an object word ("notepad tab", "the status bar"), an app,
+    /// or a control on screen other than the focused field.
+    /// </summary>
+    private bool EndsAtObject(IReadOnlyList<string> words, ScreenSnapshot screen)
+    {
+        var rest = words.Skip(1).ToList();
+        if (rest.Count == 0) return false;
+        if (_config.Routing.WindowWords.Contains(rest[^1])
+            && (rest[^1] is not ("this" or "it") || words.Count <= 3 || _config.Routing.CommandVerbs.Contains(words[^2]))) return true;
+        if (_config.Routing.ObjectWords.Any(o => EndsWith(rest, o))) return true;
+        if (_appNames.Any(app => app.Length > 0 && EndsWith(rest, app))) return true;
+        var field = screen.FocusedField?.Name;
+        return screen.Controls.Any(c => c.Enabled && c.Name.Length > 0 && c.Name != field && TextNorm.Parts(c.Name) is { Count: > 0 } name
+            && EndsWith(rest, string.Join(' ', name)));
+    }
+
+    private static bool EndsWith(IReadOnlyList<string> words, string phrase)
+    {
+        var parts = phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 0 && words.Count >= parts.Length && words.Skip(words.Count - parts.Length).SequenceEqual(parts, StringComparer.Ordinal);
+    }
+
+    private static readonly HashSet<string> SystemVerbs = new(StringComparer.Ordinal) { "turn", "set", "put", "switch", "make", "mute", "unmute", "change", "increase", "decrease", "raise", "lower" };
+
+    private static readonly HashSet<string> SystemWords = new(StringComparer.Ordinal) { "volume", "sound", "brightness", "dark", "mute", "unmute", "louder", "quieter", "dimmer", "brighter" };
+
+    /// <summary>
+    /// Phase 3 (slm.context_v2, 10 Dec 2026 desktop run): "turn the volume down", "mute the sound",
+    /// "switch to dark mode" with a browser's address bar or a chat box focused: a short phrase that
+    /// starts with a verb and names a system setting is a command, not text.
+    /// </summary>
+    private static bool SystemSetting(IReadOnlyList<string> core) =>
+        core.Count is >= 2 and <= 6 && SystemVerbs.Contains(core[0]) && core.Skip(1).Any(SystemWords.Contains)
+        || core.Count <= 3 && core[0] is "volume" or "brightness";
+
+    /// <param name="commandMode">
+    /// Only then may an &lt;app&gt; slot hold an app the words merely sound like ("open nodepad"):
+    /// while dictating, words like that are text, not a question about an app nobody asked for.
+    /// </param>
+    private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords, bool commandMode) =>
+        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _appNames, commandMode ? _soundsLikeApps : null)
             // A generic one-word command counts only said on its own: "back" inside "go back to the start" is text.
             .Where(m => m.IsFull || !m.Command.CommandModeOnly)
             .Select(m => m.IsFull && !SlotFits(m, maxNameWords) ? m with { IsFull = false } : m)
@@ -137,7 +258,7 @@ public sealed class ModeRouter
         var lead = _config.EscapeWords.Contains(tokens[0].Text) ? Lead.Escape
             : _config.ForceCommandWords.Contains(tokens[0].Text) ? Lead.ForceCommand
             : Lead.None;
-        return lead != Lead.None && Matches(tokens, live, maxNameWords).Any(m => m.IsFull) ? Lead.None : lead;
+        return lead != Lead.None && Matches(tokens, live, maxNameWords, commandMode: false).Any(m => m.IsFull) ? Lead.None : lead;
     }
 
     /// <summary>

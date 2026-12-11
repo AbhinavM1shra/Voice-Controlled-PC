@@ -32,8 +32,24 @@ public class ScreenReadingTests
     [InlineData("Document", false, true)]
     [InlineData("Document", true, false)]
     [InlineData("Button", false, false)]
+    [InlineData("MenuItem", false, false)]
     public void Only_a_writable_edit_or_document_is_a_text_field(string controlType, bool readOnly, bool expected) =>
         Assert.Equal(expected, ScreenReading.IsTextField(controlType, readOnly));
+
+    /// <summary>
+    /// Captured on Windows 11 build 26300 (11 Dec 2026), Notepad on a scratch file: the editor is
+    /// still a writable Document (class RichEditD2DPT, name "Text editor", Value and Text patterns,
+    /// keyboard focus) inside a Pane "NotepadTextBox". What changed is a lone Alt: Notepad's menu bar
+    /// takes the focus ("File", a MenuBarItem), which BringToFront used to send. Both reads:
+    /// </summary>
+    [Fact]
+    public void Notepad_on_26300_is_a_text_field_until_its_menu_has_the_focus()
+    {
+        Assert.True(ScreenReading.IsTextField("Document", readOnly: false));
+        Assert.Equal(FieldKind.PlainText, ScreenReading.GuessKind("Notepad", "RichEditD2DPT", "Document"));
+        Assert.False(ScreenReading.IsTextField("MenuItem", readOnly: false)); // MenuBarItem "File" after an Alt tap
+        Assert.False(ScreenReading.IsTextField("Pane", readOnly: false));     // NotepadTextBox, the editor's parent
+    }
 
     [Fact]
     public void Controls_are_the_window_then_usable_ones_nearest_the_focus()

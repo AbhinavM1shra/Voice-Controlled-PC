@@ -14,7 +14,7 @@ has a workaround.
 
 ## Open
 
-1. **A public host for Blocks 1-4.** The wiring in `src/VoicePc.Bar/VoiceSession.cs` (capture ->
+1. **A public host for Blocks 1-4.** The wiring in `src/VoicePc.Bar.App/VoiceSession.cs` (capture ->
    `ListeningHost` -> `RecognitionHost`, the talk key, model loading) lives in an app project, so
    `Assistant.Speech.VoicePc` repeats it. A public `SpeechPipeline.Create(options)` in a library
    project (without `RoutingHost`) would keep the two in step.

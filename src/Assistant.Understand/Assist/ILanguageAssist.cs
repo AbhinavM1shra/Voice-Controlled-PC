@@ -21,6 +21,60 @@ public interface ILanguageAssist
 
     /// <summary>Null when there is no answer (unreachable, timed out, an error).</summary>
     Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// The server has a model for slm.mode tool_calls (issue 7, decision 5). False: block 6b uses
+    /// the menu. Runtimes without tool calls keep this default.
+    /// </summary>
+    bool SupportsTools => false;
+
+    /// <summary>False until the runtime has answered once: its first answer can take much longer (the GPU compiles the model).</summary>
+    bool IsWarm => true;
+
+    /// <summary>One chat request with <c>tools</c>; null when there is no answer (unreachable, refused, timed out).</summary>
+    Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct) => Task.FromResult<SlmToolReply?>(null);
+}
+
+/// <summary>A tool-call request: the fixed system part, the live screen part, the functions.</summary>
+/// <param name="Tools">The OpenAI <c>tools</c> array (one function per action, see <see cref="SlmTools"/>).</param>
+/// <param name="Heard">The words, for fakes and logs.</param>
+/// <param name="Prewarm">Only to make the server read the prompt ahead of time: the answer is thrown away.</param>
+public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, System.Text.Json.Nodes.JsonArray Tools, int MaxTokens, string Heard,
+    bool Prewarm = false)
+{
+    /// <summary>Phase 3 (slm.context_v2): ask for a streamed answer; each call is reported to <see cref="OnCall"/> as soon as it is complete.</summary>
+    public bool Stream { get; init; }
+
+    /// <summary>Phase 3: with <see cref="Stream"/>, the most time between one complete call and the next; past it the calls so far are the answer (<see cref="SlmToolReply.Cut"/>). 0: no limit.</summary>
+    public int StepBudgetMs { get; init; }
+
+    public Action<SlmToolCall>? OnCall { get; init; }
+
+    /// <summary>Phase 4 (slm.route_settings): the one tool the model must call (tool_choice by name); null: the model chooses.</summary>
+    public string? ToolChoice { get; init; }
+}
+
+/// <summary>One function call as the server returned it. <paramref name="Arguments"/> is null when they were not a JSON object.</summary>
+public sealed record SlmToolCall(string Name, JsonObject? Arguments, string RawArguments);
+
+/// <summary>
+/// What came back: the calls in order, and any text (a "none", or calls the server's parser left
+/// in the content). Tool calls carry no token probabilities, so their confidence is unknown.
+/// </summary>
+public sealed record SlmToolReply(IReadOnlyList<SlmToolCall> Calls, string Content)
+{
+    public string Model { get; init; } = "";
+
+    public long LatencyMs { get; init; }
+
+    /// <summary>The prompt's size as the server counted it (usage.prompt_tokens), when it says.</summary>
+    public int? PromptTokens { get; init; }
+
+    /// <summary>Phase 3: a streamed answer cut off after a step's budget ran out; <see cref="Calls"/> are the complete ones.</summary>
+    public bool Cut { get; init; }
+
+    /// <summary>Phase 3: when the first call was complete (streamed answers only).</summary>
+    public long? FirstCallMs { get; init; }
 }
 
 /// <summary>For <c>:slm status</c>.</summary>
@@ -57,6 +111,12 @@ public sealed record SlmReply(string Text, double? Probability)
     public string Model { get; init; } = "";
 
     public long LatencyMs { get; init; }
+
+    /// <summary>
+    /// The runtime normally reports probabilities but this answer came without them (the server
+    /// refused logprobs for it): its confidence is unknown, which must not count as sure.
+    /// </summary>
+    public bool ConfidenceUnknown { get; init; }
 }
 
 /// <summary>

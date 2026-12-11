@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Assistant.Act.Handlers;
 using Assistant.Contracts;
 using FlaUI.Core;
@@ -15,14 +16,27 @@ namespace Assistant.Act.Platform.Windows;
 /// an action pattern, nearest the focus first. list_state is always none. Not a full Part 3: no
 /// events, no list tracking, and a big web page can take seconds to read.
 /// </summary>
-public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IScreenModel
+public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IScreenModel, IControlSearch
 {
     private int _nextSnapshotId = 1;
+    private readonly RecentSnapshots _recent = new(16);
 
     /// <summary>Controls beyond this many (nearest the focus first) are left out.</summary>
     public int MaxControls { get; init; } = 300;
 
+    /// <summary>
+    /// Phase 3 (slm.context_v2, off by default): read the tree with its structure, so each control
+    /// gets its landmark and state, and named text labels come too. Off: exactly as before.
+    /// </summary>
+    public bool Detailed { get; init; }
+
+    /// <summary>Text labels kept in a detailed read.</summary>
+    public int MaxTextLabels { get; init; } = 40;
+
     public ScreenSnapshot Current { get; private set; } = ScreenReading.Empty(0, clock.NowMs);
+
+    /// <summary>One of the last 16 snapshots by id: Block 10 checks a queued intent against the app of the one it was made from.</summary>
+    public ScreenSnapshot? Find(int snapshotId) => _recent.Find(snapshotId);
 
     /// <summary>Reads the foreground window now; the result is also <see cref="Current"/>.</summary>
     public ScreenSnapshot Capture() => Capture(withControls: true);
@@ -40,13 +54,14 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var id = Interlocked.Increment(ref _nextSnapshotId) - 1;
         if (handle == 0)
         {
-            return Current = ScreenReading.Empty(id, clock.NowMs);
+            return Current = _recent.Add(ScreenReading.Empty(id, clock.NowMs));
         }
 
         var processId = windows.ProcessIdOf(handle);
         var (exe, description) = ProcessFile(processId);
         var processName = windows.ProcessName(processId);
-        var title = windows.TopLevelWindows().FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
+        var top = windows.TopLevelWindows();
+        var title = top.FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
         var app = new FocusedApp(exe, ScreenReading.AppName(processName, description), title);
 
         var read = platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20));
@@ -54,15 +69,19 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword)
             : null;
         var window = new ScreenReading.SeenControl(title, "Window", read.WindowAutomationId, read.WindowRect, [ControlPattern.Window], true, false);
-        return Current = new ScreenSnapshot
+        return Current = _recent.Add(new ScreenSnapshot
         {
             TMs = clock.NowMs,
             SnapshotId = id,
             FocusedApp = app,
             FocusedField = field,
             ListState = ListState.None,
-            Controls = ScreenReading.Choose(window, read.Controls, read.Field?.Rect, MaxControls),
-        };
+            Controls = Detailed && withControls
+                ? Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels)
+                : ScreenReading.Choose(window, read.Controls, read.Field?.Rect, MaxControls),
+            OpenApps = withControls ? OpenApps(top) : null,
+            MinimizedApps = withControls && Detailed ? MinimizedApps(top) : null,
+        });
     }
 
     private sealed record FieldRead(string Name, string ControlType, string ClassName, bool IsPassword, bool ReadOnly, int[] Rect);
@@ -110,6 +129,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 
         var controls = new List<ScreenReading.SeenControl>();
         if (!withControls) return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, controls);
+        if (Detailed) return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, ReadTree(handle, offscreenToo: false));
         using (cache.Activate())
         {
             foreach (var e in window.FindAllDescendants())
@@ -130,9 +150,155 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, controls);
     }
 
+    /// <summary>
+    /// Phase 3: the window's whole tree in one cached call (TreeScope subtree), walked with each
+    /// node's landmark and state. On the UIA thread. Unnamed nodes are left out (their children stay).
+    /// </summary>
+    private List<ScreenReading.SeenControl> ReadTree(nint handle, bool offscreenToo)
+    {
+        var automation = platform.Uia.Automation;
+        var lib = automation.PropertyLibrary;
+        var element = lib.Element;
+        var available = lib.PatternAvailability;
+        (PropertyId Id, ControlPattern Pattern)[] patterns =
+        [
+            (available.IsInvokePatternAvailable, ControlPattern.Invoke),
+            (available.IsTogglePatternAvailable, ControlPattern.Toggle),
+            (available.IsExpandCollapsePatternAvailable, ControlPattern.ExpandCollapse),
+            (available.IsValuePatternAvailable, ControlPattern.Value),
+            (available.IsScrollPatternAvailable, ControlPattern.Scroll),
+            (available.IsSelectionItemPatternAvailable, ControlPattern.SelectionItem),
+            (available.IsWindowPatternAvailable, ControlPattern.Window),
+            (available.IsRangeValuePatternAvailable, ControlPattern.RangeValue),
+        ];
+        var cache = new CacheRequest { TreeScope = FlaUI.Core.Definitions.TreeScope.Subtree };
+        foreach (var property in new[] { element.Name, element.ControlType, element.AutomationId, element.BoundingRectangle, element.IsEnabled, element.IsOffscreen, element.IsPassword })
+        {
+            cache.Add(property);
+        }
+        foreach (var (id, _) in patterns) cache.Add(id);
+        foreach (var property in new[] { lib.Toggle.ToggleState, lib.ExpandCollapse.ExpandCollapseState, lib.SelectionItem.IsSelected, lib.RangeValue.Value, lib.Value.Value })
+        {
+            cache.Add(property);
+        }
+
+        var controls = new List<ScreenReading.SeenControl>();
+        using (cache.Activate())
+        {
+            var root = automation.FromHandle(handle);
+            Walk(root, Landmarks.Content, -1, isRoot: true, depth: 0);
+        }
+        return controls;
+
+        void Walk(AutomationElement e, string landmark, int parent, bool isRoot, int depth)
+        {
+            if (controls.Count >= 3000 || depth > 40) return;
+            var name = (e.Properties.Name.ValueOrDefault ?? "").Trim();
+            var type = e.Properties.ControlType.ValueOrDefault.ToString();
+            var automationId = e.Properties.AutomationId.ValueOrDefault ?? "";
+            var here = Landmarks.Inherit(landmark, Landmarks.Starts(type, name, automationId, isRoot));
+            var index = parent;
+            if (!isRoot && name.Length > 0)
+            {
+                var has = patterns.Where(p => e.FrameworkAutomationElement.TryGetPropertyValue<bool>(p.Id, out var yes) && yes).Select(p => p.Pattern).ToList();
+                bool? toggled = has.Contains(ControlPattern.Toggle) && e.FrameworkAutomationElement.TryGetPropertyValue<FlaUI.Core.Definitions.ToggleState>(lib.Toggle.ToggleState, out var ts)
+                    ? ts switch { FlaUI.Core.Definitions.ToggleState.On => true, FlaUI.Core.Definitions.ToggleState.Off => false, _ => null } : null;
+                bool? expanded = has.Contains(ControlPattern.ExpandCollapse) && e.FrameworkAutomationElement.TryGetPropertyValue<FlaUI.Core.Definitions.ExpandCollapseState>(lib.ExpandCollapse.ExpandCollapseState, out var es)
+                    ? es switch { FlaUI.Core.Definitions.ExpandCollapseState.Expanded => true, FlaUI.Core.Definitions.ExpandCollapseState.Collapsed => false, _ => null } : null;
+                bool? selected = has.Contains(ControlPattern.SelectionItem) && e.FrameworkAutomationElement.TryGetPropertyValue<bool>(lib.SelectionItem.IsSelected, out var sel) ? sel : null;
+                double? range = has.Contains(ControlPattern.RangeValue) && e.FrameworkAutomationElement.TryGetPropertyValue<double>(lib.RangeValue.Value, out var rv) ? rv : null;
+                string? value = has.Contains(ControlPattern.Value) && e.FrameworkAutomationElement.TryGetPropertyValue<string>(lib.Value.Value, out var v) ? v : null;
+                var offscreen = e.Properties.IsOffscreen.ValueOrDefault;
+                if (offscreenToo || !offscreen || type == "Text")
+                {
+                    controls.Add(new ScreenReading.SeenControl(name, type, automationId, Rect(e.Properties.BoundingRectangle.ValueOrDefault), has,
+                        e.Properties.IsEnabled.ValueOrDefault, offscreen, here,
+                        Landmarks.State(type, toggled, expanded, selected, range, value, e.Properties.IsPassword.ValueOrDefault), parent));
+                    index = controls.Count - 1;
+                }
+            }
+            AutomationElement[] children;
+            try
+            {
+                children = e.CachedChildren;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                return;
+            }
+            foreach (var child in children) Walk(child, here, index, isRoot: false, depth + 1);
+        }
+    }
+
+    /// <summary>Phase 3: which of the open apps are minimised (names as <see cref="OpenApps"/> gives them).</summary>
+    private IReadOnlyList<string> MinimizedApps(IReadOnlyList<TopWindow> top)
+    {
+        var windows = platform.Platform.Windows;
+        var names = new List<string>();
+        foreach (var w in top)
+        {
+            if (SwitchAppHandler.IsShell(w) || w.ProcessId == Environment.ProcessId || !windows.IsMinimized(w.Handle)) continue;
+            var name = _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description));
+            if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
+            if (names.Count == 12) break;
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// Phase 3, ui_find: the window in front's whole tree (off-screen parts too), the controls whose
+    /// names fit <paramref name="query"/> best. Gives up after <paramref name="budget"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<ControlInfo>> FindAsync(string query, int max, TimeSpan budget, CancellationToken ct)
+    {
+        var handle = platform.Platform.Windows.Foreground();
+        if (handle == 0) return [];
+        try
+        {
+            var read = Task.Run(() => platform.Uia.Run(() => ReadTree(handle, offscreenToo: true), budget + TimeSpan.FromSeconds(2)), ct);
+            var all = await read.WaitAsync(budget, ct).ConfigureAwait(false);
+            return [.. all
+                .Where(c => c.Enabled && (c.Patterns.Count > 0 || c.ControlType == "Text"))
+                .Select(c => (Control: c, Score: Landmarks.Score(query, c.Name)))
+                .Where(x => x.Score >= 0.45)
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.Control.Offscreen)
+                .Take(max)
+                .Select((x, i) => new ControlInfo($"f{i + 1}", x.Control.Name, x.Control.ControlType, x.Control.AutomationId, x.Control.Rect, x.Control.Patterns, x.Control.Enabled)
+                {
+                    Landmark = x.Control.Landmark,
+                    State = x.Control.Offscreen ? (x.Control.State is { } s ? s + ", off screen" : "off screen") : x.Control.State,
+                })];
+        }
+        catch (Exception e) when (e is TimeoutException or Execution.ActException or COMException or InvalidOperationException)
+        {
+            return [];
+        }
+    }
+
     private static int[] Rect(System.Drawing.Rectangle r) => [r.X, r.Y, r.Width, r.Height];
 
     /// <summary>"WINWORD.EXE" and "Microsoft Word", as far as this process may read them.</summary>
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, string> _appNames = new();
+
+    /// <summary>
+    /// The apps with a visible window, front first (EnumWindows is in z-order), no repeats, at most
+    /// 12: for Block 6b's prompt (10 Dec 2026). Names are cached by process id.
+    /// </summary>
+    private IReadOnlyList<string> OpenApps(IReadOnlyList<TopWindow> top)
+    {
+        var names = new List<string>();
+        foreach (var w in top)
+        {
+            if (SwitchAppHandler.IsShell(w) || w.ProcessId == Environment.ProcessId) continue;
+            var name = _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description));
+            if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
+            if (names.Count == 12) break;
+        }
+        return names;
+    }
+
     private static (string Exe, string? Description) ProcessFile(int processId)
     {
         try
@@ -159,7 +325,10 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 public static class ScreenReading
 {
     /// <summary>A control as read: rect is [x, y, width, height].</summary>
-    public sealed record SeenControl(string Name, string ControlType, string AutomationId, int[] Rect, IReadOnlyList<ControlPattern> Patterns, bool Enabled, bool Offscreen);
+    /// <param name="Landmark">Phase 3 (detailed reads only): title_bar, menu, navigation, content or dialog.</param>
+    /// <param name="State">Phase 3 (detailed reads only): checked, unchecked, value=..., expanded, collapsed, selected.</param>
+    public sealed record SeenControl(string Name, string ControlType, string AutomationId, int[] Rect, IReadOnlyList<ControlPattern> Patterns, bool Enabled, bool Offscreen,
+        string? Landmark = null, string? State = null, int Parent = -1);
 
     public static ScreenSnapshot Empty(int snapshotId, long tMs) => new()
     {
@@ -211,7 +380,7 @@ public static class ScreenReading
             .OrderBy(c => Distance(Centre(c.Rect), centre))
             .Take(Math.Max(0, max - 1))
             .Prepend(window)
-            .Select((c, i) => new ControlInfo($"c{i + 1}", c.Name, c.ControlType, c.AutomationId, c.Rect, c.Patterns, c.Enabled))
+            .Select((c, i) => new ControlInfo($"c{i + 1}", c.Name, c.ControlType, c.AutomationId, c.Rect, c.Patterns, c.Enabled) { Landmark = c.Landmark, State = c.State })
             .ToList();
         return chosen;
     }
@@ -219,4 +388,119 @@ public static class ScreenReading
     private static (double X, double Y) Centre(int[] r) => (r[0] + (r[2] / 2.0), r[1] + (r[3] / 2.0));
 
     private static double Distance((double X, double Y) a, (double X, double Y) b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
+}
+
+/// <summary>
+/// Phase 3 (10 Dec 2026, slm.context_v2): the landmark a control is in, its state in words, and
+/// the merging of a web page's per-word text nodes. No UI Automation here, so it can be tested.
+/// </summary>
+public static class Landmarks
+{
+    public const string TitleBar = "title_bar";
+    public const string Menu = "menu";
+    public const string Navigation = "navigation";
+    public const string Content = "content";
+    public const string Dialog = "dialog";
+
+    /// <summary>
+    /// The landmark a node starts, or null when it stays in its parent's. A window inside the
+    /// window is a dialog; menus, menu bars, toolbars and ribbons are menu; trees, tab strips and
+    /// panes called navigation are navigation.
+    /// </summary>
+    public static string? Starts(string controlType, string name, string automationId, bool isRoot)
+    {
+        if (isRoot) return Content;
+        var label = (name + " " + automationId).ToLowerInvariant();
+        return controlType switch
+        {
+            "TitleBar" => TitleBar,
+            "Window" => Dialog,
+            "MenuBar" or "Menu" or "ToolBar" => Menu,
+            "Tree" or "Tab" => Navigation,
+            _ when label.Contains("ribbon", StringComparison.Ordinal) || label.Contains("toolbar", StringComparison.Ordinal) => Menu,
+            _ when controlType is "Pane" or "Group" or "List" or "Custom"
+                && (label.Contains("navigation", StringComparison.Ordinal) || label.Contains("navpane", StringComparison.Ordinal)
+                    || label.Contains("sidebar", StringComparison.Ordinal) || label.Contains("folder pane", StringComparison.Ordinal)) => Navigation,
+            _ => null,
+        };
+    }
+
+    /// <summary>The landmark of a child: a dialog stays a dialog; otherwise what the child starts, else its parent's.</summary>
+    public static string Inherit(string parent, string? starts) => parent == Dialog ? Dialog : starts ?? parent;
+
+    /// <summary>
+    /// The state worth telling the model, or null: toggle on/off, expanded/collapsed (not leaves),
+    /// selected, a slider's value, a short value of a combo box or a one-line edit (never a
+    /// password, never a document's text).
+    /// </summary>
+    public static string? State(string controlType, bool? toggled, bool? expanded, bool? selected, double? range, string? value, bool isPassword)
+    {
+        var parts = new List<string>();
+        if (toggled is { } t) parts.Add(t ? "checked" : "unchecked");
+        if (expanded is { } e) parts.Add(e ? "expanded" : "collapsed");
+        if (selected == true) parts.Add("selected");
+        if (range is { } r) parts.Add($"value={Math.Round(r, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        else if (!isPassword && controlType is "Edit" or "ComboBox" or "Spinner" && value is { Length: > 0 and <= 40 } v && !v.Contains('\n'))
+            parts.Add($"value=\"{v}\"");
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// Runs of text nodes with the same parent and landmark become one (Chromium gives a node per
+    /// word or link run): "Turn on", "night", "light" -> "Turn on night light". At most 80 characters.
+    /// </summary>
+    public static List<ScreenReading.SeenControl> MergeText(IReadOnlyList<ScreenReading.SeenControl> controls)
+    {
+        var result = new List<ScreenReading.SeenControl>();
+        foreach (var c in controls)
+        {
+            if (c.ControlType == "Text" && c.Patterns.Count == 0 && result.Count > 0 && result[^1] is { ControlType: "Text" } last
+                && last.Patterns.Count == 0 && last.Parent == c.Parent && last.Parent >= 0 && last.Landmark == c.Landmark && last.Offscreen == c.Offscreen
+                && last.Name.Length + c.Name.Length < 80)
+            {
+                result[^1] = last with { Name = last.Name + " " + c.Name.Trim() };
+                continue;
+            }
+            result.Add(c);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Detailed choice (context v2): the actionable controls as <see cref="ScreenReading.Choose"/>
+    /// picks them, plus up to <paramref name="maxText"/> named text labels (merged), with no two
+    /// alike (same name, type and landmark).
+    /// </summary>
+    public static IReadOnlyList<ControlInfo> Choose(ScreenReading.SeenControl window, IReadOnlyList<ScreenReading.SeenControl> seen, int[]? focus, int max, int maxText)
+    {
+        var merged = MergeText(seen);
+        var labels = merged.Where(c => c.ControlType == "Text" && c.Patterns.Count == 0 && !c.Offscreen && c.Name.Trim().Length > 1 && c.Rect is [_, _, > 0, > 0])
+            .Take(maxText)
+            .Select(c => c with { Patterns = [], Enabled = true });
+        var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var actionable = ScreenReading.Choose(window, merged, focus, max);
+        var result = new List<ControlInfo>();
+        foreach (var c in actionable)
+        {
+            if (unique.Add($"{c.Name}|{c.ControlType}|{c.Landmark}")) result.Add(c with { Id = $"c{result.Count + 1}" });
+        }
+        foreach (var c in labels)
+        {
+            if (unique.Add($"{c.Name}|{c.ControlType}|{c.Landmark}"))
+                result.Add(new ControlInfo($"c{result.Count + 1}", c.Name, c.ControlType, c.AutomationId, c.Rect, [], true) { Landmark = c.Landmark, State = c.State });
+        }
+        return result;
+    }
+
+    /// <summary>ui_find's scoring: the share of the query's words found in the name (any order), whole name first.</summary>
+    public static double Score(string query, string name)
+    {
+        static string[] Words(string s) => s.ToLowerInvariant().Split([' ', '-', '_', ',', '.', '&', '/', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
+        var q = Words(query);
+        var n = Words(name);
+        if (q.Length == 0 || n.Length == 0) return 0;
+        if (string.Join(' ', q) == string.Join(' ', n)) return 1;
+        var hits = q.Count(w => n.Any(x => x == w || (w.Length > 3 && x.StartsWith(w, StringComparison.Ordinal))));
+        return 0.9 * hits / q.Length;
+    }
 }

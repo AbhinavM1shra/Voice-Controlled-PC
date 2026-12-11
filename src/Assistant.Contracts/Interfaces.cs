@@ -13,6 +13,13 @@ public interface ISpeechSource
 public interface IScreenModel
 {
     ScreenSnapshot Current { get; }
+
+    /// <summary>
+    /// A recent snapshot by id, so Block 10 can check an intent against the screen it was made from
+    /// after newer reads (focus moved, the next utterance started). Null once forgotten. This
+    /// default keeps no history: it knows only <see cref="Current"/>.
+    /// </summary>
+    ScreenSnapshot? Find(int snapshotId) => Current is { } current && current.SnapshotId == snapshotId ? current : null;
 }
 
 /// <summary>The shared app clock: milliseconds since the app started (monotonic).</summary>
@@ -48,4 +55,14 @@ public interface IIntentRunner
 
     /// <summary>Drops the pending intent; null when nothing is waiting.</summary>
     ActionResult? Reject();
+}
+
+/// <summary>
+/// Phase 3 (10 Dec 2026, slm.context_v2): ui_find. Searches the whole UI tree of the window in
+/// front, off-screen parts included where UI Automation shows them, for controls whose names fit
+/// the query, best first. Gives up after <c>budget</c> and returns what it has (maybe nothing).
+/// </summary>
+public interface IControlSearch
+{
+    Task<IReadOnlyList<ControlInfo>> FindAsync(string query, int max, TimeSpan budget, CancellationToken ct);
 }

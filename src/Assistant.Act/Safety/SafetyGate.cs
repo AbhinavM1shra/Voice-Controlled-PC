@@ -26,6 +26,14 @@ public static class GateReasons
     public const string CloseWindow = "close_window";
     /// <summary>An invoke on a control named in <see cref="SafetyOptions.RiskWords"/> ("Send", "Delete").</summary>
     public const string RiskyControl = "risky_control";
+    /// <summary>press_keys with a chord in <see cref="SafetyOptions.RiskKeys"/> (Alt+F4, Ctrl+Enter, Delete, ...). Added 2026-12-09.</summary>
+    public const string RiskyKeys = "risky_keys";
+    /// <summary>
+    /// Words said in a text field that may be text or a command ("could you open the door to the
+    /// garden"): Block 5 marks the intent <c>args.type_or_do</c>; the question is "Do that, or type it?"
+    /// (a no leaves it; "type that" types the words). Added 2026-12-10, Phase 4.
+    /// </summary>
+    public const string TypeOrDo = "type_or_do";
     /// <summary>Dropped: kind none.</summary>
     public const string KindNone = "kind_none";
     /// <summary>Dropped: below <see cref="SafetyOptions.AskAt"/>.</summary>
@@ -53,6 +61,26 @@ public sealed record SafetyOptions
     /// passes the list from understand.yaml.
     /// </summary>
     public IReadOnlyCollection<string> RiskWords { get; init; } = [];
+
+    /// <summary>An exact app name (open_app / switch_app) runs from AskAt up without asking (practice-run gap 5, 10 Dec).</summary>
+    public bool RunExactAppNames { get; init; } = true;
+
+    /// <summary>
+    /// Phase 4 (safety.confirm_risky_only, off by default): block 6b's picks no longer ask just for
+    /// being the model's: each step asks only for its own risk (a risky control, close_window, risky
+    /// keys) or, as before, for unsure speech (below <see cref="RunAt"/>). A plan's later step runs
+    /// when it is safe; the first risky one asks once, and the yes covers the rest of the plan.
+    /// </summary>
+    public bool ConfirmRiskyOnly { get; init; }
+
+    /// <summary>
+    /// press_keys chords that always ask first (2026-12-09, review issue 5), as wire names joined
+    /// by "+", modifiers first: they close, send or delete. Any chord whose key is delete counts too.
+    /// </summary>
+    public IReadOnlyCollection<string> RiskKeys { get; init; } =
+    [
+        "alt+f4", "ctrl+f4", "ctrl+w", "ctrl+q", "ctrl+enter", "alt+s", "ctrl+d", "ctrl+shift+w",
+    ];
 }
 
 /// <summary>
@@ -93,19 +121,65 @@ public sealed class SafetyGate
         }
         if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
         if (RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
+        if (Options.RunExactAppNames && IsExactAppName(intent)) return new(GateDecision.Run, null);
         return intent.Confidence >= Options.RunAt - Epsilon
             ? new(GateDecision.Run, null)
             : new(GateDecision.Ask, GateReasons.Confidence);
     }
 
-    /// <summary>Why this command always asks first, or null: 6b's pick, close_window, or a risky control.</summary>
-    public string? RiskOf(Intent intent)
+    /// <summary>
+    /// A later step of a 6b plan the user said yes to (issue 7): the yes answered the 6b and
+    /// confidence questions for every step, so only the other risks ask again (a risky control,
+    /// close_window, risky keys). Below <see cref="SafetyOptions.AskAt"/> it is still dropped.
+    /// </summary>
+    public GateVerdict JudgeApprovedStep(Intent intent)
+    {
+        if (intent.Kind != IntentKind.Command) return Judge(intent);
+        if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
+        // Phase 4 (confirm_risky_only): the one yes came before the first risky step, with the rest read back: it covers them.
+        if (Options.ConfirmRiskyOnly && IsSlm(intent)) return new(GateDecision.Run, null);
+        return RiskOf(intent, ignoreSlm: true) is { } risk ? new(GateDecision.Ask, risk) : new(GateDecision.Run, null);
+    }
+
+    /// <summary>Why this command always asks first, or null: 6b's pick, close_window, a risky control (invoke or click_number), or risky keys.</summary>
+    public string? RiskOf(Intent intent, bool ignoreSlm = false)
     {
         if (intent.Kind != IntentKind.Command) return null;
-        if (intent.Args["source"] is JsonValue source && source.TryGetValue<string>(out var s) && s == "slm") return GateReasons.Slm;
+        if (!ignoreSlm && IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
+        if (!ignoreSlm && !Options.ConfirmRiskyOnly && IsSlm(intent)) return GateReasons.Slm;
         if (intent.Action == IntentAction.CloseWindow) return GateReasons.CloseWindow;
-        if (intent.Action == IntentAction.Invoke && intent.Target?.Name is { Length: > 0 } name && IsRisky(name)) return GateReasons.RiskyControl;
+        if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent)) return GateReasons.RiskyKeys;
+        if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber && intent.Target?.Name is { Length: > 0 } name && IsRisky(name)) return GateReasons.RiskyControl;
         return null;
+    }
+
+    /// <summary>
+    /// open_app or switch_app naming an app exactly as Part 2 knows it (practice-run gap 5, 10 Dec
+    /// 2026): no heard_app (which marks a sound-alike, "open nodepad"), not 6b's pick. Such a command
+    /// runs from <see cref="SafetyOptions.AskAt"/> up instead of asking below <see cref="SafetyOptions.RunAt"/>:
+    /// in the practice run every "open notepad" asked, and opening an app is easy to undo.
+    /// </summary>
+    public static bool IsExactAppName(Intent intent) =>
+        intent is { Kind: IntentKind.Command, Action: IntentAction.OpenApp or IntentAction.SwitchApp }
+        && intent.Args["app"] is JsonValue app && app.TryGetValue<string>(out var name) && name.Length > 0
+        && intent.Args["heard_app"] is null
+        && !(intent.Args["source"] is JsonValue source && source.TryGetValue<string>(out var s) && s == "slm");
+
+    /// <summary>Block 5 was unsure whether these words in a text field were text or a command (args.type_or_do).</summary>
+    public static bool IsTypeOrDo(Intent intent) => intent.Args[TypeOrDoArg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+
+    /// <summary>The intent arg Block 5 sets when it is unsure: text or a command.</summary>
+    public const string TypeOrDoArg = "type_or_do";
+
+    /// <summary>Block 6b's pick (args.source "slm").</summary>
+    public static bool IsSlm(Intent intent) => intent.Args["source"] is JsonValue source && source.TryGetValue<string>(out var s) && s == "slm";
+
+    /// <summary>press_keys: the chord is in <see cref="SafetyOptions.RiskKeys"/>, or its key is delete.</summary>
+    public bool IsRiskyChord(Intent intent)
+    {
+        if (intent.Args["keys"] is not JsonArray keys) return false;
+        var names = keys.Select(k => k is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").ToList();
+        return names.Contains("delete") || Options.RiskKeys.Contains(string.Join('+', names), StringComparer.Ordinal);
     }
 
     /// <summary>The name holds a risk word or phrase as whole words: "Send", "Delete all"; not "Sent Items".</summary>

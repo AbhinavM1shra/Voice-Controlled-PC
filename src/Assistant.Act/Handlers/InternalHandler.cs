@@ -75,12 +75,15 @@ public static class HandlerSet
     }
 
     /// <summary>
-    /// Every action Block 10 performs. Not here, so not_supported: list_start, list_next,
-    /// list_end, indent, outdent and restore (stop is the executor's own). delete only removes
-    /// the last dictation ("make that a command", "scratch that"); any other delete is not_supported.
+    /// Every action Block 10 performs. Not here, so not_supported: restore (stop is the executor's
+    /// own). delete only removes the last dictation ("make that a command", "scratch that"); any
+    /// other delete is not_supported. Lists and format since 2026-12-09 (review issue 4).
     /// </summary>
     /// <param name="installed">Installed apps (Block 12's app index) open_app and switch_app also know; null: the app table only.</param>
-    public static Dictionary<IntentAction, IActionHandler> Create(ActPlatform platform, InstalledApps? installed = null)
+    /// <param name="capabilities">system_get / system_set (Phase 2): null, this computer's (volume, mute, brightness, dark mode, media).</param>
+    /// <param name="nativeWindows">Phase 2 (slm.native_tools, off by default): switch_app also finds a packaged app by the process inside its ApplicationFrameHost frame.</param>
+    public static Dictionary<IntentAction, IActionHandler> Create(ActPlatform platform, InstalledApps? installed = null,
+        Capabilities.CapabilityRegistry? capabilities = null, bool nativeWindows = false)
     {
         var set = Internal();
         set[IntentAction.Toggle] = new ToggleHandler(platform);
@@ -90,13 +93,31 @@ public static class HandlerSet
         set[IntentAction.Focus] = new FocusHandler(platform);
         set[IntentAction.Scroll] = new ScrollHandler(platform);
         set[IntentAction.OpenApp] = new OpenAppHandler(platform, installed);
-        set[IntentAction.SwitchApp] = new SwitchAppHandler(platform, installed);
+        set[IntentAction.SwitchApp] = new SwitchAppHandler(platform, installed, nativeWindows);
         set[IntentAction.MinimizeWindow] = new MinimizeHandler(platform);
         set[IntentAction.CloseWindow] = new CloseWindowHandler(platform);
         set[IntentAction.TypeText] = new TypeTextHandler(platform);
         set[IntentAction.Delete] = new DeleteHandler(platform);
         var keys = new KeysHandler(platform);
         foreach (var action in KeysHandler.Actions) set[action] = keys;
+        var lists = new ListHandler(platform);
+        foreach (var action in ListHandler.Actions) set[action] = lists;
+        set[IntentAction.Format] = new FormatHandler(platform);
+        // Priority commands for the V1 gate (2026-12-09, review issue 5). click_number is an invoke
+        // of control "cN", which Part 2 resolved into the target.
+        set[IntentAction.PressKeys] = new PressKeysHandler(platform);
+        set[IntentAction.ClickNumber] = set[IntentAction.Invoke];
+        set[IntentAction.ShowNumbers] = new ShowNumbersHandler(platform);
+        set[IntentAction.MaximizeWindow] = new MaximizeHandler(platform);
+        set[IntentAction.RestoreWindow] = new RestoreWindowHandler(platform);
+        // Phase 2 (10 Dec 2026): only the planner sends these, and only with slm.native_tools on.
+        var registry = capabilities ?? Capabilities.WindowsCapabilities.Create(platform.Input);
+        set[IntentAction.SystemGet] = new SystemGetHandler(platform, registry);
+        set[IntentAction.SystemSet] = new SystemSetHandler(platform, registry);
+        set[IntentAction.Open] = new OpenHandler(platform, installed);
+        // Phase 3 (10 Dec 2026): only the planner sends these, and only with slm.context_v2 on.
+        set[IntentAction.SetValue] = new SetValueHandler(platform);
+        set[IntentAction.ScrollTo] = new ScrollToHandler(platform);
         return set;
     }
 }

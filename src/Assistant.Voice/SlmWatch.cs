@@ -16,6 +16,9 @@ public sealed class SlmWatch : IAsyncDisposable
     private Task? _loop;
     private bool? _wasUp;
 
+    /// <summary>The model started (true) or stopped (false) answering: for the bar.</summary>
+    public event Action<bool>? Changed;
+
     public SlmWatch(ILanguageAssist assist, Action<string> print)
     {
         _assist = assist;
@@ -52,6 +55,7 @@ public sealed class SlmWatch : IAsyncDisposable
                     var up = await runtime.WaitForCheckAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
                     if (up == _wasUp) continue;
                     _wasUp = up;
+                    Changed?.Invoke(up);
                     _print(up
                         ? $"  (Block 6b: the model is answering now: {runtime.Model})"
                         : $"  (Block 6b: the model stopped answering ({runtime.LastError}); grammar only until it is back)");

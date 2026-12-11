@@ -74,6 +74,8 @@ public static class ActionErrors
     public const string Exception = "exception";
     /// <summary>delete of the last dictation: what Block 10 typed last is not that dictation, or not in this field.</summary>
     public const string NothingToDelete = "nothing_to_delete";
+    /// <summary>"bold that" and the like: nothing Block 10 typed is still the last thing it did, so there is nothing to format.</summary>
+    public const string NothingToFormat = "nothing_to_format";
     /// <summary>Block 8: an intent with an intent_id already published; it never reached Block 9.</summary>
     public const string DuplicateIntentId = "duplicate_intent_id";
 
@@ -81,7 +83,7 @@ public static class ActionErrors
     [
         FocusChanged, ElevatedWindow, KeysHeld, TerminalEnter, TargetGone, NotEnabled, PatternMissing,
         AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception, NothingToDelete,
-        DuplicateIntentId,
+        NothingToFormat, DuplicateIntentId,
     ];
 }
 
@@ -96,6 +98,10 @@ public static class SayKeys
     public const string ConfirmAsk = "confirm.ask";
     /// <summary>{action, name}: the user said no.</summary>
     public const string ConfirmRejected = "confirm.rejected";
+    /// <summary>{action, name, step, of}: a later step of a 6b plan (issue 7) waits for the answer to the plan's question, asked on its first step. Block 11 asks nothing more.</summary>
+    public const string ConfirmPlanStep = "confirm.plan_step";
+    /// <summary>{action, name, step, of}: a later step of a 6b plan was not run because an earlier one was not (no, no answer, dropped, stopped).</summary>
+    public const string PlanStepSkipped = "plan.step_skipped";
     /// <summary>{action}</summary>
     public const string NotSupported = "not_supported";
     /// <summary>{question, options}: options is a list of names.</summary>
@@ -132,6 +138,12 @@ public static class SayKeys
     public const string FailedPatternMissing = "failed.pattern_missing";
     /// <summary>{name}</summary>
     public const string FailedNotChanged = "failed.not_changed";
+    /// <summary>{action, name, why}: Phase 4 (11 Dec 2026). The step ran but its after-check failed ("typed, but the field does not show it").</summary>
+    public const string FailedCheck = "failed.check";
+    /// <summary>{steps}: Phase 4. Every step of a 6b plan ran and was checked.</summary>
+    public const string PlanDone = "plan.done";
+    /// <summary>{step, of, what, why}: Phase 4. A 6b plan stopped: which step, what it was, and why.</summary>
+    public const string PlanStopped = "plan.stopped";
 
     // Handlers
     /// <summary>{name}</summary>
@@ -186,6 +198,26 @@ public static class SayKeys
     public const string SelectAll = "select.all";
     /// <summary>{}</summary>
     public const string NewLineDone = "new_line.done";
+
+    // Formatting (2026-12-09, review issue 4)
+    /// <summary>{list_type}</summary>
+    public const string ListStarted = "list.started";
+    /// <summary>{item_number}: item_number only in a numbered list.</summary>
+    public const string ListNextDone = "list.next";
+    /// <summary>{}</summary>
+    public const string ListEnded = "list.ended";
+    /// <summary>{}</summary>
+    public const string ListIndented = "list.indented";
+    /// <summary>{}</summary>
+    public const string ListOutdented = "list.outdented";
+    /// <summary>{}: outdent at the list's own level; nothing to do.</summary>
+    public const string ListAlreadyOutdented = "list.already_outdented";
+    /// <summary>{style, scope}</summary>
+    public const string Formatted = "format.done";
+    /// <summary>{style, scope}: "bold on" while Block 10 already turned bold on (or "bold off" while it is off).</summary>
+    public const string FormatAlready = "format.already";
+    /// <summary>{style}: "bold that" with nothing typed to format.</summary>
+    public const string FailedNothingToFormat = "failed.nothing_to_format";
     /// <summary>{}</summary>
     public const string NewParagraphDone = "new_paragraph.done";
     /// <summary>{chars, text}</summary>
@@ -193,14 +225,54 @@ public static class SayKeys
     /// <summary>{chars}: typed into a password field; the text is never included.</summary>
     public const string TypedPassword = "typed.password";
 
+    // Priority commands for the V1 gate (2026-12-09, review issue 5)
+    /// <summary>{keys}: the keys pressed, as the bar shows them ("Ctrl+S").</summary>
+    public const string KeysPressed = "keys.pressed";
+    /// <summary>{count}: numbers are shown on this many controls.</summary>
+    public const string NumbersShown = "numbers.shown";
+    /// <summary>{}</summary>
+    public const string NumbersHidden = "numbers.hidden";
+    /// <summary>{app}</summary>
+    public const string WindowMaximized = "window.maximized";
+    /// <summary>{app}: back to its normal size (from maximised or minimised).</summary>
+    public const string WindowRestored = "window.restored";
+    /// <summary>{}</summary>
+    public const string CutDone = "cut.done";
+    /// <summary>{}</summary>
+    public const string RedoDone = "redo.done";
+    /// <summary>{property, value} (Phase 2, 10 Dec 2026): system_get, or system_set read back: "Volume is 50%". value is "50%", "on", "off".</summary>
+    public const string SystemValue = "system.value";
+    /// <summary>{property, value}: system_set of an action (media: next, previous, play_pause), which has no value to read back.</summary>
+    public const string SystemDone = "system.done";
+    /// <summary>{property, problem}: system_get / system_set could not read, parse or set it.</summary>
+    public const string FailedSystem = "failed.system";
+    /// <summary>{name}: open showed a Settings page.</summary>
+    public const string SettingsOpened = "settings.opened";
+    /// <summary>{name, value} (Phase 3, 10 Dec 2026): set_value read back: "Font size is 14".</summary>
+    public const string ValueSet = "value.set";
+    /// <summary>{name}: scroll_to brought the control into view.</summary>
+    public const string ScrolledTo = "scroll.to";
+    /// <summary>{number}: "click 9" with no control numbered 9 on screen (Part 2's kind none, reason no_such_number).</summary>
+    public const string FailedNoSuchNumber = "failed.no_such_number";
+
     // Recovery commands: "type that", "make that a command", "scratch that" (Part 2 Block 6, Block 10)
     /// <summary>{chars}: "make that a command" or "scratch that" removed the last dictation's typed text.</summary>
     public const string DeletedDictation = "deleted.dictation";
     /// <summary>{}: "make that a command" or "scratch that", but what Block 10 typed last is not that dictation; nothing was removed.</summary>
     public const string FailedNothingToDelete = "failed.nothing_to_delete";
+    /// <summary>{}: "scratch that" or "make that a command" with no dictation since the last command (Part 2's kind none, reason no_dictation). Block 11: "Nothing to scratch."</summary>
+    public const string FailedNoDictation = "failed.no_dictation";
     /// <summary>
     /// {heard}: a command-mode kind none with no SLM pick. Block 11: "Heard '&lt;heard&gt;'. Say 'type that' to
     /// type it." Carries the words, so a log must leave its args out.
     /// </summary>
     public const string HeardTypeThat = "heard.type_that";
+
+    // Practice-run gaps 1 and 3 (10 Dec 2026): no command is dropped without a word any more.
+    /// <summary>{}: a command heard below the ask band (Block 9's low_confidence drop). Block 11: "Didn't catch that", with the error earcon.</summary>
+    public const string FailedNotCaught = "failed.not_caught";
+    /// <summary>{action}: a command contract v1 lacks (Part 2's kind none, reason needs_v2_action; action is args.v2_action, e.g. volume_up). Block 11: "Not supported yet: volume up."</summary>
+    public const string FailedNotSupportedYet = "failed.not_supported_yet";
+    /// <summary>{}: "what can I say" (needs_v2_action, v2_action show_help). Block 11 opens its help panel.</summary>
+    public const string HelpShown = "help.shown";
 }

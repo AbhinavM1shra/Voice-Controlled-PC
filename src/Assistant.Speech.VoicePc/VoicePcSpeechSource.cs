@@ -67,7 +67,7 @@ public sealed record SpeechEnd(int UtteranceId, long SpeechEndMs, long ClosedMs,
 public sealed record DecodeInfo(int UtteranceId, int DecodeMs, int Hotwords, bool ShiftHeld);
 
 /// <summary>
-/// Blocks 1-4 from the partner repo, in-process, wired the way its VoicePc.Bar/VoiceSession.cs
+/// Blocks 1-4 from the partner repo, in-process, wired the way its VoicePc.Bar.App/VoiceSession.cs
 /// does (ListeningHost -> RecognitionHost; not its Block 5, RoutingHost): WASAPI microphone (or a
 /// WAV replay), Silero VAD and the endpointer (300 ms in command mode, 800 ms in dictation; see
 /// <see cref="SetMode"/>), Parakeet TDT with hotwords. Each final transcript becomes speech.final

@@ -11,7 +11,7 @@ public class CommandCatalogTests
     [Fact]
     public void Has_about_45_commands()
     {
-        Assert.InRange(Catalog.Commands.Count, 40, 55); // 41 plus the ported short forms and default mode
+        Assert.InRange(Catalog.Commands.Count, 55, 75); // 41 plus the ported short forms, default mode and the format_* commands
     }
 
     [Theory]
