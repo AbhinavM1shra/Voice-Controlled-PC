@@ -33,6 +33,8 @@ public sealed class SlmEscalation
     private readonly ActionCatalog _actions;
     private readonly SlmPrompt _prompt;
     private readonly IReadOnlySet<string> _knownApps;
+    /// <summary>known_apps and the installed apps (Block 12's index), as the &lt;app&gt; slot takes them.</summary>
+    private readonly IReadOnlySet<string> _appNames;
 
     public SlmEscalation(UnderstandData data, ILanguageAssist assist)
     {
@@ -41,6 +43,9 @@ public sealed class SlmEscalation
         _actions = new ActionCatalog(data.Commands);
         _prompt = new SlmPrompt(_actions, _config);
         _knownApps = data.Config.KnownApps;
+        _appNames = data.Config.InstalledApps.Count == 0
+            ? data.Config.KnownApps
+            : data.Config.KnownApps.Union(data.Config.InstalledApps).ToHashSet(StringComparer.Ordinal);
     }
 
     public ILanguageAssist Assist => _assist;
@@ -190,14 +195,20 @@ public sealed class SlmEscalation
         }
 
         string? app = null;
-        if (item is { Spec.TakesApp: true })
+        if (item is { Spec.TakesApp: true } && AppFromWords(heard) is { } named)
+        {
+            app = named; // the words name one app: no second question
+            said += $", app \"{app}\" (from the words)";
+        }
+        else if (item is { Spec.TakesApp: true })
         {
             try
             {
                 var appReply = await AskAsync(new SlmRequest(_prompt.AppSystem, _prompt.AppUser(heard), AppNameTokens, heard, reason, menu, SlmAsk.AppName),
                     watch, timeout.Token, ct).ConfigureAwait(false);
-                app = appReply is null ? null : SlmText.AppName(appReply.Text);
-                said += $", app {(app is null ? "(none)" : $"\"{app}\"")}";
+                var answered = appReply is null ? null : SlmText.AppName(appReply.Text);
+                app = answered is null ? null : CleanAppName(answered, heard);
+                said += $", app {(app is null ? "(none)" : $"\"{app}\"")}" + (app != answered ? $" (the model said \"{answered}\")" : "");
             }
             catch (Exception e)
             {
@@ -235,6 +246,88 @@ public sealed class SlmEscalation
 
     /// <summary>Enough for a multi-word app name ("Visual Studio Code").</summary>
     private const int AppNameTokens = 8;
+
+    // ---- The app name -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The one app the words name, from known_apps and the installed apps, as the &lt;app&gt;
+    /// slot writes it: "please open google chrome for me" -> "google chrome". Null when they name
+    /// none, or two different apps ("move this from chrome to edge"): then the model is asked.
+    /// <para>
+    /// Block 6b, 2026-12-10: the fine-tuned Phi-4-mini (int4 on the iGPU) often ran on past the
+    /// name: "ChromeChristine", "TeamsTEAM", "Outlook-lookahead" (8 of 48 exact on the validation
+    /// set; 92% in Colab before the int4 export). The other-app guard then rejected every
+    /// "open"/"switch" pick, because the name no longer matched the app the words named. A name
+    /// the words already hold needs no model.
+    /// </para>
+    /// </summary>
+    public string? AppFromWords(string heard)
+    {
+        var words = TextNorm.Parts(heard);
+        string? found = null;
+        foreach (var app in _appNames.OrderByDescending(a => a.Length).ThenBy(a => a, StringComparer.Ordinal))
+        {
+            var parts = app.Split(' ');
+            if (!ContainsPhrase(words, parts)) continue;
+            if (found is null) found = app;
+            // "google chrome" then "chrome", "microsoft teams" then "teams": one app, said once.
+            else if (!ContainsPhrase(found.Split(' '), parts) && !SameApp(found, app)) return null;
+        }
+        // "notepad plus" is the start of "notepad plus plus", not Notepad: the model names that one.
+        return found is not null && StartsALongerName(words, found) ? null : found;
+    }
+
+    /// <summary>The app's words and the next word heard begin a longer app name.</summary>
+    private bool StartsALongerName(IReadOnlyList<string> words, string app)
+    {
+        var parts = app.Split(' ');
+        for (var i = 0; i + parts.Length < words.Count; i++)
+        {
+            var match = true;
+            for (var k = 0; k < parts.Length && match; k++) match = words[i + k] == parts[k];
+            if (!match) continue;
+            var longer = app + " " + words[i + parts.Length];
+            return _appNames.Any(a => a == longer || a.StartsWith(longer + " ", StringComparison.Ordinal));
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The model's app name cut back to the longest start of it the words or an app name back up:
+    /// "ChromeChristine" for "please open google chrome" -> "Chrome", "Outlook-lookahead" ->
+    /// "Outlook". Unchanged when the whole name is backed up ("Notepad++" for "notepad plus",
+    /// "Microsoft Store"), or when no start of it is ("PowerPoint" for "ppt").
+    /// </summary>
+    public string CleanAppName(string answer, string heard)
+    {
+        var squashed = Squash(answer);
+        if (squashed.Length == 0) return answer;
+        var backed = new HashSet<string>(_appNames.Select(Squash), StringComparer.Ordinal);
+        var words = TextNorm.Parts(heard);
+        for (var i = 0; i < words.Count; i++)
+        {
+            for (var j = i + 1; j <= words.Count; j++) backed.Add(string.Concat(words.Skip(i).Take(j - i)));
+        }
+        if (backed.Contains(squashed)) return answer;
+        var keep = backed
+            .Where(b => b.Length >= MinAppNameLetters && b.Length < squashed.Length && squashed.StartsWith(b, StringComparison.Ordinal))
+            .Select(b => b.Length)
+            .DefaultIfEmpty(0)
+            .Max();
+        if (keep == 0) return answer;
+        var end = 0;
+        for (var letters = 0; letters < keep; end++)
+        {
+            if (char.IsLetterOrDigit(answer[end])) letters++;
+        }
+        return answer[..end];
+    }
+
+    /// <summary>"ms", "to": too short to cut a name back to.</summary>
+    private const int MinAppNameLetters = 3;
+
+    /// <summary>"Notepad++" -> "notepad", "Outlook-lookahead" -> "outlooklookahead".</summary>
+    private static string Squash(string text) => new([.. text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
 
     /// <summary>One request, within what is left of slm.timeout_ms.</summary>
     private async Task<SlmReply?> AskAsync(SlmRequest request, Stopwatch watch, CancellationToken timeout, CancellationToken ct)
@@ -427,16 +520,35 @@ public sealed class SlmEscalation
     {
         var words = TextNorm.Parts(heard);
         var focused = TextNorm.Simplify(screen.FocusedApp.Name);
+        // The window title ends with the app's name ("Untitled - Paint"): Paint's focused app was
+        // "mspaint.exe" and "close ms paint" was rejected (2026-12-10). Packaged apps (Calculator,
+        // Photos) run in ApplicationFrameHost: "Application Frame Host", and a title such as
+        // "Calculator" ("close calculator" was rejected, 2026-12-09).
+        var titleApp = TextNorm.Simplify(LastTitlePart(screen.FocusedApp.WindowTitle));
+        IReadOnlyList<string> title = IsFrameHost(screen.FocusedApp) ? TextNorm.Parts(screen.FocusedApp.WindowTitle) : [];
         var pickedApp = pick.Steps is [{ Action: "open_app" or "switch_app" } step] && step.Args["app"] is JsonValue v
             && v.TryGetValue<string>(out var a) ? TextNorm.Simplify(a) : null;
         foreach (var app in _knownApps.OrderByDescending(a => a.Length))
         {
-            if (!ContainsPhrase(words, app.Split(' '))) continue;
-            if (SameApp(app, focused) || (pickedApp is not null && SameApp(app, pickedApp))) continue;
+            var parts = app.Split(' ');
+            if (!ContainsPhrase(words, parts)) continue;
+            if (SameApp(app, focused) || SameApp(app, titleApp) || ContainsPhrase(title, parts)
+                || (pickedApp is not null && SameApp(app, pickedApp))) continue;
             return app;
         }
         return null;
     }
+
+    /// <summary>"Report.docx - Word" -> "Word", "Chat | Microsoft Teams" -> "Microsoft Teams".</summary>
+    private static string LastTitlePart(string title)
+    {
+        var parts = title.Split([" - ", " \u2014 ", " \u2013 ", " | "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 ? "" : parts[^1];
+    }
+
+    private static bool IsFrameHost(FocusedApp app) =>
+        app.Process.Contains("applicationframehost", StringComparison.OrdinalIgnoreCase)
+        || TextNorm.Simplify(app.Name) == "application frame host";
 
     /// <summary>"teams" and "microsoft teams", "edge" and "microsoft edge" are one app.</summary>
     private static bool SameApp(string a, string b) =>

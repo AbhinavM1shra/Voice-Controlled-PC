@@ -33,6 +33,11 @@ public sealed record VoiceOptions
     public bool CheckSlm { get; init; }
     /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
     public bool StartSlm { get; init; } = true;
+    /// <summary>
+    /// Block 9: a spoken yes to a question counts only at this speech confidence or more (a no at
+    /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). --yes-confidence sets it.
+    /// </summary>
+    public double YesMinConfidence { get; init; } = 0.8;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -56,11 +61,17 @@ public sealed record VoiceOptions
                 "--no-bar" => options with { Bar = false },
                 "--slm" => options with { CheckSlm = true },
                 "--no-slm-start" => options with { StartSlm = false },
+                "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
         return options;
     }
+
+    private static double Confidence(string text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 1
+            ? value
+            : throw new ArgumentException($"--yes-confidence needs a number from 0 to 1, not {text}.");
 }
 
 /// <summary>

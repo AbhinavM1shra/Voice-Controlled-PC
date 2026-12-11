@@ -104,6 +104,19 @@ public class SafetyGateRiskTests
         Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Control(name))));
     }
 
+    [Theory]
+    [InlineData("Don't Save")]   // Word, Excel
+    [InlineData("Don’t save")]   // a typographic apostrophe
+    [InlineData("Do not save")]
+    public void Dont_save_on_a_save_prompt_asks_first(string name)
+    {
+        // understand.yaml's "don't save" reaches the gate as "dont save" (TextNorm drops apostrophes).
+        var gate = new SafetyGate(new SafetyOptions { RiskWords = ["dont save", "do not save"] });
+
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.RiskyControl), gate.Judge(Intents.Command(IntentAction.Invoke, 0.98, Control(name))));
+        Assert.Equal(GateDecision.Run, gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Control("Save"))));
+    }
+
     [Fact]
     public void Only_invoke_is_checked_against_the_risk_list()
     {

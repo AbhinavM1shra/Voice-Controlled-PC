@@ -26,6 +26,9 @@ public sealed class BarFeed(AppClock clock)
     /// <summary>How long Block 9's question stays on the bar: its answer window.</summary>
     public static readonly TimeSpan QuestionHold = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long the "answer the app's dialog" hint stays, unless the user speaks first.</summary>
+    public static readonly TimeSpan DialogHintHold = TimeSpan.FromSeconds(30);
+
     private const int RecentIds = 1024;
 
     private readonly Lock _lock = new();
@@ -158,11 +161,31 @@ public sealed class BarFeed(AppClock clock)
                 ActionStatus.Done or ActionStatus.Already => (StepStatus.Succeeded, PlanOutcome.Succeeded, (string?)null),
                 ActionStatus.Cancelled => (StepStatus.Cancelled, PlanOutcome.Cancelled, "Stopped"),
                 ActionStatus.Dropped => (StepStatus.Cancelled, PlanOutcome.Cancelled, $"Not done: {step.Title}"),
+                _ when result.Error == ActionErrors.DialogWaiting => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: waiting for your answer"),
                 _ => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Words(result.Error ?? ContractEnum.ToWire(result.Status))}"),
             };
             Emit(new StepFinished(now, result.IntentId, 0, status, message));
             Emit(new PlanFinished(now, result.IntentId, outcome, message));
+            if (DialogHint(result) is { } dialogHint)
+            {
+                Emit(new UserNotice(now, NoticeKind.Hint, dialogHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
+            }
         }
+    }
+
+    /// <summary>
+    /// close_window opened a dialog instead of closing ("Save changes?"), or was asked to close
+    /// the one it opened (Block 10 leaves it: closing it would cancel it). The app is waiting for
+    /// an answer; the bar says how to give one.
+    /// </summary>
+    public static string? DialogHint(ActionResult result)
+    {
+        if (result.Say is not { Key: SayKeys.CloseDialogShown or SayKeys.CloseAnswerDialog } say) return null;
+        var app = say.Args["app"]?.GetValue<string>() is { Length: > 0 } name ? name : "The app";
+        const string answers = "Say “click save”, “click don't save” or “click cancel”.";
+        return say.Key == SayKeys.CloseDialogShown
+            ? $"{app} wants an answer before it closes. {answers}"
+            : $"{app} is still waiting for an answer. {answers}";
     }
 
     private static RouteReason ReasonOf(ModeDecision decision) => decision.Mode switch

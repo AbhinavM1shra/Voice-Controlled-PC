@@ -76,12 +76,17 @@ public static class ActionErrors
     public const string NothingToDelete = "nothing_to_delete";
     /// <summary>Block 8: an intent with an intent_id already published; it never reached Block 9.</summary>
     public const string DuplicateIntentId = "duplicate_intent_id";
+    /// <summary>
+    /// close_window on the dialog the last close_window opened ("Save changes?"): closing it would
+    /// cancel the close, so it is left for the user to answer.
+    /// </summary>
+    public const string DialogWaiting = "dialog_waiting";
 
     public static IReadOnlyList<string> All { get; } =
     [
         FocusChanged, ElevatedWindow, KeysHeld, TerminalEnter, TargetGone, NotEnabled, PatternMissing,
         AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception, NothingToDelete,
-        DuplicateIntentId,
+        DuplicateIntentId, DialogWaiting,
     ];
 }
 
@@ -174,6 +179,11 @@ public static class SayKeys
     public const string CloseDialogShown = "close.dialog_shown";
     /// <summary>{app}: asked to close, but the window is still there and no dialog was seen.</summary>
     public const string CloseStillOpen = "close.still_open";
+    /// <summary>
+    /// {app}: close_window on the dialog the last close opened; not closed (that would cancel it).
+    /// Block 11: the user answers it ("click save", "click don't save", "click cancel").
+    /// </summary>
+    public const string CloseAnswerDialog = "close.answer_dialog";
     /// <summary>{}</summary>
     public const string CopyDone = "copy.done";
     /// <summary>{}</summary>

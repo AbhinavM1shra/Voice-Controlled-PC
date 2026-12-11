@@ -283,7 +283,25 @@ public sealed class VoiceSession : IAsyncDisposable
         if (_bus.Pending is not null && YesOrNo(speech.Text) is { } yes)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
-            await AnswerAsync(yes).ConfigureAwait(false);
+            var answer = yes ? "yes" : "no";
+            var answered = new List<ActionResult>();
+            // Block 9, 2026-12-10: "close window" in Claude, the user said no, and Claude closed: a
+            // yes was heard, from anyone, at any confidence ("Yeah." from the room came at 0.07-0.72).
+            // A yes now has to be clear; a no stops at any confidence, since it only cancels.
+            if (yes && speech.Confidence < Options.YesMinConfidence - 1e-9)
+            {
+                answer = "yes_unclear";
+                Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {Options.YesMinConfidence:0.00}: not taken. Say \"yes\" or \"no\" again.");
+                _bar?.Warn(speech.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
+            }
+            else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)
+            {
+                answered.Add(given);
+            }
+            times.ActionDoneMs = _clock.NowMs;
+            var entry = VoiceLog.Entry(speech, [], answered, times, Options.LogWords);
+            entry["answer"] = answer; // the answers were not logged at all before
+            _log.Write(entry);
             return;
         }
 
@@ -331,31 +349,42 @@ public sealed class VoiceSession : IAsyncDisposable
         _log.Write(VoiceLog.Entry(speech, results, actions, times, Options.LogWords));
     }
 
-    /// <summary>"yes" / "no" (and close forms) while Block 9 waits for an answer; null for anything else.</summary>
-    public static bool? YesOrNo(string text) => TextNorm.Simplify(text) switch
+    /// <summary>
+    /// "yes" / "no" (and close forms) while Block 9 waits for an answer; null for anything else.
+    /// A word said twice counts once ("yeah yeah", "no no": both timed out before, 2026-12-10).
+    /// "wait" is a no: it only cancels.
+    /// </summary>
+    public static bool? YesOrNo(string text)
     {
-        "yes" or "yeah" or "yep" or "yes please" or "confirm" or "do it" => true,
-        "no" or "nope" or "no thanks" or "cancel" or "don t" or "dont" => false,
-        _ => null,
-    };
+        var words = TextNorm.Parts(text);
+        var once = words.Where((w, i) => i == 0 || w != words[i - 1]);
+        return string.Join(' ', once) switch
+        {
+            "yes" or "yeah" or "yep" or "yes please" or "confirm" or "do it" => true,
+            "no" or "nope" or "nah" or "no thanks" or "cancel" or "cancel that" or "no cancel" or "don t" or "dont"
+                or "no dont" or "dont do it" or "do not" or "wait" or "no wait" => false,
+            _ => null,
+        };
+    }
 
-    private async Task AnswerAsync(bool yes)
+    /// <summary>Hands the answer to Block 8; the result it gave, or null when nothing was waiting.</summary>
+    private async Task<ActionResult?> AnswerAsync(bool yes)
     {
         if (!yes)
         {
-            if (await _bus.Reject().ConfigureAwait(false) is { } rejected) Report(rejected);
+            var rejected = await _bus.Reject().ConfigureAwait(false);
+            if (rejected is not null) Report(rejected);
             _askedIntentId = null;
-            return;
+            return rejected;
         }
         if (await _bus.Confirm().ConfigureAwait(false) is { } confirmed)
         {
             _askedIntentId = null;
             Report(confirmed);
+            return confirmed;
         }
-        else
-        {
-            Print("  (nothing is waiting for a yes any more)");
-        }
+        Print("  (nothing is waiting for a yes any more)");
+        return null;
     }
 
     // ---- Block 11's buttons ------------------------------------------------------------------

@@ -282,5 +282,18 @@ public class VoiceOptionsTests
     [InlineData("Don't.", false)]
     [InlineData("yes send it", null)]
     [InlineData("toggle bold", null)]
+    [InlineData("Yeah, yeah.", true)]     // a word said twice counts once
+    [InlineData("No, no.", false)]
+    [InlineData("No, don't.", false)]
+    [InlineData("Wait.", false)]          // only cancels
+    [InlineData("Okay.", null)]           // too common in talk to be a yes
     public void Yes_or_no(string heard, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(heard));
+
+    [Fact]
+    public void A_spoken_yes_needs_confidence_0_8_unless_set()
+    {
+        Assert.Equal(0.8, VoiceOptions.Parse([]).YesMinConfidence);
+        Assert.Equal(0.7, VoiceOptions.Parse(["--yes-confidence", "0.7"]).YesMinConfidence);
+        Assert.Throws<ArgumentException>(() => VoiceOptions.Parse(["--yes-confidence", "2"]));
+    }
 }

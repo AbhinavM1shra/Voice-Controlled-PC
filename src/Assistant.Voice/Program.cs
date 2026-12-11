@@ -36,6 +36,7 @@ const string Usage = """
       --slm              Block 6b: check the model (starting it if it is not running), ask it a test
                          question, then exit
       --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
+      --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.8)
 
     Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):

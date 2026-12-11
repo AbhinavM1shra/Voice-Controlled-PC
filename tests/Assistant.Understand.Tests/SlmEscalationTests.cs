@@ -64,13 +64,63 @@ public class SlmEscalationTests
     [Fact]
     public async Task An_app_item_asks_a_second_short_question_for_the_name()
     {
-        var assist = FakeAssist.Picking("switch to <app>", app: "WhatsApp.");
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        // Obsidian is not in known_apps, so the words alone do not give the name.
+        var assist = FakeAssist.Picking("switch to <app>", app: "Obsidian.");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to obsidian | 0.95");
 
         Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentAction.SwitchApp, intent!.Action);
-        Assert.Equal("WhatsApp", intent.Args["app"]!.GetValue<string>());
+        Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
     }
+
+    [Theory]
+    [InlineData("please open google chrome for me | 0.95", "open <app>", IntentAction.OpenApp, "google chrome")]
+    [InlineData("please open ms teams for me | 0.95", "open <app>", IntentAction.OpenApp, "teams")]
+    [InlineData("bring whatsapp forward | 0.95", "switch to <app>", IntentAction.SwitchApp, "whatsapp")]
+    public async Task A_known_app_in_the_words_is_the_app_without_a_second_question(string line, string label, IntentAction action, string app)
+    {
+        // Block 6b, 2026-12-10: the fine-tuned model on the iGPU answered "ChromeChristine" and
+        // "TeamsTEAM", and the other-app guard rejected the pick.
+        var assist = FakeAssist.Picking(label, app: "ChromeChristine");
+        var (_, intent) = await CommandMode(assist).SayAsync(line);
+
+        Assert.Equal([SlmAsk.PickCommand], assist.Asks.Select(a => a.Ask));
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(action, intent.Action);
+        Assert.Equal(app, intent.Args["app"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_model_app_name_that_runs_on_is_cut_back_to_the_words()
+    {
+        var assist = FakeAssist.Picking("switch to <app>", app: "ObsidianNotes");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to obsidian | 0.95");
+        Assert.Equal(IntentAction.SwitchApp, intent!.Action);
+        Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("please open google chrome for me", "google chrome")]
+    [InlineData("open microsoft teams", "microsoft teams")]
+    [InlineData("open notepad plus plus", "notepad plus plus")]
+    [InlineData("move this from chrome to edge", null)]    // two apps: the model decides
+    [InlineData("open obsidian", null)]                    // not a known app
+    [InlineData("please open notepad plus for me", null)]  // the start of "notepad plus plus", not Notepad
+    public void App_from_words_finds_one_named_app(string heard, string? app) =>
+        Assert.Equal(app, new Run().Pipeline.Escalation.AppFromWords(heard));
+
+    [Theory]
+    [InlineData("ChromeChristine", "please open google chrome for me", "Chrome")]
+    [InlineData("TeamsTEAM", "please open ms teams for me", "Teams")]
+    [InlineData("Outlook-lookahead", "bring outlook forward", "Outlook")]
+    [InlineData("DiscordDropbox", "kindly open discord", "Discord")]
+    [InlineData("Storefront", "bring the store forward", "Store")]
+    [InlineData("Microsoft Store", "bring the store forward", "Microsoft Store")] // a known app whole
+    [InlineData("Notepad++", "please open notepad plus for me", "Notepad++")]    // the words back it up whole
+    [InlineData("PowerPoint", "flip to ppt", "PowerPoint")]                       // nothing to cut back to
+    [InlineData("Obsidian", "open obsidian", "Obsidian")]
+    public void A_run_on_app_name_is_cut_back(string answer, string heard, string expected) =>
+        Assert.Equal(expected, new Run().Pipeline.Escalation.CleanAppName(answer, heard));
 
     [Theory]
     [InlineData("take me back | 0.95", "go back", IntentAction.GoBack)]
@@ -129,7 +179,7 @@ public class SlmEscalationTests
     public async Task An_app_item_without_an_app_name_is_rejected()
     {
         var assist = FakeAssist.Picking("switch to <app>", app: null);
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to obsidian | 0.95");
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
         Assert.Contains("without an app name", Rejected(intent!));
     }
@@ -286,9 +336,36 @@ public class SlmEscalationTests
     [Fact]
     public async Task Switching_to_a_different_app_than_the_one_named_is_rejected()
     {
+        // Two apps named, so the model names one; WhatsApp is then named but neither focused nor picked.
         var assist = FakeAssist.Picking("switch to <app>", app: "Teams");
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("go from teams over to whatsapp | 0.95");
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(SlmEscalation.ReasonOtherApp, Reason(intent!));
+    }
+
+    [Fact]
+    public void A_packaged_app_named_in_its_own_window_passes()
+    {
+        // Calculator runs in ApplicationFrameHost: the focused app is "Application Frame Host",
+        // the title is "Calculator" (2026-12-09: "close calculator" was rejected).
+        var run = new Run();
+        var screen = run.Screen.Current with { FocusedApp = new FocusedApp("ApplicationFrameHost.exe", "Application Frame Host", "Calculator") };
+        var close = new SlmResponse("command", [new SlmStep("close_window", null, new JsonObject())], null, [], 0.9);
+
+        Assert.Null(run.Pipeline.Escalation.OtherApp("close calculator", screen, close));
+        Assert.Equal("outlook", run.Pipeline.Escalation.OtherApp("close outlook", screen, close));
+    }
+
+    [Fact]
+    public void An_app_named_at_the_end_of_the_window_title_is_the_focused_app()
+    {
+        // Paint's file description cannot be read: the focused app was "mspaint.exe" (2026-12-10).
+        var run = new Run();
+        var screen = run.Screen.Current with { FocusedApp = new FocusedApp("mspaint.exe", "mspaint.exe", "Untitled - Paint") };
+        var close = new SlmResponse("command", [new SlmStep("close_window", null, new JsonObject())], null, [], 0.9);
+
+        Assert.Null(run.Pipeline.Escalation.OtherApp("close ms paint", screen, close));
+        Assert.Equal("outlook", run.Pipeline.Escalation.OtherApp("close outlook", screen, close));
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var (exe, description) = ProcessFile(processId);
         var processName = windows.ProcessName(processId);
         var title = windows.TopLevelWindows().FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
-        var app = new FocusedApp(exe, ScreenReading.AppName(processName, description), title);
+        var app = new FocusedApp(exe, ScreenReading.AppName(processName, description, title), title);
 
         var read = platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
@@ -171,13 +171,35 @@ public static class ScreenReading
         Controls = [],
     };
 
-    /// <summary>What Part 2 calls the app: the app table's name, else the file description without "Microsoft ", else the process.</summary>
-    public static string AppName(string processName, string? description)
+    /// <summary>
+    /// What Part 2 calls the app: the app table's name, else the file description without
+    /// "Microsoft ", else the app the window title ends with when the process name holds it, else
+    /// the process. The title case is for packaged apps, whose file description cannot be read:
+    /// Paint was "mspaint.exe", so "close ms paint" in Paint named "another" app (2026-12-10);
+    /// from "Untitled - Paint" it is "Paint". A title that does not match the process ("Artist -
+    /// Song" in Spotify) is not used. ApplicationFrameHost hosts packaged apps (Calculator,
+    /// Photos): its own description is "Application Frame Host", so the title names the app.
+    /// </summary>
+    public static string AppName(string processName, string? description, string? title = null)
     {
         if (AppTable.ForProcess(processName) is { } entry) return entry.Name;
+        if (processName.StartsWith("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase) && TitleApp(title) is { } hosted) return hosted;
         if (description is { Length: > 0 } d) return d.StartsWith("Microsoft ", StringComparison.Ordinal) ? d["Microsoft ".Length..] : d;
+        var process = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? processName[..^4] : processName;
+        if (TitleApp(title) is { } named && Squash(named) is { Length: >= 3 } squashed && Squash(process).Contains(squashed, StringComparison.Ordinal))
+            return named;
         return processName;
     }
+
+    /// <summary>The last part of a window title, where Windows apps put their name: "Report.docx - Word" -> "Word", "Chat | Microsoft Teams" -> "Microsoft Teams".</summary>
+    public static string? TitleApp(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        var last = title.Split([" - ", " \u2014 ", " \u2013 ", " | "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return last.Length == 0 ? null : last[^1];
+    }
+
+    private static string Squash(string text) => new([.. text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
 
     /// <summary>The focus is in a text field: an edit or a document that is not read-only.</summary>
     public static bool IsTextField(string controlType, bool readOnly) => !readOnly && controlType is "Edit" or "Document";

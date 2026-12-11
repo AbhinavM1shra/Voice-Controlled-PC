@@ -716,6 +716,90 @@ public class HandlerTests
         Assert.Empty(fake.Windows.Calls);
     }
 
+    /// <summary>A dialog of the same app (window 9, process 100) in front: the save prompt, or any other.</summary>
+    private static FakeUiElement DialogInFront(FakePlatform fake)
+    {
+        var prompt = new FakeUiElement
+        {
+            Name = "Microsoft Outlook", ControlType = "Window", WindowHandle = 9, ProcessId = 100, WindowState = WindowVisual.Normal,
+        };
+        fake.Tree.Windows[9] = prompt;
+        fake.Windows.ForegroundHandle = 9;
+        return prompt;
+    }
+
+    [Fact]
+    public async Task Close_again_on_the_save_prompt_the_close_opened_leaves_it_to_be_answered()
+    {
+        // Word: "close word" opened "Save changes?"; "close window" on it pressed its Cancel, the
+        // next "close window" asked again, round and round. Now the prompt stays for the user.
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => fake.Windows.Add(9, 100, "OUTLOOK", "Microsoft Outlook", "#32770");
+        var handler = new CloseWindowHandler(fake.Platform);
+
+        var (first, _) = await Run(fake, handler, IntentAction.CloseWindow);
+        var prompt = DialogInFront(fake);
+        var (second, context) = await Run(fake, handler, IntentAction.CloseWindow);
+
+        Assert.Equal(SayKeys.CloseDialogShown, first.Say!.Key);
+        Assert.Equal(ActionStatus.Blocked, second.Status);
+        Assert.Equal(ActionErrors.DialogWaiting, second.Error);
+        Assert.Equal(SayKeys.CloseAnswerDialog, second.Say!.Key);
+        Assert.Equal("Outlook", Text(second.Say, "app"));
+        Assert.Empty(prompt.Calls);                  // not closed: that is its Cancel
+        Assert.True(fake.Windows.Exists(9));
+        Assert.Contains(context.Notes, n => n.Contains("not closed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Close_again_on_a_window_still_holding_the_dialog_its_close_opened_is_left_too()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => fake.Window.ChildWindows = 1;
+        var handler = new CloseWindowHandler(fake.Platform);
+
+        await Run(fake, handler, IntentAction.CloseWindow);
+        fake.Window.Calls.Clear();
+        var (again, _) = await Run(fake, handler, IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Blocked, again.Status);
+        Assert.Equal(SayKeys.CloseAnswerDialog, again.Say!.Key);
+        Assert.Empty(fake.Window.Calls);
+    }
+
+    [Fact]
+    public async Task Once_the_save_prompt_is_answered_close_works_again()
+    {
+        var fake = new FakePlatform();
+        fake.Window.OnClose = () => fake.Windows.Add(9, 100, "OUTLOOK", "Microsoft Outlook", "#32770");
+        var handler = new CloseWindowHandler(fake.Platform);
+        await Run(fake, handler, IntentAction.CloseWindow);
+
+        fake.Windows.Remove(9);                      // answered Cancel with the mouse: the app is in front again
+        fake.Window.OnClose = () => fake.Windows.Remove(1);
+        var (again, _) = await Run(fake, handler, IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Done, again.Status);
+        Assert.Equal(SayKeys.WindowClosed, again.Say!.Key);
+        Assert.Equal(["CloseWindow", "CloseWindow"], fake.Window.Calls);
+    }
+
+    [Fact]
+    public async Task A_dialog_the_close_did_not_open_still_closes()
+    {
+        // An Options dialog the user opened: "close window" closes it, as before.
+        var fake = new FakePlatform();
+        fake.Windows.Add(9, 100, "OUTLOOK", "Options", "#32770");
+        var options = DialogInFront(fake);
+        options.OnClose = () => fake.Windows.Remove(9);
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(SayKeys.WindowClosed, outcome.Say!.Key);
+        Assert.Equal(["CloseWindow"], options.Calls);
+    }
+
     // ---- keys ------------------------------------------------------------------------------
 
     [Fact]

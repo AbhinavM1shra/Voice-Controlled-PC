@@ -191,6 +191,50 @@ public class BarFeedTests
     }
 
     [Fact]
+    public async Task A_close_that_opened_a_save_prompt_says_how_to_answer_it()
+    {
+        using var rig = new Rig();
+        rig.Runner.Answer = _ => (ActionStatus.Done, null, new SayMessage(SayKeys.CloseDialogShown, new JsonObject { ["app"] = "Word" }));
+
+        await rig.Bus.Publish(Make(IntentKind.Command, IntentAction.CloseWindow)).WaitAsync(Wait);
+        var bar = rig.Bar();
+
+        Assert.Equal(new ResultView(ResultKind.Success, "Close window"), bar.Result);
+        Assert.Equal(new HintView(NoticeKind.Hint,
+            "Word wants an answer before it closes. Say “click save”, “click don't save” or “click cancel”."), bar.Hint);
+    }
+
+    [Fact]
+    public async Task Close_again_on_that_prompt_is_left_for_an_answer_and_says_so()
+    {
+        using var rig = new Rig();
+        rig.Runner.Answer = _ => (ActionStatus.Blocked, ActionErrors.DialogWaiting,
+            new SayMessage(SayKeys.CloseAnswerDialog, new JsonObject { ["app"] = "Word" }));
+
+        await rig.Bus.Publish(Make(IntentKind.Command, IntentAction.CloseWindow)).WaitAsync(Wait);
+        var bar = rig.Bar();
+
+        Assert.Equal(new ResultView(ResultKind.Failure, "Close window: waiting for your answer"), bar.Result);
+        Assert.Equal(new HintView(NoticeKind.Hint,
+            "Word is still waiting for an answer. Say “click save”, “click don't save” or “click cancel”."), bar.Hint);
+    }
+
+    [Fact]
+    public void Other_results_get_no_dialog_hint()
+    {
+        var closed = new ActionResult
+        {
+            TMs = 2000, IntentId = 1, UtteranceId = 1, SnapshotId = 900, Action = IntentAction.CloseWindow, Target = null,
+            Status = ActionStatus.Done, Verified = true, Method = ExecMethod.UiAutomation, StateBefore = "open", StateAfter = "closed",
+            Error = null, Sensitive = false, Say = new SayMessage(SayKeys.WindowClosed, new JsonObject { ["app"] = "Word" }),
+            Undo = null, ExecMs = 1, VerifyMs = 0,
+        };
+
+        Assert.Null(BarFeed.DialogHint(closed));
+        Assert.Null(BarFeed.DialogHint(closed with { Say = null }));
+    }
+
+    [Fact]
     public async Task Not_a_command_shows_Block_11s_type_that_hint_and_no_plan()
     {
         using var rig = new Rig();

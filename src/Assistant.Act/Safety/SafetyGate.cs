@@ -124,7 +124,11 @@ public sealed class SafetyGate
         return false;
     }
 
-    /// <summary>Lower-case words: anything but letters and digits separates them ("Send/Receive" is two).</summary>
+    /// <summary>
+    /// Lower-case words: anything but letters and digits separates them ("Send/Receive" is two),
+    /// except apostrophes, which are dropped ("Don't Save" is "dont save"), as TextNorm does to the
+    /// risk_words when understand.yaml is loaded.
+    /// </summary>
     private static string[] Words(string text) =>
-        Regex.Matches(text.ToLowerInvariant(), @"[\p{L}\p{Nd}]+").Select(m => m.Value).ToArray();
+        Regex.Matches(text.ToLowerInvariant().Replace("'", "").Replace("’", ""), @"[\p{L}\p{Nd}]+").Select(m => m.Value).ToArray();
 }

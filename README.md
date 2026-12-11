@@ -101,6 +101,7 @@ toggles it). Options:
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
 | `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. |
 | `--log-words` | Add the words heard to that log. Development only. |
+| `--yes-confidence <0-1>` | Block 9: a spoken yes to a question counts only at this speech confidence or more (default 0.8). A no counts at any confidence. |
 | `--apps [name]` | Block 12: list the installed apps it knows, or what one name starts, then exit. |
 | `--json` | Also print the contract messages (`speech.final`, `mode.decision`, `intent`, `action.result`) under each block's line. |
 | `--pretty` | `--json`, indented. |
@@ -143,7 +144,8 @@ the focused app and field, so the words still reach Block 5 instead of being dro
 The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
 When nothing answers at `slm.openvino_endpoint` and that is this machine, the console starts
 `scripts\ovms-gpu.ps1` itself (OpenVINO Model Server with Phi-4-mini on the GPU, about 10 s to
-load), hidden, with its output kept in memory only, and stops it when the console ends: a Windows
+load: the fine-tuned `phi4mini-menu` when `%USERPROFILE%\ovms-models\phi4mini-menu-int4-sym-g128`
+exists, else the base model; `-Base` serves the base model), hidden, with its output kept in memory only, and stops it when the console ends: a Windows
 job object stops it even if the console is killed. A server you started yourself is left running.
 `--no-slm-start` turns this off. The server lists its model only once it is loaded, and Block 6b
 counts it as up only then (before, an empty list counted as up and the first questions got 404).
@@ -184,9 +186,14 @@ model what was meant. It is optional: with no model running, everything works gr
   switches), commands that act on a field when none has focus, password fields, and controls
   beyond the 50 nearest the focus. The menu item's name is the command's first pattern. The
   model answers with the number alone, capped at one token ("6"; "0" for not a command); Part 2
-  keeps the menu, so the number is the whole command (action, control, args, target). Only an
-  `<app>` item asks a second short question for the app's name. An amount ("go down five") is
-  read from the words heard. Confidence is the server's probability for that number token.
+  keeps the menu, so the number is the whole command (action, control, args, target). An
+  `<app>` item takes the app from the words when they name one app from `known_apps` or the
+  installed apps ("please open google chrome for me" -> "google chrome"); only otherwise is a
+  second short question asked for the app's name, and an answer that runs on past the name is
+  cut back to the longest start of it that the words or an app name back up ("ObsidianNotes"
+  for "go over to obsidian" -> "Obsidian"). The fine-tuned model on the iGPU wrote
+  "ChromeChristine" and "TeamsTEAM" (2026-12-10), and the other-app guard then rejected those
+  picks. An amount ("go down five") is read from the words heard. Confidence is the server's probability for that number token.
 - **The commands alone first.** On a screen with controls, the model is first asked with only
   the commands without a control (10-25 items, the full menu's first items, same numbers). A pick
   there at `slm.min_answer_confidence` or more is used; anything else (0, unsure, a word) asks
@@ -231,7 +238,9 @@ model what was meant. It is optional: with no model running, everything works gr
   this a command at all?": "send my love to everyone at home" and "click send on whatsapp" get
   click Send with probability 0.78 and 0.98. The guards: command mode only, the pre-filter,
   the **other-app guard** (words that name an app other than the focused one reject the pick:
-  `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app), and
+  `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app; the
+  app the window title ends with counts as the focused app too: "Untitled - Paint", whose
+  process name was all Block 12 had, and "Calculator", hosted by "Application Frame Host"), and
   Block 9, which asks before running any 6b pick. `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
@@ -247,7 +256,7 @@ The machine: Intel Core Ultra 7 258V, with the Intel AI Boost NPU (NPU4, driver 
 
 | Script | Serves |
 | --- | --- |
-| `scripts\ovms-gpu.ps1` | The default. The GPU model in use: `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64), with its own `graph.pbtxt` |
+| `scripts\ovms-gpu.ps1` | The default. Since 2026-12-10 the fine-tuned `phi4mini-menu` (tools/slm-dataset run 1, int4 symmetric, group 128) on the GPU with prefix caching; with `-Base`, or when that folder is missing, the earlier model `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64) with its own `graph.pbtxt` |
 | `scripts\ovms-npu.ps1` | `microsoft/Phi-4-mini-instruct` exported for the NPU (`optimum-cli export openvino --weight-format int4 --sym --ratio 1.0 --group-size 128`, into `%USERPROFILE%\ovms-models\npu`), with `--target_device NPU`, `--max_prompt_len 1536`, `--enable_prefix_caching true` and `--cache_dir`. `-Device GPU` serves the same model on the GPU |
 
 **Prompt length.** The NPU compiles for a fixed prompt length. `Assistant.SlmProbe` reads real
@@ -512,7 +521,11 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
 - **Block 9 looks at the intent only.** At or above 0.85 a command runs. From 0.60 to 0.85 it
   asks first (`needs_confirm`, say `confirm.ask`): yes within 10 s runs it, no drops it
   (`confirm.rejected`), silence drops it without a word, and a new question replaces the old
-  one. Below 0.60, or `kind: none`, it is dropped. Dictation is not gated; clarify runs (it
+  one. In the voice console a spoken yes must be heard at confidence 0.8 or more
+  (`--yes-confidence`); a less clear one is not taken and the bar asks again, while a no counts at
+  any confidence. A word said twice counts once ("yeah yeah", "no no"), and "wait" is a no.
+  Each answer is in the utterance log (`answer`: yes, no or yes_unclear). Before 2026-12-10 any
+  yes counted: "close window" in Claude closed it although the user meant no. Below 0.60, or `kind: none`, it is dropped. Dictation is not gated; clarify runs (it
   asks the question).
 - **Risky commands always ask first** ("confirm send, delete, pay"), at any confidence from
   0.60 up: every block 6b pick (`args.source: "slm"`), `close_window`, and an invoke on a

@@ -105,6 +105,7 @@ Error codes (`ActionErrors`):
 | `exception` | failed | An unexpected error; the act log has the details. |
 | `nothing_to_delete` | failed | `delete` of the last dictation: what Block 10 typed last is not that `args.intent_id` (something else acted since, or the typing did not finish), or focus is no longer in the element it was typed into. Nothing is removed. |
 | `duplicate_intent_id` | dropped | Block 8 (the intent bus): an intent with an `intent_id` it had published already. It never reached Block 9; nothing was done, `method` is `none`, `say` is null. Made by Block 8, so it is not in Block 10's act log. |
+| `dialog_waiting` | blocked | `close_window` on the dialog the last `close_window` opened (for example Word's "Save changes?"), while it is still open and within 5 minutes: closing it would press its Cancel and the next close would ask again, so Block 10 leaves it, with no OS call. Block 11 tells the user to answer it. Any other window, other dialogs included, closes as before. |
 
 Say keys (`SayKeys`), with the args each one carries:
 
@@ -135,8 +136,9 @@ Say keys (`SayKeys`), with the args each one carries:
 | `app.opened`, `app.switched` | `app` | open_app / switch_app |
 | `failed.app_not_found`, `failed.app_didnt_open` | `app` | open_app / switch_app |
 | `window.minimized`, `window.closed` | `app` | minimize_window / close_window |
-| `close.dialog_shown` | `app` | A dialog (for example "Save changes?") appeared instead of closing |
+| `close.dialog_shown` | `app` | A dialog (for example "Save changes?") appeared instead of closing. Block 11: "<app> wants an answer before it closes. Say “click save”, “click don't save” or “click cancel”." |
 | `close.still_open` | `app` | Asked to close; the window is still there and no dialog was seen |
+| `close.answer_dialog` | `app` | close_window on the dialog the last close opened: left open (see `dialog_waiting`). Block 11: "<app> is still waiting for an answer. Say “click save”, “click don't save” or “click cancel”." |
 | `copy.done`, `paste.done`, `undo.done`, `go_back.done`, `select.all`, `new_line.done`, `new_paragraph.done` | | Keys |
 | `typed` | `chars`, `text` | type_text |
 | `typed.password` | `chars` (never the text) | type_text into a password field |
