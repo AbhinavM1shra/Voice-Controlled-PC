@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows adapters for Layers 1–4: the WASAPI microphone (NAudio 3), the low-level keyboard
+       hook for the talk key, and a UI Automation focus watcher so Layer 4's mode can follow focus.
+       Plain net10.0 marked [SupportedOSPlatform("windows")], like NAudio.Wasapi, so the solution
+       still builds on Linux and the portable layers can be tested there. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Platform.Windows</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Audio\VoicePc.Audio.csproj" />
+    <ProjectReference Include="..\VoicePc.Activation\VoicePc.Activation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>windows</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

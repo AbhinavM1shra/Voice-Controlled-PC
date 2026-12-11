@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Contracts shared by every layer: the monotonic clock, recognition modes, the speech events
+       that Layer 2 emits and Layer 3 consumes, and the JSONL trace. No dependencies. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc</RootNamespace>
+  </PropertyGroup>
+</Project>

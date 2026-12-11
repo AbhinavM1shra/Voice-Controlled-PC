@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Layer 9's logic (architecture doc, "Layer 9: Feedback, overlays and spoken responses"): what the
+       status bar shows at every moment — microphone and mode, the live caption and the final text with
+       its commands marked, the step running now and the next one, results, hints, the spelling buffer
+       and a short history — plus the earcons and screen-reader announcements that go with it. No UI
+       framework: the WPF bar (VoicePc.Bar) only draws BarState, so a WinUI 3 host can reuse all of
+       this. Portable and unit-tested; depends only on VoicePc.Core. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Feedback</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoicePc.Tests" />
+  </ItemGroup>
+</Project>

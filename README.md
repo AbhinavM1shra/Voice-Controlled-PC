@@ -39,8 +39,9 @@ and the Block 5 ports), runs with `:suite`: every case with the SLM and grammar 
 The main path is his Blocks 1-4 -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 8 -> Block 9 -> Block 10. Block 12
 feeds Part 2 the screen and Block 4 the names on it, and Block 11 is told what happened.
 `Assistant.Voice` runs all of it in one process on the real desktop. "His" is the partner's
-repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC), a git
-submodule at `external/voice-controlled-pc` pinned to 4a4537b and never edited here. His
+repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC): his library
+is in `external/voice-controlled-pc` as ordinary files, copied from his 4a4537b on 2026-12-11
+(it was a git submodule before; his main is now this repo). Only he changes it. His
 "Layer N" is our Block numbering as in [docs/requests-for-voicepc.md](docs/requests-for-voicepc.md).
 
 | Block | What it does | Repo | Project (classes) |
@@ -68,10 +69,6 @@ whole path, spoken). The Windows ones target `net10.0-windows`; `Assistant.Contr
 ### Run it
 
 Needs Windows 11, the .NET 10 SDK, a microphone and about 1 GB free for the models.
-
-```powershell
-git submodule update --init external/voice-controlled-pc
-```
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive

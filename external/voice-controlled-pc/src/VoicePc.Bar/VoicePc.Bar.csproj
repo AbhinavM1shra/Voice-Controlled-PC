@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Layer 9 status bar as a library (architecture doc, Layer 9 "Status bar: a top-docked,
+       always-on-top window that never takes focus"). One public entry point, FeedbackBar: it opens the
+       bar on its own WPF UI thread inside any .NET process (a plain console app is fine), shows the
+       events it is given and calls the host back for stop and mode changes; the microphone button goes
+       to Layer 2's ActivationController. Docks to the top like Windows Voice Access (an app bar) or
+       floats; help and history panels; earcons; UI Automation notifications for screen readers. What
+       to show is decided in VoicePc.Feedback, so a WinUI 3 host could reuse that and draw its own.
+       vpc-bar (VoicePc.Bar.App) is the stand-alone app built on it.
+       WPF rather than WinUI 3: no-activate, top-docked and, later, click-through overlay windows are
+       what the architecture doc assigns to Win32/WPF, and WPF needs no Windows App Runtime. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>VoicePc.Bar</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The WPF SDK drops System.IO from the implicit usings (its Path clashes with
+         System.Windows.Shapes.Path). Nothing here imports System.Windows.Shapes (BarWindow uses an
+         alias), so bring System.IO back. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Moved to VoicePc.Bar.App on 8 Dec. Listed so that copies left behind in this folder are not
+         compiled into the library; delete them (see README, "The bar (vpc-bar)"). -->
+    <Compile Remove="Program.cs;BarOptions.cs;VoiceSession.cs;HelpContent.cs" />
+    <None Remove="app.manifest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Feedback\VoicePc.Feedback.csproj" />
+    <ProjectReference Include="..\VoicePc.Activation\VoicePc.Activation.csproj" />
+  </ItemGroup>
+</Project>

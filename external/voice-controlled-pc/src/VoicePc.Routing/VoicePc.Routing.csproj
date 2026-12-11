@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Layer 4: mode manager and router. Decides, for every final transcript, whether it is a
+       command (Layer 5), dictated text or a dictation command (Layer 8), spelling, or a control
+       phrase it handles itself, and drives Layer 2's ActivationController (mode, hands-free, cancel).
+       Pure .NET; no models, no native code. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Routing</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Activation\VoicePc.Activation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoicePc.Tests" />
+  </ItemGroup>
+</Project>

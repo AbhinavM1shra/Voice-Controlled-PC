@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Layer 3: speech recognition. Consumes Layer 2's utterance events, shows live text from a
+       streaming recogniser and commits one final transcript per utterance (Parakeet TDT through
+       sherpa-onnx), biased towards on-screen and app names. Portable: the same sherpa-onnx package
+       Layer 2 already uses, no new NuGet dependencies. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Recognition</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoicePc.Tests" />
+  </ItemGroup>
+</Project>

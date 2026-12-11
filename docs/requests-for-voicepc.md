@@ -1,8 +1,9 @@
 # Requests for the partner repo (Voice-Controlled-PC)
 
 What this repo needs from https://github.com/AbhinavM1shra/Voice-Controlled-PC that its code does
-not expose today, and how it is worked around meanwhile. His repo is the submodule
-`external/voice-controlled-pc`, pinned at 4a4537b, and is never edited here. His "Layer N" is
+not expose today, and how it is worked around meanwhile. His library is in
+`external/voice-controlled-pc` as ordinary files (copied from his 4a4537b on 2026-12-11; a git
+submodule before), and only he changes it. His "Layer N" is
 our Block numbering as follows: Layers 1-3 = Blocks 1-4, Layer 4 = Block 5, Layer 5 = Block 6,
 Layer 6 = Block 12, Layer 7 = Block 10, Layer 8 = Block 7, Layer 9 = Block 11. Within Layers 1-3,
 Layer 1 is Block 1 (capture), Layer 2 is Blocks 2 and 3 (activation, VAD, end of utterance) and

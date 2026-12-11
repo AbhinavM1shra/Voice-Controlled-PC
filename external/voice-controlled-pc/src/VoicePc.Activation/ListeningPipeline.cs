@@ -1,0 +1,481 @@
+using VoicePc.Activation.Endpointing;
+using VoicePc.Activation.Vad;
+using VoicePc.Audio;
+using VoicePc.Speech;
+
+namespace VoicePc.Activation;
+
+/// <summary>
+/// Layers 1–2 processing core: capture packets in, utterance events out. Converts packets to 16 kHz
+/// frames (Layer 1), applies the gate (talk key, hands-free, half-duplex mute), runs the VAD only
+/// while the gate is open, and cuts utterances with the <see cref="Endpointer"/>. Single-threaded and
+/// deterministic: the same packets and activation requests always give the same events, which is
+/// what the tests and the WAV replay rely on. <see cref="ListeningHost"/> runs it on a thread.
+/// </summary>
+public sealed class ListeningPipeline : IDisposable
+{
+    private readonly ListeningOptions options;
+    private readonly AudioFrontEnd front;
+    private readonly IFrameVad vad;
+    private readonly ActivationController activation;
+    private readonly Action<SpeechEvent> publish;
+    private readonly Endpointer endpointer;
+    private readonly List<AudioFrame> frames = [];
+    private readonly List<EndpointerEvent> endpointerEvents = [];
+    private readonly List<ActivationInput> pendingInputs = [];
+    private readonly long lookbackSamples;
+    private readonly long trailingPadSamples;
+
+    // Gate inputs as applied on the audio timeline.
+    private bool talkKeyHeld;
+    private bool shiftAtPress;
+    private bool handsFree;
+    private bool muted;
+    private TimeSpan unmuteAt = TimeSpan.MinValue;
+    private TimeSpan? releaseDeadline;
+    private RecognitionMode mode = RecognitionMode.Command;
+
+    // Listening session (one talk-key hold or hands-free period).
+    private bool sessionOpen;
+    private long nextVadFrame;
+    private long activationId;
+    private long lastSessionEnd;
+    private ActivationTrigger sessionTrigger;
+    private bool lastFrameSpeech;
+
+    // Utterances.
+    private long nextUtteranceId = 1;
+    private OpenUtterance? current;
+    private TimeSpan? lastSpeechEnd;
+    private TimeSpan? firstFrameTime;
+    private TimeSpan latestAudioTime;
+
+    // Metering.
+    private float noiseFloorDb = float.NaN;
+    private TimeSpan nextLevelAt;
+    private float levelPeakRms;
+    private bool levelSpeech;
+
+    public ListeningPipeline(IFrameVad vad, ActivationController activation, Action<SpeechEvent> publish, ListeningOptions? options = null)
+    {
+        this.options = options ?? new ListeningOptions();
+        this.vad = vad;
+        this.activation = activation;
+        this.publish = publish;
+        front = new AudioFrontEnd(this.options.RingBuffer);
+        endpointer = new Endpointer(this.options.Endpointer,
+            vad.OnsetLagFrames * SpeechAudio.FrameSize, vad.HangoverFrames * SpeechAudio.FrameSize);
+        lookbackSamples = SpeechAudio.TimeToSamples(this.options.TalkKeyLookback);
+        trailingPadSamples = SpeechAudio.TimeToSamples(this.options.Endpointer.TrailingPadding);
+        mode = activation.Mode;
+    }
+
+    /// <summary>Layer 1's RAM ring buffer (for diagnostics).</summary>
+    public AudioRingBuffer Ring => front.Ring;
+
+    /// <summary>True while the gate is open and the VAD is running.</summary>
+    public bool Listening => sessionOpen;
+
+    /// <summary>Processes one capture packet.</summary>
+    public void Process(CapturePacket packet)
+    {
+        frames.Clear();
+        front.Push(packet, frames);
+        foreach (var frame in frames)
+        {
+            OnFrame(frame);
+        }
+    }
+
+    /// <summary>Closes the session and any open utterance (end of a WAV file, or shutdown).</summary>
+    public void Flush(SegmentEndReason reason = SegmentEndReason.Flushed)
+    {
+        ApplyInputs(TimeSpan.MaxValue);
+        if (sessionOpen)
+        {
+            CloseSession(front.Ring.EndSample, reason);
+        }
+    }
+
+    public void Dispose() => vad.Dispose();
+
+    private TimeSpan Now => options.UseAudioClock ? latestAudioTime : MonoClock.Now;
+
+    private void OnFrame(AudioFrame frame)
+    {
+        firstFrameTime ??= frame.Timestamp;
+        latestAudioTime = frame.EndTime;
+
+        if (frame.Discontinuity && sessionOpen)
+        {
+            // The audio before this frame came from another device or an earlier stream: end the
+            // utterance there and start a fresh session (no lookback across the gap).
+            CloseSession(frame.StartSample, SegmentEndReason.DeviceChanged);
+            lastSessionEnd = frame.StartSample;
+        }
+
+        ApplyInputs(frame.EndTime);
+
+        bool gateOpen = GateOpenAt(frame.Timestamp);
+        if (gateOpen && !sessionOpen)
+        {
+            OpenSession(Math.Max(frame.StartSample, lastSessionEnd), CurrentTrigger());
+        }
+        else if (!gateOpen && sessionOpen)
+        {
+            CloseSession(frame.StartSample, releaseDeadline is not null ? SegmentEndReason.Released : SegmentEndReason.ListeningStopped);
+            releaseDeadline = null;
+        }
+
+        if (sessionOpen)
+        {
+            RunVadThrough(frame.Index);
+            CheckReleaseTail(frame);
+        }
+
+        Meter(frame);
+    }
+
+    private bool GateOpenAt(TimeSpan time)
+    {
+        if (muted || time < unmuteAt)
+        {
+            return false;
+        }
+        return talkKeyHeld || handsFree || (releaseDeadline is { } deadline && time < deadline);
+    }
+
+    private ActivationTrigger CurrentTrigger() =>
+        talkKeyHeld || releaseDeadline is not null ? ActivationTrigger.PushToTalk : ActivationTrigger.HandsFree;
+
+    private void ApplyInputs(TimeSpan upTo)
+    {
+        activation.Drain(pendingInputs);
+        if (pendingInputs.Count == 0)
+        {
+            return;
+        }
+        // Requests come from several threads; apply them in time order (stable, so equal times keep
+        // their call order), and only once the audio has reached them (key presses usually arrive
+        // before the audio of the same moment).
+        if (pendingInputs.Count > 1)
+        {
+            var ordered = pendingInputs.OrderBy(i => i.Time).ToList();
+            pendingInputs.Clear();
+            pendingInputs.AddRange(ordered);
+        }
+        int applied = 0;
+        while (applied < pendingInputs.Count && pendingInputs[applied].Time < upTo)
+        {
+            Apply(pendingInputs[applied]);
+            applied++;
+        }
+        pendingInputs.RemoveRange(0, applied);
+    }
+
+    private void Apply(ActivationInput input)
+    {
+        switch (input)
+        {
+            case TalkKeyDown down when !talkKeyHeld:
+                talkKeyHeld = true;
+                shiftAtPress = down.Shift;
+                releaseDeadline = null;
+                if (sessionOpen)
+                {
+                    sessionTrigger = ActivationTrigger.PushToTalk;
+                }
+                else if (!muted && down.Time >= unmuteAt)
+                {
+                    // Look back before the press so a word begun just before the key is kept.
+                    long pressSample = Math.Min(front.Ring.SampleAtTime(down.Time), front.Ring.EndSample);
+                    long floor = Math.Max(pressSample - lookbackSamples, Math.Max(front.Ring.OldestSample, lastSessionEnd));
+                    if (unmuteAt > TimeSpan.MinValue)
+                    {
+                        floor = Math.Max(floor, front.Ring.SampleAtTime(unmuteAt));
+                    }
+                    long floorFrame = (floor + SpeechAudio.FrameSize - 1) / SpeechAudio.FrameSize;
+                    OpenSession(floorFrame * SpeechAudio.FrameSize, ActivationTrigger.PushToTalk);
+                }
+                break;
+
+            case TalkKeyUp up when talkKeyHeld:
+                talkKeyHeld = false;
+                if (handsFree)
+                {
+                    sessionTrigger = ActivationTrigger.HandsFree; // later utterances in this session are hands-free again
+                }
+                else
+                {
+                    releaseDeadline = up.Time + options.ReleaseTail;
+                }
+                break;
+
+            case HandsFreeChanged hf when hf.On != handsFree:
+                handsFree = hf.On;
+                if (hf.On)
+                {
+                    releaseDeadline = null;
+                }
+                else if (!talkKeyHeld && sessionOpen)
+                {
+                    CloseSession(SampleAt(hf.Time), SegmentEndReason.ListeningStopped);
+                }
+                break;
+
+            case PlaybackChanged p when p.Playing != muted:
+                muted = p.Playing;
+                if (muted && sessionOpen)
+                {
+                    CloseSession(SampleAt(p.Time), SegmentEndReason.Muted);
+                }
+                if (!muted)
+                {
+                    unmuteAt = p.Time + options.PlaybackGuard;
+                }
+                break;
+
+            case ModeChanged m:
+                mode = m.Mode;
+                break;
+
+            case CancelRequested c when sessionOpen:
+                if (!talkKeyHeld && !handsFree)
+                {
+                    // Cancelled in the release tail (or by typing during the press): nothing more
+                    // from this press, so stop listening now instead of waiting out the tail.
+                    CloseSession(SampleAt(c.Time), SegmentEndReason.Cancelled);
+                    releaseDeadline = null;
+                }
+                else
+                {
+                    CloseUtterance(SampleAt(c.Time), SegmentEndReason.Cancelled);
+                    endpointer.BeginSession(front.Ring.EndSample);
+                }
+                break;
+
+            default:
+                return; // no change
+        }
+
+        publish(new ActivationChanged(Now, talkKeyHeld, handsFree, muted, mode, sessionOpen));
+    }
+
+    private long SampleAt(TimeSpan time) =>
+        Math.Clamp(front.Ring.SampleAtTime(time), front.Ring.OldestSample, front.Ring.EndSample);
+
+    private void OpenSession(long floorSample, ActivationTrigger trigger)
+    {
+        sessionOpen = true;
+        activationId++;
+        sessionTrigger = trigger;
+        vad.Reset();
+        endpointer.BeginSession(floorSample);
+        nextVadFrame = floorSample / SpeechAudio.FrameSize;
+        lastFrameSpeech = false;
+    }
+
+    private void CloseSession(long atSample, SegmentEndReason reason)
+    {
+        CloseUtterance(Math.Min(atSample, front.Ring.EndSample), reason);
+        sessionOpen = false;
+        lastSessionEnd = Math.Min(atSample, front.Ring.EndSample);
+        lastFrameSpeech = false;
+    }
+
+    private void CloseUtterance(long atSample, SegmentEndReason reason)
+    {
+        endpointerEvents.Clear();
+        endpointer.Close(atSample, reason, endpointerEvents);
+        HandleEndpointerEvents();
+    }
+
+    /// <summary>Runs the VAD over every frame not yet classified (more than one right after a talk-key press with lookback).</summary>
+    private void RunVadThrough(long lastFrame)
+    {
+        long pause = SpeechAudio.TimeToSamples(options.Endpointer.PauseFor(mode));
+        for (long index = Math.Max(nextVadFrame, front.Ring.OldestFrame); index <= lastFrame; index++)
+        {
+            bool speech = vad.IsSpeech(front.Ring.Frame(index));
+            lastFrameSpeech = speech;
+            endpointerEvents.Clear();
+            endpointer.OnFrame(index * SpeechAudio.FrameSize, SpeechAudio.FrameSize, speech, pause, endpointerEvents);
+            HandleEndpointerEvents();
+            if (current is not null)
+            {
+                StreamUpTo((index + 1) * SpeechAudio.FrameSize);
+            }
+            nextVadFrame = index + 1;
+        }
+    }
+
+    private void CheckReleaseTail(AudioFrame frame)
+    {
+        if (releaseDeadline is not { } deadline || talkKeyHeld || handsFree)
+        {
+            return;
+        }
+        bool userFinished = endpointer.State switch
+        {
+            Endpointer.Phase.Idle => true,
+            Endpointer.Phase.Speaking => endpointer.SilenceSamples >= trailingPadSamples,
+            _ => false, // a candidate may still become an utterance before the deadline
+        };
+        if (userFinished || frame.EndTime >= deadline)
+        {
+            CloseSession(frame.EndSample, SegmentEndReason.Released);
+            releaseDeadline = null;
+        }
+    }
+
+    private void HandleEndpointerEvents()
+    {
+        foreach (var e in endpointerEvents)
+        {
+            switch (e)
+            {
+                case UtteranceOpened opened:
+                    StartUtterance(opened);
+                    break;
+                case UtteranceClosed closed:
+                    FinishUtterance(closed);
+                    break;
+            }
+        }
+        endpointerEvents.Clear();
+    }
+
+    private void StartUtterance(UtteranceOpened opened)
+    {
+        var ring = front.Ring;
+        TimeSpan startTime = ring.TimeOfSample(opened.UtteranceStart);
+        TimeSpan speechStart = ring.TimeOfSample(opened.SpeechStart);
+        TimeSpan pauseBefore = opened.ContinuesPrevious
+            ? TimeSpan.Zero
+            : speechStart - (lastSpeechEnd ?? firstFrameTime ?? speechStart);
+        current = new OpenUtterance(nextUtteranceId++, activationId, opened.UtteranceStart, startTime, speechStart, pauseBefore,
+            sessionTrigger, sessionTrigger == ActivationTrigger.PushToTalk && shiftAtPress, mode, opened.ContinuesPrevious,
+            float.IsNaN(noiseFloorDb) ? -120f : noiseFloorDb);
+        publish(new UtteranceStarted(Now, current.Id, current.ActivationId, startTime, speechStart, pauseBefore,
+            current.Trigger, current.ShiftHeld, current.Mode, current.ContinuesPrevious));
+    }
+
+    /// <summary>Appends audio up to <paramref name="endSample"/> to the open utterance and streams it.</summary>
+    private void StreamUpTo(long endSample)
+    {
+        if (current is null || endSample <= current.CoveredEnd)
+        {
+            return;
+        }
+        var ring = front.Ring;
+        long start = Math.Max(current.CoveredEnd, ring.OldestSample);
+        int count = (int)(Math.Min(endSample, ring.EndSample) - start);
+        if (count <= 0)
+        {
+            return;
+        }
+        float[] chunk = ring.Read(start, count);
+        current.Audio.AddRange(chunk);
+        current.CoveredEnd = start + count;
+        publish(new UtteranceAudio(Now, current.Id, start, chunk));
+    }
+
+    private void FinishUtterance(UtteranceClosed closed)
+    {
+        if (current is null)
+        {
+            return;
+        }
+        StreamUpTo(closed.EndSample);
+        var ring = front.Ring;
+        int length = (int)Math.Clamp(closed.EndSample - current.StartSample, 0, current.Audio.Count);
+        float[] samples = current.Audio.GetRange(0, length).ToArray();
+
+        var spans = new List<SampleSpan>(closed.VoicedRuns.Count);
+        double voicedSquares = 0;
+        long voicedCount = 0;
+        foreach (var (start, end) in closed.VoicedRuns)
+        {
+            int s = (int)Math.Clamp(start - current.StartSample, 0, length);
+            int e = (int)Math.Clamp(end - current.StartSample, 0, length);
+            if (e > s)
+            {
+                spans.Add(new SampleSpan(s, e - s));
+                for (int i = s; i < e; i++)
+                {
+                    voicedSquares += samples[i] * samples[i];
+                }
+                voicedCount += e - s;
+            }
+        }
+        float peak = 0;
+        foreach (float x in samples)
+        {
+            peak = Math.Max(peak, Math.Abs(x));
+        }
+
+        TimeSpan speechEnd = ring.TimeOfSample(closed.SpeechEnd);
+        var segment = new AudioSegment
+        {
+            Id = current.Id,
+            ActivationId = current.ActivationId,
+            Samples = samples,
+            StartSample = current.StartSample,
+            StartTime = current.StartTime,
+            SpeechStart = current.SpeechStart,
+            SpeechEnd = speechEnd < current.SpeechStart ? current.SpeechStart : speechEnd,
+            PauseBefore = current.PauseBefore,
+            PauseAfter = SpeechAudio.SamplesToTime(closed.SilenceAfter),
+            Trigger = current.Trigger,
+            ShiftHeld = current.ShiftHeld,
+            Mode = current.Mode,
+            EndReason = closed.Reason,
+            ContinuesPrevious = current.ContinuesPrevious,
+            VoicedSpans = spans,
+            SpeechLevelDbfs = voicedCount > 0 ? SpeechAudio.ToDbfs(Math.Sqrt(voicedSquares / voicedCount)) : -120f,
+            PeakDbfs = SpeechAudio.ToDbfs(peak),
+            NoiseFloorDbfs = current.NoiseFloorDbfs,
+            EmittedAt = Now,
+        };
+        lastSpeechEnd = segment.SpeechEnd;
+        current = null;
+        publish(new UtteranceEnded(segment.EmittedAt, segment));
+    }
+
+    private void Meter(AudioFrame frame)
+    {
+        // Noise floor by minimum tracking: falls quickly to quiet frames, rises about 1 dB/s.
+        float db = frame.RmsDbfs;
+        noiseFloorDb = float.IsNaN(noiseFloorDb) ? db
+            : db < noiseFloorDb ? noiseFloorDb + (db - noiseFloorDb) * 0.3f
+            : noiseFloorDb + 0.03f;
+
+        levelPeakRms = Math.Max(levelPeakRms, frame.Rms);
+        levelSpeech |= sessionOpen && lastFrameSpeech;
+        if (frame.EndTime >= nextLevelAt)
+        {
+            publish(new InputLevel(Now, SpeechAudio.ToDbfs(levelPeakRms), noiseFloorDb, sessionOpen, levelSpeech));
+            levelPeakRms = 0;
+            levelSpeech = false;
+            nextLevelAt = frame.EndTime + options.LevelInterval;
+        }
+    }
+
+    private sealed class OpenUtterance(long id, long activationId, long startSample, TimeSpan startTime, TimeSpan speechStart,
+        TimeSpan pauseBefore, ActivationTrigger trigger, bool shiftHeld, RecognitionMode mode, bool continuesPrevious, float noiseFloorDbfs)
+    {
+        public long Id { get; } = id;
+        public long ActivationId { get; } = activationId;
+        public long StartSample { get; } = startSample;
+        public TimeSpan StartTime { get; } = startTime;
+        public TimeSpan SpeechStart { get; } = speechStart;
+        public TimeSpan PauseBefore { get; } = pauseBefore;
+        public ActivationTrigger Trigger { get; } = trigger;
+        public bool ShiftHeld { get; } = shiftHeld;
+        public RecognitionMode Mode { get; } = mode;
+        public bool ContinuesPrevious { get; } = continuesPrevious;
+        public float NoiseFloorDbfs { get; } = noiseFloorDbfs;
+        public List<float> Audio { get; } = new(SpeechAudio.SampleRate * 4);
+        public long CoveredEnd { get; set; } = startSample;
+    }
+}

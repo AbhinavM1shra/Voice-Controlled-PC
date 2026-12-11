@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+# Models are downloaded by scripts/get-models.* and verified by hash; never commit them.
+models/*.onnx
+models/sherpa-onnx-*/
+models/.download-*/
+# Traces hold transcripts (what was said); keep them out of git.
+*.jsonl
