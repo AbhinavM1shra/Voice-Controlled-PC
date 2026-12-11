@@ -36,6 +36,13 @@ public sealed class BarFeed(AppClock clock)
     /// <summary>The hint for "scratch that" with nothing to scratch (failed.no_dictation).</summary>
     public const string NothingToScratch = "Nothing to scratch: no dictation since the last command.";
 
+    /// <summary>
+    /// The command id his bar opens its help panel for ("what can I say"). His newer VoicePc names
+    /// it CommandIds.WhatCanISay, which is not in any pushed commit yet (2026-12-11); the bar in
+    /// external/voice-controlled-pc (his 4a4537b) matches this text. Back to CommandIds once it is.
+    /// </summary>
+    public const string WhatCanISay = "help.what_can_i_say";
+
     private const int RecentIds = 1024;
 
     private readonly Lock _lock = new();
@@ -65,7 +72,7 @@ public sealed class BarFeed(AppClock clock)
             Emit(new UtteranceRouted(clock.Mono(results.Count > 0 ? results[^1].Decision.TMs : speech.TMs), speech.UtteranceId, speech.Text, routes));
             // "what can I say" (practice-run gap 1, 10 Dec): his model opens help on the route event itself,
             // as his router publishes it, not on the summary above.
-            foreach (var help in routes.OfType<CommandRoute>().Where(r => r.Match?.Id == CommandIds.WhatCanISay)) Emit(help);
+            foreach (var help in routes.OfType<CommandRoute>().Where(r => r.Match?.Id == WhatCanISay)) Emit(help);
         }
     }
 
@@ -122,7 +129,7 @@ public sealed class BarFeed(AppClock clock)
             case { Kind: IntentKind.None } when Arg(intent, "v2_action") == "show_help":
                 // "what can I say" (practice-run gap 1, 10 Dec): his bar opens its help panel for this id.
                 return new CommandRoute(time, utteranceId, words, mode, reason, words,
-                    new CommandMatch(CommandIds.WhatCanISay, PhraseTarget.Command, Arg(intent, "matched_phrase") ?? words, new Dictionary<string, string>()), (float)intent.Confidence);
+                    new CommandMatch(WhatCanISay, PhraseTarget.Command, Arg(intent, "matched_phrase") ?? words, new Dictionary<string, string>()), (float)intent.Confidence);
             case { Kind: IntentKind.None }:
                 return new CommandRoute(time, utteranceId, Arg(intent, "heard") ?? words, mode, reason, words, null, (float)intent.Confidence);
             default:

@@ -99,7 +99,7 @@ public class PracticeRunTests
     public void What_can_i_say_opens_his_help_panel()
     {
         var route = Assert.IsType<CommandRoute>(BarFeed.Route(Now, 3, Decision("what can i say"), V2("show_help")));
-        Assert.Equal(CommandIds.WhatCanISay, route.Match!.Id);
+        Assert.Equal("help.what_can_i_say", route.Match!.Id); // the id his bar's help panel opens for
 
         var feed = new BarFeed(new AppClock(TimeSpan.FromSeconds(50)));
         var model = new FeedbackModel();

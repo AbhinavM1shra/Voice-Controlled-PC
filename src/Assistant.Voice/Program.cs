@@ -132,9 +132,11 @@ if (feed is not null)
 {
     try
     {
+        // --island (his Voice Island look) needs his newer VoicePc.Bar (BarLook, FeedbackBarOptions.Look),
+        // which is in no pushed commit yet (2026-12-11); the bar in external/ draws the strip only.
+        if (options.Island) Console.WriteLine("  Block 11: --island needs the partner's newer bar, not in external/ yet: showing the strip.");
         bar = await FeedbackBar.StartAsync(new FeedbackBarOptions
         {
-            Look = options.Island ? BarLook.Island : BarLook.Bar,
             Activation = speech.Activation,
             TalkKeyName = speech.TalkKeyName,
             OnStop = () => { _ = session.StopPressedAsync(); },
