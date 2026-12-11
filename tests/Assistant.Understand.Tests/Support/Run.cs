@@ -12,6 +12,12 @@ public sealed class Run
 {
     public static readonly UnderstandData Data = UnderstandData.Load();
 
+    /// <summary>The shipped data in slm.mode tool_calls with a plan cap of 5: the issue 7 tests (the shipped mode is planner since 10 Dec).</summary>
+    public static readonly UnderstandData ToolCallsData = Data with
+    {
+        Config = Data.Config with { Slm = Data.Config.Slm with { Mode = Understand.Config.SlmModes.ToolCalls, MaxPlanSteps = 5 } },
+    };
+
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 
     public Run(FakeApp app = FakeApp.Outlook, ListState list = ListState.None, Understand.Assist.ILanguageAssist? assist = null,

@@ -58,6 +58,8 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 }
                 matchScore = ranked[0].Score;
                 target = Targets.Of(ranked[0].Control, screen);
+                // "click Bold" on a toggle button is a toggle (flip), which Block 10 can check (review issue 6).
+                if (action == IntentAction.Invoke && ranked[0].Control.Patterns.Contains(ControlPattern.Toggle)) action = IntentAction.Toggle;
                 args["matched_phrase"] = match.Pattern.Text;
                 args["match_score"] = matchScore;
                 break;
@@ -70,12 +72,46 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             case SlotKind.App:
                 target = null;
                 args["matched_phrase"] = match.Pattern.Text;
-                args["app"] = match.SlotText;
+                args["app"] = match.SoundsLikeApp ?? match.SlotText;
+                // "open vs code" -> Visual Studio Code (app_aliases, practice-run gap 6, 10 Dec).
+                if (config.AppAliases.TryGetValue(TextNorm.Simplify(args["app"]!.GetValue<string>()), out var aliased)) args["app"] = aliased;
+                if (match.SoundsLikeApp is not null)
+                {
+                    // "open nodepad": the app the words sound like, scored so that Block 9 asks first.
+                    args["heard_app"] = match.SlotText;
+                    matchScore = match.SlotScore;
+                    args["match_score"] = matchScore;
+                }
                 break;
             case SlotKind.Number:
                 target = TargetOf(command, screen);
                 args["matched_phrase"] = match.Pattern.Text;
                 args["amount"] = NumberWords.TryParseAfter(match.SlotTokens.Select(t => t.Text).ToList(), match.Pattern.Prefix.Count > 0);
+                if (action == IntentAction.ClickNumber)
+                {
+                    // "click 5" (2026-12-09, review issue 5): the number is control c5 of this
+                    // snapshot, the number a numbers overlay shows on it.
+                    var number = args["amount"]!.GetValue<int>();
+                    args["number"] = number;
+                    var numbered = screen.Controls.FirstOrDefault(c => c.Id == $"c{number}");
+                    if (numbered is null)
+                    {
+                        var none = new JsonObject
+                        {
+                            ["heard"] = string.Join(' ', route.Body.Select(t => t.Text)),
+                            ["matched_phrase"] = match.Pattern.Text,
+                            ["reason"] = ReasonNoSuchNumber,
+                            ["number"] = number,
+                        };
+                        return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, none, speech.Confidence, span);
+                    }
+                    target = Targets.Of(numbered, screen);
+                }
+                break;
+            case SlotKind.Keys:
+                target = null;
+                args["matched_phrase"] = match.Pattern.Text;
+                args["keys"] = new JsonArray([.. KeyNames.Parse(match.SlotTokens.Select(t => t.Text).ToList())!.Select(k => JsonValue.Create(k))]);
                 break;
             default:
                 target = TargetOf(command, screen);
@@ -152,6 +188,9 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
 
     /// <summary>kind none: the phrase is a command whose action needs contract v2.</summary>
     public const string ReasonNeedsV2 = "needs_v2_action";
+
+    /// <summary>"click 9" with no control c9 on this screen: kind none, args.number.</summary>
+    public const string ReasonNoSuchNumber = "no_such_number";
 
     private static Intent Make(
         SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock,

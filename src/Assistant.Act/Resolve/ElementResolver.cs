@@ -22,12 +22,12 @@ public static class ActionTargets
 {
     /// <summary>Commands whose target in commands.yaml is focused_window.</summary>
     private static readonly HashSet<IntentAction> WindowActions =
-        [IntentAction.CloseWindow, IntentAction.MinimizeWindow, IntentAction.GoBack];
+        [IntentAction.CloseWindow, IntentAction.MinimizeWindow, IntentAction.GoBack, IntentAction.MaximizeWindow, IntentAction.RestoreWindow];
 
     /// <summary>Commands (and dictation) whose target in commands.yaml is focused_field.</summary>
     private static readonly HashSet<IntentAction> FieldActions =
     [
-        IntentAction.Select, IntentAction.Delete, IntentAction.Copy, IntentAction.Paste, IntentAction.Undo,
+        IntentAction.Select, IntentAction.Delete, IntentAction.Copy, IntentAction.Paste, IntentAction.Undo, IntentAction.Cut, IntentAction.Redo,
         IntentAction.Restore, IntentAction.ListStart, IntentAction.ListNext, IntentAction.ListEnd,
         IntentAction.Indent, IntentAction.Outdent, IntentAction.NewParagraph, IntentAction.NewLine, IntentAction.TypeText,
     ];

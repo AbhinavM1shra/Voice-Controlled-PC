@@ -69,7 +69,9 @@ public class Block5PortTests
     [Fact]
     public void Never_while_dictating()
     {
-        var results = new Run().SayAll("open notepad and switch to word | 0.95");
+        // routing.commands_in_text_fields is on by default since 10 Dec, 13:17; this checks dictation itself, so with it off.
+        var off = Run.Data with { Config = Run.Data.Config with { Routing = Run.Data.Config.Routing with { CommandsInTextFields = false } } };
+        var results = new Run(data: off).SayAll("open notepad and switch to word | 0.95");
 
         var (decision, intent) = Assert.Single(results);
         Assert.Equal(Mode.Dictation, decision.Mode);
@@ -128,10 +130,14 @@ public class Block5PortTests
     [Fact]
     public void A_bare_number_is_click_number_with_its_amount()
     {
+        // A v1 command since 2026-12-09 (review issue 5): control c3 of the snapshot.
         var (_, intent) = CommandMode().Say("three | 0.95");
 
-        Assert.Equal("click_number", intent!.Args["v2_action"]!.GetValue<string>());
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(IntentAction.ClickNumber, intent.Action);
         Assert.Equal(3, intent.Args["amount"]!.GetValue<int>());
+        Assert.Equal(3, intent.Args["number"]!.GetValue<int>());
+        Assert.Equal("c3", intent.Target!.ControlId);
     }
 
     [Theory]

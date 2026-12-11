@@ -8,7 +8,9 @@ using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
+using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
+using Assistant.Understand.Config;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Focus;
 using VoicePc.Routing;
@@ -20,7 +22,8 @@ namespace Assistant.Voice;
 /// screen is read (the Part 3 stand-in) so the snapshot is ready when the transcript arrives, and
 /// block 6b's menu is sent ahead; Part 2 makes the mode.decision and intent; Block 9 gates it and
 /// Block 10 acts. Focus changes keep Part 2's listening mode, and so Block 2's end-of-speech pause,
-/// current before anyone speaks. One utterance at a time, in order. Block 11: with a
+/// current before anyone speaks. One utterance at a time, in order; the one exception is "stop" or
+/// "cancel" said alone while an action runs, which goes to Block 8 at once to cancel it. Block 11: with a
 /// <see cref="BarFeed"/>, the partner's status bar shows all of it, and its stop and mode buttons
 /// come back here as intents (source pointer) on Block 8.
 /// </summary>
@@ -37,8 +40,9 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly VoicePcSpeechSource _speech;
     private readonly IClock _clock;
     private readonly VoiceLog _log;
+    private readonly string? _promptLog;
     private readonly ModeSync _mode;
-    private readonly nint _console;
+    private readonly OwnConsole _console;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
@@ -51,6 +55,14 @@ public sealed class VoiceSession : IAsyncDisposable
     private int? _askedIntentId;
     private int _lastUtteranceId;
     private int _lastSnapshotId;
+    private int _acting; // > 0 while the worker waits for Block 10 to finish an action
+    private readonly ConcurrentDictionary<int, Task<ActionResult>> _stoppedAtOnce = new();
+    // Block 6b field data (Phase 0, 10 Dec 2026), names only: the repair rules that fired since the
+    // last log line, each plan step sent (until its result), and each utterance's plan tool names.
+    private readonly ConcurrentQueue<string> _repairs = new();
+    private readonly Action<string> _onRepair;
+    private readonly ConcurrentDictionary<int, Intent> _planSteps = new();
+    private readonly ConcurrentDictionary<int, IReadOnlyList<string>> _planTools = new();
 
     private sealed record ScreenRead(Task<ScreenSnapshot> Snapshot, long StartedMs)
     {
@@ -58,7 +70,7 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
-        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null)
+        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null)
     {
         _bar = bar;
         Options = options;
@@ -70,19 +82,59 @@ public sealed class VoiceSession : IAsyncDisposable
         _speech = speech;
         _clock = clock;
         _log = new VoiceLog(options.LogPath, options.LogWords);
-        _console = windows.Platform.Windows.Foreground();
+        // The planner's live prompt, with words and screen text: only with --log-words (development).
+        _promptLog = options.LogWords && options.LogPath is { } logPath
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(logPath))!, "slm-prompts.txt")
+            : null;
+        _console = OwnConsole.Resolve(console ?? OwnConsole.Capture(), windows.Platform.Windows.TopLevelWindows(),
+            windows.Platform.Windows.ProcessName);
         _mode = new ModeSync(pipeline.State, mode =>
         {
             speech.SetMode(mode);
             bar?.ModeChanged(mode, pipeline.State.ChosenMode is not null);
         });
         pipeline.Escalation.Log += message => Print($"  (6b: {message})");
+        _onRepair = _repairs.Enqueue;
+        SlmRepairs.Fired += _onRepair;
+        bus.IntentPublished += intent =>
+        {
+            if (intent.Args[SlmEscalation.PlanIdArg] is null) return;
+            _planSteps[intent.IntentId] = intent;
+            if (pipeline.Escalation.PlanTools(intent.IntentId) is { } tools) _planTools.TryAdd(intent.UtteranceId, tools);
+        };
+        pipeline.Escalation.Prompted += (heard, user, tokens) =>
+        {
+            Print($"  (6b: prompt {(tokens is int t ? $"{t} tokens" : "size unknown")}, live part {user.Length} chars)");
+            if (_promptLog is not null)
+            {
+                try
+                {
+                    File.AppendAllText(_promptLog, $"==== {DateTimeOffset.Now:HH:mm:ss} \"{heard}\" ({(tokens is int n ? $"{n} tokens" : "tokens unknown")})\n{user}\n");
+                }
+                catch (IOException) { } // the log is a development aid
+            }
+        };
         pipeline.Escalation.NotAsked += (intent, why) => _notAsked[intent.IntentId] = why;
+        pipeline.Escalation.Asked += (utteranceId, question) =>
+        {
+            Print($"  Block 6b asks: {question}");
+            bar?.Notice(utteranceId, question);
+        };
     }
 
     public VoiceOptions Options { get; set; }
 
     public Mode? ListeningMode => _mode.Current;
+
+    /// <summary>The window no action may touch: this console, or the terminal hosting it (OwnConsole, 10 Dec).</summary>
+    public string GuardedConsole => _console.Description;
+
+    /// <summary>The guarded console's description when the window in front is it, else null.</summary>
+    private string? OnOwnConsole()
+    {
+        var front = _windows.Platform.Windows.Foreground();
+        return _console.Owns(front, front == 0 ? 0 : _windows.Platform.Windows.ProcessIdOf(front)) ? _console.Description : null;
+    }
 
     public void Start()
     {
@@ -109,7 +161,14 @@ public sealed class VoiceSession : IAsyncDisposable
             times.DecodeMs = d.DecodeMs;
             times.Hotwords = d.Hotwords;
         };
-        _speech.OnFinal += speech => Post(() => HeardAsync(speech));
+        _speech.OnFinal += speech =>
+        {
+            // "stop" while an action runs (review issue 6): straight to Block 8 like the bar's stop
+            // button, not behind the action on the worker. Everything else still waits its turn.
+            if (StopsAtOnce(speech, acting: Volatile.Read(ref _acting) > 0, asking: _bus.Pending is not null, _data.Commands))
+                _stoppedAtOnce[speech.UtteranceId] = StopAtOnceAsync(speech);
+            Post(() => HeardAsync(speech));
+        };
         _speech.OnNoSpeech += none => Post(() =>
         {
             _reads.TryRemove(none.UtteranceId, out _);
@@ -121,6 +180,27 @@ public sealed class VoiceSession : IAsyncDisposable
         _speech.OnNotice += notice => Print($"  ({notice})");
         _bus.ResultPublished += result =>
         {
+            // Each plan step's outcome as its own log line (Phase 0, 10 Dec 2026). Step 1's line
+            // leaves the repairs to the utterance's own line, written after it.
+            if (result.Status != ActionStatus.NeedsConfirm && _planSteps.TryRemove(result.IntentId, out var planned))
+            {
+                var first = planned.Args[SlmEscalation.PlanStepArg] is JsonValue v && v.TryGetValue<int>(out var n) && n == 1;
+                _log.Write(VoiceLog.StepEntry(planned, result, first ? [] : DrainRepairs()));
+            }
+            // Block 6b's multi-step requests: once the step before a window change has run, the rest
+            // of the request is planned on the new window (field run 10 Dec 2026).
+            // "stop" ends every queued 6b plan: no later step is sent.
+            if (result.Action == IntentAction.Stop && _pipeline.Escalation.ForgetAll() > 0) Print("  (Block 6b: stop: the rest of the plan is dropped)");
+            // Block 6b's planner queue: each step's result sends the next step, bound to a fresh screen.
+            if (_pipeline.Escalation.IsQueued(result.IntentId))
+            {
+                if (result.Status != ActionStatus.NeedsConfirm) Post(() => NextStepAsync(result));
+            }
+            else if (_pipeline.Escalation.Continues(result.IntentId))
+            {
+                if (result.Status is ActionStatus.Done or ActionStatus.Already) Post(() => ContinueAsync(result.IntentId, result.UtteranceId));
+                else if (result.Status != ActionStatus.NeedsConfirm) _pipeline.Forget(result.IntentId);
+            }
             if (result.IntentId == _askedIntentId && result.Status == ActionStatus.Dropped && result.Say is null)
             {
                 _askedIntentId = null;
@@ -280,6 +360,16 @@ public sealed class VoiceSession : IAsyncDisposable
             Print(ContractJson.Serialize(speech, Options.Pretty));
         }
 
+        if (_stoppedAtOnce.TryRemove(speech.UtteranceId, out var stopping))
+        {
+            _reads.TryRemove(speech.UtteranceId, out _);
+            var stopped = await stopping.ConfigureAwait(false);
+            times.ActionDoneMs = _clock.NowMs;
+            Print("  (handled when it was heard: it stopped the action that was running)");
+            _log.Write(VoiceLog.Entry(speech, [], [stopped], times, Options.LogWords));
+            return;
+        }
+
         if (_bus.Pending is not null && YesOrNo(speech.Text) is { } yes)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
@@ -316,8 +406,11 @@ public sealed class VoiceSession : IAsyncDisposable
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results);
         var actions = new List<ActionResult>();
-        foreach (var (decision, intent) in results)
+        var refused = new List<string>();
+        var windowChanged = false;
+        foreach (var (decision, understood) in results)
         {
+            var intent = understood;
             string? notAsked = null;
             if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
             foreach (var line in BlockLines.Part2(decision, intent, notAsked)) Print(line);
@@ -329,14 +422,38 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print(intent is null ? "(none)" : ContractJson.Serialize(intent, Options.Pretty));
             }
             if (intent is null || !Options.Act) continue;
-            if (ActsOnForeground(intent.Action) && _windows.Platform.Windows.Foreground() == _console)
+            if (windowChanged && intent.Kind == IntentKind.Command)
             {
+                // "switch to notepad and close it": close is read again on the window now in front
+                // (third field run, 10 Dec: it asked to close Chrome, the window the words were heard on).
+                await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+                var fresh = CaptureSafely();
+                Prepare(fresh);
+                var rebound = _pipeline.Rebind(intent, fresh);
+                Print($"  (next command read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\", snapshot {fresh.SnapshotId}" +
+                      $"{(rebound.Target?.Name != intent.Target?.Name ? $": target \"{rebound.Target?.Name}\"" : "")})");
+                intent = rebound;
+            }
+            if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
+            {
+                // Logged too (practice-run gap 2, 10 Dec): an action never run used to leave no trace.
+                refused.Add($"{ContractEnum.ToWire(intent.Action)}: would act on this console ({where})");
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
                 _bar?.Warn(speech.UtteranceId, "Not run: it would act on the voice console. Switch to the app first.");
                 continue;
             }
-            var result = await _bus.Publish(intent).ConfigureAwait(false); // Block 8: the only way to Block 9
+            Interlocked.Increment(ref _acting);
+            ActionResult result;
+            try
+            {
+                result = await _bus.Publish(intent).ConfigureAwait(false); // Block 8: the only way to Block 9
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _acting);
+            }
             actions.Add(result);
+            if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
         }
         times.ActionDoneMs = _clock.NowMs;
@@ -346,7 +463,126 @@ public sealed class VoiceSession : IAsyncDisposable
               $"end of speech -> transcript {VoiceLog.Ms(UtteranceTimes.Between(times.SpeechEndMs, times.TranscriptMs))} (decode {VoiceLog.Ms(times.DecodeMs)}) " +
               $"-> intent {VoiceLog.Ms(UtteranceTimes.Between(times.TranscriptMs, times.IntentMs))} " +
               $"-> action done {VoiceLog.Ms(UtteranceTimes.Between(times.IntentMs, times.ActionDoneMs))}");
-        _log.Write(VoiceLog.Entry(speech, results, actions, times, Options.LogWords));
+        _planTools.TryRemove(speech.UtteranceId, out var planTools);
+        _log.Write(VoiceLog.Entry(speech, results, actions, times, Options.LogWords, refused, VoiceLog.Slm(planTools, DrainRepairs())));
+    }
+
+    /// <summary>The repair rules that fired since the last log line took them.</summary>
+    private List<string> DrainRepairs()
+    {
+        var drained = new List<string>();
+        while (_repairs.TryDequeue(out var rule)) drained.Add(rule);
+        return drained;
+    }
+
+    /// <summary>Block 6b's model started or stopped answering: say so on the bar too (third field run, 10 Dec: it stopped, and only the console said so).</summary>
+    public void ModelChanged(bool up) =>
+        _bar?.Notice(Volatile.Read(ref _lastUtteranceId), up
+            ? "The language model is answering again: longer commands work."
+            : "The language model stopped answering: only exact commands work until it is back.", warning: !up);
+
+    /// <summary>How long a new window gets to draw its controls before block 6b reads it for the next round.</summary>
+    private static readonly TimeSpan SettleBeforeNextRound = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>
+    /// Block 6b's next round of a multi-step request: read the window now in front, ask the model
+    /// for what is left of the words, and send each step through Block 8 like any other intent
+    /// (Block 9 asks about the new steps, since the user has not heard them yet).
+    /// </summary>
+    /// <summary>
+    /// A step of a queued 6b plan has a result: read the screen as it is now (after a short settle
+    /// when the step ran, so a new window has drawn its controls), then send the next step, a
+    /// repair, or say where the plan stopped.
+    /// </summary>
+    private async Task NextStepAsync(ActionResult result)
+    {
+        if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+        var snapshot = CaptureSafely();
+        Prepare(snapshot);
+        var next = await _pipeline.NextStepAsync(result, snapshot).ConfigureAwait(false);
+        if (next.Notice is { } notice)
+        {
+            Print($"  Block 6b: {notice}");
+            _bar?.Notice(result.UtteranceId, notice, warning: true);
+        }
+        else if (next.Say is { Key: SayKeys.PlanDone } done && BarFeed.Notice(done) is { } said)
+        {
+            Print($"  Block 6b: {said}"); // Phase 4
+        }
+        await SendStepsAsync(next.Intents, "next step").ConfigureAwait(false);
+    }
+
+    /// <summary>Sends a plan's next intents through Block 8, one at a time, never onto this console.</summary>
+    private async Task SendStepsAsync(IReadOnlyList<Intent> intents, string what)
+    {
+        foreach (var intent in intents)
+        {
+            Print($"  Block 6b  {what}: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}");
+            if (Options.Json)
+            {
+                Print("-- intent");
+                Print(ContractJson.Serialize(intent, Options.Pretty));
+            }
+            if (!Options.Act) continue;
+            if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
+            {
+                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console ({where}).");
+                _pipeline.Forget(intent.IntentId);
+                continue;
+            }
+            Interlocked.Increment(ref _acting);
+            ActionResult result;
+            try
+            {
+                result = await _bus.Publish(intent).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _acting);
+            }
+            Report(result);
+        }
+    }
+
+    private async Task ContinueAsync(int intentId, int utteranceId)
+    {
+        await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+        var snapshot = CaptureSafely();
+        Prepare(snapshot);
+        Print($"  (#{utteranceId} goes on in {snapshot.FocusedApp.Name} \"{snapshot.FocusedApp.WindowTitle}\", {snapshot.Controls.Count} controls, snapshot {snapshot.SnapshotId})");
+        var intents = await _pipeline.ContinueAsync(intentId, snapshot).ConfigureAwait(false);
+        if (intents.Count == 0)
+        {
+            Print("  Block 6b  nothing left to do in the new window");
+            return;
+        }
+        foreach (var intent in intents)
+        {
+            Print($"  Block 6b  next step: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}");
+            if (Options.Json)
+            {
+                Print("-- intent");
+                Print(ContractJson.Serialize(intent, Options.Pretty));
+            }
+            if (!Options.Act) continue;
+            if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
+            {
+                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console ({where}).");
+                _pipeline.Forget(intent.IntentId);
+                continue;
+            }
+            Interlocked.Increment(ref _acting);
+            ActionResult result;
+            try
+            {
+                result = await _bus.Publish(intent).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _acting);
+            }
+            Report(result);
+        }
     }
 
     /// <summary>
@@ -377,7 +613,17 @@ public sealed class VoiceSession : IAsyncDisposable
             _askedIntentId = null;
             return rejected;
         }
-        if (await _bus.Confirm().ConfigureAwait(false) is { } confirmed)
+        Interlocked.Increment(ref _acting);
+        ActionResult? confirmed;
+        try
+        {
+            confirmed = await _bus.Confirm().ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _acting);
+        }
+        if (confirmed is not null)
         {
             _askedIntentId = null;
             Report(confirmed);
@@ -399,6 +645,45 @@ public sealed class VoiceSession : IAsyncDisposable
         Print("");
         Print("  (Block 11: the bar's stop button)");
         Report(await _bus.Publish(stop).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// "stop" or "cancel" heard while Block 10 runs an action (long typing): a stop intent at once,
+    /// the same path as the bar's stop button, so the action's cancel token fires now. Part 2 never
+    /// sees these words (it is busy on the worker); the utterance is logged when its turn comes.
+    /// </summary>
+    private async Task<ActionResult> StopAtOnceAsync(SpeechResult speech)
+    {
+        var stop = StopIntent(speech, Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
+        Print("");
+        Print($"#{speech.UtteranceId} heard \"{speech.Text}\" while an action runs: stop now");
+        var result = await _bus.Publish(stop).ConfigureAwait(false);
+        Report(result);
+        return result;
+    }
+
+    /// <summary>
+    /// The least confidence for "stop" to skip the queue: Block 9's run threshold (0.85), so it runs
+    /// rather than asks (a yes would wait behind the action). Below it, "stop" waits its turn as before.
+    /// </summary>
+    public const double StopAtOnceConfidence = 0.85;
+
+    /// <summary>Whether these words skip the queue: "stop" or "cancel" alone, clearly heard, while an action runs and no question waits.</summary>
+    public static bool StopsAtOnce(SpeechResult speech, bool acting, bool asking, CommandCatalog commands) =>
+        acting && !asking && speech.Confidence >= StopAtOnceConfidence && IsStopWords(speech.Text, commands);
+
+    /// <summary>The stop intent for words that skip the queue: like the bar's button, but spoken (source speech, the words' confidence).</summary>
+    public static Intent StopIntent(SpeechResult speech, int snapshotId, long nowMs) =>
+        Pressed(IntentAction.Stop, [], speech.UtteranceId, snapshotId, nowMs) with { Source = IntentSource.Speech, Confidence = speech.Confidence };
+
+    /// <summary>The stop command's own phrases ("stop", "cancel") said alone; nothing longer.</summary>
+    public static bool IsStopWords(string text, CommandCatalog commands)
+    {
+        var said = TextNorm.Simplify(text);
+        return said.Length > 0 && commands.Commands
+            .Where(c => c.Action == IntentAction.Stop)
+            .SelectMany(c => c.Patterns)
+            .Any(p => TextNorm.Simplify(p.Text) == said);
     }
 
     /// <summary>
@@ -465,7 +750,11 @@ public sealed class VoiceSession : IAsyncDisposable
             Print(ContractJson.Serialize(result, Options.Pretty));
         }
         Print($"  Block 11 would say: {(result.Say is { } s ? $"{s.Key} {s.Args.ToJsonString()}" : "(nothing)")}");
-        if (result.Status == ActionStatus.NeedsConfirm)
+        if (result.Status == ActionStatus.NeedsConfirm && result.Say?.Key == SayKeys.ConfirmPlanStep)
+        {
+            Print("  Block 9: a later step of the plan; it waits for the answer to the plan's question.");
+        }
+        else if (result.Status == ActionStatus.NeedsConfirm)
         {
             _askedIntentId = result.IntentId;
             Print("  Block 9 asks first: say yes or no within 10 s.");
@@ -495,6 +784,7 @@ public sealed class VoiceSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _focus?.Dispose();
+        SlmRepairs.Fired -= _onRepair;
         await _speech.DisposeAsync().ConfigureAwait(false);
         _work.Writer.TryComplete();
         if (_worker is not null) await _worker.ConfigureAwait(false);

@@ -19,23 +19,23 @@ public sealed class PreFlight(ActPlatform platform)
         var processId = foreground == 0 ? 0 : windows.ProcessIdOf(foreground);
         var process = processId == 0 ? "" : windows.ProcessName(processId);
 
-        // focus_changed: against the intent's snapshot while it is the screen model's latest; for an
-        // intent confirmed after Block 9's question, against the screen the question was asked on
-        // (the "yes" starts a new screen read, so the intent's own snapshot is never the latest by
-        // then, and the target would be looked up by name in whatever app is in front).
-        if (FocusReference(context) is { } snapshot)
+        // focus_changed: the app in front must be the one the intent is for (ActContext.ExpectedApp:
+        // the app an earlier step of the same utterance brought up, else the app of the intent's own
+        // snapshot even after newer screen reads, else the screen Block 9 asked on). Otherwise the
+        // target would be looked up by name, or the text typed, in whatever app is in front: a
+        // command queued behind typing, or a "yes", after the user moved to another app.
+        if (Expected(context) is { } expected)
         {
-            if (!SameProcess(process, snapshot.FocusedApp.Process))
+            if (!SameProcess(process, expected.Process))
             {
-                var when = context.Snapshot is null ? " when Block 9 asked" : "";
-                context.Note($"focus_changed: {process} is in front, the intent was for {snapshot.FocusedApp.Process}{when}");
-                return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, snapshot.FocusedApp.Name));
+                context.Note($"focus_changed: {process} is in front, the intent was for {expected.Process}");
+                return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, expected.Name));
             }
         }
         else
         {
             var latest = context.Screen is null ? "none" : context.Screen.SnapshotId.ToString();
-            context.Note($"focus_changed check skipped: intent snapshot {context.Intent.SnapshotId}, latest snapshot {latest}");
+            context.Note($"focus_changed check skipped: no screen names the app for intent snapshot {context.Intent.SnapshotId}, latest snapshot {latest}");
         }
 
         // elevated_window: SendInput into an admin window fails silently, so never try.
@@ -67,11 +67,15 @@ public sealed class PreFlight(ActPlatform platform)
     }
 
     /// <summary>
-    /// The snapshot whose app must still be in front: the intent's own while it is the latest, else
-    /// the one Block 9 asked on (when it names an app: an empty screen model knows none).
+    /// The app that must still be in front: what the executor chose (<see cref="ActContext.ExpectedApp"/>),
+    /// else, for a context made without it, the intent's own snapshot while it is the latest, then
+    /// the one Block 9 asked on.
     /// </summary>
-    private static ScreenSnapshot? FocusReference(ActContext context) =>
-        context.Snapshot ?? (context.AskedOn is { FocusedApp.Process.Length: > 0 } asked ? asked : null);
+    private static FocusedApp? Expected(ActContext context) =>
+        context.ExpectedApp
+        ?? context.Snapshot?.FocusedApp
+        ?? (context.AskedOn is { FocusedApp.Process.Length: > 0 } asked ? asked.FocusedApp : null); // an empty screen model knows no app
+
 
     /// <summary>not_enabled: the control is disabled. Null: enabled.</summary>
     public static ActOutcome? CheckEnabled(IUiElement element, string name) =>

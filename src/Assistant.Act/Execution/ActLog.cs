@@ -4,7 +4,9 @@ using Assistant.Contracts;
 namespace Assistant.Act.Execution;
 
 /// <summary>
-/// Appends one JSON line per action.result: {"result": {...}, "text_length": n or null, "notes": [...]}.
+/// Appends one JSON line per action.result: {"time": "2026-12-10T10:38:12.345+05:30", "session":
+/// "20261210-103801-4f2a", "result": {...}, "text_length": n or null, "notes": [...]} (time and
+/// session: <see cref="LogSession"/>, added 10 Dec so runs can be told apart).
 /// No words are written here: the say args that carry them (<see cref="WordArgs"/>: typed's text,
 /// heard.type_that's heard) are left out of the line, and type_text logs its length only. Block 11
 /// still gets the whole result. Logging never throws.
@@ -24,6 +26,8 @@ public sealed class ActLog(string path)
         {
             var line = new JsonObject
             {
+                ["time"] = LogSession.Now(),
+                ["session"] = LogSession.Id,
                 ["result"] = WithoutWords(ContractJson.ToNode(result)),
                 ["text_length"] = textLength,
                 ["notes"] = new JsonArray([.. notes.Select(n => (JsonNode?)JsonValue.Create(n))]),
@@ -65,6 +69,24 @@ public sealed class ActLog(string path)
         }
         return System.IO.Path.Combine(Environment.CurrentDirectory, "demo", "output", "act-log.jsonl");
     }
+}
+
+/// <summary>
+/// What ties log lines to a run (practice-run gap 10, 10 Dec 2026): the wall-clock time of each line
+/// (local, ISO 8601 with the offset) and one id per process, shared by act-log.jsonl and
+/// voice-log.jsonl. t_ms restarts with every run; these do not.
+/// </summary>
+public static class LogSession
+{
+    /// <summary>This run's id: its start time and 4 random hex digits ("20261210-103801-4f2a").</summary>
+    public static string Id { get; } =
+        $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):x4}";
+
+    /// <summary>Now, as written in the logs: "2026-12-10T10:38:12.345+05:30".</summary>
+    public static string Now() => Format(DateTimeOffset.Now);
+
+    public static string Format(DateTimeOffset time) =>
+        time.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 /// <summary>The last results that carry an undo step, oldest first. Recorded only: nothing undoes yet.</summary>

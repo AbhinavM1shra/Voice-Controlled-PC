@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Assistant.Contracts;
 using Assistant.Speech.VoicePc;
 using VoicePc.Execution;
@@ -29,10 +30,19 @@ public sealed class BarFeed(AppClock clock)
     /// <summary>How long the "answer the app's dialog" hint stays, unless the user speaks first.</summary>
     public static readonly TimeSpan DialogHintHold = TimeSpan.FromSeconds(30);
 
+    /// <summary>A command dropped below the ask band (failed.not_caught, practice-run gap 3).</summary>
+    public const string NotCaught = "Didn't catch that. Say it again.";
+
+    /// <summary>The hint for "scratch that" with nothing to scratch (failed.no_dictation).</summary>
+    public const string NothingToScratch = "Nothing to scratch: no dictation since the last command.";
+
     private const int RecentIds = 1024;
 
     private readonly Lock _lock = new();
     private readonly Dictionary<int, PlanStepInfo> _open = [];
+
+    /// <summary>A 6b plan's whole read-back, by its first intent: the one question names every step.</summary>
+    private readonly Dictionary<int, string> _readBack = [];
     private readonly HashSet<int> _seen = [];
     private readonly Queue<int> _seenOrder = new();
 
@@ -50,7 +60,13 @@ public sealed class BarFeed(AppClock clock)
     public void Routed(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results)
     {
         var routes = results.Select(r => Route(clock.Mono(r.Decision.TMs), speech.UtteranceId, r.Decision, r.Intent)).ToList();
-        lock (_lock) Emit(new UtteranceRouted(clock.Mono(results.Count > 0 ? results[^1].Decision.TMs : speech.TMs), speech.UtteranceId, speech.Text, routes));
+        lock (_lock)
+        {
+            Emit(new UtteranceRouted(clock.Mono(results.Count > 0 ? results[^1].Decision.TMs : speech.TMs), speech.UtteranceId, speech.Text, routes));
+            // "what can I say" (practice-run gap 1, 10 Dec): his model opens help on the route event itself,
+            // as his router publishes it, not on the summary above.
+            foreach (var help in routes.OfType<CommandRoute>().Where(r => r.Match?.Id == CommandIds.WhatCanISay)) Emit(help);
+        }
     }
 
     /// <summary>Block 8's observers: each intent becomes a plan as it goes to Block 9, and ends with its result.</summary>
@@ -80,6 +96,12 @@ public sealed class BarFeed(AppClock clock)
         lock (_lock) Emit(new UserNotice(Now(), NoticeKind.Warning, text) { UtteranceId = utteranceId });
     }
 
+    /// <summary>A notice for the bar: information (a plan read back) or a warning (a step that stopped a plan).</summary>
+    public void Notice(int utteranceId, string text, bool warning = false)
+    {
+        lock (_lock) Emit(new UserNotice(Now(), warning ? NoticeKind.Warning : NoticeKind.Info, text) { UtteranceId = utteranceId });
+    }
+
     /// <summary>One routing decision, in his terms.</summary>
     public static RouteEvent Route(TimeSpan time, long utteranceId, ModeDecision decision, Intent? intent)
     {
@@ -93,8 +115,14 @@ public sealed class BarFeed(AppClock clock)
                     decision.Mode == Mode.Sleep ? RouteReason.Sleeping : RouteReason.Empty, "nothing to act on");
             case { Kind: IntentKind.Dictation }:
                 return new DictationTextRoute(time, utteranceId, Arg(intent, "text") ?? words, mode, reason);
+            case { Kind: IntentKind.None } when Arg(intent, "reason") == "noise":
+                return new IgnoredRoute(time, utteranceId, words, mode, RouteReason.LowConfidence, "too faint to type"); // gap 4, 10 Dec
             case { Kind: IntentKind.None } when intent.Args.ContainsKey("verbatim"):
                 return new IgnoredRoute(time, utteranceId, words, mode, RouteReason.Filler, "only fillers"); // Block 7
+            case { Kind: IntentKind.None } when Arg(intent, "v2_action") == "show_help":
+                // "what can I say" (practice-run gap 1, 10 Dec): his bar opens its help panel for this id.
+                return new CommandRoute(time, utteranceId, words, mode, reason, words,
+                    new CommandMatch(CommandIds.WhatCanISay, PhraseTarget.Command, Arg(intent, "matched_phrase") ?? words, new Dictionary<string, string>()), (float)intent.Confidence);
             case { Kind: IntentKind.None }:
                 return new CommandRoute(time, utteranceId, Arg(intent, "heard") ?? words, mode, reason, words, null, (float)intent.Confidence);
             default:
@@ -106,10 +134,30 @@ public sealed class BarFeed(AppClock clock)
         }
     }
 
+    /// <summary>
+    /// The words for the say keys added on 10 Dec (practice-run gaps 1 and 3), for the bar and the
+    /// console: "Not supported yet: volume up.", "Showing what you can say.", "Didn't catch that.
+    /// Say it again." Null for any other key.
+    /// </summary>
+    public static string? Notice(SayMessage? say) => say?.Key switch
+    {
+        SayKeys.FailedNotSupportedYet => say.Args["action"] is JsonValue a && a.TryGetValue<string>(out var action) && action.Length > 0
+            ? $"Not supported yet: {action.Replace('_', ' ')}."
+            : "Not supported yet.",
+        SayKeys.HelpShown => "Showing what you can say.",
+        SayKeys.FailedNotCaught => NotCaught,
+        // Phase 4 (11 Dec 2026): a step whose after-check failed, and how a 6b plan ended.
+        SayKeys.FailedCheck => $"Couldn't {Words(Text(say, "action"))} {Text(say, "name")}: {Text(say, "why")}.",
+        SayKeys.PlanDone => "Done.",
+        SayKeys.PlanStopped => $"Couldn't finish: step {Text(say, "step")} of {Text(say, "of")}, {Text(say, "what")}: {Text(say, "why")}.",
+        _ => null,
+    };
+
     /// <summary>The bar's short wording for a step: "Open Notepad", "Click Send", "Type “hello there”".</summary>
     public static string Title(Intent intent)
     {
-        if (intent.Kind == IntentKind.Dictation) return $"Type “{Shorten(Arg(intent, "text") ?? "")}”";
+        if (intent.Kind == IntentKind.Dictation || intent.Action == IntentAction.TypeText) return $"Type “{Shorten(Arg(intent, "text") ?? "")}”";
+        if (FormatOrListTitle(intent) is { } own) return own; // their target is just the focused field
         var name = intent.Target?.Name ?? Capitalise(Arg(intent, "app"));
         var verb = intent.Action switch
         {
@@ -122,6 +170,49 @@ public sealed class BarFeed(AppClock clock)
         return name is { Length: > 0 } ? $"{verb} {name}" : verb!;
     }
 
+    /// <summary>
+    /// format and the list actions (review issue 4): "Bold that", "Italics on", "Heading 2",
+    /// "Normal text", "Start numbered list", "Next item", "End list", "Indent", "Outdent". Since issue 5:
+    /// "Press Ctrl+S", "Click 5 (Send)", "Show numbers", "Hide numbers".
+    /// </summary>
+    private static string? FormatOrListTitle(Intent intent)
+    {
+        switch (intent.Action)
+        {
+            case IntentAction.Format:
+            {
+                var style = Arg(intent, "style");
+                var scope = Arg(intent, "scope");
+                if (style is "heading_1" or "heading_2" or "heading_3") return $"Heading {style[^1]}";
+                if (style == "normal") return "Normal text";
+                var word = style switch { "bold" => "Bold", "italic" => scope is "on" or "off" ? "Italics" : "Italicize", "underline" => "Underline", _ => "Format" };
+                return scope switch { "on" => $"{word} on", "off" => $"{word} off", "that" => $"{word} that", _ => word };
+            }
+            case IntentAction.ListStart:
+                return Arg(intent, "list_type") == "numbered" ? "Start numbered list" : "Start bulleted list";
+            case IntentAction.ListNext:
+                return "Next item";
+            case IntentAction.ListEnd:
+                return "End list";
+            case IntentAction.Indent:
+                return "Indent";
+            case IntentAction.Outdent:
+                return "Outdent";
+            // Priority commands (2026-12-09, review issue 5)
+            case IntentAction.PressKeys when intent.Args["keys"] is System.Text.Json.Nodes.JsonArray keys:
+                return $"Press {KeyWireNames.Display(keys.Select(k => k?.GetValue<string>() ?? ""))}";
+            case IntentAction.ClickNumber:
+            {
+                var number = intent.Args["number"]?.ToJsonString() ?? "";
+                return intent.Target?.Name is { Length: > 0 } clicked ? $"Click {number} ({clicked})" : $"Click {number}";
+            }
+            case IntentAction.ShowNumbers:
+                return Arg(intent, "state") == "off" ? "Hide numbers" : "Show numbers";
+            default:
+                return null;
+        }
+    }
+
     private void Started(Intent intent)
     {
         if (intent.Kind == IntentKind.None) return; // nothing to run; its result may carry a hint
@@ -130,6 +221,7 @@ public sealed class BarFeed(AppClock clock)
         {
             if (!Remember(intent.IntentId)) return; // the same intent_id again: Block 8 drops it
             _open[intent.IntentId] = step;
+            if (intent.Args["plan_readback"] is JsonValue rb && rb.TryGetValue<string>(out var readBack) && readBack.Length > 0) _readBack[intent.IntentId] = readBack;
             var now = Now();
             Emit(new PlanQueued(now, intent.IntentId, intent.UtteranceId, [step], Preview: false));
             Emit(new StepStarted(now, intent.IntentId, 0));
@@ -148,20 +240,44 @@ public sealed class BarFeed(AppClock clock)
                 {
                     Emit(new UserNotice(now, NoticeKind.Hint, $"Heard “{heard}”. Say “type that” to type it.") { UtteranceId = result.UtteranceId });
                 }
+                else if (result.Say?.Key is SayKeys.FailedNoDictation)
+                {
+                    Emit(new UserNotice(now, NoticeKind.Hint, NothingToScratch) { UtteranceId = result.UtteranceId }); // review issue 6
+                }
+                else if (result.Say?.Key is SayKeys.FailedNotSupportedYet)
+                {
+                    Emit(new UserNotice(now, NoticeKind.Info, Notice(result.Say)!) { UtteranceId = result.UtteranceId }); // gap 1, 10 Dec
+                }
                 return;
             }
             if (result.Status == ActionStatus.NeedsConfirm)
             {
-                Emit(new UserNotice(now, NoticeKind.Question, $"{step.Title}? Say yes or no.") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
+                // Issue 7: a 6b plan asks once, on its first step; the later steps only wait for that answer.
+                if (result.Say?.Key == SayKeys.ConfirmPlanStep) return;
+                // Phase 4: Block 5 was unsure the words in a text field were a command.
+                var typeIt = result.Say?.Args["reason"] is JsonValue why && why.TryGetValue<string>(out var w) && w == "type_or_do"
+                    ? " Or say \"type that\" to type it." : "";
+                if (_readBack.Remove(result.IntentId, out var whole))
+                {
+                    Emit(new UserNotice(now, NoticeKind.Question, $"{whole}? Say yes or no.{typeIt}") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
+                    return;
+                }
+                var more = result.Say?.Args["plan_steps"] is JsonValue steps && steps.TryGetValue<int>(out var n) && n > 1
+                    ? $", then {n - 1} more step{(n == 2 ? "" : "s")}" : "";
+                Emit(new UserNotice(now, NoticeKind.Question, $"{step.Title}{more}? Say yes or no.{typeIt}") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
                 return;
             }
             _open.Remove(result.IntentId);
+            _readBack.Remove(result.IntentId);
             var (status, outcome, message) = result.Status switch
             {
+                // A command heard below the ask band (practice-run gap 3, 10 Dec): failed, so the error earcon plays.
+                ActionStatus.Dropped when result.Say?.Key == SayKeys.FailedNotCaught => (StepStatus.Failed, PlanOutcome.Failed, NotCaught),
                 ActionStatus.Done or ActionStatus.Already => (StepStatus.Succeeded, PlanOutcome.Succeeded, (string?)null),
                 ActionStatus.Cancelled => (StepStatus.Cancelled, PlanOutcome.Cancelled, "Stopped"),
                 ActionStatus.Dropped => (StepStatus.Cancelled, PlanOutcome.Cancelled, $"Not done: {step.Title}"),
                 _ when result.Error == ActionErrors.DialogWaiting => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: waiting for your answer"),
+                _ when result.Say?.Key == SayKeys.FailedCheck => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Text(result.Say, "why")}"),
                 _ => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Words(result.Error ?? ContractEnum.ToWire(result.Status))}"),
             };
             Emit(new StepFinished(now, result.IntentId, 0, status, message));
@@ -227,6 +343,14 @@ public sealed class BarFeed(AppClock clock)
         intent.Args[name] is { } value && value.GetValueKind() == System.Text.Json.JsonValueKind.String ? value.GetValue<string>() : null;
 
     private static string Words(string code) => code.Replace('_', ' ');
+
+    /// <summary>A say arg as text ("" when missing).</summary>
+    private static string Text(SayMessage? say, string name) => say?.Args[name] switch
+    {
+        JsonValue v when v.TryGetValue<string>(out var s) => s,
+        JsonValue v => v.ToJsonString(),
+        _ => "",
+    };
 
     private static string Shorten(string text) => text.Length <= 40 ? text : text[..39].TrimEnd() + "…";
 

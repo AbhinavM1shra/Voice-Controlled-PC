@@ -175,6 +175,51 @@ public class HandlerTests
     }
 
     [Fact]
+    public async Task Invoke_on_a_toggle_button_flips_it_and_checks_the_new_state()
+    {
+        // Review issue 6: "click Bold" used to press Invoke and could not tell whether Bold changed.
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+        bold.CanInvoke = true;
+
+        var (outcome, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Bold);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.True(outcome.Verified);
+        Assert.Equal(("off", "on"), (outcome.StateBefore, outcome.StateAfter));
+        Assert.Equal(SayKeys.ToggleOn, outcome.Say!.Key);
+        Assert.Equal(["Toggle"], bold.Calls); // Toggle, not Invoke
+        Assert.Equal(ToggleValue.On, bold.ToggleState);
+    }
+
+    [Fact]
+    public async Task Invoke_on_a_toggle_button_that_does_not_change_is_not_changed()
+    {
+        var fake = new FakePlatform();
+        var bold = fake.AddControl("Bold", "CheckBox");
+        bold.ToggleState = ToggleValue.Off;
+        bold.OnToggle = () => { }; // the app ignores it
+
+        var (outcome, _) = await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Bold);
+
+        Assert.NotEqual(ActionStatus.Done, outcome.Status);
+        Assert.Equal("off", outcome.StateBefore);
+    }
+
+    [Fact]
+    public async Task Invoke_on_a_plain_button_still_invokes()
+    {
+        var fake = new FakePlatform();
+        var send = fake.AddControl("Send", "Button", "SendButton");
+        send.CanInvoke = true;
+
+        await Run(fake, new InvokeHandler(fake.Platform), IntentAction.Invoke, Intents.Send);
+
+        Assert.Equal(["Invoke"], send.Calls);
+    }
+
+    [Fact]
     public async Task Invoke_with_no_visible_change_is_done_but_not_verified()
     {
         var fake = new FakePlatform();
@@ -988,8 +1033,7 @@ public class HandlerTests
 
     private static readonly IntentAction[] Unsupported =
     [
-        IntentAction.ListStart, IntentAction.ListNext, IntentAction.ListEnd, IntentAction.Indent,
-        IntentAction.Outdent, IntentAction.Delete, IntentAction.Restore,
+        IntentAction.Delete, IntentAction.Restore,
     ];
 
     [Fact]

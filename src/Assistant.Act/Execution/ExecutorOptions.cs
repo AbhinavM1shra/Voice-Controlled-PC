@@ -23,16 +23,40 @@ public sealed record ExecutorOptions
     /// <summary>type_text types one character at a time (25 ms each), so it gets this much more per character.</summary>
     public TimeSpan TypingTimePerChar { get; init; } = TimeSpan.FromMilliseconds(40);
 
-    public TimeSpan TimeoutFor(IntentAction action) => action == IntentAction.OpenApp ? OpenAppTimeout : ActionTimeout;
+    public TimeSpan TimeoutFor(IntentAction action) => action switch
+    {
+        IntentAction.OpenApp or IntentAction.Open => OpenAppTimeout,
+        // Phase 2: a set, then up to 1.5 s for the read-back to agree (brightness fades in).
+        IntentAction.SystemSet => ActionTimeout + TimeSpan.FromSeconds(3),
+        _ => ActionTimeout,
+    };
 
-    /// <summary>As <see cref="TimeoutFor(IntentAction)"/>, plus <see cref="TypingTimePerChar"/> for each character of type_text.</summary>
-    public TimeSpan TimeoutFor(Intent intent)
+    /// <summary>
+    /// As <see cref="TimeoutFor(IntentAction)"/>, plus <see cref="TypingTimePerChar"/> for each
+    /// character of type_text, and for each character of the last dictation that a delete
+    /// ("scratch that": Backspace per character) or a format ("bold that": Shift+Left per character)
+    /// goes over. A long dictation used to time out part-way through "scratch that".
+    /// </summary>
+    public TimeSpan TimeoutFor(Intent intent, TypedRecord? lastTyped = null)
     {
         var timeout = TimeoutFor(intent.Action);
         if (intent.Action == IntentAction.TypeText
             && intent.Args["text"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var text))
         {
             timeout += TypingTimePerChar * text.Length;
+        }
+        else if (intent.Action is IntentAction.Delete or IntentAction.Format && lastTyped is not null)
+        {
+            // Markdown around the text goes over it twice (left, then right).
+            timeout += TypingTimePerChar * lastTyped.Chars * 2;
+        }
+        else if (intent.Action == IntentAction.PressKeys)
+        {
+            // args.times taps, and brightness through WMI (PowerShell, about 1-2 s): 10 Dec 2026.
+            if (intent.Args["times"] is System.Text.Json.Nodes.JsonValue t && t.TryGetValue<int>(out var times) && times > 1)
+                timeout += TypingTimePerChar * Math.Min(times, 50);
+            if (intent.Args["keys"]?.ToJsonString().Contains("brightness_", StringComparison.Ordinal) == true)
+                timeout += TimeSpan.FromSeconds(8);
         }
         return timeout;
     }

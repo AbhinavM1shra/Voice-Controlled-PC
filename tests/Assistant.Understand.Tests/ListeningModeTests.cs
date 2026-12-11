@@ -7,7 +7,7 @@ namespace Assistant.Understand.Tests;
 /// <summary>
 /// Escapes and the command/dictation listening modes, following the partner architecture
 /// (Layer 4): "type"/"literal" force text, "command" forces a command, focus outside a text
-/// field (or "command mode") makes every utterance a command, and spelling ends with "done".
+/// field (or "command mode") makes every utterance a command. Spelling is shelved: "done" is just a word.
 /// </summary>
 public class ListeningModeTests
 {
@@ -135,34 +135,9 @@ public class ListeningModeTests
     }
 
     [Fact]
-    public void Spell_that_and_done()
-    {
-        var run = new Run();
-        Assert.Equal("spelling", run.Say("spell that | 0.95").Intent!.Args["mode"]!.GetValue<string>());
-        Assert.Equal("kris", IntentArgs.Read<DictationArgs>(run.Say("k r i s | 0.9").Intent!.Args).Text);
-
-        var (decision, intent) = run.Say("done | 0.95");
-        Assert.Equal(Mode.Command, decision.Mode);
-        Assert.Equal("listening", intent!.Args["mode"]!.GetValue<string>());
-        Assert.Equal(Config.RouterMode.Normal, run.Pipeline.State.Mode);
-    }
-
-    [Fact]
     public void Done_outside_spelling_is_just_a_word()
     {
         var (decision, _) = new Run().Say("done | 0.95");
         Assert.Equal(Mode.Dictation, decision.Mode);
-    }
-
-    [Fact]
-    public void Leaving_spelling_keeps_the_spoken_command_mode()
-    {
-        var run = new Run();
-        run.Say("command mode | 0.95");
-        run.Say("spell that | 0.95");
-        run.Say("done | 0.95");
-
-        Assert.Equal(Mode.Command, run.Pipeline.State.ChosenMode);
-        Assert.Equal(IntentKind.None, run.Say("thanks for the update | 0.95").Intent!.Kind);
     }
 }

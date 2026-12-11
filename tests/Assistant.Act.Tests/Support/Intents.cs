@@ -67,10 +67,21 @@ public static class Screens
     };
 }
 
-/// <summary>An <see cref="IScreenModel"/> whose snapshot the test sets.</summary>
-public sealed class StaticScreen(ScreenSnapshot snapshot) : IScreenModel
+/// <summary>An <see cref="IScreenModel"/> whose snapshot the test sets. Like the live one, it remembers the recent ones.</summary>
+public sealed class StaticScreen : IScreenModel
 {
-    public ScreenSnapshot Current { get; set; } = snapshot;
+    private readonly Platform.RecentSnapshots _recent = new();
+    private ScreenSnapshot _current;
+
+    public StaticScreen(ScreenSnapshot snapshot) => _current = _recent.Add(snapshot);
+
+    public ScreenSnapshot Current
+    {
+        get => _current;
+        set => _current = _recent.Add(value);
+    }
+
+    public ScreenSnapshot? Find(int snapshotId) => _recent.Find(snapshotId);
 }
 
 /// <summary>A clock that counts up by one per reading.</summary>

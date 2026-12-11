@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 0 (10 Dec 2026): the desktop end-state bench. The real pipeline (Part 2 + Blocks 8-10,
+       with Block 12's app index like Assistant.Voice), typed words instead of speech, and the end
+       state read back from Windows itself. A test tool; nothing else references it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Assistant.DesktopBench</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
+    <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+    <!-- For Block 12's app index (AppIndex.cs, linked below): the partner's Start-menu scan and app names. -->
+    <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Assistant.Voice\AppIndex.cs" Link="Linked\AppIndex.cs" />
+  </ItemGroup>
+
+</Project>

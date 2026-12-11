@@ -209,18 +209,17 @@ public class ModeRouterTests
     }
 
     [Fact]
-    public void Spelling_mode_routes_letters_to_spelling()
+    public void Spelling_mode_is_unreachable()
     {
+        // Spelling was shelved on 7 Dec; since 9 Dec (issue 7) commands.yaml has no phrase that enters it.
         var run = new Run();
-        run.Say("start spelling | 0.95");
-        Assert.Equal(RouterMode.Spelling, run.Pipeline.State.Mode);
-
-        var (decision, intent) = run.Say("k r i s | 0.9");
-        Assert.Equal(Mode.Spelling, decision.Mode);
-        Assert.Equal("kris", IntentArgs.Read<DictationArgs>(intent!.Args).Text);
-
-        Assert.Equal(Mode.Command, run.Say("stop spelling | 0.95").Decision.Mode);
-        Assert.Equal(RouterMode.Normal, run.Pipeline.State.Mode);
+        foreach (var phrase in new[] { "start spelling", "spelling mode", "spell that" })
+        {
+            var (decision, intent) = run.Say($"{phrase} | 0.95");
+            Assert.NotEqual(IntentAction.SetMode, intent?.Action);
+            Assert.Equal(RouterMode.Normal, run.Pipeline.State.Mode);
+            Assert.NotEqual(Mode.Spelling, decision.Mode);
+        }
         Assert.Equal(Mode.Dictation, run.Say("k r i s | 0.9").Decision.Mode);
     }
 }

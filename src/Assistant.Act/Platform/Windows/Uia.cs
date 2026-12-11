@@ -175,7 +175,7 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     {
         var point = uia.Run(() => Raw.TryGetClickablePoint(out var p) ? p : (System.Drawing.Point?)null);
         if (point is not { } clickAt) return false;
-        FlaUI.Core.Input.Mouse.Click(clickAt);
+        MarkedInput.LeftClick(clickAt); // not FlaUI's Mouse.Click: its events cannot carry OwnInput.Marker
         return true;
     }
 
@@ -193,6 +193,35 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     public void Collapse() => uia.Run(() => Pattern(Raw.Patterns.ExpandCollapse.PatternOrDefault, "ExpandCollapse").Collapse());
 
     public void SetFocus() => uia.Run(() => Raw.Focus());
+
+    // Phase 3 (10 Dec 2026).
+    public string? Value => uia.Run(() => Raw.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault);
+
+    public bool TrySetValue(string text) => uia.Run(() =>
+    {
+        if (Raw.Patterns.Value.PatternOrDefault is not { } value || value.IsReadOnly.ValueOrDefault) return false;
+        value.SetValue(text);
+        return true;
+    });
+
+    public (double Value, double Min, double Max)? Range => uia.Run(() =>
+        Raw.Patterns.RangeValue.PatternOrDefault is { } r ? (r.Value.ValueOrDefault, r.Minimum.ValueOrDefault, r.Maximum.ValueOrDefault) : ((double, double, double)?)null);
+
+    public bool TrySetRange(double value) => uia.Run(() =>
+    {
+        if (Raw.Patterns.RangeValue.PatternOrDefault is not { } r || r.IsReadOnly.ValueOrDefault) return false;
+        r.SetValue(Math.Clamp(value, r.Minimum.ValueOrDefault, r.Maximum.ValueOrDefault));
+        return true;
+    });
+
+    public bool TryScrollIntoView() => uia.Run(() =>
+    {
+        if (Raw.Patterns.ScrollItem.PatternOrDefault is not { } item) return false;
+        item.ScrollIntoView();
+        return true;
+    });
+
+    public bool? IsSelected => uia.Run(() => Raw.Patterns.SelectionItem.PatternOrDefault is { } s ? s.IsSelected.ValueOrDefault : (bool?)null);
 
     public double? VerticalScrollPercent => uia.Run(() =>
         Raw.Patterns.Scroll.PatternOrDefault is { } scroll && scroll.VerticallyScrollable.ValueOrDefault

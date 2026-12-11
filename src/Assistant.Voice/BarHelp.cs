@@ -14,10 +14,13 @@ public static class BarHelp
 {
     private static readonly (string Title, IntentAction[] Actions)[] Groups =
     [
-        ("Apps and windows", [IntentAction.OpenApp, IntentAction.SwitchApp, IntentAction.CloseWindow, IntentAction.MinimizeWindow, IntentAction.GoBack]),
+        ("Apps and windows", [IntentAction.OpenApp, IntentAction.SwitchApp, IntentAction.CloseWindow, IntentAction.MinimizeWindow,
+            IntentAction.MaximizeWindow, IntentAction.RestoreWindow, IntentAction.GoBack]),
         ("On the screen", [IntentAction.Invoke, IntentAction.Toggle, IntentAction.Expand, IntentAction.Collapse, IntentAction.Focus, IntentAction.Scroll]),
-        ("Editing", [IntentAction.Select, IntentAction.Copy, IntentAction.Paste, IntentAction.Undo, IntentAction.Delete, IntentAction.TypeText,
-            IntentAction.Restore, IntentAction.NewLine, IntentAction.NewParagraph]),
+        ("Numbers and keys", [IntentAction.ShowNumbers, IntentAction.ClickNumber, IntentAction.PressKeys]),
+        ("Editing", [IntentAction.Select, IntentAction.Cut, IntentAction.Copy, IntentAction.Paste, IntentAction.Undo, IntentAction.Redo,
+            IntentAction.Delete, IntentAction.TypeText, IntentAction.Restore, IntentAction.NewLine, IntentAction.NewParagraph]),
+        ("Formatting", [IntentAction.Format]),
         ("Lists", [IntentAction.ListStart, IntentAction.ListNext, IntentAction.Indent, IntentAction.Outdent, IntentAction.ListEnd]),
         ("Voice control", [IntentAction.Stop, IntentAction.PauseListening, IntentAction.SetMode, IntentAction.ShowChanges, IntentAction.CaptionsToggle]),
     ];

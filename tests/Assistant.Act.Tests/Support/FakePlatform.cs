@@ -50,6 +50,38 @@ public sealed class FakeUiElement : IUiElement
         OnSelect?.Invoke();
     }
 
+    // Phase 3: Value, RangeValue and ScrollItem patterns.
+    public string? TextValue { get; set; }
+    public bool ValueSticks { get; set; } = true;
+    string? IUiElement.Value => TextValue;
+
+    public bool TrySetValue(string text)
+    {
+        Calls.Add("SetValue");
+        if (TextValue is null) return false;
+        if (ValueSticks) TextValue = text;
+        return true;
+    }
+
+    public (double Value, double Min, double Max)? RangeState { get; set; }
+    (double Value, double Min, double Max)? IUiElement.Range => RangeState;
+
+    public bool TrySetRange(double value)
+    {
+        Calls.Add($"SetRange {value}");
+        if (RangeState is not { } r) return false;
+        if (ValueSticks) RangeState = (Math.Clamp(value, r.Min, r.Max), r.Min, r.Max);
+        return true;
+    }
+
+    public bool CanScrollIntoView { get; set; }
+
+    public bool TryScrollIntoView()
+    {
+        Calls.Add("ScrollIntoView");
+        return CanScrollIntoView;
+    }
+
     public bool Clickable { get; set; }
 
     public bool TryClick()
@@ -182,12 +214,25 @@ public sealed class FakeWindowManager : IWindowManager
     {
         Calls.Add($"Restore:{window}");
         Minimized.Remove(window);
+        Maximized.Remove(window);
     }
 
     public void Minimize(nint window)
     {
         Calls.Add($"Minimize:{window}");
+        Maximized.Remove(window);
         Minimized.Add(window);
+    }
+
+    public HashSet<nint> Maximized { get; } = [];
+
+    public bool IsMaximized(nint window) => Maximized.Contains(window);
+
+    public void Maximize(nint window)
+    {
+        Calls.Add($"Maximize:{window}");
+        Minimized.Remove(window);
+        Maximized.Add(window);
     }
 
     public bool BringToFront(nint window)
@@ -245,6 +290,14 @@ public sealed class FakeInput : IInput
     {
         Typed.Add(text);
         OnType?.Invoke(cancel);
+    }
+
+    /// <summary>Recorded as that many presses of the chord ("Shift+Left" x n), so Backspace counts stay per key.</summary>
+    public int Repeat(int times, CancellationToken cancel, params Key[] chord)
+    {
+        var pressed = 0;
+        for (; pressed < times && !cancel.IsCancellationRequested; pressed++) Press(chord);
+        return pressed;
     }
 }
 

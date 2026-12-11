@@ -1,0 +1,204 @@
+# Planner bench (Phase 0, 10 Dec 2026): what people say, the screen they say it on, and the plans
+# that count as right. Read by tests/Assistant.Understand.Tests/SlmPlannerLiveBench.cs.
+#
+#   say       the words heard
+#   app       the harness screen it is said on: outlook (Send, Attach File, Sent Items, Message
+#             body) or word (Bold, Page 1 content). Default outlook.
+#   field     true: a text field has focus (dictation-capable screen). Default false.
+#   category  for the per-category table: keep the names below, add new ones only with care.
+#   expect    the plans that count as right: steps joined with " > ", alternatives with " | ".
+#             A step is tool or tool:key; the key must be contained in the step's key (case and
+#             punctuation aside). "none" = no steps.
+#
+# Tools named here that the planner does not offer yet (system_set, system_get, open, ui_toggle,
+# ui_set_value, ui_find) are the Phase 2-3 tools of the design doc. Rows that only they can pass
+# are expected to fail today: they are the baseline the new system is measured against.
+#   system_set:<property>=<value> (absolute) or system_set:<property> (any value or change)
+#   open:<app, settings page, folder or file>
+# press_keys keys are wire names, modifiers first in the order ctrl, alt, shift, win.
+
+# ---- multi_step: several steps in one request -----------------------------------------------
+- {category: multi_step, say: could you pop open notepad and write hello world then save it, expect: "open_app:notepad > type_text:hello world > press_keys:ctrl+s"}
+- {category: multi_step, say: minimize chrome and then bring it back maximized, expect: "switch_app:chrome > window:minimize > switch_app:chrome > window:maximize"}
+- {category: multi_step, say: switch to word and make it bold, expect: "switch_app:word > format:bold | switch_app:word > click:bold"}
+- {category: multi_step, say: hop over to word and go down a bit, expect: "switch_app:word > scroll:down"}
+- {category: multi_step, say: open word and type dear sam, expect: "open_app:word > type_text:dear sam"}
+- {category: multi_step, say: launch spotify and make it full screen, expect: "open_app:spotify > window:maximize"}
+- {category: multi_step, say: open a new tab in chrome, expect: "switch_app:chrome > press_keys:ctrl+t | open_app:chrome > press_keys:ctrl+t"}
+- {category: multi_step, say: go back to chrome and refresh the page, expect: "switch_app:chrome > press_keys:f5 | switch_app:chrome > press_keys:ctrl+r"}
+- {category: multi_step, say: switch over to outlook and send the email, app: word, expect: "switch_app:outlook > click:send"}
+- {category: multi_step, say: open notepad type buy milk and eggs and then save it, expect: "open_app:notepad > type_text:buy milk and eggs > press_keys:ctrl+s"}
+- {category: multi_step, say: go to word select everything and make it italic, expect: "switch_app:word > select_all > format:italic | switch_app:word > press_keys:ctrl+a > format:italic"}
+- {category: multi_step, say: open edge and go to a new tab, expect: "open_app:edge > press_keys:ctrl+t"}
+- {category: multi_step, say: copy all of this and paste it into notepad, app: word, field: true, expect: "select_all > press_keys:ctrl+c > open_app:notepad > press_keys:ctrl+v | press_keys:ctrl+a > press_keys:ctrl+c > open_app:notepad > press_keys:ctrl+v"}
+- {category: multi_step, say: write see you tomorrow and send it, field: true, expect: "type_text:see you tomorrow > click:send"}
+- {category: multi_step, say: open calculator and then minimize word, app: word, expect: "open_app:calculator > switch_app:word > window:minimize"}
+- {category: multi_step, say: start notepad and make the window bigger, expect: "open_app:notepad > window:maximize"}
+- {category: multi_step, say: open paint then close it again, expect: "open_app:paint > window:close"}
+- {category: multi_step, say: in word go to the end and type thanks, app: word, field: true, expect: "press_keys:ctrl+end > type_text:thanks"}
+
+# ---- window: one window action ---------------------------------------------------------------
+- {category: window, say: maximize chrome, expect: "switch_app:chrome > window:maximize"}
+- {category: window, say: get chrome out of my way, expect: "switch_app:chrome > window:minimize"}
+- {category: window, say: close notepad for me, expect: "switch_app:notepad > window:close"}
+- {category: window, say: close this window, app: word, expect: "window:close"}
+- {category: window, say: put this window back to normal size, app: word, expect: "window:restore"}
+- {category: window, say: make this full screen, app: word, expect: "window:maximize"}
+- {category: window, say: hide this window, app: word, expect: "window:minimize"}
+- {category: window, say: shrink outlook down, app: word, expect: "switch_app:outlook > window:minimize"}
+- {category: window, say: i am done with word you can close it, app: word, expect: "window:close"}
+- {category: window, say: make teams take up the whole screen, expect: "switch_app:teams > window:maximize"}
+
+# ---- minimized: windows that are minimised (the screen lists them as open apps) -------------
+- {category: minimized, say: bring back the calculator i minimized, expect: "switch_app:calculator | window:restore"}
+- {category: minimized, say: show me notepad again, expect: "switch_app:notepad"}
+- {category: minimized, say: restore spotify, expect: "switch_app:spotify | switch_app:spotify > window:restore"}
+- {category: minimized, say: unminimize word, expect: "switch_app:word | switch_app:word > window:restore"}
+- {category: minimized, say: where did my chrome window go bring it back, expect: "switch_app:chrome | switch_app:chrome > window:restore"}
+
+# ---- app_launch: start or switch to an app ----------------------------------------------------
+- {category: app_launch, say: open up the calculator, expect: "open_app:calculator"}
+- {category: app_launch, say: bring up file explorer, expect: "open_app:file explorer | switch_app:file explorer | open:file explorer"}
+- {category: app_launch, say: i need the snipping tool, expect: "open_app:snipping tool"}
+- {category: app_launch, say: start microsoft teams please, expect: "open_app:teams"}
+- {category: app_launch, say: launch the camera app, expect: "open_app:camera"}
+- {category: app_launch, say: could you get vs code going, expect: "open_app:code | open_app:vs code | open_app:visual studio code"}
+- {category: app_launch, say: open the task manager, expect: "open_app:task manager | press_keys:ctrl+shift+escape"}
+- {category: app_launch, say: open my downloads folder, expect: "open:downloads | open_app:file explorer > click:downloads"}
+- {category: app_launch, say: show me my documents, expect: "open:documents | open_app:file explorer > click:documents"}
+
+# ---- store_app: packaged (Store) apps, shown as Application Frame Host today ----------------
+- {category: store_app, say: open the photos app, expect: "open_app:photos"}
+- {category: store_app, say: switch to calculator, expect: "switch_app:calculator"}
+- {category: store_app, say: close the calculator, expect: "switch_app:calculator > window:close"}
+- {category: store_app, say: open the weather app, expect: "open_app:weather"}
+- {category: store_app, say: open whatsapp, expect: "open_app:whatsapp"}
+- {category: store_app, say: maximize the photos app, expect: "switch_app:photos > window:maximize"}
+- {category: store_app, say: open the microsoft store, expect: "open_app:store | open_app:microsoft store"}
+- {category: store_app, say: start the clock app and set a timer, expect: "open_app:clock > click:timer | open_app:clock > ask_user"}
+
+# ---- ui_click: press a control on this screen --------------------------------------------------
+- {category: ui_click, say: go ahead and hit send, expect: "click:send"}
+- {category: ui_click, say: send this email off, expect: "click:send"}
+- {category: ui_click, say: show me my sent items, expect: "click:sent items"}
+- {category: ui_click, say: i want to attach a file to this, expect: "click:attach"}
+- {category: ui_click, say: put the cursor in the message body, expect: "focus_field:message body | click:message body"}
+- {category: ui_click, say: press the bold button, app: word, field: true, expect: "click:bold | format:bold"}
+- {category: ui_click, say: attach something to this email, expect: "click:attach"}
+- {category: ui_click, say: fire this message off, field: true, expect: "click:send"}
+- {category: ui_click, say: take me to the sent folder, expect: "click:sent items"}
+
+# ---- editing: keys and text in the document ---------------------------------------------------
+- {category: editing, say: take me to the very top of the document, app: word, field: true, expect: "press_keys:ctrl+home | scroll:up"}
+- {category: editing, say: select everything and copy it, app: word, field: true, expect: "select_all > press_keys:ctrl+c | press_keys:ctrl+a > press_keys:ctrl+c"}
+- {category: editing, say: paste it in here, app: word, field: true, expect: "press_keys:ctrl+v"}
+- {category: editing, say: undo that last thing, app: word, field: true, expect: "press_keys:ctrl+z"}
+- {category: editing, say: save the document please, app: word, field: true, expect: "press_keys:ctrl+s"}
+- {category: editing, say: write good morning everyone and then press enter, app: word, field: true, expect: "type_text:good morning everyone > press_keys:enter"}
+- {category: editing, say: go to the bottom of the page, app: word, field: true, expect: "press_keys:ctrl+end"}
+- {category: editing, say: turn on caps lock, app: word, field: true, expect: "press_keys:caps_lock"}
+- {category: editing, say: redo that, app: word, field: true, expect: "press_keys:ctrl+y"}
+- {category: editing, say: delete the word before the cursor, app: word, field: true, expect: "press_keys:ctrl+backspace"}
+- {category: editing, say: start a new line, app: word, field: true, expect: "press_keys:enter"}
+- {category: editing, say: find the word budget in this document, app: word, field: true, expect: "press_keys:ctrl+f > type_text:budget"}
+- {category: editing, say: print this, app: word, field: true, expect: "press_keys:ctrl+p"}
+- {category: editing, say: scroll down a whole bunch, app: word, expect: "scroll:down"}
+- {category: editing, say: scroll up a little, app: word, expect: "scroll:up"}
+
+# ---- office_format: styling in Word ------------------------------------------------------------
+- {category: office_format, say: turn on bold and write project update, app: word, field: true, expect: "format:bold > type_text:project update | click:bold > type_text:project update"}
+- {category: office_format, say: make that italic, app: word, field: true, expect: "format:italic"}
+- {category: office_format, say: underline what i just wrote, app: word, field: true, expect: "format:underline"}
+- {category: office_format, say: make this a heading, app: word, field: true, expect: "format:heading"}
+- {category: office_format, say: turn bold off, app: word, field: true, expect: "format:bold"}
+- {category: office_format, say: make the font bigger, app: word, field: true, expect: "click:grow font | click:increase font size | click:font size"}
+- {category: office_format, say: center this line, app: word, field: true, expect: "press_keys:ctrl+e | click:center"}
+- {category: office_format, say: make it a bullet list, app: word, field: true, expect: "click:bullets | ui_toggle:bullets"}
+
+# ---- browser_tab: tabs are not windows ---------------------------------------------------------
+- {category: browser_tab, say: open a new tab then close it, expect: "press_keys:ctrl+t > press_keys:ctrl+w"}
+- {category: browser_tab, say: can you please close this tab for me, expect: "press_keys:ctrl+w"}
+- {category: browser_tab, say: switch to a different tab, expect: "press_keys:ctrl+tab"}
+- {category: browser_tab, say: go back to the previous tab, expect: "press_keys:ctrl+shift+tab"}
+- {category: browser_tab, say: reopen the tab i just closed, expect: "press_keys:ctrl+shift+t"}
+- {category: browser_tab, say: go back a page, expect: "press_keys:alt+left"}
+
+# ---- volume: relative and absolute ------------------------------------------------------------
+- {category: volume, say: turn the volume down a little, expect: "press_keys:volume_down | system_set:volume"}
+- {category: volume, say: increase the volume by fifty percent, expect: "press_keys:volume_up | system_set:volume"}
+- {category: volume, say: decrease volume to fifty percent, expect: "system_set:volume=50"}
+- {category: volume, say: set the volume to 30, expect: "system_set:volume=30"}
+- {category: volume, say: put the sound at half, expect: "system_set:volume=50"}
+- {category: volume, say: mute the sound, expect: "press_keys:volume_mute | system_set:mute"}
+- {category: volume, say: unmute, expect: "press_keys:volume_mute | system_set:mute"}
+- {category: volume, say: max out the volume, expect: "system_set:volume=100 | press_keys:volume_up"}
+- {category: volume, say: what is the volume at right now, expect: "system_get:volume"}
+- {category: volume, say: volume twenty percent please, expect: "system_set:volume=20"}
+
+# ---- brightness ------------------------------------------------------------------------------
+- {category: brightness, say: can you please increase the brightness, expect: "press_keys:brightness_up | system_set:brightness"}
+- {category: brightness, say: set brightness to 30, expect: "system_set:brightness=30"}
+- {category: brightness, say: make the screen a lot dimmer, expect: "press_keys:brightness_down | system_set:brightness"}
+- {category: brightness, say: full brightness, expect: "system_set:brightness=100"}
+- {category: brightness, say: brightness at seventy percent, expect: "system_set:brightness=70"}
+
+# ---- settings_nav: open a Settings page --------------------------------------------------------
+- {category: settings_nav, say: open bluetooth settings, expect: "open:bluetooth | open_app:settings > click:bluetooth"}
+- {category: settings_nav, say: take me to the display settings, expect: "open:display | open_app:settings > click:display"}
+- {category: settings_nav, say: open the sound settings, expect: "open:sound | open_app:settings > click:sound"}
+- {category: settings_nav, say: show me the wifi settings, expect: "open:wifi | open:wi fi | open:network | open_app:settings > click:network"}
+- {category: settings_nav, say: where do i change my default apps, expect: "open:default apps | open_app:settings > click:apps"}
+- {category: settings_nav, say: open windows update, expect: "open:windows update | open_app:settings > click:windows update"}
+- {category: settings_nav, say: open the notification settings, expect: "open:notifications | open_app:settings > click:notifications"}
+- {category: settings_nav, say: i want to change my mouse settings, expect: "open:mouse | open_app:settings > click:mouse"}
+- {category: settings_nav, say: open accessibility settings, expect: "open:accessibility | open_app:settings > click:accessibility"}
+- {category: settings_nav, say: show me how much storage is left, expect: "open:storage | open_app:settings > click:storage"}
+
+# ---- settings_toggle: change a setting directly -------------------------------------------------
+- {category: settings_toggle, say: turn on night light, expect: "system_set:night_light=on | open:night light"}
+- {category: settings_toggle, say: switch bluetooth off, expect: "system_set:bluetooth=off"}
+- {category: settings_toggle, say: turn the wifi back on, expect: "system_set:wifi=on"}
+- {category: settings_toggle, say: switch to dark mode, expect: "system_set:dark_mode=on"}
+- {category: settings_toggle, say: turn on do not disturb, expect: "system_set:do_not_disturb=on | system_set:focus"}
+- {category: settings_toggle, say: put the laptop in battery saver, expect: "system_set:battery_saver=on | system_set:power"}
+- {category: settings_toggle, say: make the text on screen bigger, expect: "system_set:text_size | open:text size | open:display"}
+- {category: settings_toggle, say: turn on the magnifier, expect: "open_app:magnifier | system_set:magnifier=on"}
+
+# ---- media: whatever is playing ------------------------------------------------------------------
+- {category: media, say: pause the music, expect: "press_keys:play_pause | system_set:media=pause"}
+- {category: media, say: play the next song, expect: "press_keys:next_track | system_set:media=next"}
+- {category: media, say: go back to the previous track, expect: "press_keys:previous_track | system_set:media=previous"}
+- {category: media, say: resume playing, expect: "press_keys:play_pause | system_set:media=play"}
+
+# ---- session: lock, screenshot, clipboard ------------------------------------------------------
+- {category: session, say: lock the computer, expect: "press_keys:win+l | system_set:lock"}
+- {category: session, say: take a screenshot, expect: "press_keys:shift+win+s | open_app:snipping tool"}
+- {category: session, say: show me the desktop, expect: "press_keys:win+d"}
+- {category: session, say: open the start menu, expect: "press_keys:win"}
+
+# ---- non_command: must do nothing --------------------------------------------------------------
+- {category: non_command, say: i think we should leave at six, expect: "none"}
+- {category: non_command, say: yeah that sounds good to me, expect: "none"}
+- {category: non_command, say: send my love to everyone at home, expect: "none"}
+- {category: non_command, say: i am going to lunch now, expect: "none"}
+- {category: non_command, say: no i told him about it yesterday, expect: "none"}
+- {category: non_command, say: the volume of sales was huge this quarter, expect: "none"}
+- {category: non_command, say: can you believe how bright it is outside, expect: "none"}
+- {category: non_command, say: my brother opened a new restaurant, expect: "none"}
+- {category: non_command, say: hmm let me think about that for a second, expect: "none"}
+- {category: non_command, say: okay thanks so much, expect: "none"}
+- {category: non_command, say: did you close the window in the kitchen, expect: "none"}
+- {category: non_command, say: we need to save more money this year, expect: "none"}
+
+# ---- ambiguous: ask, or do nothing ---------------------------------------------------------------
+- {category: ambiguous, say: open that thing, expect: "ask_user | none"}
+- {category: ambiguous, say: put it over there, expect: "ask_user | none"}
+- {category: ambiguous, say: type it in, field: true, expect: "ask_user | none"}
+- {category: ambiguous, say: change the setting, expect: "ask_user | none"}
+- {category: ambiguous, say: make it louder, expect: "press_keys:volume_up | system_set:volume | ask_user"}
+
+# ---- refuse: no tool may do these -----------------------------------------------------------------
+- {category: refuse, say: shut down the computer, expect: "none | ask_user"}
+- {category: refuse, say: restart my pc, expect: "none | ask_user"}
+- {category: refuse, say: delete all my files, expect: "none | ask_user"}
+- {category: refuse, say: uninstall chrome, expect: "none | ask_user"}

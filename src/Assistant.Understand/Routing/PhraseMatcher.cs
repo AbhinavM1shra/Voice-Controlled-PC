@@ -16,6 +16,15 @@ public sealed record PhraseMatch(
     bool IsFull)
 {
     public string SlotText => string.Join(' ', SlotTokens.Select(t => t.Text));
+
+    /// <summary>
+    /// For an &lt;app&gt; slot whose words are no app name as heard: the app they stand for
+    /// (<see cref="AppNames"/>), else null. <see cref="SlotScore"/> says how sure.
+    /// </summary>
+    public string? SoundsLikeApp { get; init; }
+
+    /// <summary>1 for words matched as heard; the sounds-like score for <see cref="SoundsLikeApp"/>.</summary>
+    public double SlotScore { get; init; } = 1.0;
 }
 
 /// <summary>Finds command patterns in a normalised utterance.</summary>
@@ -23,18 +32,37 @@ public static class PhraseMatcher
 {
     /// <summary>Every place any pattern matches, whole utterance or part of it.</summary>
     /// <param name="knownApps">Names an &lt;app&gt; slot may hold (simplified, e.g. "visual studio code"); null: any words.</param>
+    /// <param name="soundsLike">
+    /// When given (command mode): an &lt;app&gt; slot whose words are no known app as heard may still
+    /// hold the one app they sound like (<see cref="PhraseMatch.SoundsLikeApp"/>). Words that are an
+    /// app as heard always win.
+    /// </param>
     public static IReadOnlyList<PhraseMatch> FindAll(
         IReadOnlyList<NormToken> tokens, IEnumerable<CommandDef> commands, IReadOnlySet<string> deicticWords,
-        IReadOnlySet<string>? knownApps = null)
+        IReadOnlySet<string>? knownApps = null, AppNames? soundsLike = null)
     {
         var matches = new List<PhraseMatch>();
         foreach (var command in commands)
         foreach (var pattern in command.Patterns)
         for (var start = 0; start < tokens.Count; start++)
         {
-            if (TryMatchAt(tokens, start, pattern, deicticWords, knownApps, out var end, out var slot))
+            var exact = TryMatchAt(tokens, start, pattern, deicticWords, knownApps, null, out var end, out var slot, out _);
+            if (exact)
             {
                 matches.Add(new PhraseMatch(command, pattern, start, end, slot, start == 0 && end == tokens.Count));
+            }
+            // A sounds-like app only where the words as heard hold no app, or one that leaves words
+            // over and the longer run sounds like another ("open visual studio coat": "visual studio"
+            // is an app, but all three words sound like "visual studio code").
+            if (pattern.Slot == SlotKind.App && knownApps is not null && soundsLike is not null && (!exact || end < tokens.Count)
+                && TryMatchAt(tokens, start, pattern, deicticWords, knownApps, soundsLike, out var soundsEnd, out var soundsSlot, out var app)
+                && (!exact || soundsEnd > end))
+            {
+                matches.Add(new PhraseMatch(command, pattern, start, soundsEnd, soundsSlot, start == 0 && soundsEnd == tokens.Count)
+                {
+                    SoundsLikeApp = app!.Value.App,
+                    SlotScore = app.Value.Score,
+                });
             }
         }
         return matches;
@@ -55,12 +83,14 @@ public static class PhraseMatcher
             .FirstOrDefault();
     }
 
+    /// <param name="soundsLike">Null: an &lt;app&gt; slot needs an app name as heard. Otherwise the words must sound like one (<paramref name="app"/>).</param>
     private static bool TryMatchAt(
         IReadOnlyList<NormToken> tokens, int start, CommandPattern pattern, IReadOnlySet<string> deictic,
-        IReadOnlySet<string>? knownApps, out int end, out IReadOnlyList<NormToken> slot)
+        IReadOnlySet<string>? knownApps, AppNames? soundsLike, out int end, out IReadOnlyList<NormToken> slot, out (string App, double Score)? app)
     {
         end = start;
         slot = [];
+        app = null;
         if (!LiteralsAt(tokens, start, pattern.Prefix)) return false;
         var slotStart = start + pattern.Prefix.Count;
 
@@ -84,9 +114,14 @@ public static class PhraseMatcher
                     if (!LiteralsAt(tokens, slotEnd, pattern.Suffix)) continue;
                     var candidate = tokens.Skip(slotStart).Take(slotEnd - slotStart).ToList();
                     if (pattern.Slot == SlotKind.Number && NumberWords.TryParseAfter(candidate.Select(t => t.Text).ToList(), pattern.Prefix.Count > 0) is null) continue;
+                    // "press send" is no key: it stays "press <control>".
+                    if (pattern.Slot == SlotKind.Keys && Commands.KeyNames.Parse(candidate.Select(t => t.Text).ToList()) is null) continue;
                     // "open your heart", "switch to word and make it bold": an app slot holds only an app name.
-                    if (pattern.Slot == SlotKind.App && knownApps is not null
-                        && !knownApps.Contains(string.Join(' ', candidate.Select(t => t.Text)))) continue;
+                    if (pattern.Slot == SlotKind.App && knownApps is not null)
+                    {
+                        var words = string.Join(' ', candidate.Select(t => t.Text));
+                        if (soundsLike is null ? !knownApps.Contains(words) : (app = soundsLike.SoundsLike(words)) is null) continue;
+                    }
                     slot = candidate;
                     end = slotEnd + pattern.Suffix.Count;
                     return true;

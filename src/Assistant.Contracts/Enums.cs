@@ -73,6 +73,39 @@ public enum IntentAction
     Outdent,
     NewParagraph,
     NewLine,
+    /// <summary>
+    /// Added 2026-12-09 (review issue 4; CONTRACT-CHANGES.md): text formatting. args.style is bold,
+    /// italic, underline, heading_1, heading_2, heading_3 or normal; args.scope is that (the last
+    /// dictation), on / off (what is typed next) or paragraph (the one the caret is in).
+    /// </summary>
+    Format,
+    /// <summary>
+    /// Added 2026-12-09 (review issue 5; CONTRACT-CHANGES.md): "press control s". args.keys lists
+    /// the keys pressed together, modifiers first, as wire names ("ctrl", "s").
+    /// </summary>
+    PressKeys,
+    /// <summary>Added 2026-12-09 (issue 5): "click 5", a bare "5" in command mode. args.number; the target is control c5 of the snapshot.</summary>
+    ClickNumber,
+    /// <summary>Added 2026-12-09 (issue 5): "show numbers" / "hide numbers". args.state on / off.</summary>
+    ShowNumbers,
+    /// <summary>Added 2026-12-09 (issue 5): maximise the focused window. Its opposite is v1's restore.</summary>
+    MaximizeWindow,
+    /// <summary>Added 2026-12-09 (issue 5): the focused window back to its normal size, from maximised (or minimised). Not v1's restore, which is a field action.</summary>
+    RestoreWindow,
+    /// <summary>Added 2026-12-09 (issue 5): Ctrl+X.</summary>
+    Cut,
+    /// <summary>Added 2026-12-09 (issue 5): Ctrl+Y.</summary>
+    Redo,
+    /// <summary>Added 2026-12-10 (Phase 2; CONTRACT-CHANGES.md): read a system property (args.property: volume, mute, brightness, dark_mode). Planner only, slm.native_tools.</summary>
+    SystemGet,
+    /// <summary>Added 2026-12-10 (Phase 2): set a system property (args.property, and args.value absolute or args.change relative), then read it back.</summary>
+    SystemSet,
+    /// <summary>Added 2026-12-10 (Phase 2): open a Settings page (args.uri, ms-settings:) or an app (args.app). Planner only, slm.native_tools.</summary>
+    Open,
+    /// <summary>Added 2026-12-10 (Phase 3): set a control's text or number (args.value) through the Value or RangeValue pattern, then read it back. Planner only, slm.context_v2.</summary>
+    SetValue,
+    /// <summary>Added 2026-12-10 (Phase 3): scroll a control into view (ScrollItem pattern). Planner only, slm.context_v2.</summary>
+    ScrollTo,
     AskUser,
     None,
 }
@@ -85,7 +118,7 @@ public enum ListState { None, Bullet, Numbered }
 /// <summary>screen.snapshot focused_field.kind; also intent args.format for dictation.</summary>
 public enum FieldKind { RichText, PlainText, Markdown, Terminal, Code, Other }
 
-public enum ControlPattern { Invoke, Toggle, ExpandCollapse, Value, Scroll, SelectionItem, Window }
+public enum ControlPattern { Invoke, Toggle, ExpandCollapse, Value, Scroll, SelectionItem, Window, RangeValue }
 
 /// <summary>Kinds used in a dictation intent's args.removed[].kind.</summary>
 public enum RemovalKind { Filler, Repeat, SelfCorrection, EscapeWord }

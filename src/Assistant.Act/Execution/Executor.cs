@@ -30,7 +30,9 @@ public sealed class Executor : IDisposable, IIntentRunner
     private readonly Task _worker;
     private Work? _current;
     private PendingConfirm? _pending;
+    private readonly HashSet<int> _approvedPlans = [];
     private TypedRecord? _lastTyped;
+    private (int UtteranceId, FocusedApp App)? _broughtUp;
     private bool _disposed;
 
     public Executor(
@@ -79,11 +81,12 @@ public sealed class Executor : IDisposable, IIntentRunner
         try
         {
             if (IsDisposed) return Task.FromResult(Publish(intent, ActOutcome.Cancelled(), [], "executor disposed"));
+            if (PlanOf(intent) is { Step: > 1 } plan) return PlanFollower(intent, plan);
             var verdict = _gate.Judge(intent);
             switch (verdict.Decision)
             {
                 case GateDecision.Drop:
-                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(HeardHint.For(intent)), [], $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
+                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(HeardHint.ForDrop(intent, verdict.Reason)), [], $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
                 case GateDecision.Ask:
                     return Task.FromResult(Ask(intent, verdict.Reason ?? GateReasons.Confidence));
             }
@@ -102,7 +105,18 @@ public sealed class Executor : IDisposable, IIntentRunner
         if (pending is null) return null;
         try
         {
-            return pending.Intent.Action == IntentAction.Stop ? Task.FromResult(Stop(pending.Intent)) : Enqueue(pending.Intent, pending.AskedOn);
+            if (pending.Intent.Action == IntentAction.Stop) return Task.FromResult(Stop(pending.Intent));
+            if (pending.PlanId is { } planId)
+            {
+                lock (_lock)
+                {
+                    if (_approvedPlans.Count > 64) _approvedPlans.Clear();
+                    _approvedPlans.Add(planId);
+                }
+            }
+            var first = Enqueue(pending.Intent, pending.AskedOn);
+            ContinuePlan(pending.Followers, pending.AskedOn);
+            return first;
         }
         catch (Exception e)
         {
@@ -114,7 +128,10 @@ public sealed class Executor : IDisposable, IIntentRunner
     public ActionResult? Reject()
     {
         var pending = TakePending();
-        return pending is null ? null : Publish(pending.Intent, ActOutcome.Dropped(ConfirmSay(SayKeys.ConfirmRejected, pending.Intent)), [], "the user said no");
+        if (pending is null) return null;
+        var rejected = Publish(pending.Intent, ActOutcome.Dropped(ConfirmSay(SayKeys.ConfirmRejected, pending.Intent)), [], "the user said no");
+        SkipFollowers(pending.Followers, "the user said no to the plan");
+        return rejected;
     }
 
     public void Dispose()
@@ -147,7 +164,7 @@ public sealed class Executor : IDisposable, IIntentRunner
     private ActionResult Ask(Intent intent, string reason)
     {
         // The screen the user is asked about: a "yes" must still find that app in front (PreFlight).
-        var pending = new PendingConfirm(intent) { AskedOn = CurrentScreen() };
+        var pending = new PendingConfirm(intent) { AskedOn = CurrentScreen(), PlanId = PlanOf(intent)?.Id };
         pending.Timer = _time.CreateTimer(_ => Expire(pending), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         PendingConfirm? replaced;
         lock (_lock)
@@ -160,9 +177,12 @@ public sealed class Executor : IDisposable, IIntentRunner
         {
             replaced.Timer?.Dispose();
             Publish(replaced.Intent, ActOutcome.Dropped(), [], "a newer question replaced this one");
+            SkipFollowers(replaced.Followers, "a newer question replaced the plan's");
         }
         var say = ConfirmSay(SayKeys.ConfirmAsk, intent);
         say.Args["reason"] = reason;
+        if (PlanOf(intent) is { Step: 1 } whole) say.Args["plan_steps"] = whole.Steps; // one question for the whole plan
+        else if (PlanOf(intent) is { } part) say.Args["plan_from"] = part.Step; // Phase 4: one question for the rest, from the first risky step
         var outcome = new ActOutcome { Status = ActionStatus.NeedsConfirm, Say = say };
         return Publish(intent, outcome, [], $"gate: ask ({reason}, confidence {intent.Confidence})");
     }
@@ -178,6 +198,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             }
             pending.Timer?.Dispose();
             Publish(pending.Intent, ActOutcome.Dropped(), [], $"no answer within {_options.ConfirmWindow.TotalSeconds:0.#} s");
+            SkipFollowers(pending.Followers, "no answer to the plan's question");
         }
         catch (Exception)
         {
@@ -205,6 +226,104 @@ public sealed class Executor : IDisposable, IIntentRunner
         intent.Target is { Name.Length: > 0 } target ? target.Name
         : intent.Args["app"]?.ToString() is { Length: > 0 } app ? app
         : "";
+
+    // ---- 6b plans (issue 7): one question, then each step through its own risk rules ------
+
+    /// <summary>A step of a 6b plan: args plan_id, plan_step (1-based), plan_steps.</summary>
+    private readonly record struct PlanStep(int Id, int Step, int Steps);
+
+    private static PlanStep? PlanOf(Intent intent) =>
+        Int(intent.Args["plan_id"]) is { } id && Int(intent.Args["plan_step"]) is { } step && Int(intent.Args["plan_steps"]) is { } steps
+            ? new PlanStep(id, step, steps)
+            : null;
+
+    private static int? Int(System.Text.Json.Nodes.JsonNode? node) =>
+        node is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
+
+    /// <summary>
+    /// A later step of a plan: it waits for the answer to the plan's question (asked on step 1),
+    /// goes through the approved-step rules if the plan was already approved, and is skipped if
+    /// the plan's question is gone (no, no answer, dropped, stopped).
+    /// </summary>
+    private Task<ActionResult> PlanFollower(Intent intent, PlanStep plan)
+    {
+        bool held, approved;
+        lock (_lock)
+        {
+            held = _pending is { } p && p.PlanId == plan.Id;
+            if (held) _pending!.Followers.Add(intent);
+            approved = !held && _approvedPlans.Contains(plan.Id);
+        }
+        if (held)
+        {
+            return Task.FromResult(Publish(intent, new ActOutcome { Status = ActionStatus.NeedsConfirm, Say = PlanSay(SayKeys.ConfirmPlanStep, intent, plan) }, [],
+                $"gate: waits for the plan's question (step {plan.Step} of {plan.Steps})"));
+        }
+        if (!approved && _gate.Options.ConfirmRiskyOnly && SafetyGate.IsSlm(intent))
+        {
+            // Phase 4 (confirm_risky_only): nothing was asked yet, since the steps before were safe; this
+            // one runs if it is safe too, else asks once (its read-back holds the rest of the plan).
+            var own = _gate.Judge(intent);
+            return own.Decision switch
+            {
+                GateDecision.Run => Enqueue(intent),
+                GateDecision.Ask => Task.FromResult(Ask(intent, own.Reason ?? GateReasons.Confidence)),
+                _ => Task.FromResult(Publish(intent, ActOutcome.Dropped(), [], $"gate: dropped ({own.Reason})")),
+            };
+        }
+        if (!approved) return Task.FromResult(Publish(intent, ActOutcome.Dropped(PlanSay(SayKeys.PlanStepSkipped, intent, plan)), [], "an earlier step of this plan did not run"));
+        var verdict = _gate.JudgeApprovedStep(intent);
+        return verdict.Decision switch
+        {
+            GateDecision.Run => Enqueue(intent),
+            GateDecision.Ask => Task.FromResult(Ask(intent, verdict.Reason ?? GateReasons.Confidence)),
+            _ => Task.FromResult(Publish(intent, ActOutcome.Dropped(), [], $"gate: dropped ({verdict.Reason})")),
+        };
+    }
+
+    /// <summary>After a yes: each later step in order runs, asks (its own risk; the rest wait for that answer), or is dropped with the rest.</summary>
+    private void ContinuePlan(IReadOnlyList<Intent> followers, ScreenSnapshot? askedOn)
+    {
+        for (var i = 0; i < followers.Count; i++)
+        {
+            var step = followers[i];
+            var verdict = _gate.JudgeApprovedStep(step);
+            switch (verdict.Decision)
+            {
+                case GateDecision.Run:
+                    _ = Enqueue(step, askedOn);
+                    continue;
+                case GateDecision.Ask:
+                    Ask(step, verdict.Reason ?? GateReasons.Confidence);
+                    lock (_lock)
+                    {
+                        if (_pending?.Intent == step) _pending.Followers.AddRange(followers.Skip(i + 1));
+                    }
+                    return;
+                default:
+                    Publish(step, ActOutcome.Dropped(), [], $"gate: dropped ({verdict.Reason})");
+                    SkipFollowers([.. followers.Skip(i + 1)], "an earlier step of this plan was dropped");
+                    return;
+            }
+        }
+    }
+
+    private void SkipFollowers(IReadOnlyList<Intent> followers, string why)
+    {
+        foreach (var f in followers)
+        {
+            var plan = PlanOf(f);
+            Publish(f, ActOutcome.Dropped(plan is { } p ? PlanSay(SayKeys.PlanStepSkipped, f, p) : null), [], why);
+        }
+    }
+
+    private static SayMessage PlanSay(string key, Intent intent, PlanStep plan)
+    {
+        var say = ConfirmSay(key, intent);
+        say.Args["step"] = plan.Step;
+        say.Args["of"] = plan.Steps;
+        return say;
+    }
 
     // ---- Stop -----------------------------------------------------------------------------
 
@@ -242,6 +361,11 @@ public sealed class Executor : IDisposable, IIntentRunner
             pending.Timer?.Dispose();
             Publish(pending.Intent, ActOutcome.Cancelled(), [], why);
             count++;
+            foreach (var follower in pending.Followers)
+            {
+                Publish(follower, ActOutcome.Cancelled(), [], why);
+                count++;
+            }
         }
         return count;
     }
@@ -310,20 +434,26 @@ public sealed class Executor : IDisposable, IIntentRunner
             return;
         }
 
-        var context = new ActContext(intent, CurrentScreen(), _time) { LastTyped = LastTyped, AskedOn = work.AskedOn };
+        var screen = CurrentScreen();
+        var context = new ActContext(intent, screen, _time)
+        {
+            LastTyped = LastTyped,
+            AskedOn = work.AskedOn,
+            ExpectedApp = ExpectedApp(intent, screen, work.AskedOn),
+        };
         var start = _time.GetTimestamp();
         ActOutcome outcome;
         string? note = null;
         try
         {
             var task = Task.Run(() => handler.ExecuteAsync(context, work.Cancel.Token), CancellationToken.None);
-            outcome = await task.WaitAsync(_options.TimeoutFor(intent), _time, work.Cancel.Token).ConfigureAwait(false);
+            outcome = await task.WaitAsync(_options.TimeoutFor(intent, context.LastTyped), _time, work.Cancel.Token).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             work.Cancel.Cancel(); // ask the handler to give up; it is not waited for
             outcome = TimedOut(context);
-            note = $"no result within {_options.TimeoutFor(intent).TotalSeconds:0.#} s";
+            note = $"no result within {_options.TimeoutFor(intent, context.LastTyped).TotalSeconds:0.#} s";
         }
         catch (OperationCanceledException) when (work.Cancel.IsCancellationRequested)
         {
@@ -335,9 +465,44 @@ public sealed class Executor : IDisposable, IIntentRunner
             note = e.ToString();
         }
 
+        if (context.InFront is { } inFront)
+        {
+            lock (_lock) _broughtUp = (intent.UtteranceId, inFront);
+        }
         var total = _time.GetElapsedTime(start);
         var verify = context.VerifyElapsed;
         Finish(work, outcome, context, total - verify, verify, note);
+    }
+
+    /// <summary>
+    /// The app that must be in front for an intent (PreFlight's focus_changed): the one an earlier
+    /// step of the same utterance brought to the front ("switch to word and select all"), else the
+    /// app of the snapshot the intent was made from, which the screen model still knows after newer
+    /// reads (the focus moved while the intent waited in the queue, or the next utterance started),
+    /// else the app of the screen Block 9 asked on. Null when none is known (Act.Try has no screen
+    /// model, or the snapshot was forgotten): the check is skipped and logged.
+    /// </summary>
+    private FocusedApp? ExpectedApp(Intent intent, ScreenSnapshot? latest, ScreenSnapshot? askedOn)
+    {
+        lock (_lock)
+        {
+            if (_broughtUp is { } up && up.UtteranceId == intent.UtteranceId) return up.App;
+        }
+        var own = latest is not null && latest.SnapshotId == intent.SnapshotId ? latest : FindSnapshot(intent.SnapshotId);
+        if (own is not null) return own.FocusedApp;
+        return askedOn is { FocusedApp.Process.Length: > 0 } ? askedOn.FocusedApp : null;
+    }
+
+    private ScreenSnapshot? FindSnapshot(int snapshotId)
+    {
+        try
+        {
+            return _screen.Find(snapshotId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private ScreenSnapshot? CurrentScreen()
@@ -400,8 +565,13 @@ public sealed class Executor : IDisposable, IIntentRunner
         {
             next = outcome is { Status: ActionStatus.Done, TextLength: > 0 }
                 ? new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, context?.Screen?.FocusedApp.Process)
+                {
+                    LeadingSpaces = outcome.LeadingSpaces,
+                    LastChar = outcome.LastChar,
+                }
                 : null;
         }
+        else if (context is { TypedAfterSet: true }) next = context.TypedAfter; // format: "bold that" keeps it
         else if (intent.Action == IntentAction.Delete && outcome.Status != ActionStatus.NotSupported) next = null;
         else if (InternalHandler.Actions.Contains(intent.Action)
             || outcome.Status is ActionStatus.NotSupported or ActionStatus.Blocked or ActionStatus.Already) return;
@@ -483,6 +653,12 @@ public sealed class Executor : IDisposable, IIntentRunner
         public ScreenSnapshot? AskedOn { get; init; }
 
         public ITimer? Timer { get; set; }
+
+        /// <summary>The 6b plan this question is for (its first step's intent_id), or null.</summary>
+        public int? PlanId { get; init; }
+
+        /// <summary>Later steps of that plan, in order: they run, ask or drop after a yes.</summary>
+        public List<Intent> Followers { get; } = [];
     }
 }
 
@@ -490,7 +666,8 @@ public sealed class Executor : IDisposable, IIntentRunner
 /// Block 11's hint for a command-mode kind none that no SLM pick replaced: "Heard '&lt;words&gt;'.
 /// Say 'type that' to type it." Only when Part 2 did not understand the words as a command (no
 /// match, a failed check, no control by that name, or 6b found nothing); not for a command
-/// contract v1 lacks (needs_v2_action), a model pick below its threshold (silent by design), a
+/// contract v1 lacks (needs_v2_action: since 10 Dec that says failed.not_supported_yet, or
+/// help.shown for "what can I say"), a model pick below its threshold (silent by design), a
 /// recovery with nothing to act on, or a kind none without heard words (fillers only).
 /// </summary>
 public static class HeardHint
@@ -502,9 +679,33 @@ public static class HeardHint
         "slm_not_a_command", "slm_unavailable", "slm_invalid",
     };
 
+    /// <summary>
+    /// What Block 9's drop says (practice-run gap 3, 10 Dec 2026): a command below the ask band says
+    /// failed.not_caught ("Didn't catch that"); kind none gets <see cref="For"/>.
+    /// </summary>
+    public static SayMessage? ForDrop(Intent intent, string? gateReason) =>
+        intent.Kind == IntentKind.Command && gateReason == GateReasons.LowConfidence ? Say.Of(SayKeys.FailedNotCaught) : For(intent);
+
     public static SayMessage? For(Intent intent)
     {
         if (intent.Kind != IntentKind.None) return null;
+        // A command contract v1 lacks (practice-run gap 1, 10 Dec 2026): "what can I say" opens the
+        // bar's help; the rest say "not supported yet" instead of nothing.
+        if (intent.Args["reason"] is JsonValue v2 && v2.TryGetValue<string>(out var v2Reason) && v2Reason == "needs_v2_action")
+        {
+            var wanted = intent.Args["v2_action"] is JsonValue a && a.TryGetValue<string>(out var name) ? name : "";
+            return wanted == "show_help" ? Say.Of(SayKeys.HelpShown) : Say.Of(SayKeys.FailedNotSupportedYet, ("action", wanted));
+        }
+        // "click 9" with no 9 on screen (2026-12-09, review issue 5): say so rather than nothing.
+        if (intent.Args["reason"]?.GetValueKind() == System.Text.Json.JsonValueKind.String
+            && intent.Args["reason"]!.GetValue<string>() == "no_such_number"
+            && intent.Args["number"] is JsonValue number && number.TryGetValue<int>(out var n))
+        {
+            return Say.Of(SayKeys.FailedNoSuchNumber, ("number", n));
+        }
+        // "scratch that" with nothing to scratch (2026-12-09, review issue 6): say so rather than nothing.
+        if (intent.Args["reason"] is JsonValue r && r.TryGetValue<string>(out var reasonText) && reasonText == "no_dictation")
+            return Say.Of(SayKeys.FailedNoDictation);
         if (intent.Args["reason"] is not JsonValue reason || !reason.TryGetValue<string>(out var why) || !Reasons.Contains(why)) return null;
         if (intent.Args["heard"] is not JsonValue heard || !heard.TryGetValue<string>(out var words) || string.IsNullOrWhiteSpace(words)) return null;
         return Say.Of(SayKeys.HeardTypeThat, ("heard", words));

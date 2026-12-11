@@ -34,10 +34,47 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     /// </summary>
     public ScreenSnapshot? AskedOn { get; init; }
 
+    /// <summary>
+    /// The app that must be in front for this intent (PreFlight's focus_changed), chosen by the
+    /// executor: the app an earlier step of the same utterance brought to the front, else the app of
+    /// the snapshot the intent was made from (the screen model's recent snapshots), else the app of
+    /// the screen Block 9 asked on. Null when none is known, or for a context made without the
+    /// executor: PreFlight then falls back to <see cref="Snapshot"/>, then <see cref="AskedOn"/>,
+    /// and skips the check (logged) if neither names an app.
+    /// </summary>
+    public FocusedApp? ExpectedApp { get; init; }
+
+    /// <summary>
+    /// Set by open_app, switch_app, close_window and minimize_window when done (or already so): the
+    /// app now in front. The next steps of the same utterance check against it ("switch to word and
+    /// select all"), not against the snapshot they were made from.
+    /// </summary>
+    public FocusedApp? InFront { get; set; }
+
     public TimeProvider Time { get; } = time;
 
     /// <summary>What Block 10 typed last, while nothing else has acted since: for the delete of the last dictation.</summary>
     public TypedRecord? LastTyped { get; init; }
+
+    /// <summary>Phase 4: what a handler kept while acting for its after-check (the field and its text before typing, the window opened, ...).</summary>
+    public object? CheckState { get; set; }
+
+    /// <summary>
+    /// Set by a handler that acted without changing what was typed last, or that changed it in a
+    /// known way (format: "bold that" keeps it, Markdown markers around it make it longer): what
+    /// <see cref="LastTyped"/> is afterwards. Null after <see cref="KeepTyped"/>: nothing.
+    /// </summary>
+    public TypedRecord? TypedAfter { get; private set; }
+
+    /// <summary>A handler called <see cref="KeepTyped"/>.</summary>
+    public bool TypedAfterSet { get; private set; }
+
+    /// <summary>See <see cref="TypedAfter"/>.</summary>
+    public void KeepTyped(TypedRecord? typed)
+    {
+        TypedAfter = typed;
+        TypedAfterSet = true;
+    }
 
     public IReadOnlyList<string> Notes
     {
@@ -95,4 +132,11 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
 /// <param name="Chars">Characters typed: the length the act log keeps.</param>
 /// <param name="Element">The element that had focus when typing, if UI Automation could say.</param>
 /// <param name="Process">The focused app's process then, from the screen snapshot.</param>
-public sealed record TypedRecord(int IntentId, int Chars, Platform.IUiElement? Element, string? Process);
+public sealed record TypedRecord(int IntentId, int Chars, Platform.IUiElement? Element, string? Process)
+{
+    /// <summary>Spaces Block 10 put before the dictated words (included in <see cref="Chars"/>); "bold that" leaves them out.</summary>
+    public int LeadingSpaces { get; init; }
+
+    /// <summary>The last character typed, if known.</summary>
+    public char? LastChar { get; init; }
+}

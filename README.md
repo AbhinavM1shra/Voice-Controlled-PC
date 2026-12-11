@@ -99,7 +99,7 @@ toggles it). Options:
 | `--talk-key <key>` | Use another talk key, for example F9. |
 | `--no-act` | Stop after Part 2. |
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
-| `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. |
+| `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. Since 10 Dec every line (here and in `act-log.jsonl`) starts with `time` (local, ISO 8601 with the offset) and `session` (one id per run), and `refused` lists actions not run because this console was in front. |
 | `--log-words` | Add the words heard to that log. Development only. |
 | `--yes-confidence <0-1>` | Block 9: a spoken yes to a question counts only at this speech confidence or more (default 0.8). A no counts at any confidence. |
 | `--apps [name]` | Block 12: list the installed apps it knows, or what one name starts, then exit. |
@@ -143,9 +143,10 @@ the focused app and field, so the words still reach Block 5 instead of being dro
 
 The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
 When nothing answers at `slm.openvino_endpoint` and that is this machine, the console starts
-`scripts\ovms-gpu.ps1` itself (OpenVINO Model Server with Phi-4-mini on the GPU, about 10 s to
-load: the fine-tuned `phi4mini-menu` when `%USERPROFILE%\ovms-models\phi4mini-menu-int4-sym-g128`
-exists, else the base model; `-Base` serves the base model), hidden, with its output kept in memory only, and stops it when the console ends: a Windows
+`scripts\ovms-gpu.ps1` itself with its defaults (OpenVINO Model Server with Qwen3-4B on the GPU
+for the planner, about 10 s to load; `-Model Phi4Menu` by hand serves the fine-tuned
+`phi4mini-menu` from `%USERPROFILE%\ovms-models\phi4mini-menu-int4-sym-g128` for the menu,
+falling back to `-Model Phi4` when that folder is missing), hidden, with its output kept in memory only, and stops it when the console ends: a Windows
 job object stops it even if the console is killed. A server you started yourself is left running.
 `--no-slm-start` turns this off. The server lists its model only once it is loaded, and Block 6b
 counts it as up only then (before, an empty list counted as up and the first questions got 404).
@@ -244,6 +245,199 @@ model what was meant. It is optional: with no model running, everything works gr
   Block 9, which asks before running any 6b pick. `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
+### Block 6b as a planner with a step queue (2026-12-10, the default)
+
+**Update, 10 Dec (after the 14:12 field run).** Lost commands were mostly stopped before the
+model, so: grammar matches that were only unsure (`not_confident`) now go to the planner;
+5 words or more pass the word filter (`slm.prefilter_min_words`); volume, brightness, Caps Lock
+and media keys exist, with a repeat count (`times`); "tab" is turned into Ctrl+T, Ctrl+W or
+Ctrl+Tab and never closes a window; the prompt lists the open apps. To keep the prompt small,
+titles and field names are clipped to 80 characters, control names to 40, and the controls line
+stops near `slm.max_control_list_chars` (1500). The console prints each prompt's size in tokens;
+with `--log-words` the live part of each prompt is saved to `demo/output/slm-prompts.txt`.
+
+`slm.mode: planner`. Field runs showed one function per grammar action, with control ids from
+the window the words were heard on, could not handle natural requests that span windows. The
+planner gives the model a handful of typed step tools instead (`open_app`, `window`, `click` and
+`focus_field` by control **name**, `type_text`, `press_keys`, `scroll`, `select_all`, `format`,
+`ask_user`) and asks for the whole request at once, up to `max_plan_steps` (8).
+
+- **One question.** The first step carries the plan in words (`args.plan_readback`), and the bar
+  asks "Open notepad, type “hello”, then press Ctrl+S? Say yes or no." Later steps run under that
+  yes; a risky step (close, Alt+F4, a risky button) still asks on its own.
+- **A queue.** Steps run one at a time. When a step has run, the screen is read again and the
+  next step is bound to it: a control name is matched in the window now in front.
+- **Repair once.** A step that fails, or names a control the new window does not have, gets one
+  more request with the screen as it is now, what has run and what went wrong. If that fails
+  too, the plan stops and the bar says "Stopped at step N of M: ...". "Stop" drops the rest.
+- **Guards.** Text to type must be words the person said (and not the whole utterance), a window
+  step needs a word that asks for it, a focus on the field that already has focus and an
+  `open_app` of the app in front are left out. Every step is still checked by Blocks 9 and 10.
+- **Grammar chains** use the same idea: in "switch to notepad and close it", close is read again
+  on the window in front after the switch (the third field run asked to close Chrome).
+- **Bench.** `SlmPlannerLiveBench` runs 32 natural requests against the model in understand.yaml
+  and writes `demo/output/planner-bench.md`. 10 Dec, Qwen3-4B int4 on the Arc GPU: 31 of 32
+  right, median 1.2 s, slowest 3.6 s.
+- **Reliability.** One request at a time to the server (a prewarm is skipped while one runs),
+  `cold_tool_timeout_ms` (15 s) until the server has answered once, a re-check every
+  `availability_retry_s` (10 s) while it is down, and the bar says when it stops or comes back.
+
+### Block 6b with tool calls: Qwen3-4B (issue 7, decision 5, 2026-12-09)
+
+`slm.mode: tool_calls` (the default until 10 Dec) asks a tool-calling model instead of the menu; the
+menu above is unchanged and is the fallback. **Not yet run against a real server**: everything
+below is checked with fakes only, and the model has to be downloaded first (see the commands
+at the end). Not measured yet: speed, accuracy on the suite, prompt length on real screens.
+
+- **Model and server.** `OpenVINO/Qwen3-4B-int4-ov` (Apache-2.0; INT4 symmetric, group 128,
+  AWQ; about 2.3 GB; needs OpenVINO / OVMS 2026.0 or newer) on OVMS, with
+  `--tool_parser hermes3` (OVMS's docs list it for Qwen3; there is no `qwen3` tool parser) and
+  `--reasoning_parser qwen3`. Part 2 sends `chat_template_kwargs: {enable_thinking: false}`,
+  `tool_choice: auto`, temperature 0, at most 320 tokens, no logprobs, to the model found in
+  `/models` for `slm.tool_model` (`qwen3-4b`).
+- **The functions.** One per contract action that 6b may use, built from `commands.yaml`
+  (`SlmTools`, the same catalogue as the menu and the validator): name = the action's wire name
+  (`invoke`, `scroll`, `switch_app`, ...); parameters = what that action can carry: `control` as
+  an enum of the usable control ids on this screen (so the model cannot invent one), the fixed
+  args of its commands as enums (`direction: up | down | ...`), `amount` (1-999) where the
+  command takes a number, `app` where it names one; `additionalProperties: false`. Left out as
+  for the menu: `slm.menu_exclude`, actions not valid in the list state, field actions with no
+  field, control actions with no usable control. The prompt lists the controls as
+  `c1: Send (Button)`; its screen part comes first, so prewarm works as with the menu.
+- **Reading the answer.** OpenAI `tool_calls` (arguments as a JSON string or object). If the
+  server's parser leaves the calls in the text: Hermes `<tool_call>{...}</tool_call>` blocks, or
+  a JSON object or array of `{name, arguments}` (a `<think>` block and code fences are dropped).
+  Broken JSON is rejected (`slm_invalid`), not ignored. No call: not a command
+  (`slm_not_a_command`).
+- **The code decides.** Every call: the action is in `commands.yaml`, the function was offered,
+  the arguments match its JSON schema (required keys, no others, type, enum, range, no empty
+  strings), then the same checks as the menu's (control on screen, enabled, with the pattern;
+  args one of the command's own; nothing on a control after a step that changes the window; the
+  other-app guard). Any bad call rejects the whole answer.
+- **Plans.** Several calls are a plan: one intent per step, in order, all with the utterance's
+  `utterance_id`; the first keeps the grammar's `intent_id`, the others take new ones; each has
+  `args.plan_id` (the first step's `intent_id`), `plan_step` (1-based) and `plan_steps`. At most
+  `slm.max_plan_steps` (5); more rejects the whole answer. The executor's same-utterance rule
+  (an earlier `switch_app` / `open_app` step sets the app the next steps expect) applies as for
+  the grammar's chains.
+- **Confidence and Block 9.** Tool calls carry no token probabilities, so a call's confidence is
+  speech x 0.75 (`UnknownAnswerConfidence`, as for a menu pick without logprobs). Block 9 asks
+  before any 6b intent anyway; for a plan it asks **once**, on step 1 (`confirm.ask` with
+  `plan_steps`; the bar says "Scroll, then 1 more step? Say yes or no."). The later steps wait
+  for that answer (`needs_confirm`, `confirm.plan_step`) instead of replacing the question. After
+  the yes, each later step goes through every other risk rule on its own (`JudgeApprovedStep`:
+  close_window, a risky control, risky keys, the drop threshold) and asks again if one applies,
+  with the steps after it waiting behind that question. A no, no answer, a newer question or
+  stop drops every waiting step (`plan.step_skipped`, or cancelled for stop).
+- **Falling back to the menu.** `slm.mode: menu`; or the server has no model for
+  `slm.tool_model` (Phi-4-mini only, as today: `:slm status` says "qwen3-4b is not served: the
+  menu is used"); or it refuses a request with tools (400 / 422), for that utterance. With only
+  Qwen3 served, the menu asks Qwen3 too. A tool answer slower than `slm.tool_timeout_ms` (4000,
+  a guess until measured) is `slm_unavailable`, with no second try on the menu.
+- **Probe.** `dotnet run --project src/Assistant.SlmProbe -- --mode tool_calls` counts the
+  tool-call prompt (functions included) on the harness screens and Notepad, Word and Edge;
+  `--say "hop over to word and go down a bit"` also asks the model on each screen and prints the
+  calls (actions and argument keys only), where they came from (tool_calls or text) and the time.
+
+**Setting it up (not done on this laptop; nothing was downloaded or started).** OVMS 2026.0 or
+newer at `%USERPROFILE%\ovms\ovms.exe`. Download once, about 2.3 GB from Hugging Face; this also
+writes the model's `graph.pbtxt` with the tool parser:
+
+```powershell
+& "$env:USERPROFILE\ovms\ovms.exe" --pull --source_model OpenVINO/Qwen3-4B-int4-ov --model_repository_path "$env:USERPROFILE\ovms-models" --task text_generation --target_device GPU --tool_parser hermes3 --reasoning_parser qwen3 --enable_prefix_caching true
+```
+
+Then serve it (the script refuses to start, and prints the command above, if the model or its
+tool parser is missing):
+
+```powershell
+.\scripts\ovms-gpu.ps1
+```
+
+Then check it from the harness (`:slm status` should say "mode tool_calls with
+OpenVINO/Qwen3-4B-int4-ov") and run the probe and `:bench`. `.\scripts\ovms-gpu.ps1 -Model Phi4`
+serves the old menu model. For the NPU, `scripts\ovms-npu.ps1` (default `-Model Qwen3`) needs a
+channel-wise export (`optimum-cli export openvino -m Qwen/Qwen3-4B --weight-format int4 --sym
+--ratio 1.0 --group-size -1`, which downloads about 8 GB of original weights) and a
+`-MaxPromptLen` measured with the probe; the GPU stays the default.
+
+**Ollama instead of OVMS (10 Dec 2026, `slm.runtime: ollama`).** OVMS on the GPU stays the
+default in data/understand.yaml. To use Ollama, change `runtime: openvino` to `runtime: ollama`
+there, or for one run set `$env:ASSISTANT_SLM_RUNTIME = "ollama"` in the terminal first; the
+model is then `slm.ollama_tool_model` (`qwen3.5:4b`). Part 2 talks to Ollama's OpenAI API at `slm.ollama_endpoint`
+(`http://127.0.0.1:11434/v1`). `slm.ollama_tool_model` is Ollama's tag as `ollama list` shows it
+(`qwen3.5:4b`). Thinking is turned off with `reasoning_effort: "none"` on every request:
+Ollama ignores OVMS's `chat_template_kwargs`, and with thinking on a menu pick comes back empty
+and a tool call takes 10.5 s instead of 4.3 s. Token probabilities work.
+
+```powershell
+ollama pull qwen3.5:4b
+ollama serve
+```
+
+Check it with `:slm status` in the harness ("Ollama, model qwen3.5:4b, available, ... mode
+tool_calls with qwen3.5:4b"). **On this laptop Ollama runs on the CPU only (`ollama ps`: 100%
+CPU)**, so every tool call takes 12-14 s with Part 2's real prompts (1,700-3,600 tokens, per
+`Assistant.SlmProbe`), and every one times out at `slm.tool_timeout_ms` (4 s): `:bench` gives
+`slm_unavailable` for all 12 escalated rows. The calls themselves are right (switch_app and
+scroll for "hop over to word and go down a bit"). Ollama's default context is 4,096 tokens and
+the longest prompt is 3,648. For live use, serve Qwen3-4B on the GPU with OVMS (above;
+`runtime: openvino`, `tool_model: qwen3-4b`), or try Ollama's Vulkan backend for the Arc GPU
+(`$env:OLLAMA_VULKAN = "1"; ollama serve`, then check `ollama ps`).
+
+**Practice-run fixes (10 Dec 2026).** From the first practice run's logs:
+- "What can I say" opens the bar's help panel. Other commands that contract v1 lacks ("louder")
+  say "Not supported yet: volume up." on the bar and in the console, instead of nothing.
+- The console guard finds its own window at start-up, before the models load, from the process
+  tree: a classic console's window, or the terminal that hosts it (in VS Code, every VS Code
+  window). The start-up line "Never acted on: ..." names it. A refused action is printed and
+  logged (`refused` in the voice log).
+- A command dropped below the ask band shows "Didn't catch that. Say it again." with the error
+  earcon.
+- One or two words heard below 0.30 are dropped as noise, not typed
+  (`thresholds.noise_dictation_below` / `noise_dictation_max_words`; 0 words turns it off).
+  Dropped rather than asked about: a question for every cough is worse than repeating a word.
+- An exact app name ("open notepad") runs from 0.60 instead of asking up to 0.85. A sound-alike
+  ("open nodepad"), 6b's pick and close_window still ask (`SafetyOptions.RunExactAppNames`).
+- `app_aliases` in understand.yaml: "vs code" and "code" open Visual Studio Code.
+- Tests never write to `demo/output`; both logs carry `time` and `session` on every line.
+
+### Qwen on the GPU without Ollama (10 Dec 2026)
+
+OVMS 2026.5.1 (`ovms_windows.zip` from the model_server GitHub release, unzipped to
+`%USERPROFILE%\ovms`) serves the model on the Arc 140V directly; Ollama is not needed. Measured
+on this laptop (Core Ultra 7 258V, 32 GB), same bench (24) and suite (126):
+
+| | Qwen3-4B int4 (OVMS, GPU) | Qwen3.5-4B int4, own conversion (OVMS, GPU) | qwen3.5:4b (Ollama, CPU) |
+| --- | --- | --- | --- |
+| Server start | 15 s | 7-19 s | |
+| Bench 6b latency p50 / p95 | 0.66 / 1.8-2.4 s | 1.6 / 2.4 s | every call over 4 s |
+| Suite 6b latency p50 / p95 | 0.72 / 1.5 s | 1.6 / 2.5 s | |
+| Real screens, "hop over to word and go down a bit" | 0.9-1.6 s, `focus` (wrong) | 2.4-3.2 s, switch_app + scroll (right) | 12-14 s, right |
+| Bench / suite matched | 21 of 24 / 117 of 126 | 21 of 24 / 114 of 126 | 0 of 12 escalated |
+| Memory (ovms private / GPU shared) | 3.0 / 2.6 GB | 4.4 / 3.8 GB | |
+
+Qwen3-4B stays the default: about 2.5 times faster and three more suite cases right. Qwen3.5-4B
+plans multi-app phrases better but picks more commands out of ordinary sentences ("close the
+deal by friday" -> close_window, "open your heart" -> open Outlook; Block 9 asks first for every
+6b pick) and fails on "show me my sent items" (`slm_invalid`). Both fit under
+`slm.tool_timeout_ms` (4 s; the slowest call was 3.2 s). Running OpenVINO GenAI in the app
+instead of OVMS would save about 4 ms of local HTTP a call (55 ms for a one-token answer, 0.6-2.5 s
+for a tool call), and Intel has no official .NET binding, so the server stays.
+
+**Qwen3.5-4B on the GPU.** OpenVINO publishes no int4 build, so it was converted here: Python 3.12
+in its own folder (uv), optimum-intel 2.4, openvino 2026.5.1, nncf 3.5, transformers 5.15, CPU
+torch. Optimum exports it only as image-text-to-text, so OVMS runs its VLM pipeline. Its tool
+calls are Qwen3-Coder XML: the graph needs `--tool_parser qwen3coder` (hermes3 returns none).
+
+```powershell
+optimum-cli export openvino --model Qwen/Qwen3.5-4B --task image-text-to-text --weight-format int4 --sym --group-size 128 --ratio 1.0 --trust-remote-code "$env:USERPROFILE\ovms-models\Qwen3.5-4B-int4-ov"
+& "$env:USERPROFILE\ovms\ovms.exe" --configure --model_path "$env:USERPROFILE\ovms-models\Qwen3.5-4B-int4-ov" --task text_generation --target_device GPU --tool_parser qwen3coder --reasoning_parser qwen3 --enable_prefix_caching true
+.\scripts\ovms-gpu.ps1 -Model Qwen35
+```
+
+Then set `slm.tool_model: qwen3.5-4b` in data/understand.yaml (back to `qwen3-4b` for Qwen3-4B).
+
 ### Block 6b on the NPU (experiment, 2026-12-08)
 
 Can Block 6b's model run on the NPU instead of the GPU? Part 2's code path is the same either
@@ -254,9 +448,23 @@ The machine: Intel Core Ultra 7 258V, with the Intel AI Boost NPU (NPU4, driver 
 2025-08-29) and the Arc 140V GPU (driver 32.0.101.6326). The server is OVMS 2026.5.0 (OpenVINO
 2026.5), and it sees CPU, GPU and NPU.
 
+**Memory on the target laptop (issue 7; corrected 10 Dec).** The target is this laptop: Core Ultra 7
+258V, Arc 140V GPU, 32 GB (24 GB was a wrong number), so the 258V results here are from the
+target. The Arc 140V shares system memory, so as a sanity check of the budget for Qwen3-4B INT4
+(about 2.3 GB on disk) plus Parakeet and Silero in the voice app, start
+`scripts\ovms-gpu.ps1` and `Assistant.Voice`, say a few commands so the model has answered once,
+then run this in PowerShell:
+
+```powershell
+Get-Process ovms, Assistant.Voice, Assistant.Field -ErrorAction SilentlyContinue | Select-Object Name, Id, @{n='WorkingSetMB';e={[math]::Round($_.WorkingSet64/1MB)}}, @{n='PrivateMB';e={[math]::Round($_.PrivateMemorySize64/1MB)}}; (Get-Counter '\GPU Process Memory(*)\Shared Usage').CounterSamples | Sort-Object CookedValue -Descending | Select-Object -First 5 InstanceName, @{n='GpuSharedMB';e={[math]::Round($_.CookedValue/1MB)}}; Get-CimInstance Win32_OperatingSystem | Select-Object @{n='FreeGB';e={[math]::Round($_.FreePhysicalMemory/1MB,1)}}, @{n='TotalGB';e={[math]::Round($_.TotalVisibleMemorySize/1MB,1)}}
+```
+
+The GPU instance names carry the process id (`pid_1234_...`): match them to `ovms`. Record
+the working set, private memory, GPU shared memory and free memory.
+
 | Script | Serves |
 | --- | --- |
-| `scripts\ovms-gpu.ps1` | The default. Since 2026-12-10 the fine-tuned `phi4mini-menu` (tools/slm-dataset run 1, int4 symmetric, group 128) on the GPU with prefix caching; with `-Base`, or when that folder is missing, the earlier model `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64) with its own `graph.pbtxt` |
+| `scripts\ovms-gpu.ps1` | The default. `-Model Phi4`: `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64), with its own `graph.pbtxt`. `-Model Phi4Menu` (2026-12-10): the fine-tuned `phi4mini-menu` (tools/slm-dataset run 1, int4 symmetric, group 128) on the GPU with prefix caching, or `-Model Phi4` when its folder is missing. With no `-Model`, Qwen3-4B for the planner (see the script) |
 | `scripts\ovms-npu.ps1` | `microsoft/Phi-4-mini-instruct` exported for the NPU (`optimum-cli export openvino --weight-format int4 --sym --ratio 1.0 --group-size 128`, into `%USERPROFILE%\ovms-models\npu`), with `--target_device NPU`, `--max_prompt_len 1536`, `--enable_prefix_caching true` and `--cache_dir`. `-Device GPU` serves the same model on the GPU |
 
 **Prompt length.** The NPU compiles for a fixed prompt length. `Assistant.SlmProbe` reads real
@@ -314,6 +522,19 @@ dotnet run --project src/Assistant.SlmProbe
 dotnet run --project src/Assistant.Harness    # then :suite --no-prewarm, :suite, :bench --no-prewarm, :bench
 ```
 
+## One command grammar: data/commands.yaml (issue 7, 9 Dec)
+
+`data/commands.yaml` is the only command grammar. The partner's `BuiltInPhrases` is gone from
+his main branch; his router, hotwords, bar titles and "what can I say" panel load this file
+(`CommandsYaml`, in `external/voice-controlled-pc`). His apps take `--commands <file>`, then
+`$VOICEPC_COMMANDS`, then look for `data/commands.yaml` upwards from the app and the current
+folder, so inside this checkout they find this file. From his phrases, the ones that map to a v1
+action were added here as synonyms ("switch to dictation mode", "mic off", "next line",
+"numbered list", "next bullet", "hit <keys>", "tap <number>" and others), plus `what_can_i_say`
+(`none`, `v2_action: show_help`). The rest have no v1 action, or belonged to features that were
+never built or are shelved, and were dropped: snap, show desktop, search, volume set, settings,
+named-app close/minimise, word correction, spelling.
+
 ## Ported from the partner's Block 5
 
 Four behaviours of the partner's Block 5 (his Layer 4: `Router`, `BuiltInPhrases`,
@@ -328,10 +549,11 @@ Four behaviours of the partner's Block 5 (his Layer 4: `Router`, `BuiltInPhrases
   and finds the fewest commands covering run-on speech ("open chrome close edge"); not ported.
 - **One-word short forms** (`command_mode_only` in commands.yaml): "back", "forward", "click",
   "click here", "click that", a bare number, "louder", "quieter". Commands only in command mode
-  and only said on their own; while dictating they are typed ("Back."). "back" is `go_back`. The
-  rest have no action in contract v1: kind none, reason `needs_v2_action`, `args.v2_action`
-  (`go_forward`, `click_pointer`, `click_number` with `amount`, `volume_up`, `volume_down`), never
-  sent to 6b. So "click here" in command mode no longer goes to 6b (suite M03 changed).
+  and only said on their own; while dictating they are typed ("Back."). "back" is `go_back`; a
+  bare number is `click_number` since 2026-12-09 (suite P09 changed). The rest have no action in
+  contract v1: kind none, reason `needs_v2_action`, `args.v2_action` (`go_forward`,
+  `click_pointer`, `volume_up`, `volume_down`), never sent to 6b. So "click here" in command mode
+  no longer goes to 6b (suite M03 changed).
 - **"default mode"** ("auto mode", "automatic mode"): `set_mode` with `mode: "default"`, which
   drops a spoken "command mode" / "dictation mode" so focus decides again.
 - **Installed apps.** `UnderstandData.WithApps(names)` adds names the `<app>` slot accepts, kept
@@ -367,7 +589,8 @@ For when the mode guessed wrong, or the words came out wrong. All three are in c
   same words routed as a command through Blocks 5 and 6, with 6b if they come out kind none.
 - **"scratch that"** sends the same `delete` of the last dictation (`args.recovery:
   "scratch_that"`), and nothing after it. One level only: a second "scratch that" is kind none,
-  reason `no_dictation`. "delete that" and "delete it" stay a plain `delete` (`not_supported` in
+  reason `no_dictation`. Block 10 drops it with `failed.no_dictation` and the bar says "Nothing to
+  scratch" (it used to be silent; review issue 6). "delete that" and "delete it" stay a plain `delete` (`not_supported` in
   Block 10), since in command mode they can mean the selected item.
 - **Confidence.** "type that" and "make that a command" use the confidence of the recovery
   phrase, not of the earlier words: the user has seen the typed text or heard it read back, and
@@ -378,6 +601,76 @@ For when the mode guessed wrong, or the words came out wrong. All three are in c
   about (confidence between `AskAt` and `RunAt`) the command still runs at once, and the delete
   then finds something else acted and removes nothing. An app that changes typed text (Word's
   AutoCorrect turning "--" into a dash) makes the logged length wrong by that much.
+
+## Formatting commands, lists and spoken punctuation
+
+Added 2026-12-09 (review issue 4). Block 10's keys are under
+[Blocks 9 + 10](#blocks-9--10-safety-gate-and-action-executor); the new `format` action and
+list args are in [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
+
+| Say | Command | Args |
+| --- | --- | --- |
+| "bold that", "make that bold" | `format_bold_that` | `style: bold, scope: that` |
+| "italicize that" ("italicise", "italic"), "make that italic" | `format_italic_that` | `style: italic, scope: that` |
+| "underline that" | `format_underline_that` | `style: underline, scope: that` |
+| "bold on" / "start bold", "bold off" / "stop bold" / "end bold" | `format_bold_on`, `format_bold_off` | `scope: "on"` / `"off"` (quoted in the YAML: bare on / off are YAML 1.1 booleans) |
+| "italics on" / "italic on" / "start italics", "italics off" / ... | `format_italic_on`, `format_italic_off` | as bold |
+| "underline on" / "start underline", "underline off" / ... | `format_underline_on`, `format_underline_off` | as bold |
+| "heading one" ("heading 1", "make that a heading", "make that heading one"), two, three | `format_heading_1` .. `_3` | `style: heading_N, scope: paragraph`; outside lists only |
+| "normal text", "make that normal text" | `format_normal` | `style: normal, scope: paragraph`; outside lists only |
+| "start list", "start bullet list", "start numbered list" | `list_start_*` | `marker`, `list_type` |
+| "next item" | `list_next` | `marker` (with the level's indent in plain text), `item_number` |
+| "indent", "outdent" (+ "that") | `list_indent`, `list_outdent` | `level`, `indent`; `already` for an outdent at the top level |
+| "exit list", "end list", "stop list" | `list_end` | `item_empty`, `erase_chars` |
+
+"make it bold" and "bold this" are not phrases: block 6b keeps them as toggles of the app's Bold
+button, as the suite expects.
+
+- **Lists across utterances.** The live screen model cannot read lists (it always reports
+  `list_state: none`), so "next item" after "start bullet list" used to be typed as text. Part
+  2's `PipelineState` now keeps the list it started in the focused field (`TrackedList`,
+  `ListLevel`, whether the current item has text yet, and what plain text typed to start it)
+  and reports it as the list state while the screen says none. "exit list" ends it; moving to
+  another app or field forgets it.
+- **Spoken punctuation** (`Dictation/SpokenPunctuation`). In dictation, "comma", "full stop",
+  "period" (only as the last word: "a period of time" stays), "question mark", "exclamation
+  mark" / "point", "colon", "semicolon", "open quote" / "close quote", "open bracket" / "close
+  bracket" and "hyphen" become the symbol. A mark joins the word before it (opening marks the
+  word after, hyphen both); the recogniser's own punctuation gives way to it; the word after
+  `. ? !` gets a capital; and a mark said last replaces Block 7's automatic full stop ("dear
+  john comma" types "Dear john,"). It runs after cleaning, so cleaning still only deletes words.
+  An escaped utterance ("literal comma") types the word.
+
+## Keys, numbers, windows, cut and redo
+
+Added 2026-12-09 (review issue 5: the priority batch for the 18 Dec V1 gate). The new actions
+and their args are in [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md).
+
+| Say | Command | Intent |
+| --- | --- | --- |
+| "press control s", "press alt tab", "press the enter key", "press f5", "press page down" | `press_keys` | `press_keys`, `args.keys` (`["ctrl", "s"]`) |
+| "click 5", "click number five", "5" (command mode only) | `click_number`, `number_short` | `click_number`, `args.number`, target control `c5` |
+| "show numbers" / "numbers on", "hide numbers" / "numbers off" / "clear numbers" | `show_numbers`, `hide_numbers` | `show_numbers`, `args.state` |
+| "maximise window", "maximize this" | `maximize_window` | `maximize_window` on the focused window |
+| "restore window", "unmaximise window", "restore this" | `restore_window` | `restore_window` on the focused window |
+| "cut", "cut that", "redo", "redo that" | `cut`, `redo` | `cut` / `redo` on the focused field |
+
+- **Key names** (`Understand/Commands/KeyNames`): control / ctrl, alt, shift, windows; letters
+  (also the NATO alphabet: "control alpha"); digits as digits or words; f1 to f12 ("f 5", "f
+  five"); enter / return, escape / esc, tab, space / space bar, backspace, delete / del, insert,
+  home, end, page up, page down, up / down / left / right (with or without "arrow"). "plus",
+  "key", "the" and "button" may sit between them. Modifiers first, then at most one other key:
+  "press down down" is not a key chord. Every word must be a key name, so "press send" still
+  clicks Send; when they all are, the keys win over a control of that name.
+- **Numbers** are the screen model's control ids: number N is control `cN` of the snapshot.
+  "click 9" with no `c9` is kind none `no_such_number`, and Block 11 is told
+  `failed.no_such_number`. Nothing draws the numbers yet: show_numbers is `not_supported` until
+  an overlay implements `INumberOverlay`. It must draw N at control `cN`'s rect and redraw on
+  every new snapshot.
+- **Off the 6b menu**: press_keys and click_number (one menu number cannot carry keys or a
+  number).
+- **Not done yet** from the review's list: snap, show desktop, double-click, right-click, grid,
+  volume, settings, "what can I say", Shift held to force typing.
 
 ## Interpretations beyond the brief
 
@@ -404,9 +697,10 @@ Decided while building (say if you want them changed):
 - **Clarify confidence** is speech confidence; there is no single match score.
 - **args.** `matched_phrase` and `match_score` only for slot patterns (as in A, C, E, and not
   D). `kind: none` carries `matched_phrase`, `control_query`, `best_match`.
-- **Mode state Part 2 owns.** Sleep (`pause_listening` / `wake up`), spelling
-  (`start spelling` / `stop spelling`) and per-app clean/verbatim overrides are applied as soon
-  as Part 2 emits them.
+- **Mode state Part 2 owns.** Sleep (`pause_listening` / `wake up`) and per-app
+  clean/verbatim overrides are applied as soon as Part 2 emits them. Spelling is shelved
+  (7 Dec): since 9 Dec commands.yaml has no phrase that enters it, and Part 2's spelling code
+  stays dormant.
 - **Lists.** `list_next` in a rich-text field has marker `""` (the editor continues the list
   on Enter); in plain text it types the next number.
 - **Self-correction confidence** (0.93 in example B) is a per-marker value in `understand.yaml`.
@@ -459,11 +753,21 @@ Aligned with the partner architecture (Layer 4 and 5a), with no change to any me
   reason `no_control_match`, `control_query` and `best_match`. A clarify (example E) is unchanged.
 - **set_mode args.mode** is `spelling`, `command`, `dictation` or `listening`.
   "wake up" and leaving spelling ("stop spelling", now also "done") send `listening`
-  (stop spelling used to send `dictation`). Spelling also starts with "spell that".
+  (stop spelling used to send `dictation`). Since 9 Dec (issue 7) no phrase sends `spelling`:
+  "spell that", "spelling mode" and "stop spelling" were removed with the shelved spelling mode.
 - **Sound-alikes.** A control whose name sounds like what was said (`Text/PhoneticKey`, a
   small Metaphone-style key) scores `phonetic_score` 0.85, so "click sand" clicks Send and
   "click safe" finds Save. Only when no control contains the spoken words exactly, so
   example E ("sent": Send or Sent Items?) is unchanged.
+- **Sound-alike app names** (2026-12-09, review issue 3: Parakeet wrote "open nodepad" for "open
+  notepad", and the `<app>` slot took only exact names, so the command was dropped). In command
+  mode, words after open / launch / switch to that are no app name as heard stand for the one
+  app (`known_apps` + installed) that is the same but for spacing ("note pad", full score),
+  sounds the same ("nodepad", "ward" for Word) or is spelled close (similarity at least
+  `control_accept`: "world" for Word, "power pint"). That scores `phonetic_score`, so Block 9
+  asks "open notepad?" first; `args.heard_app` keeps the words heard. Two apps that close: no
+  guess. While dictating only an exact app name makes a command, so the words are not lost to a
+  question nobody asked for (`Routing/AppNames`).
 - **Numbers.** Number words count as digits when matching control names ("page one" =
   "Page 1"). A `<number>` slot gives `args.amount`: "scroll down three" scrolls by 3.
 - **Pause rule inside one utterance.** `IUnderstandPipeline.ProcessAll` (what
@@ -500,10 +804,15 @@ later. `IntentBus` in `Assistant.Contracts`: in process, in memory, no Windows A
 - **Messages unchanged.** The bus carries the contract's `intent` and `action.result` as they
   are; the one addition is the error code ([CONTRACT-CHANGES.md](CONTRACT-CHANGES.md)). Not in
   v1: priorities between sources, transport between processes, persistence. It logs nothing.
-- **Known limit.** The voice and Live consoles still wait for each action's result before they
-  take the next utterance (the next screen read should show what the last action did). So a
-  spoken "stop" during a long `type_text` waits for it to finish, although Blocks 8 and 10
-  would both let it through at once.
+- **Stop during a long action.** The voice and Live consoles still wait for each action's result
+  before they take the next utterance (the next screen read should show what the last action
+  did). The one exception (9 Dec, review issue 6): in the voice console, "stop" or "cancel"
+  said alone with confidence 0.85 or more while an action runs, and no question waiting, goes to
+  the bus at once like the bar's stop button (`VoiceSession.StopsAtOnce`), so a long
+  `type_text` is cancelled part way through its cancel token. Part 2 does not see those words;
+  the utterance is logged when its turn comes. Below 0.85 it waits its turn as before (Block 9
+  would ask, and the yes would wait behind the action). The Live console reads typed lines, one
+  at a time, so it has nothing to interrupt with.
 
 ## Blocks 9 + 10: safety gate and action executor
 
@@ -531,26 +840,59 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
   0.60 up: every block 6b pick (`args.source: "slm"`), `close_window`, and an invoke on a
   control whose name holds a word or phrase from `risk_words` in `data/understand.yaml` (send,
   delete, remove, discard, pay, buy, submit, sign out, ...; whole words, so "Sent Items" and
-  "PayPal" do not count). `confirm.ask` carries `reason`: `confidence`, `slm`, `close_window`
-  or `risky_control`. Below 0.60 they are still dropped. `SafetyOptions.RiskWords` is empty
-  unless the caller passes the list; Assistant.Live and Assistant.Act.Try do.
+  "PayPal" do not count). Since 2026-12-09 also `click_number` on such a control, and
+  `press_keys` with a chord that closes, sends or deletes (Alt+F4, Ctrl+F4, Ctrl+W,
+  Ctrl+Shift+W, Ctrl+Q, Ctrl+Enter, Alt+S, Ctrl+D, anything with Delete;
+  `SafetyOptions.RiskKeys`, on by default). `confirm.ask` carries `reason`: `confidence`, `slm`,
+  `close_window`, `risky_control` or `risky_keys`. Below 0.60 they are still dropped.
+  `SafetyOptions.RiskWords` is empty unless the caller passes the list; Assistant.Live and
+  Assistant.Act.Try do.
 - **One action at a time, in order.** `stop` jumps the queue and cancels the running action,
   the queue and any pending question. Timeouts: 3 s, 10 s for `open_app` (`timeout`,
   `app_not_responding`). The executor never throws; anything unexpected is `failed`,
   `exception`.
 - **Pre-flight checks** before every OS action except `open_app` and `switch_app`:
-  `focus_changed` (against the intent's snapshot while it is still the latest; after a "yes" to
-  Block 9, against the screen the question was asked on, since the "yes" itself starts a new
-  screen read; otherwise skipped and logged), `elevated_window`, `keys_held` (waits 300 ms),
-  `terminal_enter`, and `not_enabled` for a control. A blocked action makes no OS call.
+  `focus_changed` (the app in front must be the one the intent was made for: the app of its own
+  snapshot, which the screen model keeps among its last 16, so a command queued behind typing is
+  still checked after the focus watcher or the next utterance has read the screen again; after an
+  earlier step of the same utterance opened, switched to, closed or minimised a window, the app
+  that step left in front; after a "yes" whose snapshot is gone, the screen Block 9 asked on;
+  skipped and logged only when no screen names the app), `elevated_window`, `keys_held` (waits
+  300 ms), `terminal_enter`, and `not_enabled` for a control. A blocked action makes no OS call.
 - **Actions.** toggle, invoke, expand, collapse, focus, scroll, open_app (Notepad, Word, Edge,
   File Explorer, Settings; an open window is switched to), switch_app, minimize_window,
   close_window, copy, paste, undo, go_back, select all, new_line, new_paragraph, type_text, delete
   of the last dictation ("make that a command", "scratch that": Backspace x the logged length),
-  and the internal ones (pause_listening, set_mode, captions_toggle, show_changes, ask_user).
-  `not_supported`: list_start, list_next, list_end, indent, outdent, restore, any other delete,
-  and select without scope `all`.
-- **Log.** `demo/output/act-log.jsonl`, one line per result with the executor's notes. No
+  list_start, list_next, list_end, indent, outdent, format (see below), press_keys,
+  click_number (an invoke of control `cN`), maximize_window, restore_window, cut (Ctrl+X,
+  verified by the clipboard), redo (Ctrl+Y), and the internal ones (pause_listening, set_mode,
+  captions_toggle, show_changes, ask_user). `not_supported`: restore (v1's, a field action),
+  any other delete, select without scope `all`, lists and format in a terminal, normal text
+  outside rich text, and show_numbers until a numbers overlay is built (`ActPlatform.Overlay`,
+  `INumberOverlay`).
+- **Lists and formatting** (2026-12-09, review issue 4; `format` is in
+  [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md)). A rich-text field (Word, Outlook) gets the
+  editor's own keys and auto-format; anything else gets Markdown typed in.
+  - list_start: Enter first only if Block 10 just typed there, then the marker (`* `, `1. `),
+    which Word and Outlook turn into a list. list_next: Enter, plus the marker in plain text.
+    list_end: Enter twice, or once if the item is still empty; in plain text an empty item's
+    marker is erased instead (`args.erase_chars`). indent / outdent: Home, Tab or Shift+Tab,
+    End; in plain text Home, the spaces typed or deleted (`args.indent`), End.
+  - format: "bold that" selects the last dictation (Shift+Left over it, leaving out the space
+    before it), presses Ctrl+B / I / U and puts the caret back at its end; in plain text it
+    puts `**`, `*` or `<u>`..`</u>` around it. "bold on" / "off" press the key, or type the
+    mark, for what comes next; Block 10 remembers which are on per app and field, so a repeat
+    is `already`. Headings are Ctrl+Alt+1..3 (`# ` .. `### ` at the line start in plain text);
+    normal text is Ctrl+Shift+N. "scratch that" after a format still removes the dictation.
+  - Part 2 keeps the list it started across utterances (the screen model always reports
+    `list_state: none`), so "next item", "indent" and "exit list" are commands inside it and
+    text outside it. It forgets the list when focus moves to another app or field.
+- **A space between dictations.** A dictation right after Block 10's own, in the same element,
+  gets a leading space ("Hello." then "How are you." types "Hello. How are you."), except
+  before closing punctuation, after an opening bracket or quote, and never in a password
+  field. Timeouts for "scratch that" and "bold that" grow with the dictation's length.
+- **Log.** `demo/output/act-log.jsonl`, one line per result with the executor's notes. Each
+  line starts with `time` and `session` (10 Dec), like the voice log, so runs can be told apart. No
   words: typed text only as its length, and the say args that carry words (`text`, `heard`) are
   left out of the line. The last 20 results with an `undo` are kept.
 
@@ -574,11 +916,22 @@ Decided while building (say if you want them changed):
 - **Undo for minimize** is `switch_app {app}` (restore is not supported).
 - **invoke is verified** when the foreground window, the number of windows or the focus
   changes within 500 ms; otherwise it is `done` with `verified: false`.
+- **A click on a toggle button toggles** (9 Dec, review issue 6). Part 2 makes "click / press /
+  tap / select <control>" a `toggle` (flip, no `state`) when the control has the Toggle pattern, such as
+  Word's Bold (suite F11, J09). Block 10's invoke does the same if the live element has the Toggle
+  pattern (click_number too): it flips it, checks the new state (`state_before` / `state_after`,
+  `toggle.on` or `toggle.off`) and gives an undo. Plain buttons still use Invoke.
 - **Typing is paced.** Each character goes as a Unicode key event, 25 ms apart. Windows 11
   Notepad reads injected keys late: sent in a burst, later characters all came out as the last
   one sent, and a capital could lose its Shift ("thursday"). At 20 ms it was right every time.
   100 characters take about 3 s, so type_text's timeout grows by 40 ms a character, and `stop`
   ends typing part-way. Shortcut keys pause 25 ms between keys for the same reason.
+- **Every key and click is marked as ours.** Block 10 sends its own SendInput events (typing,
+  shortcut keys, the Alt tap before switching windows, the fallback click) with
+  `dwExtraInfo` = `OwnInput.Marker` ("VPC1", the partner's `InputMarker.Value`), so his talk-key
+  hook never takes them for the user typing: holding Right Shift while Block 10 is still typing no
+  longer cancels the utterance. FlaUI's `Keyboard` and `Mouse` are not used for input, because
+  they always send `GetMessageExtraInfo()` and cannot carry the marker.
 - **open_app word** starts Word with `/w`: a blank document, not the Start screen, which has
   no text to type into and no Bold to toggle. If Word is already open, it switches to Word's
   window as it is, Start screen included.

@@ -63,6 +63,21 @@ public interface IUiElement
     void SetWindowState(WindowVisual state);
     void CloseWindow();
 
+    // ---- Phase 3 (10 Dec 2026): ui_set_value and ui_scroll_to. Defaults: not supported. ----
+
+    /// <summary>The Value pattern's text, or null: no Value pattern.</summary>
+    string? Value => null;
+    /// <summary>Sets the Value pattern's text; false: no Value pattern, or it is read-only.</summary>
+    bool TrySetValue(string text) => false;
+    /// <summary>The RangeValue pattern's (value, minimum, maximum), or null.</summary>
+    (double Value, double Min, double Max)? Range => null;
+    /// <summary>Sets the RangeValue pattern's value; false: none, or read-only.</summary>
+    bool TrySetRange(double value) => false;
+    /// <summary>ScrollItem pattern: brings the control into view; false: no ScrollItem pattern.</summary>
+    bool TryScrollIntoView() => false;
+    /// <summary>SelectionItem pattern: whether it is selected, or null.</summary>
+    bool? IsSelected => null;
+
     /// <summary>Direct children of control type Window: dialogs shown inside this window.</summary>
     int ChildWindowCount();
 }
@@ -100,15 +115,32 @@ public interface IWindowManager
     IReadOnlyList<TopWindow> TopLevelWindows();
     bool Exists(nint window);
     bool IsMinimized(nint window);
+    /// <summary>Maximised (IsZoomed). Added 2026-12-09 (review issue 5).</summary>
+    bool IsMaximized(nint window);
+    /// <summary>Normal size, from minimised or maximised (SW_RESTORE).</summary>
     void Restore(nint window);
     void Minimize(nint window);
-    /// <summary>Alt tap, SetForegroundWindow, then checks GetForegroundWindow.</summary>
+    /// <summary>SW_MAXIMIZE. Added 2026-12-09 (review issue 5).</summary>
+    void Maximize(nint window);
+    /// <summary>SetForegroundWindow after input that lifts the foreground lock (a zero mouse move, else an Alt tap), then checks GetForegroundWindow; true at once when it is already in front.</summary>
     bool BringToFront(nint window);
     void PostClose(nint window);
     uint ClipboardSequence();
 }
 
-public enum Key { Ctrl, Shift, Alt, Tab, Enter, Left, A, C, V, Z, Backspace }
+public enum Key
+{
+    Ctrl, Shift, Alt, Tab, Enter, Left, A, C, V, Z, Backspace, Right, Home, End, Delete, B, I, U, N, D1, D2, D3,
+    // press_keys (2026-12-09, review issue 5): the rest of the keys a person can name.
+    Win, Escape, Space, Insert, PageUp, PageDown, Up, Down,
+    D, E, F, G, H, J, K, L, M, O, P, Q, R, S, T, W, X, Y,
+    D0, D4, D5, D6, D7, D8, D9,
+    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    // 10 Dec 2026 (field run 14:12: "increase the volume", "turn on caps lock"): system keys.
+    CapsLock, VolumeUp, VolumeDown, VolumeMute, MediaPlayPause, MediaNext, MediaPrevious,
+    // No key on Windows: the built-in screen's brightness through WMI, 10% a press (Win32Input).
+    BrightnessUp, BrightnessDown,
+}
 
 /// <summary>Synthetic keyboard input.</summary>
 public interface IInput
@@ -119,6 +151,12 @@ public interface IInput
     void Press(params Key[] chord);
     /// <summary>Types the text one character at a time (see <see cref="ActTimings.KeyGap"/>); stops when cancelled.</summary>
     void Type(string text, CancellationToken cancel);
+    /// <summary>
+    /// The last key of <paramref name="chord"/> pressed <paramref name="times"/> times while the
+    /// others stay held ("Shift+Left" x 12 selects 12 characters), at typing pace: one
+    /// <see cref="ActTimings.KeyGap"/> per press. Stops when cancelled; returns how many went.
+    /// </summary>
+    int Repeat(int times, CancellationToken cancel, params Key[] chord);
 }
 
 /// <summary>Starts apps.</summary>
@@ -153,9 +191,31 @@ public sealed record ActTimings
     public TimeSpan KeyGap { get; init; } = TimeSpan.FromMilliseconds(25);
 }
 
+/// <summary>
+/// A numbers overlay for "show numbers" / "click 5" (2026-12-09, review issue 5). Not built yet.
+/// The numbering is fixed by Part 2, not by the overlay: number N is the snapshot's control
+/// "cN" (screen.controls[N-1]), so the overlay must draw N at that control's rect, and redraw
+/// from each new snapshot while it is shown, or "click 5" and the 5 on screen disagree.
+/// </summary>
+public interface INumberOverlay
+{
+    /// <summary>Draw each number at its rect ([x, y, width, height], screen pixels), replacing any shown.</summary>
+    void Show(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers);
+
+    void Hide();
+
+    bool IsShown { get; }
+}
+
 /// <summary>Everything a handler may touch.</summary>
 public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput Input, IAppLauncher Launcher, ActTimings Timings)
 {
+    /// <summary>The numbers overlay (Block 12's "number + grid overlays"); null until one is built: show_numbers is then not_supported.</summary>
+    public INumberOverlay? Overlay { get; init; }
+
+    /// <summary>Phase 4 (act.verify_retry, off by default): a step whose after-check fails is tried once more on its other path.</summary>
+    public bool VerifyRetry { get; init; }
+
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()
     {

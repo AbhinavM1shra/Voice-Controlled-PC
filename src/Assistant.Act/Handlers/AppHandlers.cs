@@ -123,11 +123,41 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
         {
             return ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppDidntOpen, entry.Name), ExecMethod.Shell, verified: false);
         }
-        return ActOutcome.Done(ExecMethod.Shell, Say.App(SayKeys.AppOpened, entry.Name), verified: true) with
+        // Phase 4: it must also be in front (checked and noted; with act.verify_retry, brought up once more, else failed).
+        return await InFrontAsync(context, opened, ActOutcome.Done(ExecMethod.Shell, Say.App(SayKeys.AppOpened, entry.Name), verified: true) with
         {
             StateBefore = "closed",
             StateAfter = "open",
-        };
+        }, cancel).ConfigureAwait(false);
+    }
+    /// <summary>
+    /// Phase 4: the new window (or another window of its process) is in front. Not in front: noted;
+    /// with act.verify_retry, brought up once by its window, and failed (failed.check) if it still is not.
+    /// </summary>
+    private async Task<ActOutcome> InFrontAsync(ActContext context, TopWindow opened, ActOutcome done, CancellationToken cancel)
+    {
+        bool front;
+        using (context.Verifying()) front = await WaitForAsync(() => InFront(opened), Timings.ChangeWait * 2, cancel).ConfigureAwait(false);
+        if (front) return done;
+        const string why = "it opened behind another window";
+        context.Note($"after-check failed: {why}");
+        if (!Platform.VerifyRetry) return done;
+        if (Windows.Exists(opened.Handle) && Windows.BringToFront(opened.Handle))
+        {
+            context.Note("tried once more on the other path");
+            using (context.Verifying()) front = await WaitForAsync(() => InFront(opened), Timings.ChangeWait, cancel).ConfigureAwait(false);
+            if (front) return done;
+        }
+        return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, why), ExecMethod.Shell, verified: false) with { StateAfter = why };
+    }
+
+    private bool InFront(TopWindow opened)
+    {
+        var front = Windows.Foreground();
+        if (front == 0) return false;
+        if (front == opened.Handle) return true;
+        var process = Windows.ProcessName(Windows.ProcessIdOf(front));
+        return process.Length > 0 && string.Equals(process, opened.ProcessName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -168,11 +198,11 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppDidntOpen, app.Name), ExecMethod.Shell, verified: false);
         }
         context.Note($"started {app.Shortcut}: \"{opened.Title}\" ({opened.ProcessName})");
-        return ActOutcome.Done(ExecMethod.Shell, Say.App(SayKeys.AppOpened, app.Name), verified: true) with
+        return await InFrontAsync(context, opened, ActOutcome.Done(ExecMethod.Shell, Say.App(SayKeys.AppOpened, app.Name), verified: true) with
         {
             StateBefore = "closed",
             StateAfter = "open",
-        };
+        }, cancel).ConfigureAwait(false);
     }
 }
 
@@ -180,14 +210,17 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
 /// switch_app: finds the app's top-level window (app table, else process name, else title),
 /// restores it if minimized, brings it to the front and checks GetForegroundWindow.
 /// </summary>
-public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? installed = null) : OsHandler(platform, preFlight: false)
+public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? installed = null, bool nativeWindows = false) : OsHandler(platform, preFlight: false)
 {
     private readonly InstalledApps _installed = installed ?? InstalledApps.None;
 
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var app = context.Arg("app") ?? context.Intent.Target?.App ?? "";
-        var (window, name) = FindWindow(Windows.TopLevelWindows(), app, _installed);
+        var all = Windows.TopLevelWindows();
+        var (window, name) = FindWindow(all, app, _installed);
+        // Phase 2 (slm.native_tools): a packaged app is found by the process inside its frame.
+        if (window is null && nativeWindows && app.Length > 0) window = AppFrames.Find(all, app, AppFrames.ChildProcesses);
         if (window is null) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, name));
         return await SwitchToAsync(context, window, name, cancel).ConfigureAwait(false);
     }

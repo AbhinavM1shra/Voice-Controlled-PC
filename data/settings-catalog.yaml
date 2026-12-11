@@ -1,0 +1,76 @@
+# Settings pages (Phase 2, 10 Dec 2026): what people call them -> the ms-settings: URI that opens
+# them. Read by Part 2 (SettingsCatalog) for the planner's open tool (slm.native_tools). Things with
+# no API of their own (night light, text size, magnifier) open their page.
+#   name  what Block 11 says ("Opened Bluetooth & devices")
+#   uri   ms-settings: only
+#   say   other names, simplified; "settings" and "page" are dropped from what is said before lookup
+
+- {name: Settings, uri: "ms-settings:", say: [settings, windows settings, home]}
+- {name: System, uri: "ms-settings:system", say: [system]}
+- {name: Display, uri: "ms-settings:display", say: [display, screen, monitor, resolution, scale, screen resolution]}
+- {name: Night light, uri: "ms-settings:nightlight", say: [night light, night mode, blue light, warm screen]}
+- {name: Graphics, uri: "ms-settings:display-advancedgraphics", say: [graphics, gpu, graphics card]}
+- {name: Sound, uri: "ms-settings:sound", say: [sound, audio, speakers, volume settings, output device]}
+- {name: Sound devices, uri: "ms-settings:sound-devices", say: [sound devices, audio devices, all sound devices]}
+- {name: Volume mixer, uri: "ms-settings:apps-volume", say: [volume mixer, app volume, mixer]}
+- {name: Microphone privacy, uri: "ms-settings:privacy-microphone", say: [microphone, mic, microphone access, microphone privacy]}
+- {name: Notifications, uri: "ms-settings:notifications", say: [notifications, notification, alerts]}
+- {name: Focus, uri: "ms-settings:quiethours", say: [focus, focus assist, do not disturb, quiet hours]}
+- {name: Power & battery, uri: "ms-settings:powersleep", say: [power, battery, sleep, power and sleep, power and battery, battery saver]}
+- {name: Storage, uri: "ms-settings:storagesense", say: [storage, storage sense, disk space, disk]}
+- {name: Multitasking, uri: "ms-settings:multitasking", say: [multitasking, snap, snap windows]}
+- {name: Clipboard, uri: "ms-settings:clipboard", say: [clipboard, clipboard history]}
+- {name: Remote desktop, uri: "ms-settings:remotedesktop", say: [remote desktop]}
+- {name: About, uri: "ms-settings:about", say: [about, about this pc, system info, pc name, device specifications]}
+- {name: Bluetooth & devices, uri: "ms-settings:bluetooth", say: [bluetooth, bluetooth and devices, devices, pair a device]}
+- {name: Printers & scanners, uri: "ms-settings:printers", say: [printers, printer, scanners, printers and scanners]}
+- {name: Mouse, uri: "ms-settings:mousetouchpad", say: [mouse, mouse speed, pointer speed]}
+- {name: Touchpad, uri: "ms-settings:devices-touchpad", say: [touchpad, trackpad]}
+- {name: Typing, uri: "ms-settings:typing", say: [typing, autocorrect, spell check, text suggestions]}
+- {name: Pen & Windows Ink, uri: "ms-settings:pen", say: [pen, windows ink, stylus]}
+- {name: AutoPlay, uri: "ms-settings:autoplay", say: [autoplay]}
+- {name: USB, uri: "ms-settings:usb", say: [usb]}
+- {name: Network & internet, uri: "ms-settings:network", say: [network, internet, network and internet]}
+- {name: Wi-Fi, uri: "ms-settings:network-wifi", say: [wifi, wi fi, wireless, wireless network]}
+- {name: Ethernet, uri: "ms-settings:network-ethernet", say: [ethernet, wired network]}
+- {name: VPN, uri: "ms-settings:network-vpn", say: [vpn]}
+- {name: Mobile hotspot, uri: "ms-settings:network-mobilehotspot", say: [hotspot, mobile hotspot]}
+- {name: Airplane mode, uri: "ms-settings:network-airplanemode", say: [airplane mode, flight mode, aeroplane mode]}
+- {name: Proxy, uri: "ms-settings:network-proxy", say: [proxy]}
+- {name: Personalization, uri: "ms-settings:personalization", say: [personalization, personalisation, personalize]}
+- {name: Background, uri: "ms-settings:personalization-background", say: [background, wallpaper, desktop background]}
+- {name: Colors, uri: "ms-settings:colors", say: [colors, colours, accent color, dark mode settings, light mode settings, theme colors]}
+- {name: Themes, uri: "ms-settings:themes", say: [themes, theme]}
+- {name: Lock screen, uri: "ms-settings:lockscreen", say: [lock screen]}
+- {name: Start, uri: "ms-settings:personalization-start", say: [start, start menu]}
+- {name: Taskbar, uri: "ms-settings:taskbar", say: [taskbar, task bar]}
+- {name: Fonts, uri: "ms-settings:fonts", say: [fonts, font]}
+- {name: Apps, uri: "ms-settings:appsfeatures", say: [apps, installed apps, apps and features, programs, uninstall]}
+- {name: Default apps, uri: "ms-settings:defaultapps", say: [default apps, default browser, defaults]}
+- {name: Startup apps, uri: "ms-settings:startupapps", say: [startup, startup apps]}
+- {name: Accounts, uri: "ms-settings:yourinfo", say: [accounts, account, your info, my account]}
+- {name: Sign-in options, uri: "ms-settings:signinoptions", say: [sign in options, sign in, password, pin, windows hello]}
+- {name: Email & accounts, uri: "ms-settings:emailandaccounts", say: [email accounts, email and accounts]}
+- {name: Date & time, uri: "ms-settings:dateandtime", say: [date and time, time, date, clock, time zone]}
+- {name: Language & region, uri: "ms-settings:regionlanguage", say: [language, region, language and region, keyboard language]}
+- {name: Speech, uri: "ms-settings:speech", say: [speech, voice typing, speech recognition]}
+- {name: Gaming, uri: "ms-settings:gaming-gamebar", say: [gaming, game bar, xbox game bar]}
+- {name: Game mode, uri: "ms-settings:gaming-gamemode", say: [game mode]}
+- {name: Accessibility, uri: "ms-settings:easeofaccess", say: [accessibility, ease of access]}
+- {name: Text size, uri: "ms-settings:easeofaccess-display", say: [text size, bigger text, larger text, font size, make text bigger]}
+- {name: Magnifier, uri: "ms-settings:easeofaccess-magnifier", say: [magnifier, zoom in on the screen]}
+- {name: Narrator, uri: "ms-settings:easeofaccess-narrator", say: [narrator, screen reader]}
+- {name: Color filters, uri: "ms-settings:easeofaccess-colorfilter", say: [color filters, colour filters, colorblind, grayscale]}
+- {name: High contrast, uri: "ms-settings:easeofaccess-highcontrast", say: [high contrast, contrast themes]}
+- {name: Mouse pointer, uri: "ms-settings:easeofaccess-mousepointer", say: [mouse pointer, cursor size, pointer size]}
+- {name: Keyboard accessibility, uri: "ms-settings:easeofaccess-keyboard", say: [sticky keys, on screen keyboard, filter keys, keyboard accessibility]}
+- {name: Captions, uri: "ms-settings:easeofaccess-closedcaptioning", say: [captions, closed captions, subtitles]}
+- {name: Speech accessibility, uri: "ms-settings:easeofaccess-speechrecognition", say: [voice access, voice control]}
+- {name: Privacy & security, uri: "ms-settings:privacy", say: [privacy, security, privacy and security]}
+- {name: Camera privacy, uri: "ms-settings:privacy-webcam", say: [camera, webcam, camera access, camera privacy]}
+- {name: Location, uri: "ms-settings:privacy-location", say: [location, gps, location services]}
+- {name: Windows Security, uri: "ms-settings:windowsdefender", say: [windows security, defender, antivirus, virus protection]}
+- {name: Windows Update, uri: "ms-settings:windowsupdate", say: [windows update, updates, update, check for updates]}
+- {name: Recovery, uri: "ms-settings:recovery", say: [recovery, reset this pc, reset]}
+- {name: Activation, uri: "ms-settings:activation", say: [activation, product key]}
+- {name: Troubleshoot, uri: "ms-settings:troubleshoot", say: [troubleshoot, troubleshooter, troubleshooting]}

@@ -1,0 +1,401 @@
+using System.Text.Json.Nodes;
+using Assistant.Contracts;
+using Assistant.Contracts.Examples;
+using Assistant.Harness;
+using Assistant.Understand.Assist;
+using Assistant.Understand.Assist.Context;
+using Assistant.Understand.Config;
+using Assistant.Understand.Commands;
+using Assistant.Understand.Tests.Support;
+
+namespace Assistant.Understand.Tests;
+
+/// <summary>
+/// Phase 4 (11 Dec 2026), Block 6b: a plan stops and says why after a failed after-check; plan.done
+/// and plan.stopped; the read-back of what is left on a later step (safety.confirm_risky_only);
+/// a safe first step that starts while the rest decodes; settings routing with a named tool
+/// (slm.route_settings); the page-then-control hint. All three switches are off by default.
+/// </summary>
+public class Phase4Tests
+{
+    private static UnderstandData With(string switches) => Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, switches) };
+
+    /// <summary>Phase 4 off (the three switches are on by default since 10 Dec, 22:09).</summary>
+    private static readonly UnderstandData Off = With("-act.verify_retry,-safety.confirm_risky_only,-slm.route_settings");
+
+    private static SlmToolCall Call(string name, string arguments = "{}") => SlmTools.Call(name, JsonValue.Create(arguments));
+
+    /// <summary>Answers each request in turn; the first round's calls stream in (OnCall) before the reply, and the reply can be held.</summary>
+    private sealed class Answers(params SlmToolCall[][] rounds) : ILanguageAssist
+    {
+        private int _next;
+        public List<SlmToolRequest> Requests { get; } = [];
+        /// <summary>Set: the first reply waits for it after its first call has streamed.</summary>
+        public TaskCompletionSource? Hold { get; set; }
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+
+        public async Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Prewarm) return new SlmToolReply([], "");
+            Requests.Add(request);
+            var calls = _next < rounds.Length ? rounds[_next++] : [];
+            if (calls.Length > 0) request.OnCall?.Invoke(calls[0]);
+            if (Hold is { } hold && Requests.Count == 1) await hold.Task.ConfigureAwait(false);
+            foreach (var call in calls.Skip(1)) request.OnCall?.Invoke(call);
+            return new SlmToolReply(calls, calls.Length == 0 ? "none" : "");
+        }
+    }
+
+    private static async Task<(Run Run, Intent Intent)> Say(Answers assist, string line, UnderstandData data, FakeApp app = FakeApp.Word)
+    {
+        var run = new Run(app: app, assist: assist, data: data);
+        run.Screen.SetFieldFocused(false);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
+        var intent = Assert.Single(results).intent!;
+        ContractSchema.AssertValid(intent);
+        return (run, intent);
+    }
+
+    private static ActionResult Result(Intent intent, ActionStatus status, bool? verified = null, string? error = null, string? stateAfter = null) => new()
+    {
+        TMs = 20_000, IntentId = intent.IntentId, UtteranceId = intent.UtteranceId, SnapshotId = intent.SnapshotId,
+        Action = intent.Action, Target = intent.Target, Status = status, Verified = verified, Method = ExecMethod.Keyboard,
+        StateBefore = null, StateAfter = stateAfter, Error = error, Sensitive = false, Say = null, Undo = null, ExecMs = 1, VerifyMs = 0,
+    };
+
+    private static async Task<PlanNext> Next(Run run, ActionResult result)
+    {
+        run.Screen.SetFieldFocused(true);
+        var next = await run.Pipeline.NextStepAsync(result, run.Screen.Current);
+        foreach (var i in next.Intents) ContractSchema.AssertValid(i);
+        return next;
+    }
+
+    // ---- the switches --------------------------------------------------------------------------
+
+    [Fact]
+    public void The_three_switches_are_on_by_default_and_turn_off_one_run()
+    {
+        Assert.True(Run.Data.Config.Act.VerifyRetry);
+        Assert.True(Run.Data.Config.Safety.ConfirmRiskyOnly);
+        Assert.True(Run.Data.Config.Slm.RouteSettings);
+        var off = With("-act.verify_retry,-safety.confirm_risky_only,-slm.route_settings").Config;
+        Assert.False(off.Act.VerifyRetry);
+        Assert.False(off.Safety.ConfirmRiskyOnly);
+        Assert.False(off.Slm.RouteSettings);
+    }
+
+    // ---- failed after-checks stop the plan and say why -----------------------------------------
+
+    private static readonly SlmToolCall[] OpenTypeSave =
+        [Call("open_app", """{"app":"notepad"}"""), Call("type_text", """{"text":"dear sam"}"""), Call("press_keys", """{"keys":"ctrl+s"}""")];
+
+    [Fact]
+    public async Task Typing_that_failed_its_check_stops_the_plan_without_asking_the_model_again()
+    {
+        var assist = new Answers(OpenTypeSave, [Call("type_text", """{"text":"dear sam"}""")]);
+        var (run, first) = await Say(assist, "could you pop open notepad write dear sam and then save it | 0.95", Off);
+        var typing = Assert.Single((await Next(run, Result(first, ActionStatus.Done))).Intents);
+        Assert.Equal(IntentAction.TypeText, typing.Action);
+
+        var next = await Next(run, Result(typing, ActionStatus.Failed, verified: false, ActionErrors.NotChanged, "the field does not show the text"));
+
+        Assert.Empty(next.Intents);
+        Assert.Single(assist.Requests); // typing again could double the text
+        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text.", next.Notice);
+        Assert.Equal(SayKeys.PlanStopped, next.Say!.Key);
+        Assert.Equal(2, next.Say.Args["step"]!.GetValue<int>());
+        Assert.Equal(3, next.Say.Args["of"]!.GetValue<int>());
+        Assert.Equal("the field does not show the text", next.Say.Args["why"]!.GetValue<string>());
+    }
+
+    private static readonly SlmToolCall[] SaveThenNewTab = [Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}""")];
+
+    [Fact]
+    public async Task With_verify_retry_on_any_failed_check_stops_and_with_it_off_the_model_is_asked_again()
+    {
+        var on = new Answers(SaveThenNewTab, [Call("press_keys", """{"keys":"ctrl+s"}""")]);
+        var (runOn, firstOn) = await Say(on, "save this and give me a fresh window please | 0.95", With("-safety.confirm_risky_only,-slm.route_settings"));
+        var stopped = await Next(runOn, Result(firstOn, ActionStatus.Failed, verified: false, ActionErrors.NotChanged, "no new tab or window appeared"));
+        Assert.Empty(stopped.Intents);
+        Assert.Single(on.Requests);
+        Assert.Equal(SayKeys.PlanStopped, stopped.Say!.Key);
+
+        var off = new Answers(SaveThenNewTab, [Call("press_keys", """{"keys":"ctrl+s"}""")]);
+        var (runOff, firstOff) = await Say(off, "save this and give me a fresh window please | 0.95", Off);
+        var repaired = await Next(runOff, Result(firstOff, ActionStatus.Failed, verified: false, ActionErrors.NotChanged));
+        Assert.Equal(2, off.Requests.Count); // as before: one repair
+        Assert.Single(repaired.Intents);
+    }
+
+    [Fact]
+    public async Task The_last_step_done_says_plan_done()
+    {
+        var assist = new Answers(SaveThenNewTab);
+        var (run, first) = await Say(assist, "save this and give me a fresh window please | 0.95", Off);
+        var second = Assert.Single((await Next(run, Result(first, ActionStatus.Done))).Intents);
+        Assert.Null((await Next(run, Result(first, ActionStatus.Done)) is { } none ? none.Say : null)); // a stale result: nothing
+        var end = await Next(run, Result(second, ActionStatus.Done));
+        Assert.Empty(end.Intents);
+        Assert.Equal(SayKeys.PlanDone, end.Say!.Key);
+        Assert.Equal(2, end.Say.Args["steps"]!.GetValue<int>());
+    }
+
+    // ---- confirm_risky_only: the rest read back on a later step, early start -------------------
+
+    [Fact]
+    public async Task With_risky_only_a_later_step_carries_the_rest_of_the_plan_read_back()
+    {
+        var assist = new Answers([Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}"""), Call("press_keys", """{"keys":"ctrl+p"}""")]);
+        var (run, first) = await Say(assist, "save this then open a fresh window and print it | 0.95", With("-act.verify_retry,-slm.route_settings"));
+        var second = Assert.Single((await Next(run, Result(first, ActionStatus.Done))).Intents);
+        Assert.Equal("Press Ctrl+N, then press Ctrl+P", second.Args[SlmEscalation.ReadBackArg]!.GetValue<string>());
+
+        var asBefore = new Answers([Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}""")]);
+        var (runB, firstB) = await Say(asBefore, "save this and give me a fresh window please | 0.95", Off);
+        Assert.Null(Assert.Single((await Next(runB, Result(firstB, ActionStatus.Done))).Intents).Args[SlmEscalation.ReadBackArg]);
+    }
+
+    [Fact]
+    public async Task A_safe_first_step_starts_before_the_rest_has_decoded()
+    {
+        var hold = new TaskCompletionSource();
+        var assist = new Answers([Call("open_app", """{"app":"calculator"}"""), Call("window", """{"action":"maximize"}""")]) { Hold = hold };
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95", With("-act.verify_retry,-slm.route_settings"));
+
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+        Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
+        Assert.False(hold.Task.IsCompleted); // the model is still answering
+
+        var waiting = Next(run, Result(first, ActionStatus.Done));
+        hold.SetResult();
+        var second = Assert.Single((await waiting).Intents);
+        Assert.Equal(IntentAction.MaximizeWindow, second.Action);
+        Assert.Equal(2, second.Args[SlmEscalation.PlanStepArg]!.GetValue<int>());
+        Assert.Equal(2, second.Args[SlmEscalation.PlanStepsArg]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData("-safety.confirm_risky_only", 0.95)] // the switch off
+    [InlineData("-slm.route_settings", 0.80)]        // unsure speech
+    public async Task No_early_start_without_the_switch_or_with_unsure_words(string switches, double confidence)
+    {
+        var assist = new Answers([Call("open_app", """{"app":"calculator"}"""), Call("window", """{"action":"maximize"}""")]);
+        var (_, first) = await Say(assist, $"bring up the calculator for me and make it really big | {confidence:0.00}", With(switches));
+        Assert.Null(first.Args["slm_early_start"]);
+        Assert.Equal("Open calculator, then maximize the window", first.Args[SlmEscalation.ReadBackArg]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_risky_first_step_is_not_started_early()
+    {
+        var assist = new Answers([Call("press_keys", """{"keys":"alt+f4"}"""), Call("open_app", """{"app":"calculator"}""")]);
+        var (_, first) = await Say(assist, "close this window and bring up the calculator for me | 0.95", With("-act.verify_retry,-slm.route_settings"));
+        Assert.Null(first.Args["slm_early_start"]);
+    }
+
+    // ---- route_settings ------------------------------------------------------------------------
+
+    private static readonly Retrieval Catalog = new(Run.Data.Settings, Run.Data.Config.KnownApps, Run.Data.Examples);
+
+    [Theory]
+    [InlineData("set the volume to 40", "system_set")]
+    [InlineData("turn the brightness down a bit", "system_set")]
+    [InlineData("switch on dark mode", "system_set")]
+    [InlineData("open the display settings", "open")]
+    [InlineData("show me the bluetooth page", "open")]
+    [InlineData("turn on night light", null)]                         // a page with a set verb: open it, then its switch
+    [InlineData("mute the sound", null)]                              // two properties fit
+    [InlineData("set the volume to 40 and open display settings", null)] // more than one step
+    [InlineData("open notepad", null)]                                // an app, not a setting
+    [InlineData("what a lovely bright day", null)]                    // no verb
+    public void Routing_needs_one_strong_match_and_a_verb_of_its_kind(string words, string? tool) =>
+        Assert.Equal(tool, Catalog.Route(words));
+
+    [Fact]
+    public async Task With_route_settings_on_the_model_is_sent_the_named_tool()
+    {
+        var assist = new Answers([Call("system_set", """{"property":"volume","value":"40"}""")]);
+        _ = await Say(assist, "could you possibly set the speakers volume to about forty for me | 0.95", With("-act.verify_retry,-safety.confirm_risky_only"), FakeApp.Outlook);
+        Assert.Equal("system_set", Assert.Single(assist.Requests).ToolChoice);
+
+        var off = new Answers([Call("system_set", """{"property":"volume","value":"40"}""")]);
+        _ = await Say(off, "could you possibly set the speakers volume to about forty for me | 0.95", Off, FakeApp.Outlook);
+        Assert.Null(Assert.Single(off.Requests).ToolChoice);
+    }
+
+    // ---- night light: the page, then its switch ------------------------------------------------
+
+    [Fact]
+    public void A_settings_page_in_the_catalog_says_its_controls_come_after_it_opens()
+    {
+        Assert.Contains("Settings page \"Night light\": open(target=\"night light\"), then ui_toggle or ui_set_value on its controls",
+            Catalog.Part("turn on night light"));
+        Assert.Contains(Run.Data.Examples, e => e.Plan.Contains("open(") && e.Plan.Contains("ui_toggle("));
+    }
+}
+
+/// <summary>Phase 4 (10 Dec, 22:09): unsure words in a text field reach 6b's plan, whose first step asks "Do that, or type it?".</summary>
+public class TypeOrDoPlanTests
+{
+    private sealed class Answers(SlmToolCall[] calls) : ILanguageAssist
+    {
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+        public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
+            foreach (var call in calls) request.OnCall?.Invoke(call);
+            return Task.FromResult<SlmToolReply?>(new SlmToolReply(calls, ""));
+        }
+    }
+
+    private static async Task<Intent> Plan(string words)
+    {
+        var assist = new Answers([SlmTools.Call("press_keys", JsonValue.Create("""{"keys":"ctrl+w"}"""))]);
+        var run = new Run(app: FakeApp.Outlook, assist: assist);
+        run.Screen.SetFieldFocused(true);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current);
+        var intent = Assert.Single(results).intent!;
+        ContractSchema.AssertValid(intent);
+        return intent;
+    }
+
+    [Fact]
+    public async Task Unsure_words_give_a_first_step_that_asks_and_sure_ones_do_not()
+    {
+        var unsure = await Plan("could you close the door to the garden for me");
+        Assert.Equal("slm", unsure.Args["source"]!.GetValue<string>());
+        Assert.True(unsure.Args[UnderstandPipeline.TypeOrDoArg]!.GetValue<bool>());
+
+        var sure = await Plan("could you close this tab for me");
+        Assert.Null(sure.Args[UnderstandPipeline.TypeOrDoArg]);
+    }
+}
+
+/// <summary>Phase 4 desktop run (10 Dec, 22:09): what the plan did against what was asked.</summary>
+public class AskedForTests
+{
+    private static SlmPlanner Planner()
+    {
+        var data = Run.Data;
+        var t = data.Config.Thresholds;
+        var prompt = new SlmPrompt(new ActionCatalog(data.Commands), data.Config.Slm);
+        return new SlmPlanner(data.Config.Slm, prompt, new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore), t, data.Config.AppAliases) { Settings = data.Settings };
+    }
+
+    private static IReadOnlyList<PlannedStep> Kept(string heard, string tool, string arguments)
+    {
+        var steps = Planner().Read([SlmTools.Call(tool, JsonValue.Create(arguments))], out _)!;
+        return SlmPlanner.KeepSaid(steps, heard, out _);
+    }
+
+    [Theory]
+    [InlineData("hide the status bar")]
+    [InlineData("hide the ribbon")]
+    [InlineData("could you collapse the navigation pane")]
+    public void Hiding_a_part_of_the_window_does_not_minimise_it(string heard) =>
+        Assert.Empty(Kept(heard, "window", """{"action":"minimize"}"""));
+
+    [Fact]
+    public void Hiding_the_window_still_minimises_it() =>
+        Assert.Single(Kept("hide this window", "window", """{"action":"minimize"}"""));
+
+    [Fact]
+    public void A_tab_of_a_named_app_is_closed_with_ctrl_w_not_the_whole_window()
+    {
+        var kept = Assert.Single(Kept("could you shut this notepad tab for me", "window", """{"action":"close","app":"notepad"}"""));
+        Assert.Equal("press_keys", kept.Tool);
+        Assert.Equal("ctrl+w", kept.Text("keys"));
+        Assert.Equal("window", Assert.Single(Kept("close notepad", "window", """{"action":"close","app":"notepad"}""")).Tool);
+    }
+
+    private sealed class Answers(params SlmToolCall[][] rounds) : ILanguageAssist
+    {
+        private int _next;
+        public int Calls { get; private set; }
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+        public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
+            Calls++;
+            var calls = _next < rounds.Length ? rounds[_next++] : [];
+            foreach (var call in calls) request.OnCall?.Invoke(call);
+            return Task.FromResult<SlmToolReply?>(new SlmToolReply(calls, calls.Length == 0 ? "none" : ""));
+        }
+    }
+
+    private static ActionResult Done(Intent intent) => new()
+    {
+        TMs = 20_000, IntentId = intent.IntentId, UtteranceId = intent.UtteranceId, SnapshotId = intent.SnapshotId,
+        Action = intent.Action, Target = intent.Target, Status = ActionStatus.Done, Verified = true, Method = ExecMethod.Keyboard,
+        StateBefore = null, StateAfter = null, Error = null, Sensitive = false, Say = null, Undo = null, ExecMs = 1, VerifyMs = 0,
+    };
+
+    [Theory]
+    [InlineData("turn on night light", 2)]   // a state asked for: the rest is planned on the open page
+    [InlineData("open night light settings", 1)] // only the page asked for: done
+    public async Task A_plan_that_only_opened_the_page_for_a_state_plans_the_rest(string words, int calls)
+    {
+        var assist = new Answers([SlmTools.Call("open", JsonValue.Create("""{"target":"night light"}"""))], []);
+        var run = new Run(app: FakeApp.Outlook, assist: assist);
+        run.Screen.SetFieldFocused(false);
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current)).intent!;
+        Assert.Equal(IntentAction.Open, first.Action);
+        var next = await run.Pipeline.NextStepAsync(Done(first), run.Screen.Current);
+        Assert.Equal(calls, assist.Calls);
+        Assert.Empty(next.Intents);
+        Assert.Equal(calls == 1 ? SayKeys.PlanDone : SayKeys.PlanStopped, next.Say!.Key); // the repair found nothing: said, not silent
+    }
+}
+
+/// <summary>Phase 4 desktop run (10 Dec, 22:09): "hide the status bar" clicked View and said done.</summary>
+public class MenuFollowUpTests
+{
+    private sealed class Answers(params SlmToolCall[][] rounds) : ILanguageAssist
+    {
+        private int _next;
+        public int Calls { get; private set; }
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+        public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
+            Calls++;
+            var calls = _next < rounds.Length ? rounds[_next++] : [];
+            foreach (var call in calls) request.OnCall?.Invoke(call);
+            return Task.FromResult<SlmToolReply?>(new SlmToolReply(calls, calls.Length == 0 ? "none" : ""));
+        }
+    }
+
+    [Theory]
+    [InlineData("hide the status bar in this app", 2)] // a menu opened for a part of the window: what is left is planned
+    [InlineData("go ahead and hit send now", 1)]        // an ordinary click: done
+    public async Task A_menu_opened_for_a_part_of_the_window_is_followed_up(string words, int calls)
+    {
+        var assist = new Answers([SlmTools.Call("click", JsonValue.Create("""{"name":"Send"}"""))], []);
+        var run = new Run(app: FakeApp.Outlook, assist: assist);
+        run.Screen.SetFieldFocused(false);
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current)).intent!;
+        var done = new ActionResult
+        {
+            TMs = 20_000, IntentId = first.IntentId, UtteranceId = first.UtteranceId, SnapshotId = first.SnapshotId,
+            Action = first.Action, Target = first.Target, Status = ActionStatus.Done, Verified = true, Method = ExecMethod.Keyboard,
+            StateBefore = null, StateAfter = null, Error = null, Sensitive = false, Say = null, Undo = null, ExecMs = 1, VerifyMs = 0,
+        };
+        var next = await run.Pipeline.NextStepAsync(done, run.Screen.Current);
+        Assert.Equal(calls, assist.Calls);
+        Assert.Equal(calls == 1 ? SayKeys.PlanDone : SayKeys.PlanStopped, next.Say!.Key);
+        if (calls == 2) Assert.StartsWith("Stopped at step 1 of 1:", next.Notice);
+    }
+}

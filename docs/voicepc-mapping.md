@@ -6,7 +6,7 @@ emit into contract messages for Part 2. The partner's repo is the git submodule
 these "Layers". His Layers 1-3 are our Blocks 1-4, and his Layer 4 (`RoutingHost`, his Block 5)
 is not on this path: Part 2 is.
 
-## Wiring (as his `src/VoicePc.Bar/VoiceSession.cs`, minus `RoutingHost`)
+## Wiring (as his `src/VoicePc.Bar.App/VoiceSession.cs`, minus `RoutingHost`)
 
 | Block | Partner class | Settings here |
 | --- | --- | --- |
