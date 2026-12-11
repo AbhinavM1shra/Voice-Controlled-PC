@@ -636,7 +636,10 @@ public class SlmEscalationTests
 
         var firstControl = menu.First(i => i.Control is not null).Number;
         Assert.All(menu.Where(i => i.Control is null), i => Assert.True(i.Number < firstControl, $"{i.Label} is item {i.Number}"));
-        Assert.True(menu.Single(i => i.Label == "scroll down").Number <= 10);
+        // Before all 50 controls, not after them (item 11 of 14 commands since maximise and restore
+        // window were added; a fixed "item 10 or less" broke on that).
+        var scrollDown = menu.Single(i => i.Label == "scroll down").Number;
+        Assert.True(scrollDown < firstControl, $"scroll down is item {scrollDown}, the first control is item {firstControl}");
         Assert.Equal(Enumerable.Range(1, menu.Count), menu.Select(i => i.Number));
         // Within each group, commands.yaml order, as before.
         Assert.True(menu.Single(i => i.Label == "scroll up").Number < menu.Single(i => i.Label == "scroll down").Number);

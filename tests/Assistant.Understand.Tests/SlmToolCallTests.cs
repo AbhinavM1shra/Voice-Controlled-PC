@@ -381,7 +381,8 @@ public class SlmToolCallTests
         var (_, intent) = await CommandMode(assist, With(s => s with { Mode = SlmModes.Menu })).SayAsync("please send | 0.95");
 
         Assert.Empty(assist.Asks);
-        Assert.Single(assist.MenuCalls, c => c.Ask != SlmAsk.Prewarm);
+        // Block 6b asks with the commands alone first ("click Send" is not there: 0), then the full menu.
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.MenuCalls.Where(c => c.Ask != SlmAsk.Prewarm).Select(c => c.Ask));
         Assert.Equal(IntentAction.Invoke, intent!.Action);
         Assert.Null(intent.Args["slm_mode"]);
         Assert.Equal(0.855, intent.Confidence); // the menu's logprobs
