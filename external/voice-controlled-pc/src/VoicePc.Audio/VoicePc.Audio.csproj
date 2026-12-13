@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Layer 1 (portable part): format conversion, 16 kHz resampling, 32 ms framing, the 2 s RAM
+       ring buffer and WAV replay. The WASAPI microphone lives in VoicePc.Platform.Windows. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Audio</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoicePc.Tests" />
+  </ItemGroup>
+</Project>

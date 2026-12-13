@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Layer 2: the gate (talk key, hands-free, half-duplex mute), Silero VAD through sherpa-onnx,
+       the endpointer, and the pipeline that turns Layer 1 frames into utterance events. Portable. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Activation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Audio\VoicePc.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VoicePc.Tests" />
+  </ItemGroup>
+</Project>

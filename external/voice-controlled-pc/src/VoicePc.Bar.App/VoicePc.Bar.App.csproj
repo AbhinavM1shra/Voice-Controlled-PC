@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- vpc-bar: our Layers 1–4 shown in the Layer 9 bar (VoicePc.Bar), instead of a console. It opens
+       the bar through the same public FeedbackBar entry point other hosts use, feeds it the pipeline's
+       events and a plan runner's, and answers its stop and mode buttons through Layer 4. Until Layers
+       5, 7 and 8 exist, steps are previewed (shown, not carried out). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>vpc-bar</AssemblyName>
+    <RootNamespace>VoicePc.Bar</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The WPF SDK drops System.IO from the implicit usings; this project and the files shared with
+         vpc-listen need it. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Bar\VoicePc.Bar.csproj" />
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Audio\VoicePc.Audio.csproj" />
+    <ProjectReference Include="..\VoicePc.Activation\VoicePc.Activation.csproj" />
+    <ProjectReference Include="..\VoicePc.Recognition\VoicePc.Recognition.csproj" />
+    <ProjectReference Include="..\VoicePc.Routing\VoicePc.Routing.csproj" />
+    <ProjectReference Include="..\VoicePc.Execution\VoicePc.Execution.csproj" />
+    <ProjectReference Include="..\VoicePc.Feedback\VoicePc.Feedback.csproj" />
+    <ProjectReference Include="..\VoicePc.Platform.Windows\VoicePc.Platform.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The same options and model loading as vpc-listen, so both accept the same flags. -->
+    <Compile Include="..\VoicePc.Listen\ListenArgs.cs" Link="Shared\ListenArgs.cs" />
+    <Compile Include="..\VoicePc.Listen\ModelSetup.cs" Link="Shared\ModelSetup.cs" />
+  </ItemGroup>
+</Project>

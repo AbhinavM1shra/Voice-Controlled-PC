@@ -1,0 +1,405 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading.Channels;
+using VoicePc.Speech;
+using VoicePc.Tracing;
+
+namespace VoicePc.Recognition;
+
+/// <summary>
+/// Layer 3: reads Layer 2's events, shows live text while the user speaks and commits one final
+/// transcript per utterance (architecture doc, Layer 3 "Streaming loop" and "Commit on endpoint").
+/// </summary>
+/// <remarks>
+/// <para>Process model as in the doc ("Speech worker: Moonshine and sherpa-onnx decoding"): a pump
+/// forwards every Layer 2 event unchanged, so consumers read one ordered stream; a live worker feeds
+/// the streaming recogniser and publishes <see cref="TranscriptPartial"/>; a final worker decodes each
+/// finished segment and publishes <see cref="TranscriptFinal"/>. Two workers, so a final never waits
+/// behind caption decoding.</para>
+/// <para>Ordering guarantees: a final follows its <see cref="UtteranceEnded"/>, finals come in
+/// utterance order, and no partial of an utterance follows its final. Cancelled utterances get no
+/// final. If the live worker falls behind, audio of utterances that have already ended is skipped
+/// (the final pass covers them).</para>
+/// </remarks>
+public sealed class RecognitionHost : IAsyncDisposable
+{
+    private readonly ChannelReader<SpeechEvent> input;
+    private readonly ISegmentRecognizer? final;
+    private readonly IStreamingRecognizer? live;
+    private readonly IHotwordSource? hotwords;
+    private readonly RecognitionOptions options;
+    private readonly JsonlTrace? trace;
+    private readonly Channel<SpeechEvent> output = Channel.CreateUnbounded<SpeechEvent>(
+        new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
+    private readonly BlockingCollection<LiveWork> liveQueue = new(new ConcurrentQueue<LiveWork>());
+    private readonly BlockingCollection<AudioSegment> finalQueue = new(new ConcurrentQueue<AudioSegment>());
+    private readonly ConcurrentDictionary<long, LiveResult> liveResults = new();
+    private readonly object publishGate = new();
+    private readonly HashSet<long> finalized = [];
+    private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private long endedUpTo;
+    private Task? pump;
+    private Thread? liveThread;
+    private Thread? finalThread;
+    private int workersLeft;
+
+    /// <param name="input">Layer 2's events (<c>ListeningHost.Events</c>).</param>
+    /// <param name="final">The final-pass recogniser (Parakeet TDT), or null to commit the live text.</param>
+    /// <param name="live">The streaming recogniser for captions, or null for no partials.</param>
+    /// <param name="hotwords">Phrases to bias the final pass towards, read once per utterance.</param>
+    public RecognitionHost(ChannelReader<SpeechEvent> input, ISegmentRecognizer? final, IStreamingRecognizer? live,
+        IHotwordSource? hotwords = null, RecognitionOptions? options = null, JsonlTrace? trace = null)
+    {
+        if (final is null && live is null)
+        {
+            throw new ArgumentException("Layer 3 needs a final recogniser, a live one, or both.");
+        }
+        this.input = input;
+        this.final = final;
+        this.live = live;
+        this.hotwords = hotwords;
+        this.options = options ?? new RecognitionOptions();
+        this.trace = trace;
+    }
+
+    /// <summary>Layer 2's events followed through, plus partials and finals. Read it continuously.</summary>
+    public ChannelReader<SpeechEvent> Events => output.Reader;
+
+    /// <summary>Completes when the input is complete and every queued utterance has been decoded.</summary>
+    public Task Completion => completion.Task;
+
+    /// <summary>Name of the final recogniser, or of the live one when it also commits.</summary>
+    public string FinalModel => final?.Name ?? live!.Name;
+
+    public void Start()
+    {
+        if (pump is not null)
+        {
+            throw new InvalidOperationException("Already started.");
+        }
+        workersLeft = 1 + (live is not null ? 1 : 0);
+        finalThread = new Thread(FinalLoop) { IsBackground = true, Name = "VoicePc recognition (final)" };
+        finalThread.Start();
+        if (live is not null)
+        {
+            liveThread = new Thread(LiveLoop) { IsBackground = true, Name = "VoicePc recognition (live)" };
+            liveThread.Start();
+        }
+        pump = Task.Run(PumpAsync);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (pump is null)
+        {
+            output.Writer.TryComplete();
+            completion.TrySetResult();
+        }
+        else
+        {
+            await completion.Task.ConfigureAwait(false);
+        }
+        liveQueue.Dispose();
+        finalQueue.Dispose();
+    }
+
+    private async Task PumpAsync()
+    {
+        try
+        {
+            await foreach (var e in input.ReadAllAsync().ConfigureAwait(false))
+            {
+                output.Writer.TryWrite(e);
+                switch (e)
+                {
+                    case UtteranceStarted s when live is not null:
+                        liveQueue.Add(new LiveWork(s.UtteranceId, LiveWorkKind.Start, null, s.StartTime));
+                        break;
+                    case UtteranceAudio a when live is not null:
+                        liveQueue.Add(new LiveWork(a.UtteranceId, LiveWorkKind.Audio, a.Samples, TimeSpan.Zero));
+                        break;
+                    case UtteranceEnded ended:
+                        bool cancelled = ended.Segment.EndReason == SegmentEndReason.Cancelled;
+                        if (!cancelled)
+                        {
+                            liveResults.GetOrAdd(ended.Segment.Id, _ => new LiveResult());
+                        }
+                        // Only once a final recogniser exists may the live worker skip this utterance's backlog.
+                        if (final is not null || cancelled)
+                        {
+                            Volatile.Write(ref endedUpTo, Math.Max(Volatile.Read(ref endedUpTo), ended.Segment.Id));
+                        }
+                        if (live is not null)
+                        {
+                            liveQueue.Add(new LiveWork(ended.Segment.Id, cancelled ? LiveWorkKind.Cancel : LiveWorkKind.End, null, TimeSpan.Zero));
+                        }
+                        if (!cancelled)
+                        {
+                            finalQueue.Add(ended.Segment);
+                        }
+                        break;
+                }
+            }
+        }
+        finally
+        {
+            liveQueue.CompleteAdding();
+            finalQueue.CompleteAdding();
+        }
+    }
+
+    /// <summary>
+    /// One throw-away decode per recogniser before the first utterance: ONNX Runtime allocates and
+    /// plans on the first run (here the first command took 594 ms against a 218 ms median).
+    /// </summary>
+    private static void WarmUp(Action decode)
+    {
+        try
+        {
+            decode();
+        }
+        catch
+        {
+            // A real decode will report the problem.
+        }
+    }
+
+    private static float[] WarmUpAudio()
+    {
+        var x = new float[16000];
+        var random = new Random(1);
+        for (int i = 0; i < x.Length; i++)
+        {
+            x[i] = (float)((random.NextDouble() - 0.5) * 0.002);
+        }
+        return x;
+    }
+
+    private void LiveLoop()
+    {
+        WarmUp(() =>
+        {
+            using var s = live!.StartSession();
+            s.Accept(WarmUpAudio());
+            s.Finish();
+        });
+        IStreamingSession? session = null;
+        long sessionId = -1;
+        TimeSpan sessionStart = TimeSpan.Zero;
+        long samplesSeen = 0;
+        string lastText = "";
+        string lastPublished = "";
+        TimeSpan? lastPublishAt = null;
+        try
+        {
+            foreach (var work in liveQueue.GetConsumingEnumerable())
+            {
+                try
+                {
+                    switch (work.Kind)
+                    {
+                        case LiveWorkKind.Start:
+                            session?.Dispose();
+                            session = live!.StartSession();
+                            sessionId = work.UtteranceId;
+                            sessionStart = work.StartTime;
+                            samplesSeen = 0;
+                            lastText = lastPublished = "";
+                            lastPublishAt = null;
+                            break;
+
+                        case LiveWorkKind.Audio when session is not null && work.UtteranceId == sessionId:
+                            samplesSeen += work.Samples!.Length;
+                            if (work.UtteranceId <= Volatile.Read(ref endedUpTo))
+                            {
+                                break; // behind: the final pass already has this utterance
+                            }
+                            lastText = session.Accept(work.Samples);
+                            var audioCovered = TimeSpan.FromSeconds(samplesSeen / 16000.0);
+                            TimeSpan now = options.UseAudioClock ? sessionStart + audioCovered : MonoClock.Now;
+                            if (lastText != lastPublished && lastText.Length > 0
+                                && (lastPublishAt is not { } previous || now - previous >= options.PartialInterval))
+                            {
+                                PublishPartial(new TranscriptPartial(now, sessionId, lastText, audioCovered));
+                                lastPublished = lastText;
+                                lastPublishAt = now;
+                            }
+                            break;
+
+                        case LiveWorkKind.End when session is not null && work.UtteranceId == sessionId:
+                            var result = liveResults.GetOrAdd(sessionId, _ => new LiveResult());
+                            if (final is null)
+                            {
+                                lastText = session.Finish();
+                            }
+                            result.Complete(lastText);
+                            session.Dispose();
+                            session = null;
+                            break;
+
+                        case LiveWorkKind.End:
+                            // The session never started (Start skipped or failed): nothing to add.
+                            liveResults.GetOrAdd(work.UtteranceId, _ => new LiveResult()).Complete("");
+                            break;
+
+                        case LiveWorkKind.Cancel when session is not null && work.UtteranceId == sessionId:
+                            session.Dispose();
+                            session = null;
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    liveResults.GetOrAdd(work.UtteranceId, _ => new LiveResult()).Complete("");
+                    Publish(new RecognitionError(MonoClock.Now, work.UtteranceId, $"Live recognition failed: {ex.Message}"));
+                    session?.Dispose();
+                    session = null;
+                }
+            }
+        }
+        finally
+        {
+            session?.Dispose();
+            foreach (var r in liveResults.Values)
+            {
+                r.Complete(r.TextOrEmpty);
+            }
+            WorkerDone();
+        }
+    }
+
+    private void FinalLoop()
+    {
+        if (final is not null)
+        {
+            // With the hotwords too: the first biased decode also builds the hotword graph.
+            IReadOnlyList<string>? hot = final.SupportsHotwords ? hotwords?.For(RecognitionMode.Command) : null;
+            WarmUp(() => final.Recognize(WarmUpAudio(), hot));
+            WarmUp(() => final.Recognize([.. WarmUpAudio(), .. WarmUpAudio()], hot));
+        }
+        try
+        {
+            foreach (var segment in finalQueue.GetConsumingEnumerable())
+            {
+                try
+                {
+                    var transcript = final is not null ? Decode(segment) : FromLive(segment);
+                    TimeSpan time = options.UseAudioClock ? segment.EmittedAt + transcript.DecodeTime : MonoClock.Now;
+                    PublishFinal(new TranscriptFinal(time, segment, transcript));
+                }
+                catch (Exception ex)
+                {
+                    PublishFinal(null, segment.Id);
+                    Publish(new RecognitionError(MonoClock.Now, segment.Id, $"Recognition failed: {ex.Message}"));
+                }
+                finally
+                {
+                    liveResults.TryRemove(segment.Id, out _);
+                }
+            }
+        }
+        finally
+        {
+            WorkerDone();
+        }
+    }
+
+    private Transcript Decode(AudioSegment segment)
+    {
+        var watch = Stopwatch.StartNew();
+        float gainDb = 0;
+        float[] audio = segment.Samples;
+        if (options.NormalizeGain)
+        {
+            (gainDb, audio) = GainNormalizer.Normalize(audio, segment.SpeechLevelDbfs, options.GainTargetDbfs);
+        }
+        IReadOnlyList<string>? hot = final!.SupportsHotwords ? hotwords?.For(segment.Mode) : null;
+        var result = final.Recognize(audio, hot);
+        var words = TranscriptBuilder.Words(result);
+        string? liveText = liveResults.TryGetValue(segment.Id, out var lr) ? lr.TextOrNull : null;
+        return new Transcript
+        {
+            Text = result.Text,
+            Words = words,
+            Confidence = TranscriptBuilder.Confidence(words),
+            Model = final.Name,
+            DecodeTime = watch.Elapsed,
+            LiveText = liveText,
+            Hotwords = hot is null ? 0 : Math.Min(hot.Count, Sherpa.Hotwords.MaxPhrases),
+            GainDb = gainDb,
+        };
+    }
+
+    private Transcript FromLive(AudioSegment segment)
+    {
+        var watch = Stopwatch.StartNew();
+        var result = liveResults.GetOrAdd(segment.Id, _ => new LiveResult());
+        string text = result.Wait(options.LiveFinalTimeout) ?? "";
+        return new Transcript { Text = text, Model = live!.Name, DecodeTime = watch.Elapsed, LiveText = text };
+    }
+
+    private void PublishPartial(TranscriptPartial partial)
+    {
+        lock (publishGate)
+        {
+            if (finalized.Contains(partial.UtteranceId))
+            {
+                return;
+            }
+            Publish(partial);
+        }
+    }
+
+    private void PublishFinal(TranscriptFinal? finalEvent, long? failedId = null)
+    {
+        lock (publishGate)
+        {
+            long id = finalEvent?.Segment.Id ?? failedId!.Value;
+            finalized.Add(id);
+            finalized.RemoveWhere(x => x < id - 50); // keep the set small; ids only grow
+            if (finalEvent is not null)
+            {
+                Publish(finalEvent);
+            }
+        }
+    }
+
+    private void Publish(SpeechEvent e)
+    {
+        output.Writer.TryWrite(e);
+        trace?.Write(e);
+    }
+
+    private void WorkerDone()
+    {
+        if (Interlocked.Decrement(ref workersLeft) == 0)
+        {
+            output.Writer.TryComplete();
+            completion.TrySetResult();
+        }
+    }
+
+    private enum LiveWorkKind
+    {
+        Start,
+        Audio,
+        End,
+        Cancel,
+    }
+
+    private readonly record struct LiveWork(long UtteranceId, LiveWorkKind Kind, float[]? Samples, TimeSpan StartTime);
+
+    /// <summary>The live recogniser's text for one utterance, handed to the final worker.</summary>
+    private sealed class LiveResult
+    {
+        private readonly TaskCompletionSource<string> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string? TextOrNull => done.Task.IsCompletedSuccessfully ? done.Task.Result : null;
+
+        public string TextOrEmpty => TextOrNull ?? "";
+
+        public void Complete(string text) => done.TrySetResult(text);
+
+        public string? Wait(TimeSpan timeout) => done.Task.Wait(timeout) ? done.Task.Result : null;
+    }
+}

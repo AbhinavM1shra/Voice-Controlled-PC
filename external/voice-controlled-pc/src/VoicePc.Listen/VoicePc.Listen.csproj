@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Console harness for Layers 1–4 (the 11 Dec first check: mic → VAD → ASR → caption, plus the
+       router's decision for every utterance): live microphone with the talk key on Windows, or WAV
+       replay on any OS. Prints live captions, each final transcript with its timings, and what
+       Layer 4 did with it; can play each utterance back. With no speech models it runs Layers 1–2
+       only, as before. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>vpc-listen</AssemblyName>
+    <RootNamespace>VoicePc.Listen</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\VoicePc.Audio\VoicePc.Audio.csproj" />
+    <ProjectReference Include="..\VoicePc.Activation\VoicePc.Activation.csproj" />
+    <ProjectReference Include="..\VoicePc.Recognition\VoicePc.Recognition.csproj" />
+    <ProjectReference Include="..\VoicePc.Routing\VoicePc.Routing.csproj" />
+    <ProjectReference Include="..\VoicePc.Platform.Windows\VoicePc.Platform.Windows.csproj" />
+  </ItemGroup>
+</Project>
