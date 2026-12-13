@@ -51,7 +51,7 @@ starts `scripts\ovms-gpu.ps1` by itself and stops it when it ends. With no model
 still works.
 
 If the model is not downloaded yet, run the script once; it prints the one command that gets it
-(about 2.3 GB):
+(about 2.3 GB, into `models\OpenVINO\Qwen3-4B-int4-ov`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1
