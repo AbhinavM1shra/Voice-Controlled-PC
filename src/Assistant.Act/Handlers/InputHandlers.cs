@@ -140,7 +140,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         return now is null ? null : PostCheck.Fail("the field does not show the text");
     }
 
-    /// <summary>Phase 4 (act.verify_retry): keys first, then the Value pattern, only when none of the keys landed.</summary>
+    /// <summary>Phase 4: keys first, then the Value pattern, only when none of the keys landed.</summary>
     protected override Task<bool> RetryAsync(ActContext context, CancellationToken cancel)
     {
         if (context.CheckState is not TypedCheck { Before: { } before } typed) return Task.FromResult(false);

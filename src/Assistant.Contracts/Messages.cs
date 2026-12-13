@@ -137,7 +137,7 @@ public sealed record ControlInfo(
     /// <summary>
     /// Optional (Phase 3, 10 Dec 2026): the part of the window the control is in: title_bar, menu
     /// (menus, ribbons, toolbars), navigation (trees, side panes, tab lists), content or dialog.
-    /// Left out when the screen model does not group controls (slm.context_v2 off).
+    /// Left out when the screen model does not group controls.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Landmark { get; init; }

@@ -1,6 +1,6 @@
 using Assistant.Contracts;
 using Assistant.Harness;
-using Assistant.Understand.Config;
+using Assistant.Understand.Assist;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Tests.Support;
 
@@ -8,7 +8,7 @@ namespace Assistant.Understand.Tests;
 
 /// <summary>
 /// The practice run of 10 Dec 2026, Part 2's side: noise typed as one- or two-word dictations
-/// (gap 4), "vs code" not opening anything (gap 6), and the one-line switch to Ollama.
+/// (gap 4), and "vs code" not opening anything (gap 6).
 /// </summary>
 public class PracticeRunTests
 {
@@ -72,19 +72,12 @@ public class PracticeRunTests
     }
 
     [Fact]
-    public void Ovms_is_the_default_and_one_variable_switches_to_ollama()
+    public void The_shipped_planning_model_is_qwen3_on_ovms()
     {
-        var yaml = File.ReadAllText(Path.Combine(UnderstandData.DefaultDirectory, "understand.yaml"));
-
-        var file = ConfigLoader.Parse(yaml);
-        Assert.Equal(SlmRuntimes.OpenVino, file.Slm.Runtime);
-        Assert.Equal("qwen3-4b", file.Slm.ToolModel);
-
-        var ollama = ConfigLoader.Parse(yaml, "ollama");
-        Assert.Equal(SlmRuntimes.Ollama, ollama.Slm.Runtime);
-        Assert.Equal("qwen3.5:4b", ollama.Slm.ToolModel); // ollama_tool_model
-        Assert.Equal("http://127.0.0.1:11434/v1", ollama.Slm.OllamaEndpoint);
-        Assert.Equal(SlmRuntimes.OpenVino, ConfigLoader.Parse(yaml, " ").Slm.Runtime);
-        Assert.Throws<InvalidDataException>(() => ConfigLoader.Parse(yaml, "llama"));
+        var slm = Run.Data.Config.Slm;
+        Assert.True(slm.Enabled);
+        Assert.Equal("qwen3-4b", slm.ToolModel);
+        Assert.IsType<OpenVinoAssist>(LanguageAssist.Create(slm));
+        Assert.IsType<NullAssist>(LanguageAssist.Create(slm with { Enabled = false }));
     }
 }

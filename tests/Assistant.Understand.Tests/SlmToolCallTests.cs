@@ -11,10 +11,8 @@ using Assistant.Understand.Tests.Support;
 namespace Assistant.Understand.Tests;
 
 /// <summary>
-/// Issue 7 (decision 5): block 6b with tool calls. The model calls one function per contract
-/// action; every call is checked against its function's schema and the screen; several calls are
-/// a plan, sent as one intent per step with the utterance's id. slm.mode menu, or a server without
-/// the tool model, or one that refuses tools, keeps the menu.
+/// Block 6b's tool calls: which words reach the model, reading the calls, talking to OpenVINO Model
+/// Server, and the menu when the server has no tool model or refuses tools.
 /// </summary>
 public class SlmToolCallTests
 {
@@ -57,51 +55,27 @@ public class SlmToolCallTests
 
     private static Run CommandMode(ILanguageAssist assist, UnderstandData? data = null, FakeApp app = FakeApp.Outlook)
     {
-        var run = new Run(app: app, assist: assist, data: data ?? Run.ToolCallsData);
+        var run = new Run(app: app, assist: assist, data: data ?? Run.Data);
         run.Screen.SetFieldFocused(false);
         return run;
     }
 
     private static UnderstandData With(Func<SlmConfig, SlmConfig> change) =>
-        Run.ToolCallsData with { Config = Run.ToolCallsData.Config with { Slm = change(Run.ToolCallsData.Config.Slm) } };
+        Run.Data with { Config = Run.Data.Config with { Slm = change(Run.Data.Config.Slm) } };
 
     private static string Rejected(Intent intent) => intent.Args["slm_rejected"]!.GetValue<string>();
 
     private static string? Reason(Intent intent) => intent.Args["reason"]?.GetValue<string>();
 
-    // ---- The default is tool calls --------------------------------------------------------
+    // ---- The default --------------------------------------------------------
 
     [Fact]
     public void Understand_yaml_plans_with_qwen3_and_a_plan_cap_of_8()
     {
         var slm = Run.Data.Config.Slm;
-        Assert.Equal(SlmModes.Planner, slm.Mode); // the 10 Dec redesign
-        Assert.Contains(slm.ToolModel, new[] { "qwen3-4b", "qwen3.5:4b" }); // OVMS, or Ollama (10 Dec)
+        Assert.Equal("qwen3-4b", slm.ToolModel);
         Assert.Equal(8, slm.MaxPlanSteps);
         Assert.Equal("phi-4-mini", slm.Model); // the menu model stays
-    }
-
-    // ---- One call ---------------------------------------------------------------------------
-
-    [Fact]
-    public async Task One_call_becomes_one_command_with_unknown_confidence()
-    {
-        var assist = Calling(Call("invoke", """{"control":"c1"}"""));
-        var (decision, intent) = await CommandMode(assist).SayAsync("hit the send button | 0.95");
-
-        var ask = Assert.Single(assist.Asks);
-        Assert.Contains("c1: Send (Button)", ask.UserPrompt);
-        Assert.Contains("HEARD: \"hit the send button\"", ask.UserPrompt);
-        Assert.DoesNotContain(assist.MenuCalls, c => c.Ask != SlmAsk.Prewarm);
-        Assert.Equal(Mode.Command, decision.Mode);
-        Assert.Equal(IntentKind.Command, intent!.Kind);
-        Assert.Equal(IntentAction.Invoke, intent.Action);
-        Assert.Equal("Send", intent.Target!.Name);
-        Assert.Equal("slm", intent.Args["source"]!.GetValue<string>());
-        Assert.Equal("tool_calls", intent.Args["slm_mode"]!.GetValue<string>());
-        Assert.Equal("fake-qwen3", intent.Args["model"]!.GetValue<string>());
-        Assert.Null(intent.Args["plan_id"]); // one step is not a plan
-        Assert.Equal(0.95, intent.Confidence); // no logprobs with tools: how sure the words were (Block 9 asks anyway)
     }
 
     [Theory]
@@ -121,7 +95,7 @@ public class SlmToolCallTests
     [Fact]
     public async Task One_unsure_word_no_longer_keeps_a_clear_sentence_from_the_model()
     {
-        var assist = Calling(Call("switch_app", """{"app":"Word"}"""));
+        var assist = Calling(Call("open_app", """{"app":"Word"}"""));
         var (_, intent) = await CommandMode(assist)
             .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 go:1.0 down:1.0 a:1.0 bit:1.0 | 0.29");
 
@@ -151,7 +125,7 @@ public class SlmToolCallTests
     [Fact]
     public async Task Ignore_weakest_words_0_is_the_least_sure_word_as_before()
     {
-        var assist = Calling(Call("switch_app", """{"app":"Word"}"""));
+        var assist = Calling(Call("open_app", """{"app":"Word"}"""));
         var data = With(s => s with { IgnoreWeakestWords = 0 });
         var (_, intent) = await CommandMode(assist, data)
             .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 go:1.0 down:1.0 a:1.0 bit:1.0 | 0.29");
@@ -167,21 +141,12 @@ public class SlmToolCallTests
     [InlineData("take me to notepad")]
     public async Task Words_naming_an_app_pass_the_pre_filter(string words)
     {
-        var assist = Calling(Call("switch_app", """{"app":"Word"}"""));
+        var assist = Calling(Call("open_app", """{"app":"Word"}"""));
         await CommandMode(assist).SayAsync($"{words} | 0.95");
         Assert.Single(assist.Asks);
     }
 
-    // ---- Shortened function names (field run 10 Dec) ----------------------------------------
-
-    [Fact]
-    public async Task A_shortened_function_name_is_read_as_the_one_it_starts()
-    {
-        var (_, intent) = await CommandMode(Calling(Call("close", "{}"))).SayAsync("shut it down please | 0.95");
-
-        Assert.Equal(IntentKind.Command, intent!.Kind);
-        Assert.Equal(IntentAction.CloseWindow, intent.Action);
-    }
+    // ---- Reading the calls -------------------------------------------------------------------
 
     [Fact]
     public void A_shortened_name_that_starts_two_functions_is_left_alone()
@@ -194,16 +159,6 @@ public class SlmToolCallTests
     }
 
     [Fact]
-    public async Task A_call_without_a_control_gets_its_target_and_fixed_args_from_commands_yaml()
-    {
-        var (_, intent) = await CommandMode(Calling(Call("scroll", """{"direction":"down","amount":3}"""))).SayAsync("go down a bit | 0.95");
-
-        Assert.Equal(IntentAction.Scroll, intent!.Action);
-        Assert.Equal("down", intent.Args["direction"]!.GetValue<string>());
-        Assert.Equal(3, intent.Args["amount"]!.GetValue<int>());
-    }
-
-    [Fact]
     public async Task No_call_is_not_a_command()
     {
         var (_, intent) = await CommandMode(Saying("none")).SayAsync("hit the send button | 0.95");
@@ -212,75 +167,7 @@ public class SlmToolCallTests
         Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
     }
 
-    // ---- The functions ----------------------------------------------------------------------
-
-    [Fact]
-    public async Task The_functions_come_from_commands_yaml_and_the_screen()
-    {
-        var assist = Saying("none");
-        await CommandMode(assist).SayAsync("hit the send button | 0.95");
-        var tools = Assert.Single(assist.Asks).Tools;
-        JsonNode? Fn(string name) => tools.Select(t => t!["function"]).FirstOrDefault(f => f!["name"]!.GetValue<string>() == name);
-
-        var invoke = Fn("invoke")!;
-        var controls = invoke["parameters"]!["properties"]!["control"]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()).ToList();
-        Assert.Contains("c1", controls); // Send has the Invoke pattern
-        Assert.DoesNotContain("c3", controls); // Sent Items has not
-        Assert.Equal(["control"], invoke["parameters"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()));
-        Assert.False(invoke["parameters"]!["additionalProperties"]!.GetValue<bool>());
-
-        var directions = Fn("scroll")!["parameters"]!["properties"]!["direction"]!["enum"]!.AsArray().Select(d => d!.GetValue<string>()).ToList();
-        Assert.Contains("down", directions);
-        Assert.Contains("up", directions);
-        Assert.NotNull(Fn("switch_app")!["parameters"]!["properties"]!["app"]);
-
-        // slm.menu_exclude: press_keys, click_number, stop, the mode switches.
-        Assert.Null(Fn("press_keys"));
-        Assert.Null(Fn("click_number"));
-        Assert.Null(Fn("stop"));
-        Assert.Null(Fn("type_text"));
-    }
-
     // ---- Plans ------------------------------------------------------------------------------
-
-    [Fact]
-    public async Task Several_calls_are_a_plan_one_intent_per_step_with_the_utterance_id()
-    {
-        var assist = Calling(Call("switch_app", """{"app":"Word"}"""), Call("scroll", """{"direction":"down"}"""));
-        var run = CommandMode(assist);
-
-        var speech = new FakeSpeechSource(new ScriptedClock(10_000), firstUtteranceId: 7).Parse("hop over to word and go down a bit | 0.95");
-        var results = await run.Pipeline.ProcessAllAsync(speech, run.Screen.Current);
-        foreach (var (decision, i) in results)
-        {
-            ContractSchema.AssertValid(decision);
-            ContractSchema.AssertValid(i!);
-        }
-
-        Assert.Equal(2, results.Count);
-        var (first, second) = (results[0].intent!, results[1].intent!);
-        Assert.Equal(IntentAction.SwitchApp, first.Action);
-        Assert.Equal("Word", first.Args["app"]!.GetValue<string>());
-        Assert.Equal(IntentAction.Scroll, second.Action);
-        Assert.All(results, r => Assert.Equal(7, r.intent!.UtteranceId));
-        Assert.NotEqual(first.IntentId, second.IntentId);
-        Assert.Equal(first.IntentId, second.Args["plan_id"]!.GetValue<int>());
-        Assert.Equal(first.IntentId, first.Args["plan_id"]!.GetValue<int>());
-        Assert.Equal([1, 2], results.Select(r => r.intent!.Args["plan_step"]!.GetValue<int>()));
-        Assert.All(results, r => Assert.Equal(2, r.intent!.Args["plan_steps"]!.GetValue<int>()));
-        Assert.All(results, r => Assert.Equal("slm", r.intent!.Args["source"]!.GetValue<string>()));
-    }
-
-    [Fact]
-    public async Task A_plan_longer_than_max_plan_steps_is_rejected_whole()
-    {
-        var calls = Enumerable.Range(0, 6).Select(_ => Call("scroll", """{"direction":"down"}""")).ToArray();
-        var (_, intent) = await CommandMode(Calling(calls)).SayAsync("go down a lot | 0.95");
-
-        Assert.Equal(IntentKind.None, intent!.Kind);
-        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent));
-        Assert.Contains("more than slm.max_plan_steps 5", Rejected(intent));
-    }
 
     [Fact]
     public async Task Max_plan_steps_comes_from_understand_yaml()
@@ -291,69 +178,13 @@ public class SlmToolCallTests
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
     }
 
-    [Fact]
-    public async Task A_control_step_after_the_window_changed_goes_on_in_the_new_window()
-    {
-        // Field run 10 Dec: "switch to notepad and make it bold" was rejected whole.
-        var assist = Calling(Call("switch_app", """{"app":"Word"}"""), Call("invoke", """{"control":"c1"}"""));
-        var (_, intent) = await CommandMode(assist).SayAsync("hop over to word and hit send | 0.95");
-
-        Assert.Equal(IntentKind.Command, intent!.Kind);
-        Assert.Equal(IntentAction.SwitchApp, intent.Action);
-        Assert.True(intent.Args["slm_continues"]!.GetValue<bool>()); // the rest is asked on the new window
-        Assert.Null(intent.Args["plan_id"]); // one step left: not a plan
-    }
-
-    [Fact]
-    public async Task A_plan_that_starts_on_the_old_windows_control_after_nothing_changed_is_kept_whole()
-    {
-        var assist = Calling(Call("invoke", """{"control":"c1"}"""), Call("switch_app", """{"app":"Word"}"""));
-        var (_, intent) = await CommandMode(assist).SayAsync("hit send then switch to word | 0.95");
-
-        Assert.Equal(2, intent!.Args["plan_steps"]!.GetValue<int>());
-        Assert.Null(intent.Args["slm_continues"]);
-    }
-
-    // ---- Rejected calls ---------------------------------------------------------------------
-
-    [Theory]
-    [InlineData("launch_rockets", """{}""", "is not an action in commands.yaml")]
-    [InlineData("press_keys", """{"keys":"alt+f4"}""", "is not offered")] // slm.menu_exclude
-    [InlineData("invoke", """{"control":"c99"}""", "is not one of")] // no such control
-    [InlineData("invoke", """{"control":"c3"}""", "is not one of")] // on screen, but no Invoke pattern
-    [InlineData("invoke", """{}""", "missing \"control\"")]
-    [InlineData("scroll", """{"direction":"down","speed":"fast"}""", "\"speed\" is not a parameter")]
-    [InlineData("scroll", """{"direction":"sideways"}""", "is not one of")]
-    [InlineData("scroll", """{"direction":"down","amount":5000}""", "out of range")]
-    [InlineData("scroll", """{"direction":"down","amount":"three"}""", "is not of type integer")]
-    [InlineData("switch_app", """{"app":" "}""", "is empty")]
-    [InlineData("scroll", """{"direction":"down""", "not a JSON object")]
-    public async Task Unknown_actions_and_schema_invalid_args_are_rejected(string name, string arguments, string why)
-    {
-        var (_, intent) = await CommandMode(Calling(Call(name, arguments))).SayAsync("hit the send button | 0.95");
-
-        Assert.Equal(IntentKind.None, intent!.Kind);
-        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent));
-        Assert.Contains(why, Rejected(intent));
-    }
-
-    [Fact]
-    public async Task One_bad_step_rejects_the_whole_plan()
-    {
-        var assist = Calling(Call("scroll", """{"direction":"down"}"""), Call("invoke", """{"control":"c99"}"""));
-        var (_, intent) = await CommandMode(assist).SayAsync("go down and hit that | 0.95");
-
-        Assert.Equal(IntentKind.None, intent!.Kind);
-        Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent));
-    }
-
     // ---- Calls left in the text -------------------------------------------------------------
 
     [Theory]
-    [InlineData("""<tool_call>{"name":"invoke","arguments":{"control":"c1"}}</tool_call>""")]
-    [InlineData("""<think></think><tool_call>{"name": "invoke", "arguments": {"control": "c1"}}</tool_call>""")]
-    [InlineData("""{"name":"invoke","arguments":{"control":"c1"}}""")]
-    [InlineData("```json\n[{\"name\":\"invoke\",\"arguments\":\"{\\\"control\\\":\\\"c1\\\"}\"}]\n```")]
+    [InlineData("""<tool_call>{"name":"click","arguments":{"name":"Send"}}</tool_call>""")]
+    [InlineData("""<think></think><tool_call>{"name": "click", "arguments": {"name": "Send"}}</tool_call>""")]
+    [InlineData("""{"name":"click","arguments":{"name":"Send"}}""")]
+    [InlineData("```json\n[{\"name\":\"click\",\"arguments\":\"{\\\"name\\\":\\\"Send\\\"}\"}]\n```")]
     public async Task Calls_the_server_left_in_the_content_are_read(string content)
     {
         var (_, intent) = await CommandMode(Saying(content)).SayAsync("hit the send button | 0.95");
@@ -365,33 +196,17 @@ public class SlmToolCallTests
     [Fact]
     public async Task Broken_json_in_the_content_is_rejected_not_ignored()
     {
-        var (_, intent) = await CommandMode(Saying("""<tool_call>{"name":"invoke","arguments":{"control":</tool_call>""")).SayAsync("hit the send button | 0.95");
+        var (_, intent) = await CommandMode(Saying("""<tool_call>{"name":"click","arguments":{"name":</tool_call>""")).SayAsync("hit the send button | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
     }
 
-    // ---- The mode switch and the menu fallback ----------------------------------------------
-
-    [Fact]
-    public async Task Mode_menu_uses_the_menu_even_with_a_tool_model()
-    {
-        var assist = Calling(Call("invoke", """{"control":"c1"}"""));
-        assist.Menu = request => new SlmReply(FakeAssist.Number(request, "click Send").ToString(), 0.9);
-
-        var (_, intent) = await CommandMode(assist, With(s => s with { Mode = SlmModes.Menu })).SayAsync("please send | 0.95");
-
-        Assert.Empty(assist.Asks);
-        // Block 6b asks with the commands alone first ("click Send" is not there: 0), then the full menu.
-        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.MenuCalls.Where(c => c.Ask != SlmAsk.Prewarm).Select(c => c.Ask));
-        Assert.Equal(IntentAction.Invoke, intent!.Action);
-        Assert.Null(intent.Args["slm_mode"]);
-        Assert.Equal(0.855, intent.Confidence); // the menu's logprobs
-    }
+    // ---- The menu fallback ----------------------------------------------
 
     [Fact]
     public async Task Without_the_tool_model_on_the_server_the_menu_is_used()
     {
-        var assist = Calling(Call("invoke", """{"control":"c1"}"""));
+        var assist = Calling(Call("click", """{"name":"Send"}"""));
         assist.SupportsTools = false;
         assist.Menu = request => new SlmReply(FakeAssist.Number(request, "click Send").ToString(), 0.9);
 
@@ -414,9 +229,9 @@ public class SlmToolCallTests
     }
 
     [Fact]
-    public async Task Existing_menu_assists_keep_working_with_mode_tool_calls()
+    public async Task Menu_only_assists_keep_working()
     {
-        // FakeAssist has no tools (ILanguageAssist's defaults), as Foundry Local today.
+        // FakeAssist has no tools (ILanguageAssist's defaults).
         var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("please send | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
@@ -426,7 +241,7 @@ public class SlmToolCallTests
     public async Task A_slow_tool_answer_is_slm_unavailable_not_a_menu_retry()
     {
         var slow = new SlowToolAssist();
-        var (_, intent) = await CommandMode(slow, With(s => s with { ToolTimeoutMs = 100 })).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(slow, With(s => s with { ToolTimeoutMs = 100, ColdToolTimeoutMs = 100, StepBudgetMs = 200, MaxPlanSteps = 1 })).SayAsync("please send | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonUnavailable, Reason(intent!));
         Assert.Equal(0, slow.MenuCalls);
@@ -480,11 +295,11 @@ public class SlmToolCallTests
             new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
-    private static async Task<OpenVinoAssist> Connected(FakeServer server, string mode = SlmModes.ToolCalls)
+    private static async Task<OpenVinoAssist> Connected(FakeServer server)
     {
         var config = new SlmConfig
         {
-            Enabled = true, Runtime = "openvino", Model = "phi-4-mini", ToolModel = "qwen3-4b", Mode = mode,
+            Enabled = true, Model = "phi-4-mini", ToolModel = "qwen3-4b",
             OpenVinoEndpoint = "http://localhost:8000/v1",
         };
         var assist = new OpenVinoAssist(config, server);
@@ -567,40 +382,6 @@ public class SlmToolCallTests
         Assert.Empty(server.Requests);
     }
 
-    // ---- Ollama (10 Dec): same API, its own tag and its own way to turn thinking off -------------
-
-    private static async Task<OllamaAssist> ConnectedOllama(FakeServer server)
-    {
-        var config = new SlmConfig
-        {
-            Enabled = true, Runtime = SlmRuntimes.Ollama, Model = "phi-4-mini", ToolModel = "qwen3.5:4b", Mode = SlmModes.ToolCalls,
-        };
-        var assist = new OllamaAssist(config, server);
-        Assert.True(await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
-        return assist;
-    }
-
-    [Fact]
-    public async Task Ollama_gets_its_tag_and_reasoning_effort_none_on_tool_calls_and_menu_picks()
-    {
-        var server = new FakeServer { Models = """{"object":"list","data":[{"id":"qwen3.5:4b","object":"model"}]}""" };
-        using var assist = await ConnectedOllama(server);
-
-        Assert.Equal("http://127.0.0.1:11434/v1", assist.BaseUrl);
-        Assert.Equal("qwen3.5:4b", assist.ToolModelId);
-        Assert.Equal("qwen3.5:4b", assist.Model); // no Phi-4-mini there: the menu asks it too
-        await assist.CallToolsAsync(Ask, CancellationToken.None);
-        await assist.CompleteAsync(new SlmRequest("system", "menu", 1, "go down", "no_match", []), CancellationToken.None);
-
-        Assert.Equal(2, server.Requests.Count);
-        Assert.All(server.Requests, body =>
-        {
-            Assert.Equal("none", body["reasoning_effort"]!.GetValue<string>()); // else qwen3.5 thinks: 10 s, and an empty menu pick
-            Assert.Null(body["chat_template_kwargs"]);
-        });
-        Assert.StartsWith("Ollama, model qwen3.5:4b, available", assist.Describe());
-    }
-
     [Fact]
     public async Task Ovms_keeps_chat_template_kwargs_and_its_menu_request_is_unchanged()
     {
@@ -612,46 +393,5 @@ public class SlmToolCallTests
         var menu = Assert.Single(server.Requests);
         Assert.Null(menu["reasoning_effort"]);
         Assert.Null(menu["chat_template_kwargs"]);
-    }
-
-    [Fact]
-    public void Ollama_is_a_runtime_in_understand_yaml()
-    {
-        Assert.IsType<OllamaAssist>(LanguageAssist.Create(new SlmConfig { Enabled = true, Runtime = SlmRuntimes.Ollama }));
-        var slm = UnderstandData.Load().Config.Slm;
-        Assert.Contains(slm.Runtime, new[] { SlmRuntimes.Ollama, SlmRuntimes.OpenVino });
-        Assert.Equal("http://127.0.0.1:11434/v1", slm.OllamaEndpoint);
-    }
-
-    [Fact]
-    public async Task Mode_menu_never_asks_with_tools()
-    {
-        var server = new FakeServer();
-        using var assist = await Connected(server, SlmModes.Menu);
-
-        Assert.False(assist.SupportsTools);
-    }
-
-    [Fact]
-    public async Task End_to_end_a_fake_ovms_plan_becomes_two_intents()
-    {
-        var server = new FakeServer
-        {
-            Reply = """
-                {"role":"assistant","content":"","tool_calls":[
-                  {"id":"a","type":"function","function":{"name":"scroll","arguments":"{\"direction\": \"down\"}"}},
-                  {"id":"b","type":"function","function":{"name":"invoke","arguments":"{\"control\": \"c1\"}"}}]}
-                """,
-        };
-        using var assist = await Connected(server);
-        var run = CommandMode(assist);
-
-        var speech = new FakeSpeechSource(new ScriptedClock(10_000), firstUtteranceId: 3).Parse("go down and hit send | 0.95");
-        var results = await run.Pipeline.ProcessAllAsync(speech, run.Screen.Current);
-
-        Assert.Equal([IntentAction.Scroll, IntentAction.Invoke], results.Select(r => r.intent!.Action));
-        foreach (var (_, i) in results) ContractSchema.AssertValid(i!);
-        var tools = server.Requests.Last(r => r["tools"] is not null && r["max_tokens"]!.GetValue<int>() > 1)["tools"]!.AsArray();
-        Assert.Contains(tools, t => t!["function"]!["name"]!.GetValue<string>() == "invoke");
     }
 }

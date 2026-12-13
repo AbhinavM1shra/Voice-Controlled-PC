@@ -43,8 +43,7 @@ public sealed record ModelSpec
 
 /// <summary>
 /// The models Layer 3 uses, pinned by size and SHA-256 (scripts/get-models.* download and check
-/// them; at start-up only sizes are checked, because hashing 650 MB takes seconds). Choices and
-/// measurements are in docs/layers-3-4-decisions.md.
+/// them; at start-up only sizes are checked, because hashing 650 MB takes seconds).
 /// </summary>
 public static class ModelCatalog
 {

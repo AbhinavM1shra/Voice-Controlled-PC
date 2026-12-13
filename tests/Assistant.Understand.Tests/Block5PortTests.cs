@@ -69,9 +69,7 @@ public class Block5PortTests
     [Fact]
     public void Never_while_dictating()
     {
-        // routing.commands_in_text_fields is on by default since 10 Dec, 13:17; this checks dictation itself, so with it off.
-        var off = Run.Data with { Config = Run.Data.Config with { Routing = Run.Data.Config.Routing with { CommandsInTextFields = false } } };
-        var results = new Run(data: off).SayAll("open notepad and switch to word | 0.95");
+        var results = new Run().SayAll("we opened notepad and switched to word | 0.95");
 
         var (decision, intent) = Assert.Single(results);
         Assert.Equal(Mode.Dictation, decision.Mode);

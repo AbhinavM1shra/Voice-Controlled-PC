@@ -9,7 +9,7 @@ namespace Assistant.Voice;
 
 /// <summary>
 /// Block 6b's model server, started by the voice console when slm.openvino_endpoint is on this
-/// machine and nothing answers there: scripts/ovms-gpu.ps1 (OpenVINO Model Server, Phi-4-mini on
+/// machine and nothing answers there: scripts/ovms-gpu.ps1 (OpenVINO Model Server, Qwen3-4B on
 /// the GPU), copied next to the exe at build time. The console owns only what it started: it stops
 /// it on exit, and a Windows job object stops it even when the console itself is killed (the
 /// terminal closed, Ctrl+C). A server that was already answering is left alone. The server's own
@@ -51,7 +51,7 @@ public sealed partial class SlmServer : IDisposable
     public static SlmServer? TryStart(ILanguageAssist assist, SlmConfig config, out string why, string? script = null)
     {
         script ??= DefaultScript;
-        if (assist is not OpenVinoAssist) { why = $"slm.runtime is {config.Runtime}, not openvino: start that runtime yourself"; return null; }
+        if (assist is not OpenVinoAssist) { why = "6b is off (slm.enabled: false)"; return null; }
         if (LocalPort(config.OpenVinoEndpoint) is not { } port) { why = $"slm.openvino_endpoint {config.OpenVinoEndpoint} is not on this machine"; return null; }
         if (!File.Exists(script)) { why = $"no {script}"; return null; }
         try

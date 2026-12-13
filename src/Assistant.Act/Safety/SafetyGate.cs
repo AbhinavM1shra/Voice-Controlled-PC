@@ -20,8 +20,6 @@ public static class GateReasons
 {
     /// <summary>A command between <see cref="SafetyOptions.AskAt"/> and <see cref="SafetyOptions.RunAt"/>.</summary>
     public const string Confidence = "confidence";
-    /// <summary>Block 6b's model chose it (<c>args.source: "slm"</c>).</summary>
-    public const string Slm = "slm";
     /// <summary>close_window: unsaved work may go.</summary>
     public const string CloseWindow = "close_window";
     /// <summary>An invoke on a control named in <see cref="SafetyOptions.RiskWords"/> ("Send", "Delete").</summary>
@@ -66,14 +64,6 @@ public sealed record SafetyOptions
     public bool RunExactAppNames { get; init; } = true;
 
     /// <summary>
-    /// Phase 4 (safety.confirm_risky_only, off by default): block 6b's picks no longer ask just for
-    /// being the model's: each step asks only for its own risk (a risky control, close_window, risky
-    /// keys) or, as before, for unsure speech (below <see cref="RunAt"/>). A plan's later step runs
-    /// when it is safe; the first risky one asks once, and the yes covers the rest of the plan.
-    /// </summary>
-    public bool ConfirmRiskyOnly { get; init; }
-
-    /// <summary>
     /// press_keys chords that always ask first (2026-12-09, review issue 5), as wire names joined
     /// by "+", modifiers first: they close, send or delete. Any chord whose key is delete counts too.
     /// </summary>
@@ -87,7 +77,7 @@ public sealed record SafetyOptions
 /// Block 9: decides on the intent alone. Kind none is dropped, clarify runs (the executor asks
 /// the question), dictation runs unless <see cref="SafetyOptions.GateDictation"/> is set.
 /// Commands go by the confidence bands, except that a risky command never runs without a yes:
-/// block 6b's picks, close_window, and an invoke on a control named in the risk list ask first
+/// close_window, risky keys, and an invoke on a control named in the risk list ask first
 /// at any confidence that would otherwise run. Below <see cref="SafetyOptions.AskAt"/> it is
 /// dropped as before.
 /// </summary>
@@ -128,25 +118,21 @@ public sealed class SafetyGate
     }
 
     /// <summary>
-    /// A later step of a 6b plan the user said yes to (issue 7): the yes answered the 6b and
-    /// confidence questions for every step, so only the other risks ask again (a risky control,
-    /// close_window, risky keys). Below <see cref="SafetyOptions.AskAt"/> it is still dropped.
+    /// A later step of a 6b plan the user said yes to (issue 7): that yes, given with the rest of the
+    /// plan read back, covers it. Below <see cref="SafetyOptions.AskAt"/> it is still dropped.
     /// </summary>
     public GateVerdict JudgeApprovedStep(Intent intent)
     {
         if (intent.Kind != IntentKind.Command) return Judge(intent);
         if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
-        // Phase 4 (confirm_risky_only): the one yes came before the first risky step, with the rest read back: it covers them.
-        if (Options.ConfirmRiskyOnly && IsSlm(intent)) return new(GateDecision.Run, null);
-        return RiskOf(intent, ignoreSlm: true) is { } risk ? new(GateDecision.Ask, risk) : new(GateDecision.Run, null);
+        return new(GateDecision.Run, null);
     }
 
-    /// <summary>Why this command always asks first, or null: 6b's pick, close_window, a risky control (invoke or click_number), or risky keys.</summary>
-    public string? RiskOf(Intent intent, bool ignoreSlm = false)
+    /// <summary>Why this command always asks first, or null: close_window, a risky control (invoke or click_number), or risky keys.</summary>
+    public string? RiskOf(Intent intent)
     {
         if (intent.Kind != IntentKind.Command) return null;
-        if (!ignoreSlm && IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
-        if (!ignoreSlm && !Options.ConfirmRiskyOnly && IsSlm(intent)) return GateReasons.Slm;
+        if (IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
         if (intent.Action == IntentAction.CloseWindow) return GateReasons.CloseWindow;
         if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent)) return GateReasons.RiskyKeys;
         if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber && intent.Target?.Name is { Length: > 0 } name && IsRisky(name)) return GateReasons.RiskyControl;

@@ -21,7 +21,7 @@ public sealed record PlanNext(IReadOnlyList<Intent> Intents, string? Notice = nu
 }
 
 /// <summary>
-/// Block 6b as a planner with a FIFO queue (slm.mode planner; the person's redesign of 10 Dec
+/// Block 6b as a planner with a FIFO queue (the redesign of 10 Dec
 /// 2026). The model breaks the request into steps once; the first step goes to Block 9 with the
 /// whole plan read back in one question. Each later step waits in the queue until the step
 /// before it has run, then is bound to a fresh screen and sent. A step that fails gets one
@@ -46,8 +46,8 @@ public sealed partial class SlmEscalation
     /// </summary>
     public event Action<string, string, int?>? Prompted;
 
-    /// <summary>Whether this escalation plans with step tools: slm.mode planner and the server has the tool model.</summary>
-    public bool UsesPlanner => _config.Mode == SlmModes.Planner && _assist.SupportsTools;
+    /// <summary>Whether this escalation plans with step tools: the server has the tool model; else the menu.</summary>
+    public bool UsesPlanner => _assist.SupportsTools;
 
     /// <summary>A plan being run: its steps, the next to send, the intent now out, and whether it was repaired.</summary>
     private sealed class PlanRun(int id, Intent grammar, double confidence, List<PlannedStep> steps)
@@ -69,13 +69,17 @@ public sealed partial class SlmEscalation
 
     private readonly Dictionary<int, PlanRun> _runs = [];
 
-    private bool HasRun(int intentId)
+    /// <summary>Whether <paramref name="intentId"/> is a step of a queued plan: its result goes to <see cref="NextAsync"/>.</summary>
+    public bool IsQueued(int intentId)
     {
         lock (_runs) return _runs.ContainsKey(intentId);
     }
 
-    /// <summary>Whether <paramref name="intentId"/> is a step of a queued plan: its result goes to <see cref="NextAsync"/>.</summary>
-    public bool IsQueued(int intentId) => HasRun(intentId);
+    /// <summary>A step that did not run (dropped, refused): its plan ends there.</summary>
+    public void Forget(int intentId)
+    {
+        lock (_runs) _runs.Remove(intentId);
+    }
 
     /// <summary>
     /// The step tool names of the plan <paramref name="intentId"/> is a step of ("open_app",
@@ -108,11 +112,11 @@ public sealed partial class SlmEscalation
         var heard = Heard(grammar);
         var watch = Stopwatch.StartNew();
         var model = _assist.Model;
-        // Phase 4 (slm.route_settings): words that strongly name one property or page go with that tool named.
-        var route = _config.RouteSettings ? _planner.Retrieval.Route(heard) : null;
+        // Phase 4: words that strongly name one property or page go with that tool named.
+        var route = _planner.Retrieval.Route(heard);
         if (route is not null) Log?.Invoke($"slm plan: \"{heard}\" -> routed to {route}");
-        // Phase 4 (safety.confirm_risky_only, streamed): a safe first step starts while the rest decodes.
-        var firstCall = _safety.ConfirmRiskyOnly && _planner.ContextV2 && heardConfidence >= EarlyStartConfidence
+        // Phase 4 (streamed): a safe first step starts while the rest decodes.
+        var firstCall = heardConfidence >= EarlyStartConfidence
             ? new TaskCompletionSource<SlmToolCall>(TaskCreationOptions.RunContinuationsAsynchronously)
             : null;
         var asking = AskPlannerAsync(_planner.User(heard, screen, state), heard, watch, ct, route, firstCall is null ? null : c => firstCall.TrySetResult(c));
@@ -169,8 +173,7 @@ public sealed partial class SlmEscalation
         // Phase 3: a plan that starts by looking (ui_find), or whose first ui_* step names a control that
         // is not on screen (a header the model took for a control; desktop run, 10 Dec): search the
         // window now, plan again with what was found, then ask.
-        var lookFor = !_planner.ContextV2 ? null
-            : aimed[0].Tool == SlmPlanner.UiFind ? aimed[0].Text("query")
+        var lookFor = aimed[0].Tool == SlmPlanner.UiFind ? aimed[0].Text("query")
             : SlmPlanner.ContextToolNames.Contains(aimed[0].Tool) && _planner.Bind(aimed[0], screen, out _) is null
                 ? string.Join(' ', Text.TextNorm.Parts(Text.TextNorm.Simplify(heard)).Where(w => w.Length > 2 && w is not ("the" or "and" or "please" or "can" or "you")))
             : null;
@@ -197,7 +200,7 @@ public sealed partial class SlmEscalation
         }
         Log?.Invoke($"slm plan: \"{heard}\" -> {aimed.Count} step{(aimed.Count == 1 ? "" : "s")} in {latency} ms: {readBack}");
 
-        // Block 9 asks before every 6b plan (GateReasons.Slm): the intent carries how sure the words were.
+        // The intent carries how sure the words were.
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
         intent.Args[ReadBackArg] = readBack;
@@ -247,10 +250,10 @@ public sealed partial class SlmEscalation
                     return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = total }) };
                 }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
-            case ActionStatus.Failed when StopsOnFailedCheck(run, result):
+            case ActionStatus.Failed when result.Verified == false:
             {
                 // Phase 4: the step ran but its after-check failed (Block 10 has already tried its other
-                // path when act.verify_retry is on). Asking the model again could do it twice: stop and say why.
+                // path). Asking the model again could do it twice: stop and say why.
                 var what = SlmPlanner.Describe(run.Steps[run.Current]);
                 var reason = result.StateAfter is { Length: > 0 } after ? after : result.Error ?? "it did not take effect";
                 var stopped = $"Stopped at step {step} of {total}: {what}: {reason}.";
@@ -303,7 +306,7 @@ public sealed partial class SlmEscalation
                 replan: true, found: await FoundAsync(query, ct).ConfigureAwait(false)).ConfigureAwait(false);
         }
         var bound = _planner.Bind(planned, screen, out var problem);
-        if (bound is null && _planner.ContextV2 && !run.Replanned && run.Current > 0
+        if (bound is null && !run.Replanned && run.Current > 0
             && ChangesWindow(run.Steps[run.Current - 1].Tool))
         {
             // Phase 3: a control named for a window that has changed since the plan: plan the rest again on the new one.
@@ -357,14 +360,14 @@ public sealed partial class SlmEscalation
             + $"FAILED: {what}\n"
             + (found ?? "")
             + "Call functions only for what is left of the request, on the screen as it is now. If it cannot be done, answer: none\n"
-            + (_planner.ContextV2 ? "Do not call again what DONE lists: it has run.\n" : "");
+            + "Do not call again what DONE lists: it has run.\n";
         var watch = Stopwatch.StartNew();
         var reply = await AskPlannerAsync(user, heard, watch, ct).ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         // A second ui_find is not followed: one re-plan per plan.
         var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? SlmPlanner.KeepSaid(read, heard, out _).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
         // Phase 3: a re-plan that starts over ("open display settings" again, desktop run 10 Dec) loses the steps already done.
-        if (steps is not null && _planner.ContextV2)
+        if (steps is not null)
             steps = [.. steps.SkipWhile(s => run.Steps.Take(run.Current).Any(d => d.Tool == s.Tool && JsonNode.DeepEquals(d.Args, s.Args)))];
         if (steps is null || steps.Count == 0 || steps.Any(s => s.Tool == SlmPlanner.AskUser))
         {
@@ -395,15 +398,15 @@ public sealed partial class SlmEscalation
         var args = (JsonObject)bound.Args.DeepClone();
         args["heard"] = Heard(run.Grammar);
         args["source"] = "slm";
-        args["slm_mode"] = SlmModes.Planner;
+        args["slm_mode"] = "planner";
         args["slm_latency_ms"] = latency;
         args["model"] = model;
         args["slm_step"] = run.Steps[run.Current].Tool;
         args[PlanIdArg] = run.Id;
         args[PlanStepArg] = run.Current + 1;
         args[PlanStepsArg] = run.Steps.Count;
-        // Phase 4 (confirm_risky_only): a later step may be the first that asks; its question reads back what is left.
-        if (_safety.ConfirmRiskyOnly && run.Current > 0) args[ReadBackArg] = SlmPlanner.ReadBack([.. run.Steps.Skip(run.Current)]);
+        // Phase 4: a later step may be the first that asks; its question reads back what is left.
+        if (run.Current > 0) args[ReadBackArg] = SlmPlanner.ReadBack([.. run.Steps.Skip(run.Current)]);
         // Phase 4: Block 5 was unsure the words were a command: the first step asks "Do that, or type it?".
         if (run.Current == 0 && run.Grammar.Args[UnderstandPipeline.TypeOrDoArg] is JsonValue unsure && unsure.TryGetValue<bool>(out var u) && u) args[UnderstandPipeline.TypeOrDoArg] = true;
         return run.Grammar with
@@ -459,14 +462,13 @@ public sealed partial class SlmEscalation
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var limit = _assist.IsWarm ? _config.ToolTimeoutMs : _config.ColdToolTimeoutMs; // the first answer compiles the model
-            // Phase 3 (context v2): streamed, with a budget per step instead of one for the whole plan.
-            var streamed = _planner.ContextV2;
-            if (streamed) limit += _config.MaxPlanSteps * _config.StepBudgetMs;
+            // Streamed, with a budget per step instead of one for the whole plan.
+            limit += _config.MaxPlanSteps * _config.StepBudgetMs;
             timeout.CancelAfter(limit);
             var request = new SlmToolRequest(_planner.System, user, _planner.Tools(), PlannerTokens, heard)
             {
-                Stream = streamed,
-                StepBudgetMs = streamed ? _config.StepBudgetMs : 0,
+                Stream = true,
+                StepBudgetMs = _config.StepBudgetMs,
                 ToolChoice = toolChoice,
                 OnCall = onCall,
             };
@@ -484,14 +486,6 @@ public sealed partial class SlmEscalation
         }
     }
 
-    /// <summary>
-    /// Phase 4: a failed step whose after-check read a state it should not have left (verified false)
-    /// stops the plan instead of asking the model again: always for type_text (typing again could
-    /// double the text), and for every step with act.verify_retry on (Block 10 already tried the other path).
-    /// </summary>
-    private bool StopsOnFailedCheck(PlanRun run, ActionResult result) =>
-        result.Verified == false && (run.Steps[run.Current].Tool == SlmPlanner.TypeText || _act.VerifyRetry);
-
     /// <summary>Phase 4: early start needs words heard as surely as Block 9's run band (SafetyOptions.RunAt).</summary>
     public const double EarlyStartConfidence = 0.85;
 
@@ -503,7 +497,7 @@ public sealed partial class SlmEscalation
     };
 
     /// <summary>
-    /// Phase 4 (safety.confirm_risky_only, streamed): the plan's first call has streamed in. When it
+    /// Phase 4 (streamed): the plan's first call has streamed in. When it
     /// is a safe step (<see cref="EarlySafe"/>; a window step only to minimise, maximise or restore)
     /// that binds on this screen, it is sent now, and the rest of the plan is read when the stream
     /// ends (<see cref="PlanRun.Rest"/>). Null: wait for the whole plan as before.

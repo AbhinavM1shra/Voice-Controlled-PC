@@ -8,8 +8,8 @@ using Assistant.Understand.Config;
 namespace Assistant.Understand.Assist;
 
 /// <summary>
-/// An SLM served over the OpenAI chat-completions API on this machine (Foundry Local and
-/// OpenVINO Model Server both speak it). Never blocks startup: availability is checked in the
+/// An SLM served over the OpenAI chat-completions API on this machine (OpenVINO Model
+/// Server). Never blocks startup: availability is checked in the
 /// background, and again every availability_retry_s while it is down. Answers are capped at a
 /// few tokens (one for a menu number) and come with token probabilities where the server gives
 /// them. "localhost" is replaced by 127.0.0.1: .NET tries IPv6 first, and against a server that
@@ -46,7 +46,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
 
     public string Model => ModelId;
 
-    /// <summary>The runtime's id for slm.tool_model when the server serves it (slm.mode tool_calls), else null: 6b uses the menu.</summary>
+    /// <summary>The runtime's id for slm.tool_model when the server serves it, else null: 6b uses the menu.</summary>
     public string? ToolModelId { get; private set; }
 
     public bool SupportsTools => _available && ToolModelId is not null;
@@ -115,7 +115,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             // OVMS answers /models at once but lists the model only once it is loaded (a few
             // seconds on the GPU); until then a question gets 404. An empty list is not "up".
             if (ids.Count == 0) { MarkDown("the server lists no model yet (still loading)"); return; }
-            ToolModelId = SlmModes.UsesTools(_config.Mode) && _config.ToolModel.Length > 0 ? PickModel(ids, _config.ToolModel) : null;
+            ToolModelId = _config.ToolModel.Length > 0 ? PickModel(ids, _config.ToolModel) : null;
             // Only the tool model served (OVMS runs one model at a time here): the menu asks it too.
             ModelId = PickModel(ids, _config.Model) ?? ToolModelId ?? _config.Model;
             _available = true;
@@ -138,18 +138,6 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         var want = Squash(alias);
         return ids.FirstOrDefault(i => string.Equals(i, alias, StringComparison.OrdinalIgnoreCase))
             ?? ids.FirstOrDefault(i => Squash(i).Contains(want));
-    }
-
-    /// <summary>
-    /// Turns the model's thinking off in a chat request. OVMS: <c>chat_template_kwargs.enable_thinking
-    /// false</c> on tool calls (Qwen3's template). Ollama ignores that and thinks by default, and a menu
-    /// pick (one token) then comes back empty, so there <c>reasoning_effort: "none"</c> goes on every
-    /// request (Ollama 0.40, qwen3.5:4b, 10 Dec 2026: a two-call answer in 4.3 s instead of 10.5 s).
-    /// </summary>
-    public static void ThinkingOff(JsonObject body, string runtime, bool tools)
-    {
-        if (runtime == SlmRuntimes.Ollama) body["reasoning_effort"] = "none";
-        else if (tools) body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
     }
 
     private void MarkDown(string why)
@@ -233,10 +221,10 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
                 new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
             ["tools"] = request.Tools.DeepClone(),
-            // Phase 4 (slm.route_settings): a named tool, which the server enforces.
+            // Phase 4: a named tool, which the server enforces.
             ["tool_choice"] = request.ToolChoice is { Length: > 0 } named ? new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = named } } : "auto",
         };
-        ThinkingOff(body, _config.Runtime, tools: true);
+        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
         if (request.Stream)
         {
             try
@@ -363,7 +351,6 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
                 new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
         };
-        ThinkingOff(body, _config.Runtime, tools: false);
         if (request.MaxTokens > 1) body["stop"] = new JsonArray("\n");
         if (LogprobsSupported)
         {
@@ -393,9 +380,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         $"{(_available ? "available" : "not available")}, endpoint {BaseUrl ?? "(not found)"}, " +
         $"{(LogprobsSupported ? "token probabilities on (or not yet tried)" : "no token probabilities (picks have unknown confidence)")}" +
         (LogprobsSupported && LogprobsRefusalsInARow > 0 ? $", {LogprobsRefusalsInARow} logprobs refusal(s) in a row" : "") +
-        (!SlmModes.UsesTools(_config.Mode) ? ", mode menu"
-            : ToolModelId is { } tool ? $", mode {_config.Mode} with {tool}"
-            : $", mode {_config.Mode} but {_config.ToolModel} is not served: the menu is used") +
+        (ToolModelId is { } tool ? $", planning with {tool}"
+            : $", but {_config.ToolModel} is not served: the menu is used") +
         (LastError.Length > 0 ? $", last error: {LastError}" : "");
 
     public void Dispose()
@@ -404,49 +390,11 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         GC.SuppressFinalize(this);
     }
 
-    [GeneratedRegex(@"https?://[A-Za-z0-9.\-]+:\d+")]
-    protected static partial Regex UrlPattern();
 }
 
 /// <summary>
-/// Foundry Local. Its port changes per run, so endpoint "auto" asks <c>foundry service status</c>
-/// for it; a fixed URL in slm.endpoint skips that.
-/// </summary>
-public sealed class FoundryLocalAssist(SlmConfig config, HttpMessageHandler? handler = null)
-    : OpenAiCompatibleAssist(config, handler)
-{
-    private readonly SlmConfig _config = config;
-
-    protected override string Name => "Foundry Local";
-
-    protected override async Task<string?> FindBaseUrlAsync(CancellationToken ct)
-    {
-        if (!string.Equals(_config.Endpoint, "auto", StringComparison.OrdinalIgnoreCase)) return _config.Endpoint.TrimEnd('/');
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo("foundry", "service status")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            });
-            if (process is null) return null;
-            var output = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-            var match = UrlPattern().Match(output);
-            return match.Success ? match.Value + "/v1" : null;
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return null; // foundry CLI not installed
-        }
-    }
-}
-
-/// <summary>
-/// OpenVINO Model Server (OpenAI API under /v1, e.g. ovms.exe --rest_port 8000). Same code
-/// path as Foundry Local, only the base URL differs. Tested with OVMS 2026.5 and Phi-4-mini int4.
+/// OpenVINO Model Server (OpenAI API under /v1, e.g. ovms.exe --rest_port 8000).
+/// Tested with OVMS 2026.5 and Phi-4-mini int4.
 /// </summary>
 public sealed class OpenVinoAssist(SlmConfig config, HttpMessageHandler? handler = null)
     : OpenAiCompatibleAssist(config, handler)
@@ -459,31 +407,9 @@ public sealed class OpenVinoAssist(SlmConfig config, HttpMessageHandler? handler
         Task.FromResult(string.IsNullOrWhiteSpace(_config.OpenVinoEndpoint) ? null : _config.OpenVinoEndpoint.TrimEnd('/'));
 }
 
-/// <summary>
-/// Ollama (OpenAI API under /v1; <c>ollama serve</c>, port 11434). Same code path as OVMS; only the
-/// base URL and how thinking is turned off differ (<see cref="OpenAiCompatibleAssist.ThinkingOff"/>).
-/// Tried with Ollama 0.40 and qwen3.5:4b on the CPU: tool calls and token probabilities both work.
-/// </summary>
-public sealed class OllamaAssist(SlmConfig config, HttpMessageHandler? handler = null)
-    : OpenAiCompatibleAssist(config, handler)
-{
-    private readonly SlmConfig _config = config;
-
-    protected override string Name => "Ollama";
-
-    protected override Task<string?> FindBaseUrlAsync(CancellationToken ct) =>
-        Task.FromResult(string.IsNullOrWhiteSpace(_config.OllamaEndpoint) ? null : _config.OllamaEndpoint.TrimEnd('/'));
-}
-
-/// <summary>Picks the runtime from slm.runtime. Returns at once; the runtime connects in the background.</summary>
+/// <summary>The model client, or none when slm.enabled is off. Returns at once; the runtime connects in the background.</summary>
 public static class LanguageAssist
 {
     public static ILanguageAssist Create(SlmConfig config) =>
-        !config.Enabled ? NullAssist.Instance : config.Runtime switch
-        {
-            "foundry_local" => new FoundryLocalAssist(config),
-            SlmRuntimes.OpenVino => new OpenVinoAssist(config),
-            SlmRuntimes.Ollama => new OllamaAssist(config),
-            _ => NullAssist.Instance,
-        };
+        config.Enabled ? new OpenVinoAssist(config) : NullAssist.Instance;
 }

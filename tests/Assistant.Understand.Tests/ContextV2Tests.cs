@@ -11,23 +11,21 @@ using Assistant.Understand.Tests.Support;
 namespace Assistant.Understand.Tests;
 
 /// <summary>
-/// Phase 3 (10 Dec 2026, slm.context_v2, off by default): the screen tree, the state and windows
+/// Phase 3 (10 Dec 2026): the screen tree, the state and windows
 /// lines, retrieval (CATALOG, EXAMPLES), the pattern-typed ui_* tools and ui_find, the streamed
 /// tool calls, and the re-plans (after ui_find; after a window change).
 /// </summary>
 public class ContextV2Tests
 {
-    private static readonly UnderstandData On = Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, "slm.context_v2") };
-    private static readonly UnderstandData Off = Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, "-slm.context_v2") };
-
-    private static SlmPlanner Planner(UnderstandData data)
+    private static SlmPlanner Planner()
     {
+        var data = Run.Data;
         var t = data.Config.Thresholds;
         var prompt = new SlmPrompt(new ActionCatalog(data.Commands), data.Config.Slm);
         return new SlmPlanner(data.Config.Slm, prompt, new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore), t, data.Config.AppAliases)
         {
             Settings = data.Settings,
-            Retrieval = data.Config.Slm.ContextV2 ? new Retrieval(data.Settings, data.Config.KnownApps, data.Examples) : Retrieval.Empty,
+            Retrieval = new Retrieval(data.Settings, data.Config.KnownApps, data.Examples),
         };
     }
 
@@ -60,31 +58,18 @@ public class ContextV2Tests
         MinimizedApps = ["Calculator"],
     };
 
-    // ---- the switch --------------------------------------------------------------------------
+    // ---- the tools and prompt --------------------------------------------------------------------------
 
     [Fact]
-    public void Shipped_on_and_turned_off_by_switch()
+    public void The_shipped_step_budget_is_sane()
     {
-        Assert.True(Run.Data.Config.Slm.ContextV2); // on by default since 10 Dec, 18:27
-        Assert.False(Off.Config.Slm.ContextV2);
-        Assert.True(On.Config.Slm.ContextV2);
-        Assert.False(ConfigLoader.WithSwitches(On.Config, "-slm.context_v2").Slm.ContextV2);
         Assert.InRange(Run.Data.Config.Slm.StepBudgetMs, 200, 20000);
     }
 
     [Fact]
-    public void Off_offers_no_ui_tools_and_the_same_prompt()
+    public void The_ui_tools_come_after_the_native_ones_and_keeps_click()
     {
-        var planner = Planner(Off);
-        Assert.DoesNotContain(Names(planner.Tools()), n => n.StartsWith("ui_", StringComparison.Ordinal));
-        Assert.DoesNotContain("ui_toggle", planner.System);
-        Assert.DoesNotContain("STATE:", planner.User("turn on night light", Settings(), new PipelineState()));
-    }
-
-    [Fact]
-    public void On_adds_the_ui_tools_after_the_native_ones_and_keeps_click()
-    {
-        var names = Names(Planner(On).Tools()).ToList();
+        var names = Names(Planner().Tools()).ToList();
         Assert.Equal(["ui_invoke", "ui_toggle", "ui_set_value", "ui_select", "ui_expand", "ui_scroll_to", "ui_find"], names.TakeLast(7));
         Assert.Contains("click", names);
         Assert.Contains("focus_field", names);
@@ -95,7 +80,7 @@ public class ContextV2Tests
     public void The_system_prompt_and_tools_do_not_depend_on_what_was_heard()
     {
         // Retrieval goes in the user part: the prefix the server caches stays the same.
-        var planner = Planner(On);
+        var planner = Planner();
         var system = planner.System;
         var tools = planner.Tools().ToJsonString();
         _ = planner.User("turn on night light", Settings(), new PipelineState());
@@ -109,7 +94,7 @@ public class ContextV2Tests
     [Fact]
     public void User_part_has_state_windows_controls_catalog_examples_and_the_words()
     {
-        var planner = Planner(On);
+        var planner = Planner();
         planner.SystemStatus = () => "volume 20%, not muted, brightness 100%";
         var user = planner.User("turn on night light", Settings(), new PipelineState());
 
@@ -232,13 +217,6 @@ public class ContextV2Tests
 
     // ---- reading and checking the ui tools ---------------------------------------------------
 
-    [Fact]
-    public void Ui_tools_are_refused_when_off()
-    {
-        Assert.Null(Planner(Off).Read([Call("ui_toggle", """{"target":"Night light"}""")], out var problem));
-        Assert.Contains("ui_toggle", problem);
-    }
-
     [Theory]
     [InlineData("ui_toggle", """{"target":"Night light","state":"sideways"}""")]
     [InlineData("ui_set_value", """{"target":"Brightness"}""")]
@@ -246,13 +224,13 @@ public class ContextV2Tests
     [InlineData("ui_invoke", "{}")]
     [InlineData("ui_find", "{}")]
     public void Bad_ui_calls_are_refused(string name, string arguments) =>
-        Assert.Null(Planner(On).Read([Call(name, arguments)], out _));
+        Assert.Null(Planner().Read([Call(name, arguments)], out _));
 
     // ---- binding the ui tools ----------------------------------------------------------------
 
     private static BoundStep Bind(string name, string arguments, ScreenSnapshot? screen = null)
     {
-        var planner = Planner(On);
+        var planner = Planner();
         var step = Assert.Single(planner.Read([Call(name, arguments)], out var read)!);
         Assert.Null(read);
         var bound = planner.Bind(step, screen ?? Settings(), out var problem);
@@ -299,7 +277,7 @@ public class ContextV2Tests
     [Fact]
     public void A_control_not_on_screen_does_not_bind()
     {
-        var planner = Planner(On);
+        var planner = Planner();
         var step = Assert.Single(planner.Read([Call("ui_toggle", """{"target":"Bluetooth"}""")], out _)!);
         Assert.Null(planner.Bind(step, Settings(), out var problem));
         Assert.Contains("Bluetooth", problem);
@@ -308,7 +286,7 @@ public class ContextV2Tests
     [Fact]
     public void Ui_set_value_text_that_was_never_said_is_dropped()
     {
-        var steps = Planner(On).Read([Call("ui_set_value", """{"target":"File name","value":"quarterly secret plans"}""")], out _)!;
+        var steps = Planner().Read([Call("ui_set_value", """{"target":"File name","value":"quarterly secret plans"}""")], out _)!;
         Assert.Empty(SlmPlanner.KeepSaid(steps, "name the file budget", out _));
     }
 
@@ -404,7 +382,7 @@ public class ContextV2Tests
 
     private static async Task<(Run Run, IReadOnlyList<Intent> Intents)> Say(Answers assist, string line, IControlSearch? search = null)
     {
-        var run = new Run(app: FakeApp.Word, assist: assist, data: On);
+        var run = new Run(app: FakeApp.Word, assist: assist);
         run.Pipeline.Escalation.Search = search;
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line);
@@ -420,7 +398,7 @@ public class ContextV2Tests
         _ = await Say(assist, "turn on bold | 0.9");
         var request = Assert.Single(assist.Requests);
         Assert.True(request.Stream);
-        Assert.Equal(On.Config.Slm.StepBudgetMs, request.StepBudgetMs);
+        Assert.Equal(Run.Data.Config.Slm.StepBudgetMs, request.StepBudgetMs);
         Assert.Contains("STATE:", request.UserPrompt);
     }
 
@@ -501,24 +479,14 @@ public class ContextV2Tests
     [InlineData("mute the sound")]
     [InlineData("switch to dark mode")]
     [InlineData("set the brightness to 40")]
-    public async Task A_short_system_setting_phrase_in_a_text_field_is_a_command_with_context_v2(string words)
+    public async Task A_short_system_setting_phrase_in_a_text_field_is_a_command(string words)
     {
         var assist = new Answers([Call("system_set", """{"property":"volume","change":"down"}""")]);
-        var run = new Run(app: FakeApp.Outlook, assist: assist, data: On);
+        var run = new Run(app: FakeApp.Outlook, assist: assist);
         run.Screen.SetFieldFocused(true);
         var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current);
         Assert.DoesNotContain(results, r => r.intent?.Action == IntentAction.TypeText);
         Assert.Single(assist.Requests);
-    }
-
-    [Fact]
-    public async Task Without_context_v2_the_same_phrase_in_a_text_field_is_text()
-    {
-        var assist = new Answers();
-        var run = new Run(app: FakeApp.Outlook, assist: assist, data: Off);
-        run.Screen.SetFieldFocused(true);
-        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("turn the volume down | 0.95"), run.Screen.Current);
-        Assert.Contains(results, r => r.intent?.Action == IntentAction.TypeText);
     }
 
     [Fact]
@@ -539,17 +507,16 @@ public class ContextV2Tests
     }
 
     [Fact]
-    public void A_none_call_is_read_as_no_plan_with_context_v2()
+    public void A_none_call_is_read_as_no_plan()
     {
-        Assert.Empty(Planner(On).Read([Call("none")], out var problem)!);
+        Assert.Empty(Planner().Read([Call("none")], out var problem)!);
         Assert.Null(problem);
-        Assert.Null(Planner(Off).Read([Call("none")], out _)); // as before with it off
     }
 
     [Fact]
-    public void System_set_with_a_state_is_read_as_its_value_with_context_v2()
+    public void System_set_with_a_state_is_read_as_its_value()
     {
-        var step = Assert.Single(Planner(On).Read([Call("system_set", """{"property":"mute","state":"off"}""")], out var problem)!);
+        var step = Assert.Single(Planner().Read([Call("system_set", """{"property":"mute","state":"off"}""")], out var problem)!);
         Assert.Null(problem);
         Assert.Equal("off", step.Text("value"));
     }

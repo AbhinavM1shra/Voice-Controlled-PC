@@ -1,7 +1,7 @@
 namespace Assistant.Act.Capabilities;
 
 /// <summary>
-/// Phase 3 (10 Dec 2026, slm.context_v2): the planner's state line, "volume 20%, not muted,
+/// Phase 3 (10 Dec 2026): the planner's state line, "volume 20%, not muted,
 /// brightness 100%", from the capability registry. Cheap to ask: the last reading is returned
 /// at once and a new one is taken in the background when it is older than <see cref="MaxAge"/>
 /// (brightness through WMI takes tens of milliseconds).

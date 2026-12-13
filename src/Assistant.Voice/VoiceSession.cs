@@ -187,19 +187,12 @@ public sealed class VoiceSession : IAsyncDisposable
                 var first = planned.Args[SlmEscalation.PlanStepArg] is JsonValue v && v.TryGetValue<int>(out var n) && n == 1;
                 _log.Write(VoiceLog.StepEntry(planned, result, first ? [] : DrainRepairs()));
             }
-            // Block 6b's multi-step requests: once the step before a window change has run, the rest
-            // of the request is planned on the new window (field run 10 Dec 2026).
             // "stop" ends every queued 6b plan: no later step is sent.
             if (result.Action == IntentAction.Stop && _pipeline.Escalation.ForgetAll() > 0) Print("  (Block 6b: stop: the rest of the plan is dropped)");
             // Block 6b's planner queue: each step's result sends the next step, bound to a fresh screen.
             if (_pipeline.Escalation.IsQueued(result.IntentId))
             {
                 if (result.Status != ActionStatus.NeedsConfirm) Post(() => NextStepAsync(result));
-            }
-            else if (_pipeline.Escalation.Continues(result.IntentId))
-            {
-                if (result.Status is ActionStatus.Done or ActionStatus.Already) Post(() => ContinueAsync(result.IntentId, result.UtteranceId));
-                else if (result.Status != ActionStatus.NeedsConfirm) _pipeline.Forget(result.IntentId);
             }
             if (result.IntentId == _askedIntentId && result.Status == ActionStatus.Dropped && result.Say is null)
             {
@@ -520,47 +513,6 @@ public sealed class VoiceSession : IAsyncDisposable
         foreach (var intent in intents)
         {
             Print($"  Block 6b  {what}: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}");
-            if (Options.Json)
-            {
-                Print("-- intent");
-                Print(ContractJson.Serialize(intent, Options.Pretty));
-            }
-            if (!Options.Act) continue;
-            if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
-            {
-                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console ({where}).");
-                _pipeline.Forget(intent.IntentId);
-                continue;
-            }
-            Interlocked.Increment(ref _acting);
-            ActionResult result;
-            try
-            {
-                result = await _bus.Publish(intent).ConfigureAwait(false);
-            }
-            finally
-            {
-                Interlocked.Decrement(ref _acting);
-            }
-            Report(result);
-        }
-    }
-
-    private async Task ContinueAsync(int intentId, int utteranceId)
-    {
-        await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
-        var snapshot = CaptureSafely();
-        Prepare(snapshot);
-        Print($"  (#{utteranceId} goes on in {snapshot.FocusedApp.Name} \"{snapshot.FocusedApp.WindowTitle}\", {snapshot.Controls.Count} controls, snapshot {snapshot.SnapshotId})");
-        var intents = await _pipeline.ContinueAsync(intentId, snapshot).ConfigureAwait(false);
-        if (intents.Count == 0)
-        {
-            Print("  Block 6b  nothing left to do in the new window");
-            return;
-        }
-        foreach (var intent in intents)
-        {
-            Print($"  Block 6b  next step: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}");
             if (Options.Json)
             {
                 Print("-- intent");

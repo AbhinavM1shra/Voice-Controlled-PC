@@ -3,7 +3,7 @@
 # It runs each row twice, with the SLM (block 6b) and grammar only, and writes one CSV row
 # per case to logs/suite-results.csv, so the two can be compared.
 #
-# The expected outputs come from the design (demo/try-it.txt, README, commands.yaml), not
+# The expected outputs come from the design (README, commands.yaml), not
 # from what the code printed. A MISS is either a bug or a known limit; the note says which.
 #
 # Fields (all but say and expect are optional):

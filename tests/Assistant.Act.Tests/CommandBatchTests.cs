@@ -51,6 +51,8 @@ public class CommandBatchTests
     {
         var (fake, run) = Desktop();
         using var _ = run;
+        // Ctrl+Shift+N opens a window: the check after it looks for a new title.
+        if (keys is ["ctrl", "shift", "n"]) fake.Input.OnPress = _ => { fake.Windows.Remove(1); fake.Windows.Add(1, 100, "OUTLOOK", "New window"); };
 
         var result = await Valid(run.Executor.Run(Keys(keys)));
 

@@ -137,7 +137,7 @@ public sealed class ModeRouter
     }
 
     /// <summary>
-    /// routing.commands_in_text_fields (Phase 2, 10 Dec 2026; off by default): while a text field
+    /// While a text field
     /// has focus, a short utterance whose first word (after fillers and "please") is a command verb
     /// and which names an app the &lt;app&gt; slot knows, or the window ("this", "window"), is a
     /// command, as if no text field were in front. "close notepad", "go to calculator", "restore the
@@ -151,7 +151,7 @@ public sealed class ModeRouter
     /// <list type="bullet">
     /// <item>a command: a command verb first (after fillers and a request form's "could you",
     /// "please"), at most max_command_words, ending at an object (an app, a control on screen, an
-    /// object word such as "tab" or "status bar", or "this" / "it"); or a system setting (v2);</item>
+    /// object word such as "tab" or "status bar", or "this" / "it"); or a system setting;</item>
     /// <item>a question (<see cref="FieldCall.Ask"/>): a request form ("could you ... for me") with a
     /// command verb, but no such object at the end: Block 9 asks "Do that, or type it?";</item>
     /// <item>text: everything else ("open the door to the garden", "close the window before it
@@ -161,12 +161,11 @@ public sealed class ModeRouter
     public FieldCall JudgeInTextField(IReadOnlyList<NormToken> tokens, ScreenSnapshot screen)
     {
         var routing = _config.Routing;
-        if (!routing.CommandsInTextFields) return FieldCall.Text;
         var words = Core(tokens, screen).Select(t => t.Text).ToList();
         var request = StripRequest(words, routing) || tokens.Any(t => _config.PoliteWords.Contains(t.Text)); // Core already took "please" off
         if (words.Count < 2) return FieldCall.Text;
         var shortEnough = words.Count <= routing.MaxCommandWords;
-        if (shortEnough && _config.Slm.ContextV2 && SystemSetting(words)) return FieldCall.Command;
+        if (shortEnough && SystemSetting(words)) return FieldCall.Command;
         if (!routing.CommandVerbs.Contains(words[0])) return FieldCall.Text;
         if (shortEnough && EndsAtObject(words, screen)) return FieldCall.Command;
         return request && words.Count <= routing.MaxCommandWords + 4 ? FieldCall.Ask : FieldCall.Text;
@@ -229,7 +228,7 @@ public sealed class ModeRouter
     private static readonly HashSet<string> SystemWords = new(StringComparer.Ordinal) { "volume", "sound", "brightness", "dark", "mute", "unmute", "louder", "quieter", "dimmer", "brighter" };
 
     /// <summary>
-    /// Phase 3 (slm.context_v2, 10 Dec 2026 desktop run): "turn the volume down", "mute the sound",
+    /// Phase 3 (10 Dec 2026 desktop run): "turn the volume down", "mute the sound",
     /// "switch to dark mode" with a browser's address bar or a chat box focused: a short phrase that
     /// starts with a verb and names a system setting is a command, not text.
     /// </summary>

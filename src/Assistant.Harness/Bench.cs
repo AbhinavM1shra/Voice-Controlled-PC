@@ -10,7 +10,7 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace Assistant.Harness;
 
-/// <summary>One labelled utterance in data/bench.yaml or data/suite.yaml.</summary>
+/// <summary>One labelled utterance in data/suite.yaml.</summary>
 public sealed class BenchRow
 {
     /// <summary>A short id for the report (suite.yaml); the bench leaves it empty.</summary>
@@ -75,8 +75,7 @@ public sealed record BenchSummary(IReadOnlyList<BenchResult> Results)
 /// <summary>Runs labelled utterances through Part 2 with block 6b and scores them (harness :bench, suite).</summary>
 public static class Bench
 {
-    public static string DefaultFile => Path.Combine(UnderstandData.DefaultDirectory, "bench.yaml");
-
+    /// <summary>The labelled suite, data/suite.yaml.</summary>
     public static string SuiteFile => Path.Combine(UnderstandData.DefaultDirectory, "suite.yaml");
 
     public static IReadOnlyList<BenchRow> Load(string path) =>

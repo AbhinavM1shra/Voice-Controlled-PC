@@ -5,7 +5,7 @@ using Assistant.Understand.Text;
 namespace Assistant.Understand.Assist.Context;
 
 /// <summary>
-/// Phase 3 (10 Dec 2026, slm.context_v2): the screen as the model sees it. The window's controls
+/// Phase 3 (10 Dec 2026): the screen as the model sees it. The window's controls
 /// grouped by landmark (title bar, menu, navigation, content, dialog), one line each with role,
 /// name and state, ranked by how well they fit the words heard, the best <see cref="MaxControls"/>
 /// kept, each group that loses some ending "+N more", and a hard character budget.

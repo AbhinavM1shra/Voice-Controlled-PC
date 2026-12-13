@@ -88,7 +88,7 @@ public sealed class AppIndex
 
 /// <summary>
 /// Each Start-menu shortcut's path by display name. The partner's <see cref="StartMenuApps"/>
-/// returns names only, and Block 10 needs something to start (docs/requests-for-voicepc.md).
+/// returns names only, and Block 10 needs something to start.
 /// </summary>
 internal static class StartMenuShortcuts
 {
@@ -122,8 +122,7 @@ internal static class StartMenuShortcuts
 /// <summary>
 /// Block 12: Windows' Apps folder (shell:AppsFolder, what Get-StartApps lists): each app's display
 /// name and the target the shell starts, shell:AppsFolder\&lt;AppID&gt;. Packaged apps (Store, MSIX)
-/// are only here: they have no shortcut file in the Start-menu folders (docs/requests-for-voicepc.md,
-/// item 10).
+/// are only here: they have no shortcut file in the Start-menu folders.
 /// </summary>
 public static class AppsFolder
 {

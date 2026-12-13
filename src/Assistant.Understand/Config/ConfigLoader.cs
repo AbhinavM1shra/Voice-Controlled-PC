@@ -12,8 +12,7 @@ public static class ConfigLoader
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
         .Build();
 
-    /// <param name="runtimeOverride">slm.runtime to use instead of the file's (ASSISTANT_SLM_RUNTIME, 10 Dec); null or empty: the file's.</param>
-    public static UnderstandConfig Parse(string yaml, string? runtimeOverride = null)
+    public static UnderstandConfig Parse(string yaml)
     {
         var dto = Yaml.Deserialize<UnderstandYaml>(yaml) ?? throw new InvalidDataException("understand.yaml is empty.");
         var t = dto.Thresholds;
@@ -73,10 +72,8 @@ public static class ConfigLoader
             ClosedClassPatterns = dto.SelfCorrection.ClosedClassPatterns.ToDictionary(
                 kv => kv.Key,
                 kv => new System.Text.RegularExpressions.Regex(kv.Value, System.Text.RegularExpressions.RegexOptions.CultureInvariant)),
-            Slm = Slm(dto.Slm, runtimeOverride),
+            Slm = Slm(dto.Slm),
             Routing = Routing(dto.Routing),
-            Act = new ActConfig { VerifyRetry = dto.Act?.VerifyRetry ?? false },
-            Safety = new SafetyConfig { ConfirmRiskyOnly = dto.Safety?.ConfirmRiskyOnly ?? false },
             CapitalizeClasses = dto.Capitalize.Classes,
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
@@ -90,7 +87,6 @@ public static class ConfigLoader
         if (r is null) return defaults;
         return new RoutingConfig
         {
-            CommandsInTextFields = r.CommandsInTextFields,
             CommandVerbs = r.CommandVerbs is null ? defaults.CommandVerbs : Words(r.CommandVerbs, "routing.command_verbs"),
             WindowWords = r.WindowWords is null ? defaults.WindowWords : Words(r.WindowWords, "routing.window_words"),
             MaxCommandWords = r.MaxCommandWords is null ? defaults.MaxCommandWords
@@ -101,49 +97,15 @@ public static class ConfigLoader
         };
     }
 
-    /// <summary>
-    /// Turns on the named off-by-default switches for one run (ASSISTANT_SWITCHES, Phase 2): a
-    /// comma list of routing.commands_in_text_fields and slm.native_tools. The file is not changed.
-    /// </summary>
-    public static UnderstandConfig WithSwitches(UnderstandConfig config, string? switches)
+    private static SlmConfig Slm(SlmYaml s)
     {
-        if (string.IsNullOrWhiteSpace(switches)) return config;
-        foreach (var raw in switches.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            // "-name" turns a switch off (Phase 2 switches are on by default since 10 Dec, 13:17).
-            var on = !raw.StartsWith('-');
-            var name = raw.TrimStart('-', '+');
-            config = name switch
-            {
-                "routing.commands_in_text_fields" or "commands_in_text_fields" => config with { Routing = config.Routing with { CommandsInTextFields = on } },
-                "slm.native_tools" or "native_tools" => config with { Slm = config.Slm with { NativeTools = on } },
-                "slm.context_v2" or "context_v2" => config with { Slm = config.Slm with { ContextV2 = on } },
-                "slm.route_settings" or "route_settings" => config with { Slm = config.Slm with { RouteSettings = on } },
-                "act.verify_retry" or "verify_retry" => config with { Act = config.Act with { VerifyRetry = on } },
-                "safety.confirm_risky_only" or "confirm_risky_only" => config with { Safety = config.Safety with { ConfirmRiskyOnly = on } },
-                _ => throw new InvalidDataException($"ASSISTANT_SWITCHES: unknown switch '{name}' (routing.commands_in_text_fields, slm.native_tools, slm.context_v2, slm.route_settings, act.verify_retry, safety.confirm_risky_only; -name turns one off)."),
-            };
-        }
-        return config;
-    }
-
-    private static SlmConfig Slm(SlmYaml s, string? runtimeOverride)
-    {
-        var runtime = (string.IsNullOrWhiteSpace(runtimeOverride) ? s.Runtime : runtimeOverride.Trim()).ToLowerInvariant();
-        if (runtime is not ("foundry_local" or SlmRuntimes.OpenVino or SlmRuntimes.Ollama or "none"))
-            throw new InvalidDataException("slm.runtime must be foundry_local, openvino, ollama or none.");
         if (s.MaxSteps is < 1 or > 3) throw new InvalidDataException("slm.max_steps must be 1 to 3.");
-        var mode = s.Mode.ToLowerInvariant();
-        if (mode is not (SlmModes.ToolCalls or SlmModes.Planner or SlmModes.Menu)) throw new InvalidDataException("slm.mode must be planner, tool_calls or menu.");
         if (s.MaxPlanSteps is < 1 or > 10) throw new InvalidDataException("slm.max_plan_steps must be 1 to 10.");
         return new SlmConfig
         {
             Enabled = s.Enabled,
-            Runtime = runtime,
             Model = s.Model,
-            Endpoint = string.IsNullOrWhiteSpace(s.Endpoint) ? "auto" : s.Endpoint,
             OpenVinoEndpoint = s.OpenVinoEndpoint,
-            OllamaEndpoint = string.IsNullOrWhiteSpace(s.OllamaEndpoint) ? new SlmConfig().OllamaEndpoint : s.OllamaEndpoint,
             TimeoutMs = Positive(s.TimeoutMs, "slm.timeout_ms"),
             AvailabilityRetryS = Positive(s.AvailabilityRetryS, "slm.availability_retry_s"),
             MinConfidence = Unit(s.MinConfidence, "slm.min_confidence"),
@@ -156,18 +118,12 @@ public static class ConfigLoader
             MaxSteps = s.MaxSteps,
             MinAnswerConfidence = Unit(s.MinAnswerConfidence, "slm.min_answer_confidence"),
             MenuExclude = s.MenuExclude.ToHashSet(StringComparer.Ordinal),
-            Mode = mode,
-            // Ollama names the model by its own tag (10 Dec): ollama_tool_model, so switching the runtime is one line.
-            ToolModel = runtime == SlmRuntimes.Ollama && !string.IsNullOrWhiteSpace(s.OllamaToolModel) ? s.OllamaToolModel
-                : string.IsNullOrWhiteSpace(s.ToolModel) ? s.Model : s.ToolModel,
+            ToolModel = string.IsNullOrWhiteSpace(s.ToolModel) ? s.Model : s.ToolModel,
             ToolTimeoutMs = Positive(s.ToolTimeoutMs, "slm.tool_timeout_ms"),
             ColdToolTimeoutMs = Math.Max(Positive(s.ColdToolTimeoutMs, "slm.cold_tool_timeout_ms"), s.ToolTimeoutMs),
             MaxPlanSteps = s.MaxPlanSteps,
             IgnoreWeakestWords = s.IgnoreWeakestWords is >= 0 and <= 3 ? s.IgnoreWeakestWords
                 : throw new InvalidDataException("slm.ignore_weakest_words must be 0 to 3."),
-            NativeTools = s.NativeTools,
-            ContextV2 = s.ContextV2,
-            RouteSettings = s.RouteSettings,
             StepBudgetMs = s.StepBudgetMs is >= 200 and <= 20000 ? s.StepBudgetMs : throw new InvalidDataException("slm.step_budget_ms must be 200 to 20000."),
         };
     }
@@ -217,8 +173,6 @@ public sealed class UnderstandYaml
     public CapitalizeYaml Capitalize { get; set; } = new();
     public SlmYaml Slm { get; set; } = new();
     public RoutingYaml? Routing { get; set; }
-    public ActYaml? Act { get; set; }
-    public SafetyYaml? Safety { get; set; }
     public ListsYaml Lists { get; set; } = new();
 }
 
@@ -249,13 +203,9 @@ public sealed class ChainYaml
 public sealed class SlmYaml
 {
     public bool Enabled { get; set; }
-    public string Runtime { get; set; } = "none";
     public string Model { get; set; } = "";
-    public string Endpoint { get; set; } = "auto";
     [YamlMember(Alias = "openvino_endpoint")]
     public string OpenVinoEndpoint { get; set; } = "";
-    [YamlMember(Alias = "ollama_endpoint")]
-    public string OllamaEndpoint { get; set; } = "";
     public int TimeoutMs { get; set; } = 3000;
     [YamlMember(Alias = "availability_retry_s")]
     public int AvailabilityRetryS { get; set; } = 60;
@@ -269,18 +219,12 @@ public sealed class SlmYaml
     public int MaxSteps { get; set; } = 3;
     public double? MinAnswerConfidence { get; set; } = 0.6;
     public List<string> MenuExclude { get; set; } = [];
-    public string Mode { get; set; } = "menu";
     public string ToolModel { get; set; } = "";
-    [YamlMember(Alias = "ollama_tool_model")]
-    public string OllamaToolModel { get; set; } = "";
     public int ToolTimeoutMs { get; set; } = 4000;
     public int ColdToolTimeoutMs { get; set; } = 15000;
     public int MaxPlanSteps { get; set; } = 5;
     public int IgnoreWeakestWords { get; set; } = 1;
-    public bool ContextV2 { get; set; }
-    public bool RouteSettings { get; set; }
     public int StepBudgetMs { get; set; } = 2000;
-    public bool NativeTools { get; set; }
 }
 
 public sealed class CapitalizeYaml
@@ -341,26 +285,13 @@ public sealed class ListsYaml
     public string? BulletMarker { get; set; }
 }
 
-/// <summary>understand.yaml routing (Phase 2, 10 Dec 2026): optional, every switch off by default.</summary>
+/// <summary>understand.yaml routing: optional.</summary>
 public sealed class RoutingYaml
 {
-    public bool CommandsInTextFields { get; set; }
     public List<string>? CommandVerbs { get; set; }
     public List<string>? WindowWords { get; set; }
     public int? MaxCommandWords { get; set; }
     public List<string>? ObjectWords { get; set; }
     public List<string>? RequestOpeners { get; set; }
     public List<string>? RequestClosers { get; set; }
-}
-
-/// <summary>understand.yaml act (Phase 4, 11 Dec 2026): optional, off by default.</summary>
-public sealed class ActYaml
-{
-    public bool VerifyRetry { get; set; }
-}
-
-/// <summary>understand.yaml safety (Phase 4, 11 Dec 2026): optional, off by default.</summary>
-public sealed class SafetyYaml
-{
-    public bool ConfirmRiskyOnly { get; set; }
 }

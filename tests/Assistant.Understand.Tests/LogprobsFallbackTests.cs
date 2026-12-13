@@ -40,7 +40,7 @@ public class LogprobsFallbackTests
 
     private static async Task<OpenVinoAssist> Connected(FakeServer server)
     {
-        var assist = new OpenVinoAssist(new SlmConfig { Enabled = true, Runtime = "openvino", Model = "phi-4-mini", OpenVinoEndpoint = "http://localhost:8000/v1" }, server);
+        var assist = new OpenVinoAssist(new SlmConfig { Enabled = true, Model = "phi-4-mini", OpenVinoEndpoint = "http://localhost:8000/v1" }, server);
         Assert.True(await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
         return assist;
     }

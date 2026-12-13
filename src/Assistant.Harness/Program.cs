@@ -5,7 +5,7 @@ using Assistant.Understand;
 using Assistant.Understand.Assist;
 
 // Console harness: fake speech + fake screen -> Part 2 -> JSON on stdout.
-// Type a line (see :help), or pipe a script in: Get-Content demo.txt | dotnet run --project src/Assistant.Harness
+// Type a line (see :help), or pipe a script in: Get-Content lines.txt | dotnet run --project src/Assistant.Harness
 
 var clock = new SystemClock();
 var data = UnderstandData.Load();
@@ -94,7 +94,7 @@ bool Meta(string command)
             RunBench(words[1..]);
             break;
         case "suite":
-            RunBench([Bench.SuiteFile, "--compare", "--csv", Path.Combine("demo", "output", "suite-results.csv"), .. words[1..]]);
+            RunBench([Bench.SuiteFile, "--compare", "--csv", Path.Combine("logs", "suite-results.csv"), .. words[1..]]);
             break;
         case "example" when words.Length == 2:
             Replay(words[1].ToUpperInvariant());
@@ -112,7 +112,7 @@ bool Meta(string command)
                   :example A..F              replay a worked example from examples.json and diff it
                   :slm on|off                block 6b: ask the SLM when a command fails (or grammar only)
                   :slm status                runtime, model, availability, endpoint
-                  :bench [file] [--csv path] [--compare] [--no-prewarm]   score labelled utterances (default data/bench.yaml); --compare also runs grammar only;
+                  :bench [file] [--csv path] [--compare] [--no-prewarm]   score labelled utterances (default data/suite.yaml); --compare also runs grammar only;
                     --no-prewarm: Block 6b does not send the menu ahead, so the first question on each screen reads it
                   :suite [--csv path] [--no-prewarm]   the full test suite (data/suite.yaml), with --compare, saved to logs/suite-results.csv
                   :quit
@@ -135,7 +135,7 @@ void RunBench(string[] options)
         else if (options[i] == "--csv" && i + 1 < options.Length) csv = options[++i];
         else path = path is null ? options[i] : $"{path} {options[i]}";
     }
-    path ??= Bench.DefaultFile;
+    path ??= Bench.SuiteFile;
     if (!File.Exists(path))
     {
         Console.WriteLine($"  ! No bench file {path}");

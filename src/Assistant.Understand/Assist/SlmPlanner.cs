@@ -31,7 +31,7 @@ public sealed record PlannedStep(string Tool, JsonObject Args)
 public sealed record BoundStep(IntentAction Action, IntentTarget? Target, JsonObject Args);
 
 /// <summary>
-/// Block 6b as a planner (slm.mode planner, the person's redesign of 10 Dec 2026): the model gets
+/// Block 6b as a planner (the redesign of 10 Dec 2026): the model gets
 /// a dozen typed step tools instead of one function per grammar action, and breaks the whole
 /// request into steps at once ("open notepad, write hello and save it" is open_app, type_text,
 /// press_keys). The steps go into a queue (<see cref="SlmEscalation"/>) and run one at a time;
@@ -51,7 +51,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public const string SelectAll = "select_all";
     public const string Format = "format";
     public const string AskUser = "ask_user";
-    // Phase 2 (10 Dec 2026), offered only with slm.native_tools on.
+    // The native tools (Assistant.Act's capabilities).
     public const string SystemGet = "system_get";
     public const string SystemSet = "system_set";
     public const string Open = "open";
@@ -59,15 +59,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <summary>system_get / system_set's property: the names of Assistant.Act's capability registry (WindowsCapabilities).</summary>
     public static readonly string[] SystemProperties = ["volume", "mute", "brightness", "dark_mode", "media"];
 
-    /// <summary>Whether the native tools (system_get, system_set, open) are offered: slm.native_tools.</summary>
-    public bool NativeTools => config.NativeTools;
-
     /// <summary>The Settings pages open knows (data/settings-catalog.yaml); set by the pipeline.</summary>
     public SettingsCatalog Settings { get; set; } = SettingsCatalog.Empty;
 
     private static readonly string[] NativeToolNames = [SystemGet, SystemSet, Open];
 
-    // Phase 3 (10 Dec 2026), offered only with slm.context_v2 on: pattern-typed control tools and ui_find.
+    // Pattern-typed control tools and ui_find.
     public const string UiInvoke = "ui_invoke";
     public const string UiToggle = "ui_toggle";
     public const string UiSetValue = "ui_set_value";
@@ -78,17 +75,14 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
 
     public static readonly string[] ContextToolNames = [UiInvoke, UiToggle, UiSetValue, UiSelect, UiExpand, UiScrollTo, UiFind];
 
-    /// <summary>Whether context v2 is on (slm.context_v2).</summary>
-    public bool ContextV2 => config.ContextV2;
-
     /// <summary>Phase 3: CATALOG and EXAMPLES for the words heard; set by the pipeline.</summary>
     public Context.Retrieval Retrieval { get; set; } = Context.Retrieval.Empty;
 
     /// <summary>Phase 3: "volume 20%, not muted, brightness 100%" from the host (cached there), or null.</summary>
     public Func<string?>? SystemStatus { get; set; }
 
-    /// <summary>The planner's system prompt: exactly as before with slm.native_tools off; with it on, a few lines and examples more.</summary>
-    public string System => (config.NativeTools ? NativeSystem(BaseSystem) : BaseSystem) + (config.ContextV2 ? ContextSystem : "");
+    /// <summary>The planner's system prompt: the step tools, the native tools, then the screen.</summary>
+    public string System => NativeSystem(BaseSystem) + ContextSystem;
 
     /// <summary>The base prompt with the native tools described, and the volume example moved to system_set. The same on every request.</summary>
     private static string NativeSystem(string baseSystem) =>
@@ -181,12 +175,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         Function(AskUser, "Ask the person one short question when the request is missing something.", ("question", Str("the question"), true)),
     ];
 
-    /// <summary>The step tools; with slm.native_tools on, system_get, system_set and open after them. The same on every request, so the server can cache them.</summary>
+    /// <summary>The step tools, then system_get, system_set and open, then the ui_* tools. The same on every request, so the server can cache them.</summary>
     public JsonArray Tools()
     {
         var tools = BaseTools();
-        if (config.NativeTools) Append(tools, NativeToolList());
-        if (config.ContextV2) Append(tools, ContextToolList());
+        Append(tools, NativeToolList());
+        Append(tools, ContextToolList());
         return tools;
     }
 
@@ -209,17 +203,6 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         Function(Open, "Open a Windows Settings page by name, or an app.", ("target", Str("the page or app as the person said it, e.g. bluetooth settings"), true)),
     ];
 
-    /// <summary>
-    /// The live part: the screen first (a prewarm reads it ahead of time), then recent commands and
-    /// the words. Kept small (10 Dec 2026, "keep the context length in mind"): a title or field name
-    /// is clipped to <see cref="MaxNameChars"/>, a control name to <see cref="MaxControlChars"/>, and
-    /// the controls stop at slm.max_control_list_chars.
-    /// </summary>
-    public string User(string heard, ScreenSnapshot screen, PipelineState state) => config.ContextV2 ? UserV2(heard, screen, state) :
-        ScreenPart(screen)
-        + $"RECENT COMMANDS: {(state.RecentCommands.Count == 0 ? "none" : string.Join("; ", state.RecentCommands.Select(c => Clip(c, MaxNameChars))))}\n"
-        + $"HEARD: \"{heard}\"\n";
-
     public const int MaxNameChars = 80;
     public const int MaxControlChars = 40;
 
@@ -229,6 +212,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         return t.Length <= max ? t : t[..(max - 1)].TrimEnd() + "…";
     }
 
+    /// <summary>The live part of a prewarm, sent when a screen arrives: the app in front, its field and its controls' names.</summary>
     public string ScreenPart(ScreenSnapshot screen)
     {
         var sb = new StringBuilder();
@@ -269,31 +253,21 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         var tools = Tools();
         foreach (var raw in calls)
         {
-            // Phase 2: with the native tools offered, their own names are not read as the step tools they resemble ("open" is not open_app).
+            // Phase 2: the native tools' own names are not read as the step tools they resemble ("open" is not open_app).
             var named = raw.Name.Trim().ToLowerInvariant();
             // Phase 3: EXAMPLES show "-> none" for words that are not a command; a none() call is that answer, not a broken plan.
-            if (config.ContextV2 && named is "none" or "no_action" or "nothing")
+            if (named is "none" or "no_action" or "nothing")
             {
                 SlmRepairs.Hit("none() read as no plan");
                 continue;
             }
-            var call = (config.NativeTools && NativeToolNames.Contains(named)) || (config.ContextV2 && ContextToolNames.Contains(named))
+            var call = NativeToolNames.Contains(named) || ContextToolNames.Contains(named)
                 ? raw with { Name = named } : SlmTools.Resolve(Normalize(raw), tools);
-            if (!config.ContextV2 && ContextToolNames.Contains(call.Name))
-            {
-                problem = $"{call.Name} is not offered (slm.context_v2 is off)";
-                return null;
-            }
-            if (!config.NativeTools && NativeToolNames.Contains(call.Name))
-            {
-                problem = $"{call.Name} is not offered (slm.native_tools is off)";
-                return null;
-            }
             if (call.Name != raw.Name) SlmRepairs.Hit($"tool name {Shorten(raw.Name)} read as {call.Name}");
             else if (!JsonNode.DeepEquals(call.Arguments, raw.Arguments)) SlmRepairs.Hit($"{call.Name}: arguments renamed");
             var args = call.Arguments is null ? null : (JsonObject)call.Arguments.DeepClone();
             // Phase 3: system_set(property="mute", state="off"): the value under another name.
-            if (config.ContextV2 && call.Name == SystemSet && args is not null && args["value"] is null && args["change"] is null
+            if (call.Name == SystemSet && args is not null && args["value"] is null && args["change"] is null
                 && (args["state"] ?? args["level"] ?? args["percent"]) is { } other)
             {
                 args["value"] = other.DeepClone();
@@ -671,7 +645,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     }
 
 
-    // ---- Phase 3: context v2 (slm.context_v2) -------------------------------------------------
+    // ---- The screen in the prompt, and the ui_* tools ------------------------------------------
 
     /// <summary>The pattern-typed control tools and ui_find. click and focus_field stay as the fallback.</summary>
     private static JsonArray ContextToolList() =>
@@ -705,8 +679,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         "set the font size to 14" -> ui_set_value(target="Font size", value="14")
         """;
 
-    /// <summary>The live part with context v2: state, windows, the ranked controls, catalog and examples, recent commands, the words.</summary>
-    public string UserV2(string heard, ScreenSnapshot screen, PipelineState state)
+    /// <summary>The live part: state, windows, the ranked controls, catalog and examples, recent commands, the words.</summary>
+    public string User(string heard, ScreenSnapshot screen, PipelineState state)
     {
         var sb = new StringBuilder();
         var field = screen.FocusedField is { } f ? $"\"{Clip(f.Name, MaxNameChars)}\" ({ContractEnum.ToWire(f.Kind)})" : "none";

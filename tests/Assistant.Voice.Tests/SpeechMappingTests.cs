@@ -8,8 +8,8 @@ using ContractActivation = Assistant.Contracts.Activation;
 namespace Assistant.Voice.Tests;
 
 /// <summary>
-/// Block 4 -> Part 2: the partner's TranscriptFinal as speech.final / speech.no_speech
-/// (docs/voicepc-mapping.md). Every message must match contract.schema.json, and Part 2's
+/// Block 4 -> Part 2: the partner's TranscriptFinal as speech.final / speech.no_speech.
+/// Every message must match contract.schema.json, and Part 2's
 /// rebuilt timeline (start = t_ms - latency_ms - audio_ms, word = start + offset) must land on
 /// the partner's absolute times (Segment.StartTime + word offset).
 /// </summary>

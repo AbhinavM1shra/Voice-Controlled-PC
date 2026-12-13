@@ -36,7 +36,7 @@ public sealed class SlmWatch : IAsyncDisposable
     /// <summary>"OpenVINO Model Server, model ..., available, endpoint ..." or why there is none.</summary>
     public string Status() => _assist switch
     {
-        NullAssist => "none (slm.enabled is false or slm.runtime is none): Block 6b never asks",
+        NullAssist => "none (slm.enabled is false): Block 6b never asks",
         IDescribeAssist d => d.Describe(),
         var a => a.GetType().Name,
     };

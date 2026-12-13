@@ -3,24 +3,21 @@ using Assistant.Contracts;
 using Assistant.Contracts.Examples;
 using Assistant.Harness;
 using Assistant.Understand.Assist;
-using Assistant.Understand.Config;
 using Assistant.Understand.Commands;
+using Assistant.Understand.Config;
 using Assistant.Understand.Tests.Support;
 
 namespace Assistant.Understand.Tests;
 
 /// <summary>
 /// Phase 2 (10 Dec 2026): the settings catalog, and the planner's native tools (system_get,
-/// system_set, open), offered only with slm.native_tools on.
+/// system_set, open).
 /// </summary>
 public class NativeToolsTests
 {
-    // Context v2 off in both (on by default since 10 Dec, 18:27): these compare the native tools with the step tools alone.
-    private static readonly UnderstandData On = Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, "slm.native_tools,-slm.context_v2") };
-    private static readonly UnderstandData Off = Run.Data with { Config = Run.Data.Config with { Slm = Run.Data.Config.Slm with { NativeTools = false, ContextV2 = false } } };
-
-    private static SlmPlanner Planner(UnderstandData data)
+    private static SlmPlanner Planner()
     {
+        var data = Run.Data;
         var t = data.Config.Thresholds;
         var prompt = new SlmPrompt(new ActionCatalog(data.Commands), data.Config.Slm);
         return new SlmPlanner(data.Config.Slm, prompt, new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore), t, data.Config.AppAliases)
@@ -72,34 +69,16 @@ public class NativeToolsTests
     // ---- tools and prompt --------------------------------------------------------------------
 
     [Fact]
-    public void Off_offers_the_same_tools_and_prompt_as_before()
+    public void Three_tools_come_after_the_step_tools_and_the_prompt_stays_the_same()
     {
-        Assert.True(Run.Data.Config.Slm.NativeTools); // on by default since 10 Dec, 13:17
-        var planner = Planner(Off);
-        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "scroll", "select_all", "format", "ask_user"], Names(planner.Tools()));
-        Assert.DoesNotContain("system_set", planner.System);
-        Assert.Contains("\"turn the volume up a lot\" -> press_keys(keys=\"volume_up\", times=10)", planner.System);
-    }
-
-    [Fact]
-    public void On_adds_three_tools_after_the_others_and_stays_the_same()
-    {
-        var planner = Planner(On);
+        var planner = Planner();
         var tools = planner.Tools();
-        Assert.Equal(["system_get", "system_set", "open"], Names(tools).Skip(10));
+        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], Names(tools).Take(13));
         Assert.Equal(tools.ToJsonString(), planner.Tools().ToJsonString());
         Assert.Equal(planner.System, planner.System);
-        Assert.StartsWith(Planner(Off).System[..200], planner.System);
         Assert.Contains("system_set(property=\"volume\", value=\"20\")", planner.System);
         var properties = tools[11]!["function"]!["parameters"]!["properties"]!["property"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>());
         Assert.Equal(SlmPlanner.SystemProperties, properties);
-    }
-
-    [Fact]
-    public void Off_rejects_the_native_tools()
-    {
-        Assert.Null(Planner(Off).Read([Call("system_set", """{"property":"volume","value":"50"}""")], out var problem));
-        Assert.Contains("native_tools", problem);
     }
 
     [Theory]
@@ -112,9 +91,9 @@ public class NativeToolsTests
     [InlineData("system_get", """{"property":"cpu"}""", "property")]
     [InlineData("open", """{"target":"bluetooth settings"}""", null)]
     [InlineData("open", """{}""", "without target")]
-    public void On_reads_and_checks_the_native_tools(string name, string arguments, string? problemPart)
+    public void Reads_and_checks_the_native_tools(string name, string arguments, string? problemPart)
     {
-        var steps = Planner(On).Read([Call(name, arguments)], out var problem);
+        var steps = Planner().Read([Call(name, arguments)], out var problem);
         if (problemPart is null)
         {
             Assert.Null(problem);
@@ -128,9 +107,9 @@ public class NativeToolsTests
     }
 
     [Fact]
-    public void Open_is_not_read_as_open_app_when_on()
+    public void Open_is_not_read_as_open_app()
     {
-        var steps = Planner(On).Read([Call("open", """{"target":"display settings"}""")], out _);
+        var steps = Planner().Read([Call("open", """{"target":"display settings"}""")], out _);
         Assert.Equal("open", Assert.Single(steps!).Tool);
     }
 
@@ -138,7 +117,7 @@ public class NativeToolsTests
 
     private static BoundStep Bind(string name, string arguments)
     {
-        var planner = Planner(On);
+        var planner = Planner();
         var step = Assert.Single(planner.Read([Call(name, arguments)], out _)!);
         var bound = planner.Bind(step, new FakeScreenModel(new ScriptedClock(9_000), FakeApp.Outlook).Current, out var problem);
         Assert.Null(problem);
@@ -175,7 +154,7 @@ public class NativeToolsTests
     [Fact]
     public void Read_backs_describe_the_native_steps()
     {
-        var steps = Planner(On).Read([Call("system_set", """{"property":"dark_mode","value":"on"}"""), Call("open", """{"target":"display"}""")], out _)!;
+        var steps = Planner().Read([Call("system_set", """{"property":"dark_mode","value":"on"}"""), Call("open", """{"target":"display"}""")], out _)!;
         Assert.Equal("Set the dark mode to on, then open display", SlmPlanner.ReadBack(steps));
     }
 
@@ -188,7 +167,7 @@ public class NativeToolsTests
     [InlineData("turn on do not disturb", "mute", "on")]
     public void A_system_step_for_a_property_not_said_is_dropped(string heard, string property, string value)
     {
-        var steps = Planner(On).Read([Call("system_set", $$"""{"property":"{{property}}","value":"{{value}}"}""")], out _)!;
+        var steps = Planner().Read([Call("system_set", $$"""{"property":"{{property}}","value":"{{value}}"}""")], out _)!;
         Assert.Empty(SlmPlanner.KeepSaid(steps, heard, out var dropped));
         Assert.Single(dropped);
     }
@@ -201,7 +180,7 @@ public class NativeToolsTests
     [InlineData("skip this song", "media")]
     public void A_system_step_for_a_property_said_is_kept(string heard, string property)
     {
-        var steps = Planner(On).Read([Call("system_set", $$"""{"property":"{{property}}","value":"on"}""")], out _)!;
+        var steps = Planner().Read([Call("system_set", $$"""{"property":"{{property}}","value":"on"}""")], out _)!;
         Assert.Single(SlmPlanner.KeepSaid(steps, heard, out _));
     }
 }

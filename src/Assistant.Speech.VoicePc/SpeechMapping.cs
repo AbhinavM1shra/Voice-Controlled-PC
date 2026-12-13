@@ -24,8 +24,7 @@ public sealed class AppClock
 }
 
 /// <summary>
-/// Block 4 -> Part 2: the partner's <see cref="TranscriptFinal"/> as a contract message. See
-/// docs/voicepc-mapping.md for every field.
+/// Block 4 -> Part 2: the partner's <see cref="TranscriptFinal"/> as a contract message.
 /// </summary>
 public static class SpeechMapping
 {

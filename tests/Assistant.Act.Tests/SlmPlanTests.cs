@@ -7,9 +7,8 @@ namespace Assistant.Act.Tests;
 
 /// <summary>
 /// Issue 7: Block 9 and a 6b plan (several tool calls, one intent per step, same utterance id,
-/// args plan_id / plan_step / plan_steps). The plan asks once, on its first step (6b always asks);
-/// the later steps wait for that answer. After a yes each later step still goes through every
-/// other risk rule and asks again if one applies; after a no, no answer, a newer question or stop,
+/// args plan_id / plan_step / plan_steps). Heard in the ask band, the plan asks once, on its first step;
+/// the later steps wait for that answer. The yes covers them too; after a no, no answer, a newer question or stop,
 /// none of them runs.
 /// </summary>
 public class SlmPlanTests
@@ -25,7 +24,7 @@ public class SlmPlanTests
         {
             var args = new JsonObject
             {
-                ["source"] = "slm", ["model"] = "fake-qwen3", ["slm_mode"] = "tool_calls", ["slm_latency_ms"] = 120,
+                ["source"] = "slm", ["model"] = "fake-qwen3", ["slm_mode"] = "planner", ["slm_latency_ms"] = 120,
                 ["plan_id"] = first.IntentId, ["plan_step"] = i + 1, ["plan_steps"] = intents.Count,
             };
             if (intent.Action == IntentAction.Scroll) args["direction"] = "down";
@@ -67,7 +66,7 @@ public class SlmPlanTests
 
         Assert.All(results, r => Assert.Equal(ActionStatus.NeedsConfirm, r.Status));
         Assert.Equal(SayKeys.ConfirmAsk, results[0].Say!.Key);
-        Assert.Equal(GateReasons.Slm, results[0].Say!.Args["reason"]!.GetValue<string>());
+        Assert.Equal(GateReasons.Confidence, results[0].Say!.Args["reason"]!.GetValue<string>());
         Assert.Equal(2, results[0].Say!.Args["plan_steps"]!.GetValue<int>());
         Assert.Equal(SayKeys.ConfirmPlanStep, results[1].Say!.Key);
         Assert.Equal(2, results[1].Say!.Args["step"]!.GetValue<int>());
@@ -122,61 +121,6 @@ public class SlmPlanTests
     }
 
     [Fact]
-    public async Task A_risky_later_step_asks_again_after_the_yes_and_the_rest_wait_behind_it()
-    {
-        var scroll = new FakeHandler();
-        var invoke = new FakeHandler();
-        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll), (IntentAction.Invoke, invoke)),
-            safety: new SafetyOptions { RiskWords = ["send"] }, time: new ManualTime());
-        var plan = Plan((IntentAction.Scroll, null), (IntentAction.Invoke, Intents.Send), (IntentAction.Scroll, null));
-        await RunAll(t, plan);
-
-        await t.Executor.Confirm()!.WaitAsync(Wait);
-
-        Assert.Same(plan[1], t.Executor.Pending); // "Send" is a risky control: its own question
-        var asked = t.Results.Last(r => r.IntentId == plan[1].IntentId);
-        Assert.Equal(GateReasons.RiskyControl, asked.Say!.Args["reason"]!.GetValue<string>());
-        Assert.Empty(invoke.Calls);
-        Assert.Single(scroll.Calls); // step 3 waits for that answer
-
-        await t.Executor.Confirm()!.WaitAsync(Wait);
-        await Settled(t, plan[2]);
-
-        Assert.Single(invoke.Calls);
-        Assert.Equal(2, scroll.Calls.Count);
-    }
-
-    [Fact]
-    public async Task No_to_a_risky_later_step_drops_the_steps_after_it()
-    {
-        var scroll = new FakeHandler();
-        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll), (IntentAction.Invoke, new FakeHandler())),
-            safety: new SafetyOptions { RiskWords = ["send"] }, time: new ManualTime());
-        var plan = Plan((IntentAction.Scroll, null), (IntentAction.Invoke, Intents.Send), (IntentAction.Scroll, null));
-        await RunAll(t, plan);
-        await t.Executor.Confirm()!.WaitAsync(Wait);
-
-        t.Executor.Reject();
-
-        Assert.Equal(SayKeys.PlanStepSkipped, t.Results.Last(r => r.IntentId == plan[2].IntentId).Say!.Key);
-        Assert.Single(scroll.Calls);
-    }
-
-    [Fact]
-    public async Task Close_window_in_a_plan_asks_again_after_the_yes()
-    {
-        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, new FakeHandler()), (IntentAction.CloseWindow, new FakeHandler())),
-            time: new ManualTime());
-        var plan = Plan((IntentAction.Scroll, null), (IntentAction.CloseWindow, null));
-        await RunAll(t, plan);
-
-        await t.Executor.Confirm()!.WaitAsync(Wait);
-
-        Assert.Same(plan[1], t.Executor.Pending);
-        Assert.Equal(GateReasons.CloseWindow, t.Results.Last(r => r.IntentId == plan[1].IntentId).Say!.Args["reason"]!.GetValue<string>());
-    }
-
-    [Fact]
     public async Task A_newer_question_drops_the_whole_plan()
     {
         var scroll = new FakeHandler();
@@ -207,20 +151,6 @@ public class SlmPlanTests
     }
 
     [Fact]
-    public async Task A_later_step_with_no_question_waiting_and_no_yes_is_not_run()
-    {
-        var scroll = new FakeHandler();
-        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll)), time: new ManualTime());
-        var plan = Plan((IntentAction.Scroll, null), (IntentAction.Scroll, null));
-
-        var result = await t.Executor.Run(plan[1]).WaitAsync(Wait); // step 1 never came
-
-        Assert.Equal(ActionStatus.Dropped, result.Status);
-        Assert.Equal(SayKeys.PlanStepSkipped, result.Say!.Key);
-        Assert.Empty(scroll.Calls);
-    }
-
-    [Fact]
     public async Task A_later_step_that_arrives_after_the_yes_runs_through_the_approved_step_rules()
     {
         var scroll = new FakeHandler();
@@ -236,17 +166,13 @@ public class SlmPlanTests
     }
 
     [Fact]
-    public void The_approved_step_rules_skip_only_the_6b_rule()
+    public void The_plans_yes_covers_every_later_step_but_not_words_heard_too_badly()
     {
         var gate = new SafetyGate(new SafetyOptions { RiskWords = ["send"] });
-        var slm = new JsonObject { ["source"] = "slm" };
+        JsonObject Slm() => new() { ["source"] = "slm" };
 
-        Assert.Equal(GateDecision.Ask, gate.Judge(Intents.Command(IntentAction.Scroll, 0.99, args: slm)).Decision);
-        Assert.Equal(GateDecision.Run, gate.JudgeApprovedStep(Intents.Command(IntentAction.Scroll, 0.71, args: (JsonObject)slm.DeepClone())).Decision);
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.RiskyControl),
-            gate.JudgeApprovedStep(Intents.Command(IntentAction.Invoke, 0.99, Intents.Send, (JsonObject)slm.DeepClone())));
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.CloseWindow),
-            gate.JudgeApprovedStep(Intents.Command(IntentAction.CloseWindow, 0.99, args: (JsonObject)slm.DeepClone())));
-        Assert.Equal(GateDecision.Drop, gate.JudgeApprovedStep(Intents.Command(IntentAction.Scroll, 0.3, args: (JsonObject)slm.DeepClone())).Decision);
+        Assert.Equal(GateDecision.Run, gate.JudgeApprovedStep(Intents.Command(IntentAction.Scroll, 0.71, args: Slm())).Decision);
+        Assert.Equal(GateDecision.Run, gate.JudgeApprovedStep(Intents.Command(IntentAction.Invoke, 0.99, Intents.Send, Slm())).Decision);
+        Assert.Equal(GateDecision.Drop, gate.JudgeApprovedStep(Intents.Command(IntentAction.Scroll, 0.3, args: Slm())).Decision);
     }
 }

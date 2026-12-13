@@ -48,10 +48,10 @@ public class SlmConsoleTests
     }
 
     [Fact]
-    public void Nothing_is_started_for_another_runtime_or_a_remote_server()
+    public void Nothing_is_started_when_6b_is_off_or_for_a_remote_server()
     {
         Assert.Null(SlmServer.TryStart(NullAssist.Instance, Slm, out var why));
-        Assert.Contains("not openvino", why);
+        Assert.Contains("6b is off", why);
 
         using var remote = new OpenVinoAssist(Slm with { OpenVinoEndpoint = "http://10.0.0.5:8000/v1" }, new FakeServer());
         Assert.Null(SlmServer.TryStart(remote, Slm with { OpenVinoEndpoint = "http://10.0.0.5:8000/v1" }, out why));

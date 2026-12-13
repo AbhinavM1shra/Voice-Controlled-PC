@@ -59,7 +59,7 @@ public sealed class Bm25<T>
 }
 
 /// <summary>
-/// Phase 3 retrieval (slm.context_v2): CATALOG lines (the system properties system_set knows, the
+/// Retrieval: CATALOG lines (the system properties system_set knows, the
 /// Settings pages open knows, the installed apps) and EXAMPLES (solved plans from
 /// data/plan-examples.yaml), both chosen for the words heard and put in the user part of the
 /// prompt, so the system prompt and the tools stay byte-identical for the server's prefix cache.
@@ -147,7 +147,7 @@ public sealed class Retrieval
     private static readonly HashSet<string> OpenVerbs = new(StringComparer.Ordinal) { "open", "show", "go" };
 
     /// <summary>
-    /// Phase 4 (slm.route_settings): the one tool the words call for, when the catalog's match is
+    /// The one tool the words call for, when the catalog's match is
     /// very strong: exactly one property or page fits (every word of a page's name heard, a word of a
     /// property's), the request is one step (no "and" or "then"), and its verb is of that tool's kind
     /// (set/turn/mute... for system_set, open/show/go for open). Null otherwise: the model chooses.

@@ -64,10 +64,10 @@ public sealed class ActLog(string path)
         {
             if (File.Exists(System.IO.Path.Combine(dir.FullName, "Assistant.slnx")))
             {
-                return System.IO.Path.Combine(dir.FullName, "demo", "output", "act-log.jsonl");
+                return System.IO.Path.Combine(dir.FullName, "logs", "act-log.jsonl");
             }
         }
-        return System.IO.Path.Combine(Environment.CurrentDirectory, "demo", "output", "act-log.jsonl");
+        return System.IO.Path.Combine(Environment.CurrentDirectory, "logs", "act-log.jsonl");
     }
 }
 

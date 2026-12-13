@@ -30,12 +30,8 @@ public sealed record AppSet(
 public sealed record SlmConfig
 {
     public bool Enabled { get; init; }
-    public string Runtime { get; init; } = "none";
     public string Model { get; init; } = "";
-    public string Endpoint { get; init; } = "auto";
     public string OpenVinoEndpoint { get; init; } = "";
-    /// <summary>Ollama's OpenAI API (slm.runtime ollama).</summary>
-    public string OllamaEndpoint { get; init; } = "http://127.0.0.1:11434/v1";
     public int TimeoutMs { get; init; } = 3000;
     public int AvailabilityRetryS { get; init; } = 60;
     public double MinConfidence { get; init; } = 0.6;
@@ -53,9 +49,7 @@ public sealed record SlmConfig
     /// <summary>Command ids (commands.yaml) never put on the menu: the model must not guess these.</summary>
     public IReadOnlySet<string> MenuExclude { get; init; } = new HashSet<string>();
 
-    // Issue 7 (decision 5): tool calls with multi-step plans.
-    /// <summary>tool_calls: the model calls one function per contract action (Qwen3-4B); menu: it picks a menu number (Phi-4-mini). tool_calls falls back to menu when the server has no tool model.</summary>
-    public string Mode { get; init; } = SlmModes.Menu;
+    // Plans with tool calls.
     /// <summary>The alias of the tool-calling model, looked up in /models like <see cref="Model"/>.</summary>
     public string ToolModel { get; init; } = "";
     /// <summary>The time a tool-call answer may take (it writes JSON, not one token).</summary>
@@ -70,42 +64,17 @@ public sealed record SlmConfig
     /// 0.29) no longer keeps a clear sentence from the model. 0: the lowest word, as before.
     /// </summary>
     public int IgnoreWeakestWords { get; init; } = 1;
-    /// <summary>
-    /// Phase 2 (10 Dec 2026), off by default: the planner also offers system_get, system_set and
-    /// open (the native capability layer). Off: its tools and prompt are exactly as before.
-    /// </summary>
-    public bool NativeTools { get; init; }
-    /// <summary>
-    /// Phase 3 (10 Dec 2026), off by default: the planner sees the screen grouped by landmark and
-    /// ranked by the words, a state line, CATALOG and EXAMPLES retrieved for the words, and gets the
-    /// pattern-typed ui_* tools and ui_find. Off: exactly the Phase 2 planner.
-    /// </summary>
-    public bool ContextV2 { get; init; }
 
-    /// <summary>
-    /// Phase 4 (off by default): a request whose words strongly name one settings property or page
-    /// (every name word heard, one clear winner) and hold a set/turn/open verb is sent with that
-    /// tool named (tool_choice), which the server enforces.
-    /// </summary>
-    public bool RouteSettings { get; init; }
-
-    /// <summary>Phase 3 (context v2, streamed plans): the most time between one complete step and the next before the plan is cut there.</summary>
+    /// <summary>The most time between one complete step and the next before the plan is cut there.</summary>
     public int StepBudgetMs { get; init; } = 2000;
 }
 
 /// <summary>
-/// understand.yaml routing (Phase 2, 10 Dec 2026). Every switch is off by default, so routing is
-/// exactly as before unless it is turned on.
+/// understand.yaml routing: in a text field, a short utterance that starts with a command verb and names
+/// an app or the window ("close notepad", "go to calculator") is a command; anything else is typed.
 /// </summary>
 public sealed record RoutingConfig
 {
-    /// <summary>
-    /// On: in a text field, a short utterance that starts with a command verb and names an app or
-    /// the window ("close notepad", "go to calculator") is routed as a command, as it is with no
-    /// text field in front; the grammar or block 6b (where Block 9 always asks) takes it from there.
-    /// Off: it is typed, as before.
-    /// </summary>
-    public bool CommandsInTextFields { get; init; }
     /// <summary>The first word of such an utterance (after fillers and "please"), simplified.</summary>
     public IReadOnlySet<string> CommandVerbs { get; init; } = new HashSet<string>(StringComparer.Ordinal)
         { "open", "close", "minimise", "minimize", "maximise", "maximize", "restore", "switch", "launch", "quit", "exit", "go" };
@@ -124,25 +93,6 @@ public sealed record RoutingConfig
         { "could you", "can you", "would you", "will you", "could you please", "can you please", "would you please", "please", "kindly" };
     /// <summary>Phase 4: the request form's ending ("for me", "please").</summary>
     public IReadOnlySet<string> RequestClosers { get; init; } = new HashSet<string>(StringComparer.Ordinal) { "for me", "please", "for me please", "again", "now", "for me again" };
-}
-
-/// <summary>slm.mode values.</summary>
-public static class SlmModes
-{
-    public const string ToolCalls = "tool_calls";
-    /// <summary>Typed step tools, the whole request planned at once, steps run one at a time (10 Dec 2026 redesign).</summary>
-    public const string Planner = "planner";
-
-    /// <summary>Whether the mode asks with tools (and so needs slm.tool_model).</summary>
-    public static bool UsesTools(string mode) => mode is ToolCalls or Planner;
-    public const string Menu = "menu";
-}
-
-/// <summary>slm.runtime values (foundry_local, openvino, ollama, none).</summary>
-public static class SlmRuntimes
-{
-    public const string OpenVino = "openvino";
-    public const string Ollama = "ollama";
 }
 
 public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, AppSet Verbatim);
@@ -207,12 +157,8 @@ public sealed record UnderstandConfig
     /// <summary>Of those, words that are also ordinary words ("may"): capitalised only next to a number.</summary>
     public IReadOnlySet<string> CapitalizeOnlyNextToNumber { get; init; } = new HashSet<string>();
     public SlmConfig Slm { get; init; } = new();
-    /// <summary>understand.yaml routing (Phase 2): optional; every switch off by default.</summary>
+    /// <summary>understand.yaml routing.</summary>
     public RoutingConfig Routing { get; init; } = new();
-    /// <summary>Phase 4 (11 Dec 2026): Block 10 options that are read from understand.yaml; the hosts pass them on.</summary>
-    public ActConfig Act { get; init; } = new();
-    /// <summary>Phase 4 (11 Dec 2026): Block 9 options that are read from understand.yaml; the hosts pass them on.</summary>
-    public SafetyConfig Safety { get; init; } = new();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 
@@ -245,22 +191,4 @@ public sealed record UnderstandConfig
         }
         return runs;
     }
-}
-
-/// <summary>understand.yaml act (Phase 4, 11 Dec 2026).</summary>
-public sealed record ActConfig
-{
-    /// <summary>A step whose after-check fails is tried once more on its other path (API then UI, UI then keys). Off by default.</summary>
-    public bool VerifyRetry { get; init; }
-}
-
-/// <summary>understand.yaml safety (Phase 4, 11 Dec 2026).</summary>
-public sealed record SafetyConfig
-{
-    /// <summary>
-    /// A 6b plan asks only when a step is risky (send, delete, close with unsaved work, risky keys,
-    /// buy/submit words), once, before the first risky step; a plan of safe steps runs without the
-    /// question. The ask band for unsure speech is unchanged. Off by default.
-    /// </summary>
-    public bool ConfirmRiskyOnly { get; init; }
 }

@@ -187,7 +187,7 @@ Say keys (`SayKeys`), with the args each one carries:
 | `failed.no_such_number` | `number` | The dropped result of Part 2's kind none `no_such_number` ("click 9" with no 9 on screen) |
 | `heard.type_that` | `heard` (the words) | A dropped command-mode kind none that no SLM pick replaced, for reasons `no_match`, `not_valid_in_state`, `not_said_alone`, `not_confident`, `no_control_match`, `slm_not_a_command`, `slm_unavailable`, `slm_invalid`. Block 11: "Heard '<heard>'. Say 'type that' to type it." Not for `needs_v2_action`, `slm_not_confident` (silent by design), `slm_other_app` or a recovery's own kind none. Dropped results had no `say` before. |
 
-The act log (`demo/output/act-log.jsonl`) leaves the say args that carry words (`text`, `heard`)
+The act log (`logs/act-log.jsonl`) leaves the say args that carry words (`text`, `heard`)
 out of its lines; Block 11 still gets the whole result.
 
 `CONTRACT.md` has no field reference for `action.result` yet: until the contract partner agrees
@@ -384,3 +384,11 @@ All additive. Three new switches in data/understand.yaml, all off by default
   ("could you open the door to the garden"): routed as a command, and Block 9 asks first with
   confirm.ask `reason: "type_or_do"` (the bar adds: or say "type that" to type it). A 6b plan carries
   it on its first step.
+
+## Clean-up (13 Dec 2026): the switches are gone
+
+`act.verify_retry`, `safety.confirm_risky_only`, `slm.route_settings`, `slm.native_tools`,
+`slm.context_v2` and `routing.commands_in_text_fields` are now simply how it works, and
+`$env:ASSISTANT_SWITCHES` and `$env:ASSISTANT_SLM_RUNTIME` no longer exist. The sections above keep
+the old names as history. No message changed; `confirm.ask` no longer has the reason `slm`, and
+no intent carries `slm_continues` or `slm_mode: tool_calls`.

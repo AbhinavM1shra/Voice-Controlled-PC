@@ -132,15 +132,13 @@ public class SafetyGateRiskTests
         Assert.Equal(GateDecision.Ask, verdict.Decision);
     }
 
-    [Theory]
-    [InlineData(0.78)] // "send my love to everyone at home": the model's click Send
-    [InlineData(0.99)]
-    public void Every_block_6b_pick_asks_first(double confidence)
+    [Fact]
+    public void A_block_6b_pick_asks_only_for_its_own_risk()
     {
         var args = new JsonObject { ["source"] = "slm", ["model"] = "fake" };
         var bold = new IntentTarget("c2", "Bold", "Button", "Word");
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Slm), Gate.Judge(Intents.Command(IntentAction.Invoke, confidence, bold, args)));
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Slm), Gate.Judge(Intents.Command(IntentAction.Invoke, confidence, Intents.Send, args)));
+        Assert.Equal(new GateVerdict(GateDecision.Run, null), Gate.Judge(Intents.Command(IntentAction.Invoke, 0.99, bold, args)));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.RiskyControl), Gate.Judge(Intents.Command(IntentAction.Invoke, 0.99, Intents.Send, args)));
     }
 
     [Fact]
@@ -173,12 +171,11 @@ public class SafetyGateRiskTests
     }
 
     [Fact]
-    public void Without_a_risk_list_6b_picks_and_close_window_still_ask()
+    public void Without_a_risk_list_close_window_still_asks()
     {
         var gate = new SafetyGate();
         Assert.Equal(GateDecision.Run, gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Intents.Send)));
         Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.CloseWindow, 0.98)));
-        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.98, Intents.Send, new JsonObject { ["source"] = "slm" })));
     }
 }
 
@@ -204,10 +201,8 @@ public class PracticeRunGateTests
     }
 
     [Fact]
-    public void The_models_app_pick_and_a_low_confidence_app_name_keep_their_rules()
+    public void A_low_confidence_app_name_and_closing_an_app_keep_their_rules()
     {
-        var slm = new JsonObject { ["app"] = "notepad", ["source"] = "slm" };
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Slm), Gate.Judge(Intents.Command(IntentAction.OpenApp, 0.99, null, slm)));
         Assert.Equal(new GateVerdict(GateDecision.Drop, GateReasons.LowConfidence),
             Gate.Judge(Intents.Command(IntentAction.OpenApp, 0.5, null, new JsonObject { ["app"] = "notepad" })));
         // Close is still asked about, whatever the app.

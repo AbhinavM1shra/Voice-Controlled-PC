@@ -96,15 +96,15 @@ public enum IntentAction
     Cut,
     /// <summary>Added 2026-12-09 (issue 5): Ctrl+Y.</summary>
     Redo,
-    /// <summary>Added 2026-12-10 (Phase 2; CONTRACT-CHANGES.md): read a system property (args.property: volume, mute, brightness, dark_mode). Planner only, slm.native_tools.</summary>
+    /// <summary>Added 2026-12-10 (Phase 2; CONTRACT-CHANGES.md): read a system property (args.property: volume, mute, brightness, dark_mode). Planner only.</summary>
     SystemGet,
     /// <summary>Added 2026-12-10 (Phase 2): set a system property (args.property, and args.value absolute or args.change relative), then read it back.</summary>
     SystemSet,
-    /// <summary>Added 2026-12-10 (Phase 2): open a Settings page (args.uri, ms-settings:) or an app (args.app). Planner only, slm.native_tools.</summary>
+    /// <summary>Added 2026-12-10 (Phase 2): open a Settings page (args.uri, ms-settings:) or an app (args.app). Planner only.</summary>
     Open,
-    /// <summary>Added 2026-12-10 (Phase 3): set a control's text or number (args.value) through the Value or RangeValue pattern, then read it back. Planner only, slm.context_v2.</summary>
+    /// <summary>Added 2026-12-10 (Phase 3): set a control's text or number (args.value) through the Value or RangeValue pattern, then read it back. Planner only.</summary>
     SetValue,
-    /// <summary>Added 2026-12-10 (Phase 3): scroll a control into view (ScrollItem pattern). Planner only, slm.context_v2.</summary>
+    /// <summary>Added 2026-12-10 (Phase 3): scroll a control into view (ScrollItem pattern). Planner only.</summary>
     ScrollTo,
     AskUser,
     None,

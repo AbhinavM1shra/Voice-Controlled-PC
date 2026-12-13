@@ -82,7 +82,7 @@ public class ReviewReproTests
     [Fact]
     public async Task A_screen_model_that_knows_no_app_does_not_block_the_yes()
     {
-        // Assistant.Act.Try has no screen model: its snapshot names no app (NoScreen).
+        // A caller may have no screen model: its snapshot names no app (NoScreen).
         var fake = new FakePlatform();
         var send = fake.AddControl("Send", "Button", "SendButton");
         send.CanInvoke = true;

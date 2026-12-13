@@ -58,7 +58,7 @@ public interface IIntentRunner
 }
 
 /// <summary>
-/// Phase 3 (10 Dec 2026, slm.context_v2): ui_find. Searches the whole UI tree of the window in
+/// Phase 3 (10 Dec 2026): ui_find. Searches the whole UI tree of the window in
 /// front, off-screen parts included where UI Automation shows them, for controls whose names fit
 /// the query, best first. Gives up after <c>budget</c> and returns what it has (maybe nothing).
 /// </summary>

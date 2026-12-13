@@ -6,7 +6,7 @@ namespace Assistant.Understand.Tests;
 
 /// <summary>
 /// A number slot right after a command's words takes what Block 4 writes for a spoken number
-/// ("Scroll up too."), found by the field test (Assistant.Field). A bare word is never a number.
+/// ("Scroll up too."). A bare word is never a number.
 /// </summary>
 public class NumberSoundsLikeTests
 {

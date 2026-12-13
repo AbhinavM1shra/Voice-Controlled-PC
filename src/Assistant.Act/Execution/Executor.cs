@@ -259,9 +259,9 @@ public sealed class Executor : IDisposable, IIntentRunner
             return Task.FromResult(Publish(intent, new ActOutcome { Status = ActionStatus.NeedsConfirm, Say = PlanSay(SayKeys.ConfirmPlanStep, intent, plan) }, [],
                 $"gate: waits for the plan's question (step {plan.Step} of {plan.Steps})"));
         }
-        if (!approved && _gate.Options.ConfirmRiskyOnly && SafetyGate.IsSlm(intent))
+        if (!approved && SafetyGate.IsSlm(intent))
         {
-            // Phase 4 (confirm_risky_only): nothing was asked yet, since the steps before were safe; this
+            // Phase 4: nothing was asked yet, since the steps before were safe; this
             // one runs if it is safe too, else asks once (its read-back holds the rest of the plan).
             var own = _gate.Judge(intent);
             return own.Decision switch
@@ -479,7 +479,7 @@ public sealed class Executor : IDisposable, IIntentRunner
     /// step of the same utterance brought to the front ("switch to word and select all"), else the
     /// app of the snapshot the intent was made from, which the screen model still knows after newer
     /// reads (the focus moved while the intent waited in the queue, or the next utterance started),
-    /// else the app of the screen Block 9 asked on. Null when none is known (Act.Try has no screen
+    /// else the app of the screen Block 9 asked on. Null when none is known (no screen
     /// model, or the snapshot was forgotten): the check is skipped and logged.
     /// </summary>
     private FocusedApp? ExpectedApp(Intent intent, ScreenSnapshot? latest, ScreenSnapshot? askedOn)

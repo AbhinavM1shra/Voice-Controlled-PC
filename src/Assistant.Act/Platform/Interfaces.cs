@@ -213,9 +213,6 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
     /// <summary>The numbers overlay (Block 12's "number + grid overlays"); null until one is built: show_numbers is then not_supported.</summary>
     public INumberOverlay? Overlay { get; init; }
 
-    /// <summary>Phase 4 (act.verify_retry, off by default): a step whose after-check fails is tried once more on its other path.</summary>
-    public bool VerifyRetry { get; init; }
-
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()
     {

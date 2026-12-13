@@ -55,7 +55,7 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     protected virtual Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel) => Task.FromResult<PostCheck?>(null);
 
     /// <summary>
-    /// Phase 4 (act.verify_retry): one more try on the step's other path after a failed check
+    /// Phase 4: one more try on the step's other path after a failed check
     /// (API then UI, UI then keys). False: there is no other path, or it is not safe to try (some
     /// of the text may have landed).
     /// </summary>
@@ -68,8 +68,6 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         if (check is null) return done;
         if (check.Passed) return done with { Verified = true };
         context.Note($"after-check failed: {check.Why}");
-        // Always on, it only checks and reports (verified false); failing the step, and the one more try, are act.verify_retry's.
-        if (!Platform.VerifyRetry) return done with { Verified = false, StateAfter = done.StateAfter ?? check.Why };
         if (await RetryAsync(context, cancel).ConfigureAwait(false))
         {
             context.Note("tried once more on the other path");

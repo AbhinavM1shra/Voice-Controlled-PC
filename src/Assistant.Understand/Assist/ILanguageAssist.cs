@@ -6,7 +6,7 @@ namespace Assistant.Understand.Assist;
 
 /// <summary>
 /// A small language model that interprets a command the grammar could not (block 6b). The
-/// runtime (OpenVINO Model Server, Foundry Local, none) sits behind this, so block 6 never
+/// runtime (OpenVINO Model Server, or none) sits behind this, so block 6 never
 /// changes when it does. It only completes short text: the menu number Part 2 asked for, or an
 /// app name. <see cref="SlmEscalation"/> owns the menu, so it knows what the answer means, and
 /// still checks every part of the intent it builds.
@@ -23,7 +23,7 @@ public interface ILanguageAssist
     Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct);
 
     /// <summary>
-    /// The server has a model for slm.mode tool_calls (issue 7, decision 5). False: block 6b uses
+    /// The server has the tool-calling model (slm.tool_model). False: block 6b uses
     /// the menu. Runtimes without tool calls keep this default.
     /// </summary>
     bool SupportsTools => false;
@@ -36,13 +36,13 @@ public interface ILanguageAssist
 }
 
 /// <summary>A tool-call request: the fixed system part, the live screen part, the functions.</summary>
-/// <param name="Tools">The OpenAI <c>tools</c> array (one function per action, see <see cref="SlmTools"/>).</param>
+/// <param name="Tools">The OpenAI <c>tools</c> array (see <see cref="SlmPlanner"/>).</param>
 /// <param name="Heard">The words, for fakes and logs.</param>
 /// <param name="Prewarm">Only to make the server read the prompt ahead of time: the answer is thrown away.</param>
 public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, System.Text.Json.Nodes.JsonArray Tools, int MaxTokens, string Heard,
     bool Prewarm = false)
 {
-    /// <summary>Phase 3 (slm.context_v2): ask for a streamed answer; each call is reported to <see cref="OnCall"/> as soon as it is complete.</summary>
+    /// <summary>Ask for a streamed answer; each call is reported to <see cref="OnCall"/> as soon as it is complete.</summary>
     public bool Stream { get; init; }
 
     /// <summary>Phase 3: with <see cref="Stream"/>, the most time between one complete call and the next; past it the calls so far are the answer (<see cref="SlmToolReply.Cut"/>). 0: no limit.</summary>
@@ -50,7 +50,7 @@ public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, Syst
 
     public Action<SlmToolCall>? OnCall { get; init; }
 
-    /// <summary>Phase 4 (slm.route_settings): the one tool the model must call (tool_choice by name); null: the model chooses.</summary>
+    /// <summary>The one tool the model must call (tool_choice by name); null: the model chooses.</summary>
     public string? ToolChoice { get; init; }
 }
 

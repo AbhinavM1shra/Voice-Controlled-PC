@@ -12,17 +12,11 @@ namespace Assistant.Understand.Tests;
 
 /// <summary>
 /// Phase 4 (11 Dec 2026), Block 6b: a plan stops and says why after a failed after-check; plan.done
-/// and plan.stopped; the read-back of what is left on a later step (safety.confirm_risky_only);
-/// a safe first step that starts while the rest decodes; settings routing with a named tool
-/// (slm.route_settings); the page-then-control hint. All three switches are off by default.
+/// and plan.stopped; the read-back of what is left on a later step;
+/// a safe first step that starts while the rest decodes; settings routing with a named tool; the page-then-control hint.
 /// </summary>
 public class Phase4Tests
 {
-    private static UnderstandData With(string switches) => Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, switches) };
-
-    /// <summary>Phase 4 off (the three switches are on by default since 10 Dec, 22:09).</summary>
-    private static readonly UnderstandData Off = With("-act.verify_retry,-safety.confirm_risky_only,-slm.route_settings");
-
     private static SlmToolCall Call(string name, string arguments = "{}") => SlmTools.Call(name, JsonValue.Create(arguments));
 
     /// <summary>Answers each request in turn; the first round's calls stream in (OnCall) before the reply, and the reply can be held.</summary>
@@ -49,9 +43,9 @@ public class Phase4Tests
         }
     }
 
-    private static async Task<(Run Run, Intent Intent)> Say(Answers assist, string line, UnderstandData data, FakeApp app = FakeApp.Word)
+    private static async Task<(Run Run, Intent Intent)> Say(Answers assist, string line, FakeApp app = FakeApp.Word)
     {
-        var run = new Run(app: app, assist: assist, data: data);
+        var run = new Run(app: app, assist: assist);
         run.Screen.SetFieldFocused(false);
         var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
         var intent = Assert.Single(results).intent!;
@@ -74,20 +68,6 @@ public class Phase4Tests
         return next;
     }
 
-    // ---- the switches --------------------------------------------------------------------------
-
-    [Fact]
-    public void The_three_switches_are_on_by_default_and_turn_off_one_run()
-    {
-        Assert.True(Run.Data.Config.Act.VerifyRetry);
-        Assert.True(Run.Data.Config.Safety.ConfirmRiskyOnly);
-        Assert.True(Run.Data.Config.Slm.RouteSettings);
-        var off = With("-act.verify_retry,-safety.confirm_risky_only,-slm.route_settings").Config;
-        Assert.False(off.Act.VerifyRetry);
-        Assert.False(off.Safety.ConfirmRiskyOnly);
-        Assert.False(off.Slm.RouteSettings);
-    }
-
     // ---- failed after-checks stop the plan and say why -----------------------------------------
 
     private static readonly SlmToolCall[] OpenTypeSave =
@@ -97,7 +77,7 @@ public class Phase4Tests
     public async Task Typing_that_failed_its_check_stops_the_plan_without_asking_the_model_again()
     {
         var assist = new Answers(OpenTypeSave, [Call("type_text", """{"text":"dear sam"}""")]);
-        var (run, first) = await Say(assist, "could you pop open notepad write dear sam and then save it | 0.95", Off);
+        var (run, first) = await Say(assist, "could you pop open notepad write dear sam and then save it | 0.95");
         var typing = Assert.Single((await Next(run, Result(first, ActionStatus.Done))).Intents);
         Assert.Equal(IntentAction.TypeText, typing.Action);
 
@@ -115,27 +95,21 @@ public class Phase4Tests
     private static readonly SlmToolCall[] SaveThenNewTab = [Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}""")];
 
     [Fact]
-    public async Task With_verify_retry_on_any_failed_check_stops_and_with_it_off_the_model_is_asked_again()
+    public async Task A_failed_check_stops_the_plan()
     {
         var on = new Answers(SaveThenNewTab, [Call("press_keys", """{"keys":"ctrl+s"}""")]);
-        var (runOn, firstOn) = await Say(on, "save this and give me a fresh window please | 0.95", With("-safety.confirm_risky_only,-slm.route_settings"));
+        var (runOn, firstOn) = await Say(on, "save this and give me a fresh window please | 0.95");
         var stopped = await Next(runOn, Result(firstOn, ActionStatus.Failed, verified: false, ActionErrors.NotChanged, "no new tab or window appeared"));
         Assert.Empty(stopped.Intents);
         Assert.Single(on.Requests);
         Assert.Equal(SayKeys.PlanStopped, stopped.Say!.Key);
-
-        var off = new Answers(SaveThenNewTab, [Call("press_keys", """{"keys":"ctrl+s"}""")]);
-        var (runOff, firstOff) = await Say(off, "save this and give me a fresh window please | 0.95", Off);
-        var repaired = await Next(runOff, Result(firstOff, ActionStatus.Failed, verified: false, ActionErrors.NotChanged));
-        Assert.Equal(2, off.Requests.Count); // as before: one repair
-        Assert.Single(repaired.Intents);
     }
 
     [Fact]
     public async Task The_last_step_done_says_plan_done()
     {
         var assist = new Answers(SaveThenNewTab);
-        var (run, first) = await Say(assist, "save this and give me a fresh window please | 0.95", Off);
+        var (run, first) = await Say(assist, "save this and give me a fresh window please | 0.95");
         var second = Assert.Single((await Next(run, Result(first, ActionStatus.Done))).Intents);
         Assert.Null((await Next(run, Result(first, ActionStatus.Done)) is { } none ? none.Say : null)); // a stale result: nothing
         var end = await Next(run, Result(second, ActionStatus.Done));
@@ -144,19 +118,15 @@ public class Phase4Tests
         Assert.Equal(2, end.Say.Args["steps"]!.GetValue<int>());
     }
 
-    // ---- confirm_risky_only: the rest read back on a later step, early start -------------------
+    // ---- the rest read back on a later step, early start -------------------
 
     [Fact]
-    public async Task With_risky_only_a_later_step_carries_the_rest_of_the_plan_read_back()
+    public async Task A_later_step_carries_the_rest_of_the_plan_read_back()
     {
         var assist = new Answers([Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}"""), Call("press_keys", """{"keys":"ctrl+p"}""")]);
-        var (run, first) = await Say(assist, "save this then open a fresh window and print it | 0.95", With("-act.verify_retry,-slm.route_settings"));
+        var (run, first) = await Say(assist, "save this then open a fresh window and print it | 0.95");
         var second = Assert.Single((await Next(run, Result(first, ActionStatus.Done))).Intents);
         Assert.Equal("Press Ctrl+N, then press Ctrl+P", second.Args[SlmEscalation.ReadBackArg]!.GetValue<string>());
-
-        var asBefore = new Answers([Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}""")]);
-        var (runB, firstB) = await Say(asBefore, "save this and give me a fresh window please | 0.95", Off);
-        Assert.Null(Assert.Single((await Next(runB, Result(firstB, ActionStatus.Done))).Intents).Args[SlmEscalation.ReadBackArg]);
     }
 
     [Fact]
@@ -164,7 +134,7 @@ public class Phase4Tests
     {
         var hold = new TaskCompletionSource();
         var assist = new Answers([Call("open_app", """{"app":"calculator"}"""), Call("window", """{"action":"maximize"}""")]) { Hold = hold };
-        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95", With("-act.verify_retry,-slm.route_settings"));
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95");
 
         Assert.Equal(IntentAction.OpenApp, first.Action);
         Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
@@ -178,13 +148,11 @@ public class Phase4Tests
         Assert.Equal(2, second.Args[SlmEscalation.PlanStepsArg]!.GetValue<int>());
     }
 
-    [Theory]
-    [InlineData("-safety.confirm_risky_only", 0.95)] // the switch off
-    [InlineData("-slm.route_settings", 0.80)]        // unsure speech
-    public async Task No_early_start_without_the_switch_or_with_unsure_words(string switches, double confidence)
+    [Fact]
+    public async Task No_early_start_with_unsure_words()
     {
         var assist = new Answers([Call("open_app", """{"app":"calculator"}"""), Call("window", """{"action":"maximize"}""")]);
-        var (_, first) = await Say(assist, $"bring up the calculator for me and make it really big | {confidence:0.00}", With(switches));
+        var (_, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.80");
         Assert.Null(first.Args["slm_early_start"]);
         Assert.Equal("Open calculator, then maximize the window", first.Args[SlmEscalation.ReadBackArg]!.GetValue<string>());
     }
@@ -193,11 +161,11 @@ public class Phase4Tests
     public async Task A_risky_first_step_is_not_started_early()
     {
         var assist = new Answers([Call("press_keys", """{"keys":"alt+f4"}"""), Call("open_app", """{"app":"calculator"}""")]);
-        var (_, first) = await Say(assist, "close this window and bring up the calculator for me | 0.95", With("-act.verify_retry,-slm.route_settings"));
+        var (_, first) = await Say(assist, "close this window and bring up the calculator for me | 0.95");
         Assert.Null(first.Args["slm_early_start"]);
     }
 
-    // ---- route_settings ------------------------------------------------------------------------
+    // ---- settings routing ------------------------------------------------------------------------
 
     private static readonly Retrieval Catalog = new(Run.Data.Settings, Run.Data.Config.KnownApps, Run.Data.Examples);
 
@@ -216,15 +184,11 @@ public class Phase4Tests
         Assert.Equal(tool, Catalog.Route(words));
 
     [Fact]
-    public async Task With_route_settings_on_the_model_is_sent_the_named_tool()
+    public async Task The_model_is_sent_the_named_tool()
     {
         var assist = new Answers([Call("system_set", """{"property":"volume","value":"40"}""")]);
-        _ = await Say(assist, "could you possibly set the speakers volume to about forty for me | 0.95", With("-act.verify_retry,-safety.confirm_risky_only"), FakeApp.Outlook);
+        _ = await Say(assist, "could you possibly set the speakers volume to about forty for me | 0.95", app: FakeApp.Outlook);
         Assert.Equal("system_set", Assert.Single(assist.Requests).ToolChoice);
-
-        var off = new Answers([Call("system_set", """{"property":"volume","value":"40"}""")]);
-        _ = await Say(off, "could you possibly set the speakers volume to about forty for me | 0.95", Off, FakeApp.Outlook);
-        Assert.Null(Assert.Single(off.Requests).ToolChoice);
     }
 
     // ---- night light: the page, then its switch ------------------------------------------------

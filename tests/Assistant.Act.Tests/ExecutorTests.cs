@@ -371,9 +371,7 @@ public class ExecutorTests
         using var t = new TestExecutor(TestExecutor.With());
         var args = new JsonObject { ["mode"] = "dictation", ["source"] = "slm", ["model"] = "phi" };
 
-        var asked = await t.Executor.Run(Intents.Command(IntentAction.SetMode, args: args)).WaitAsync(Wait);
-        Assert.Equal(ActionStatus.NeedsConfirm, asked.Status); // Block 9: 6b chose it
-        var result = await t.Executor.Confirm()!.WaitAsync(Wait);
+        var result = await t.Executor.Run(Intents.Command(IntentAction.SetMode, args: args)).WaitAsync(Wait);
 
         Assert.Equal("""{"mode":"dictation"}""", result.Say!.Args.ToJsonString());
     }

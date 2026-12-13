@@ -25,13 +25,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// <summary>Controls beyond this many (nearest the focus first) are left out.</summary>
     public int MaxControls { get; init; } = 300;
 
-    /// <summary>
-    /// Phase 3 (slm.context_v2, off by default): read the tree with its structure, so each control
-    /// gets its landmark and state, and named text labels come too. Off: exactly as before.
-    /// </summary>
-    public bool Detailed { get; init; }
-
-    /// <summary>Text labels kept in a detailed read.</summary>
+    /// <summary>Text labels kept.</summary>
     public int MaxTextLabels { get; init; } = 40;
 
     public ScreenSnapshot Current { get; private set; } = ScreenReading.Empty(0, clock.NowMs);
@@ -77,11 +71,9 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             FocusedApp = app,
             FocusedField = field,
             ListState = ListState.None,
-            Controls = Detailed && withControls
-                ? Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels)
-                : ScreenReading.Choose(window, read.Controls, read.Field?.Rect, MaxControls),
+            Controls = withControls ? Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels) : [],
             OpenApps = withControls ? OpenApps(top) : null,
-            MinimizedApps = withControls && Detailed ? MinimizedApps(top) : null,
+            MinimizedApps = withControls ? MinimizedApps(top) : null,
         });
     }
 
@@ -127,7 +119,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 
     private sealed record WindowRead(int[] WindowRect, string WindowAutomationId, FieldRead? Field, List<ScreenReading.SeenControl> Controls);
 
-    /// <summary>On the UIA thread: the focused element (if it is in this process) and every control, cached in one pass.</summary>
+    /// <summary>On the UIA thread: the focused element (if it is in this process) and, when asked, every control (<see cref="ReadTree"/>).</summary>
     private WindowRead Read(nint handle, int processId, bool withControls)
     {
         var automation = platform.Uia.Automation;
@@ -150,50 +142,12 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             };
         }
 
-        var element = automation.PropertyLibrary.Element;
-        var available = automation.PropertyLibrary.PatternAvailability;
-        (PropertyId Id, ControlPattern Pattern)[] patterns =
-        [
-            (available.IsInvokePatternAvailable, ControlPattern.Invoke),
-            (available.IsTogglePatternAvailable, ControlPattern.Toggle),
-            (available.IsExpandCollapsePatternAvailable, ControlPattern.ExpandCollapse),
-            (available.IsValuePatternAvailable, ControlPattern.Value),
-            (available.IsScrollPatternAvailable, ControlPattern.Scroll),
-            (available.IsSelectionItemPatternAvailable, ControlPattern.SelectionItem),
-            (available.IsWindowPatternAvailable, ControlPattern.Window),
-        ];
-        var cache = new CacheRequest { TreeScope = FlaUI.Core.Definitions.TreeScope.Element }; // FlaUI's default (none) is rejected
-        foreach (var property in new[] { element.Name, element.ControlType, element.AutomationId, element.BoundingRectangle, element.IsEnabled, element.IsOffscreen })
-        {
-            cache.Add(property);
-        }
-        foreach (var (id, _) in patterns) cache.Add(id);
-
-        var controls = new List<ScreenReading.SeenControl>();
-        if (!withControls) return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, controls);
-        if (Detailed) return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, ReadTree(handle, offscreenToo: false));
-        using (cache.Activate())
-        {
-            foreach (var e in window.FindAllDescendants())
-            {
-                var name = e.Properties.Name.ValueOrDefault ?? "";
-                if (name.Length == 0) continue;
-                var has = patterns.Where(p => e.FrameworkAutomationElement.TryGetPropertyValue<bool>(p.Id, out var yes) && yes).Select(p => p.Pattern).ToList();
-                controls.Add(new ScreenReading.SeenControl(
-                    name,
-                    e.Properties.ControlType.ValueOrDefault.ToString(),
-                    e.Properties.AutomationId.ValueOrDefault ?? "",
-                    Rect(e.Properties.BoundingRectangle.ValueOrDefault),
-                    has,
-                    e.Properties.IsEnabled.ValueOrDefault,
-                    e.Properties.IsOffscreen.ValueOrDefault));
-            }
-        }
-        return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field, controls);
+        return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field,
+            withControls ? ReadTree(handle, offscreenToo: false) : []);
     }
 
     /// <summary>
-    /// Phase 3: the window's whole tree in one cached call (TreeScope subtree), walked with each
+    /// The window's whole tree in one cached call (TreeScope subtree), walked with each
     /// node's landmark and state. On the UIA thread. Unnamed nodes are left out (their children stay).
     /// </summary>
     private List<ScreenReading.SeenControl> ReadTree(nint handle, bool offscreenToo)
@@ -455,7 +409,7 @@ public static class ScreenReading
 }
 
 /// <summary>
-/// Phase 3 (10 Dec 2026, slm.context_v2): the landmark a control is in, its state in words, and
+/// Phase 3 (10 Dec 2026): the landmark a control is in, its state in words, and
 /// the merging of a web page's per-word text nodes. No UI Automation here, so it can be tested.
 /// </summary>
 public static class Landmarks
@@ -531,7 +485,7 @@ public static class Landmarks
     }
 
     /// <summary>
-    /// Detailed choice (context v2): the actionable controls as <see cref="ScreenReading.Choose"/>
+    /// The controls for a snapshot: the actionable controls as <see cref="ScreenReading.Choose"/>
     /// picks them, plus up to <paramref name="maxText"/> named text labels (merged), with no two
     /// alike (same name, type and landmark).
     /// </summary>

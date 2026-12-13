@@ -35,15 +35,7 @@ public interface IUnderstandPipeline
     /// </summary>
     void Prewarm(ScreenSnapshot screen) { }
 
-    /// <summary>
-    /// Block 6b's next round: after the intent with args.slm_continues has run, the rest of its
-    /// request on the window now in front (see <see cref="SlmEscalation.ContinueAsync"/>). Empty
-    /// when there is nothing left.
-    /// </summary>
-    Task<IReadOnlyList<Intent>> ContinueAsync(int intentId, ScreenSnapshot screen, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<Intent>>([]);
-
-    /// <summary>The intent with args.slm_continues did not run (no, dropped, failed): its request ends there.</summary>
+    /// <summary>A step of a queued 6b plan did not run (no, dropped, failed): its plan ends there.</summary>
     void Forget(int intentId) { }
 
     /// <summary>
@@ -124,8 +116,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, intent));
                 continue;
             }
-            // One intent, or one per step of a tool-call plan (issue 7), all with this utterance's id.
-            var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+            // One intent: a plan's first step (the rest are queued), or the menu's pick.
+            var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
             foreach (var step in better)
             {
                 State.Apply(step, screen);
@@ -136,14 +128,6 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     }
 
     public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
-
-    public async Task<IReadOnlyList<Intent>> ContinueAsync(int intentId, ScreenSnapshot screen, CancellationToken ct = default)
-    {
-        State.Observe(screen);
-        var intents = await Escalation.ContinueAsync(intentId, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
-        foreach (var intent in intents) State.Apply(intent, screen);
-        return intents;
-    }
 
     public void Forget(int intentId) => Escalation.Forget(intentId);
 

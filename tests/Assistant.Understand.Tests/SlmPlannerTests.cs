@@ -38,12 +38,6 @@ public class SlmPlannerTests
 
     private static SlmToolCall Call(string name, string arguments = "{}") => SlmTools.Call(name, JsonValue.Create(arguments));
 
-    /// <summary>Context v2 off (on by default since 10 Dec, 18:27): the tests that read the v1 prompt's wording.</summary>
-    /// <summary>Phase 4 off (on by default since 10 Dec, 22:09): one question for the whole plan, no read-back on later steps.</summary>
-    private static readonly UnderstandData AskOnce = Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, "-safety.confirm_risky_only") };
-
-    private static readonly UnderstandData V1 = Run.Data with { Config = ConfigLoader.WithSwitches(Run.Data.Config, "-slm.context_v2") };
-
     private static async Task<(Run Run, Intent Intent)> Say(Answers assist, string line, FakeApp app = FakeApp.Outlook, UnderstandData? data = null)
     {
         var run = new Run(app: app, assist: assist, data: data);
@@ -80,7 +74,7 @@ public class SlmPlannerTests
     [Fact]
     public void Understand_yaml_plans_by_default()
     {
-        Assert.Equal(SlmModes.Planner, Run.Data.Config.Slm.Mode);
+        Assert.Equal("qwen3-4b", Run.Data.Config.Slm.ToolModel);
         Assert.True(Run.Data.Config.Slm.MaxPlanSteps >= 8);
     }
 
@@ -98,7 +92,7 @@ public class SlmPlannerTests
         Assert.Equal(IntentAction.OpenApp, first.Action);
         Assert.Equal("notepad", Text(first, "app"));
         Assert.Equal("slm", Text(first, "source"));
-        Assert.Equal(SlmModes.Planner, Text(first, "slm_mode"));
+        Assert.Equal("planner", Text(first, "slm_mode"));
         Assert.Equal(1, Int(first, SlmEscalation.PlanStepArg));
         Assert.Equal(3, Int(first, SlmEscalation.PlanStepsArg));
         Assert.Equal(first.IntentId, Int(first, SlmEscalation.PlanIdArg));
@@ -110,15 +104,14 @@ public class SlmPlannerTests
     public async Task The_planner_sees_control_names_and_the_step_tools_not_control_ids()
     {
         var assist = new Answers([Call("click", """{"name":"Send"}""")]);
-        await Say(assist, "go ahead and hit send | 0.95", data: V1);
+        await Say(assist, "go ahead and hit send | 0.95");
 
         var prompt = Assert.Single(assist.Prompts);
-        Assert.Contains("APP IN FRONT: Outlook", prompt);
-        Assert.Contains("Send (button)", prompt);
+        Assert.Contains("STATE: app Outlook", prompt);
+        Assert.Contains("button \"Send\"", prompt);
         Assert.DoesNotContain("c1:", prompt);
         var names = assist.Tools!.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToList();
-        // slm.native_tools is on by default since 10 Dec, 13:17: its three tools come after the step tools.
-        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], names);
+        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], names.Take(13));
     }
 
     [Fact]
@@ -230,7 +223,7 @@ public class SlmPlannerTests
             Call("click", """{"name":"Bold"}"""),
             Call("type_text", """{"text":"Dear Sam"}"""),
         ]);
-        var (run, first) = await Say(assist, "hop over to word turn on bold and write dear sam | 0.95", data: AskOnce); // the read-back is checked as it was before Phase 4
+        var (run, first) = await Say(assist, "hop over to word turn on bold and write dear sam | 0.95");
         Assert.Equal(IntentAction.OpenApp, first.Action);
 
         // The switch ran: Word is in front now. Bold is a control of Word's, not of Outlook's.
@@ -241,7 +234,6 @@ public class SlmPlannerTests
         Assert.Equal(run.Screen.Current.SnapshotId, second.SnapshotId);
         Assert.Equal(2, Int(second, SlmEscalation.PlanStepArg));
         Assert.Equal(first.IntentId, Int(second, SlmEscalation.PlanIdArg));
-        Assert.Null(second.Args[SlmEscalation.ReadBackArg]);
         Assert.NotEqual(first.IntentId, second.IntentId);
         Assert.Equal(first.UtteranceId, second.UtteranceId);
 
@@ -328,7 +320,7 @@ public class SlmPlannerTests
         var assist = new Answers(
             [Call("switch_app", """{"app":"word"}"""), Call("click", """{"name":"Italic"}""")],
             [Call("click", """{"name":"Bold"}""")]);
-        var (run, first) = await Say(assist, "over in word i want the italic one | 0.95", data: V1);
+        var (run, first) = await Say(assist, "over in word i want the italic one | 0.95");
 
         // Word has no Italic control: step 2 cannot bind, and the model is asked again on Word.
         var repaired = Assert.Single((await Next(run, first, now: FakeApp.Word)).Intents);
@@ -337,7 +329,7 @@ public class SlmPlannerTests
         Assert.True(repaired.Args["slm_repair"]!.GetValue<bool>());
         Assert.Equal(first.IntentId, Int(repaired, SlmEscalation.PlanIdArg));
         Assert.Equal(2, assist.Prompts.Count);
-        Assert.Contains("APP IN FRONT: Word", assist.Prompts[1]);
+        Assert.Contains("STATE: app Word", assist.Prompts[1]);
         Assert.Contains("DONE: open word", assist.Prompts[1]);
         Assert.Contains("FAILED: click Italic: no control called \"Italic\" in Word", assist.Prompts[1]);
     }
@@ -560,7 +552,7 @@ public class SlmPlannerTests
     public async Task The_prompt_lists_open_apps_and_clips_long_names()
     {
         var assist = new Answers([Call("open_app", """{"app":"outlook"}""")]);
-        var run = new Run(app: FakeApp.Outlook, assist: assist, data: V1);
+        var run = new Run(app: FakeApp.Outlook, assist: assist);
         run.Screen.SetFieldFocused(false);
         var screen = run.Screen.Current with
         {
@@ -571,7 +563,7 @@ public class SlmPlannerTests
         await run.Pipeline.ProcessAllAsync(speech, screen);
 
         var prompt = Assert.Single(assist.Prompts);
-        Assert.Contains("OPEN APPS: Outlook, Google Chrome, Notepad\n", prompt);
+        Assert.Contains("WINDOWS: Outlook, Google Chrome, Notepad", prompt);
         Assert.DoesNotContain(new string('x', SlmPlanner.MaxNameChars), prompt);
         Assert.Contains("…", prompt);
     }

@@ -13,8 +13,8 @@ using Assistant.Voice;
 using VoicePc.Bar;
 
 // The full pipeline on the real desktop: the partner's Blocks 1-4 (microphone, VAD, Parakeet) ->
-// Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10.@
-// typed lines. Hold Right Shift and speak, or --hands-free.
+// Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10.
+// Hold Right Shift and speak, or --hands-free.
 //   dotnet run --project src/Assistant.Voice
 
 // The window this console runs in, read before anything slow (models, app index) lets the user
@@ -81,22 +81,19 @@ var data = UnderstandData.Load().WithApps(apps.Spoken);
 var assist = LanguageAssist.Create(data.Config.Slm);
 if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
-// Phase 3 (slm.context_v2): a detailed screen read (landmarks, states), ui_find's search and the state line.
-var screen = new LiveScreenModel(windows, clock) { Detailed = data.Config.Slm.ContextV2 };
+var screen = new LiveScreenModel(windows, clock);
 var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
-var safety = new SafetyOptions { RiskWords = data.Config.RiskWords, ConfirmRiskyOnly = data.Config.Safety.ConfirmRiskyOnly };
+var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
 using var executor = new Executor(new SafetyGate(safety),
-    HandlerSet.Create(windows.Platform with { VerifyRetry = data.Config.Act.VerifyRetry }, apps.Apps, capabilities, nativeWindows: data.Config.Slm.NativeTools), screen, clock);
+    HandlerSet.Create(windows.Platform, apps.Apps, capabilities), screen, clock);
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
 var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
-if (data.Config.Slm.ContextV2)
-{
-    var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
-    status.Refresh();
-    pipeline.Escalation.SystemStatus = status.Line;
-    pipeline.Escalation.Search = screen;
-}
+// Block 6b also sees the volume and brightness, and can look for a control that is off screen.
+var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
+status.Refresh();
+pipeline.Escalation.SystemStatus = status.Line;
+pipeline.Escalation.Search = screen;
 
 Console.WriteLine("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...");
 VoicePcSpeechSource speech;
