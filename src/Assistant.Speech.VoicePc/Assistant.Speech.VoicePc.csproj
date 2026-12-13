@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Blocks 1-4 from the partner repo (external/voice-controlled-pc, pinned), run in-process behind
+  <!-- Blocks 1-4 from the partner's library (external/voice-controlled-pc), run in-process behind
        ISpeechSource: microphone -> VAD and endpointing -> Parakeet -> speech.final for Part 2. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>

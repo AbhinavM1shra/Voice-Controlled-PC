@@ -34,6 +34,8 @@ public sealed partial class SlmEscalation
     private readonly SlmPrompt _prompt;
     private readonly SlmTools _tools;
     private readonly IReadOnlySet<string> _knownApps;
+    /// <summary>known_apps and the installed apps (Block 12's index), as the &lt;app&gt; slot takes them.</summary>
+    private readonly IReadOnlySet<string> _appNames;
     private readonly IReadOnlyDictionary<string, string> _appAliases;
     private readonly SlmPlanner _planner;
     private readonly ActConfig _act;
@@ -47,6 +49,9 @@ public sealed partial class SlmEscalation
         _prompt = new SlmPrompt(_actions, _config);
         _tools = new SlmTools(_actions, _prompt, _config);
         _knownApps = data.Config.KnownApps;
+        _appNames = data.Config.InstalledApps.Count == 0
+            ? data.Config.KnownApps
+            : data.Config.KnownApps.Union(data.Config.InstalledApps).ToHashSet(StringComparer.Ordinal);
         _appAliases = data.Config.AppAliases;
         _act = data.Config.Act;
         _safety = data.Config.Safety;
@@ -148,9 +153,21 @@ public sealed partial class SlmEscalation
 
     /// <summary>
     /// Ask, validate, map. Returns the intent to send instead of <paramref name="grammar"/>.
-    /// One request for the menu number (one token); a second, short one only when the picked
-    /// item needs an app name. An amount comes from the words heard, not from the model.
-    /// Both requests together get at most slm.timeout_ms.
+    /// On a screen with controls, first the commands without a control alone (a short menu,
+    /// <see cref="SlmAsk.PickCommand"/>): a pick there at slm.min_answer_confidence or more is
+    /// used. Anything else (0, unsure, not a number) asks again with the full menu, controls
+    /// included (<see cref="SlmAsk.Pick"/>). One token each; a further short request only when
+    /// the picked item needs an app name. An amount comes from the words heard, not from the
+    /// model. All requests together get at most slm.timeout_ms.
+    /// <para>
+    /// Why two (Block 6b, measured 2026-12-09 on real screens, OVMS GPU): with 50 controls the
+    /// menu holds 110-130 items and Phi-4-mini is rarely sure of a plain command ("move down a
+    /// little" scroll down p 0.42-0.83, "make the window smaller" and "close this window" not
+    /// picked at all). On the commands alone (10-25 items) it got 0.97-1.00 for those, and still
+    /// answered 0 for talk ("close the deal by friday", "i will send it tomorrow": 0 at p 0.93).
+    /// The full menu's first items are the same commands with the same numbers
+    /// (<see cref="SlmPrompt.Menu"/>), so the prewarmed full menu also covers the short one.
+    /// </para>
     /// </summary>
     public async Task<Intent> EscalateAsync(Intent grammar, ModeDecision decision, SpeechResult speech, ScreenSnapshot screen,
         PipelineState state, IClock clock, CancellationToken ct = default)
@@ -158,15 +175,35 @@ public sealed partial class SlmEscalation
         var heard = Heard(grammar);
         var reason = grammar.Args["reason"]!.GetValue<string>();
         var menu = _prompt.Menu(screen);
+        var commandCount = menu.TakeWhile(i => i.Control is null).Count();
         var watch = Stopwatch.StartNew();
         var model = _assist.Model;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_config.TimeoutMs);
 
         SlmReply? reply;
+        var note = ""; // for the log: which menu the answer came from
         try
         {
-            reply = await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), 1, heard, reason, menu),
+            reply = null;
+            if (commandCount > 0 && commandCount < menu.Count)
+            {
+                var commands = menu.Take(commandCount).ToList();
+                var first = await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, commands, screen, state), 1, heard, reason, commands, SlmAsk.PickCommand),
+                    watch, timeout.Token, ct).ConfigureAwait(false);
+                if (first is not null && SlmText.MenuNumber(first.Text) is { } n && n >= 1 && n <= commandCount
+                    && (first.Probability ?? 1.0) >= _config.MinAnswerConfidence)
+                {
+                    reply = first;
+                    note = $" (from the {commandCount} commands alone)";
+                }
+                else
+                {
+                    note = first is null ? " (the commands alone: no answer)"
+                        : $" (the commands alone: \"{first.Text}\"{(first.Probability is { } fp ? $" p {fp:0.00}" : "")})";
+                }
+            }
+            reply ??= await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), 1, heard, reason, menu),
                 watch, timeout.Token, ct).ConfigureAwait(false);
         }
         catch (Exception e)
@@ -175,7 +212,7 @@ public sealed partial class SlmEscalation
         }
         if (reply is null)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> no answer after {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> no answer after {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
         }
         if (reply.Model.Length > 0) model = reply.Model;
@@ -183,14 +220,14 @@ public sealed partial class SlmEscalation
         var said = $"\"{reply.Text}\"" + (reply.Probability is { } pr ? $" p {pr:0.00}" : reply.ConfidenceUnknown ? " p unknown" : "");
         if (SlmText.MenuNumber(reply.Text) is not { } number)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}");
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}{note}");
             return Fallback(grammar, ReasonInvalid, watch.ElapsedMilliseconds, model, $"answer {said} is not a menu number", clock);
         }
         var item = number >= 1 && number <= menu.Count ? menu[number - 1] : null;
         said += item is null ? "" : $" = {item.Label}";
         if (number == 0)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> not a command ({said}) in {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> not a command ({said}) in {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonNotACommand, watch.ElapsedMilliseconds, model, null, clock);
         }
         // Runtimes that never report token probabilities: every pick counts as sure. An answer
@@ -198,19 +235,25 @@ public sealed partial class SlmEscalation
         var confidence = reply.ConfidenceUnknown ? UnknownAnswerConfidence : reply.Probability ?? 1.0;
         if (confidence < _config.MinAnswerConfidence)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> not sure enough ({said}) in {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonNotConfident, watch.ElapsedMilliseconds, model, null, clock);
         }
 
         string? app = null;
-        if (item is { Spec.TakesApp: true })
+        if (item is { Spec.TakesApp: true } && AppFromWords(heard) is { } named)
+        {
+            app = named; // the words name one app: no second question
+            said += $", app \"{app}\" (from the words)";
+        }
+        else if (item is { Spec.TakesApp: true })
         {
             try
             {
                 var appReply = await AskAsync(new SlmRequest(_prompt.AppSystem, _prompt.AppUser(heard), AppNameTokens, heard, reason, menu, SlmAsk.AppName),
                     watch, timeout.Token, ct).ConfigureAwait(false);
-                app = appReply is null ? null : SlmText.AppName(appReply.Text);
-                said += $", app {(app is null ? "(none)" : $"\"{app}\"")}";
+                var answered = appReply is null ? null : SlmText.AppName(appReply.Text);
+                app = answered is null ? null : CleanAppName(answered, heard);
+                said += $", app {(app is null ? "(none)" : $"\"{app}\"")}" + (app != answered ? $" (the model said \"{answered}\")" : "");
             }
             catch (Exception e)
             {
@@ -225,15 +268,15 @@ public sealed partial class SlmEscalation
         problem ??= Validate(response!, screen); // the menu only holds valid choices; check anyway
         if (problem is not null)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}");
+            Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}{note}");
             return Fallback(grammar, ReasonInvalid, latency, model, problem, clock);
         }
         if (OtherApp(heard, screen, response!) is { } other)
         {
-            Log?.Invoke($"slm: \"{heard}\" -> rejected (names {other}, not the focused app): {said}");
+            Log?.Invoke($"slm: \"{heard}\" -> rejected (names {other}, not the focused app): {said}{note}");
             return Fallback(grammar, ReasonOtherApp, latency, model, $"the words name {other}, not {screen.FocusedApp.Name}", clock);
         }
-        Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms");
+        Log?.Invoke($"slm: \"{heard}\" -> {said} in {latency} ms{note}");
         return Map(response! with { Model = model }, grammar, speech, screen, latency, clock);
 
         Intent Unavailable(Exception e)
@@ -241,7 +284,7 @@ public sealed partial class SlmEscalation
             var what = e is TimeoutException or OperationCanceledException or HttpRequestException
                 ? $"no answer ({e.GetType().Name})"
                 : $"runtime error {e.GetType().Name}: {e.Message}";
-            Log?.Invoke($"slm: \"{heard}\" -> {what} after {watch.ElapsedMilliseconds} ms");
+            Log?.Invoke($"slm: \"{heard}\" -> {what} after {watch.ElapsedMilliseconds} ms{note}");
             return Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
         }
     }
@@ -255,6 +298,88 @@ public sealed partial class SlmEscalation
 
     /// <summary>Enough for a multi-word app name ("Visual Studio Code").</summary>
     private const int AppNameTokens = 8;
+
+    // ---- The app name -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The one app the words name, from known_apps and the installed apps, as the &lt;app&gt;
+    /// slot writes it: "please open google chrome for me" -> "google chrome". Null when they name
+    /// none, or two different apps ("move this from chrome to edge"): then the model is asked.
+    /// <para>
+    /// Block 6b, 2026-12-10: the fine-tuned Phi-4-mini (int4 on the iGPU) often ran on past the
+    /// name: "ChromeChristine", "TeamsTEAM", "Outlook-lookahead" (8 of 48 exact on the validation
+    /// set; 92% in Colab before the int4 export). The other-app guard then rejected every
+    /// "open"/"switch" pick, because the name no longer matched the app the words named. A name
+    /// the words already hold needs no model.
+    /// </para>
+    /// </summary>
+    public string? AppFromWords(string heard)
+    {
+        var words = TextNorm.Parts(heard);
+        string? found = null;
+        foreach (var app in _appNames.OrderByDescending(a => a.Length).ThenBy(a => a, StringComparer.Ordinal))
+        {
+            var parts = app.Split(' ');
+            if (!ContainsPhrase(words, parts)) continue;
+            if (found is null) found = app;
+            // "google chrome" then "chrome", "microsoft teams" then "teams": one app, said once.
+            else if (!ContainsPhrase(found.Split(' '), parts) && !SameApp(found, app)) return null;
+        }
+        // "notepad plus" is the start of "notepad plus plus", not Notepad: the model names that one.
+        return found is not null && StartsALongerName(words, found) ? null : found;
+    }
+
+    /// <summary>The app's words and the next word heard begin a longer app name.</summary>
+    private bool StartsALongerName(IReadOnlyList<string> words, string app)
+    {
+        var parts = app.Split(' ');
+        for (var i = 0; i + parts.Length < words.Count; i++)
+        {
+            var match = true;
+            for (var k = 0; k < parts.Length && match; k++) match = words[i + k] == parts[k];
+            if (!match) continue;
+            var longer = app + " " + words[i + parts.Length];
+            return _appNames.Any(a => a == longer || a.StartsWith(longer + " ", StringComparison.Ordinal));
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The model's app name cut back to the longest start of it the words or an app name back up:
+    /// "ChromeChristine" for "please open google chrome" -> "Chrome", "Outlook-lookahead" ->
+    /// "Outlook". Unchanged when the whole name is backed up ("Notepad++" for "notepad plus",
+    /// "Microsoft Store"), or when no start of it is ("PowerPoint" for "ppt").
+    /// </summary>
+    public string CleanAppName(string answer, string heard)
+    {
+        var squashed = Squash(answer);
+        if (squashed.Length == 0) return answer;
+        var backed = new HashSet<string>(_appNames.Select(Squash), StringComparer.Ordinal);
+        var words = TextNorm.Parts(heard);
+        for (var i = 0; i < words.Count; i++)
+        {
+            for (var j = i + 1; j <= words.Count; j++) backed.Add(string.Concat(words.Skip(i).Take(j - i)));
+        }
+        if (backed.Contains(squashed)) return answer;
+        var keep = backed
+            .Where(b => b.Length >= MinAppNameLetters && b.Length < squashed.Length && squashed.StartsWith(b, StringComparison.Ordinal))
+            .Select(b => b.Length)
+            .DefaultIfEmpty(0)
+            .Max();
+        if (keep == 0) return answer;
+        var end = 0;
+        for (var letters = 0; letters < keep; end++)
+        {
+            if (char.IsLetterOrDigit(answer[end])) letters++;
+        }
+        return answer[..end];
+    }
+
+    /// <summary>"ms", "to": too short to cut a name back to.</summary>
+    private const int MinAppNameLetters = 3;
+
+    /// <summary>"Notepad++" -> "notepad", "Outlook-lookahead" -> "outlooklookahead".</summary>
+    private static string Squash(string text) => new([.. text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
 
     /// <summary>One request, within what is left of slm.timeout_ms.</summary>
     private async Task<SlmReply?> AskAsync(SlmRequest request, Stopwatch watch, CancellationToken timeout, CancellationToken ct)
@@ -803,18 +928,37 @@ public sealed partial class SlmEscalation
     {
         var words = TextNorm.Parts(heard);
         var focused = TextNorm.Simplify(screen.FocusedApp.Name);
+        // The window title ends with the app's name ("Untitled - Paint"): Paint's focused app was
+        // "mspaint.exe" and "close ms paint" was rejected (2026-12-10). Packaged apps (Calculator,
+        // Photos) run in ApplicationFrameHost: "Application Frame Host", and a title such as
+        // "Calculator" ("close calculator" was rejected, 2026-12-09).
+        var titleApp = TextNorm.Simplify(LastTitlePart(screen.FocusedApp.WindowTitle));
+        IReadOnlyList<string> title = IsFrameHost(screen.FocusedApp) ? TextNorm.Parts(screen.FocusedApp.WindowTitle) : [];
         // Any step of a plan that opens or switches to the app named passes too (issue 7).
         var pickedApps = pick.Steps.Where(s => s.Action is "open_app" or "switch_app")
             .Select(s => s.Args["app"] is JsonValue v && v.TryGetValue<string>(out var a) ? TextNorm.Simplify(a) : null)
             .OfType<string>().ToList();
         foreach (var app in _knownApps.OrderByDescending(a => a.Length))
         {
-            if (!ContainsPhrase(words, app.Split(' '))) continue;
-            if (SameApp(app, focused) || pickedApps.Any(p => SameApp(app, p))) continue;
+            var parts = app.Split(' ');
+            if (!ContainsPhrase(words, parts)) continue;
+            if (SameApp(app, focused) || SameApp(app, titleApp) || ContainsPhrase(title, parts)
+                || pickedApps.Any(p => SameApp(app, p))) continue;
             return app;
         }
         return null;
     }
+
+    /// <summary>"Report.docx - Word" -> "Word", "Chat | Microsoft Teams" -> "Microsoft Teams".</summary>
+    private static string LastTitlePart(string title)
+    {
+        var parts = title.Split([" - ", " \u2014 ", " \u2013 ", " | "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 ? "" : parts[^1];
+    }
+
+    private static bool IsFrameHost(FocusedApp app) =>
+        app.Process.Contains("applicationframehost", StringComparison.OrdinalIgnoreCase)
+        || TextNorm.Simplify(app.Name) == "application frame host";
 
     /// <summary>"teams" and "microsoft teams", "edge" and "microsoft edge" are one app.</summary>
     private static bool SameApp(string a, string b) =>

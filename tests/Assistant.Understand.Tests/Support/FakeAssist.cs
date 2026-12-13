@@ -34,9 +34,14 @@ public sealed class FakeAssist(Func<SlmRequest, SlmReply?> answer) : ILanguageAs
             ? (app is null ? null : new SlmReply(app, 0.9))
             : new SlmReply(Number(request, label).ToString(), probability));
 
+    /// <summary>
+    /// The item's number on this request's menu. On Block 6b's first, short menu (the commands
+    /// alone) an item that is not there is 0, as the model answers; on the full menu it is a test error.
+    /// </summary>
     public static int Number(SlmRequest request, string label) =>
         request.Menu.FirstOrDefault(i => i.Label == label)?.Number
-        ?? throw new InvalidOperationException($"\"{label}\" is not on the menu: {string.Join(", ", request.Menu.Select(i => i.Label))}");
+        ?? (request.Ask == SlmAsk.PickCommand ? 0
+            : throw new InvalidOperationException($"\"{label}\" is not on the menu: {string.Join(", ", request.Menu.Select(i => i.Label))}"));
 
     public static FakeAssist NotACommand() => Saying("0");
 }

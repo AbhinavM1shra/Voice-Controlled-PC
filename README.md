@@ -39,8 +39,9 @@ and the Block 5 ports), runs with `:suite`: every case with the SLM and grammar 
 The main path is his Blocks 1-4 -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 8 -> Block 9 -> Block 10. Block 12
 feeds Part 2 the screen and Block 4 the names on it, and Block 11 is told what happened.
 `Assistant.Voice` runs all of it in one process on the real desktop. "His" is the partner's
-repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC), a git
-submodule at `external/voice-controlled-pc` pinned to 4a4537b and never edited here. His
+repo, [Voice-Controlled-PC](https://github.com/AbhinavM1shra/Voice-Controlled-PC): his library
+is in `external/voice-controlled-pc` as ordinary files, copied from his 4a4537b on 2026-12-11
+(it was a git submodule before; his main is now this repo). Only he changes it. His
 "Layer N" is our Block numbering as in [docs/requests-for-voicepc.md](docs/requests-for-voicepc.md).
 
 | Block | What it does | Repo | Project (classes) |
@@ -70,10 +71,6 @@ whole path, spoken). The Windows ones target `net10.0-windows`; `Assistant.Contr
 Needs Windows 11, the .NET 10 SDK, a microphone and about 1 GB free for the models.
 
 ```powershell
-git submodule update --init external/voice-controlled-pc
-```
-
-```powershell
 powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
 ```
 
@@ -101,14 +98,22 @@ toggles it). Options:
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
 | `--log <file>` or `--log none` | Set the utterance log; the default is `demo/output/voice-log.jsonl`. It holds ids, routes, confidences, timings and lengths, and no words. Since 10 Dec every line (here and in `act-log.jsonl`) starts with `time` (local, ISO 8601 with the offset) and `session` (one id per run), and `refused` lists actions not run because this console was in front. |
 | `--log-words` | Add the words heard to that log. Development only. |
+| `--yes-confidence <0-1>` | Block 9: a spoken yes to a question counts only at this speech confidence or more (default 0.8). A no counts at any confidence. |
 | `--apps [name]` | Block 12: list the installed apps it knows, or what one name starts, then exit. |
 | `--json` | Also print the contract messages (`speech.final`, `mode.decision`, `intent`, `action.result`) under each block's line. |
 | `--pretty` | `--json`, indented. |
 | `--no-bar` | No status bar. By default his bar (Block 11) sits at the top of the screen, as Voice Access does: what was heard, what runs and how it went, Block 9's questions, the mode, and stop, mode and microphone buttons. Never with `--wav`. |
 | `--classic-bar` | Draw that bar as the classic strip. Since 11 Dec the default is the Voice Island, a capsule at the top centre that grows for each state; a question there has Yes and No buttons (the same as saying them) and a bar that runs down over its 10 s answer window. `--island` is still accepted and does nothing. |
 
-While it runs, type `:act on|off`, `:screen`, `:slm [on|off]` (is Block 6b's model answering?),
-`:apps [name]` (what an app name starts), `:json on|off`, `:hands-free on|off`, `:help` or `:quit`.
+| `--slm` | Block 6b: check the model (starting it if it is not running), ask it a test question, then exit. |
+| `--no-slm-start` | Block 6b: do not start the model server when it is not running. |
+
+While it runs, type in its window and press Enter (the `:` is optional, and `;` counts as one,
+since Right Shift, the talk key, is swallowed while held): `slm [on|off]` (is Block 6b's model
+answering? asks it a test question), `apps [name]` (what an app name starts), `act on|off`,
+`screen`, `json on|off`, `hands-free on|off`, `help` or `quit`. The bar's close button ("Close
+voice control") quits too, as in his own bar app: the microphone, the talk key and a model server
+this console started all stop (2026-12-09; before, the console carried on without the bar).
 
 Each utterance prints one line per block (2026-12-09), so you can see where it went:
 
@@ -124,13 +129,35 @@ Each utterance prints one line per block (2026-12-09), so you can see where it w
 Block 6b's line says why the model was not asked ("dictation, not a command", "the model is not
 running", "speech confidence 0.55 is below slm.min_confidence 0.60", ...), what it picked, or why
 its answer was not used. At start-up a `Block 6b model:` line says whether the model answers, and
-a line appears whenever it starts or stops answering (checked every 5 s). A screen read that
+a line appears whenever it starts or stops answering (checked every 5 s); each time it comes up it
+is asked a test question ("What is 2 + 3?") and the line gives its answer and the time it took.
+It is then sent one long warm-up question, a made-up menu as long as a full screen's (about 1500
+tokens). A freshly started GPU server is slow on its first long question only: 1433 ms for a
+1060-token menu it had never read, then 550-700 ms for each new one. Met during speech, that put
+the first pick on a VS Code screen past `slm.timeout_ms` (1.5 s, `slm_unavailable`); after the
+warm-up the first new screen took 653 ms. A screen read that
 fails because an element vanished mid-read (a page loading) is read once more, then falls back to
 the focused app and field, so the words still reach Block 5 instead of being dropped.
 
 The SLM (Block 6b) is optional: with no model server running everything works grammar-only.
-To use it, run OpenVINO Model Server with Phi-4-mini at `http://127.0.0.1:8000/v1`
-(`scripts\ovms-gpu.ps1`); see Block 6b below.
+When nothing answers at `slm.openvino_endpoint` and that is this machine, the console starts
+`scripts\ovms-gpu.ps1` itself with its defaults (OpenVINO Model Server with Qwen3-4B on the GPU
+for the planner, about 10 s to load; `-Model Phi4Menu` by hand serves the fine-tuned
+`phi4mini-menu` from `%USERPROFILE%\ovms-models\phi4mini-menu-int4-sym-g128` for the menu,
+falling back to `-Model Phi4` when that folder is missing), hidden, with its output kept in memory only, and stops it when the console ends: a Windows
+job object stops it even if the console is killed. A server you started yourself is left running.
+`--no-slm-start` turns this off. The server lists its model only once it is loaded, and Block 6b
+counts it as up only then (before, an empty list counted as up and the first questions got 404).
+See Block 6b below.
+
+```text
+dotnet run --project src/Assistant.Voice -- --slm
+  ...
+  Starting it (ovms-gpu.ps1: OpenVINO Model Server, on the GPU); waiting up to 3 minutes...
+  Running after 8 s.
+  test question "What is 2 + 3?" answered "5" in 564 ms; warm-up with a full screen's menu in 1444 ms
+  Block 6b works.
+```
 
 Microphone audio never touches the disk: it stays in his in-memory buffers from Block 1 to Block
 4. What to say, and what each line should do, is in
@@ -152,14 +179,41 @@ model what was meant. It is optional: with no model running, everything works gr
   .NET tries IPv6 first, which cost 2.1 s on every new connection to the IPv4-only server.
 - **The model picks one number from a menu.** Part 2 lists everything the user could mean on
   this screen, numbered, from `commands.yaml`: each command valid in the list state, with one
-  item per usable control for a `<control>` command ("6. click Send", "12. go to Sent Items",
-  "15. scroll down", "2. switch to <app>"). Left out: `slm.menu_exclude` (sleep, stop, the mode
+  item per usable control for a `<control>` command (on the test Outlook screen: "2. switch to
+  <app>", "7. scroll down", "11. click Send", "17. go to Sent Items"). The commands without a
+  control come first, then the control items. Left out: `slm.menu_exclude` (sleep, stop, the mode
   switches), commands that act on a field when none has focus, password fields, and controls
   beyond the 50 nearest the focus. The menu item's name is the command's first pattern. The
   model answers with the number alone, capped at one token ("6"; "0" for not a command); Part 2
-  keeps the menu, so the number is the whole command (action, control, args, target). Only an
-  `<app>` item asks a second short question for the app's name. An amount ("go down five") is
-  read from the words heard. Confidence is the server's probability for that number token.
+  keeps the menu, so the number is the whole command (action, control, args, target). An
+  `<app>` item takes the app from the words when they name one app from `known_apps` or the
+  installed apps ("please open google chrome for me" -> "google chrome"); only otherwise is a
+  second short question asked for the app's name, and an answer that runs on past the name is
+  cut back to the longest start of it that the words or an app name back up ("ObsidianNotes"
+  for "go over to obsidian" -> "Obsidian"). The fine-tuned model on the iGPU wrote
+  "ChromeChristine" and "TeamsTEAM" (2026-12-10), and the other-app guard then rejected those
+  picks. An amount ("go down five") is read from the words heard. Confidence is the server's probability for that number token.
+- **The commands alone first.** On a screen with controls, the model is first asked with only
+  the commands without a control (10-25 items, the full menu's first items, same numbers). A pick
+  there at `slm.min_answer_confidence` or more is used; anything else (0, unsure, a word) asks
+  again with the full menu. A real screen's 50 controls make 110-130 items, and on those the
+  model was rarely sure of a plain command. Measured on VS Code (162 controls read), no text field:
+
+  | Said | Full menu (116 items) | Commands alone (10) |
+  | --- | --- | --- |
+  | "move down a little" | scroll down, p 0.71 | scroll down, p 0.99 |
+  | "go down a bit" | scroll down, p 0.51 | scroll down, p 1.00 |
+  | "make the window smaller" | 0 | minimise window, p 0.97 |
+  | "close this window" | 0 | close window, p 0.96 |
+  | "take me back" | the word "Go" | go back, p 0.75 |
+
+  Talk stayed 0 on the short menu ("close the deal by friday", "i will send it tomorrow": 0 at
+  p 0.93), and buttons ("press the bold button") got unsure picks there, so they go on to the
+  full menu. One miss: "we need to scroll through the report later" got scroll down at 0.95;
+  Block 9 asks before any 6b pick runs. The second question costs about 50-130 ms; the prewarmed
+  full menu covers the short one, which is its beginning. On the suite: 115 of 128, as with one
+  question (group L 21 of 29, M 13 of 16). With the commands first but one question it was
+  112-113: the model sometimes answers the number on the line after the item it means.
 - **How fast.** On a laptop (Phi-4-mini int4 on the Arc GPU, OVMS 2026.5): about 40-70 ms once
   the server has read the menu, 0.2-0.7 s for a screen it has not (15 to 50 controls), +0.12-0.17 s
   for an app name. So the menu is sent ahead (`Prewarm`): when a screen snapshot arrives and
@@ -183,7 +237,9 @@ model what was meant. It is optional: with no model running, everything works gr
   this a command at all?": "send my love to everyone at home" and "click send on whatsapp" get
   click Send with probability 0.78 and 0.98. The guards: command mode only, the pre-filter,
   the **other-app guard** (words that name an app other than the focused one reject the pick:
-  `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app), and
+  `kind: none`, reason `slm_other_app`, unless the pick opens or switches to that app; the
+  app the window title ends with counts as the focused app too: "Untitled - Paint", whose
+  process name was all Block 12 had, and "Calculator", hosted by "Application Frame Host"), and
   Block 9, which asks before running any 6b pick. `:bench` shows each pick under its row.
 - **Not changed.** Examples A-E come out identical with the model on, and it is never asked.
 
@@ -406,7 +462,7 @@ the working set, private memory, GPU shared memory and free memory.
 
 | Script | Serves |
 | --- | --- |
-| `scripts\ovms-gpu.ps1` | The default. The GPU model in use: `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64), with its own `graph.pbtxt` |
+| `scripts\ovms-gpu.ps1` | The default. `-Model Phi4`: `OpenVINO/Phi-4-mini-instruct-int4-ov` (AWQ int4, asymmetric, group 64), with its own `graph.pbtxt`. `-Model Phi4Menu` (2026-12-10): the fine-tuned `phi4mini-menu` (tools/slm-dataset run 1, int4 symmetric, group 128) on the GPU with prefix caching, or `-Model Phi4` when its folder is missing. With no `-Model`, Qwen3-4B for the planner (see the script) |
 | `scripts\ovms-npu.ps1` | `microsoft/Phi-4-mini-instruct` exported for the NPU (`optimum-cli export openvino --weight-format int4 --sym --ratio 1.0 --group-size 128`, into `%USERPROFILE%\ovms-models\npu`), with `--target_device NPU`, `--max_prompt_len 1536`, `--enable_prefix_caching true` and `--cache_dir`. `-Device GPU` serves the same model on the GPU |
 
 **Prompt length.** The NPU compiles for a fixed prompt length. `Assistant.SlmProbe` reads real
@@ -772,7 +828,11 @@ through the screen reader. Windows only (`net10.0-windows`); no Part 2 project r
 - **Block 9 looks at the intent only.** At or above 0.85 a command runs. From 0.60 to 0.85 it
   asks first (`needs_confirm`, say `confirm.ask`): yes within 10 s runs it, no drops it
   (`confirm.rejected`), silence drops it without a word, and a new question replaces the old
-  one. Below 0.60, or `kind: none`, it is dropped. Dictation is not gated; clarify runs (it
+  one. In the voice console a spoken yes must be heard at confidence 0.8 or more
+  (`--yes-confidence`); a less clear one is not taken and the bar asks again, while a no counts at
+  any confidence. A word said twice counts once ("yeah yeah", "no no"), and "wait" is a no.
+  Each answer is in the utterance log (`answer`: yes, no or yes_unclear). Before 2026-12-10 any
+  yes counted: "close window" in Claude closed it although the user meant no. Below 0.60, or `kind: none`, it is dropped. Dictation is not gated; clarify runs (it
   asks the question).
 - **Risky commands always ask first** ("confirm send, delete, pay"), at any confidence from
   0.60 up: every block 6b pick (`args.source: "slm"`), `close_window`, and an invoke on a

@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Block 6b: OpenVINO Model Server on the Arc GPU, at http://127.0.0.1:8000/v1. Qwen3-4B with
-    tool calls (default, issue 7), or Phi-4-mini for the menu (-Model Phi4).
+    tool calls (default, issue 7), Phi-4-mini for the menu (-Model Phi4), or the fine-tuned
+    Phi-4-mini menu model (-Model Phi4Menu).
 
 .DESCRIPTION
     -Model Qwen3 (slm.mode tool_calls): OpenVINO/Qwen3-4B-int4-ov (INT4 symmetric, group size 128,
@@ -30,22 +31,32 @@
     -Model Phi4 (slm.mode menu): OpenVINO/Phi-4-mini-instruct-int4-ov with the graph.pbtxt in its
     own folder, as Block 6b used before issue 7. Nothing in that folder is changed.
 
+    -Model Phi4Menu (slm.mode menu, 10 Dec 2026): the fine-tuned menu model (tools/slm-dataset,
+    run 1: microsoft/Phi-4-mini-instruct with the 6b adapter merged, int4 symmetric, group 128)
+    from <Repository>\phi4mini-menu-int4-sym-g128, served as "phi4mini-menu" with prefix caching
+    and a compiled-model cache (-CacheDir). When that folder is missing it says so and serves
+    -Model Phi4 instead, so a test of the fine-tuned model never runs on the base model unnoticed.
+
     One model at a time: with Qwen3 served, Part 2 uses it for the menu too (when a request with
-    tools is refused). Runs in the foreground: Ctrl+C stops it. data/understand.yaml
-    (slm.openvino_endpoint) points Part 2 here; with no server running, everything works
-    grammar-only.
+    tools is refused). The voice console starts this script itself, with its defaults, when
+    nothing answers at slm.openvino_endpoint. Runs in the foreground: Ctrl+C stops it.
+    data/understand.yaml (slm.openvino_endpoint) points Part 2 here; with no server running,
+    everything works grammar-only.
 
 .EXAMPLE
     .\scripts\ovms-gpu.ps1
 .EXAMPLE
     .\scripts\ovms-gpu.ps1 -Model Phi4
 .EXAMPLE
+    .\scripts\ovms-gpu.ps1 -Model Phi4Menu
+.EXAMPLE
     .\scripts\ovms-gpu.ps1 -Guided
 #>
 param(
-    [ValidateSet('Qwen3', 'Qwen35', 'Phi4')][string]$Model = 'Qwen3',
+    [ValidateSet('Qwen3', 'Qwen35', 'Phi4', 'Phi4Menu')][string]$Model = 'Qwen3',
     [string]$Ovms = "$env:USERPROFILE\ovms\ovms.exe",
     [string]$Repository = "$env:USERPROFILE\ovms-models",
+    [string]$CacheDir = "$env:USERPROFILE\ovms-models\.ov_cache",
     [int]$Port = 8000,
     [switch]$Guided
 )
@@ -72,6 +83,20 @@ function Use-GuidedGraph([string]$path) {
     Set-Content -Path "$guided\graph.pbtxt" -Value $graph -NoNewline
     Write-Host "  -Guided: serving $guided\graph.pbtxt (tool calls forced to match their schema); $path is unchanged"
     return $guided
+}
+
+if ($Model -eq 'Phi4Menu') {
+    $name = 'phi4mini-menu'
+    $path = Join-Path $Repository 'phi4mini-menu-int4-sym-g128'
+    if (Test-Path "$path\openvino_model.xml") {
+        New-Item -ItemType Directory -Force $CacheDir | Out-Null
+        Write-Host "Block 6b (menu): $name (fine-tuned) on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
+        & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name `
+            --task text_generation --target_device GPU --enable_prefix_caching true --cache_dir $CacheDir
+        return
+    }
+    Write-Host "No fine-tuned model in $path, so serving -Model Phi4 (base, not fine-tuned) instead."
+    $Model = 'Phi4'
 }
 
 if ($Model -eq 'Phi4') {

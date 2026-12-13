@@ -53,9 +53,29 @@ public sealed class MinimizeHandler(ActPlatform platform) : OsHandler(platform)
 /// close_window: WindowPattern.Close, falling back to WM_CLOSE. Verified when the window is
 /// gone within 1.5 s. A new dialog instead (a new window of the same process, or a window inside
 /// it), for example "Save changes?": done, verified false, close.dialog_shown.
+/// <para>
+/// The handler remembers that dialog for <see cref="DialogMemory"/>. Closing it is the same as
+/// pressing its Cancel: the app comes back, the next close asks again, round and round (seen with
+/// Word: "close word", then "close window" on the save prompt). So close_window on the dialog its
+/// own close opened is blocked, dialog_waiting, close.answer_dialog, with no OS call, and Block 11
+/// tells the user to answer it ("click save", "click don't save", "click cancel"). Any other
+/// window, other dialogs included, closes as before.
+/// </para>
 /// </summary>
 public sealed class CloseWindowHandler(ActPlatform platform) : OsHandler(platform)
 {
+    /// <summary>How long the dialog a close opened is remembered.</summary>
+    public static readonly TimeSpan DialogMemory = TimeSpan.FromMinutes(5);
+
+    private readonly Lock _lock = new();
+    private OpenedDialog? _opened;
+
+    /// <summary>
+    /// What the last close opened instead of closing: new top-level windows of the app, or (for a
+    /// dialog drawn inside the window) the window and how many windows were inside it before.
+    /// </summary>
+    private sealed record OpenedDialog(IReadOnlySet<nint> Dialogs, nint Window, int ChildWindowsBefore, DateTimeOffset At);
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var (element, failure) = await TargetAsync(context, cancel, TargetKind.Window).ConfigureAwait(false);
@@ -63,6 +83,11 @@ public sealed class CloseWindowHandler(ActPlatform platform) : OsHandler(platfor
         var handle = element!.WindowHandle is not 0 and var h ? h : Windows.Foreground();
         var processId = Windows.ProcessIdOf(handle);
         var app = AppLabel(context, handle);
+        if (IsTheDialogTheLastCloseOpened(context, element, handle))
+        {
+            context.Note("close_window on the dialog the last close opened: not closed, that would cancel it; left for the user to answer");
+            return ActOutcome.Blocked(ActionErrors.DialogWaiting, Say.App(SayKeys.CloseAnswerDialog, app));
+        }
         var ownWindows = Windows.TopLevelWindows().Where(w => w.ProcessId == processId).Select(w => w.Handle).ToHashSet();
         var childWindows = ChildWindows(element);
 
@@ -80,15 +105,29 @@ public sealed class CloseWindowHandler(ActPlatform platform) : OsHandler(platfor
         }
 
         var result = "open";
+        var dialogs = new HashSet<nint>();
         using (context.Verifying())
         {
             await WaitForAsync(() =>
             {
-                if (!Windows.Exists(handle)) result = "closed";
-                else if (Windows.TopLevelWindows().Any(w => w.ProcessId == processId && !ownWindows.Contains(w.Handle))) result = "dialog";
+                if (!Windows.Exists(handle))
+                {
+                    result = "closed";
+                    return true;
+                }
+                var opened = Windows.TopLevelWindows().Where(w => w.ProcessId == processId && !ownWindows.Contains(w.Handle)).Select(w => w.Handle).ToList();
+                if (opened.Count > 0)
+                {
+                    dialogs.UnionWith(opened);
+                    result = "dialog";
+                }
                 else if (childWindows >= 0 && ChildWindows(element) > childWindows) result = "dialog";
                 return result != "open";
             }, Timings.CloseWait, cancel).ConfigureAwait(false);
+        }
+        lock (_lock)
+        {
+            _opened = result == "dialog" ? new OpenedDialog(dialogs, handle, childWindows, context.Time.GetUtcNow()) : null;
         }
 
         var say = result switch
@@ -104,14 +143,32 @@ public sealed class CloseWindowHandler(ActPlatform platform) : OsHandler(platfor
         };
     }
 
-    /// <summary>Windows inside the window; -1 if it cannot be read (it may be closing).</summary>
+    /// <summary>
+    /// The window to close is the dialog the last close opened, still open and within
+    /// <see cref="DialogMemory"/>: one of the new top-level windows it saw, or the same window
+    /// still holding more windows inside it than before that close.
+    /// </summary>
+    private bool IsTheDialogTheLastCloseOpened(ActContext context, IUiElement element, nint handle)
+    {
+        OpenedDialog? opened;
+        lock (_lock) opened = _opened;
+        if (opened is null || context.Time.GetUtcNow() - opened.At > DialogMemory) return false;
+        if (opened.Dialogs.Contains(handle)) return Windows.Exists(handle);
+        return handle == opened.Window && opened.ChildWindowsBefore >= 0 && ChildWindows(element) > opened.ChildWindowsBefore;
+    }
+
+    /// <summary>
+    /// Windows inside the window; -1 if it cannot be read (it may be closing). Any failure counts:
+    /// closing an Edge window threw a COMException (E_UNEXPECTED) here mid-close, and the close was
+    /// reported as failed (2026-12-10).
+    /// </summary>
     private static int ChildWindows(IUiElement window)
     {
         try
         {
             return window.ChildWindowCount();
         }
-        catch (ActException)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             return -1;
         }

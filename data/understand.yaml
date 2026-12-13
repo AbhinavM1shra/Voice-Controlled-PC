@@ -138,9 +138,10 @@ capitalize:
 # Block 9 (the safety gate), not Part 2: an invoke on a control whose name contains one of these
 # words or phrases always asks first, at any confidence ("click send" -> "Send?"). Whole words
 # only: "Sent Items" and "PayPal" do not match. Block 6b's picks and close_window always ask too.
+# "don't save": the "Save changes?" prompt's button that throws the work away (Word, Notepad, Excel).
 risk_words: [send, delete, remove, discard, erase, wipe, pay, buy, purchase, order, checkout,
              check out, submit, sign out, log out, logout, sign off, uninstall, reset, publish,
-             post, transfer, unsubscribe, empty trash, empty recycle bin]
+             post, transfer, unsubscribe, empty trash, empty recycle bin, "don't save", do not save]
 
 # Block 6b: in command mode, when the grammar gives kind none, ask a small on-device language
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
@@ -204,10 +205,18 @@ slm:
                  highlight, start, run, play, pause, mute, unmute, page, top, bottom, down, up,
                  write, enter, put, fill, hit, submit, reply, print, new, add, then,
                  increase, decrease, raise, lower, louder, quieter, softer, volume, brightness, brighter,
-                 dimmer, caps, tab, tabs, lock]   # 14:12 run: "increase volume", "close this tab"
+                 dimmer, caps, tab, tabs, lock,
+                 higher, next, previous, again, flip, load, kill, restore, mark, remove, change, toggle,
+                 indent, outdent, list, field, line, captions, subtitles, away]
                  # the second line from the test suite: "move down a little", "take me back",
-                 # "shut this window", "get rid of this window" never reached the SLM; the last
-                 # lines from the field run of 10 Dec ("hop over to Word" was never sent)
+                 # "shut this window", "get rid of this window" never reached the SLM; the lines from
+                 # "hop" to "lock" from the field run of 10 Dec ("hop over to Word" was never sent; the
+                 # 14:12 run: "increase volume", "close this tab").
+                 # The last two lines from the fine-tuning data (tools/slm-dataset, 2026-12-10): "bring
+                 # outlook forward", "load discord", "again", "next point", "a bit lower", "take the
+                 # page up" were stopped here. Before the field-run words were added, the dataset's
+                 # words freed 735 of the 987 blocked commands there and sent 201 more of 4,714
+                 # not-commands to the model, which answers 0 for nearly all of them.
   control_word_similarity: 0.6
   max_controls: 50              # controls on the menu, nearest to the focus first
   max_control_list_chars: 1500  # planner: the CONTROLS line stops near this length (about 400 tokens)

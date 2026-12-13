@@ -28,6 +28,27 @@ public class ScreenReadingTests
         Assert.Equal(expected, ScreenReading.AppName(process, description));
 
     [Theory]
+    [InlineData("mspaint", "Untitled - Paint", "Paint")]          // packaged: no file description
+    [InlineData("mspaint.exe", "Untitled - Paint", "Paint")]
+    [InlineData("Spotify", "Artist - Song", "Spotify")]           // a title that is not the app's name
+    [InlineData("someapp", "", "someapp")]
+    public void Without_a_description_the_title_names_the_app_when_the_process_holds_it(string process, string title, string expected) =>
+        Assert.Equal(expected, ScreenReading.AppName(process, null, title));
+
+    [Fact]
+    public void A_packaged_app_in_application_frame_host_is_named_by_its_title() =>
+        Assert.Equal("Calculator", ScreenReading.AppName("ApplicationFrameHost", "Application Frame Host", "Calculator"));
+
+    [Theory]
+    [InlineData("Report.docx - Word", "Word")]
+    [InlineData("Page - Personal - Microsoft Edge", "Microsoft Edge")]
+    [InlineData("Chat | Microsoft Teams", "Microsoft Teams")]
+    [InlineData("Calculator", "Calculator")]
+    [InlineData("", null)]
+    public void Title_app_is_the_titles_last_part(string title, string? expected) =>
+        Assert.Equal(expected, ScreenReading.TitleApp(title));
+
+    [Theory]
     [InlineData("Edit", false, true)]
     [InlineData("Document", false, true)]
     [InlineData("Document", true, false)]

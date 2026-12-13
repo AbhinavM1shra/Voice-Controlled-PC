@@ -30,8 +30,15 @@ public sealed record VoiceOptions
     public string? LogPath { get; init; } = VoiceLog.DefaultPath();
     /// <summary>Block 11: the partner's status bar at the top of the screen (never with --wav).</summary>
     public bool Bar { get; init; } = true;
-    /// <summary>Draw the bar as the classic strip instead of the Voice Island (the default since 11 Dec).</summary>
-    public bool ClassicBar { get; init; }
+    /// <summary>Block 6b: check the model (starting it if need be), ask it a test question, then exit.</summary>
+    public bool CheckSlm { get; init; }
+    /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
+    public bool StartSlm { get; init; } = true;
+    /// <summary>
+    /// Block 9: a spoken yes to a question counts only at this speech confidence or more (a no at
+    /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). --yes-confidence sets it.
+    /// </summary>
+    public double YesMinConfidence { get; init; } = 0.8;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -53,13 +60,19 @@ public sealed record VoiceOptions
                 "--json" => options with { Json = true },
                 "--apps" => options with { ListApps = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? Value() : "" },
                 "--no-bar" => options with { Bar = false },
-                "--classic-bar" => options with { ClassicBar = true },
-                "--island" => options with { ClassicBar = false }, // the default now; kept for older scripts
+                "--slm" => options with { CheckSlm = true },
+                "--no-slm-start" => options with { StartSlm = false },
+                "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
         return options;
     }
+
+    private static double Confidence(string text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 1
+            ? value
+            : throw new ArgumentException($"--yes-confidence needs a number from 0 to 1, not {text}.");
 }
 
 /// <summary>
@@ -246,4 +259,19 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     }
 
     internal static string Ms(long? ms) => ms is { } v ? v.ToString(CultureInfo.InvariantCulture) + " ms" : "?";
+}
+
+/// <summary>
+/// A line typed in the voice console: "slm", ":slm off", "apps teams". The colon is optional, and
+/// a semicolon counts as one: Right Shift is the talk key and is swallowed while held, so a colon
+/// typed with it arrives as ';'.
+/// </summary>
+public static class ConsoleCommand
+{
+    /// <summary>The command word (lower case) and the rest; null for an empty line.</summary>
+    public static (string Name, string Arg)? Parse(string line)
+    {
+        var parts = line.Trim().TrimStart(':', ';').Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? null : (parts[0].ToLowerInvariant(), parts.Length > 1 ? parts[1] : "");
+    }
 }

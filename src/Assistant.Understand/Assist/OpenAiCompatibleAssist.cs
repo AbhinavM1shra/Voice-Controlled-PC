@@ -112,6 +112,9 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             var models = await _http.GetFromJsonAsync<JsonObject>($"{BaseUrl}/models", cts.Token).ConfigureAwait(false);
             var ids = (models?["data"] as JsonArray ?? [])
                 .Select(m => m?["id"]?.GetValue<string>()).OfType<string>().ToList();
+            // OVMS answers /models at once but lists the model only once it is loaded (a few
+            // seconds on the GPU); until then a question gets 404. An empty list is not "up".
+            if (ids.Count == 0) { MarkDown("the server lists no model yet (still loading)"); return; }
             ToolModelId = SlmModes.UsesTools(_config.Mode) && _config.ToolModel.Length > 0 ? PickModel(ids, _config.ToolModel) : null;
             // Only the tool model served (OVMS runs one model at a time here): the menu asks it too.
             ModelId = PickModel(ids, _config.Model) ?? ToolModelId ?? _config.Model;

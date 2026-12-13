@@ -28,9 +28,10 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("click Send");
         var (decision, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
 
-        var ask = Assert.Single(assist.Asks);
-        Assert.Equal("no_match", ask.Reason);
-        Assert.Equal(1, ask.MaxTokens); // one token: the menu number
+        // The commands alone first (Send is not there: 0), then the full menu.
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        Assert.All(assist.Asks, ask => Assert.Equal("no_match", ask.Reason));
+        Assert.All(assist.Asks, ask => Assert.Equal(1, ask.MaxTokens)); // one token: the menu number
         Assert.Equal(Mode.Command, decision.Mode);
         Assert.Equal(IntentKind.Command, intent!.Kind);
         Assert.Equal(IntentAction.Invoke, intent.Action);
@@ -63,25 +64,105 @@ public class SlmEscalationTests
     [Fact]
     public async Task An_app_item_asks_a_second_short_question_for_the_name()
     {
-        var assist = FakeAssist.Picking("switch to <app>", app: "WhatsApp.");
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        // Obsidian is not in known_apps, so the words alone do not give the name.
+        var assist = FakeAssist.Picking("switch to <app>", app: "Obsidian.");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to obsidian | 0.95");
 
-        Assert.Equal([SlmAsk.Pick, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentAction.SwitchApp, intent!.Action);
-        Assert.Equal("WhatsApp", intent.Args["app"]!.GetValue<string>());
+        Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
     }
 
     [Theory]
-    [InlineData("take me back | 0.95", "go back")]
-    [InlineData("shut this window | 0.95", "close this")]
-    [InlineData("get rid of this window | 0.95", "close this")]
-    [InlineData("move down a little | 0.95", "scroll down")]
-    public async Task Command_verbs_the_grammar_lacks_reach_the_slm(string line, string label)
+    [InlineData("please open google chrome for me | 0.95", "open <app>", IntentAction.OpenApp, "google chrome")]
+    [InlineData("please open ms teams for me | 0.95", "open <app>", IntentAction.OpenApp, "teams")]
+    [InlineData("bring whatsapp forward | 0.95", "switch to <app>", IntentAction.SwitchApp, "whatsapp")]
+    public async Task A_known_app_in_the_words_is_the_app_without_a_second_question(string line, string label, IntentAction action, string app)
+    {
+        // Block 6b, 2026-12-10: the fine-tuned model on the iGPU answered "ChromeChristine" and
+        // "TeamsTEAM", and the other-app guard rejected the pick.
+        var assist = FakeAssist.Picking(label, app: "ChromeChristine");
+        var (_, intent) = await CommandMode(assist).SayAsync(line);
+
+        Assert.Equal([SlmAsk.PickCommand], assist.Asks.Select(a => a.Ask));
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(action, intent.Action);
+        Assert.Equal(app, intent.Args["app"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_model_app_name_that_runs_on_is_cut_back_to_the_words()
+    {
+        var assist = FakeAssist.Picking("switch to <app>", app: "ObsidianNotes");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to obsidian | 0.95");
+        Assert.Equal(IntentAction.SwitchApp, intent!.Action);
+        Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("please open google chrome for me", "google chrome")]
+    [InlineData("open microsoft teams", "microsoft teams")]
+    [InlineData("open notepad plus plus", "notepad plus plus")]
+    [InlineData("move this from chrome to edge", null)]    // two apps: the model decides
+    [InlineData("open obsidian", null)]                    // not a known app
+    [InlineData("please open notepad plus for me", null)]  // the start of "notepad plus plus", not Notepad
+    public void App_from_words_finds_one_named_app(string heard, string? app) =>
+        Assert.Equal(app, new Run().Pipeline.Escalation.AppFromWords(heard));
+
+    [Theory]
+    [InlineData("ChromeChristine", "please open google chrome for me", "Chrome")]
+    [InlineData("TeamsTEAM", "please open ms teams for me", "Teams")]
+    [InlineData("Outlook-lookahead", "bring outlook forward", "Outlook")]
+    [InlineData("DiscordDropbox", "kindly open discord", "Discord")]
+    [InlineData("Storefront", "bring the store forward", "Store")]
+    [InlineData("Microsoft Store", "bring the store forward", "Microsoft Store")] // a known app whole
+    [InlineData("Notepad++", "please open notepad plus for me", "Notepad++")]    // the words back it up whole
+    [InlineData("PowerPoint", "flip to ppt", "PowerPoint")]                       // nothing to cut back to
+    [InlineData("Obsidian", "open obsidian", "Obsidian")]
+    public void A_run_on_app_name_is_cut_back(string answer, string heard, string expected) =>
+        Assert.Equal(expected, new Run().Pipeline.Escalation.CleanAppName(answer, heard));
+
+    [Theory]
+    [InlineData("take me back | 0.95", "go back", IntentAction.GoBack)]
+    [InlineData("shut this window | 0.95", "close window", IntentAction.CloseWindow)]
+    [InlineData("get rid of this window | 0.95", "close window", IntentAction.CloseWindow)]
+    [InlineData("move down a little | 0.95", "scroll down", IntentAction.Scroll)]
+    public async Task Command_verbs_the_grammar_lacks_reach_the_slm(string line, string label, IntentAction action)
     {
         var assist = FakeAssist.Picking(label);
         var (_, intent) = await CommandMode(assist).SayAsync(line);
-        Assert.Single(assist.Asks);
-        Assert.Equal("slm", intent!.Args["source"]!.GetValue<string>());
+        // A command without a control: picked from the short menu, one question.
+        Assert.Equal(SlmAsk.PickCommand, Assert.Single(assist.Asks).Ask);
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal(action, intent.Action);
+        Assert.Equal("slm", intent.Args["source"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_unsure_pick_from_the_commands_alone_asks_the_full_menu()
+    {
+        // Real screens: the short menu is sure of plain commands, the full one often not.
+        var assist = new FakeAssist(r => r.Ask == SlmAsk.PickCommand
+            ? new SlmReply(FakeAssist.Number(r, "scroll down").ToString(), 0.42)
+            : new SlmReply(FakeAssist.Number(r, "scroll down").ToString(), 0.9));
+        var (_, intent) = await CommandMode(assist).SayAsync("move down a little | 0.95");
+
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        Assert.Equal(IntentAction.Scroll, intent!.Action);
+        Assert.Equal(0.855, intent.Confidence); // the full menu's answer
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("none")]
+    [InlineData("down")]
+    public async Task No_pick_from_the_commands_alone_asks_the_full_menu(string answer)
+    {
+        var assist = new FakeAssist(r => r.Ask == SlmAsk.PickCommand ? new SlmReply(answer, 0.9) : new SlmReply(FakeAssist.Number(r, "click Send").ToString(), 0.9));
+        var (_, intent) = await CommandMode(assist).SayAsync("hit the send button | 0.95");
+
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        Assert.Equal("Send", intent!.Target!.Name);
     }
 
     [Fact]
@@ -89,7 +170,7 @@ public class SlmEscalationTests
     {
         var assist = FakeAssist.Picking("open <app>", app: "Obsidian");
         var (_, intent) = await CommandMode(assist).SayAsync("open obsidian | 0.95");
-        Assert.Equal([SlmAsk.Pick, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentAction.OpenApp, intent!.Action);
         Assert.Equal("Obsidian", intent.Args["app"]!.GetValue<string>());
     }
@@ -98,7 +179,7 @@ public class SlmEscalationTests
     public async Task An_app_item_without_an_app_name_is_rejected()
     {
         var assist = FakeAssist.Picking("switch to <app>", app: null);
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("go over to obsidian | 0.95");
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
         Assert.Contains("without an app name", Rejected(intent!));
     }
@@ -227,7 +308,7 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("click Send", probability: 0.98);
         var (_, intent) = await CommandMode(assist).SayAsync("click send on whatsapp | 0.95");
 
-        Assert.Single(assist.Asks);
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonOtherApp, Reason(intent));
         Assert.Contains("whatsapp", Rejected(intent));
@@ -255,9 +336,36 @@ public class SlmEscalationTests
     [Fact]
     public async Task Switching_to_a_different_app_than_the_one_named_is_rejected()
     {
+        // Two apps named, so the model names one; WhatsApp is then named but neither focused nor picked.
         var assist = FakeAssist.Picking("switch to <app>", app: "Teams");
-        var (_, intent) = await CommandMode(assist).SayAsync("go over to whatsapp | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("go from teams over to whatsapp | 0.95");
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.AppName], assist.Asks.Select(a => a.Ask));
         Assert.Equal(SlmEscalation.ReasonOtherApp, Reason(intent!));
+    }
+
+    [Fact]
+    public void A_packaged_app_named_in_its_own_window_passes()
+    {
+        // Calculator runs in ApplicationFrameHost: the focused app is "Application Frame Host",
+        // the title is "Calculator" (2026-12-09: "close calculator" was rejected).
+        var run = new Run();
+        var screen = run.Screen.Current with { FocusedApp = new FocusedApp("ApplicationFrameHost.exe", "Application Frame Host", "Calculator") };
+        var close = new SlmResponse("command", [new SlmStep("close_window", null, new JsonObject())], null, [], 0.9);
+
+        Assert.Null(run.Pipeline.Escalation.OtherApp("close calculator", screen, close));
+        Assert.Equal("outlook", run.Pipeline.Escalation.OtherApp("close outlook", screen, close));
+    }
+
+    [Fact]
+    public void An_app_named_at_the_end_of_the_window_title_is_the_focused_app()
+    {
+        // Paint's file description cannot be read: the focused app was "mspaint.exe" (2026-12-10).
+        var run = new Run();
+        var screen = run.Screen.Current with { FocusedApp = new FocusedApp("mspaint.exe", "mspaint.exe", "Untitled - Paint") };
+        var close = new SlmResponse("command", [new SlmStep("close_window", null, new JsonObject())], null, [], 0.9);
+
+        Assert.Null(run.Pipeline.Escalation.OtherApp("close ms paint", screen, close));
+        Assert.Equal("outlook", run.Pipeline.Escalation.OtherApp("close outlook", screen, close));
     }
 
     [Fact]
@@ -276,6 +384,14 @@ public class SlmEscalationTests
         Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
         Assert.Null(intent.Args["question"]);
         Assert.Null(intent.Target);
+    }
+
+    [Fact]
+    public async Task None_written_as_a_word_is_also_not_a_command()
+    {
+        var (_, intent) = await CommandMode(FakeAssist.Saying("none", 0.46)).SayAsync("send my love to everyone | 0.95");
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
     }
 
     [Fact]
@@ -395,7 +511,7 @@ public class SlmEscalationTests
         await run.SayAsync("click attach file | 0.95");
         await run.SayAsync("please send | 0.95");
         await run.SayAsync("please send it again | 0.95");
-        Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Asks[1].UserPrompt);
+        Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Asks[^1].UserPrompt); // the third utterance's
     }
 
     // ---- Prewarm -----------------------------------------------------------------------------
@@ -414,10 +530,16 @@ public class SlmEscalationTests
         Assert.Equal(1, prewarm.MaxTokens);
 
         await run.SayAsync("please send | 0.95");
-        var ask = assist.Asks.Single();
-        Assert.Equal(prewarm.SystemPrompt, ask.SystemPrompt);
-        Assert.StartsWith(prewarm.UserPrompt, ask.UserPrompt); // what the server read is reused
-        Assert.EndsWith("HEARD: \"please send\"\n", ask.UserPrompt);
+        Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
+        var (commandsAlone, full) = (assist.Asks[0], assist.Asks[1]);
+        Assert.Equal(prewarm.SystemPrompt, full.SystemPrompt);
+        Assert.StartsWith(prewarm.UserPrompt, full.UserPrompt); // what the server read is reused
+        Assert.EndsWith("HEARD: \"please send\"\n", full.UserPrompt);
+        // The short menu is the full menu's first items: the prewarm covers it up to its last item.
+        Assert.Equal(prewarm.SystemPrompt, commandsAlone.SystemPrompt);
+        var screenPart = commandsAlone.UserPrompt[..commandsAlone.UserPrompt.IndexOf("RECENT COMMANDS", StringComparison.Ordinal)];
+        Assert.StartsWith(screenPart, prewarm.UserPrompt);
+        Assert.EndsWith("HEARD: \"please send\"\n", commandsAlone.UserPrompt);
 
         run.Screen.Focus(FakeApp.Word);
         run.Screen.SetFieldFocused(false);
@@ -501,6 +623,30 @@ public class SlmEscalationTests
     }
 
     [Fact]
+    public void Menu_puts_the_commands_without_a_control_first()
+    {
+        // Block 6b: on a full screen the control items run to about 100; with them first, scroll
+        // down was item 94-106 and the model was rarely sure of it (Chrome, Claude: p 0.14-0.31).
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var controls = Enumerable.Range(1, 50)
+            .Select(i => new ControlInfo($"x{i}", $"Button {i}", "Button", $"B{i}", [i * 10, 0, 10, 10], [ControlPattern.Invoke], true))
+            .ToList();
+        var menu = run.Pipeline.Escalation.Prompt.Menu(run.Screen.Current with { Controls = controls });
+
+        var firstControl = menu.First(i => i.Control is not null).Number;
+        Assert.All(menu.Where(i => i.Control is null), i => Assert.True(i.Number < firstControl, $"{i.Label} is item {i.Number}"));
+        // Before all 50 controls, not after them (item 11 of 14 commands since maximise and restore
+        // window were added; a fixed "item 10 or less" broke on that).
+        var scrollDown = menu.Single(i => i.Label == "scroll down").Number;
+        Assert.True(scrollDown < firstControl, $"scroll down is item {scrollDown}, the first control is item {firstControl}");
+        Assert.Equal(Enumerable.Range(1, menu.Count), menu.Select(i => i.Number));
+        // Within each group, commands.yaml order, as before.
+        Assert.True(menu.Single(i => i.Label == "scroll up").Number < menu.Single(i => i.Label == "scroll down").Number);
+        Assert.True(menu.Single(i => i.Label == "click Button 1").Number < menu.Single(i => i.Label == "click Button 2").Number);
+    }
+
+    [Fact]
     public void Menu_never_offers_a_password_field_and_at_most_max_controls()
     {
         var run = new Run();
@@ -530,6 +676,10 @@ public class SlmEscalationTests
     [InlineData("0", 0)]
     [InlineData("click Send (6)", null)]
     [InlineData("", null)]
+    [InlineData("none", 0)] // Phi-4-mini on "hello hello hello", 2026-12-09
+    [InlineData(" None.", 0)]
+    [InlineData("nothing", 0)]
+    [InlineData("nonexistent", null)]
     public void Menu_number_is_read_from_the_start_of_the_answer(string text, int? number) =>
         Assert.Equal(number, SlmText.MenuNumber(text));
 
@@ -547,5 +697,25 @@ public class SlmEscalationTests
         Assert.Null(OpenAiCompatibleAssist.PickModel(["qwen2.5-0.5b"], "phi-4-mini"));
         Assert.Equal("http://127.0.0.1:8000/v1", OpenAiCompatibleAssist.Ipv4("http://localhost:8000/v1"));
         Assert.Equal("http://localhostess:8000/v1", OpenAiCompatibleAssist.Ipv4("http://localhostess:8000/v1"));
+    }
+
+    // OVMS answers /v1/models at once, with an empty list until the model has loaded (a few s on
+    // the GPU), and 404 for a question meanwhile: empty is "still loading", not up.
+    [Theory]
+    [InlineData("""{"data":[],"object":"list"}""", false)]
+    [InlineData("""{"data":[{"id":"OpenVINO/Phi-4-mini-instruct-int4-ov"}],"object":"list"}""", true)]
+    public async Task A_server_that_lists_no_model_yet_is_still_loading(string models, bool available)
+    {
+        using var assist = new OpenVinoAssist(Run.Data.Config.Slm, new ModelsHandler(models));
+
+        Assert.Equal(available, await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
+        if (available) Assert.Equal("OpenVINO/Phi-4-mini-instruct-int4-ov", assist.Model);
+        else Assert.Contains("still loading", assist.LastError);
+    }
+
+    private sealed class ModelsHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") });
     }
 }
