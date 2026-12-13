@@ -105,6 +105,7 @@ toggles it). Options:
 | `--json` | Also print the contract messages (`speech.final`, `mode.decision`, `intent`, `action.result`) under each block's line. |
 | `--pretty` | `--json`, indented. |
 | `--no-bar` | No status bar. By default his bar (Block 11) sits at the top of the screen, as Voice Access does: what was heard, what runs and how it went, Block 9's questions, the mode, and stop, mode and microphone buttons. Never with `--wav`. |
+| `--classic-bar` | Draw that bar as the classic strip. Since 11 Dec the default is the Voice Island, a capsule at the top centre that grows for each state; a question there has Yes and No buttons (the same as saying them) and a bar that runs down over its 10 s answer window. `--island` is still accepted and does nothing. |
 
 While it runs, type `:act on|off`, `:screen`, `:slm [on|off]` (is Block 6b's model answering?),
 `:apps [name]` (what an app name starts), `:json on|off`, `:hands-free on|off`, `:help` or `:quit`.

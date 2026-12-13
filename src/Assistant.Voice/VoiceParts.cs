@@ -30,8 +30,8 @@ public sealed record VoiceOptions
     public string? LogPath { get; init; } = VoiceLog.DefaultPath();
     /// <summary>Block 11: the partner's status bar at the top of the screen (never with --wav).</summary>
     public bool Bar { get; init; } = true;
-    /// <summary>Draw the bar as the Voice Island (a capsule at the top centre) instead of the strip.</summary>
-    public bool Island { get; init; }
+    /// <summary>Draw the bar as the classic strip instead of the Voice Island (the default since 11 Dec).</summary>
+    public bool ClassicBar { get; init; }
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -53,7 +53,8 @@ public sealed record VoiceOptions
                 "--json" => options with { Json = true },
                 "--apps" => options with { ListApps = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? Value() : "" },
                 "--no-bar" => options with { Bar = false },
-                "--island" => options with { Island = true },
+                "--classic-bar" => options with { ClassicBar = true },
+                "--island" => options with { ClassicBar = false }, // the default now; kept for older scripts
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }

@@ -34,7 +34,8 @@ const string Usage = """
       --json             also print the contract messages under each block's line
       --pretty           --json, indented
       --no-bar           no status bar (Block 11: the partner's bar at the top of the screen)
-      --island           draw that bar as the Voice Island (a capsule at the top centre) instead
+      --classic-bar      draw that bar as the classic strip instead of the Voice Island (the default)
+      --island           the Voice Island (the default; kept so older scripts still work)
 
     Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
     While it runs, type: :act on|off, :screen, :slm [on|off], :apps [name], :json on|off, :hands-free on|off, :help, :quit
@@ -120,10 +121,12 @@ if (feed is not null)
     {
         bar = await FeedbackBar.StartAsync(new FeedbackBarOptions
         {
-            Look = options.Island ? BarLook.Island : BarLook.Bar,
+            Look = options.ClassicBar ? BarLook.Bar : BarLook.Island,
             Activation = speech.Activation,
             TalkKeyName = speech.TalkKeyName,
             OnStop = () => { _ = session.StopPressedAsync(); },
+            // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
+            OnAnswer = session.AnswerPressed,
             OnModeRequested = session.ModePressed,
             Help = mode => BarHelp.Sections(data.Commands, mode),
         });

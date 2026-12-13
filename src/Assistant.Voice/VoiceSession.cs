@@ -609,6 +609,22 @@ public sealed class VoiceSession : IAsyncDisposable
     // ---- Block 11's buttons ------------------------------------------------------------------
 
     /// <summary>
+    /// The island's Yes or No on Block 9's question: on the session's worker, in order with speech,
+    /// exactly as a spoken "yes" or "no" (so a yes rechecks the app the question was asked on). Any thread.
+    /// </summary>
+    public void AnswerPressed(bool yes) => Post(async () =>
+    {
+        Print("");
+        Print($"  (Block 11: the bar's {(yes ? "Yes" : "No")} button)");
+        if (_bus.Pending is null)
+        {
+            Print("  (nothing is waiting for an answer any more)");
+            return;
+        }
+        await AnswerAsync(yes).ConfigureAwait(false);
+    });
+
+    /// <summary>
     /// The bar's stop button: a stop intent straight onto Block 8, which hands it to Block 10 at
     /// once, so it does not wait behind the utterance being handled. Any thread.
     /// </summary>
