@@ -13,25 +13,45 @@ namespace Assistant.Understand.Dictation;
 public sealed record CleanResult(string Text, IReadOnlyList<RemovedSpan> Removed, IReadOnlyList<string> Highlight, IReadOnlyList<int> Kept);
 
 /// <summary>
+/// Where a dictated part stands among the parts of one utterance (13 Dec 2026: inline commands
+/// cut an utterance into parts). The defaults are a whole utterance.
+/// </summary>
+/// <param name="StartsSentence">Capitalise the first word. False after "bold on" mid-sentence.</param>
+/// <param name="FinalStop">Add the automatic full stop. Only the utterance's last part, outside lists and headings.</param>
+/// <param name="NoStop">A list item or heading: the recogniser's full stop at the end is dropped too (a spoken "full stop" stays).</param>
+public sealed record DictationPart(bool StartsSentence = true, bool FinalStop = true, bool NoStop = false)
+{
+    public static DictationPart Whole { get; } = new();
+}
+
+/// <summary>
 /// Block 7: dictated text -> a type_text intent.
 /// Clean style runs, in order: filler removal, repeat removal, narrow self-correction, all
 /// under the meaning guard; then sentence case and a final full stop. Verbatim style types
 /// the words as spoken. It only ever DELETES words: the result is always a subsequence of
 /// the verbatim words.
 /// </summary>
-public sealed class DictationEngine(UnderstandConfig config, FormattingRules? formatting = null)
+/// <param name="inline">The inline command phrases: "type new line" drops "type" and types the phrase.</param>
+public sealed class DictationEngine(UnderstandConfig config, FormattingRules? formatting = null, InlineCommands? inline = null)
 {
     private readonly DictationFormatter _formatter = new(formatting ?? FormattingRules.Off);
 
+    /// <summary>
+    /// Marks a word that an escape word protected ("type comma"): spoken punctuation leaves it as a
+    /// word. Never typed: removed before the text leaves Block 7.
+    /// </summary>
+    internal const char Literal = '\uE000';
+
     private static readonly HashSet<string> FirstPerson = ["i", "im", "ill", "ive", "id"];
 
-    public Intent Build(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock)
+    public Intent Build(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock, DictationPart? part = null)
     {
         var words = TextNorm.SourceWords(speech);
         int? escape = route.Escaped ? route.Normalized.Tokens[0].WordIndex : null;
-        var result = Clean(words, route.Decision.DictationStyle, escape);
+        var result = new Pass(config, words).Run(route.Decision.DictationStyle, escape, part ?? DictationPart.Whole, escape is null ? EscapedPhraseAt : null);
         // "comma" -> ",": after cleaning, so cleaning still only deletes; "type comma" types the word.
         var text = escape is null ? SpokenPunctuation.Apply(result.Text) : result.Text;
+        text = text.Replace(Literal.ToString(), "", StringComparison.Ordinal);
         // 12 Dec 2026: numbers, money, units, times, dates, names and the user's vocabulary written
         // from context (formatting.yaml). Not for "literal ..." or the verbatim style.
         IReadOnlyList<FormatEdit> edits = [];
@@ -98,7 +118,17 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
     /// <param name="words">The verbatim words (speech.final words).</param>
     /// <param name="escapeIndex">Index of the escape word ("literal") to drop, if any.</param>
     public CleanResult Clean(IReadOnlyList<string> words, DictationStyle style, int? escapeIndex = null) =>
-        new Pass(config, words).Run(style, escapeIndex);
+        new Pass(config, words).Run(style, escapeIndex, DictationPart.Whole, null);
+
+    /// <summary>
+    /// Mid-utterance escape (13 Dec 2026): the words an escape word ("type", "literal") protects when it
+    /// stands right before them: an inline command phrase ("type new line") or a spoken punctuation
+    /// mark ("type comma"). 0 when it protects nothing, and then it is an ordinary word ("I type fast").
+    /// </summary>
+    private int EscapedPhraseAt(IReadOnlyList<string> keys, int i) =>
+        i > 0 && config.EscapeWords.Contains(keys[i - 1])
+            ? Math.Max(inline?.PhraseAt(keys, i) ?? 0, SpokenPunctuation.MarkLengthAt(keys, i))
+            : 0;
 
     /// <summary>One cleaning pass over one utterance.</summary>
     private sealed class Pass
@@ -118,9 +148,13 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             _norm = words.Select(TextNorm.Simplify).ToArray();
         }
 
-        public CleanResult Run(DictationStyle style, int? escapeIndex)
+        private readonly HashSet<int> _literal = [];
+
+        /// <param name="escapedAt">Words protected by the escape word before them (see EscapedPhraseAt), or null for none.</param>
+        public CleanResult Run(DictationStyle style, int? escapeIndex, DictationPart part, Func<IReadOnlyList<string>, int, int>? escapedAt)
         {
             if (escapeIndex is int e) Delete([e], RemovalKind.EscapeWord, null);
+            if (escapedAt is not null) RemoveMidEscapes(escapedAt);
             if (style == DictationStyle.Clean)
             {
                 RemoveFillers();
@@ -129,10 +163,26 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             }
 
             var kept = KeptIndices();
+            var shown = kept.Select(i => _literal.Contains(i) ? Literal + words[i] : words[i]).ToList();
             var text = style == DictationStyle.Clean
-                ? Punctuate(kept.Select(i => words[i]).ToList())
-                : string.Join(' ', kept.Select(i => words[i]));
+                ? Punctuate(shown, part)
+                : string.Join(' ', shown);
             return new CleanResult(text, _removed.OrderBy(r => r.WordIndex[0]).ToList(), _highlight, kept);
+        }
+
+        // ---- Step 0: an escape word inside the utterance ("press type new line to go on") --
+
+        private void RemoveMidEscapes(Func<IReadOnlyList<string>, int, int> escapedAt)
+        {
+            for (var i = 1; i < words.Count; i++)
+            {
+                if (!_keep[i - 1]) continue;
+                var n = escapedAt(_norm, i);
+                if (n == 0) continue;
+                Delete([i - 1], RemovalKind.EscapeWord, null);
+                for (var k = i; k < i + n; k++) _literal.Add(k);
+                i += n - 1;
+            }
         }
 
         // ---- Step 1: fillers ------------------------------------------------------------
@@ -270,18 +320,28 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
 
         // ---- Step 5: sentence case and final full stop ------------------------------------
 
-        private string Punctuate(List<string> kept)
+        private string Punctuate(List<string> kept, DictationPart part)
         {
             if (kept.Count == 0) return "";
-            var sentenceStart = true;
+            var sentenceStart = part.StartsSentence;
             for (var k = 0; k < kept.Count; k++)
             {
-                if (sentenceStart || TakesCapital(kept, k)) kept[k] = CapitaliseFirstLetter(kept[k]);
+                if (sentenceStart || TakesCapital(kept, k) || IsPronounI(kept[k])) kept[k] = CapitaliseFirstLetter(kept[k]);
                 sentenceStart = kept[k].EndsWith('.') || kept[k].EndsWith('!') || kept[k].EndsWith('?');
+            }
+            if (!part.FinalStop)
+            {
+                // Text goes on after the command that follows ("Dear John," new line): its punctuation stays.
+                var open = string.Join(' ', kept).TrimEnd();
+                return part.NoStop ? open.TrimEnd('.') : open;
             }
             var text = string.Join(' ', kept).TrimEnd(' ', ',', ';', ':');
             return text.EndsWith('.') || text.EndsWith('!') || text.EndsWith('?') ? text : text + ".";
         }
+
+        /// <summary>"i", "i'm", "i'll": the pronoun is always a capital (not "ill" or "id" without the apostrophe).</summary>
+        private static bool IsPronounI(string word) =>
+            word.Trim(',', '.', ';', ':', '!', '?', '"', '(', ')').Replace('’', '\'').ToLowerInvariant() is "i" or "i'm" or "i'll" or "i've" or "i'd";
 
         /// <summary>
         /// A weekday or month (capitalize.classes): "wednesday" -> "Wednesday". One that is also

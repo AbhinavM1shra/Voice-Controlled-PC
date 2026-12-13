@@ -19,6 +19,12 @@
 #            action it would be in contract v2 (Block 6 gives kind none, needs_v2_action).
 # command_mode_only  true: a command only in command mode and only said on its own (the
 #            partner's one-word short forms); while dictating the words are typed.
+# inline     Patterns (from patterns) that run as a command wherever they are said inside a
+#            dictation, with no pause needed (13 Dec 2026): "dear john new line thanks" types,
+#            breaks the line, types. "type" or "literal" right before one types the words
+#            instead ("type new line"). Patterns not listed still need the pause rule.
+# inline_at  anywhere (default) | start | end: an inline pattern only as the utterance's first
+#            (last) words, or right after (before) another inline command.
 
 # ---- Apps and windows ------------------------------------------------------------------
 - id: open_app
@@ -370,6 +376,7 @@
   target: focused_field
   args: { list_type: bullet }
   valid_states: [none]
+  inline: ["start list", "start bullet list", "start bulleted list", "start bullets list"]
 
 - id: list_start_numbered
   patterns: ["start numbered list", "numbered list"]
@@ -377,12 +384,14 @@
   target: focused_field
   args: { list_type: numbered }
   valid_states: [none]
+  inline: ["start numbered list"]
 
 - id: list_next
   patterns: ["next item", "next bullet", "next point"]
   action: list_next
   target: focused_field
   valid_states: [bullet, numbered]
+  inline: ["next item", "next bullet", "next point"]
 
 - id: list_indent
   patterns: ["indent", "indent that"]
@@ -401,18 +410,21 @@
   action: list_end
   target: focused_field
   valid_states: [bullet, numbered]
+  inline: ["exit list", "end list", "stop list", "finish list"]
 
 - id: new_paragraph
   patterns: ["new paragraph", "next paragraph"]
   action: new_paragraph
   target: focused_field
   valid_states: [any]
+  inline: ["new paragraph", "next paragraph"]
 
 - id: new_line
-  patterns: ["new line", "next line"]
+  patterns: ["new line", "next line", "newline"]
   action: new_line
   target: focused_field
   valid_states: [any]
+  inline: ["new line", "next line", "newline"]
 
 # ---- Formatting (2026-12-09, review issue 4; contract action format, CONTRACT-CHANGES.md) --
 # args.style: bold | italic | underline | heading_1 | heading_2 | heading_3 | normal
@@ -425,6 +437,8 @@
   target: focused_field
   args: { style: bold, scope: that }
   valid_states: [any]
+  inline: ["bold that", "make that bold"]
+  inline_at: end
 
 - id: format_italic_that
   patterns: ["italicize that", "italicise that", "italic that", "make that italic"]
@@ -432,6 +446,8 @@
   target: focused_field
   args: { style: italic, scope: that }
   valid_states: [any]
+  inline: ["italicize that", "italicise that", "italic that", "make that italic"]
+  inline_at: end
 
 - id: format_underline_that
   patterns: ["underline that", "make that underlined"]
@@ -439,6 +455,8 @@
   target: focused_field
   args: { style: underline, scope: that }
   valid_states: [any]
+  inline: ["underline that", "make that underlined"]
+  inline_at: end
 
 - id: format_bold_on
   patterns: ["bold on", "start bold"]
@@ -446,6 +464,7 @@
   target: focused_field
   args: { style: bold, scope: "on" }
   valid_states: [any]
+  inline: ["bold on", "start bold"]
 
 - id: format_bold_off
   patterns: ["bold off", "stop bold", "end bold"]
@@ -453,6 +472,7 @@
   target: focused_field
   args: { style: bold, scope: "off" }
   valid_states: [any]
+  inline: ["bold off", "stop bold", "end bold"]
 
 - id: format_italic_on
   patterns: ["italics on", "italic on", "start italics", "start italic"]
@@ -460,6 +480,7 @@
   target: focused_field
   args: { style: italic, scope: "on" }
   valid_states: [any]
+  inline: ["italics on", "italic on", "start italics", "start italic"]
 
 - id: format_italic_off
   patterns: ["italics off", "italic off", "stop italics", "end italics", "stop italic"]
@@ -467,6 +488,7 @@
   target: focused_field
   args: { style: italic, scope: "off" }
   valid_states: [any]
+  inline: ["italics off", "italic off", "stop italics", "end italics", "stop italic"]
 
 - id: format_underline_on
   patterns: ["underline on", "start underline"]
@@ -474,6 +496,7 @@
   target: focused_field
   args: { style: underline, scope: "on" }
   valid_states: [any]
+  inline: ["underline on", "start underline"]
 
 - id: format_underline_off
   patterns: ["underline off", "stop underline", "end underline"]
@@ -481,6 +504,7 @@
   target: focused_field
   args: { style: underline, scope: "off" }
   valid_states: [any]
+  inline: ["underline off", "stop underline", "end underline"]
 
 - id: format_heading_1
   patterns: ["heading one", "heading 1", "make that a heading", "make that heading one", "make that heading 1"]
@@ -488,6 +512,8 @@
   target: focused_field
   args: { style: heading_1, scope: paragraph }
   valid_states: [none]
+  inline: ["heading one", "heading 1"]
+  inline_at: start
 
 - id: format_heading_2
   patterns: ["heading two", "heading 2", "make that heading two", "make that heading 2"]
@@ -495,6 +521,8 @@
   target: focused_field
   args: { style: heading_2, scope: paragraph }
   valid_states: [none]
+  inline: ["heading two", "heading 2"]
+  inline_at: start
 
 - id: format_heading_3
   patterns: ["heading three", "heading 3", "make that heading three", "make that heading 3"]
@@ -502,6 +530,8 @@
   target: focused_field
   args: { style: heading_3, scope: paragraph }
   valid_states: [none]
+  inline: ["heading three", "heading 3"]
+  inline_at: start
 
 - id: format_normal
   patterns: ["normal text", "make that normal text"]
@@ -509,3 +539,5 @@
   target: focused_field
   args: { style: normal, scope: paragraph }
   valid_states: [none]
+  inline: ["normal text"]
+  inline_at: start

@@ -53,16 +53,17 @@ public static class SpokenPunctuation
     {
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var keys = words.Select(TextNorm.Simplify).ToArray();
+        var literal = words.Select(w => w.Length > 0 && w[0] == DictationEngine.Literal).ToArray();
         if (!keys.Any(k => Marks.Any(m => m.Words[0] == k))) return text;
 
         var output = new List<string>();
         var prefix = new StringBuilder();
         var glueNext = false;
         // Block 7 capitalised the first word; if that is a mark, the capital belongs to the word after it.
-        var capitalNext = MarkAt(keys, 0) is not null && words[0].Length > 0 && char.IsUpper(words[0][0]);
+        var capitalNext = MarkAt(keys, 0, literal) is not null && words[0].Length > 0 && char.IsUpper(words[0][0]);
         for (var i = 0; i < words.Length;)
         {
-            if (MarkAt(keys, i) is { } mark)
+            if (MarkAt(keys, i, literal) is { } mark)
             {
                 switch (mark.Joins)
                 {
@@ -108,7 +109,12 @@ public static class SpokenPunctuation
         return string.Join(' ', output);
     }
 
-    private static Mark? MarkAt(string[] keys, int i) =>
+    /// <summary>The number of words a spoken mark takes at word i of <paramref name="keys"/> (simplified words), or 0.</summary>
+    public static int MarkLengthAt(IReadOnlyList<string> keys, int i) => MarkAt([.. keys], i, null)?.Words.Length ?? 0;
+
+    /// <param name="literal">Words an escape word protected ("type comma"): never a mark.</param>
+    private static Mark? MarkAt(string[] keys, int i, bool[]? literal) =>
+        literal is not null && i < literal.Length && literal[i] ? null :
         Marks.Where(m => i + m.Words.Length <= keys.Length
                 && (!m.LastOnly || i + m.Words.Length == keys.Length)
                 && m.Words.Select((w, k) => keys[i + k] == w).All(x => x))

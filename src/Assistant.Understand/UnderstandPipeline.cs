@@ -69,6 +69,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly FormattingRules _formatting;
     private readonly SpellingEngine _spelling = new();
     private readonly IControlMatcher _matcher;
+    private readonly InlineCommands _inline;
 
     /// <param name="assist">The SLM for block 6b; null means grammar only.</param>
     public UnderstandPipeline(UnderstandData data, IClock clock, Sequence? intentIds = null, IControlMatcher? matcher = null,
@@ -87,7 +88,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             data.Config,
             matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore),
             new ListStateMachine(data.Config));
-        _dictation = new DictationEngine(data.Config, data.Formatting);
+        _inline = new InlineCommands(data.Commands, data.Config);
+        _dictation = new DictationEngine(data.Config, data.Formatting, _inline);
         _formatting = data.Formatting;
     }
 
@@ -203,18 +205,20 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     /// <summary>Blocks 5, 6 and 7 on one utterance or part of one: one result, or two for "make that a command".</summary>
     /// <remarks>"scratch that" gives one: the delete of the last dictation.</remarks>
-    private List<StepResult> Step(SpeechResult speech, ScreenSnapshot screen)
+    /// <param name="force">Dictation for the text between inline commands: those words are typed, never run.</param>
+    /// <param name="part">Where a dictated part stands among the parts of its utterance (capital, full stop).</param>
+    private List<StepResult> Step(SpeechResult speech, ScreenSnapshot screen, Mode? force = null, DictationPart? part = null)
     {
         State.Observe(screen);
         var listening = State.Mode == RouterMode.Normal;
-        var route = Route(speech, screen, _clock);
+        var route = Route(speech, screen, _clock, force);
         var recovery = route.Match?.Command.Recovery;
         if (recovery is not null && route is { AllPass: true, Decision.Mode: Mode.Command }) return Recover(recovery, route, speech, screen);
 
         var intent = route.Decision.Mode switch
         {
             Mode.Command => _commands.Build(route, speech, screen, State, _intentIds.Next(), _clock),
-            Mode.Dictation => _dictation.Build(route, speech, screen, _intentIds.Next(), _clock),
+            Mode.Dictation => _dictation.Build(route, speech, screen, _intentIds.Next(), _clock, part),
             Mode.Spelling => _spelling.Build(speech, screen, _intentIds.Next(), _clock),
             _ => null, // sleep, ignore
         };
@@ -321,9 +325,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// field, a "click &lt;control&gt;" phrase that fits no control on screen is typed, not
     /// dropped ("click here" in an email). In command mode it stays kind none.
     /// </summary>
-    private RouteResult Route(SpeechResult speech, ScreenSnapshot screen, IClock clock)
+    private RouteResult Route(SpeechResult speech, ScreenSnapshot screen, IClock clock, Mode? force = null)
     {
-        var route = _router.Route(speech, screen, State, clock);
+        var route = _router.Route(speech, screen, State, clock, force);
         var typeInstead = route.Decision.Mode == Mode.Command
             && !route.CommandListening
             && State.Mode == RouterMode.Normal
@@ -353,15 +357,25 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         // The list Part 2 started in this field, when the screen model cannot see it (2026-12-09).
         screen = State.WithTrackedList(screen);
         if (SpokenList(speech, screen) is { } listed) return listed;
-        var parts = Split(speech, screen) ?? Chain(speech, screen);
+        var parts = Inline(speech, screen) ?? Split(speech, screen) ?? Chain(speech, screen);
         if (parts is null) return EndImplicitList(speech, screen) ?? Step(speech, screen);
 
         var results = new List<StepResult>();
         var current = screen;
-        foreach (var (part, offset) in parts)
+        Intent? before = null;       // the intent of the part before, within this utterance
+        var typedEnd = "";           // the end of the text typed last, within this utterance
+        for (var p = 0; p < parts.Count; p++)
         {
-            foreach (var step in Step(part, current))
+            var (part, offset, kind) = parts[p];
+            var next = p + 1 < parts.Count ? parts[p + 1].Kind : (PartKind?)null;
+            var context = Context(before, typedEnd, next, current);
+            foreach (var step in Step(part, current, kind == PartKind.Text ? Mode.Dictation : null, context))
             {
+                if (step.Intent is { } done)
+                {
+                    before = done;
+                    if (done.Action == IntentAction.TypeText && IntentArgs.Read<DictationArgs>(done.Args).Text is { Length: > 0 } t) typedEnd = t;
+                }
                 // A recovered intent's removed[] points into its own earlier words, not this utterance's.
                 if (step is { Intent: { } intent, Recovered: null }) ShiftWordIndices(intent, offset);
                 results.Add(step);
@@ -517,7 +531,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     }
 
     /// <summary>The parts to run, with each part's first word index, or null to run the utterance whole.</summary>
-    private List<(SpeechResult Part, int Offset)>? Split(SpeechResult speech, ScreenSnapshot screen)
+    private List<Piece>? Split(SpeechResult speech, ScreenSnapshot screen)
     {
         var words = speech.Words;
         if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
@@ -551,7 +565,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             else groups.Add((start, end, isCommand));
         }
         if (!groups.Any(g => g.Command)) return null;
-        return groups.Select(g => (Part(speech, g.From, g.To), g.From)).ToList();
+        return groups.Select(g => new Piece(Part(speech, g.From, g.To), g.From, g.Command ? PartKind.Command : PartKind.Any)).ToList();
     }
 
     /// <summary>The screen a later part will see: list_state follows the list commands.</summary>
@@ -572,7 +586,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// chained: a part that acts on a control after one that opens, switches, closes or
     /// minimises a window, since that control is on a screen Part 2 has not seen.
     /// </summary>
-    private List<(SpeechResult Part, int Offset)>? Chain(SpeechResult speech, ScreenSnapshot screen)
+    private List<Piece>? Chain(SpeechResult speech, ScreenSnapshot screen)
     {
         if (_config.MaxChainedCommands < 2 || _config.ChainConnectors.Count == 0) return null;
         if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Command) return null;
@@ -596,7 +610,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         if (from < words.Count) ranges.Add((from, words.Count));
         if (ranges.Count < 2 || ranges.Count > _config.MaxChainedCommands) return null;
 
-        var parts = new List<(SpeechResult Part, int Offset)>();
+        var parts = new List<Piece>();
         var probe = screen;
         var windowChanged = false;
         foreach (var (start, end) in ranges)
@@ -610,10 +624,83 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             windowChanged |= match.Command.Action is IntentAction.OpenApp or IntentAction.SwitchApp
                 or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
             probe = After(match, probe);
-            parts.Add((part, timed ? start : 0));
+            parts.Add(new Piece(part, timed ? start : 0, PartKind.Command));
         }
         return parts;
     }
+
+    /// <summary>
+    /// Formatting commands said inside a dictation, with no pause (13 Dec 2026; see
+    /// <see cref="InlineCommands"/>): the utterance is cut at each inline command into text parts
+    /// and command parts, in order. Text parts are always typed; inside one, the pause rule
+    /// (<see cref="Split"/>) still finds other commands said alone between pauses. Works with or
+    /// without word timings. Null when there is no inline command, or the utterance is a command
+    /// or escaped as a whole ("type new line").
+    /// </summary>
+    private List<Piece>? Inline(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (!_inline.Any) return null;
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
+        var words = Text.TextNorm.SourceWords(speech);
+        if (words.Count < 2) return null;
+        var whole = Route(speech, screen, ZeroClock.Instance);
+        if (whole.Decision.Mode != Mode.Dictation || whole.Escaped) return null;
+        // A phrase heard unsure is typed, as the pause rule's confident check would ("new:0.5 paragraph:0.6").
+        var matches = _inline.Find(words, screen.ListState)
+            .Where(m => Score.AtLeast(Slice(speech, words, m.From, m.To).Confidence, _config.Thresholds.Confident))
+            .ToList();
+        if (matches.Count == 0) return null;
+
+        var pieces = new List<Piece>();
+        var from = 0;
+        void AddText(int start, int end)
+        {
+            if (end <= start) return;
+            var text = Slice(speech, words, start, end);
+            var split = speech.Words.Count > 0 ? Split(text, screen) : null;
+            if (split is null) pieces.Add(new Piece(text, start, PartKind.Text));
+            else pieces.AddRange(split.Select(s => s with { Offset = s.Offset + start }));
+        }
+        foreach (var m in matches)
+        {
+            AddText(from, m.From);
+            pieces.Add(new Piece(Slice(speech, words, m.From, m.To), m.From, PartKind.Command));
+            from = m.To;
+        }
+        AddText(from, words.Count);
+        return pieces;
+    }
+
+    /// <summary>Words [from, to): <see cref="Part"/> with word timings, otherwise the text's words.</summary>
+    private static SpeechResult Slice(SpeechResult speech, IReadOnlyList<string> words, int from, int to) =>
+        speech.Words.Count > 0
+            ? Part(speech, from, to)
+            : speech with { Text = string.Join(' ', words.Skip(from).Take(to - from)), Words = [] };
+
+    /// <summary>
+    /// How a dictated part fits its neighbours in the same utterance (13 Dec 2026). It starts a sentence
+    /// unless it continues one across "bold on" and the like; it gets the automatic full stop only when
+    /// it ends the utterance; a list item or a heading gets none, and loses the recogniser's.
+    /// </summary>
+    private static DictationPart Context(Intent? before, string typedEnd, PartKind? next, ScreenSnapshot screen)
+    {
+        var format = before?.Action == IntentAction.Format ? before.Args : null;
+        var scope = format?["scope"]?.GetValue<string>();
+        var ended = typedEnd.TrimEnd() is var t && (t.Length == 0 || t.EndsWith('.') || t.EndsWith('?') || t.EndsWith('!') || t.EndsWith(':'));
+        var continues = scope is "on" or "off" && !ended;
+        var heading = format?["style"]?.GetValue<string>() is { } style && style.StartsWith("heading", StringComparison.Ordinal);
+        var inList = screen.ListState != ListState.None;
+        return new DictationPart(
+            StartsSentence: !continues,
+            FinalStop: next is null && !inList && !heading,
+            NoStop: inList || heading);
+    }
+
+    /// <summary>A part of an utterance: words, first word index, and what it may be.</summary>
+    private sealed record Piece(SpeechResult Part, int Offset, PartKind Kind);
+
+    /// <summary>Text: always typed. Command: a command phrase found on its own. Any: routed as usual.</summary>
+    private enum PartKind { Any, Text, Command }
 
     /// <summary>Words [from, to) as their own speech.final. Timing fields stay the utterance's, so spans line up.</summary>
     private static SpeechResult Part(SpeechResult speech, int from, int to)
