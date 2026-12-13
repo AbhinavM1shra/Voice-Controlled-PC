@@ -96,6 +96,10 @@ currency:
   minor_units: [cents, cent, paise, paisa, pence]
   # Scale words kept after the figure: "two million dollars" -> "$2 million".
   scale_words: [million, billion, trillion, lakh, lakhs, crore, crores]
+  # "pounds" after an amount is money (£) only with one of these in the five words before
+  # ("it cost two pounds"); otherwise a weight ("weighs two pounds"). 13 Dec 2026.
+  cost_words: [cost, costs, costing, paid, pay, pays, paying, price, priced, worth, spend, spent, charge, charged,
+               fee, fees, earn, earned, earns, salary, sold, sell, buy, bought, owe, owes, budget, rent, fine, tip]
 
 units:
   # Said after a number: the written unit. joined: true writes it with no space ("20%", "30°C").

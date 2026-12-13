@@ -37,6 +37,9 @@ public sealed record FormattingRules
     // ---- currency
     public IReadOnlyList<(IReadOnlyList<string> Said, string Symbol)> Currencies { get; init; } = [];
     public IReadOnlySet<string> MinorUnits { get; init; } = new HashSet<string>();
+
+    /// <summary>"cost", "paid", "price": "pounds" after an amount near one of these is money (£), else a weight.</summary>
+    public IReadOnlySet<string> CostWords { get; init; } = new HashSet<string>();
     public IReadOnlySet<string> ScaleWords { get; init; } = new HashSet<string>();
 
     // ---- units and measures
@@ -111,6 +114,7 @@ public sealed record FormattingRules
                 .OrderByDescending(c => c.Item1.Count)
                 .ToList(),
             MinorUnits = Set(dto.Currency.MinorUnits),
+            CostWords = Set(dto.Currency.CostWords),
             ScaleWords = Set(dto.Currency.ScaleWords),
             Units = dto.Units
                 .Select(u => new UnitRule(u.Said.Select(Key).Where(s => s.Length > 0).ToList(), u.Written, u.Joined))
@@ -183,6 +187,7 @@ public sealed record FormattingRules
         public Dictionary<string, string> Symbols { get; set; } = [];
         public List<string> MinorUnits { get; set; } = [];
         public List<string> ScaleWords { get; set; } = [];
+        public List<string> CostWords { get; set; } = [];
     }
 
     private sealed class UnitDto

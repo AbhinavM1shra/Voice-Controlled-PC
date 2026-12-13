@@ -289,6 +289,9 @@ public sealed class DictationFormatter(FormattingRules rules)
         /// <summary>"four thirty pm" -> 4:30 PM, "ten am" -> 10 AM, "at five thirty" -> at 5:30, "7 30 p m" -> 7:30 PM.</summary>
         private int? ClockTime(int i)
         {
+            // The recogniser's "3:30" followed by "p.m." (13 Dec 2026): "3:30 PM".
+            if (ClockDigits(_in[i]) is { } clock && _in[i].Trail.Length == 0 && Meridiem(i + 1) is { } said)
+                return EmitTime(i, said.End, $"{clock.H}:{clock.M:00} {said.Written}");
             if (!Hour(i, out var hour)) return null;
             var k = i + 1;
             int? minute = null;
@@ -321,7 +324,33 @@ public sealed class DictationFormatter(FormattingRules rules)
             }
             var written = minute is int mm ? $"{hour}:{mm:00}" : hour.ToString(CultureInfo.InvariantCulture);
             if (meridiem is not null) written += " " + meridiem;
+            return EmitTime(i, end, written);
+        }
+
+        /// <summary>"p.m." ends in its own dot, not a sentence's: "3 PM tomorrow", unless it is the last word.</summary>
+        private int EmitTime(int i, int end, string written)
+        {
+            var last = _in[end - 1];
+            var dotted = last.Core.Contains('.') && last.Trail.StartsWith('.') && end < _in.Count;
+            if (dotted) last.Trail = last.Trail[1..];
             return Emit(i, end, written, "time");
+        }
+
+        private (int End, string Written)? Meridiem(int k)
+        {
+            if (k >= _in.Count || _in[k].Locked) return null;
+            if (_in[k].Key is "am" or "pm") return (k + 1, _in[k].Key == "am" ? r.Am : r.Pm);
+            return null;
+        }
+
+        private static (int H, int M)? ClockDigits(Tok tok)
+        {
+            var core = tok.Core;
+            var colon = core.IndexOf(':');
+            if (colon is < 1 or > 2 || core.Length != colon + 3) return null;
+            if (!int.TryParse(core[..colon], NumberStyles.None, CultureInfo.InvariantCulture, out var h) || h is < 1 or > 12) return null;
+            if (!int.TryParse(core[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m > 59) return null;
+            return (h, m);
         }
 
         private bool Hour(int i, out int hour)
@@ -367,6 +396,9 @@ public sealed class DictationFormatter(FormattingRules rules)
             {
                 // "march", "may" are also ordinary words: a date only when the recogniser gave them a capital.
                 if (r.AmbiguousMonths.Contains(tok.Key) && !char.IsUpper(tok.Core[0])) return null;
+                // "March twenty twenty six" -> March 2026 (13 Dec 2026: was "March 20 26").
+                if (i + 1 < _in.Count && _in[i + 1].Key is "nineteen" or "twenty" && NumberWords.ParseYearPairs(Keys(i + 1), 0) is { } pairs)
+                    return Emit(i, i + 1 + pairs.End, $"{month} {pairs.Year}", "date");
                 if (Day(i + 1) is not { } day) return null;
                 var end = day.End;
                 var written = $"{month} {day.Value}";
@@ -444,6 +476,7 @@ public sealed class DictationFormatter(FormattingRules rules)
 
         private int? Number(int i)
         {
+            if (_in[i].Key is "a" or "an") return Indefinite(i);
             if (ParseAt(i) is not { } n) return null;
             var end = n.End;
             var first = _in[i];
@@ -474,6 +507,21 @@ public sealed class DictationFormatter(FormattingRules rules)
                     amount = MoneyDigits(n.Digits) + "0";
                 }
                 return Emit(i, k, cur.Symbol + amount, "currency");
+            }
+
+            // 2b. "it cost two pounds" -> £2: pounds are money only near a cost word (else a weight).
+            if (!n.IsOrdinal && !n.IsVersion && end < _in.Count && _in[end - 1].Trail.Length == 0 && _in[end].Key is "pounds" or "pound" && !_in[end].Locked && CostBefore())
+            {
+                var k = end + 1;
+                var amount = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits);
+                var at = k < _in.Count && _in[k].Key == "and" ? k + 1 : k;
+                if (n.Scale is null && !n.IsDecimal && _in[k - 1].Trail.Length == 0 && ParseAt(at) is { IsOrdinal: false, IsDecimal: false, Scale: null } pence
+                    && pence.Value is >= 1 and <= 99 && pence.End < _in.Count && _in[pence.End].Key is "pence" or "p")
+                {
+                    amount = $"{MoneyDigits(n.Digits)}.{(int)pence.Value:00}";
+                    k = pence.End + 1;
+                }
+                return Emit(i, k, "£" + amount, "currency");
             }
 
             // 3. Units: "twenty percent" -> 20%, "five kilograms" -> 5 kg.
@@ -536,7 +584,8 @@ public sealed class DictationFormatter(FormattingRules rules)
                 return n.FromDigits ? Emit(i, end, Cap(NumberWords.ToOrdinalWords(v), atStart), "ordinal") : CopyWords(i, end);
             }
 
-            // 10. Plain counts.
+            // 10. Plain counts. The recogniser's own "2,000" stays as written (13 Dec 2026: the comma was dropped).
+            if (n.FromDigits && end == i + 1 && first.Core.Contains(',')) return CopyWords(i, end);
             var value = n.Value;
             var wantDigits = _digitsEverywhere || forced || bigPartner || value >= r.WordsBelow || n.Scale is not null || (_preferDigits && value > 0);
             if (atStart && !_digitsEverywhere && value <= 99 && value == decimal.Truncate(value) && value >= 0) wantDigits = false;
@@ -553,6 +602,34 @@ public sealed class DictationFormatter(FormattingRules rules)
                 return Emit(i, end, Cap(NumberWords.ToWords((long)value), atStart), "number");
             }
             return CopyWords(i, end);
+        }
+
+        /// <summary>A cost word in the few words before: "cost", "paid", "price" (formatting.yaml cost_words).</summary>
+        private bool CostBefore()
+        {
+            for (var k = _out.Count - 1; k >= 0 && k >= _out.Count - 5; k--)
+            {
+                if (r.CostWords.Contains(LastWordKey(_out[k]))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// "a hundred percent" -> 100%, "a million dollars" -> $1 million, "a hundred kilometres per hour" -> 100 km/h
+        /// (13 Dec 2026). Only before a currency or unit: "a hundred people" keeps its words.
+        /// </summary>
+        private int? Indefinite(int i)
+        {
+            if (i + 1 >= _in.Count || _in[i].Trail.Length > 0 || _in[i + 1].Key is not ("hundred" or "thousand" or "million" or "billion" or "lakh" or "crore")) return null;
+            var keys = Keys(i);
+            keys[0] = "one";
+            if (NumberWords.Parse(keys, 0) is not { } n || n.End < 2) return null;
+            var end = i + n.End;
+            if (CurrencyAt(end) is { } cur)
+                return Emit(i, cur.End, cur.Symbol + (n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits)), "currency");
+            if (UnitAt(end) is { } unit)
+                return Emit(i, unit.End, (n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : Grouped(n)) + (unit.Rule.Joined ? "" : " ") + unit.Rule.Written, "unit");
+            return null;
         }
 
         /// <summary>The number of a range or a short series right after this one: "to fifteen", "and 15", "or twenty".</summary>

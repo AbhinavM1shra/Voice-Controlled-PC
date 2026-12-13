@@ -48,7 +48,7 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
     {
         var words = TextNorm.SourceWords(speech);
         int? escape = route.Escaped ? route.Normalized.Tokens[0].WordIndex : null;
-        var result = new Pass(config, words).Run(route.Decision.DictationStyle, escape, part ?? DictationPart.Whole, escape is null ? EscapedPhraseAt : null);
+        var result = new Pass(config, words) { DigitsOnlyMonths = _formatter.Rules.Enabled }.Run(route.Decision.DictationStyle, escape, part ?? DictationPart.Whole, escape is null ? EscapedPhraseAt : null);
         // "comma" -> ",": after cleaning, so cleaning still only deletes; "type comma" types the word.
         var text = escape is null ? SpokenPunctuation.Apply(result.Text) : result.Text;
         text = text.Replace(Literal.ToString(), "", StringComparison.Ordinal);
@@ -149,6 +149,9 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
         }
 
         private readonly HashSet<int> _literal = [];
+
+        /// <summary>The formatter is on: "may" / "march" get a capital only next to digits.</summary>
+        public bool DigitsOnlyMonths { get; init; }
 
         /// <param name="escapedAt">Words protected by the escape word before them (see EscapedPhraseAt), or null for none.</param>
         public CleanResult Run(DictationStyle style, int? escapeIndex, DictationPart part, Func<IReadOnlyList<string>, int, int>? escapedAt)
@@ -327,7 +330,8 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             for (var k = 0; k < kept.Count; k++)
             {
                 if (sentenceStart || TakesCapital(kept, k) || IsPronounI(kept[k])) kept[k] = CapitaliseFirstLetter(kept[k]);
-                sentenceStart = kept[k].EndsWith('.') || kept[k].EndsWith('!') || kept[k].EndsWith('?');
+                // "p.m." / "a.m." end in their own dot, not a sentence's ("at 3 p.m. tomorrow").
+                sentenceStart = (kept[k].EndsWith('.') && TextNorm.Simplify(kept[k]) is not ("p m" or "a m")) || kept[k].EndsWith('!') || kept[k].EndsWith('?');
             }
             if (!part.FinalStop)
             {
@@ -352,7 +356,10 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             var token = TextNorm.Simplify(kept[k]);
             if (!config.CapitalizeClasses.Any(c => config.ClosedClasses[c].Contains(token))) return false;
             if (!config.CapitalizeOnlyNextToNumber.Contains(token)) return true;
-            return (k > 0 && IsNumber(kept[k - 1])) || (k + 1 < kept.Count && IsNumber(kept[k + 1]));
+            // With the formatter on, a number word next to "may" is not enough ("you may one day"): the
+            // formatter would read the capital as a date. Digits are ("may 5").
+            Func<string, bool> number = DigitsOnlyMonths ? w => w.Any(char.IsDigit) : IsNumber;
+            return (k > 0 && number(kept[k - 1])) || (k + 1 < kept.Count && number(kept[k + 1]));
         }
 
         /// <summary>Has a digit ("5", "3rd"), or is a number word ("five").</summary>
