@@ -1,6 +1,6 @@
 # Solved examples for the planner (Phase 3, 10 Dec 2026, slm.context_v2): what was said and the
 # plan that was right. Seeded from the passing rows of the planner bench run "phase2-default"
-# (demo/output/planner-bench-phase2-default.jsonl). Block 6b retrieves the 2-3 nearest to what
+# (logs/planner-bench-phase2-default.jsonl). Block 6b retrieves the 2-3 nearest to what
 # was heard (BM25) into the user part of the prompt as EXAMPLES, never the one with the same words.
 #   say   the words
 #   plan  the calls, as the model writes them ("none" for no steps)

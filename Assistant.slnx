@@ -4,17 +4,21 @@
     <Project Path="src/Assistant.Understand/Assistant.Understand.csproj" />
     <Project Path="src/Assistant.Harness/Assistant.Harness.csproj" />
     <Project Path="src/Assistant.Act/Assistant.Act.csproj" />
-    <Project Path="src/Assistant.Act.Try/Assistant.Act.Try.csproj" />
-    <Project Path="src/Assistant.Live/Assistant.Live.csproj" />
     <Project Path="src/Assistant.Speech.VoicePc/Assistant.Speech.VoicePc.csproj" />
     <Project Path="src/Assistant.Voice/Assistant.Voice.csproj" />
-    <Project Path="src/Assistant.Field/Assistant.Field.csproj" />
-    <Project Path="src/Assistant.SlmProbe/Assistant.SlmProbe.csproj" />
-    <Project Path="src/Assistant.DesktopBench/Assistant.DesktopBench.csproj" />
+    <Project Path="src/VoicePc.Core/VoicePc.Core.csproj" />
+    <Project Path="src/VoicePc.Audio/VoicePc.Audio.csproj" />
+    <Project Path="src/VoicePc.Activation/VoicePc.Activation.csproj" />
+    <Project Path="src/VoicePc.Recognition/VoicePc.Recognition.csproj" />
+    <Project Path="src/VoicePc.Routing/VoicePc.Routing.csproj" />
+    <Project Path="src/VoicePc.Platform.Windows/VoicePc.Platform.Windows.csproj" />
+    <Project Path="src/VoicePc.Feedback/VoicePc.Feedback.csproj" />
+    <Project Path="src/VoicePc.Bar/VoicePc.Bar.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Assistant.Understand.Tests/Assistant.Understand.Tests.csproj" />
     <Project Path="tests/Assistant.Act.Tests/Assistant.Act.Tests.csproj" />
     <Project Path="tests/Assistant.Voice.Tests/Assistant.Voice.Tests.csproj" />
+    <Project Path="tests/VoicePc.Tests/VoicePc.Tests.csproj" />
   </Folder>
 </Solution>

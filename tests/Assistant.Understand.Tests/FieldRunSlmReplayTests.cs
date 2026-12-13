@@ -8,7 +8,7 @@ using Assistant.Understand.Tests.Support;
 namespace Assistant.Understand.Tests;
 
 /// <summary>
-/// The field run of 10 Dec 2026 (demo/output/console-run.txt, Qwen3-4B on OVMS): the SLM answered
+/// The field run of 10 Dec 2026 (logs/console-run.txt, Qwen3-4B on OVMS): the SLM answered
 /// every request in 0.6-1.4 s, but most answers were lost before they reached the user. Each case
 /// is the words and word confidences as logged, with the model's logged answer scripted. Before the
 /// fix none of them reached Block 9's ask band (0.60); now each becomes a command Block 9 asks about.

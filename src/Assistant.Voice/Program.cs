@@ -13,7 +13,7 @@ using Assistant.Voice;
 using VoicePc.Bar;
 
 // The full pipeline on the real desktop: the partner's Blocks 1-4 (microphone, VAD, Parakeet) ->
-// Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10. Like Assistant.Live, with speech instead of
+// Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10.@
 // typed lines. Hold Right Shift and speak, or --hands-free.
 //   dotnet run --project src/Assistant.Voice
 
@@ -26,23 +26,23 @@ const string Usage = """
 
       --hands-free       listen without holding the talk key (a double tap of it toggles this too)
       --talk-key <key>   the talk key (default RightShift; e.g. F9, RightCtrl)
-      --models <dir>     the models folder (default: external/voice-controlled-pc/models)
+      --models <dir>     the models folder (default: models/ at the top of the repo)
       --no-act           stop after Part 2: show the intent, do nothing
       --wav <file>       replay a 16 kHz WAV file instead of the microphone, then exit (for tests)
-      --log <file>|none  the utterance log (default demo/output/voice-log.jsonl): ids, routes,
+      --log <file>|none  the utterance log (default logs/voice-log.jsonl): ids, routes,
                          confidences, timings and lengths; no words
       --log-words        development only: also write the words heard to that log
       --live-captions    live captions (FastConformer; its licence is unresolved, so off by default)
       --apps [name]      Block 12: list the installed apps it knows (or what one name finds), then exit
       --json             also print the contract messages under each block's line
       --pretty           --json, indented
-      --no-bar           no status bar (Block 11: the partner's bar at the top of the screen)
+      --no-bar           no status bar (Block 11: the Voice Island at the top of the screen)
       --slm              Block 6b: check the model (starting it if it is not running), ask it a test
                          question, then exit
       --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
       --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.8)
 
-    Models: powershell -ExecutionPolicy Bypass -File external\voice-controlled-pc\scripts\get-models.ps1 -NoLive
+    Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
       slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
       apps [name]       Block 12: the installed apps, or what one name opens
@@ -133,7 +133,6 @@ if (feed is not null)
     {
         bar = await FeedbackBar.StartAsync(new FeedbackBarOptions
         {
-            Look = BarLook.Island,
             Activation = speech.Activation,
             TalkKeyName = speech.TalkKeyName,
             OnStop = () => { _ = session.StopPressedAsync(); },

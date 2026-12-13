@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the microphone-to-transcript parts (VoicePc.Audio, Activation, Recognition) and for
+       what the bar shows (VoicePc.Feedback). NUnit 4. Tests that need a model (Silero, Parakeet) run
+       when it is in models/ or $VOICEPC_MODELS (scripts/get-models.ps1) and are skipped otherwise.
+       Set VOICEPC_TEST_AUDIO to a folder of speech WAVs to run the real-speech VAD scenarios. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="NUnit" Version="4.5.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VoicePc.Core\VoicePc.Core.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Audio\VoicePc.Audio.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Activation\VoicePc.Activation.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Recognition\VoicePc.Recognition.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Routing\VoicePc.Routing.csproj" />
+    <ProjectReference Include="..\..\src\VoicePc.Feedback\VoicePc.Feedback.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -6,7 +6,7 @@ obj/
 TestResults/
 *.user
 *.swp
-demo/output/
+logs/
 # Run logs (the partner app's run.jsonl holds every word said): never committed
 *.jsonl
 # Speech models (about 1 GB; get-models.ps1 downloads and hash-checks them). Never committed:

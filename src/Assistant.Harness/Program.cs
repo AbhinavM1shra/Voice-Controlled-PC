@@ -114,7 +114,7 @@ bool Meta(string command)
                   :slm status                runtime, model, availability, endpoint
                   :bench [file] [--csv path] [--compare] [--no-prewarm]   score labelled utterances (default data/bench.yaml); --compare also runs grammar only;
                     --no-prewarm: Block 6b does not send the menu ahead, so the first question on each screen reads it
-                  :suite [--csv path] [--no-prewarm]   the full test suite (data/suite.yaml), with --compare, saved to demo/output/suite-results.csv
+                  :suite [--csv path] [--no-prewarm]   the full test suite (data/suite.yaml), with --compare, saved to logs/suite-results.csv
                   :quit
                 """);
             break;

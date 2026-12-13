@@ -70,7 +70,7 @@ public class StopAtOnceTests
         using var executor = new Executor(new SafetyGate(new SafetyOptions()),
             new Dictionary<IntentAction, IActionHandler> { [IntentAction.TypeText] = new SlowTyping(started) },
             new OneScreen(screen), clock,
-            new ExecutorOptions { LogPath = null }); // never into demo/output/act-log.jsonl (practice-run gap 9, 10 Dec)
+            new ExecutorOptions { LogPath = null }); // never into logs/act-log.jsonl (practice-run gap 9, 10 Dec)
         using var bus = new IntentBus(executor, clock);
         var typing = new Intent
         {

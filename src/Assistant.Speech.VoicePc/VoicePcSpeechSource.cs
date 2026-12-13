@@ -16,7 +16,7 @@ namespace Assistant.Speech.VoicePc;
 /// <summary>Settings for <see cref="VoicePcSpeechSource"/>.</summary>
 public sealed record VoicePcOptions
 {
-    /// <summary>The models folder; null: $VOICEPC_MODELS, else models/ or external/voice-controlled-pc/models/ found upwards.</summary>
+    /// <summary>The models folder; null: $VOICEPC_MODELS, else models/ found upwards.</summary>
     public string? ModelsDir { get; init; }
 
     /// <summary>Listen without the talk key (Block 1-2's hands-free mode). The talk key's double tap also toggles it.</summary>
@@ -67,8 +67,8 @@ public sealed record SpeechEnd(int UtteranceId, long SpeechEndMs, long ClosedMs,
 public sealed record DecodeInfo(int UtteranceId, int DecodeMs, int Hotwords, bool ShiftHeld);
 
 /// <summary>
-/// Blocks 1-4 from the partner repo, in-process, wired the way its VoicePc.Bar.App/VoiceSession.cs
-/// does (ListeningHost -> RecognitionHost; not its Block 5, RoutingHost): WASAPI microphone (or a
+/// Blocks 1-4 from the VoicePc projects, in-process, wired
+/// ListeningHost -> RecognitionHost: WASAPI microphone (or a
 /// WAV replay), Silero VAD and the endpointer (300 ms in command mode, 800 ms in dictation; see
 /// <see cref="SetMode"/>), Parakeet TDT with hotwords. Each final transcript becomes speech.final
 /// (or speech.no_speech when it has no words). Audio stays in memory: nothing is written to disk.
@@ -164,10 +164,10 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         var sileroPath = Path.Combine(modelsDir, "silero_vad.onnx");
         if (!File.Exists(sileroPath))
         {
-            throw new FileNotFoundException($"{sileroPath} not found. Run external\\voice-controlled-pc\\scripts\\get-models.ps1 -NoLive, or pass --models <folder>.");
+            throw new FileNotFoundException($"{sileroPath} not found. Run scripts\\get-models.ps1 -NoLive, or pass --models <folder>.");
         }
         var parakeet = ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, modelsDir)
-            ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run external\\voice-controlled-pc\\scripts\\get-models.ps1 -NoLive.");
+            ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run scripts\\get-models.ps1 -NoLive.");
         parakeet.EnsurePresent();
         if (options.VerifyModels) parakeet.VerifyHashes();
 
@@ -313,7 +313,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     }
 }
 
-/// <summary>Where the models are: --models, $VOICEPC_MODELS, else models/ or external/voice-controlled-pc/models/ searched upwards.</summary>
+/// <summary>Where the models are: --models, $VOICEPC_MODELS, else models/ searched upwards.</summary>
 public static class ModelsFolder
 {
     public static string Resolve(string? explicitDir)
@@ -324,12 +324,10 @@ public static class ModelsFolder
         {
             for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
             {
-                foreach (var candidate in new[] { Path.Combine(dir.FullName, "models"), Path.Combine(dir.FullName, "external", "voice-controlled-pc", "models") })
-                {
-                    if (File.Exists(Path.Combine(candidate, "silero_vad.onnx"))) return candidate;
-                }
+                var candidate = Path.Combine(dir.FullName, "models");
+                if (File.Exists(Path.Combine(candidate, "silero_vad.onnx"))) return candidate;
             }
         }
-        return Path.GetFullPath(Path.Combine("external", "voice-controlled-pc", "models"));
+        return Path.GetFullPath("models");
     }
 }

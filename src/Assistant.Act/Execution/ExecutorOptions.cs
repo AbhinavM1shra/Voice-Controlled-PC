@@ -17,7 +17,7 @@ public sealed record ExecutorOptions
     /// <summary>How many results with an undo step the journal keeps.</summary>
     public int UndoJournalSize { get; init; } = 20;
 
-    /// <summary>JSON-lines log of every result; null: no log. Default: demo/output/act-log.jsonl in the repo.</summary>
+    /// <summary>JSON-lines log of every result; null: no log. Default: logs/act-log.jsonl in the repo.</summary>
     public string? LogPath { get; init; } = ActLog.DefaultPath();
 
     /// <summary>type_text types one character at a time (25 ms each), so it gets this much more per character.</summary>

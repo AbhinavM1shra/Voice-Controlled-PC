@@ -16,7 +16,7 @@ namespace Assistant.Understand.Tests;
 /// The planner against the real SLM in understand.yaml: the requests in data/planner-bench.yaml
 /// (Phase 0, 10 Dec 2026: about 150, in categories), each with the plans that count as right.
 /// Prints a table, the success rate per category, latency (median, p95), invalid calls and how
-/// often each repair rule fired, and writes demo/output/planner-bench[-label].md and .jsonl
+/// often each repair rule fired, and writes logs/planner-bench[-label].md and .jsonl
 /// (git-ignored). BENCH_LABEL (e.g. "guided") names the run, so two runs can be compared;
 /// BENCH_CATEGORY limits it to one category. With no model reachable it returns early and says
 /// so. Model answers vary, so it asserts nothing about the rate.

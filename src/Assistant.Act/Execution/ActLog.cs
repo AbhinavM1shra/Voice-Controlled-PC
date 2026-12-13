@@ -57,7 +57,7 @@ public sealed class ActLog(string path)
         return result;
     }
 
-    /// <summary>demo/output/act-log.jsonl in the repo (found by walking up to Assistant.slnx), else under the current folder.</summary>
+    /// <summary>logs/act-log.jsonl in the repo (found by walking up to Assistant.slnx), else under the current folder.</summary>
     public static string DefaultPath()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

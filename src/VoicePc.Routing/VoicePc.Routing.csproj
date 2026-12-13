@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phrase normalising (words and spoken numbers) and the app names it builds for recogniser
+       hotwords. Pure .NET; no models, no native code. Deciding what an utterance means is
+       Assistant.Understand's job. -->
+  <PropertyGroup>
+    <RootNamespace>VoicePc.Routing</RootNamespace>
+  </PropertyGroup>
+</Project>
