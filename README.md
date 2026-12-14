@@ -6,7 +6,18 @@ Microphone audio is never written to disk.
 
 ## Run it
 
-Needs Windows 11, the .NET 10 SDK, a microphone and about 1 GB free for the speech models.
+### What to install
+
+| What | For | Where |
+| --- | --- | --- |
+| Windows 11 and a microphone | everything | |
+| Git | cloning this repository | git-scm.com |
+| .NET 10 SDK | building and running | dotnet.microsoft.com. A per-user install in `%USERPROFILE%\.dotnet` works too: use `scripts\run.ps1` (below). |
+| Speech models, about 1 GB on disk | listening | `scripts\get-models.ps1` (below) |
+| Optional: OpenVINO Model Server and Qwen3-4B (about 2.3 GB), on an Intel GPU | requests the grammar does not know | [The language model](#the-language-model-optional) |
+
+The first build downloads NuGet packages, and the scripts download the models, so internet is
+needed once. After that everything runs on this PC.
 
 Download the speech models once (checked by SHA-256, into `models/`):
 
@@ -34,7 +45,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--no-bar` | No Voice Island. |
 | `--slm` | Check the language model, ask it a test question, then exit. |
 | `--no-slm-start` | Do not start the model server when it is not running. |
-| `--yes-confidence <0-1>` | A spoken yes counts only at this confidence or more (default 0.8). |
+| `--yes-confidence <0-1>` | A spoken yes counts only at this confidence or more (default 0.7). |
 | `--models <dir>` | Another models folder. |
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
 | `--live-captions` | Live captions. Needs the FastConformer model (`get-models.ps1` without `-NoLive`); its licence terms are not settled, so it is off. |
@@ -49,12 +60,20 @@ While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on
 ### The language model (optional)
 
 A command the grammar does not know goes to Qwen3-4B, which plans it as steps. It runs on the Intel
-GPU in OpenVINO Model Server (2026.0 or newer, expected at `%USERPROFILE%\ovms\ovms.exe`). The app
-starts `scripts\ovms-gpu.ps1` by itself and stops it when it ends. With no model everything else
-still works.
+GPU in OpenVINO Model Server. The app starts `scripts\ovms-gpu.ps1` by itself and stops it when it
+ends. With no model, or no Intel GPU, everything else still works: only exact commands then.
+
+It needs an Intel GPU (Arc, or the graphics built into Core Ultra) with a current Intel graphics
+driver. To install the server once:
+
+1. Install the Microsoft Visual C++ Redistributable (x64), as the server's docs ask.
+2. Download the Windows zip of OpenVINO Model Server 2026.0 or newer (2026.5 is the one tested) from
+   https://github.com/openvinotoolkit/model_server/releases.
+3. Unzip it so that the server is at `%USERPROFILE%\ovms\ovms.exe` (elsewhere: pass `-Ovms <path>`
+   to `scripts\ovms-gpu.ps1`).
 
 If the model is not downloaded yet, run the script once; it prints the one command that gets it
-(about 2.3 GB):
+(about 2.3 GB, into `%USERPROFILE%\ovms-models`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1
@@ -91,7 +110,7 @@ Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
 
 It asks before closing a window, risky keys (Alt+F4, Delete), and buttons such as Send, Delete or Buy
 (`risk_words`). A plan asks once, before its first risky step. Commands heard with a confidence
-between 0.6 and 0.8 are asked about too; below 0.6 nothing happens.
+between 0.6 and 0.85 are asked about too; below 0.6 nothing happens.
 
 ## Settings: `data/`
 
