@@ -22,7 +22,11 @@ public sealed record Thresholds(
     double NearPhraseLead = 0.15,
     // The misheard word is the unsure one, so a near match needs less speech confidence than
     // `confident`; below this the words are too unsure to guess from.
-    double NearPhraseMinConfidence = 0.10);
+    double NearPhraseMinConfidence = 0.10,
+    // 14 Dec 2026 live run: four-word commands heard at 0.09-0.29 in Notepad were typed as text.
+    // A dictation of 3 words or more heard below UnsureDictationBelow is held, not
+    // typed: kind none, reason unsure; "type that" still types it. 0 turns it off.
+    double UnsureDictationBelow = 0.35);
 
 public sealed record AppSet(
     IReadOnlySet<string> Apps,

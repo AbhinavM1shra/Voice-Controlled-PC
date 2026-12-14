@@ -148,17 +148,93 @@ public class ExecutorTests
     }
 
     [Fact]
-    public async Task A_new_question_replaces_the_pending_one()
+    public async Task Unsure_new_words_do_not_replace_the_pending_question()
     {
+        // 14 Dec 2026 live run: one word from the room, 2 s after a question, took its place.
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
         var first = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
         var second = Intents.Command(IntentAction.Invoke, 0.65, Intents.Send);
+
+        await t.Executor.Run(first);
+        var unsure = await t.Executor.Run(second);
+
+        Assert.Same(first, t.Executor.Pending);
+        Assert.Equal(ActionStatus.Dropped, unsure.Status);
+    }
+
+    [Fact]
+    public async Task A_near_match_guess_does_not_replace_the_pending_question()
+    {
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
+        var first = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var guess = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send);
+        guess.Args[SafetyGate.NearHeardArg] = "click sand";
+
+        await t.Executor.Run(first);
+        await t.Executor.Run(guess);
+
+        Assert.Same(first, t.Executor.Pending);
+    }
+
+    [Fact]
+    public async Task A_clear_new_question_replaces_the_pending_one()
+    {
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.CloseWindow, new FakeHandler())), time: new ManualTime());
+        var first = Intents.Command(IntentAction.CloseWindow, 0.7, null);
+        var second = Intents.Command(IntentAction.CloseWindow, 0.95, null); // close always asks
 
         await t.Executor.Run(first);
         await t.Executor.Run(second);
 
         Assert.Same(second, t.Executor.Pending);
         Assert.Contains(t.Results, r => r.IntentId == first.IntentId && r.Status == ActionStatus.Dropped);
+    }
+
+    [Fact]
+    public async Task An_unsure_command_that_would_run_leaves_the_question_waiting()
+    {
+        var handler = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
+        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+
+        await t.Executor.Run(asked);
+        var safe = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send);
+        safe.Args[SafetyGate.NearHeardArg] = "click sand";
+        await t.Executor.Run(safe);
+
+        Assert.Same(asked, t.Executor.Pending);
+    }
+
+    [Fact]
+    public async Task A_new_command_that_runs_drops_an_older_question()
+    {
+        // 14 Dec 2026 live run: the yes to an older "open calculator?" landed between a plan's steps.
+        var handler = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
+        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var next = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send);
+
+        await t.Executor.Run(asked);
+        await t.Executor.Run(next).WaitAsync(Wait);
+
+        Assert.Null(t.Executor.Pending);
+        Assert.Null(t.Executor.Confirm());
+        Assert.Contains(t.Results, r => r.IntentId == asked.IntentId && r.Status == ActionStatus.Dropped);
+        Assert.Same(next, Assert.Single(handler.Calls));
+    }
+
+    [Fact]
+    public async Task A_later_part_of_the_same_utterance_keeps_its_question()
+    {
+        // "close this window and open chrome": the close asks, the open runs, the yes still closes.
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
+        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var part = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send) with { UtteranceId = asked.UtteranceId };
+
+        await t.Executor.Run(asked);
+        await t.Executor.Run(part).WaitAsync(Wait);
+
+        Assert.Same(asked, t.Executor.Pending);
     }
 
     [Fact]

@@ -385,6 +385,7 @@ public sealed class VoiceSession : IAsyncDisposable
             else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)
             {
                 answered.Add(given);
+                await RunHeldAsync(given, answered).ConfigureAwait(false);
             }
             times.ActionDoneMs = _clock.NowMs;
             var entry = VoiceLog.Entry(speech, [], answered, times, Options.LogWords);
@@ -406,8 +407,9 @@ public sealed class VoiceSession : IAsyncDisposable
         var actions = new List<ActionResult>();
         var refused = new List<string>();
         var windowChanged = false;
-        foreach (var (decision, understood) in results)
+        for (var index = 0; index < results.Count; index++)
         {
+            var (decision, understood) = results[index];
             var intent = understood;
             string? notAsked = null;
             if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
@@ -455,6 +457,22 @@ public sealed class VoiceSession : IAsyncDisposable
             actions.Add(result);
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
+            if (result.Status == ActionStatus.NeedsConfirm && results.Skip(index + 1).Any(r => r.intent is { Kind: not IntentKind.None }))
+            {
+                // 14 Dec 2026: "close calculator, start a new tab": the close asked, and the new tab
+                // went to Calculator before the yes. The rest of the list waits for the answer.
+                _held.AddRange(results.Skip(index + 1).Select(r => r.intent).OfType<Intent>());
+                _heldFor = result.IntentId;
+                Print($"  (the rest of the list, {_held.Count} more, waits for the answer)");
+                break;
+            }
+        }
+        // The held rest of a list goes only with its question (a clear new command, a no, the 10 s):
+        // stray words from the room leave both waiting (14 Dec 2026).
+        if (_held.Count > 0 && _bus.Pending?.IntentId != _heldFor)
+        {
+            Print($"  (the {_held.Count} held command{(_held.Count == 1 ? "" : "s")} of the last list dropped: their question is gone)");
+            _held.Clear();
         }
         times.ActionDoneMs = _clock.NowMs;
         if (_mode.Update(snapshot)) Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)})");
@@ -565,6 +583,63 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>Hands the answer to Block 8; the result it gave, or null when nothing was waiting.</summary>
+    /// <summary>The rest of a spoken list, after a part of it asked: run once the yes has acted.</summary>
+    private readonly List<Intent> _held = [];
+
+    /// <summary>The intent whose question the held commands wait on.</summary>
+    private int _heldFor;
+
+    /// <summary>
+    /// The answer to a list part's question came: after a yes that acted, the held commands run in
+    /// order, each read again on the window now in front, stopping again at the next question;
+    /// after a no or a failure they are dropped.
+    /// </summary>
+    private async Task RunHeldAsync(ActionResult answered, List<ActionResult> results)
+    {
+        if (_held.Count == 0) return;
+        if (answered.Status is not (ActionStatus.Done or ActionStatus.Already))
+        {
+            Print($"  (the rest of the list, {_held.Count} more, dropped: {ContractEnum.ToWire(answered.Status)})");
+            _held.Clear();
+            return;
+        }
+        while (_held.Count > 0)
+        {
+            var intent = _held[0];
+            _held.RemoveAt(0);
+            await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+            var fresh = CaptureSafely();
+            Prepare(fresh);
+            intent = intent.Kind == IntentKind.Command ? _pipeline.Rebind(intent, fresh) : intent;
+            Print($"  (held command {ContractEnum.ToWire(intent.Action)}, read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\")");
+            if (ActsOnForeground(intent.Action) && OnOwnConsole() is not null)
+            {
+                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
+                _pipeline.NotSent(intent.IntentId);
+                continue;
+            }
+            Interlocked.Increment(ref _acting);
+            ActionResult result;
+            try
+            {
+                result = await _bus.Publish(intent).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _acting);
+            }
+            Settle(result);
+            results.Add(result);
+            Report(result);
+            if (result.Status == ActionStatus.NeedsConfirm)
+            {
+                _heldFor = result.IntentId;
+                if (_held.Count > 0) Print($"  (the rest of the list, {_held.Count} more, waits for the answer)");
+                return;
+            }
+        }
+    }
+
     private async Task<ActionResult?> AnswerAsync(bool yes)
     {
         if (!yes)
@@ -615,7 +690,7 @@ public sealed class VoiceSession : IAsyncDisposable
             Print("  (nothing is waiting for an answer any more)");
             return;
         }
-        await AnswerAsync(yes).ConfigureAwait(false);
+        if (await AnswerAsync(yes).ConfigureAwait(false) is { } given) await RunHeldAsync(given, []).ConfigureAwait(false);
     });
 
     /// <summary>

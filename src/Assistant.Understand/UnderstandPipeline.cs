@@ -101,12 +101,20 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     {
         var steps = Steps(speech, screen);
         var results = new List<(ModeDecision decision, Intent? intent)>(steps.Count);
-        foreach (var (decision, intent, recovered) in steps)
+        foreach (var step in steps)
         {
-            // A recovered command is judged on the words it came from ("make that a command").
-            var words = recovered ?? speech;
+            var (decision, intent, recovered) = step;
+            // A recovered command is judged on the words it came from ("make that a command");
+            // a part of a spoken list on its own words.
+            var words = recovered ?? step.PartWords ?? speech;
             if (intent is null)
             {
+                results.Add((decision, intent));
+                continue;
+            }
+            if (intent.Args["reason"]?.GetValue<string>() == ReasonListStopped)
+            {
+                Escalation.ReportNotAsked(intent, "the list stopped here: the window changed, so this part is said again on the new one");
                 results.Add((decision, intent));
                 continue;
             }
@@ -118,12 +126,12 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             }
             // One intent: a plan's first step (the rest are queued), or the menu's pick.
             var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
-            foreach (var step in better)
+            foreach (var planned in better)
             {
                 var before = State.Save();
-                State.Apply(step, screen);
-                Changed(step, before);
-                results.Add((decision, step));
+                State.Apply(planned, screen);
+                Changed(planned, before);
+                results.Add((decision, planned));
             }
         }
         return results;
@@ -284,7 +292,11 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     /// <param name="Recovered">The earlier words a recovery command acted on, with this utterance's
     /// id; null for an ordinary result.</param>
-    private sealed record StepResult(ModeDecision Decision, Intent? Intent, SpeechResult? Recovered);
+    private sealed record StepResult(ModeDecision Decision, Intent? Intent, SpeechResult? Recovered)
+    {
+        /// <summary>A part of a spoken list: 6b is asked about these words alone, not the whole utterance.</summary>
+        public SpeechResult? PartWords { get; init; }
+    }
 
     /// <summary>Blocks 5, 6 and 7 on one utterance or part of one: one result, or two for "make that a command".</summary>
     /// <remarks>"scratch that" gives one: the delete of the last dictation.</remarks>
@@ -324,6 +336,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// </summary>
     private List<StepResult> Recover(string recovery, RouteResult route, SpeechResult speech, ScreenSnapshot screen)
     {
+        // As sure as its longer words (14 Dec 2026: "it" at 0.14 in "make it a command" made the
+        // delete and the command it vouches for too unsure to run).
+        speech = speech with { Confidence = ModeRouter.RecoveryConfidence(speech, route.Normalized) };
         var match = route.Match!;
         var span = Timing.Span(speech, route.Body.Skip(match.Start).Take(match.End - match.Start).Select(t => t.WordIndex));
         if (recovery == RecoveryCommands.TypeThat)
@@ -449,18 +464,23 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         // The list Part 2 started in this field, when the screen model cannot see it (2026-12-09).
         screen = State.WithTrackedList(screen);
         if (SpokenList(speech, screen) is { } listed) return listed;
-        var parts = Split(speech, screen) ?? Chain(speech, screen);
+        var parts = Split(speech, screen) ?? Chain(speech, screen) ?? CloseAppAlone(speech, screen);
         if (parts is null) return EndImplicitList(speech, screen) ?? Step(speech, screen);
 
         var results = new List<StepResult>();
         var current = screen;
-        foreach (var (part, offset) in parts)
+        foreach (var (part, offset, kind) in parts)
         {
+            if (kind == PartKind.Stopped)
+            {
+                results.Add(Stopped(part, current, offset));
+                continue;
+            }
             foreach (var step in Step(part, current))
             {
                 // A recovered intent's removed[] points into its own earlier words, not this utterance's.
                 if (step is { Intent: { } intent, Recovered: null }) ShiftWordIndices(intent, offset);
-                results.Add(step);
+                results.Add(kind == PartKind.Alone ? step with { PartWords = part } : step);
                 if (step.Intent?.Args["new_list_state"]?.GetValue<string>() is { } list && ContractEnum.TryParse<ListState>(list, out var state))
                 {
                     current = current with { ListState = state };
@@ -615,7 +635,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     }
 
     /// <summary>The parts to run, with each part's first word index, or null to run the utterance whole.</summary>
-    private List<(SpeechResult Part, int Offset)>? Split(SpeechResult speech, ScreenSnapshot screen)
+    private List<(SpeechResult Part, int Offset, PartKind Kind)>? Split(SpeechResult speech, ScreenSnapshot screen)
     {
         var words = speech.Words;
         if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Dictation) return null;
@@ -649,7 +669,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             else groups.Add((start, end, isCommand));
         }
         if (!groups.Any(g => g.Command)) return null;
-        return groups.Select(g => (Part(speech, g.From, g.To), g.From)).ToList();
+        return groups.Select(g => (Part(speech, g.From, g.To), g.From, PartKind.Grammar)).ToList();
     }
 
     /// <summary>The screen a later part will see: list_state follows the list commands.</summary>
@@ -670,7 +690,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// chained: a part that acts on a control after one that opens, switches, closes or
     /// minimises a window, since that control is on a screen Part 2 has not seen.
     /// </summary>
-    private List<(SpeechResult Part, int Offset)>? Chain(SpeechResult speech, ScreenSnapshot screen)
+    private List<(SpeechResult Part, int Offset, PartKind Kind)>? Chain(SpeechResult speech, ScreenSnapshot screen)
     {
         if (_config.MaxChainedCommands < 2 || _config.ChainConnectors.Count == 0) return null;
         if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Command) return null;
@@ -680,37 +700,128 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         var words = timed
             ? speech.Words
             : speech.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => new WordInfo(w, null, null, null)).ToList();
-        if (words.Count < 3 || !words.Any(w => _config.ChainConnectors.Contains(Text.TextNorm.Simplify(w.W)))) return null;
+        // 14 Dec 2026 live run: Parakeet writes a spoken list of commands with commas and full
+        // stops ("Open Calculator, open Chrome, switch to Calculator."), not "and", so the list went
+        // to 6b whole, which planned only its first command. A word ending in , . ; or ! ends a part.
+        bool Connector(int i) => _config.ChainConnectors.Contains(Text.TextNorm.Simplify(words[i].W));
+        bool EndsPart(int i) => i < words.Count - 1 && words[i].W.TrimEnd() is { Length: > 1 } w && w[^1] is ',' or '.' or ';' or '!';
+        if (words.Count < 3 || !Enumerable.Range(0, words.Count).Any(i => Connector(i) || EndsPart(i))) return null;
         if (Route(speech, screen, ZeroClock.Instance).AllPass) return null; // already one command
 
         var ranges = new List<(int From, int To)>();
         var from = 0;
         for (var i = 0; i < words.Count; i++)
         {
-            if (!_config.ChainConnectors.Contains(Text.TextNorm.Simplify(words[i].W))) continue;
-            if (i > from) ranges.Add((from, i));
-            from = i + 1;
+            if (Connector(i))
+            {
+                if (i > from) ranges.Add((from, i));
+                from = i + 1;
+            }
+            else if (EndsPart(i))
+            {
+                ranges.Add((from, i + 1));
+                from = i + 1;
+            }
         }
         if (from < words.Count) ranges.Add((from, words.Count));
         if (ranges.Count < 2 || ranges.Count > _config.MaxChainedCommands) return null;
+        // A list said with commas or full stops (Parakeet's way of writing one): each part on its own.
+        var punctuated = Enumerable.Range(0, words.Count).Any(EndsPart);
 
-        var parts = new List<(SpeechResult Part, int Offset)>();
+        SpeechResult Words(int start, int end) => timed
+            ? Part(speech, start, end)
+            : speech with { Text = string.Join(' ', words.Skip(start).Take(end - start).Select(w => w.W)), Words = [] };
+
+        var parts = new List<(SpeechResult Part, int Offset, PartKind Kind)>();
         var probe = screen;
         var windowChanged = false;
+        var anyGrammar = false;
         foreach (var (start, end) in ranges)
         {
-            var part = timed
-                ? Part(speech, start, end)
-                : speech with { Text = string.Join(' ', words.Skip(start).Take(end - start).Select(w => w.W)), Words = [] };
-            var route = Route(part, probe, ZeroClock.Instance);
-            if (route is not { AllPass: true, Decision.Mode: Mode.Command, Match: { IsFull: true } match } || match.Command.V2Action is not null) return null;
-            if (windowChanged && match.Pattern.Slot == SlotKind.Control) return null;
-            windowChanged |= match.Command.Action is IntentAction.OpenApp or IntentAction.SwitchApp
-                or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
-            probe = After(match, probe);
-            parts.Add((part, timed ? start : 0));
+            var offset = timed ? start : 0;
+            var said = Words(start, end);
+            foreach (var part in CloseApp(said, probe) ?? [said])
+            {
+                var route = Route(part, probe, ZeroClock.Instance);
+                var grammar = route is { AllPass: true, Decision.Mode: Mode.Command, Match: { IsFull: true } } && route.Match!.Command.V2Action is null;
+                // A control by name, or by its number on the screen ("click 2" is control c2 of the snapshot).
+                var onOldScreen = !grammar || route.Match!.Pattern.Slot == SlotKind.Control || route.Match.Command.Action == IntentAction.ClickNumber;
+                if (windowChanged && onOldScreen)
+                {
+                    // 14 Dec 2026: a part read on the screen before an earlier part changed the window
+                    // ("switch to calculator, click 2") would be matched against controls no longer in
+                    // front. The list stops here, and says so; the rest is said again on the new window.
+                    if (!punctuated) return null;
+                    parts.Add((Words(start, words.Count), offset, PartKind.Stopped));
+                    return anyGrammar ? parts : null;
+                }
+                if (!grammar)
+                {
+                    // An "and" chain is all commands or one request for 6b, as before; a part of a
+                    // spoken list that no command matches goes to 6b alone ("close the calculator").
+                    if (!punctuated) return null;
+                    parts.Add((part, offset, PartKind.Alone));
+                    continue;
+                }
+                anyGrammar = true;
+                var match = route.Match!;
+                windowChanged |= ChangesWindow(match.Command.Action);
+                probe = After(match, probe);
+                parts.Add((part, offset, PartKind.Grammar));
+            }
         }
-        return parts;
+        return anyGrammar ? parts : null;
+    }
+
+    /// <summary>How a part of an utterance is run.</summary>
+    private enum PartKind
+    {
+        /// <summary>A command the grammar matched (or Block 7's words between commands).</summary>
+        Grammar,
+        /// <summary>A part of a spoken list no command matched: Block 6b on its words alone.</summary>
+        Alone,
+        /// <summary>The list stops here: kind none, <see cref="ReasonListStopped"/>.</summary>
+        Stopped,
+    }
+
+    /// <summary>The reason on the part where a spoken list stopped (Block 11 says to say it again).</summary>
+    public const string ReasonListStopped = "list_stopped";
+
+    private StepResult Stopped(SpeechResult part, ScreenSnapshot screen, int offset)
+    {
+        var route = Route(part, screen, ZeroClock.Instance);
+        var span = Timing.Span(part, Enumerable.Range(0, part.Words.Count));
+        var intent = IntentFactory.Make(part, screen, _intentIds.Next(), _clock, IntentKind.None, IntentAction.None, null,
+            new JsonObject { ["heard"] = Text.TextNorm.Simplify(part.Text), ["reason"] = ReasonListStopped },
+            part.Confidence, span);
+        return new StepResult(route.Decision, intent, null);
+    }
+
+    /// <summary>
+    /// "close calculator" (14 Dec 2026 live run: no command, so the near match made it "open
+    /// calculator"): close_window works on the window in front, so the words are "switch to
+    /// calculator" then "close window". The close asks first, as every close does, on the app's
+    /// own window. Null: not close (quit, shut, exit) followed by an app switch_app would take.
+    /// </summary>
+    private List<SpeechResult>? CloseApp(SpeechResult part, ScreenSnapshot screen)
+    {
+        var said = Text.TextNorm.Simplify(part.Text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (said.Length < 2 || said[0] is not ("close" or "quit" or "shut" or "exit")) return null;
+        var app = said.Skip(said[1] is "the" or "down" ? 2 : 1).ToArray();
+        if (app.Length == 0 || app is ["window"] or ["app"] || _config.DeicticWords.Contains(app[0])) return null;
+        var timed = part.Words.Count > 0;
+        SpeechResult Phrase(string text) => timed ? Said(part, text, 0) : part with { Text = text, Words = [] };
+        var switchTo = Phrase("switch to " + string.Join(' ', app));
+        if (Route(switchTo, screen, ZeroClock.Instance) is not { AllPass: true, Match: { IsFull: true, Command.Action: IntentAction.SwitchApp } }) return null;
+        return [switchTo, timed ? Said(part, "close window", part.Words.Count - 1) : Phrase("close window")];
+    }
+
+    /// <summary>"close calculator" said on its own, in command mode.</summary>
+    private List<(SpeechResult Part, int Offset, PartKind Kind)>? CloseAppAlone(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Command) return null;
+        if (Route(speech, screen, ZeroClock.Instance) is { AllPass: true, Near: null }) return null; // already a command
+        return CloseApp(speech, screen) is { } two ? two.Select(p => (p, 0, PartKind.Grammar)).ToList() : null;
     }
 
     /// <summary>Words [from, to) as their own speech.final. Timing fields stay the utterance's, so spans line up.</summary>

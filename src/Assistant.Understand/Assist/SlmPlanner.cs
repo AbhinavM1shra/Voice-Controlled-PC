@@ -380,9 +380,16 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         dropped = [];
         var kept = new List<PlannedStep>();
         var tabs = (said.Contains("tab") || said.Contains("tabs")) && !said.Contains("window");
+        var windowStep = steps.Any(s => s.Tool == Window);
         foreach (var original in steps)
         {
             var step = tabs ? AsTabKeys(original, said, TextNorm.Simplify(heard)) : original;
+            if (!windowStep && AsWindowStep(step, said) is { } sized)
+            {
+                SlmRepairs.Hit($"keys nobody said became window {sized.Text("action")}");
+                step = sized;
+                windowStep = true;
+            }
             if (!ReferenceEquals(step, original)) SlmRepairs.Hit($"browser tab: {original.Tool} became keys");
             if (step.Tool is TypeText or UiSetValue) // Phase 3: ui_set_value's text comes from the person too
             {
@@ -424,6 +431,33 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         }
         return kept;
     }
+
+    /// <summary>
+    /// 14 Dec 2026 live run: "open calculator and make it full screen" planned open_app, then
+    /// press_keys Ctrl+Shift+Enter, which did nothing and was reported done (keys are not checked).
+    /// A press_keys step none of whose keys were said, in a plan with no window step, when the words
+    /// ask to maximise, minimise or restore (<see cref="StrictWindowWords"/>; never close), is that window
+    /// step. Null: leave the step as it is.
+    /// </summary>
+    private static PlannedStep? AsWindowStep(PlannedStep step, HashSet<string> said)
+    {
+        if (step.Tool != PressKeys || step.Text("keys") is not { Length: > 0 } keys) return null;
+        var parts = keys.ToLowerInvariant().Split(['+', ' ', '-'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Any(p => said.Contains(p) || (p is "ctrl" && said.Contains("control")) || (p is "win" && said.Contains("windows")) || (p is "esc" && said.Contains("escape")))) return null;
+        foreach (var (action, cues) in StrictWindowWords)
+        {
+            if (cues.Any(c => Contains(said, c))) return new(Window, new JsonObject { ["action"] = action });
+        }
+        return null;
+    }
+
+    /// <summary>Only words that mean nothing but the window's size: not "down" (scroll down) or "back" (go back).</summary>
+    private static readonly (string Action, string[] Cues)[] StrictWindowWords =
+    [
+        ("maximize", ["maximize", "maximise", "maximized", "maximised", "full screen", "fullscreen", "whole screen", "entire screen"]),
+        ("minimize", ["minimize", "minimise", "minimized", "minimised"]),
+        ("restore", ["restore", "unmaximize", "unmaximise"]),
+    ];
 
     /// <summary>
     /// "Tab" said and "window" not: a browser tab is not a window or an app (field run 10 Dec, 14:12:

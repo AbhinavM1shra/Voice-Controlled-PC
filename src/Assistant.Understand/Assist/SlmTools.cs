@@ -76,7 +76,30 @@ public static partial class SlmTools
         }
         catch (JsonException)
         {
+            // 14 Dec 2026: Qwen3 often closes the arguments and then writes more ("{"keys": "escape"}}"
+            // and a stray word, or the same word over and over): the object it wrote first is the call.
+            if (FirstObject(raw) is { } first)
+            {
+                SlmRepairs.Hit($"{name}: text after the arguments dropped");
+                return new SlmToolCall(name, first, first.ToJsonString());
+            }
             return new SlmToolCall(name, null, raw);
+        }
+    }
+
+    /// <summary>The JSON object <paramref name="raw"/> starts with, whatever follows it; null if it does not start with a whole one.</summary>
+    internal static JsonObject? FirstObject(string raw)
+    {
+        var text = raw.TrimStart();
+        if (!text.StartsWith('{')) return null;
+        try
+        {
+            var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(text), new JsonReaderOptions { AllowTrailingCommas = true });
+            return JsonNode.Parse(ref reader) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

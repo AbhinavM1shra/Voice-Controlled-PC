@@ -52,9 +52,21 @@ public class Block5PortTests
         Assert.All(results, r => Assert.Equal(IntentKind.Command, r.Intent!.Kind));
     }
 
+    // 14 Dec 2026 live run: Parakeet writes a spoken list with commas and full stops, not "and".
+    [Theory]
+    [InlineData("Open Calculator, open Chrome, switch to Calculator.", new[] { IntentAction.OpenApp, IntentAction.OpenApp, IntentAction.SwitchApp })]
+    [InlineData("Copy. Paste. Undo.", new[] { IntentAction.Copy, IntentAction.Paste, IntentAction.Undo })]
+    [InlineData("Open Notepad, then switch to Chrome.", new[] { IntentAction.OpenApp, IntentAction.SwitchApp })]
+    public void Commas_and_full_stops_split_a_list_of_commands(string said, IntentAction[] actions)
+    {
+        var results = CommandMode().SayAll($"{said} | 0.95");
+
+        Assert.Equal(actions, results.Select(r => r.Intent!.Action));
+    }
+
     [Theory]
     [InlineData("open notepad and write a letter to mum")]                       // a part is not a command
-    [InlineData("copy and paste and undo and scroll down and scroll up")]        // five: more than chain.max_commands
+    [InlineData("copy and paste and undo and scroll down and scroll up and copy and paste and undo and redo")] // nine: more than chain.max_commands (8)
     [InlineData("open word and click send")]                                     // a control after the window changed
     [InlineData("and copy")]                                                     // one part
     public void Otherwise_unchanged_one_result(string said)
@@ -261,5 +273,75 @@ public class Block5PortTests
         Assert.Equal(Run.Data.Config.KnownApps, withApps.Config.KnownApps);
         Assert.Contains("run", withApps.Config.InstalledApps);
         Assert.Empty(Run.Data.Config.InstalledApps);
+    }
+}
+
+/// <summary>14 Dec 2026 live runs: a spoken list, each part on its own; "close calculator"; "start a new tab".</summary>
+public class SpokenListTests
+{
+    private static Run CommandMode()
+    {
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        return run;
+    }
+
+    [Theory]
+    [InlineData("close calculator")]
+    [InlineData("close the calculator")]
+    [InlineData("quit notepad")]
+    public void Close_an_app_is_switch_to_it_then_close_its_window(string said)
+    {
+        var results = CommandMode().SayAll($"{said} | 0.95");
+
+        Assert.Equal([IntentAction.SwitchApp, IntentAction.CloseWindow], results.Select(r => r.Intent!.Action));
+    }
+
+    [Theory]
+    [InlineData("start a new tab")]
+    [InlineData("new tab")]
+    [InlineData("open a new tab")]
+    public void New_tab_presses_ctrl_t(string said)
+    {
+        var (_, intent) = Assert.Single(CommandMode().SayAll($"{said} | 0.95"));
+
+        Assert.Equal(IntentAction.PressKeys, intent!.Action);
+        Assert.Equal(["ctrl", "t"], intent.Args["keys"]!.AsArray().Select(k => k!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void The_live_list_runs_every_part()
+    {
+        var results = CommandMode().SayAll("Switch to Chrome. Switch to Calculator. Close Calculator. Start a new tab. | 0.95");
+
+        Assert.Equal([IntentAction.SwitchApp, IntentAction.SwitchApp, IntentAction.SwitchApp, IntentAction.CloseWindow, IntentAction.PressKeys],
+            results.Select(r => r.Intent!.Action));
+    }
+
+    [Fact]
+    public void A_part_no_command_matches_is_left_to_6b_on_its_own()
+    {
+        var results = CommandMode().SayAll("Open Notepad, write a letter to mum. | 0.95");
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(IntentAction.OpenApp, results[0].Intent!.Action);
+        Assert.Equal(IntentKind.None, results[1].Intent!.Kind);
+    }
+
+    [Fact]
+    public void A_click_after_the_window_changed_stops_the_list_there()
+    {
+        var results = CommandMode().SayAll("Open Calculator, open Chrome, switch to Calculator, click 2, switch to Chrome. | 0.95");
+
+        Assert.Equal(4, results.Count);
+        Assert.Equal([IntentAction.OpenApp, IntentAction.OpenApp, IntentAction.SwitchApp], results.Take(3).Select(r => r.Intent!.Action));
+        Assert.Equal(UnderstandPipeline.ReasonListStopped, results[3].Intent!.Args["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void An_and_chain_with_a_part_that_is_no_command_still_goes_whole()
+    {
+        var (_, intent) = Assert.Single(CommandMode().SayAll("open notepad and write a letter to mum | 0.95"));
+        Assert.Equal(IntentKind.None, intent!.Kind);
     }
 }

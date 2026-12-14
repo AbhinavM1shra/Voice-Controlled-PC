@@ -181,6 +181,8 @@ public sealed class CommandCatalog
             {
                 "true" => JsonValue.Create(true),
                 "false" => JsonValue.Create(false),
+                // A fixed key chord ("ctrl+t"): the same key list a spoken "press control t" gives.
+                _ when key == "keys" => new JsonArray([.. value.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(k => (JsonNode)JsonValue.Create(k))]),
                 _ when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) => JsonValue.Create(n),
                 _ => JsonValue.Create(value),
             };

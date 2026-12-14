@@ -124,11 +124,12 @@ public class SlmPlanTests
     public async Task A_newer_question_drops_the_whole_plan()
     {
         var scroll = new FakeHandler();
-        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll), (IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll), (IntentAction.CloseWindow, new FakeHandler())), time: new ManualTime());
         var plan = Plan((IntentAction.Scroll, null), (IntentAction.Scroll, null));
         await RunAll(t, plan);
 
-        var newer = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        // A clear new command that asks (close always does); unsure words would leave the plan's question.
+        var newer = Intents.Command(IntentAction.CloseWindow, 0.95, null);
         await t.Executor.Run(newer);
 
         Assert.Same(newer, t.Executor.Pending);

@@ -142,6 +142,32 @@ public class RecoveryTests
         Assert.True(command.IntentId > delete.IntentId);
     }
 
+    [Theory]
+    [InlineData("make:0.95 it:0.14 a:1 command.:0.99 | 0.14")]      // 14 Dec 2026 live run
+    [InlineData("make:0.9 that:0.9 a:0.04 command:0.97 | 0.04")]
+    public void An_unsure_short_word_does_not_hide_make_that_a_command(string line)
+    {
+        var run = new Run();
+        run.Say("select all | 0.5");
+
+        var results = run.SayAll(line);
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(RecoveryCommands.MakeThatACommand, Arg(results[0].Intent!, "recovery"));
+        Assert.Equal(IntentAction.Select, results[1].Intent!.Action);
+    }
+
+    [Fact]
+    public void An_unsure_long_word_still_makes_make_that_a_command_unsure()
+    {
+        var run = new Run();
+        run.Say("select all | 0.5");
+
+        var (_, intent) = Assert.Single(run.SayAll("make:0.95 that:0.95 a:1 command:0.2 | 0.2"));
+
+        Assert.NotEqual(RecoveryCommands.MakeThatACommand, intent!.Args["recovery"]?.GetValue<string>());
+    }
+
     [Fact]
     public void An_escaped_dictation_runs_without_its_escape_word()
     {

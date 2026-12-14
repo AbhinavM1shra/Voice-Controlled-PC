@@ -59,6 +59,17 @@ public class NearPhraseTests
         Assert.Null(intent.Args[UnderstandPipeline.NearHeardArg]);
     }
 
+    [Theory]
+    [InlineData("close calculator | 0.81")]   // 14 Dec 2026 live run: became "open calculator"
+    [InlineData("shut notepad | 0.81")]
+    public void A_different_command_verb_is_no_mishearing(string line)
+    {
+        var (_, intent) = CommandMode().Say(line);
+
+        Assert.Null(intent!.Args[UnderstandPipeline.NearHeardArg]);
+        Assert.NotEqual(IntentAction.OpenApp, intent.Action);
+    }
+
     [Fact]
     public void A_word_naming_a_different_thing_is_no_mishearing()
     {

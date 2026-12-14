@@ -90,12 +90,33 @@ public sealed class Executor : IDisposable, IIntentRunner
                 case GateDecision.Ask:
                     return Task.FromResult(Ask(intent, verdict.Reason ?? GateReasons.Confidence));
             }
+            if (intent.Action != IntentAction.Stop) DropOlderQuestion(intent);
             return intent.Action == IntentAction.Stop ? Task.FromResult(Stop(intent)) : Enqueue(intent);
         }
         catch (Exception e)
         {
             return Task.FromResult(Publish(intent, Failure(intent, e), [], e.ToString()));
         }
+    }
+
+    /// <summary>
+    /// 14 Dec 2026 live run: "open calculator?" was asked, then a plan for Chrome ran, then the
+    /// "yes" opened Calculator between the plan's steps, and Ctrl+T went to Calculator. A question
+    /// from an earlier utterance is dropped when something new runs: the yes must never land on a
+    /// screen the person has since moved on from. The same utterance's later parts keep it.
+    /// </summary>
+    private void DropOlderQuestion(Intent intent)
+    {
+        PendingConfirm? stale;
+        lock (_lock)
+        {
+            stale = _pending is { } p && p.Intent.UtteranceId != intent.UtteranceId && Clear(intent) ? p : null;
+            if (stale is not null) _pending = null;
+        }
+        if (stale is null) return;
+        stale.Timer?.Dispose();
+        Publish(stale.Intent, ActOutcome.Dropped(), [], "a newer command ran, so this question was dropped");
+        SkipFollowers(stale.Followers, "a newer command ran before the plan's question was answered");
     }
 
     /// <summary>The user said yes: runs the pending intent. Null when nothing is waiting (or it expired).</summary>
@@ -161,8 +182,25 @@ public sealed class Executor : IDisposable, IIntentRunner
 
     // ---- Asking ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// 14 Dec 2026 live run: a question was asked, and 2 s later one word from the room (a near-match
+    /// guess) asked its own and the first was gone. A waiting question from an earlier utterance gives
+    /// way only to a clear command: at Block 9's run confidence or more, and no near-match guess.
+    /// </summary>
+    private bool Clear(Intent intent) =>
+        intent.Kind == IntentKind.Command
+        && intent.Confidence >= _gate.Options.RunAt - 1e-9
+        && intent.Args[SafetyGate.NearHeardArg] is null;
+
     private ActionResult Ask(Intent intent, string reason)
     {
+        PendingConfirm? waiting;
+        lock (_lock) waiting = _pending;
+        if (waiting is not null && waiting.Intent.UtteranceId != intent.UtteranceId && !Clear(intent))
+        {
+            // The new words are unsure: the question already waiting stays, and these are let go.
+            return Publish(intent, ActOutcome.Dropped(), [], $"a question is already waiting (intent {waiting.Intent.IntentId}); these unsure words do not replace it");
+        }
         // The screen the user is asked about: a "yes" must still find that app in front (PreFlight).
         var pending = new PendingConfirm(intent) { AskedOn = CurrentScreen(), PlanId = PlanOf(intent)?.Id };
         pending.Timer = _time.CreateTimer(_ => Expire(pending), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -677,6 +715,7 @@ public static class HeardHint
     {
         "no_match", "not_valid_in_state", "not_said_alone", "not_confident", "no_control_match",
         "slm_not_a_command", "slm_unavailable", "slm_invalid",
+        "unsure", // a longer dictation heard too unsure to type (14 Dec 2026)
     };
 
     /// <summary>

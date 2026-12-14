@@ -36,9 +36,10 @@ public sealed record VoiceOptions
     public bool StartSlm { get; init; } = true;
     /// <summary>
     /// Block 9: a spoken yes to a question counts only at this speech confidence or more (a no at
-    /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). --yes-confidence sets it.
+    /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). Was 0.8 until 14 Dec 2026: real yeses at
+    /// 0.70-0.79 were refused again and again, and one refusal dropped a plan step. --yes-confidence sets it.
     /// </summary>
-    public double YesMinConfidence { get; init; } = 0.8;
+    public double YesMinConfidence { get; init; } = 0.7;
     /// <summary>Block 5's near-command match (14 Dec 2026); --no-near-match turns it off, as before.</summary>
     public bool NearMatch { get; init; } = true;
 

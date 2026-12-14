@@ -55,11 +55,12 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
         // Only fillers ("um uh"): nothing to type.
         var empty = text.Length == 0;
         var noise = !empty && IsNoise(speech, words.Count, escape);
-        if (noise) empty = true;
+        var unsure = !empty && !noise && IsUnsure(speech, words.Count, escape);
+        if (noise || unsure) empty = true;
         return IntentFactory.Make(speech, screen, intentId, clock,
             empty ? IntentKind.None : IntentKind.Dictation,
             empty ? IntentAction.None : IntentAction.TypeText,
-            Targets.FocusedField(screen), noise ? Noise(args) : IntentArgs.From(args), speech.Confidence,
+            Targets.FocusedField(screen), noise ? Noise(args) : unsure ? Held(args, TextNorm.Simplify(speech.Text)) : IntentArgs.From(args), speech.Confidence,
             Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
     }
 
@@ -87,6 +88,29 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
     /// </summary>
     public bool IsNoise(SpeechResult speech, int wordCount, int? escapeIndex = null) =>
         escapeIndex is null && wordCount > 0 && wordCount <= config.Thresholds.NoiseMaxWords && speech.Confidence < config.Thresholds.NoiseBelow;
+
+    /// <summary>The kind none reason for a longer dictation heard too unsure to type.</summary>
+    public const string ReasonUnsure = "unsure";
+
+    /// <summary>
+    /// 14 Dec 2026 live run: with Notepad focused, four-word commands heard at 0.09-0.29 were typed
+    /// into the document. <see cref="UnsureMinWords"/> words or more, heard below
+    /// thresholds.unsure_dictation_below: held, not typed. "type that" types them (the words stay
+    /// in memory as the last heard, never in the log). "literal ..." is always typed.
+    /// </summary>
+    public bool IsUnsure(SpeechResult speech, int wordCount, int? escapeIndex = null) =>
+        escapeIndex is null && wordCount >= UnsureMinWords && speech.Confidence < config.Thresholds.UnsureDictationBelow;
+
+    /// <summary>Shorter dictations are judged by the noise rule only.</summary>
+    public const int UnsureMinWords = 3;
+
+    private static System.Text.Json.Nodes.JsonObject Held(DictationArgs args, string heard)
+    {
+        var json = IntentArgs.From(args);
+        json["reason"] = ReasonUnsure;
+        json["heard"] = heard; // for Block 11's "Heard '...'. Say 'type that' to type it."
+        return json;
+    }
 
     private static System.Text.Json.Nodes.JsonObject Noise(DictationArgs args)
     {

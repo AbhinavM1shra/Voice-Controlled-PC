@@ -40,7 +40,7 @@ const string Usage = """
       --slm              Block 6b: check the model (starting it if it is not running), ask it a test
                          question, then exit
       --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
-      --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.8)
+      --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.7)
       --no-near-match    Block 5: words that match no command as heard are never taken for the
                          command spelled closest ("make that world" -> make that bold); as before 14 Dec
 

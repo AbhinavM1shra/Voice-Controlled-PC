@@ -21,6 +21,11 @@ thresholds:
   # noise_dictation_max_words: 0 turns this off.
   noise_dictation_below: 0.30
   noise_dictation_max_words: 2
+  # 14 Dec 2026 live run: four-word commands heard at 0.09-0.29 with Notepad focused were typed
+  # into the document. A longer dictation heard below unsure_dictation_below is held, not typed
+  # (kind none, reason unsure: "Didn't catch that"); "type that" still types it. In the logs up
+  # to 14 Dec this holds 16 of 93 dictations of 3+ words. 0 turns it off.
+  unsure_dictation_below: 0.35
   # Near-command match (14 Dec 2026, recorded test: "he stored the window", "make that world",
   # "we go back", "open loadpad"). Command mode only, and only when no phrase matched as heard:
   # the words stand for the one valid phrase spelled closest, if it scores at least
@@ -60,7 +65,7 @@ pauses:
 # is a whole command on its own. Otherwise the utterance runs whole, as before.
 chain:
   connectors: [and, then]
-  max_commands: 4
+  max_commands: 8
 
 # Names the <app> slot of "open <app>" / "switch to <app>" accepts, with the dictation_style apps
 # below. The snapshot does not list installed apps, so this is a fixed list. Without it the slot

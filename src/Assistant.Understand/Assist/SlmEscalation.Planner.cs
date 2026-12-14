@@ -534,8 +534,20 @@ public sealed partial class SlmEscalation
             return;
         }
         var aimed = _planner.AimAtApps(SlmPlanner.KeepSaid(read, heard, out _), screen).Take(_config.MaxPlanSteps).ToList();
-        if (aimed.Count == 0 || aimed[0].Tool != run.Steps[0].Tool || !JsonNode.DeepEquals(aimed[0].Args, run.Steps[0].Args)) return;
-        run.Steps = aimed;
+        if (aimed.Count == 0) return;
+        if (aimed[0].Tool != run.Steps[0].Tool)
+        {
+            // The whole plan starts with another action than the one already running: its later steps
+            // were meant to follow that one, so they are not run after this one. Said, not silent.
+            Log?.Invoke($"slm plan #{run.Id}: the rest starts with {SlmPlanner.Describe(aimed[0])}, not the step already started; step 1 is the whole plan");
+            return;
+        }
+        // 14 Dec 2026 live run: "open calculator and maximize it" ran only step 1, because the whole
+        // plan's step 1 was written a little differently (the app's name) and the rest was dropped
+        // without a word. The step already running stands; the rest follows it.
+        if (!JsonNode.DeepEquals(aimed[0].Args, run.Steps[0].Args))
+            Log?.Invoke($"slm plan #{run.Id}: step 1 in the whole plan reads {SlmPlanner.Describe(aimed[0])}; the one started stands");
+        run.Steps = [run.Steps[0], .. aimed.Skip(1)];
         Log?.Invoke($"slm plan #{run.Id}: the rest decoded: {SlmPlanner.ReadBack(aimed)}");
     }
 

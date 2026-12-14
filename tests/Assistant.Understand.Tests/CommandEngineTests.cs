@@ -65,20 +65,51 @@ public class CommandEngineTests
     }
 
     [Fact]
-    public void Two_equally_good_controls_ask_the_user()
+    public void Two_controls_with_the_same_name_are_one_button_not_a_question()
     {
+        // Until 14 Dec this asked "Send, or Send?", which nobody can answer (live run: Notepad's
+        // save box asked "Don't save, or Don't save?" five times). The one that can be clicked wins.
         var run = new Run();
         var screen = run.Screen.Current with
         {
-            Controls = [.. run.Screen.Current.Controls, new ControlInfo("c9", "Send", "MenuItem", "SendMenu", [0, 0, 10, 10], [ControlPattern.Invoke], true)],
+            Controls = [.. run.Screen.Current.Controls, new ControlInfo("c9", "Send", "MenuItem", "SendMenu", [0, 0, 0, 0], [ControlPattern.Invoke], true)],
         };
         var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click send | 0.93");
         var (_, intent) = run.Process(speech, screen);
 
+        Assert.Equal(IntentKind.Command, intent!.Kind);
+        Assert.Equal("c1", intent.Target!.ControlId);
+    }
+
+    [Fact]
+    public void Of_two_same_named_controls_the_one_with_a_size_on_screen_is_clicked()
+    {
+        var run = new Run();
+        run.Screen.SetFieldFocused(false);
+        var hidden = new ControlInfo("c20", "Don't save", "Text", "", [0, 0, 0, 0], [], true);
+        var button = new ControlInfo("c21", "Don't save", "Button", "SecondaryButton", [400, 300, 90, 32], [ControlPattern.Invoke], true) { Landmark = "dialog" };
+        var screen = run.Screen.Current with { Controls = [.. run.Screen.Current.Controls, hidden, button] };
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click don't save | 0.96");
+        var (_, intent) = run.Process(speech, screen);
+
+        Assert.True(intent!.Kind == IntentKind.Command, intent.Args.ToJsonString());
+        Assert.Equal("c21", intent.Target!.ControlId);
+    }
+
+    [Fact]
+    public void Two_different_names_about_as_close_still_ask()
+    {
+        var run = new Run();
+        var screen = run.Screen.Current with
+        {
+            Controls = [.. run.Screen.Current.Controls,
+                new ControlInfo("c30", "Save draft", "Button", "", [0, 0, 50, 20], [ControlPattern.Invoke], true),
+                new ControlInfo("c31", "Save drafts", "Button", "", [60, 0, 50, 20], [ControlPattern.Invoke], true)],
+        };
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click save draft | 0.93");
+        var (_, intent) = run.Process(speech, screen);
+
         Assert.Equal(IntentKind.Clarify, intent!.Kind);
-        var args = IntentArgs.Read<ClarifyArgs>(intent.Args);
-        Assert.Equal("Send, or Send?", args.Question);
-        Assert.Equal(["c1", "c9"], args.Options.Select(o => o.ControlId));
     }
 
     [Fact]

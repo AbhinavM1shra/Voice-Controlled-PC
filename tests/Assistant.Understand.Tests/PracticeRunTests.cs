@@ -27,7 +27,7 @@ public class PracticeRunTests
 
     [Theory]
     [InlineData("hello | 0.30")]                     // at the threshold: typed
-    [InlineData("see you there | 0.2")]              // three words: typed, however faint
+    [InlineData("see you there | 0.40")]             // three words above unsure_dictation_below: typed
     [InlineData("literal bus | 0.2")]                // "literal" always types
     public void Longer_or_clearer_dictation_is_still_typed(string line)
     {
@@ -35,6 +35,39 @@ public class PracticeRunTests
 
         Assert.Equal(IntentKind.Dictation, intent!.Kind);
         Assert.Null(intent.Args["reason"]);
+    }
+
+    [Theory]
+    [InlineData("press control said | 0.29")]        // 14 Dec live run: a command heard as four unsure words
+    [InlineData("see you there | 0.2")]
+    public void Three_or_more_very_unsure_words_are_held_not_typed(string line)
+    {
+        var (decision, intent) = new Run(FakeApp.Word).Say(line);
+
+        Assert.Equal(Mode.Dictation, decision.Mode);
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(DictationEngine.ReasonUnsure, intent.Args["reason"]!.GetValue<string>());
+        Assert.Equal(line.Split(" | ")[0], intent.Args["heard"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Type_that_types_a_held_dictation()
+    {
+        var run = new Run(FakeApp.Word);
+        run.Say("see you there | 0.2");
+
+        var (_, intent) = run.Say("type that | 0.95");
+
+        Assert.Equal(IntentKind.Dictation, intent!.Kind);
+        Assert.Contains("see you there", intent.Args["text"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Unsure_dictation_below_set_to_zero_turns_the_hold_off()
+    {
+        var off = Run.Data with { Config = Run.Data.Config with { Thresholds = Run.Data.Config.Thresholds with { UnsureDictationBelow = 0 } } };
+        var (_, intent) = new Run(FakeApp.Word, data: off).Say("see you there | 0.2");
+        Assert.Equal(IntentKind.Dictation, intent!.Kind);
     }
 
     [Fact]

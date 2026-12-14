@@ -126,7 +126,8 @@ public sealed class ModeRouter
             ValidInState: best is null || best.Command.IsValidIn(screen.ListState),
             // v1 simplification: the whole utterance is the phrase, or it is not said alone.
             SaidAlone: best is { IsFull: true },
-            Confident: Score.AtLeast(RoutingConfidence(speech, normalized),
+            Confident: Score.AtLeast(best is { IsFull: true } && best.Command.Args["recovery"] is not null
+                    ? RecoveryConfidence(speech, normalized) : RoutingConfidence(speech, normalized),
                 near is null ? _config.Thresholds.Confident : _config.Thresholds.NearPhraseMinConfidence));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
 
@@ -170,6 +171,9 @@ public sealed class ModeRouter
         // A word that names a different thing ("close this tab" is no "close this app"): no guess.
         var phraseWords = words.ToHashSet(StringComparer.Ordinal);
         if (said.Any(w => !phraseWords.Contains(w) && _config.Routing.ObjectWords.Contains(w))) return null;
+        // A command verb the phrase lacks (14 Dec 2026 live run: "close calculator" became "open
+        // calculator", one letter-edit closer than any close command): a different command, no guess.
+        if (said.Any(w => !phraseWords.Contains(w) && _config.Routing.CommandVerbs.Contains(w))) return null;
         var tokens = words.Select((w, i) => new NormToken(w, heard[Math.Min(heard.Count - 1, i * heard.Count / words.Length)].WordIndex)).ToList();
         tokens[^1] = tokens[^1] with { WordIndex = heard[^1].WordIndex };
         var matches = Matches(tokens, live, maxNameWords, commandMode: true);
@@ -337,6 +341,24 @@ public sealed class ModeRouter
     /// confidences: then the mean confidence of the words that remain. The fragments are what
     /// pulled the utterance score down, and they are no longer part of the command (example C).
     /// </summary>
+    /// <summary>
+    /// "make it a command", "type that", "scratch that" said as a whole: the least sure word of 3
+    /// letters or more. 14 Dec 2026 live run: "Make it a command." came at 0.95 0.14 1.00 0.99, and
+    /// "it" alone made it too unsure, so it was held as unsure dictation. These only act on words
+    /// already heard, and what they give is judged on those words' own confidence.
+    /// </summary>
+    public static double RecoveryConfidence(SpeechResult speech, NormalizedUtterance normalized)
+    {
+        if (speech.Words.Count == 0) return speech.Confidence;
+        var confs = normalized.Tokens
+            .Where(t => t.Text.Length >= 3)
+            .Select(t => t.WordIndex).Distinct()
+            .Select(i => i < speech.Words.Count ? speech.Words[i].Conf : null)
+            .ToList();
+        if (confs.Count == 0 || confs.Any(c => c is null)) return speech.Confidence;
+        return Score.Round(confs.Min(c => c!.Value));
+    }
+
     public static double RoutingConfidence(SpeechResult speech, NormalizedUtterance normalized)
     {
         if (!normalized.DroppedStammer || speech.Words.Count == 0) return speech.Confidence;

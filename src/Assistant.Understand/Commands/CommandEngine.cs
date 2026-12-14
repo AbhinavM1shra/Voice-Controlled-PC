@@ -32,7 +32,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         {
             case SlotKind.Control:
             {
-                var ranked = matcher.Rank(match.SlotText, screen.Controls);
+                var ranked = OneOfEachName(matcher.Rank(match.SlotText, screen.Controls));
                 var candidates = ranked.Where(r => Score.AtLeast(r.Score, _t.ClarifyFloor)).ToList();
                 if (candidates.Count >= 2 && Score.AtMost(candidates[0].Score - candidates[1].Score, _t.ClarifyWithin))
                 {
@@ -141,11 +141,41 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     public bool FindsNoControl(PhraseMatch match, ScreenSnapshot screen)
     {
         if (match.Pattern.Slot != SlotKind.Control) return false;
-        var ranked = matcher.Rank(match.SlotText, screen.Controls);
+        var ranked = OneOfEachName(matcher.Rank(match.SlotText, screen.Controls));
         var candidates = ranked.Where(r => Score.AtLeast(r.Score, _t.ClarifyFloor)).ToList();
         var clarify = candidates.Count >= 2 && Score.AtMost(candidates[0].Score - candidates[1].Score, _t.ClarifyWithin);
         return !clarify && (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept));
     }
+
+    /// <summary>
+    /// One control per name, in rank order (14 Dec 2026 live run: "click on don't save" in Notepad's
+    /// save box asked "Don't save, or Don't save?" five times). Controls with the same name are the
+    /// same button to the user, so asking between them cannot be answered. Kept: the one that can be
+    /// clicked, that is the one with a size on screen, then in a dialog, then with Invoke, then a
+    /// button, then the first ranked; it keeps the best score of its name.
+    /// </summary>
+    internal static IReadOnlyList<ControlScore> OneOfEachName(IReadOnlyList<ControlScore> ranked)
+    {
+        if (ranked.Count < 2) return ranked;
+        return ranked
+            .Select((r, order) => (r, order))
+            .GroupBy(x => x.r.Control.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var best = g.Max(x => x.r.Score);
+                var kept = g.OrderByDescending(x => Clickable(x.r.Control)).ThenBy(x => x.order).First();
+                return (r: kept.r with { Score = best }, order: g.Min(x => x.order));
+            })
+            .OrderByDescending(x => x.r.Score).ThenBy(x => x.order)
+            .Select(x => x.r)
+            .ToList();
+    }
+
+    private static int Clickable(ControlInfo c) =>
+        (c.Rect.Count == 4 && c.Rect[2] > 0 && c.Rect[3] > 0 ? 8 : 0)
+        + (c.Landmark == "dialog" ? 4 : 0)
+        + (c.Patterns.Contains(ControlPattern.Invoke) ? 2 : 0)
+        + (string.Equals(c.ControlType, "button", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
 
     private static IntentTarget? TargetOf(CommandDef command, ScreenSnapshot screen) => command.Target switch
     {

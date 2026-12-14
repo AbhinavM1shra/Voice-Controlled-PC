@@ -44,7 +44,7 @@ public static class BlockLines
                 lines.Add($"  Block 6b  the model picked {Describe(intent)} in {Arg(intent, "slm_latency_ms")} ms, confidence {Num(intent.Confidence)}");
                 break;
             case IntentKind.Clarify:
-                lines.Add($"  Block 6b  the model asks: {Arg(intent, "question")}");
+                lines.Add(fromModel ? $"  Block 6b  the model asks: {Arg(intent, "question")}" : $"  Block 6   asks: {Arg(intent, "question")}");
                 break;
             default: // kind none
                 var reason = fromModel ? Arg(intent, "grammar_reason") : Arg(intent, "reason");

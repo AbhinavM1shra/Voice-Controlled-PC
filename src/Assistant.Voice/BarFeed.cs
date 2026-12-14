@@ -115,6 +115,10 @@ public sealed class BarFeed(AppClock clock)
                     decision.Mode == Mode.Sleep ? RouteReason.Sleeping : RouteReason.Empty, "nothing to act on");
             case { Kind: IntentKind.Dictation }:
                 return new DictationTextRoute(time, utteranceId, Arg(intent, "text") ?? words, mode, reason);
+            case { Kind: IntentKind.None } when Arg(intent, "reason") == Assistant.Understand.UnderstandPipeline.ReasonListStopped:
+                return new IgnoredRoute(time, utteranceId, words, mode, RouteReason.CommandChain, "stopped here: the window changed, so say the rest again"); // 14 Dec
+            case { Kind: IntentKind.None } when Arg(intent, "reason") == "unsure":
+                return new IgnoredRoute(time, utteranceId, words, mode, RouteReason.LowConfidence, "not sure what was said: say \"type that\" to type it"); // 14 Dec
             case { Kind: IntentKind.None } when Arg(intent, "reason") == "noise":
                 return new IgnoredRoute(time, utteranceId, words, mode, RouteReason.LowConfidence, "too faint to type"); // gap 4, 10 Dec
             case { Kind: IntentKind.None } when intent.Args.ContainsKey("verbatim"):

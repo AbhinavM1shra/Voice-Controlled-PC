@@ -29,7 +29,8 @@ public static class ConfigLoader
                 : throw new InvalidDataException("thresholds.noise_dictation_max_words must be 0 or more (0: never drop)."),
             t.NearPhraseAccept is null ? 0.70 : Unit(t.NearPhraseAccept, "thresholds.near_phrase_accept"),
             t.NearPhraseLead is null ? 0.15 : Unit(t.NearPhraseLead, "thresholds.near_phrase_lead"),
-            t.NearPhraseMinConfidence is null ? 0.10 : Unit(t.NearPhraseMinConfidence, "thresholds.near_phrase_min_confidence"));
+            t.NearPhraseMinConfidence is null ? 0.10 : Unit(t.NearPhraseMinConfidence, "thresholds.near_phrase_min_confidence"),
+            t.UnsureDictationBelow is null ? 0.35 : Unit(t.UnsureDictationBelow, "thresholds.unsure_dictation_below"));
 
         var escapeWords = Words(dto.EscapeWords, "escape_words");
         var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
@@ -193,6 +194,7 @@ public sealed class ThresholdsYaml
     public double? NearPhraseAccept { get; set; }
     public double? NearPhraseLead { get; set; }
     public double? NearPhraseMinConfidence { get; set; }
+    public double? UnsureDictationBelow { get; set; }
 }
 
 public sealed class PausesYaml

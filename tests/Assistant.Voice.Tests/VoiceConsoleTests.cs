@@ -292,8 +292,8 @@ public class VoiceOptionsTests
     [Fact]
     public void A_spoken_yes_needs_confidence_0_8_unless_set()
     {
-        Assert.Equal(0.8, VoiceOptions.Parse([]).YesMinConfidence);
-        Assert.Equal(0.7, VoiceOptions.Parse(["--yes-confidence", "0.7"]).YesMinConfidence);
+        Assert.Equal(0.7, VoiceOptions.Parse([]).YesMinConfidence);
+        Assert.Equal(0.8, VoiceOptions.Parse(["--yes-confidence", "0.8"]).YesMinConfidence);
         Assert.Throws<ArgumentException>(() => VoiceOptions.Parse(["--yes-confidence", "2"]));
     }
 }

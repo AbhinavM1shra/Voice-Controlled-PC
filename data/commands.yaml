@@ -38,6 +38,13 @@
   target: focused_window
   valid_states: [any]
 
+- id: new_tab
+  patterns: ["new tab", "open a new tab", "open new tab", "start a new tab", "start new tab"]   # 14 Dec 2026 live run
+  action: press_keys
+  args: { keys: "ctrl+t" }
+  target: focused_window
+  valid_states: [any]
+
 - id: minimize_window
   patterns: ["minimise <this>", "minimize <this>", "minimise window", "minimize window"]
   action: minimize_window

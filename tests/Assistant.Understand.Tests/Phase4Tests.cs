@@ -26,6 +26,8 @@ public class Phase4Tests
         public List<SlmToolRequest> Requests { get; } = [];
         /// <summary>Set: the first reply waits for it after its first call has streamed.</summary>
         public TaskCompletionSource? Hold { get; set; }
+        /// <summary>Set: the first call as it streamed, when the whole reply writes it a little differently.</summary>
+        public SlmToolCall? FirstStreamed { get; set; }
         public bool IsAvailable => true;
         public string Model => "fake-qwen3";
         public bool SupportsTools => true;
@@ -36,7 +38,7 @@ public class Phase4Tests
             if (request.Prewarm) return new SlmToolReply([], "");
             Requests.Add(request);
             var calls = _next < rounds.Length ? rounds[_next++] : [];
-            if (calls.Length > 0) request.OnCall?.Invoke(calls[0]);
+            if (calls.Length > 0) request.OnCall?.Invoke(Requests.Count == 1 && FirstStreamed is { } streamed ? streamed : calls[0]);
             if (Hold is { } hold && Requests.Count == 1) await hold.Task.ConfigureAwait(false);
             foreach (var call in calls.Skip(1)) request.OnCall?.Invoke(call);
             return new SlmToolReply(calls, calls.Length == 0 ? "none" : "");
@@ -146,6 +148,26 @@ public class Phase4Tests
         Assert.Equal(IntentAction.MaximizeWindow, second.Action);
         Assert.Equal(2, second.Args[SlmEscalation.PlanStepArg]!.GetValue<int>());
         Assert.Equal(2, second.Args[SlmEscalation.PlanStepsArg]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task The_rest_follows_an_early_step_the_whole_plan_writes_differently()
+    {
+        // 14 Dec 2026: the rest of the plan was dropped without a word when its step 1 was not
+        // written exactly like the step already started.
+        var hold = new TaskCompletionSource();
+        var assist = new Answers([Call("open_app", """{"app":"Calculator"}"""), Call("window", """{"action":"maximize"}""")])
+        {
+            Hold = hold,
+            FirstStreamed = Call("open_app", """{"app":"calculator"}"""),
+        };
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95");
+        Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
+
+        var waiting = Next(run, Result(first, ActionStatus.Done));
+        hold.SetResult();
+        var second = Assert.Single((await waiting).Intents);
+        Assert.Equal(IntentAction.MaximizeWindow, second.Action);
     }
 
     [Fact]
@@ -361,5 +383,57 @@ public class MenuFollowUpTests
         Assert.Equal(calls, assist.Calls);
         Assert.Equal(calls == 1 ? SayKeys.PlanDone : SayKeys.PlanStopped, next.Say!.Key);
         if (calls == 2) Assert.StartsWith("Stopped at step 1 of 1:", next.Notice);
+    }
+}
+
+/// <summary>14 Dec 2026: Qwen3 closes a call's arguments and then writes more.</summary>
+public class ToolArgumentsTailTests
+{
+    [Theory]
+    [InlineData("{\"keys\": \"escape\"}}\n")]
+    [InlineData("{\"keys\": \"ctrl+z\"}}\n quarry\n")]
+    [InlineData("{\"keys\": \"escape\"}}\n mobility\n mobility\n mobility")]
+    public void The_object_written_first_is_the_call(string raw)
+    {
+        var call = Assistant.Understand.Assist.SlmTools.Call("press_keys", System.Text.Json.Nodes.JsonValue.Create(raw));
+        Assert.NotNull(call.Arguments);
+        Assert.False(string.IsNullOrEmpty(call.Arguments!["keys"]?.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("{\"keys\": ")]
+    [InlineData("keys: escape")]
+    public void Arguments_that_never_close_stay_unreadable(string raw)
+    {
+        var call = Assistant.Understand.Assist.SlmTools.Call("press_keys", System.Text.Json.Nodes.JsonValue.Create(raw));
+        Assert.Null(call.Arguments);
+    }
+}
+
+/// <summary>14 Dec 2026 live run: "open calculator and make it full screen" pressed Ctrl+Shift+Enter.</summary>
+public class KeysForAWindowTests
+{
+    private static Assistant.Understand.Assist.PlannedStep Keys(string keys) => new("press_keys", new System.Text.Json.Nodes.JsonObject { ["keys"] = keys });
+    private static Assistant.Understand.Assist.PlannedStep App(string app) => new("open_app", new System.Text.Json.Nodes.JsonObject { ["app"] = app });
+
+    [Theory]
+    [InlineData("open calculator and make it full screen", "maximize")]
+    [InlineData("open calculator and maximize it", "maximize")]
+    [InlineData("open notepad and minimise it", "minimize")]
+    public void Keys_nobody_said_become_the_window_step_the_words_ask_for(string heard, string action)
+    {
+        var steps = Assistant.Understand.Assist.SlmPlanner.KeepSaid([App("calculator"), Keys("ctrl+shift+enter")], heard, out _);
+        Assert.Equal("window", steps[1].Tool);
+        Assert.Equal(action, steps[1].Text("action"));
+    }
+
+    [Theory]
+    [InlineData("press control shift enter and maximize it", "ctrl+shift+enter")]   // the keys were said
+    [InlineData("scroll down a bit", "pagedown")]                                   // "down" is no window word
+    [InlineData("go back", "alt+left")]                                            // nor is "back"
+    public void Keys_that_were_said_or_no_window_words_stay_keys(string heard, string keys)
+    {
+        var steps = Assistant.Understand.Assist.SlmPlanner.KeepSaid([Keys(keys)], heard, out _);
+        Assert.Equal("press_keys", Assert.Single(steps).Tool);
     }
 }
