@@ -1,8 +1,11 @@
 # Changes of 14 Dec 2026 (branch `run-locally`)
 
-These are the changes made after commit 452d191 (the Block 5 near-command match), during live
-runs with the microphone. Each section says what went wrong, what changed, where, and how to try it.
-Tests at the end of the day: Understand 1035, Act 485, Voice 184, all passing.
+Sections 1-9 are the changes made after commit 452d191 (the Block 5 near-command match), during live
+runs with the microphone. Sections 10-12 are the three commits from earlier in the day, on top of
+Abhinav's main 0e9cec0: running it on this laptop (3a6042c), a hidden window in front (4681560), and
+list and mode changes that wait for the yes (a4ef80d). Each section says what went wrong, what
+changed, where, and how to try it. Tests at the end of the day: Understand 1035, Act 485, Voice 184,
+all passing.
 
 The voice console has to be restarted to pick up any of this. Quit every console first (type
 `quit`, or the bar's X): a running console locks its files, and a new start then runs the old build.
@@ -130,12 +133,85 @@ that confidence. An unsure long word still makes them unsure. `ModeRouter.Recove
 
 ---
 
+Earlier the same day, before 452d191:
+
+## 10. Running Abhinav's main on this laptop (3a6042c)
+
+**Seen:** his main did not run here as it was. The speech models were still in
+`external\voice-controlled-pc\models`, `dotnet` is not on PATH (only in `%USERPROFILE%\.dotnet`),
+and in the `--slm` check Qwen3 answered "2 + 3" on the one-number menu with junk ("ência").
+
+**Changes:**
+- The speech models (Parakeet TDT 0.6B v2 int8, Silero VAD) moved to `models\` at the repo root,
+  where his code looks. All 5 files match his pinned SHA-256. The live-captions model
+  (FastConformer) is not here.
+- `scripts\run.ps1` finds `dotnet` on PATH or in `%USERPROFILE%\.dotnet`, sets `DOTNET_ROOT`, and
+  passes its arguments on. A line in `README.md` points to it.
+- Qwen3 thinks before it answers, so a one-token menu answer came out empty or as junk. The menu
+  request to the tool model now sends `chat_template_kwargs.enable_thinking: false`: "5" in 50 ms.
+  `OpenAiCompatibleAssist.ChatAsync`. Phi-4 requests are unchanged.
+- One speech test plays Parakeet's own `0.wav`, which says "portrait", not "nightfall"; it now
+  expects that when there is no live-captions model. `SpeechModelIntegrationTests`.
+
+**Try:** `powershell -ExecutionPolicy Bypass -File scripts\run.ps1 --slm` starts the model server
+and answers 5.
+
+## 11. A hidden window in front (Blocks 10 and 12, 4681560)
+
+**Seen:** after one real "close this window" on Copilot, five more each said "closed" in 0 ms,
+with the screen read as `Copilot ""` and 65 controls, while the windows on screen were never
+touched. Copilot hides its window instead of closing it, and Windows leaves that hidden window as
+the active one until you click or Alt+Tab.
+
+**Changes:**
+- When the active window is hidden, "the window in front" is the top window you can see. It is
+  never the desktop, the taskbar, the Voice Island, a tool window, or a window of the voice app itself.
+  `IWindowManager.SeenInFront`, `FrontWindows`. The screen read, `ui_find`, the app in front after
+  a step, and the voice-console guard all use it.
+- Before acting, if that window belongs to the app the command was for, it is brought to the
+  front first, so the keys and the window lookup go to it. If it belongs to another app, the
+  command is blocked as `focus_changed`. `PreFlight.CheckAsync`.
+- Closing a window that was already hidden reports "couldn't find it" (`target_gone`), not
+  "closed". `CloseWindowHandler`.
+
+**Try:** "open calculator", "open copilot", "close this window" and yes. Then "close this window"
+again: it asks "Close Calculator?" and closes it.
+
+## 12. List and mode changes wait for the yes (Part 2, a4ef80d)
+
+**Seen (12:04 run):** "exit list" heard at 0.76 asked first, and the yes was not taken. The list
+had already ended in Part 2, though, so the next four "exit list" (three at 0.99) were "not valid
+here", and "exit the list" went to Qwen3, which asked to close Notepad. "Pause listening" asked
+first was already asleep before any answer.
+
+**Change:** Part 2 still makes a command's change at once, so later parts of the same utterance
+see it. Now `UnderstandPipeline.Settle` undoes the change while Block 9 asks, and makes it again
+only when the command runs (done, already, failed or timeout).
+- A no, the 10 s, `blocked` or `not_supported` leave it undone.
+- A command refused because it would act on the voice console is undone too (`NotSent`).
+- This covers being asleep, command or dictation mode, the dictation style, the list, and the last
+  dictation (so "scratch that" still works after a refused command).
+- A part of the state that something else changed meanwhile keeps that newer change.
+- `PipelineState.Save` / `Move`. `VoiceSession.Settle` runs after every send, yes, no and console
+  refusal, the held list parts of section 8 included. A yes that puts it to sleep or changes the
+  mode updates the bar at once.
+
+**Try:** in Notepad, "start numbered list", "milk", "exit list". If it asks, say no: the list stays
+open and "exit list" works again. If "pause listening" asks, it still hears you until the yes.
+
+---
+
 ## Files
 
 - Data: `data/commands.yaml` (new_tab), `data/understand.yaml` (chain.max_commands, unsure_dictation_below, near-phrase floor).
-- Understand: `UnderstandPipeline.cs`, `Routing/ModeRouter.cs`, `Commands/CommandEngine.cs`,
+- Understand: `UnderstandPipeline.cs`, `PipelineState.cs`, `Routing/ModeRouter.cs`, `Commands/CommandEngine.cs`,
   `Dictation/DictationEngine.cs`, `Assist/SlmTools.cs`, `Assist/SlmPlanner.cs`,
-  `Assist/SlmEscalation.Planner.cs`, `Config/*`.
-- Act: `Execution/Executor.cs`.
+  `Assist/SlmEscalation.Planner.cs`, `Assist/OpenAiCompatibleAssist.cs`, `Config/*`.
+- Act: `Execution/Executor.cs`, `Platform/Interfaces.cs`, `Platform/Windows/Win32WindowManager.cs`,
+  `Platform/Windows/LiveScreenModel.cs`, `Resolve/PreFlight.cs`, `Handlers/WindowHandlers.cs`,
+  `Handlers/OsHandler.cs`, `NativeMethods.txt`.
 - Voice: `VoiceSession.cs`, `VoiceParts.cs`, `Program.cs`, `BarFeed.cs`, `BlockLines.cs`.
-- Tests in each of the three test projects.
+- Running: `scripts/run.ps1`, `README.md`; the speech models in `models/`.
+- Tests in each of the four test projects, among them `HiddenForegroundTests` (Act),
+  `StateFollowsWhatRanTests` and `SlmToolCallTests` (Understand), and `SpeechModelIntegrationTests`
+  (VoicePc).
