@@ -352,6 +352,11 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
         };
         if (request.MaxTokens > 1) body["stop"] = new JsonArray("\n");
+        // The menu asked of the tool model (Qwen3 served alone): thinking off, as in CallToolsAsync.
+        // With it on, Qwen3's first tokens open a think block and a one-token answer is junk
+        // ("What is 2 + 3?" got "ência" instead of "5", 2026-12-14). Phi-4-mini has no such switch.
+        if (ToolModelId is not null && ModelId == ToolModelId)
+            body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
         if (LogprobsSupported)
         {
             body["logprobs"] = true;

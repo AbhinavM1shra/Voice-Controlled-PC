@@ -385,7 +385,8 @@ public class SlmToolCallTests
     [Fact]
     public async Task Ovms_keeps_chat_template_kwargs_and_its_menu_request_is_unchanged()
     {
-        var server = new FakeServer();
+        // Phi-4-mini serves the menu: its request is as it always was.
+        var server = new FakeServer { Models = """{"data":[{"id":"OpenVINO/Phi-4-mini-instruct-int4-ov"}]}""" };
         using var assist = await Connected(server);
 
         await assist.CompleteAsync(new SlmRequest("system", "menu", 1, "go down", "no_match", []), CancellationToken.None);
@@ -393,5 +394,20 @@ public class SlmToolCallTests
         var menu = Assert.Single(server.Requests);
         Assert.Null(menu["reasoning_effort"]);
         Assert.Null(menu["chat_template_kwargs"]);
+    }
+
+    [Fact]
+    public async Task Qwen3_asked_the_menu_has_thinking_off()
+    {
+        // With thinking on, Qwen3's one-token answer is the start of a think block: live on
+        // 2026-12-14, "What is 2 + 3?" got "ência"; with thinking off, "5".
+        var server = new FakeServer();
+        using var assist = await Connected(server);
+
+        await assist.CompleteAsync(new SlmRequest("system", "menu", 1, "go down", "no_match", []), CancellationToken.None);
+
+        var menu = Assert.Single(server.Requests);
+        Assert.Null(menu["reasoning_effort"]);
+        Assert.False(menu["chat_template_kwargs"]!["enable_thinking"]!.GetValue<bool>());
     }
 }

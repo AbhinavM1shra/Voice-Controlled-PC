@@ -102,6 +102,9 @@ public class SpeechModelIntegrationTests
         var parakeet = Require(ModelCatalog.ParakeetTdtV2Int8);
         var streaming = TestAudio.FindModel(ModelCatalog.FastConformerStreaming80ms);
         string wav = Path.Combine(streaming?.Directory ?? parakeet.Directory, "test_wavs", "0.wav");
+        // The two packages ship different 0.wav clips: the streaming one says "...nightfall...", the
+        // Parakeet one "...observed Phebe... the old portrait" (a get-models.ps1 -NoLive install has only that one).
+        string expected = streaming is null ? "portrait" : "nightfall";
 
         var activation = new ActivationController();
         activation.SetMode(RecognitionMode.Dictation, TimeSpan.Zero);
@@ -124,7 +127,7 @@ public class SpeechModelIntegrationTests
         var text = string.Join(' ', events.OfType<TranscriptFinal>().Select(f => f.Transcript.Text));
         TestContext.Out.WriteLine($"{finals.Count} final(s): {text}");
         Assert.That(finals, Is.Not.Empty);
-        Assert.That(text.ToLowerInvariant(), Does.Contain("nightfall"));
+        Assert.That(text.ToLowerInvariant(), Does.Contain(expected));
         Assert.That(events.OfType<RecognitionError>(), Is.Empty);
     }
 }

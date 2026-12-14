@@ -20,6 +20,9 @@ Start:
 dotnet run --project src/Assistant.Voice
 ```
 
+If `dotnet` is not on PATH (the SDK installed per user in `%USERPROFILE%\.dotnet`), the same with
+options after the script name: `powershell -ExecutionPolicy Bypass -File scripts\run.ps1 --hands-free`.
+
 Hold **Right Shift** while you speak, or add `-- --hands-free`. The Voice Island at the top of the
 screen shows what was heard, what it did, and questions with Yes and No buttons. Its X button quits.
 
