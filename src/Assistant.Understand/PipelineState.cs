@@ -6,8 +6,9 @@ namespace Assistant.Understand;
 /// <summary>
 /// The little state Part 2 owns between utterances: sleep/spelling mode, command or dictation
 /// mode chosen by voice, per-app dictation style overrides ("verbatim mode"), and the
-/// numbered-list item counter. These are assistant settings, so Part 2 applies them as soon as
-/// it emits the command.
+/// numbered-list item counter. Part 2 applies a command's change as soon as it emits the command
+/// (later parts of the same utterance see it), and <see cref="UnderstandPipeline.Settle"/> undoes
+/// it when Block 9 asks first and redoes it only when the command runs (14 Dec 2026).
 /// </summary>
 public sealed class PipelineState
 {
@@ -182,6 +183,51 @@ public sealed class PipelineState
 
     private static string FocusKey(ScreenSnapshot screen) =>
         $"{screen.FocusedApp.Process}\n{screen.FocusedField?.Name}\n{screen.FocusedField?.ControlType}";
+
+    // ---- what a command changed, so it can be undone and redone (14 Dec 2026) ----------------
+
+    /// <summary>The state a command can change, in parts that move together: listening, the spoken mode choice, styles, the list, the last dictation.</summary>
+    internal sealed record Saved(RouterMode Mode, ChosenPart Chosen, string Styles, ListPart List, LastDictation? Dictation);
+
+    internal sealed record ChosenPart(Mode? Mode, string? For);
+
+    internal sealed record ListPart(int Item, ListState Tracked, string? For, int Level, bool HasText, string Typed, bool Implicit);
+
+    internal Saved Save() => new(
+        Mode,
+        new(ChosenMode, _chosenFor),
+        string.Join("\n", StyleOverrides.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => $"{p.Key}\t{ContractEnum.ToWire(p.Value)}")),
+        new(ListItem, TrackedList, _listFor, ListLevel, ListItemHasText, ListItemTyped, ImplicitList),
+        LastDictation);
+
+    /// <summary>
+    /// Each part of the state still as <paramref name="from"/> becomes as <paramref name="to"/>; a
+    /// part something else changed since (another utterance, a focus move) stays as it is now.
+    /// </summary>
+    internal void Move(Saved from, Saved to)
+    {
+        var now = Save();
+        Mode = Pick(now.Mode, from.Mode, to.Mode);
+        var chosen = Pick(now.Chosen, from.Chosen, to.Chosen);
+        ChosenMode = chosen.Mode;
+        _chosenFor = chosen.For;
+        var styles = Pick(now.Styles, from.Styles, to.Styles);
+        if (styles != now.Styles)
+        {
+            StyleOverrides.Clear();
+            foreach (var line in styles.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var tab = line.IndexOf('\t');
+                StyleOverrides[line[..tab]] = ContractEnum.Parse<DictationStyle>(line[(tab + 1)..]);
+            }
+        }
+        var list = Pick(now.List, from.List, to.List);
+        (ListItem, TrackedList, _listFor, ListLevel, ListItemHasText, ListItemTyped, ImplicitList) =
+            (list.Item, list.Tracked, list.For, list.Level, list.HasText, list.Typed, list.Implicit);
+        LastDictation = Pick(now.Dictation, from.Dictation, to.Dictation);
+    }
+
+    private static T Pick<T>(T now, T from, T to) => EqualityComparer<T>.Default.Equals(now, from) ? to : now;
 }
 
 /// <param name="Words">The utterance (or part) it was dictated from.</param>

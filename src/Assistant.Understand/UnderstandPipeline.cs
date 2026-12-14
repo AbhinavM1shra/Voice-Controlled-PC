@@ -120,7 +120,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
             foreach (var step in better)
             {
+                var before = State.Save();
                 State.Apply(step, screen);
+                Changed(step, before);
                 results.Add((decision, step));
             }
         }
@@ -169,8 +171,89 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     {
         State.Observe(screen);
         var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
-        foreach (var intent in next.Intents) State.Apply(intent, screen);
+        foreach (var intent in next.Intents)
+        {
+            var before = State.Save();
+            State.Apply(intent, screen);
+            Changed(intent, before);
+        }
         return next;
+    }
+
+    // ---- Part 2's state follows what ran (14 Dec 2026) ------------------------------------------
+
+    /// <summary>What an intent changed in <see cref="State"/>, and whether Block 9 is asking about it.</summary>
+    private sealed class StateChange(PipelineState.Saved before, PipelineState.Saved after)
+    {
+        public PipelineState.Saved Before { get; } = before;
+        public PipelineState.Saved After { get; set; } = after;
+        public bool Held { get; set; }
+    }
+
+    /// <summary>Changes kept for intents not settled yet. Ones whose question expired are never settled: the oldest go.</summary>
+    private const int KeptChanges = 64;
+
+    private readonly Dictionary<int, StateChange> _changes = [];
+    private readonly object _changesGate = new();
+
+    /// <summary>Remembers what <paramref name="intent"/> changed since <paramref name="before"/>, if anything.</summary>
+    private void Changed(Intent? intent, PipelineState.Saved before)
+    {
+        if (intent is null) return;
+        var after = State.Save();
+        lock (_changesGate)
+        {
+            if (_changes.TryGetValue(intent.IntentId, out var known))
+            {
+                known.After = after; // the same intent changed again (6b's pick for the words): one change from the first state
+                return;
+            }
+            if (after == before) return;
+            _changes[intent.IntentId] = new(before, after);
+            while (_changes.Count > KeptChanges) _changes.Remove(_changes.Keys.Min());
+        }
+    }
+
+    /// <summary>
+    /// Block 9's and 10's word on an intent Part 2 sent: Part 2's own state (asleep, the spoken
+    /// mode, styles, the list, the last dictation) follows only what ran. Live run, 14 Dec 2026:
+    /// "exit list" heard at 0.76 was asked about and the yes was not taken, but the list had
+    /// already ended here, so the next four "exit list" (three at 0.99) were not valid; and
+    /// "pause listening" asked about was asleep before the answer. needs_confirm undoes the change
+    /// until the answer; done, already, failed or timeout after a question makes it again; blocked,
+    /// dropped, not_supported or cancelled leaves it undone. A part of the state that something else
+    /// changed in between stays as it is. Call it where <see cref="ProcessAllAsync"/> runs. True
+    /// when the state changed.
+    /// </summary>
+    public bool Settle(ActionResult result) => Settle(result.IntentId, result.Status);
+
+    /// <summary>An intent that was never sent to Block 8 (it would have acted on the voice console): its change is undone.</summary>
+    public bool NotSent(int intentId) => Settle(intentId, ActionStatus.Dropped);
+
+    private bool Settle(int intentId, ActionStatus status)
+    {
+        StateChange? change;
+        lock (_changesGate)
+        {
+            if (!_changes.TryGetValue(intentId, out change)) return false;
+            if (status == ActionStatus.NeedsConfirm)
+            {
+                if (change.Held) return false;
+                change.Held = true;
+                State.Move(change.After, change.Before);
+                return true;
+            }
+            _changes.Remove(intentId);
+        }
+        var ran = status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed or ActionStatus.Timeout;
+        if (ran == change.Held)
+        {
+            // Ran after the question: make the change again. Never ran and never asked: undo it.
+            if (ran) State.Move(change.Before, change.After);
+            else State.Move(change.After, change.Before);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -182,7 +265,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public bool Accept(Intent setting, ScreenSnapshot screen)
     {
         if (setting.Kind != IntentKind.Command || !PipelineState.IsSetting(setting.Action)) return false;
+        var before = State.Save();
         State.Apply(setting, screen);
+        Changed(setting, before);
         return true;
     }
 
@@ -206,6 +291,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private List<StepResult> Step(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
+        var before = State.Save();
         var listening = State.Mode == RouterMode.Normal;
         var route = Route(speech, screen, _clock);
         var recovery = route.Match?.Command.Recovery;
@@ -222,6 +308,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         if (intent is not null && route.AskTypeOrDo) intent.Args[TypeOrDoArg] = true;
         if (intent is not null) State.Apply(intent, screen);
         if (listening && recovery is null && route.Decision.Mode is Mode.Command or Mode.Dictation) State.Heard(speech, intent);
+        Changed(intent, before);
         return [new(route.Decision, intent, null)];
     }
 
@@ -246,7 +333,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             var typing = _router.Route(words, screen, State, _clock, force: Mode.Dictation);
             if (typing.Decision.Mode != Mode.Dictation) return [new(route.Decision, Nothing(route, speech, screen, ReasonNothingHeard, span), null)];
             var typed = Mark(_dictation.Build(typing, words, screen, _intentIds.Next(), _clock), recovery, heard, span);
+            var beforeTyping = State.Save();
             if (typed.Kind == IntentKind.Dictation) State.Retyped(heard, typed);
+            Changed(typed, beforeTyping);
             return [new(typing.Decision, typed, words)];
         }
 
@@ -262,8 +351,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 ["from_utterance_id"] = last.Words.UtteranceId,
             },
             speech.Confidence, span);
+        var beforeDelete = State.Save();
         State.Apply(delete, screen);
         State.Unmade();
+        Changed(delete, beforeDelete);
         if (recovery == RecoveryCommands.ScratchThat) return [new(route.Decision, delete, null)];
 
         var said = Vouched(last.Words, speech);
@@ -271,8 +362,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         Intent? command = null;
         if (asCommand.Decision.Mode == Mode.Command)
         {
+            var beforeCommand = State.Save();
             command = Mark(_commands.Build(asCommand, said, screen, State, _intentIds.Next(), _clock), recovery, last.Words, span);
             State.Apply(command, screen);
+            Changed(command, beforeCommand);
         }
         return [new(route.Decision, delete, null), new(asCommand.Decision, command, said)];
     }
@@ -425,8 +518,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                         ["implicit_list"] = true,
                     },
                     speech.Confidence, Timing.Span(speech, [0]));
+                var beforeDelete = State.Save();
                 State.Apply(delete, screen);
                 State.Unmade();
+                Changed(delete, beforeDelete);
                 var results = new List<StepResult> { new(whole.Decision, delete, null) };
                 results.AddRange(RunList(joined with { UtteranceId = speech.UtteranceId }, screen, spanning, fillsCurrentItem: false, shift: false)!);
                 return results;

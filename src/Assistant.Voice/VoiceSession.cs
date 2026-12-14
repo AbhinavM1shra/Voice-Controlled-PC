@@ -438,6 +438,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 refused.Add($"{ContractEnum.ToWire(intent.Action)}: would act on this console ({where})");
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
                 _bar?.Warn(speech.UtteranceId, "Not run: it would act on the voice console. Switch to the app first.");
+                _pipeline.NotSent(intent.IntentId);
                 continue;
             }
             Interlocked.Increment(ref _acting);
@@ -450,6 +451,7 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 Interlocked.Decrement(ref _acting);
             }
+            Settle(result);
             actions.Add(result);
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
@@ -526,6 +528,7 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console ({where}).");
                 _pipeline.Forget(intent.IntentId);
+                _pipeline.NotSent(intent.IntentId);
                 continue;
             }
             Interlocked.Increment(ref _acting);
@@ -538,6 +541,7 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 Interlocked.Decrement(ref _acting);
             }
+            Settle(result);
             Report(result);
         }
     }
@@ -566,7 +570,11 @@ public sealed class VoiceSession : IAsyncDisposable
         if (!yes)
         {
             var rejected = await _bus.Reject().ConfigureAwait(false);
-            if (rejected is not null) Report(rejected);
+            if (rejected is not null)
+            {
+                Settle(rejected);
+                Report(rejected);
+            }
             _askedIntentId = null;
             return rejected;
         }
@@ -583,6 +591,8 @@ public sealed class VoiceSession : IAsyncDisposable
         if (confirmed is not null)
         {
             _askedIntentId = null;
+            // "pause listening", "command mode": the listening mode moves now, not at the next utterance.
+            if (Settle(confirmed)) await FocusMovedAsync().ConfigureAwait(false);
             Report(confirmed);
             return confirmed;
         }
@@ -675,7 +685,9 @@ public sealed class VoiceSession : IAsyncDisposable
             Print($"  (Block 11: the bar asked for {mode} mode)");
             _pipeline.Accept(intent, snapshot);
             Prepare(snapshot);
-            Report(await _bus.Publish(intent).ConfigureAwait(false));
+            var result = await _bus.Publish(intent).ConfigureAwait(false);
+            Settle(result);
+            Report(result);
         });
     }
 
@@ -713,6 +725,24 @@ public sealed class VoiceSession : IAsyncDisposable
     /// <summary>Everything but opening or switching apps, stop and the internal actions acts on the window in front.</summary>
     private static bool ActsOnForeground(IntentAction action) =>
         action is not (IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Stop) && !InternalHandler.Actions.Contains(action);
+
+    /// <summary>
+    /// Part 2's own state (asleep, the spoken mode, the list) follows what Block 9 and 10 did with
+    /// its intent: undone while Block 9 asks, made again on a yes that runs it (14 Dec 2026: "exit
+    /// list" asked about had already ended the list). On the worker only. True when the state moved.
+    /// </summary>
+    private bool Settle(ActionResult result)
+    {
+        if (!_pipeline.Settle(result)) return false;
+        var action = ContractEnum.ToWire(result.Action);
+        Print(result.Status switch
+        {
+            ActionStatus.NeedsConfirm => $"  (Part 2: {action} changes listening, mode or list only after a yes)",
+            ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed or ActionStatus.Timeout => $"  (Part 2: {action} ran: its change is made)",
+            _ => $"  (Part 2: {action} did not run: its change is undone)",
+        });
+        return true;
+    }
 
     private void Report(ActionResult result)
     {
