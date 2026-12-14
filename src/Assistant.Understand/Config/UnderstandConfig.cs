@@ -13,7 +13,16 @@ public sealed record Thresholds(
     // Practice-run gap 4 (10 Dec 2026): a dictation of at most NoiseMaxWords words heard below
     // NoiseBelow is noise (a cough, a chair, a mumble), not text: kind none, reason noise.
     double NoiseBelow = 0.30,
-    int NoiseMaxWords = 2);
+    int NoiseMaxWords = 2,
+    // Near-command match (14 Dec 2026, recorded test): in command mode, words that match no phrase
+    // stand for the one valid phrase they are spelled close to ("make that world" -> "make that
+    // bold") when it scores at least NearPhraseAccept and leads every other command by
+    // NearPhraseLead. Such a command always asks first (Block 9). 0 turns it off (--no-near-match).
+    double NearPhraseAccept = 0.70,
+    double NearPhraseLead = 0.15,
+    // The misheard word is the unsure one, so a near match needs less speech confidence than
+    // `confident`; below this the words are too unsure to guess from.
+    double NearPhraseMinConfidence = 0.10);
 
 public sealed record AppSet(
     IReadOnlySet<string> Apps,

@@ -16,6 +16,9 @@ public static class KeyNames
 
     private static readonly HashSet<string> Fillers = ["plus", "key", "the", "button"];
 
+    /// <summary>The spoken names of the keys that are no modifier ("enter", "page down"), for the near-command match.</summary>
+    public static IEnumerable<string> SpokenKeys => Names.Where(n => !Modifiers.Contains(n.Key)).Select(n => string.Join(' ', n.Words)).Distinct();
+
     /// <summary>The keys, modifiers first; null if a word is no key name, a key repeats, or there are two non-modifier keys.</summary>
     public static IReadOnlyList<string>? Parse(IReadOnlyList<string> words)
     {

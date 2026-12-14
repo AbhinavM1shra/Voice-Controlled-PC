@@ -123,6 +123,14 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             args = lists.Apply(action, args, screen, state);
         }
 
+        if (route.Near is { } near)
+        {
+            // Block 5 took the phrase spelled closest to the words heard: say so, and score it by how
+            // close it is (the speech confidence is low because of the misheard word). Block 9 asks.
+            args[UnderstandPipeline.NearHeardArg] = near.Heard;
+            args["near_score"] = near.Score;
+            return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(near.Score * matchScore), span);
+        }
         return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(speech.Confidence * matchScore), span);
     }
 

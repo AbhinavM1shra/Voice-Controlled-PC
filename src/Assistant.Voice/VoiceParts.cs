@@ -39,6 +39,8 @@ public sealed record VoiceOptions
     /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). --yes-confidence sets it.
     /// </summary>
     public double YesMinConfidence { get; init; } = 0.8;
+    /// <summary>Block 5's near-command match (14 Dec 2026); --no-near-match turns it off, as before.</summary>
+    public bool NearMatch { get; init; } = true;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -63,6 +65,7 @@ public sealed record VoiceOptions
                 "--slm" => options with { CheckSlm = true },
                 "--no-slm-start" => options with { StartSlm = false },
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
+                "--no-near-match" => options with { NearMatch = false },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }

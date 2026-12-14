@@ -21,6 +21,15 @@ thresholds:
   # noise_dictation_max_words: 0 turns this off.
   noise_dictation_below: 0.30
   noise_dictation_max_words: 2
+  # Near-command match (14 Dec 2026, recorded test: "he stored the window", "make that world",
+  # "we go back", "open loadpad"). Command mode only, and only when no phrase matched as heard:
+  # the words stand for the one valid phrase spelled closest, if it scores at least
+  # near_phrase_accept and leads every other command by near_phrase_lead. It always asks
+  # "yes or no" first (Block 9). The misheard word is the unsure one, so the speech needs only
+  # near_phrase_min_confidence. near_phrase_accept: 0 turns it off; so does --no-near-match.
+  near_phrase_accept: 0.70
+  near_phrase_lead: 0.15
+  near_phrase_min_confidence: 0.10   # 14 Dec replay: 0.30 lost "make that world" (0.16), "he stored the window" (0.17)
 
 # "<escape word> <anything>" is always typed. "literal" is decided; "type" is from the
 # partner architecture (Layer 4: "type <words>" forces text).

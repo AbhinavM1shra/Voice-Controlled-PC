@@ -15,6 +15,8 @@ namespace Assistant.Understand.Routing;
 /// (<see cref="FieldCall.Ask"/>): routed as a command, and Block 9 asks first.</param>
 /// <param name="CommandListening">Command mode (no focused field, "command mode") or a leading
 /// "command": the user cannot be dictating, so nothing is ever typed.</param>
+/// <param name="Near">The near-command match (<see cref="NearPhrases"/>): the words as heard and how
+/// close the phrase in <see cref="Body"/> is to them; null when the words matched as heard.</param>
 public sealed record RouteResult(
     ModeDecision Decision,
     NormalizedUtterance Normalized,
@@ -23,7 +25,8 @@ public sealed record RouteResult(
     PhraseMatch? Match,
     bool AllPass = true,
     bool CommandListening = false,
-    bool AskTypeOrDo = false);
+    bool AskTypeOrDo = false,
+    (string Heard, double Score)? Near = null);
 
 /// <summary>Phase 4: what words said in a text field are: text, a command, or unsure (ask "Do that, or type it?").</summary>
 public enum FieldCall { Text, Command, Ask }
@@ -44,6 +47,7 @@ public sealed class ModeRouter
     private readonly Normalizer _normalizer;
     private readonly IReadOnlySet<string> _appNames;
     private readonly AppNames _soundsLikeApps;
+    private readonly NearPhrases _near;
 
     public ModeRouter(UnderstandConfig config, CommandCatalog commands)
     {
@@ -55,6 +59,7 @@ public sealed class ModeRouter
         var names = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
         _appNames = config.AppAliases.Count == 0 ? names : names.Union(config.AppAliases.Keys).ToHashSet(StringComparer.Ordinal);
         _soundsLikeApps = new AppNames(_appNames, config.Thresholds.ControlAccept, config.Thresholds.PhoneticScore);
+        _near = new NearPhrases(_appNames, config.DeicticWords, config.Thresholds.NearPhraseAccept, config.Thresholds.NearPhraseLead);
     }
 
     /// <param name="force">
@@ -105,13 +110,24 @@ public sealed class ModeRouter
         }
         var best = PhraseMatcher.Best(matches, screen.ListState);
 
+        // Command mode, and nothing matched as a whole phrase: the one valid phrase the words are
+        // spelled closest to, if any ("make that world" -> "make that bold"). It always asks first.
+        (string Heard, double Score)? near = null;
+        if (commandMode && !escaped && state.Mode == RouterMode.Normal && best is not { IsFull: true }
+            && Near(Core(body, screen), live, maxNameWords, screen) is { } found)
+        {
+            near = (string.Join(' ', body.Select(t => t.Text)), found.Score);
+            (body, matches, best) = (found.Tokens, found.Matches, found.Best);
+        }
+
         var checks = new ModeChecks(
             KnownPhrase: matches.Count > 0,
             // Nothing matched means nothing to be invalid (example B reports true).
             ValidInState: best is null || best.Command.IsValidIn(screen.ListState),
             // v1 simplification: the whole utterance is the phrase, or it is not said alone.
             SaidAlone: best is { IsFull: true },
-            Confident: Score.AtLeast(RoutingConfidence(speech, normalized), _config.Thresholds.Confident));
+            Confident: Score.AtLeast(RoutingConfidence(speech, normalized),
+                near is null ? _config.Thresholds.Confident : _config.Thresholds.NearPhraseMinConfidence));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
 
         Mode mode;
@@ -133,7 +149,32 @@ public sealed class ModeRouter
             DictationStyle = ResolveStyle(screen, state),
         };
         var unsure = field == FieldCall.Ask && mode == Mode.Command && !state.ListeningMode(screen).Equals(Mode.Command);
-        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode, unsure);
+        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode, unsure, near);
+    }
+
+    /// <summary>
+    /// The near-command match for <paramref name="heard"/>: the phrase as tokens (each standing for
+    /// the heard words at the same place, for timing), its whole-phrase match and score; or null.
+    /// </summary>
+    private (List<NormToken> Tokens, IReadOnlyList<PhraseMatch> Matches, PhraseMatch Best, double Score)? Near(
+        IReadOnlyList<NormToken> heard, IReadOnlyList<CommandDef> live, int maxNameWords, ScreenSnapshot screen)
+    {
+        if (heard.Count == 0 || _near.Find(string.Join(' ', heard.Select(t => t.Text)), live) is not { } found) return null;
+        var words = found.Phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var said = heard.Select(t => t.Text).ToHashSet(StringComparer.Ordinal);
+        // Every word of the phrase was heard, with only a request's words more ("please open chrome
+        // for me"): not a misheard word, so the core match and Block 6b judge it as before.
+        var request = _config.Routing.RequestOpeners.Concat(_config.Routing.RequestClosers)
+            .SelectMany(r => r.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
+        if (words.All(said.Contains) && said.All(w => words.Contains(w) || request.Contains(w) || _config.PoliteWords.Contains(w))) return null;
+        // A word that names a different thing ("close this tab" is no "close this app"): no guess.
+        var phraseWords = words.ToHashSet(StringComparer.Ordinal);
+        if (said.Any(w => !phraseWords.Contains(w) && _config.Routing.ObjectWords.Contains(w))) return null;
+        var tokens = words.Select((w, i) => new NormToken(w, heard[Math.Min(heard.Count - 1, i * heard.Count / words.Length)].WordIndex)).ToList();
+        tokens[^1] = tokens[^1] with { WordIndex = heard[^1].WordIndex };
+        var matches = Matches(tokens, live, maxNameWords, commandMode: true);
+        return PhraseMatcher.Best(matches, screen.ListState) is { IsFull: true } best && best.Command == found.Command
+            ? (tokens, matches, best, found.Score) : null;
     }
 
     /// <summary>

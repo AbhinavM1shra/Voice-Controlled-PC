@@ -41,6 +41,8 @@ const string Usage = """
                          question, then exit
       --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
       --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.8)
+      --no-near-match    Block 5: words that match no command as heard are never taken for the
+                         command spelled closest ("make that world" -> make that bold); as before 14 Dec
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -78,6 +80,7 @@ if (options.ListApps is { } listApps)
     return 0;
 }
 var data = UnderstandData.Load().WithApps(apps.Spoken);
+if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
 var assist = LanguageAssist.Create(data.Config.Slm);
 if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
@@ -164,6 +167,9 @@ slm.Changed += session.ModelChanged;
 slm.Start(TimeSpan.FromSeconds(5));
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
+Console.WriteLine(data.Config.Thresholds.NearPhraseAccept > 0
+    ? $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)"
+    : "  Block 5 near-command match: off");
 session.Start();
 Console.WriteLine(options.WavPath is not null
     ? "Replaying the file..."

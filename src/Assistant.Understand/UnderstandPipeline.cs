@@ -400,6 +400,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// <summary>Phase 4: the intent arg for words in a text field that may be text or a command (Block 9 asks first).</summary>
     public const string TypeOrDoArg = "type_or_do";
 
+    /// <summary>Block 5's near-command match: the words as heard (Act's SafetyGate always asks for it).</summary>
+    public const string NearHeardArg = "near_heard";
+
     /// <summary>kind none: "type that", but nothing has been heard yet.</summary>
     public const string ReasonNothingHeard = "nothing_heard";
 

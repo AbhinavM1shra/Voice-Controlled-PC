@@ -142,6 +142,15 @@ public class SafetyGateRiskTests
     }
 
     [Fact]
+    public void A_near_command_match_always_asks_first()
+    {
+        // Block 5 took "make that bold" for the words "make that world" (args.near_heard).
+        var args = new System.Text.Json.Nodes.JsonObject { [SafetyGate.NearHeardArg] = "make that world" };
+        var verdict = Gate.Judge(Intents.Command(IntentAction.Format, 0.99, null, args));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.NearCommand), verdict);
+    }
+
+    [Fact]
     public void Close_window_always_asks_first()
     {
         var verdict = Gate.Judge(Intents.Command(IntentAction.CloseWindow, 0.99));

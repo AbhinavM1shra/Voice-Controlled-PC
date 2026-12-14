@@ -32,6 +32,11 @@ public static class GateReasons
     /// (a no leaves it; "type that" types the words). Added 2026-12-10, Phase 4.
     /// </summary>
     public const string TypeOrDo = "type_or_do";
+    /// <summary>
+    /// The words matched no phrase as heard and Block 5 took the valid phrase spelled closest
+    /// ("make that world" -> "make that bold"): <c>args.near_heard</c>. Always asks. Added 2026-12-14.
+    /// </summary>
+    public const string NearCommand = "near_command";
     /// <summary>Dropped: kind none.</summary>
     public const string KindNone = "kind_none";
     /// <summary>Dropped: below <see cref="SafetyOptions.AskAt"/>.</summary>
@@ -133,6 +138,7 @@ public sealed class SafetyGate
     {
         if (intent.Kind != IntentKind.Command) return null;
         if (IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
+        if (intent.Args[NearHeardArg] is not null) return GateReasons.NearCommand;
         if (intent.Action == IntentAction.CloseWindow) return GateReasons.CloseWindow;
         if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent)) return GateReasons.RiskyKeys;
         if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber && intent.Target?.Name is { Length: > 0 } name && IsRisky(name)) return GateReasons.RiskyControl;
@@ -153,6 +159,9 @@ public sealed class SafetyGate
 
     /// <summary>Block 5 was unsure whether these words in a text field were text or a command (args.type_or_do).</summary>
     public static bool IsTypeOrDo(Intent intent) => intent.Args[TypeOrDoArg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+
+    /// <summary>The intent arg Block 5 sets for a near-command match: the words as heard.</summary>
+    public const string NearHeardArg = "near_heard";
 
     /// <summary>The intent arg Block 5 sets when it is unsure: text or a command.</summary>
     public const string TypeOrDoArg = "type_or_do";
