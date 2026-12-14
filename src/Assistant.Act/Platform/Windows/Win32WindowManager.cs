@@ -129,6 +129,18 @@ internal sealed class Win32WindowManager : IWindowManager
 
     public void PostClose(nint window) => PInvoke.PostMessage(Hwnd(window), PInvoke.WM_CLOSE, default, default);
 
+    /// <summary><see cref="FrontWindows.Seen"/>, skipping tool windows and windows that refuse activation, as Alt+Tab does.</summary>
+    public nint SeenInFront() => FrontWindows.Seen(this, IsAppWindow);
+
+    private const int ToolWindowStyle = 0x00000080;   // WS_EX_TOOLWINDOW
+    private const int NoActivateStyle = 0x08000000;   // WS_EX_NOACTIVATE
+
+    private static bool IsAppWindow(nint window)
+    {
+        var style = PInvoke.GetWindowLong(Hwnd(window), WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        return (style & (ToolWindowStyle | NoActivateStyle)) == 0;
+    }
+
     public uint ClipboardSequence() => PInvoke.GetClipboardSequenceNumber();
 
     private static void TapAlt()

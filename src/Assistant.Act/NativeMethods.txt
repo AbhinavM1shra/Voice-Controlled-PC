@@ -21,3 +21,4 @@ GetWindowTextLength
 GetClassName
 DwmGetWindowAttribute
 IsZoomed
+GetWindowLong

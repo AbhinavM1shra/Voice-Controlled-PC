@@ -51,7 +51,7 @@ public sealed class MinimizeHandler(ActPlatform platform) : OsHandler(platform)
 
 /// <summary>
 /// close_window: WindowPattern.Close, falling back to WM_CLOSE. Verified when the window is
-/// gone within 1.5 s. A new dialog instead (a new window of the same process, or a window inside
+/// gone (or hidden) within 1.5 s; a window already hidden before the close is target_gone. A new dialog instead (a new window of the same process, or a window inside
 /// it), for example "Save changes?": done, verified false, close.dialog_shown.
 /// <para>
 /// The handler remembers that dialog for <see cref="DialogMemory"/>. Closing it is the same as
@@ -83,6 +83,14 @@ public sealed class CloseWindowHandler(ActPlatform platform) : OsHandler(platfor
         var handle = element!.WindowHandle is not 0 and var h ? h : Windows.Foreground();
         var processId = Windows.ProcessIdOf(handle);
         var app = AppLabel(context, handle);
+        // Hidden before anything is done (an app that hides on close, still the foreground window):
+        // there is nothing here to close, and "closed" would only mean "not shown". Live run, 14 Dec
+        // 2026: five closes of Copilot's hidden window said done, verified, in 0 ms.
+        if (!Windows.Exists(handle))
+        {
+            context.Note("the window was already hidden before the close: nothing was closed");
+            return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, app)) with { StateBefore = "hidden" };
+        }
         if (IsTheDialogTheLastCloseOpened(context, element, handle))
         {
             context.Note("close_window on the dialog the last close opened: not closed, that would cancel it; left for the user to answer");

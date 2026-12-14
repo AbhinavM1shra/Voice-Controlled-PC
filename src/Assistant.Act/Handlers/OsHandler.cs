@@ -38,10 +38,14 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     public static bool ChangesApp(IntentAction action) =>
         action is IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
 
-    /// <summary>The app in front now (process, and the app table's name for it), or null when Windows names none.</summary>
+    /// <summary>
+    /// The app in front now (process, and the app table's name for it), or null when Windows names
+    /// none. The one the user sees: after closing an app that only hides (Copilot), the next step
+    /// of the utterance is for the window in view, not for the hidden one.
+    /// </summary>
     private FocusedApp? ForegroundApp()
     {
-        var window = Windows.Foreground();
+        var window = Windows.SeenInFront();
         if (window == 0) return null;
         var process = Windows.ProcessName(Windows.ProcessIdOf(window));
         return process.Length == 0 ? null : new FocusedApp(process, AppTable.ForProcess(process)?.Name ?? process, "");

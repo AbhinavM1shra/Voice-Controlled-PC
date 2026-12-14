@@ -129,10 +129,13 @@ public sealed class VoiceSession : IAsyncDisposable
     /// <summary>The window no action may touch: this console, or the terminal hosting it (OwnConsole, 10 Dec).</summary>
     public string GuardedConsole => _console.Description;
 
-    /// <summary>The guarded console's description when the window in front is it, else null.</summary>
+    /// <summary>
+    /// The guarded console's description when the window in front is it, else null. The window the
+    /// user sees (SeenInFront): with a hidden foreground window, Block 10 acts on that one.
+    /// </summary>
     private string? OnOwnConsole()
     {
-        var front = _windows.Platform.Windows.Foreground();
+        var front = _windows.Platform.Windows.SeenInFront();
         return _console.Owns(front, front == 0 ? 0 : _windows.Platform.Windows.ProcessIdOf(front)) ? _console.Description : null;
     }
 

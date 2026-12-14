@@ -12,7 +12,8 @@ namespace Assistant.Act.Platform.Windows;
 
 /// <summary>
 /// A stand-in for Part 3 (the screen model), for trying Part 2 and Blocks 9 + 10 on the real
-/// desktop. Reads the foreground window with UI Automation when <see cref="Capture"/> is called:
+/// desktop. Reads the window in front (<see cref="IWindowManager.SeenInFront"/>: the foreground
+/// window, or the one the user sees when that is hidden) with UI Automation when <see cref="Capture"/> is called:
 /// the app, the focused text field (if any) and the named, enabled, on-screen controls that have
 /// an action pattern, nearest the focus first. list_state is always none. Not a full Part 3: no
 /// events, no list tracking, and a big web page can take seconds to read.
@@ -45,7 +46,8 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     private ScreenSnapshot Capture(bool withControls)
     {
         var windows = platform.Platform.Windows;
-        var handle = windows.Foreground();
+        // The window the user sees: a hidden foreground window (Copilot after its close) is not read.
+        var handle = windows.SeenInFront();
         var id = Interlocked.Increment(ref _nextSnapshotId) - 1;
         if (handle == 0)
         {
@@ -247,7 +249,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// </summary>
     public async Task<IReadOnlyList<ControlInfo>> FindAsync(string query, int max, TimeSpan budget, CancellationToken ct)
     {
-        var handle = platform.Platform.Windows.Foreground();
+        var handle = platform.Platform.Windows.SeenInFront();
         if (handle == 0) return [];
         try
         {

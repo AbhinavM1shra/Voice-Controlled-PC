@@ -16,6 +16,20 @@ public sealed class PreFlight(ActPlatform platform)
     {
         var windows = platform.Windows;
         var foreground = windows.Foreground();
+
+        // A hidden foreground window (an app that hides on close, such as Copilot; FrontWindows):
+        // the screen was read from the window the user sees. When that window is the intent's app,
+        // make it the active window now, as Windows would have, so the target lookup, the keys and
+        // the checks below all go to it. Any other app stays as it is: focus_changed below.
+        if (FrontWindows.ForegroundIsHidden(windows) && windows.SeenInFront() is var seen and not 0
+            && Expected(context) is { } wanted && SameProcess(windows.ProcessName(windows.ProcessIdOf(seen)), wanted.Process))
+        {
+            var hidden = windows.ProcessName(windows.ProcessIdOf(foreground));
+            var front = windows.BringToFront(seen);
+            context.Note($"the active window was hidden ({(hidden.Length > 0 ? hidden : "unknown")}): {(front ? "brought" : "could not bring")} {wanted.Name}, the window in view, to the front");
+            foreground = windows.Foreground();
+        }
+
         var processId = foreground == 0 ? 0 : windows.ProcessIdOf(foreground);
         var process = processId == 0 ? "" : windows.ProcessName(processId);
 

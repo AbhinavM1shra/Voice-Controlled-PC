@@ -126,6 +126,47 @@ public interface IWindowManager
     bool BringToFront(nint window);
     void PostClose(nint window);
     uint ClipboardSequence();
+
+    /// <summary>
+    /// The window the user sees in front (14 Dec 2026): <see cref="Foreground"/> while it is shown,
+    /// else the frontmost visible app window (<see cref="FrontWindows.Seen"/>), else 0. Read the
+    /// screen, and guard this console, with this; check that an app really came to the front with
+    /// <see cref="Foreground"/>.
+    /// </summary>
+    nint SeenInFront() => FrontWindows.Seen(this);
+}
+
+/// <summary>
+/// An app that hides its window when it is closed (Copilot) can stay the foreground window, hidden,
+/// with nothing else made active: Windows hands the foreground on only when something asks for it.
+/// Live run, 14 Dec 2026: after "close this window" closed Copilot, the next five were read on the
+/// hidden window (an empty title, the same 65 controls), and each was "closed" in 0 ms because a
+/// hidden window counts as gone, while the windows the user could see were never touched.
+/// </summary>
+public static class FrontWindows
+{
+    /// <summary>
+    /// The foreground window when it is shown or there is none; when it is hidden, the frontmost
+    /// visible, titled window (<see cref="IWindowManager.TopLevelWindows"/> is front to back) that is
+    /// not this process's (the Voice Island), not the desktop or taskbar, and passes
+    /// <paramref name="isAppWindow"/> (Win32: not a tool window, not one that refuses activation);
+    /// 0 when there is no such window.
+    /// </summary>
+    public static nint Seen(IWindowManager windows, Func<nint, bool>? isAppWindow = null)
+    {
+        var front = windows.Foreground();
+        if (front == 0 || windows.Exists(front)) return front;
+        foreach (var w in windows.TopLevelWindows())
+        {
+            if (w.ProcessId == Environment.ProcessId || Handlers.SwitchAppHandler.IsShell(w)) continue;
+            if (isAppWindow is null || isAppWindow(w.Handle)) return w.Handle;
+        }
+        return 0;
+    }
+
+    /// <summary>The foreground window exists but is not shown (hidden, not closed).</summary>
+    public static bool ForegroundIsHidden(IWindowManager windows) =>
+        windows.Foreground() is var front and not 0 && !windows.Exists(front);
 }
 
 public enum Key
