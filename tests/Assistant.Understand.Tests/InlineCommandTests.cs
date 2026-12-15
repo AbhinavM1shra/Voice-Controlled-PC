@@ -195,10 +195,15 @@ public class InlineCommandTests
         Assert.Equal([IntentAction.TypeText, IntentAction.ListStart, IntentAction.TypeText], Actions(results));
     }
 
-    [Fact]
-    public void Start_a_list_inside_a_sentence_is_typed()
+    // Only "start ..." forms are inline; "a numbered list" / "bulleted list" in prose stay words.
+    [Theory]
+    [InlineData("lets start a list of ideas | 0.95")]
+    [InlineData("I made a numbered list yesterday. | 0.95")]
+    [InlineData("a bulleted list is easier to read | 0.95")]
+    [InlineData("send me the numbered list please | 0.95")]
+    public void List_words_inside_a_sentence_are_typed(string line)
     {
-        var only = Assert.Single(new Run(FakeApp.Word).SayAll("lets start a list of ideas | 0.95"));
+        var only = Assert.Single(new Run(FakeApp.Word).SayAll(line));
 
         Assert.Equal(IntentAction.TypeText, only.Intent!.Action);
     }
