@@ -35,10 +35,24 @@ public sealed record VoiceOptions
     /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
     public bool StartSlm { get; init; } = true;
     /// <summary>
-    /// Block 9: a spoken yes to a question counts only at this speech confidence or more (a no at
-    /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). --yes-confidence sets it.
+    /// Block 9: a spoken yes to a question, said holding the talk key, counts only at this speech
+    /// confidence or more (a no at any). Holding the key shows it is the user, not the room, so the
+    /// bar is lower than hands-free: soft yeses heard right came at 0.66-0.80 and were ignored at the
+    /// old 0.8 (15 Dec 2026). --yes-confidence sets it.
     /// </summary>
-    public double YesMinConfidence { get; init; } = 0.8;
+    public double YesMinConfidence { get; init; } = 0.50;
+    /// <summary>
+    /// Block 9: the same for a yes heard hands-free (any activation but push-to-talk). Room talk gave
+    /// "Yeah." at 0.07-0.72 (2026-12-10), so this stays higher. --hands-free-yes-confidence sets it.
+    /// </summary>
+    public double HandsFreeYesMinConfidence { get; init; } = 0.65;
+
+    /// <summary>The confidence a spoken yes needs, by how it was heard.</summary>
+    public double YesConfidenceFor(Activation activation) =>
+        activation == Activation.PushToTalk ? YesMinConfidence : HandsFreeYesMinConfidence;
+
+    /// <summary>A spoken yes heard this way at this confidence is taken (a no always is).</summary>
+    public bool TakesYes(Activation activation, double confidence) => confidence >= YesConfidenceFor(activation) - 1e-9;
     /// <summary>Block 3's voice gate for hands-free speech (drops background voices); --no-voice-gate turns it off.</summary>
     public bool VoiceGate { get; init; } = true;
     /// <summary>--gate-snr: hands-free speech must be this many dB above the room noise (null: the gate's default).</summary>
@@ -73,6 +87,7 @@ public sealed record VoiceOptions
                 "--slm" => options with { CheckSlm = true },
                 "--no-slm-start" => options with { StartSlm = false },
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
+                "--hands-free-yes-confidence" => options with { HandsFreeYesMinConfidence = Confidence(Value(), "--hands-free-yes-confidence") },
                 "--no-voice-gate" => options with { VoiceGate = false },
                 "--gate-snr" => options with { GateSnrDb = Decibels(args[i], Value()) },
                 "--gate-drop" => options with { GateDropDb = Decibels(args[i], Value()) },

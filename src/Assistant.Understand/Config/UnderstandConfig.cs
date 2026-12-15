@@ -13,7 +13,10 @@ public sealed record Thresholds(
     // Practice-run gap 4 (10 Dec 2026): a dictation of at most NoiseMaxWords words heard below
     // NoiseBelow is noise (a cough, a chair, a mumble), not text: kind none, reason noise.
     double NoiseBelow = 0.30,
-    int NoiseMaxWords = 2);
+    int NoiseMaxWords = 2,
+    // 15 Dec 2026 (soft speech): `confident` for a command phrase said on its own word for word
+    // (exact grammar, slot as heard). Block 9 runs such a phrase from 0.50 and asks from 0.30.
+    double ExactCommandConfident = 0.30);
 
 public sealed record AppSet(
     IReadOnlySet<string> Apps,

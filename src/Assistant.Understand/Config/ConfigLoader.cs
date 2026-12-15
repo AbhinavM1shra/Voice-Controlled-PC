@@ -26,7 +26,8 @@ public static class ConfigLoader
             Unit(t.PhoneticScore, "thresholds.phonetic_score"),
             t.NoiseDictationBelow is null ? 0.30 : Unit(t.NoiseDictationBelow, "thresholds.noise_dictation_below"),
             t.NoiseDictationMaxWords is null ? 2 : t.NoiseDictationMaxWords.Value >= 0 ? t.NoiseDictationMaxWords.Value
-                : throw new InvalidDataException("thresholds.noise_dictation_max_words must be 0 or more (0: never drop)."));
+                : throw new InvalidDataException("thresholds.noise_dictation_max_words must be 0 or more (0: never drop)."),
+            t.ExactCommandConfident is null ? 0.30 : Unit(t.ExactCommandConfident, "thresholds.exact_command_confident"));
 
         var escapeWords = Words(dto.EscapeWords, "escape_words");
         var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
@@ -238,6 +239,7 @@ public sealed class ThresholdsYaml
     public double? PhoneticScore { get; set; }
     public double? NoiseDictationBelow { get; set; }
     public int? NoiseDictationMaxWords { get; set; }
+    public double? ExactCommandConfident { get; set; }
 }
 
 public sealed class PausesYaml

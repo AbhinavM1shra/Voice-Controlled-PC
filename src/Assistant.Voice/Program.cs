@@ -41,7 +41,9 @@ const string Usage = """
       --slm              Block 6b: check the model (starting it if it is not running), ask it a test
                          question, then exit
       --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
-      --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.8)
+      --yes-confidence <0-1>  Block 9: a spoken yes said holding the talk key counts only at this
+                         confidence or more (default 0.5)
+      --hands-free-yes-confidence <0-1>  Block 9: the same for a yes heard hands-free (default 0.65)
       --no-voice-gate    hands-free: act on every voice heard (by default background voices are dropped:
                          much quieter than yours, close to the room noise, or heard unsure)
       --gate-snr <dB>    hands-free speech must be this far above the room noise (default 12)

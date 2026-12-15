@@ -234,4 +234,79 @@ public class PracticeRunGateTests
         Assert.Equal(key, say.Key);
         if (key == SayKeys.FailedNotSupportedYet) Assert.Equal("volume_up", say.Args["action"]!.GetValue<string>());
     }
+
+}
+
+/// <summary>15 Dec 2026 (soft speech): a command said on its own word for word (args.exact_phrase) has lower bands.</summary>
+public class ExactPhraseGateTests
+{
+    private static readonly SafetyGate Gate = new(new SafetyOptions { RiskWords = ["send", "delete"] });
+
+    private static JsonObject Exact() => new() { [SafetyGate.ExactPhraseArg] = true };
+
+    [Theory]
+    [InlineData(0.55, GateDecision.Run)]
+    [InlineData(0.50, GateDecision.Run)]
+    [InlineData(0.40, GateDecision.Ask)]
+    [InlineData(0.30, GateDecision.Ask)]
+    [InlineData(0.29, GateDecision.Drop)]
+    public void An_exact_phrase_has_lower_bands(double confidence, GateDecision expected)
+    {
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Scroll, confidence, null, Exact())));
+    }
+
+    [Theory]
+    [InlineData(0.70, GateDecision.Ask)]
+    [InlineData(0.55, GateDecision.Drop)]
+    public void The_same_command_not_said_word_for_word_keeps_the_usual_bands(double confidence, GateDecision expected)
+    {
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Scroll, confidence)));
+    }
+
+    [Theory]
+    [InlineData(0.99, GateDecision.Ask)]
+    [InlineData(0.60, GateDecision.Ask)]
+    [InlineData(0.55, GateDecision.Drop)]
+    public void Close_window_without_the_mark_is_unchanged(double confidence, GateDecision expected)
+    {
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.CloseWindow, confidence)));
+    }
+
+    [Theory]
+    [InlineData(0.99, GateDecision.Ask)]
+    [InlineData(0.60, GateDecision.Ask)]
+    [InlineData(0.55, GateDecision.Ask)]
+    [InlineData(0.30, GateDecision.Ask)]
+    [InlineData(0.29, GateDecision.Drop)]
+    public void A_risky_exact_phrase_always_asks(double confidence, GateDecision expected)
+    {
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Invoke, confidence, Intents.Send, Exact())));
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.CloseWindow, confidence, null, Exact())));
+    }
+
+    [Fact]
+    public void Slm_picks_type_or_do_and_sound_alike_apps_are_not_exact_phrases()
+    {
+        var slm = Exact();
+        slm["source"] = "slm";
+        var typeOrDo = Exact();
+        typeOrDo[SafetyGate.TypeOrDoArg] = true;
+        var soundAlike = Exact();
+        soundAlike["app"] = "notepad";
+        soundAlike["heard_app"] = "nodepad";
+
+        Assert.False(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.Scroll, 0.55, null, slm)));
+        Assert.False(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.Scroll, 0.55, null, typeOrDo)));
+        Assert.False(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.OpenApp, 0.55, null, soundAlike)));
+        Assert.Equal(GateDecision.Ask, Gate.Decide(Intents.Command(IntentAction.Scroll, 0.70, null, slm)));
+        Assert.True(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.Scroll, 0.55, null, Exact())));
+    }
+
+    [Fact]
+    public void Exact_phrase_bands_default_to_050_and_030()
+    {
+        var options = new SafetyOptions();
+        Assert.Equal(0.50, options.RunExactPhrasesAt);
+        Assert.Equal(0.30, options.ExactAskAt);
+    }
 }

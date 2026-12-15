@@ -31,7 +31,8 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--no-bar` | No Voice Island. |
 | `--slm` | Check the language model, ask it a test question, then exit. |
 | `--no-slm-start` | Do not start the model server when it is not running. |
-| `--yes-confidence <0-1>` | A spoken yes counts only at this confidence or more (default 0.8). |
+| `--yes-confidence <0-1>` | A spoken yes said holding the talk key counts only at this confidence or more (default 0.5). |
+| `--hands-free-yes-confidence <0-1>` | The same for a yes heard hands-free (default 0.65). |
 | `--models <dir>` | Another models folder. |
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
 | `--live-captions` | Live captions. Needs the FastConformer model (`get-models.ps1` without `-NoLive`); its licence terms are not settled, so it is off. |

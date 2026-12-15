@@ -373,10 +373,13 @@ public sealed class VoiceSession : IAsyncDisposable
             // Block 9, 2026-12-10: "close window" in Claude, the user said no, and Claude closed: a
             // yes was heard, from anyone, at any confidence ("Yeah." from the room came at 0.07-0.72).
             // A yes now has to be clear; a no stops at any confidence, since it only cancels.
-            if (yes && speech.Confidence < Options.YesMinConfidence - 1e-9)
+            // 15 Dec 2026 (soft speech): how clear depends on how it was heard. Holding the talk key
+            // shows it is the user (0.50); hands-free, room talk can answer too (0.65).
+            var yesBar = Options.YesConfidenceFor(speech.Activation);
+            if (yes && !Options.TakesYes(speech.Activation, speech.Confidence))
             {
                 answer = "yes_unclear";
-                Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {Options.YesMinConfidence:0.00}: not taken. Say \"yes\" or \"no\" again.");
+                Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again.");
                 _bar?.Warn(speech.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
             }
             else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)

@@ -52,7 +52,7 @@ public class CommandEngineTests
     [InlineData("thanks for the update | 0.95")]          // no_match
     [InlineData("next item | 0.95")]                      // not_valid_in_state
     [InlineData("click send when you are ready | 0.95")]  // not_said_alone
-    [InlineData("click send | 0.50")]                     // not_confident (under thresholds.confident 0.60)
+    [InlineData("click send | 0.25")]                     // not_confident (under thresholds.exact_command_confident 0.30)
     [InlineData("click banana | 0.95")]                   // no_control_match
     public void Every_kind_none_command_says_why(string line)
     {
