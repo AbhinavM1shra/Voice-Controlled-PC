@@ -254,3 +254,37 @@ routing:
   request_closers: [for me, please, for me please, again, now, for me again]
   window_words: [window, app, this, it]
   max_command_words: 8
+
+matching:
+  # Tolerant command matching (15 Dec 2026). "Start a numbered list." was typed, not run: the
+  # grammar wanted "start numbered list" word for word. Instead of a pattern per wording, a phrase
+  # said on its own is compared after skipping glue words and making equivalent words the same
+  # ("begin a bulleted list" = "start bullet list"). The exact grammar runs first and wins.
+  # Said inside a dictation, a phrase runs this way only as its own sentence (the recogniser's full
+  # stop, or a pause of pauses.command_pause_ms, on both sides), and only a command on the text
+  # field (lists, formatting); "let's start a list of names" stays text.
+  enabled: true
+  # Not "new": it is part of "new line" and "new paragraph". Not "now": "scroll down three now" is
+  # deliberately not said alone (suite.yaml, TextHelperTests).
+  glue_words: [a, an, the, my, some, please]
+  # Each group's first word stands for the group.
+  equivalents:
+    - [start, begin, create, make]
+    - [end, exit, stop, finish]
+    - [bullet, bullets, bulleted]
+    - [number, numbered, numbering]
+    - [italic, italics, italicise, italicize]
+    - [paragraph, para]
+  glue_cost: 0.05               # score lost per glue word skipped
+  swap_cost: 0.05               # score lost per equivalent word swapped in
+  accept: 0.8                   # runs at this score or above
+  min_words: 2                  # patterns of one word ("indent") match only as written
+  # A verb that may lead a whole command and is then skipped like a glue word: "start a new
+  # paragraph", "make a new line" (any word of start's group).
+  optional_lead_words: [start]
+  # Layer 2: in a text field, a short phrase said on its own that starts with the words of a command
+  # on the text field (lists, formatting, editing) and holds all of them plus at most
+  # near_miss_extra_words more ("start a new numbered list") asks "Do that, or type it?". A yes saves
+  # the wording in %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv, so it runs without asking next time.
+  near_miss_extra_words: 2
+  near_miss_words_over: 2       # at most routing.max_command_words + this many words

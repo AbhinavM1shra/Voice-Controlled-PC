@@ -98,7 +98,7 @@ driver. To install the server once:
    to `scripts\ovms-gpu.ps1`).
 
 If the model is not downloaded yet, run the script once; it prints the one command that gets it
-(about 2.3 GB, into `%USERPROFILE%\ovms-models`):
+(about 2.3 GB, into `models\OpenVINO\Qwen3-4B-int4-ov`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1

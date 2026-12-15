@@ -23,6 +23,12 @@ public enum SlotKind
 /// <summary>What a slot-less command acts on.</summary>
 public enum CommandTarget { None, FocusedField, FocusedWindow }
 
+/// <summary>
+/// Where an inline pattern (commands.yaml <c>inline</c>) may stand inside a dictation: anywhere, or only
+/// at the start / end of the utterance (or right next to another inline command).
+/// </summary>
+public enum InlineAt { Anywhere, Start, End }
+
 /// <summary>The router's own mode. Commands are only live in one of them.</summary>
 public enum RouterMode { Normal, Sleep, Spelling }
 
@@ -79,6 +85,15 @@ public sealed record CommandDef(
     /// command only in command mode, and only said on its own. While dictating it is text.
     /// </summary>
     public bool CommandModeOnly { get; init; }
+
+    /// <summary>
+    /// The patterns that run as a command wherever they are said inside a dictation, with no pause
+    /// around them (commands.yaml <c>inline</c>; 13 Dec 2026). "type" / "literal" right before one types it.
+    /// </summary>
+    public IReadOnlyList<CommandPattern> InlinePatterns { get; init; } = [];
+
+    /// <summary>Where <see cref="InlinePatterns"/> may stand (commands.yaml <c>inline_at</c>).</summary>
+    public InlineAt InlineAt { get; init; }
 
     /// <summary>The action this would be in contract v2 (action: none in v1): Block 6 gives kind none, reason needs_v2_action.</summary>
     public string? V2Action => Action == IntentAction.None ? Args["v2_action"]?.GetValue<string>() : null;
@@ -153,7 +168,16 @@ public sealed class CommandCatalog
             ToJson(dto.Args))
         {
             CommandModeOnly = dto.CommandModeOnly,
+            InlineAt = dto.InlineAt is null ? InlineAt.Anywhere : Parse<InlineAt>(dto.InlineAt, where),
         };
+        if (dto.Inline is { Count: > 0 })
+        {
+            var unknown = dto.Inline.Where(i => def.Patterns.All(p => p.Text != i)).ToList();
+            if (unknown.Count > 0) throw new InvalidDataException($"{where}: inline patterns not in patterns: {string.Join(", ", unknown)}");
+            def = def with { InlinePatterns = def.Patterns.Where(p => dto.Inline.Contains(p.Text)).ToList() };
+            if (def.InlinePatterns.Any(p => p.Slot is not null))
+                throw new InvalidDataException($"{where}: an inline pattern cannot have a slot.");
+        }
         if (def.Action == IntentAction.None && def.V2Action is null)
             throw new InvalidDataException($"{where}: action none needs args.v2_action (the action it would be in contract v2).");
         if (def.Patterns.Any(p => p.LiteralCount == 0) && !def.CommandModeOnly)
@@ -201,4 +225,6 @@ public sealed class CommandYaml
     public string? OnlyIn { get; set; }
     public Dictionary<string, string>? Args { get; set; }
     public bool CommandModeOnly { get; set; }
+    public List<string>? Inline { get; set; }
+    public string? InlineAt { get; set; }
 }

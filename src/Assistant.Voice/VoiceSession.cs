@@ -689,6 +689,7 @@ public sealed class VoiceSession : IAsyncDisposable
             _askedIntentId = null;
             return rejected;
         }
+        var asked = _bus.Pending; // a near miss's yes teaches its wording (15 Dec 2026)
         Interlocked.Increment(ref _acting);
         ActionResult? confirmed;
         try
@@ -704,6 +705,11 @@ public sealed class VoiceSession : IAsyncDisposable
             _askedIntentId = null;
             // "pause listening", "command mode": the listening mode moves now, not at the next utterance.
             if (Settle(confirmed)) await FocusMovedAsync().ConfigureAwait(false);
+            if (asked is not null && confirmed.IntentId == asked.IntentId && confirmed.Status is ActionStatus.Done or ActionStatus.Already
+                && _pipeline.Learn(asked))
+            {
+                Print($"  (learned: \"{asked.Args[UnderstandPipeline.LearnPhraseArg]}\" now runs without asking)");
+            }
             Report(confirmed);
             return confirmed;
         }

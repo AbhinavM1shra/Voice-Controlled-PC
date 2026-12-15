@@ -8,6 +8,9 @@ namespace VoicePc.Recognition;
 /// </summary>
 public static class GainNormalizer
 {
+    /// <summary>The largest boost by default (dB).</summary>
+    public const float DefaultMaxGainDb = 24f;
+
     /// <summary>
     /// Returns the gain (dB) applied and the audio to decode (the input itself when no gain is needed).
     /// </summary>
@@ -17,7 +20,7 @@ public static class GainNormalizer
     /// <param name="maxGainDb">Largest boost, so silence-heavy or noise-only audio is not blown up.</param>
     /// <param name="peakLimit">Highest absolute sample after the boost.</param>
     public static (float GainDb, float[] Samples) Normalize(float[] samples, float speechLevelDbfs,
-        float targetDbfs = -23f, float maxGainDb = 24f, float peakLimit = 0.9f)
+        float targetDbfs = -23f, float maxGainDb = DefaultMaxGainDb, float peakLimit = 0.9f)
     {
         if (samples.Length == 0 || float.IsNaN(speechLevelDbfs) || speechLevelDbfs <= -119f || speechLevelDbfs >= targetDbfs)
         {

@@ -10,6 +10,7 @@ using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Config;
+using Assistant.Understand.Routing;
 using Assistant.Voice;
 using VoicePc.Bar;
 
@@ -46,6 +47,13 @@ const string Usage = """
                          command spelled closest ("make that world" -> make that bold); as before 14 Dec
       --feedback         feedback experiment (dictation only): how sure the model was of each dictated
                          word, and what the tester fixes; writes the words to demo/output/feedback/
+      --no-voice-gate    hands-free: act on every voice heard (by default background voices are dropped:
+                         much quieter than yours, close to the room noise, or heard unsure)
+      --gate-snr <dB>    hands-free speech must be this far above the room noise (default 12)
+      --gate-drop <dB>   hands-free speech this much quieter than your own is someone else (default 10)
+      --gate-confidence <0-1>  hands-free commands heard below this are dropped (default 0.5)
+      --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
+                         OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -97,7 +105,8 @@ using var executor = new Executor(new SafetyGate(safety),
     HandlerSet.Create(windows.Platform, apps.Apps, capabilities), screen, clock);
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
-var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
+// Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
+var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath));
 // Block 6b also sees the volume and brightness, and can look for a control that is off screen.
 var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
 status.Refresh();
@@ -120,6 +129,21 @@ try
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
         // Feedback experiment 1: in dictation, also decode without hotwords, to compare.
         DecodeWithoutHotwords = options.Feedback,
+        // Block 3: drop hands-free speech that is most likely someone else's (push-to-talk is never gated).
+        VoiceGate = new global::VoicePc.Recognition.VoiceGateOptions
+        {
+            Enabled = options.VoiceGate,
+            MinSnrDb = options.GateSnrDb ?? new global::VoicePc.Recognition.VoiceGateOptions().MinSnrDb,
+            MaxDropBelowUserDb = options.GateDropDb ?? new global::VoicePc.Recognition.VoiceGateOptions().MaxDropBelowUserDb,
+            MinCommandConfidence = options.GateConfidence ?? new global::VoicePc.Recognition.VoiceGateOptions().MinCommandConfidence,
+        },
+        MicMode = options.MicMode switch
+        {
+            "communications" => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Communications,
+            "default" => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Default,
+            "raw" => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Raw,
+            _ => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Speech,
+        },
     }, clock);
 }
 catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)

@@ -22,6 +22,8 @@
     and a compiled-model cache (-CacheDir). When that folder is missing it says so and serves
     -Model Phi4 instead, so a test of the fine-tuned model never runs on the base model unnoticed.
 
+    Models are read from models\ at the top of the repo (git ignores it); -Repository <dir> is another folder.
+
     One model at a time: with Qwen3 served, Part 2 uses it for the menu too (when a request with
     tools is refused). The voice console starts this script itself, with its defaults, when
     nothing answers at slm.openvino_endpoint. Runs in the foreground: Ctrl+C stops it.
@@ -38,11 +40,22 @@
 param(
     [ValidateSet('Qwen3', 'Phi4', 'Phi4Menu')][string]$Model = 'Qwen3',
     [string]$Ovms = "$env:USERPROFILE\ovms\ovms.exe",
-    [string]$Repository = "$env:USERPROFILE\ovms-models",
-    [string]$CacheDir = "$env:USERPROFILE\ovms-models\.ov_cache",
+    [string]$Repository,
+    [string]$CacheDir,
     [int]$Port = 8000
 )
 $ErrorActionPreference = 'Stop'
+
+# The models are in models\ at the top of the repo. The app runs a copy of this script from its bin
+# folder, so look upwards for the repo.
+if (-not $Repository) {
+    $root = $PSScriptRoot
+    while ($root -and -not (Test-Path (Join-Path $root 'Assistant.slnx'))) { $root = Split-Path $root }
+    if (-not $root) { $root = Split-Path $PSScriptRoot }
+    $Repository = Join-Path $root 'models'
+}
+if (-not $CacheDir) { $CacheDir = Join-Path $Repository '.ov_cache' }
+
 if (-not (Test-Path $Ovms)) { throw "No OVMS at $Ovms (pass -Ovms)." }
 $setup = Join-Path (Split-Path $Ovms) 'setupvars.ps1'
 if (Test-Path $setup) { . $setup | Out-Null }

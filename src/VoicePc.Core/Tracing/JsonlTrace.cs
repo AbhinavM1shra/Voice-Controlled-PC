@@ -166,6 +166,14 @@ public sealed class JsonlTrace : IDisposable
                     {
                         w.WriteString("live_text", t.LiveText);
                     }
+                    if (t.Ignored is not null)
+                    {
+                        w.WriteString("ignored", t.Ignored);
+                        if (t.IgnoredText is not null)
+                        {
+                            w.WriteString("ignored_text", t.IgnoredText);
+                        }
+                    }
                 });
                 break;
             case RouteEvent r:

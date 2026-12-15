@@ -23,10 +23,11 @@ public class PauseSplitTests
             [IntentAction.TypeText, IntentAction.ListStart, IntentAction.TypeText, IntentAction.ListNext,
              IntentAction.TypeText, IntentAction.ListEnd, IntentAction.TypeText],
             results.Select(r => r.Intent!.Action));
-        Assert.Equal("Agenda for Monday.", Text(results[0].Intent));
+        // 13 Dec 2026: no automatic full stop before a command, and none on list items.
+        Assert.Equal("Agenda for Monday", Text(results[0].Intent));
         Assert.Equal("Review the budget", Text(results[2].Intent));
         Assert.Equal("Book the venue", Text(results[4].Intent));
-        Assert.Equal("We meet at 10.", Text(results[6].Intent)); // 10 and up in digits (formatting.yaml numbers.words_below)
+        Assert.Equal("We meet at 10.", Text(results[6].Intent));
 
         // "next item" was valid because the list started earlier in the same utterance.
         Assert.True(results[3].Decision.Checks.ValidInState);
@@ -56,12 +57,20 @@ public class PauseSplitTests
     }
 
     [Fact]
-    public void A_command_phrase_without_pauses_around_it_is_typed()
+    public void An_inline_command_needs_no_pause_since_13_Dec()
     {
         var results = new Run(FakeApp.Word).SayAll("we can start numbered list later / thanks | 0.95");
 
+        Assert.Equal([IntentAction.TypeText, IntentAction.ListStart, IntentAction.TypeText], results.Select(r => r.Intent!.Action));
+        Assert.Equal("We can", Text(results[0].Intent));
+    }
+
+    [Fact]
+    public void Type_before_an_inline_command_types_it()
+    {
+        var results = new Run(FakeApp.Word).SayAll("we can type start numbered list later / thanks | 0.95");
+
         var only = Assert.Single(results);
-        Assert.Equal(IntentAction.TypeText, only.Intent!.Action);
         Assert.Equal("We can start numbered list later thanks.", Text(only.Intent));
     }
 
