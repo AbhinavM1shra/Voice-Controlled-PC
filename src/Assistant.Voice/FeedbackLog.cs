@@ -192,6 +192,7 @@ public sealed class FeedbackLog : IDisposable
             FeedbackActionKind.Deleted => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" deleted{how}, {Seconds(change.MsSinceTyped)} after typing)",
             FeedbackActionKind.Replaced => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\"{how}, {Seconds(change.MsSinceTyped)} after typing)",
             FeedbackActionKind.TextMoved => $"  (feedback: #{change.UtteranceId} \"{change.Before}\": text moved, nothing done)",
+            FeedbackActionKind.Cleared => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" cleared with other words, {Seconds(change.MsSinceTyped)} after typing: not a correction)",
             _ => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" {ContractEnum.ToWire(change.Action).Replace('_', ' ')}{how})",
         };
     }

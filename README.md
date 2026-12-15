@@ -74,7 +74,9 @@ wrong. Fixes made straight in the document are noticed too.
   in feedback mode, so it shows in red. Each dictation is also decoded a second time without the
   on-screen names; a word that comes out differently is at least yellow.
 - `report` prints the counts: words coloured, words corrected, how many of those were coloured,
-  and how many were the last word heard. It is printed again at `quit`.
+  and how many were the last word heard. It is printed again at `quit`. Words that go with others
+  in one edit (a select-all delete, a sent chat message) are logged as cleared and are not counted
+  as corrections.
   `python tools/feedback-report/feedback_report.py` re-scores the session files at other
   thresholds.
 - Before any delete or selection, the text in the app must still be exactly the word. If it is

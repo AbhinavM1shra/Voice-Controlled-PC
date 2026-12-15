@@ -535,8 +535,18 @@ public sealed class DocumentTracker
                     break;
             }
         }
+        // A wipe, not a correction (15 Dec 2026 live runs: one select-all delete made 21 "corrections"):
+        // one edit that takes words of two or more dictations at once, or leaves the field empty
+        // (a chat message sent). Those words are reported cleared.
+        if (byTester)
+        {
+            var hit = placed.Where((_, i) => outcomes[i].Fate is WordFate.Deleted or WordFate.Replaced).ToList();
+            if (hit.Count > 0 && (hit.Select(x => x.u).Distinct().Count() >= 2 || string.IsNullOrWhiteSpace(text)))
+                foreach (var (_, w) in hit) w.Wiped = true;
+        }
         // Words deleted a moment ago (not yet reported): text typed where one was brings it back as a replacement.
-        foreach (var w in mine.SelectMany(u => u.Words).Where(w => w.State == WordState.Live && w.Now is null && w.Gap >= 0 && !deletedNow.Contains(w)))
+        // Not after a wipe: what is typed next is new text.
+        foreach (var w in mine.SelectMany(u => u.Words).Where(w => w.State == WordState.Live && w.Now is null && w.Gap >= 0 && !w.Wiped && !deletedNow.Contains(w)))
         {
             var (gap, back) = TrackedText.Gap(text, edit, w.Gap);
             w.Gap = gap;
@@ -560,10 +570,17 @@ public sealed class DocumentTracker
                 if (current == w.Reported)
                 {
                     w.FirstChangeMs = null; // changed back
+                    w.Wiped = false;
                     continue;
                 }
                 if (w.FirstChangeMs is not { } first || !flush && now - w.LastChangeMs < SettleMs) continue;
-                if (current is null)
+                if (w.Wiped)
+                {
+                    changes.Add(new WordChange(u.UtteranceId, u.IntentId, w.Index, FeedbackActionKind.Cleared, w.Reported, current, w.Doubt, w.Conf, first - u.TypedAtMs));
+                    w.Now = null; // gone with the rest: no longer followed
+                    w.State = WordState.Deleted;
+                }
+                else if (current is null)
                 {
                     changes.Add(new WordChange(u.UtteranceId, u.IntentId, w.Index, FeedbackActionKind.Deleted, w.Reported, null, w.Doubt, w.Conf, first - u.TypedAtMs));
                     w.State = WordState.Deleted;
@@ -648,6 +665,9 @@ public sealed class DocumentTracker
         public string Reported { get; set; } = typed;
 
         public long? FirstChangeMs { get; set; }
+
+        /// <summary>Changed by a wipe (<see cref="FeedbackActionKind.Cleared"/>), not a correction.</summary>
+        public bool Wiped { get; set; }
 
         public long LastChangeMs { get; set; }
 

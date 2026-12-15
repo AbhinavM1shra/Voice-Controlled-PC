@@ -7,7 +7,10 @@ feedback.session, feedback.utterance and feedback.action records) and asks, for 
 coloured, and how many of the words the tester corrected would have been caught.
 
 A word counts as corrected when the tester deleted it, replaced it, or marked it wrong and did not
-later mark it right (the console's ":report" counts the same way). A word the decode without
+later mark it right (the console's ":report" counts the same way). A word cleared with others in
+one edit (a select-all delete, a sent chat message) is not: logs from before "cleared" existed
+have those as "deleted", so deletions logged at the same moment for two or more dictations are
+read as cleared too. A word the decode without
 hotwords heard differently was raised to at least yellow when it was logged; it stays at least
 yellow at every threshold here.
 
@@ -28,6 +31,7 @@ import sys
 
 REDS = [round(0.10 + 0.05 * i, 2) for i in range(9)]  # 0.10 .. 0.50
 YELLOWS = [round(0.30 + 0.05 * i, 2) for i in range(11)]  # 0.30 .. 0.80
+WIPE_MS = 5  # deletions logged within this many ms of each other came from one edit
 DEFAULT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "demo", "output", "feedback")
 
 
@@ -53,6 +57,8 @@ class Session:
         self.words = {}  # (utterance_id, intent_id, index) -> word
         changed = set()
         marks = {}
+        cleared = set()
+        deletions = []  # (t_ms, key) of deletions found in the document, to find old logs' wipes
         with open(path, encoding="utf-8") as lines:
             for number, line in enumerate(lines, 1):
                 line = line.strip()
@@ -72,14 +78,22 @@ class Session:
                         self.words[(record["utterance_id"], record["intent_id"], index)] = word
                 elif kind == "feedback.action":
                     key = (record["utterance_id"], record["intent_id"], record["word_index"])
-                    if record["action"] in ("deleted", "replaced"):
+                    if record["action"] == "deleted" and record.get("how") == "edit" and record.get("t_ms") is not None:
+                        deletions.append((record["t_ms"], key))
+                    elif record["action"] in ("deleted", "replaced"):
                         changed.add(key)
+                    elif record["action"] == "cleared":
+                        cleared.add(key)
                     elif record["action"] == "marked_wrong":
                         marks[key] = True
                     elif record["action"] == "marked_right":
                         marks[key] = False
+        for group in moments(deletions):
+            utterances = {(key[0], key[1]) for _, key in group}
+            (cleared if len(utterances) >= 2 else changed).update(key for _, key in group)
         wrong = {k for k, v in marks.items() if v}
         self.corrected = {k for k in changed | wrong if k in self.words}
+        self.cleared = {k for k in cleared if k in self.words and k not in self.corrected}
 
     def raised(self, word):
         """Logged as yellow though its confidence was not: the decode without hotwords disagreed."""
@@ -88,6 +102,17 @@ class Session:
     def doubt(self, word, red, yellow):
         found = level(word["conf"], red, yellow)
         return "yellow" if found == "none" and self.raised(word) else found
+
+
+def moments(deletions):
+    """Deletions grouped by when they were logged: one group per edit."""
+    groups = []
+    for t, key in sorted(deletions, key=lambda d: d[0]):
+        if groups and t - groups[-1][-1][0] <= WIPE_MS:
+            groups[-1].append((t, key))
+        else:
+            groups.append([(t, key)])
+    return groups
 
 
 def score(sessions, red, yellow):
@@ -142,7 +167,9 @@ def main(argv=None):
     words = sum(len(s.words) for s in sessions)
     corrected = sum(len(s.corrected) for s in sessions)
     logged = {(s.red_below, s.yellow_below) for s in sessions}
-    print(f"{len(sessions)} session(s), {sum(s.dictations for s in sessions)} dictation(s), {words} typed word(s), {corrected} corrected")
+    cleared = sum(len(s.cleared) for s in sessions)
+    print(f"{len(sessions)} session(s), {sum(s.dictations for s in sessions)} dictation(s), {words} typed word(s), {corrected} corrected"
+          + (f", {cleared} cleared with others in one edit (not counted)" if cleared else ""))
     print("caught: corrected words that would be red or yellow; precision: coloured words the tester corrected")
     print("* the thresholds a session was logged with\n")
     print(f"{'red':>5} {'yellow':>6}  {'coloured':>12}  {'caught':>12}  {'precision':>9}  {'red precision':>13}")

@@ -83,5 +83,40 @@ class FeedbackReportTests(unittest.TestCase):
             self.assertTrue(f.readline().startswith("red,yellow,words"))
 
 
+def edit_at(uid, index, kind, t_ms):
+    return dict(action(uid, index, kind, "edit"), t_ms=t_ms)
+
+
+class WipeTests(unittest.TestCase):
+    """15 Dec 2026 live runs: a select-all delete was logged as 21 corrections."""
+
+    def session(self, actions):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        path = os.path.join(d.name, "w.jsonl")
+        records = [SESSION[0], SESSION[1], SESSION[2]] + actions
+        with open(path, "w", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
+        return fr.Session(path)
+
+    def test_cleared_words_are_not_corrected(self):
+        s = self.session([edit_at(1, 0, "cleared", 900), edit_at(2, 1, "cleared", 900), edit_at(1, 1, "replaced", 500)])
+        self.assertEqual(s.corrected, {(1, 1, 1)})
+        self.assertEqual(s.cleared, {(1, 1, 0), (2, 2, 1)})
+        self.assertEqual(fr.score([s], 0.30, 0.60)["corrected"], 1)
+
+    def test_old_logs_deletions_of_two_dictations_at_one_moment_were_a_wipe(self):
+        s = self.session([edit_at(1, 0, "deleted", 4000), edit_at(1, 1, "deleted", 4001), edit_at(2, 0, "deleted", 4002),
+                          edit_at(2, 2, "deleted", 2000)])  # "now" deleted alone, earlier: a correction
+        self.assertEqual(s.cleared, {(1, 1, 0), (1, 1, 1), (2, 2, 0)})
+        self.assertEqual(s.corrected, {(2, 2, 2)})
+
+    def test_one_dictation_deleted_at_once_is_still_a_correction(self):
+        s = self.session([edit_at(1, 0, "deleted", 4000), edit_at(1, 1, "deleted", 4000), edit_at(1, 2, "deleted", 4001)])
+        self.assertEqual(s.corrected, {(1, 1, 0), (1, 1, 1), (1, 1, 2)})
+        self.assertEqual(s.cleared, set())
+
+
 if __name__ == "__main__":
     unittest.main()

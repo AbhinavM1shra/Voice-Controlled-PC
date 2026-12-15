@@ -294,6 +294,8 @@ public class FeedbackActionLogTests
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Replaced, "Rahl", "Rahul", Doubt.Yellow, 0.42, 4300)));
         Assert.Equal("  (feedback: #12 \"Rahl\" deleted (panel), 2.0 s after typing)",
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Deleted, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
+        Assert.Equal("  (feedback: #12 \"Rahl\" cleared with other words, 2.0 s after typing: not a correction)",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Cleared, "Rahl", null, Doubt.Yellow, 0.42, 2000)));
         Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (panel))",
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.MarkedWrong, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
         Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (hotkey))",

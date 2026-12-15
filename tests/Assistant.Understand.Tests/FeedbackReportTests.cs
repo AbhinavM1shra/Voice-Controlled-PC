@@ -63,6 +63,25 @@ public class FeedbackReportTests
     }
 
     [Fact]
+    public void Words_cleared_with_others_are_not_corrections()
+    {
+        // 15 Dec 2026 live run: a select-all delete was 21 "corrections". A word marked wrong
+        // before the wipe stays corrected.
+        var report = FeedbackReport.Build(Utterances,
+        [
+            Action(1, 0, FeedbackActionKind.Cleared, FeedbackHow.Edit),
+            Action(1, 1, FeedbackActionKind.Cleared, FeedbackHow.Edit),
+            Action(2, 1, FeedbackActionKind.MarkedWrong),
+            Action(2, 1, FeedbackActionKind.Cleared, FeedbackHow.Edit),
+        ]);
+
+        Assert.Equal((1, 0, 1), (report.Corrected, report.CaughtRed, report.CaughtYellow)); // only "word"
+        Assert.Equal(2, report.Cleared);
+        Assert.Contains("    cleared: 2 word(s) went with others in one edit (a select-all delete, a sent message): not counted as corrected",
+            report.Lines().ToList());
+    }
+
+    [Fact]
     public void An_empty_session_says_so()
     {
         var lines = FeedbackReport.Build([], []).Lines().ToList();

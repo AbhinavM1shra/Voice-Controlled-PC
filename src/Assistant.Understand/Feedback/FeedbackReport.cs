@@ -7,7 +7,8 @@ namespace Assistant.Understand.Feedback;
 /// Feedback experiment 1, step 6 (15 Dec 2026): the session's numbers, from its feedback.utterance
 /// and feedback.action records (the same ones tools/feedback-report reads back). A word counts as
 /// corrected when the tester deleted it, replaced it, or marked it wrong and did not later mark it
-/// right. Caught: a corrected word was red or yellow. Pure.
+/// right; a word cleared with others in one edit (a select-all delete, a sent message) is not.
+/// Caught: a corrected word was red or yellow. Pure.
 /// </summary>
 public sealed record FeedbackReport(
     int Dictations,
@@ -20,7 +21,8 @@ public sealed record FeedbackReport(
     int CorrectedLast,
     int WordsLast,
     int MarkedRight,
-    IReadOnlyDictionary<string, int> Actions)
+    IReadOnlyDictionary<string, int> Actions,
+    int Cleared = 0)
 {
     public static FeedbackReport Build(IEnumerable<FeedbackUtterance> utterances, IEnumerable<FeedbackAction> actions)
     {
@@ -36,6 +38,7 @@ public sealed record FeedbackReport(
         var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var changed = new HashSet<(int, int, int)>(); // deleted or replaced
         var mark = new Dictionary<(int, int, int), bool>(); // last mark: true wrong, false right
+        var cleared = new HashSet<(int, int, int)>(); // gone in a wipe: not a correction
         foreach (var a in actions)
         {
             var name = ContractEnum.ToWire(a.Action);
@@ -46,6 +49,9 @@ public sealed record FeedbackReport(
             {
                 case FeedbackActionKind.Deleted or FeedbackActionKind.Replaced:
                     changed.Add(word);
+                    break;
+                case FeedbackActionKind.Cleared:
+                    cleared.Add(word);
                     break;
                 case FeedbackActionKind.MarkedWrong:
                     mark[word] = true;
@@ -69,7 +75,8 @@ public sealed record FeedbackReport(
             corrected.Count(k => words[k].IsLastWord),
             words.Values.Count(w => w.IsLastWord),
             markedRight,
-            counts);
+            counts,
+            cleared.Count(k => words.ContainsKey(k) && !corrected.Contains(k)));
     }
 
     /// <summary>The report as console lines.</summary>
@@ -84,6 +91,8 @@ public sealed record FeedbackReport(
         yield return Corrected == 0
             ? "    no word was corrected (deleted, replaced or marked wrong)"
             : $"    caught: {caught} of {Corrected} corrected word(s) were coloured ({Share(caught, Corrected)}): red {CaughtRed}, yellow {CaughtYellow}, missed {Corrected - caught}";
+        if (Cleared > 0)
+            yield return $"    cleared: {Cleared} word(s) went with others in one edit (a select-all delete, a sent message): not counted as corrected";
         yield return $"    red words corrected: {CaughtRed} of {Red} ({Share(CaughtRed, Red)}); yellow: {CaughtYellow} of {Yellow} ({Share(CaughtYellow, Yellow)}); marked right: {MarkedRight}";
         yield return $"    last word heard: {CorrectedLast} of {Corrected} corrected ({Share(CorrectedLast, Corrected)}), {WordsLast} of {Words} typed ({Share(WordsLast, Words)})";
     }

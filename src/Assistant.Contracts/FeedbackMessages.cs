@@ -28,6 +28,12 @@ public enum FeedbackActionKind
     MarkedRight,
     /// <summary>Nothing done: the text at the word's place was not the word any more.</summary>
     TextMoved,
+    /// <summary>
+    /// Gone with other words in one edit: words of two or more dictations at once (select all,
+    /// delete), or the field left empty (a chat message sent). A wipe, not a correction; after
+    /// holds what was typed over it, if anything.
+    /// </summary>
+    Cleared,
 }
 
 /// <summary>feedback.action how: where the action came from.</summary>

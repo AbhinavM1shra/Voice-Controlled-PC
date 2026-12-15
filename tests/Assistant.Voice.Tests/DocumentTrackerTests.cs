@@ -362,6 +362,68 @@ public class DocumentTrackerTests
     }
 
     [Fact]
+    public async Task Words_of_two_dictations_gone_in_one_edit_are_cleared_not_deleted()
+    {
+        // 15 Dec 2026 live run: select all and delete made 21 "corrections".
+        _field.Text = "Notes: ";
+        _field.Caret = _field.Text.Length;
+        await Dictate("Hello everyone.");
+        await Dictate("Very good.", landed: " Very good.");
+
+        _field.SelectText("Hello everyone. Very good.");
+        _field.Backspace();
+        await Settled();
+
+        Assert.Equal(4, _changes.Count);
+        Assert.All(_changes, c => Assert.Equal((FeedbackActionKind.Cleared, FeedbackHow.Edit, (string?)null), (c.Action, c.How, c.After)));
+        Assert.All(_tracker.Utterances.SelectMany(u => u.Words), w => Assert.Equal(WordState.Deleted, w.State));
+    }
+
+    [Fact]
+    public async Task A_field_left_empty_clears_its_words()
+    {
+        // A chat message sent: the box empties.
+        await Dictate("See you soon.");
+
+        _field.Text = "";
+        _field.Caret = 0;
+        await Settled();
+
+        Assert.Equal(["See", "you", "soon."], _changes.Select(c => c.Before));
+        Assert.All(_changes, c => Assert.Equal(FeedbackActionKind.Cleared, c.Action));
+    }
+
+    [Fact]
+    public async Task A_whole_dictation_deleted_among_others_is_still_a_correction()
+    {
+        _field.Text = "Notes: ";
+        _field.Caret = _field.Text.Length;
+        await Dictate("Okay.");
+        await Dictate("Call Rahul.", landed: " Call Rahul.");
+
+        _field.SelectText("Okay. ");
+        _field.Backspace();
+        await Settled();
+
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Deleted, "Okay."), (change.Action, change.Before));
+    }
+
+    [Fact]
+    public async Task Text_typed_over_everything_is_not_taken_for_the_cleared_words()
+    {
+        await Dictate("One two.");
+        await Dictate("Three.", landed: " Three.");
+
+        _field.SelectText(_field.Text);
+        _field.Type("Fresh start");
+        await Settled();
+
+        Assert.Equal(3, _changes.Count);
+        Assert.All(_changes, c => Assert.Equal(FeedbackActionKind.Cleared, c.Action));
+    }
+
+    [Fact]
     public async Task Only_the_last_few_dictations_are_followed()
     {
         foreach (var text in new[] { "One.", " Two.", " Three.", " Four." }) await Dictate(text.Trim(), landed: text);

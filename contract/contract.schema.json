@@ -1489,7 +1489,8 @@
             "moved",
             "marked_wrong",
             "marked_right",
-            "text_moved"
+            "text_moved",
+            "cleared"
           ]
         },
         "before": {
