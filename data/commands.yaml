@@ -370,21 +370,26 @@
   valid_states: [any]
 
 # ---- Lists -----------------------------------------------------------------------------
+# People say "start a list" as often as "start list" (15 Dec 2026), so the start and end
+# phrases also come with "a" / "the". "start a list" is not inline: "let's start a list of
+# ideas" is ordinary prose, so mid-sentence it is typed; said on its own it starts a list.
 - id: list_start_bullet
-  patterns: ["start list", "start bullet list", "start bulleted list", "start bullets list", "bulleted list"]
+  patterns: ["start list", "start bullet list", "start bulleted list", "start bullets list", "bulleted list",
+             "start a list", "start a bullet list", "start a bulleted list", "start a bullets list", "a bulleted list"]
   action: list_start
   target: focused_field
   args: { list_type: bullet }
   valid_states: [none]
-  inline: ["start list", "start bullet list", "start bulleted list", "start bullets list"]
+  inline: ["start list", "start bullet list", "start bulleted list", "start bullets list",
+           "start a bullet list", "start a bulleted list", "start a bullets list"]
 
 - id: list_start_numbered
-  patterns: ["start numbered list", "numbered list"]
+  patterns: ["start numbered list", "numbered list", "start a numbered list", "a numbered list"]
   action: list_start
   target: focused_field
   args: { list_type: numbered }
   valid_states: [none]
-  inline: ["start numbered list"]
+  inline: ["start numbered list", "start a numbered list"]
 
 - id: list_next
   patterns: ["next item", "next bullet", "next point"]
@@ -406,11 +411,13 @@
   valid_states: [bullet, numbered]
 
 - id: list_end
-  patterns: ["exit list", "end list", "stop list", "finish list"]
+  patterns: ["exit list", "end list", "stop list", "finish list",
+             "exit the list", "end the list", "stop the list", "finish the list"]
   action: list_end
   target: focused_field
   valid_states: [bullet, numbered]
-  inline: ["exit list", "end list", "stop list", "finish list"]
+  inline: ["exit list", "end list", "stop list", "finish list",
+           "exit the list", "end the list", "stop the list", "finish the list"]
 
 - id: new_paragraph
   patterns: ["new paragraph", "next paragraph"]

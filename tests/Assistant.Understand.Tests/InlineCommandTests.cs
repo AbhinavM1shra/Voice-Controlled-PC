@@ -170,4 +170,44 @@ public class InlineCommandTests
             [IntentAction.TypeText, IntentAction.NewLine, IntentAction.TypeText, IntentAction.ListNext, IntentAction.TypeText],
             Actions(results));
     }
+
+    // 15 Dec 2026: "Start a numbered list." was typed, not run. The recogniser's full stop was
+    // never the problem (punctuation is stripped before matching); the "a" was not in any pattern.
+    [Theory]
+    [InlineData("Start a numbered list. | 0.95")]
+    [InlineData("Start a list. | 0.95")]
+    [InlineData("Start a bulleted list. | 0.95")]
+    [InlineData("start a bullet list | 0.95")]
+    [InlineData("Start numbered list. | 0.95")]
+    public void Start_a_list_said_alone_starts_a_list(string line)
+    {
+        var only = Assert.Single(new Run(FakeApp.Word).SayAll(line));
+
+        Assert.Equal(Mode.Command, only.Decision.Mode);
+        Assert.Equal(IntentAction.ListStart, only.Intent!.Action);
+    }
+
+    [Fact]
+    public void Start_a_numbered_list_mid_sentence()
+    {
+        var results = new Run(FakeApp.Word).SayAll("groceries start a numbered list milk | 0.95");
+
+        Assert.Equal([IntentAction.TypeText, IntentAction.ListStart, IntentAction.TypeText], Actions(results));
+    }
+
+    [Fact]
+    public void Start_a_list_inside_a_sentence_is_typed()
+    {
+        var only = Assert.Single(new Run(FakeApp.Word).SayAll("lets start a list of ideas | 0.95"));
+
+        Assert.Equal(IntentAction.TypeText, only.Intent!.Action);
+    }
+
+    [Fact]
+    public void End_the_list_ends_it()
+    {
+        var results = new Run(FakeApp.Word, ListState.Numbered).SayAll("eggs end the list | 0.95");
+
+        Assert.Equal([IntentAction.TypeText, IntentAction.ListEnd], Actions(results));
+    }
 }
