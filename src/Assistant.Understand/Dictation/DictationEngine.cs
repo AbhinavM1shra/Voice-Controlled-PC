@@ -76,11 +76,16 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
         var empty = text.Length == 0;
         var noise = !empty && IsNoise(speech, words.Count, escape);
         var unsure = !empty && !noise && IsUnsure(speech, words.Count, escape);
+        // Feedback mode: typed all the same, tagged with what the normal rules would have done.
+        var wouldDrop = !config.Thresholds.TypeWouldDrop ? null : noise ? ReasonNoise : unsure ? ReasonUnsure : null;
+        if (wouldDrop is not null) noise = unsure = false;
         if (noise || unsure) empty = true;
+        var json = noise ? Noise(args) : unsure ? Held(args, TextNorm.Simplify(speech.Text)) : IntentArgs.From(args);
+        if (wouldDrop is not null) json[ArgWouldDrop] = wouldDrop;
         return IntentFactory.Make(speech, screen, intentId, clock,
             empty ? IntentKind.None : IntentKind.Dictation,
             empty ? IntentAction.None : IntentAction.TypeText,
-            Targets.FocusedField(screen), noise ? Noise(args) : unsure ? Held(args, TextNorm.Simplify(speech.Text)) : IntentArgs.From(args), speech.Confidence,
+            Targets.FocusedField(screen), json, speech.Confidence,
             Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
     }
 
@@ -98,6 +103,12 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
 
     /// <summary>The kind none reason for a dictation dropped as noise.</summary>
     public const string ReasonNoise = "noise";
+
+    /// <summary>
+    /// Feedback round 2, step 2: the type_text arg naming the rule (noise or unsure) that would have kept a
+    /// dictation from being typed, set only with thresholds TypeWouldDrop (--feedback).
+    /// </summary>
+    public const string ArgWouldDrop = "would_drop";
 
     /// <summary>
     /// Practice-run gap 4 (10 Dec 2026): one or two words (thresholds.noise_dictation_max_words) heard

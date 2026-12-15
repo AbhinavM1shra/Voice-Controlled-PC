@@ -82,6 +82,33 @@ public class FeedbackReportTests
     }
 
     [Fact]
+    public void Dictation_normal_mode_would_drop_is_counted_with_and_without()
+    {
+        // Round 2, step 2: the same session as test_feedback_report.py's WouldDropTests.
+        var junk = Utterance(3, Word("Mm-hmm.", 0.12, Doubt.Red, last: true)) with { WouldDrop = true, WouldDropReason = WouldDropReason.Noise };
+        var report = FeedbackReport.Build([.. Utterances, junk], [.. Actions, Action(3, 0, FeedbackActionKind.Deleted)]);
+
+        Assert.Equal((3, 8, 2, 2), (report.Dictations, report.Words, report.Red, report.Yellow));
+        Assert.Equal((3, 2, 0), (report.Corrected, report.CaughtRed, report.CaughtYellow));
+        Assert.Equal((1, 1, 1), (report.WouldDropDictations, report.WouldDropWords, report.WouldDropNoise));
+        var kept = Assert.IsType<FeedbackReport>(report.WithoutWouldDrop);
+        Assert.Equal((7, 1, 2, 2, 1), (kept.Words, kept.Red, kept.Yellow, kept.Corrected, kept.CaughtRed + kept.CaughtYellow));
+        var lines = report.Lines().ToList();
+        Assert.Contains("    would drop: 1 dictation(s), 1 word(s) normal mode would hold back or drop (noise 1, unsure 0); counted above, shown grey", lines);
+        Assert.Contains("    without them: 7 typed word(s): 1 red, 2 yellow; corrected 2, caught 1 of 2 (50%)", lines);
+    }
+
+    [Fact]
+    public void Without_would_drop_dictations_the_report_is_as_before()
+    {
+        var report = FeedbackReport.Build(Utterances, Actions);
+
+        Assert.Null(report.WithoutWouldDrop);
+        Assert.Equal(0, report.WouldDropDictations);
+        Assert.DoesNotContain(report.Lines(), l => l.Contains("would drop", StringComparison.Ordinal) || l.Contains("without them", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void An_empty_session_says_so()
     {
         var lines = FeedbackReport.Build([], []).Lines().ToList();

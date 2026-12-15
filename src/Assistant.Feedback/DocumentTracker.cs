@@ -45,7 +45,9 @@ public enum WordState
 public sealed record WordView(int Index, string Typed, string? Now, Doubt Doubt, double? Conf, bool IsLastWord, WordState State, bool? Marked = null);
 
 /// <param name="NotFollowed">Why the words cannot be found in the app; null when they are followed.</param>
-public sealed record UtteranceView(int UtteranceId, int IntentId, string App, long TypedAtMs, string? NotFollowed, IReadOnlyList<WordView> Words);
+/// <param name="WouldDrop">Round 2, step 2: normal mode would have held this dictation back or dropped it (the panel greys it).</param>
+public sealed record UtteranceView(int UtteranceId, int IntentId, string App, long TypedAtMs, string? NotFollowed, IReadOnlyList<WordView> Words,
+    WouldDropReason? WouldDrop = null);
 
 /// <summary>
 /// Feedback experiment 1, step 3 (15 Dec 2026): where each dictation landed in the document and
@@ -408,7 +410,7 @@ public sealed class DocumentTracker
         var tokens = typed.Typed is { } t
             ? t.Select((w, i) => new Word(i, w.Text, w.Doubt, w.Conf, w.IsLastWord)).ToList()
             : typed.TypedText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select((w, i) => new Word(i, w, Doubt.None, null, false)).ToList();
-        var tracked = new Tracked(typed.UtteranceId, typed.IntentId, typed.App.Name, _clock.NowMs, tokens);
+        var tracked = new Tracked(typed.UtteranceId, typed.IntentId, typed.App.Name, _clock.NowMs, tokens) { WouldDrop = typed.WouldDropReason };
         if (before is not { } b)
         {
             tracked.NotFollowed = "no text field could be read before typing";
@@ -609,7 +611,7 @@ public sealed class DocumentTracker
             WordState.Live when u.NotFollowed is not null => WordState.NotFollowed,
             WordState.Live when w.Now is null => WordState.Deleted, // deleted a moment ago, not yet reported
             var state => state,
-        }, w.Marked)).ToList());
+        }, w.Marked)).ToList(), u.WouldDrop);
 
     private sealed class Doc(string key, object element, string text)
     {
@@ -641,6 +643,8 @@ public sealed class DocumentTracker
         public string? Field { get; set; }
 
         public string? NotFollowed { get; set; }
+
+        public WouldDropReason? WouldDrop { get; init; }
     }
 
     private sealed class Word(int index, string typed, Doubt doubt, double? conf, bool isLastWord)

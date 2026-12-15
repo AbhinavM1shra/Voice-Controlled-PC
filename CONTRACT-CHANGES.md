@@ -414,3 +414,13 @@ words in one edit, taking words of two or more dictations at once (select all, d
 the field empty (a chat message sent). Before it, such words were logged `deleted` and counted as
 corrections: one select-all delete made 21 "corrections" in a run where the tester fixed nothing.
 Reports do not count cleared words as corrected.
+
+`would_drop`, `would_drop_reason` on `feedback.utterance` (feedback round 2, 15 Dec 2026): with
+`--feedback`, dictation that normal mode holds back (`unsure`: three words or more heard below
+`thresholds.unsure_dictation_below`) or drops (`noise`: one or two words below
+`thresholds.noise_dictation_below`) is typed so the tester sees it; these say so. `would_drop` is
+false and `would_drop_reason` null for every other dictation. Optional in the schema, because logs
+from before round 2 do not have them. The panel shows such a dictation in grey italics, and both
+reports count words and corrections with and without them. Block 7 tags the `type_text` intent's
+args with `would_drop` (the reason) only when `--feedback` sets `thresholds` TypeWouldDrop; intent
+args are an open object, and without `--feedback` nothing changes.

@@ -31,7 +31,7 @@ public class FeedbackContractTests
         Before = "23", After = "33", Doubt = Doubt.Yellow, Conf = 0.4, MsSinceTyped = 6500, How = FeedbackHow.Edit,
     };
 
-    public static TheoryData<string> Names => new() { "session start", "session end", "utterance", "utterance without a map", "action" };
+    public static TheoryData<string> Names => new() { "session start", "session end", "utterance", "utterance without a map", "utterance would drop", "action" };
 
     private static IContractMessage Message(string name) => name switch
     {
@@ -39,6 +39,7 @@ public class FeedbackContractTests
         "session end" => Session(FeedbackEvent.End),
         "utterance" => Utterance([new("23", [1, 2], 0.4, Doubt.Yellow, true), new(".", [], null, Doubt.None, false)]),
         "utterance without a map" => Utterance(null),
+        "utterance would drop" => Utterance(null) with { WouldDrop = true, WouldDropReason = WouldDropReason.Unsure },
         "action" => Action(),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
@@ -75,10 +76,11 @@ public class FeedbackContractTests
     [InlineData(typeof(FeedbackHow), "feedback.action", "how")]
     [InlineData(typeof(ActionStatus), "feedback.utterance", "status")]
     [InlineData(typeof(EndReason), "feedback.utterance", "end_reason")]
+    [InlineData(typeof(WouldDropReason), "feedback.utterance", "would_drop_reason")]
     public void Enum_values_are_exactly_the_schema_choices(Type enumType, string message, string property)
     {
         var choices = ContractSchema.SchemaDocument["$defs"]![message]!["properties"]![property]!["enum"]!
-            .AsArray().Select(n => n!.GetValue<string>()).ToList();
+            .AsArray().Where(n => n is not null).Select(n => n!.GetValue<string>()).ToList();
         Assert.Equal(choices, WireNames(enumType));
     }
 
@@ -90,6 +92,26 @@ public class FeedbackContractTests
         var kinds = utterance["dropped"]!["items"]!["properties"]!["kind"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>());
         Assert.Equal(doubt, WireNames(typeof(Doubt)));
         Assert.Equal(kinds, WireNames(typeof(RemovalKind)));
+    }
+
+    [Fact]
+    public void A_log_from_before_round_2_still_reads_and_validates()
+    {
+        // Round 2, step 2: would_drop and would_drop_reason are optional; an old line reads as not would-drop.
+        var old = ContractJson.ToNode(Utterance(null));
+        old.Remove("would_drop");
+        old.Remove("would_drop_reason");
+        Assert.Empty(ContractSchema.Errors(old));
+        var read = (FeedbackUtterance)ContractJson.Deserialize(old.ToJsonString());
+        Assert.Equal((false, (WouldDropReason?)null), (read.WouldDrop, read.WouldDropReason));
+    }
+
+    [Fact]
+    public void Schema_rejects_an_unknown_would_drop_reason()
+    {
+        var utterance = ContractJson.ToNode(Utterance(null));
+        utterance["would_drop_reason"] = "cough";
+        Assert.NotEmpty(ContractSchema.Errors(utterance));
     }
 
     [Fact]

@@ -1,5 +1,7 @@
 """Tests for feedback_report.py: python -m unittest discover tools/feedback-report"""
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -116,6 +118,47 @@ class WipeTests(unittest.TestCase):
         s = self.session([edit_at(1, 0, "deleted", 4000), edit_at(1, 1, "deleted", 4000), edit_at(1, 2, "deleted", 4001)])
         self.assertEqual(s.corrected, {(1, 1, 0), (1, 1, 1), (1, 1, 2)})
         self.assertEqual(s.cleared, set())
+
+
+class WouldDropTests(unittest.TestCase):
+    """Round 2, step 2: the same session as FeedbackReportTests.Dictation_normal_mode_would_drop_is_counted_with_and_without."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.path = os.path.join(d.name, "j.jsonl")
+        junk = dict(utterance(3, [word("Mm-hmm.", 0.12, "red", last=True)]), would_drop=True, would_drop_reason="noise")
+        records = SESSION[:-1] + [junk, action(3, 0, "deleted"), SESSION[-1]]
+        with open(self.path, "w", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
+        self.session = fr.Session(self.path)
+
+    def test_counted_with_and_without(self):
+        row = fr.score([self.session], 0.30, 0.60)
+        self.assertEqual((row["words"], row["red_words"], row["yellow_words"], row["corrected"], row["caught"]), (8, 2, 2, 3, 2))
+        self.assertEqual((row["words_kept"], row["coloured_kept"], row["corrected_kept"], row["caught_kept"]), (7, 3, 2, 1))
+        self.assertEqual((self.session.would_drop_dictations, len(self.session.would_drop), self.session.would_drop_noise), (1, 1, 1))
+
+    def test_the_command_line_says_so(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fr.main([self.path])
+        text = out.getvalue()
+        self.assertIn("would drop: 1 dictation(s), 1 word(s) normal mode would hold back or drop (noise 1, unsure 0)", text)
+        self.assertIn("without them, at red 0.30 / yellow 0.60: 7 typed word(s), 3 coloured, corrected 2, caught 1 (50%)", text)
+
+    def test_logs_without_would_drop_count_every_word_as_kept(self):
+        path = self.path.replace("j.jsonl", "old.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for record in SESSION:
+                f.write(json.dumps(record) + "\n")
+        row = fr.score([fr.Session(path)], 0.30, 0.60)
+        self.assertEqual((row["words_kept"], row["corrected_kept"]), (row["words"], row["corrected"]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fr.main([path])
+        self.assertNotIn("would drop", out.getvalue())
 
 
 if __name__ == "__main__":

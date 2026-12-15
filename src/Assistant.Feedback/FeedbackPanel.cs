@@ -1,4 +1,5 @@
 using System.Windows;
+using Assistant.Contracts;
 using System.Windows.Threading;
 using Assistant.Understand.Config;
 
@@ -80,5 +81,12 @@ public sealed class FeedbackPanel : IAsyncDisposable
         PanelResult.NotFollowed => $"“{word}” is not followed in the app",
         PanelResult.Busy => "not now: Block 10 is typing, or the app is not in front",
         _ => "Delete did not go through",
+    };
+
+    /// <summary>Round 2, step 2: the tooltip line on a dictation shown in grey italics.</summary>
+    public static string WouldDropTip(WouldDropReason why) => why switch
+    {
+        WouldDropReason.Noise => "grey: without --feedback this would be dropped as noise (one or two words heard very unsure)",
+        _ => "grey: without --feedback this would be held back (heard too unsure to type)",
     };
 }

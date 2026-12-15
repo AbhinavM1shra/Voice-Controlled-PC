@@ -104,7 +104,7 @@ internal sealed partial class PanelWindow : Window
                 var reference = new WordRef(u.UtteranceId, u.IntentId, w.Index);
                 var picked = reference == _picked;
                 if (picked) _pickedView = w;
-                var chip = WordChip(w, picked);
+                var chip = WordChip(w, picked, u.WouldDrop);
                 chip.MouseLeftButtonUp += async (_, _) => await Pick(reference, w);
                 row.Children.Add(chip);
             }
@@ -161,7 +161,8 @@ internal sealed partial class PanelWindow : Window
         Focusable = false,
     };
 
-    private Border WordChip(WordView w, bool picked)
+    /// <param name="wouldDrop">Round 2, step 2: normal mode would have held the dictation back or dropped it: grey italics.</param>
+    private Border WordChip(WordView w, bool picked, WouldDropReason? wouldDrop = null)
     {
         var chip = Chip(w.Now ?? w.Typed, w.State == WordState.Live ? w.Doubt : Doubt.None, small: false);
         var text = (TextBlock)chip.Child;
@@ -171,7 +172,7 @@ internal sealed partial class PanelWindow : Window
             text.Foreground = Grey;
             text.TextDecorations = TextDecorations.Strikethrough;
         }
-        else if (w.State == WordState.NotFollowed)
+        else if (w.State == WordState.NotFollowed || wouldDrop is not null)
         {
             text.Foreground = Grey;
             text.FontStyle = FontStyles.Italic;
@@ -183,7 +184,7 @@ internal sealed partial class PanelWindow : Window
             chip.BorderThickness = new Thickness(1.5);
         }
         chip.Cursor = Cursors.Hand;
-        chip.ToolTip = Tip(w);
+        chip.ToolTip = Tip(w, wouldDrop);
         return chip;
     }
 
@@ -204,7 +205,7 @@ internal sealed partial class PanelWindow : Window
         },
     };
 
-    private string Tip(WordView w)
+    private string Tip(WordView w, WouldDropReason? wouldDrop)
     {
         var lines = new List<string>
         {
@@ -216,6 +217,7 @@ internal sealed partial class PanelWindow : Window
         if (w.IsLastWord) lines.Add("the last word heard");
         if (w.State == WordState.Deleted) lines.Add("deleted");
         if (w.State == WordState.NotFollowed) lines.Add("not followed in the app");
+        if (wouldDrop is { } why) lines.Add(FeedbackPanel.WouldDropTip(why));
         return string.Join("\n", lines);
     }
 

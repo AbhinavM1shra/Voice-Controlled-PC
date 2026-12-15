@@ -26,7 +26,11 @@ public sealed record Thresholds(
     // 14 Dec 2026 live run: four-word commands heard at 0.09-0.29 in Notepad were typed as text.
     // A dictation of 3 words or more heard below UnsureDictationBelow is held, not
     // typed: kind none, reason unsure; "type that" still types it. 0 turns it off.
-    double UnsureDictationBelow = 0.35);
+    double UnsureDictationBelow = 0.35,
+    // Feedback round 2, step 2 (15 Dec 2026), --feedback only, never from understand.yaml: a dictation the
+    // noise or unsure rule would not type is typed, and its args carry would_drop (the reason), so the
+    // feedback log and panel can tell it apart. Off: those rules drop and hold as above.
+    bool TypeWouldDrop = false);
 
 public sealed record AppSet(
     IReadOnlySet<string> Apps,

@@ -192,7 +192,37 @@ public class FeedbackLogTests
         var logged = FeedbackLog.Utterance("s1", Config, held, Mode.Dictation, d1, i1, s1, Result(i1));
         Assert.Equal([Doubt.None, Doubt.None, Doubt.Red], logged!.Typed!.Select(t => t.Doubt));
         Assert.Equal(IntentAction.TypeText, i2.Action);
-        Assert.Contains(Doubt.Red, FeedbackLog.Utterance("s1", Config, noise, Mode.Dictation, d2, i2, s2, Result(i2))!.Typed!.Select(t => t.Doubt));
+        var loggedNoise = FeedbackLog.Utterance("s1", Config, noise, Mode.Dictation, d2, i2, s2, Result(i2))!;
+        Assert.Contains(Doubt.Red, loggedNoise.Typed!.Select(t => t.Doubt));
+        // Round 2, step 2: each logged as would_drop, with the rule.
+        Assert.Equal((true, WouldDropReason.Unsure), (logged.WouldDrop, logged.WouldDropReason));
+        Assert.Equal((true, WouldDropReason.Noise), (loggedNoise.WouldDrop, loggedNoise.WouldDropReason));
+        ContractSchema.AssertValid(logged);
+        ContractSchema.AssertValid(loggedNoise);
+    }
+
+    [Fact]
+    public async Task With_feedback_a_clear_dictation_is_not_would_drop()
+    {
+        var speech = Heard(("hello", 0.9), ("there", 0.8), ("friend", 0.85));
+        var (decision, intent, screen) = await Dictate(speech, data: FeedbackLog.TypingUnsure(Fixtures.Data));
+
+        var logged = FeedbackLog.Utterance("s1", Config, speech, Mode.Dictation, decision, intent, screen, Result(intent))!;
+        Assert.Equal((false, (WouldDropReason?)null), (logged.WouldDrop, logged.WouldDropReason));
+        var json = ContractJson.ToNode(logged);
+        Assert.False(json["would_drop"]!.GetValue<bool>());
+        Assert.Null(json["would_drop_reason"]);
+    }
+
+    [Fact]
+    public async Task Without_feedback_held_and_noise_dictation_is_not_typed_as_before()
+    {
+        var (_, held, _) = await Dictate(Heard(("hello", 0.9), ("there", 0.8), ("friend", 0.2)));
+        var (_, noise, _) = await Dictate(Heard(("cat", 0.1), ("hat", 0.12)));
+
+        Assert.Equal((IntentKind.None, IntentKind.None), (held.Kind, noise.Kind));
+        Assert.Null(held.Args["would_drop"]);
+        Assert.Null(noise.Args["would_drop"]);
     }
 
     [Fact]
@@ -201,8 +231,8 @@ public class FeedbackLogTests
         var before = Fixtures.Data.Config.Thresholds;
         var after = FeedbackLog.TypingUnsure(Fixtures.Data).Config.Thresholds;
 
-        Assert.Equal(before with { NoiseMaxWords = 0, UnsureDictationBelow = 0 }, after);
-        Assert.Equal((2, 0.35), (before.NoiseMaxWords, before.UnsureDictationBelow)); // the data itself is unchanged
+        Assert.Equal(before with { TypeWouldDrop = true }, after);
+        Assert.False(before.TypeWouldDrop); // the data itself is unchanged
     }
 
     [Fact]

@@ -8,7 +8,8 @@ namespace Assistant.Understand.Feedback;
 /// and feedback.action records (the same ones tools/feedback-report reads back). A word counts as
 /// corrected when the tester deleted it, replaced it, or marked it wrong and did not later mark it
 /// right; a word cleared with others in one edit (a select-all delete, a sent message) is not.
-/// Caught: a corrected word was red or yellow. Pure.
+/// Caught: a corrected word was red or yellow. Round 2, step 2: dictation normal mode would have held back or
+/// dropped (would_drop) is counted on its own too, and <see cref="WithoutWouldDrop"/> is the report without it. Pure.
 /// </summary>
 public sealed record FeedbackReport(
     int Dictations,
@@ -22,9 +23,29 @@ public sealed record FeedbackReport(
     int WordsLast,
     int MarkedRight,
     IReadOnlyDictionary<string, int> Actions,
-    int Cleared = 0)
+    int Cleared = 0,
+    int WouldDropDictations = 0,
+    int WouldDropWords = 0,
+    int WouldDropNoise = 0,
+    FeedbackReport? WithoutWouldDrop = null)
 {
     public static FeedbackReport Build(IEnumerable<FeedbackUtterance> utterances, IEnumerable<FeedbackAction> actions)
+    {
+        var all = utterances.ToList();
+        var actionList = actions.ToList();
+        var report = Count(all, actionList);
+        var wouldDrop = all.Where(u => u.WouldDrop).ToList();
+        if (wouldDrop.Count == 0) return report;
+        return report with
+        {
+            WouldDropDictations = wouldDrop.Count,
+            WouldDropWords = wouldDrop.Sum(u => u.Typed?.Count ?? 0),
+            WouldDropNoise = wouldDrop.Count(u => u.WouldDropReason == WouldDropReason.Noise),
+            WithoutWouldDrop = Count(all.Where(u => !u.WouldDrop).ToList(), actionList),
+        };
+    }
+
+    private static FeedbackReport Count(IReadOnlyList<FeedbackUtterance> utterances, IReadOnlyList<FeedbackAction> actions)
     {
         var words = new Dictionary<(int Utterance, int Intent, int Index), FeedbackTypedWord>();
         var dictations = 0;
@@ -95,6 +116,14 @@ public sealed record FeedbackReport(
             yield return $"    cleared: {Cleared} word(s) went with others in one edit (a select-all delete, a sent message): not counted as corrected";
         yield return $"    red words corrected: {CaughtRed} of {Red} ({Share(CaughtRed, Red)}); yellow: {CaughtYellow} of {Yellow} ({Share(CaughtYellow, Yellow)}); marked right: {MarkedRight}";
         yield return $"    last word heard: {CorrectedLast} of {Corrected} corrected ({Share(CorrectedLast, Corrected)}), {WordsLast} of {Words} typed ({Share(WordsLast, Words)})";
+        if (WithoutWouldDrop is { } kept)
+        {
+            yield return $"    would drop: {WouldDropDictations} dictation(s), {WouldDropWords} word(s) normal mode would hold back or drop " +
+                $"(noise {WouldDropNoise}, unsure {WouldDropDictations - WouldDropNoise}); counted above, shown grey";
+            var keptCaught = kept.CaughtRed + kept.CaughtYellow;
+            yield return $"    without them: {kept.Words} typed word(s): {kept.Red} red, {kept.Yellow} yellow; " +
+                $"corrected {kept.Corrected}, caught {keptCaught} of {kept.Corrected} ({Share(keptCaught, kept.Corrected)})";
+        }
     }
 
     private static string Share(int part, int whole) =>

@@ -11,6 +11,13 @@ public enum FeedbackEvent { Start, End }
 /// <summary>How unsure the model was of a word: red below feedback.red_below, yellow below feedback.yellow_below.</summary>
 public enum Doubt { None, Yellow, Red }
 
+/// <summary>
+/// feedback.utterance would_drop_reason (round 2, 15 Dec 2026): the rule that would have kept the dictation
+/// from being typed without --feedback. Noise: dropped (one or two words heard below
+/// thresholds.noise_dictation_below). Unsure: held (three words or more below thresholds.unsure_dictation_below).
+/// </summary>
+public enum WouldDropReason { Noise, Unsure }
+
 /// <summary>feedback.action action: what happened to one typed word.</summary>
 public enum FeedbackActionKind
 {
@@ -108,6 +115,13 @@ public sealed record FeedbackUtterance : IContractMessage
     public required int? UnboostedMs { get; init; }
     /// <summary>Block 10's action.result status for the type_text.</summary>
     public required ActionStatus Status { get; init; }
+    /// <summary>
+    /// Round 2, step 2: normal mode would have held this dictation back or dropped it; --feedback typed it.
+    /// Absent in logs from before round 2 (read as false).
+    /// </summary>
+    public bool WouldDrop { get; init; }
+    /// <summary>Why, when <see cref="WouldDrop"/>; else null.</summary>
+    public WouldDropReason? WouldDropReason { get; init; }
 }
 
 /// <summary>feedback.action: one thing the tester did to one typed word.</summary>

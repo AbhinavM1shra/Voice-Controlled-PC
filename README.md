@@ -71,8 +71,10 @@ wrong. Fixes made straight in the document are noticed too.
   `demo/output/feedback/<session>.jsonl` (the console prints the name at the start). This file
   holds the words. Audio is never saved.
 - Dictation the model is too unsure of, which is normally held back or dropped as noise, is typed
-  in feedback mode, so it shows in red. Each dictation is also decoded a second time without the
-  on-screen names; a word that comes out differently is at least yellow.
+  in feedback mode. The panel shows it in grey italics, the log marks it `would_drop` with the
+  reason, and `report` counts words and corrections with and without it. Each dictation is also
+  decoded a second time without the on-screen names; a word that comes out differently is at least
+  yellow.
 - `report` prints the counts: words coloured, words corrected, how many of those were coloured,
   and how many were the last word heard. It is printed again at `quit`. Words that go with others
   in one edit (a select-all delete, a sent chat message) are logged as cleared and are not counted

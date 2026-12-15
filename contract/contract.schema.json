@@ -1425,6 +1425,18 @@
             "timeout"
           ],
           "description": "Block 10's action.result status for the type_text."
+        },
+        "would_drop": {
+          "type": "boolean",
+          "description": "Feedback round 2: normal mode would have held this dictation back or dropped it as noise; --feedback typed it. Absent in logs from before round 2."
+        },
+        "would_drop_reason": {
+          "enum": [
+            "noise",
+            "unsure",
+            null
+          ],
+          "description": "The rule that would have kept it from being typed (noise: dropped, unsure: held); null when would_drop is false."
         }
       },
       "required": [

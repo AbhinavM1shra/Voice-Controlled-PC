@@ -14,6 +14,10 @@ read as cleared too. A word the decode without
 hotwords heard differently was raised to at least yellow when it was logged; it stays at least
 yellow at every threshold here.
 
+Round 2 (15 Dec 2026): a dictation logged would_drop (normal mode would have held it back or dropped
+it as noise; --feedback typed it) is counted in the grid, and counted again without: the *_kept
+columns, and the "without them" line.
+
 Usage:
     python tools/feedback-report/feedback_report.py                     # every session in demo/output/feedback
     python tools/feedback-report/feedback_report.py a.jsonl b.jsonl     # these sessions
@@ -55,6 +59,9 @@ class Session:
         self.yellow_below = 0.60
         self.dictations = 0
         self.words = {}  # (utterance_id, intent_id, index) -> word
+        self.would_drop = set()  # keys of words whose dictation normal mode would have held back or dropped
+        self.would_drop_dictations = 0
+        self.would_drop_noise = 0
         changed = set()
         marks = {}
         cleared = set()
@@ -74,8 +81,14 @@ class Session:
                     self.yellow_below = record["yellow_below"]
                 elif kind == "feedback.utterance":
                     self.dictations += 1
+                    junk = bool(record.get("would_drop"))
+                    self.would_drop_dictations += junk
+                    self.would_drop_noise += junk and record.get("would_drop_reason") == "noise"
                     for index, word in enumerate(record.get("typed") or []):
-                        self.words[(record["utterance_id"], record["intent_id"], index)] = word
+                        key = (record["utterance_id"], record["intent_id"], index)
+                        self.words[key] = word
+                        if junk:
+                            self.would_drop.add(key)
                 elif kind == "feedback.action":
                     key = (record["utterance_id"], record["intent_id"], record["word_index"])
                     if record["action"] == "deleted" and record.get("how") == "edit" and record.get("t_ms") is not None:
@@ -118,18 +131,24 @@ def moments(deletions):
 def score(sessions, red, yellow):
     """The numbers for one pair of thresholds over every session."""
     row = {"red": red, "yellow": yellow, "words": 0, "red_words": 0, "yellow_words": 0, "corrected": 0,
-           "caught": 0, "caught_red": 0, "last_corrected": 0}
+           "caught": 0, "caught_red": 0, "last_corrected": 0,
+           "words_kept": 0, "coloured_kept": 0, "corrected_kept": 0, "caught_kept": 0}
     for s in sessions:
         for key, word in s.words.items():
             d = s.doubt(word, red, yellow)
+            kept = key not in s.would_drop
             row["words"] += 1
             row["red_words"] += d == "red"
             row["yellow_words"] += d == "yellow"
+            row["words_kept"] += kept
+            row["coloured_kept"] += kept and d != "none"
             if key in s.corrected:
                 row["corrected"] += 1
                 row["caught"] += d != "none"
                 row["caught_red"] += d == "red"
                 row["last_corrected"] += bool(word.get("is_last_word"))
+                row["corrected_kept"] += kept
+                row["caught_kept"] += kept and d != "none"
     coloured = row["red_words"] + row["yellow_words"]
     row["coloured"] = coloured
     row["coloured_pct"] = pct(coloured, row["words"])
@@ -170,6 +189,15 @@ def main(argv=None):
     cleared = sum(len(s.cleared) for s in sessions)
     print(f"{len(sessions)} session(s), {sum(s.dictations for s in sessions)} dictation(s), {words} typed word(s), {corrected} corrected"
           + (f", {cleared} cleared with others in one edit (not counted)" if cleared else ""))
+    junk = sum(s.would_drop_dictations for s in sessions)
+    if junk:
+        noise = sum(s.would_drop_noise for s in sessions)
+        print(f"would drop: {junk} dictation(s), {sum(len(s.would_drop) for s in sessions)} word(s) normal mode would hold back "
+              f"or drop (noise {noise}, unsure {junk - noise}): counted in the grid; *_kept columns leave them out")
+        for red, yellow in sorted(logged):
+            r = score(sessions, red, yellow)
+            print(f"  without them, at red {red:.2f} / yellow {yellow:.2f}: {r['words_kept']} typed word(s), {r['coloured_kept']} coloured, "
+                  f"corrected {r['corrected_kept']}, caught {r['caught_kept']} ({show(pct(r['caught_kept'], r['corrected_kept']))})")
     print("caught: corrected words that would be red or yellow; precision: coloured words the tester corrected")
     print("* the thresholds a session was logged with\n")
     print(f"{'red':>5} {'yellow':>6}  {'coloured':>12}  {'caught':>12}  {'precision':>9}  {'red precision':>13}")

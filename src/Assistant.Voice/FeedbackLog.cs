@@ -5,6 +5,7 @@ using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Config;
+using Assistant.Understand.Dictation;
 using Assistant.Understand.Feedback;
 
 namespace Assistant.Voice;
@@ -65,18 +66,19 @@ public sealed class FeedbackLog : IDisposable
 
     /// <summary>What else --feedback changes, printed under <see cref="Notice"/>.</summary>
     public const string Changes =
-        "  Feedback mode: dictation heard too unsure to type (held, or dropped as noise) is typed anyway and shows red; " +
+        "  Feedback mode: dictation heard too unsure to type (held, or dropped as noise) is typed anyway, grey on the panel and counted apart; " +
         "each dictation is also decoded without hotwords, to compare.";
 
     /// <summary>
     /// The settings --feedback runs with (the user's choice, 15 Dec 2026): Block 7 types dictation it
     /// would hold as unsure (thresholds.unsure_dictation_below) or drop as noise
     /// (thresholds.noise_dictation_max_words), so the tester sees those words, in red, and can delete
-    /// them. Both rules are dictation only, so command mode is as before.
+    /// them. Round 2, step 2: such a dictation is tagged would_drop (the log, the panel's grey italics, the
+    /// report's counts without them). Both rules are dictation only, so command mode is as before.
     /// </summary>
     public static UnderstandData TypingUnsure(UnderstandData data) => data with
     {
-        Config = data.Config with { Thresholds = data.Config.Thresholds with { NoiseMaxWords = 0, UnsureDictationBelow = 0 } },
+        Config = data.Config with { Thresholds = data.Config.Thresholds with { TypeWouldDrop = true } },
     };
 
     public void Start() => Write(SessionMessage(FeedbackEvent.Start));
@@ -170,6 +172,12 @@ public sealed class FeedbackLog : IDisposable
         var last = speech.Words.Count - 1;
         var text = intent.Args["text"]?.GetValue<string>() ?? "";
         var dropped = Dropped(intent.Args);
+        var wouldDrop = intent.Args[DictationEngine.ArgWouldDrop]?.GetValue<string>() switch
+        {
+            DictationEngine.ReasonNoise => WouldDropReason.Noise,
+            DictationEngine.ReasonUnsure => WouldDropReason.Unsure,
+            _ => (WouldDropReason?)null,
+        };
         return new FeedbackUtterance
         {
             TMs = result.TMs,
@@ -187,6 +195,8 @@ public sealed class FeedbackLog : IDisposable
             UnboostedText = unboosted?.Text,
             UnboostedMs = unboosted?.DecodeMs,
             Status = result.Status,
+            WouldDrop = wouldDrop is not null,
+            WouldDropReason = wouldDrop,
         };
     }
 

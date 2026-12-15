@@ -50,6 +50,45 @@ public class PracticeRunTests
         Assert.Equal(line.Split(" | ")[0], intent.Args["heard"]!.GetValue<string>());
     }
 
+    private static readonly UnderstandData TypingWouldDrop =
+        Run.Data with { Config = Run.Data.Config with { Thresholds = Run.Data.Config.Thresholds with { TypeWouldDrop = true } } };
+
+    [Theory]
+    [InlineData("bus | 0.2", DictationEngine.ReasonNoise)]
+    [InlineData("see you there | 0.2", DictationEngine.ReasonUnsure)]
+    [InlineData("press control said | 0.29", DictationEngine.ReasonUnsure)]
+    public void With_type_would_drop_such_dictation_is_typed_and_tagged(string line, string reason)
+    {
+        // Feedback round 2, step 2 (--feedback sets TypeWouldDrop): typed, with the rule that would have stopped it.
+        var (_, intent) = new Run(FakeApp.Word, data: TypingWouldDrop).Say(line);
+
+        Assert.Equal((IntentKind.Dictation, IntentAction.TypeText), (intent!.Kind, intent.Action));
+        Assert.Equal(reason, intent.Args[DictationEngine.ArgWouldDrop]!.GetValue<string>());
+        Assert.Null(intent.Args["reason"]);
+    }
+
+    [Theory]
+    [InlineData("hello there | 0.9")]
+    [InlineData("literal bus | 0.2")]
+    public void With_type_would_drop_other_dictation_is_not_tagged(string line)
+    {
+        var (_, intent) = new Run(FakeApp.Word, data: TypingWouldDrop).Say(line);
+
+        Assert.Equal(IntentKind.Dictation, intent!.Kind);
+        Assert.Null(intent.Args[DictationEngine.ArgWouldDrop]);
+    }
+
+    [Fact]
+    public void Without_type_would_drop_nothing_is_tagged()
+    {
+        Assert.False(Run.Data.Config.Thresholds.TypeWouldDrop);
+        foreach (var line in new[] { "bus | 0.2", "see you there | 0.2", "hello there | 0.9" })
+        {
+            var (_, intent) = new Run(FakeApp.Word).Say(line);
+            Assert.Null(intent!.Args[DictationEngine.ArgWouldDrop]);
+        }
+    }
+
     [Fact]
     public void Type_that_types_a_held_dictation()
     {

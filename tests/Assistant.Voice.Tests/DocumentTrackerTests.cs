@@ -148,6 +148,23 @@ public class DocumentTrackerTests
     }
 
     [Fact]
+    public async Task A_dictation_normal_mode_would_drop_keeps_its_reason_for_the_panel()
+    {
+        // Round 2, step 2: the panel shows it in grey italics; it is followed like any other.
+        await _tracker.BeforeTypingAsync();
+        _field.Type("Mm-hmm.");
+        var view = await _tracker.AfterTypingAsync(Utterance(++_ids, "Mm-hmm.", Doubt.Red) with { WouldDrop = true, WouldDropReason = WouldDropReason.Noise });
+        var clear = await Dictate("see you Friday.");
+
+        Assert.Equal(WouldDropReason.Noise, view!.WouldDrop);
+        Assert.Equal(WordState.Live, Assert.Single(view.Words).State);
+        Assert.Null(clear!.WouldDrop);
+        Assert.Equal([WouldDropReason.Noise, null], _tracker.Utterances.Select(u => u.WouldDrop));
+        Assert.Contains("dropped as noise", FeedbackPanel.WouldDropTip(WouldDropReason.Noise), StringComparison.Ordinal);
+        Assert.Contains("held back", FeedbackPanel.WouldDropTip(WouldDropReason.Unsure), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_same_word_typed_again_is_placed_at_the_caret()
     {
         // "see you" was there; "you" is dictated after "see": the first "you" is the new one.
