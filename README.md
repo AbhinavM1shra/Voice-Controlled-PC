@@ -53,9 +53,34 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--log <file>` or `--log none` | The utterance log. Default `logs/voice-log.jsonl`: ids, confidences and timings, no words. |
 | `--log-words` | Also log the words heard. Development only. |
 | `--json`, `--pretty` | Also print the contract messages. |
+| `--feedback` | Feedback mode for testing dictation: see [Feedback mode](#feedback-mode). Writes the dictated words to `demo/output/feedback/`. |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
-`json on|off`, `hands-free on|off`, `help`, `quit`.
+`json on|off`, `hands-free on|off`, `report`, `help`, `quit`.
+
+### Feedback mode
+
+`-- --feedback` is for testing dictation, and works in dictation mode only. As you dictate, a
+panel at the bottom right shows the last five dictations, with the words the model was unsure of
+in **red** (solid underline) or **yellow** (dotted underline). Hover over a word to see its
+confidence. Click a word to select it in the app, then press 🗑 to delete it (through Block 10),
+or ✗ or ✓ to mark it. You can also select words in the app and press **Ctrl+Alt+W** to mark them
+wrong. Fixes made straight in the document are noticed too.
+
+- Every dictation, and everything done to its words, goes to
+  `demo/output/feedback/<session>.jsonl` (the console prints the name at the start). This file
+  holds the words. Audio is never saved.
+- Dictation the model is too unsure of, which is normally held back or dropped as noise, is typed
+  in feedback mode, so it shows in red. Each dictation is also decoded a second time without the
+  on-screen names; a word that comes out differently is at least yellow.
+- `report` prints the counts: words coloured, words corrected, how many of those were coloured,
+  and how many were the last word heard. It is printed again at `quit`.
+  `python tools/feedback-report/feedback_report.py` re-scores the session files at other
+  thresholds.
+- Before any delete or selection, the text in the app must still be exactly the word. If it is
+  not, nothing happens and the panel says *text moved*.
+- Settings: `feedback:` in `data/understand.yaml` (red and yellow thresholds, how many
+  dictations to show, the hotkey). Script for testers: [demo/feedback-demo.md](demo/feedback-demo.md).
 
 ### The language model (optional)
 
@@ -100,7 +125,8 @@ one command from a numbered menu instead of planning.
 | 11 | The Voice Island | `VoicePc.Bar`, `VoicePc.Feedback`, fed by `Assistant.Voice` |
 | 12 | Reads the window in front and the installed apps | `Assistant.Act/Platform/Windows`, `Assistant.Voice/AppIndex` |
 
-`Assistant.Voice` is the program: it wires the blocks together. `VoicePc.Core` holds the speech
+`Assistant.Voice` is the program: it wires the blocks together. `Assistant.Feedback` is feedback
+mode's panel, hotkey, and tracking of dictated words in the document (used only with `--feedback`). `VoicePc.Core` holds the speech
 blocks' shared types, and `VoicePc.Routing` the app name index and focus tracking types.
 
 Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
@@ -109,7 +135,8 @@ Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
 ### What it asks about
 
 It asks before closing a window, risky keys (Alt+F4, Delete), and buttons such as Send, Delete or Buy
-(`risk_words`). A plan asks once, before its first risky step. Commands heard with a confidence
+(`risk_words`). A key pressed for you from a button (the feedback panel's 🗑) does not ask: the
+click is the yes. A plan asks once, before its first risky step. Commands heard with a confidence
 between 0.6 and 0.85 are asked about too; below 0.6 nothing happens.
 
 ## Settings: `data/`
