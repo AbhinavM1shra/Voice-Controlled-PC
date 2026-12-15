@@ -151,6 +151,11 @@ public sealed class FeedbackLog : IDisposable
         && intent.Kind == IntentKind.Dictation && intent.Action == IntentAction.TypeText
         && snapshot.FocusedField?.IsPassword != true;
 
+    /// <summary>The console line about the mark hotkey: how to use it, or that another program has it.</summary>
+    public static string HotkeyNotice(Hotkey hotkey, bool registered) => registered
+        ? $"  Feedback mode: the panel shows each dictation's unsure words; select dictated words in the app and press {hotkey} to mark them wrong."
+        : $"  Feedback mode: {hotkey} is taken by another program, so marking with it is off (feedback.mark_hotkey in data/understand.yaml).";
+
     /// <summary>The feedback.action for one thing the tester did to a typed word.</summary>
     public static FeedbackAction Action(string session, WordChange change, long nowMs) => new()
     {

@@ -299,6 +299,56 @@ public sealed class DocumentTracker
         return PanelResult.Done;
     }
 
+    /// <summary>
+    /// The mark hotkey: the dictated words in the app's selection (or at the caret, when nothing is
+    /// selected) are marked wrong (how: hotkey). Done: at least one word was marked; NotFollowed:
+    /// the selection holds no followed word; Busy: Block 10 is typing.
+    /// </summary>
+    public async Task<PanelResult> MarkSelectionAsync(CancellationToken cancel = default)
+    {
+        var changes = new List<WordChange>();
+        PanelResult result;
+        await _gate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            result = MarkSelectionLocked(changes);
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        Raise(changes, always: true);
+        return result;
+    }
+
+    private PanelResult MarkSelectionLocked(List<WordChange> changes)
+    {
+        if (_typingSince is not null) return PanelResult.Busy;
+        PollLocked(changes);
+        Settle(changes, flush: false);
+        if (_docs.ReadFocused() is not { Text: not null } read || !_fields.TryGetValue(read.Key, out var doc)) return PanelResult.NotFollowed;
+        if (TrackedText.Diff(doc.Text, read.Text) is { } edit) Track(doc, read.Text, edit, byTester: true, changes);
+        doc.Text = read.Text;
+        if (_docs.Selection(read.Element) is not { } selection) return PanelResult.NotFollowed;
+        var (from, to) = (selection.Start, selection.Start + selection.Text.Length);
+        var marked = 0;
+        foreach (var u in _utterances.Where(u => u.Field == doc.Key && u.NotFollowed is null))
+        {
+            foreach (var w in u.Words.Where(w => w.State == WordState.Live && w.Now is not null))
+            {
+                var span = w.Now!;
+                // A selection takes the words it overlaps; a caret, the word it is in or touches.
+                var inside = from == to ? span.Start <= from && from <= span.End : span.Start < to && from < span.End;
+                if (!inside) continue;
+                w.Marked = true;
+                changes.Add(Change((u, w), FeedbackActionKind.MarkedWrong, null) with { How = FeedbackHow.Hotkey });
+                marked++;
+            }
+        }
+        return marked > 0 ? PanelResult.Done : PanelResult.NotFollowed;
+    }
+
     private async Task<PanelResult> DeleteLockedAsync(WordRef word, Func<CancellationToken, Task<bool>> pressDelete, List<WordChange> changes, CancellationToken cancel)
     {
         if (Placed(word) is not { } placed) return PanelResult.NotFollowed;

@@ -292,5 +292,9 @@ public class FeedbackActionLogTests
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Deleted, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
         Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (panel))",
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.MarkedWrong, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
+        Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (hotkey))",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.MarkedWrong, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Hotkey)));
+        Assert.Contains("press Ctrl+Alt+W to mark them wrong", FeedbackLog.HotkeyNotice(Hotkey.Parse("Ctrl+Alt+W"), registered: true));
+        Assert.Contains("Ctrl+Alt+W is taken by another program", FeedbackLog.HotkeyNotice(Hotkey.Parse("Ctrl+Alt+W"), registered: false));
     }
 }

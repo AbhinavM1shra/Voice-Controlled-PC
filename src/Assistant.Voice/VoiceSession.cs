@@ -763,6 +763,28 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Feedback experiment 1, step 5: the mark hotkey. The dictated words in the app's selection are
+    /// marked wrong (logged, how: hotkey). Any thread; nothing is typed or pressed.
+    /// </summary>
+    public void FeedbackMarkPressed()
+    {
+        if (_tracker is null) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await _tracker.MarkSelectionAsync().ConfigureAwait(false);
+                if (result == PanelResult.NotFollowed) Print("  (feedback: mark hotkey: no dictated word is selected)");
+                else if (result == PanelResult.Busy) Print("  (feedback: mark hotkey: not while Block 10 is typing; press it again)");
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Print($"  (feedback: mark hotkey failed: {e.Message})");
+            }
+        });
+    }
+
+    /// <summary>
     /// The bar's stop button: a stop intent straight onto Block 8, which hands it to Block 10 at
     /// once, so it does not wait behind the utterance being handled. Any thread.
     /// </summary>

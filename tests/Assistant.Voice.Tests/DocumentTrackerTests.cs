@@ -37,7 +37,10 @@ public class DocumentTrackerTests
         /// <summary>The window in front (the field's is 1).</summary>
         public nint Front { get; set; } = 1;
 
-        public DocumentRead? ReadFocused() => Gone ? null : new DocumentRead(Element, "field-1", 1, "notepad", NoText is null ? Text : null, NoText);
+        /// <summary>The focused field's key ("field-1" is the field dictated into).</summary>
+        public string FocusedKey { get; set; } = "field-1";
+
+        public DocumentRead? ReadFocused() => Gone ? null : new DocumentRead(Element, FocusedKey, 1, "notepad", NoText is null ? Text : null, NoText);
 
         public string? Read(object element)
         {
@@ -514,5 +517,102 @@ public class DocumentTrackerTests
 
         Assert.Equal(PanelResult.NotFollowed, await _tracker.SelectAsync(new WordRef(1, 1, 1)));
         Assert.Equal(PanelResult.Done, await _tracker.MarkAsync(new WordRef(1, 1, 1), wrong: true));
+    }
+
+    // Step 5: the mark hotkey.
+
+    [Fact]
+    public async Task The_mark_hotkey_marks_the_selected_dictated_words_wrong()
+    {
+        _field.Text = "Note: ";
+        _field.Caret = 6;
+        await Dictate("send five lakh to Priya");
+
+        _field.SelectText("five lakh");
+        Assert.Equal(PanelResult.Done, await _tracker.MarkSelectionAsync());
+
+        Assert.Equal([("five", FeedbackActionKind.MarkedWrong, FeedbackHow.Hotkey), ("lakh", FeedbackActionKind.MarkedWrong, FeedbackHow.Hotkey)],
+            _changes.Select(c => (c.Before, c.Action, c.How)));
+        Assert.Equal([1, 2], _changes.Select(c => c.WordIndex));
+        Assert.True(Word(1, 2).Marked);
+    }
+
+    [Fact]
+    public async Task With_nothing_selected_the_word_at_the_caret_is_marked()
+    {
+        await Dictate("send five lakh to Priya");
+
+        _field.Caret = "send fi".Length;
+        _field.Selected = 0;
+        Assert.Equal(PanelResult.Done, await _tracker.MarkSelectionAsync());
+
+        Assert.Equal("five", Assert.Single(_changes).Before);
+    }
+
+    [Fact]
+    public async Task Part_of_a_word_selected_marks_the_word()
+    {
+        await Dictate("send five lakh to Priya");
+
+        _field.SelectText("akh");
+        await _tracker.MarkSelectionAsync();
+
+        Assert.Equal("lakh", Assert.Single(_changes).Before);
+    }
+
+    [Fact]
+    public async Task A_selection_with_no_dictated_word_marks_nothing()
+    {
+        _field.Text = "Typed by hand. ";
+        _field.Caret = _field.Text.Length;
+        await Dictate("Hello there.");
+
+        _field.SelectText("by hand");
+        Assert.Equal(PanelResult.NotFollowed, await _tracker.MarkSelectionAsync());
+        _field.FocusedKey = "another-field";
+        _field.SelectText("Hello");
+        Assert.Equal(PanelResult.NotFollowed, await _tracker.MarkSelectionAsync());
+
+        Assert.Empty(_changes);
+    }
+
+    [Fact]
+    public async Task Words_edited_since_the_last_reading_are_found_where_they_are_now()
+    {
+        await Dictate("see you Friday.");
+
+        _field.Caret = 0;
+        _field.Type("Dear Priya, ");
+        _field.SelectText("Friday.");
+        await _tracker.MarkSelectionAsync(); // no reading since the edit: it reads first
+
+        Assert.Equal("Friday.", Assert.Single(_changes).Before);
+    }
+
+    [Fact]
+    public async Task The_mark_hotkey_waits_while_Block_10_types()
+    {
+        await Dictate("see you Friday.");
+        await _tracker.BeforeTypingAsync();
+
+        _field.SelectText("you");
+        Assert.Equal(PanelResult.Busy, await _tracker.MarkSelectionAsync());
+        Assert.Empty(_changes);
+    }
+
+    [Theory]
+    [InlineData("W", 0x57u)]
+    [InlineData("w", 0x57u)]
+    [InlineData("7", 0x37u)]
+    [InlineData("F1", 0x70u)]
+    [InlineData("F24", 0x87u)]
+    public void Hotkey_keys_map_to_virtual_keys(string key, uint vk) => Assert.Equal(vk, MarkHotkey.VirtualKey(key));
+
+    [Fact]
+    public void Hotkey_modifiers_map_to_RegisterHotKey_flags()
+    {
+        Assert.Equal(3u, MarkHotkey.Modifiers(HotkeyModifiers.Ctrl | HotkeyModifiers.Alt)); // MOD_CONTROL 2 + MOD_ALT 1
+        Assert.Equal(12u, MarkHotkey.Modifiers(HotkeyModifiers.Shift | HotkeyModifiers.Win));
+        Assert.Throws<ArgumentException>(() => MarkHotkey.VirtualKey("F25"));
     }
 }

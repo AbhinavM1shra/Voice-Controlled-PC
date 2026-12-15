@@ -170,6 +170,8 @@ await using var shownBar = bar;
 // Feedback experiment 1: the panel with the last dictations' words (topmost, never takes focus).
 await using var panel = tracker is null || !options.Act ? null
     : await FeedbackPanel.StartAsync(new PanelOptions(tracker, data.Config.Feedback, session.FeedbackDeleteAsync));
+// ... and the mark hotkey: dictated words selected in the app are marked wrong.
+using var markHotkey = tracker is null || !options.Act ? null : MarkHotkey.Register(data.Config.Feedback.MarkHotkey, session.FeedbackMarkPressed);
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
@@ -186,6 +188,7 @@ if (feedback is not null)
 {
     Console.WriteLine(feedback.Notice);
     Console.WriteLine(FeedbackLog.Changes);
+    if (options.Act) Console.WriteLine(FeedbackLog.HotkeyNotice(data.Config.Feedback.MarkHotkey, markHotkey is not null));
 }
 Console.WriteLine(data.Config.Thresholds.NearPhraseAccept > 0
     ? $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)"
