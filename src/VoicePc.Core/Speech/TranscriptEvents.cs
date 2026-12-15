@@ -42,6 +42,16 @@ public sealed record Transcript
     /// <summary>Gain applied before decoding, in dB (quiet input is raised; 0 when untouched).</summary>
     public float GainDb { get; init; }
 
+    /// <summary>
+    /// Set when Layer 3's voice gate dropped the utterance as most likely someone else's voice (or
+    /// too unclear to act on): why, in a few words. <see cref="Text"/> is then empty, so Part 2
+    /// treats it as no speech; <see cref="IgnoredText"/> keeps what was heard, if it was decoded.
+    /// </summary>
+    public string? Ignored { get; init; }
+
+    /// <summary>The words heard before the gate dropped them (null when dropped before decoding).</summary>
+    public string? IgnoredText { get; init; }
+
     /// <summary>True when the text is empty or only punctuation.</summary>
     public bool IsEmpty => !Text.Any(char.IsLetterOrDigit);
 }

@@ -49,6 +49,20 @@ public sealed record VoicePcOptions
     /// Block 9 runs without asking (0.85), above Part 2's thresholds.confident. Null: never (one decode).
     /// </summary>
     public double? HotwordRecheckBelow { get; init; }
+
+    /// <summary>
+    /// Block 3's voice gate: in hands-free listening, drop speech that is most likely someone else's
+    /// (much quieter than the user, too close to the room noise, or decoded unsure). Push-to-talk is
+    /// never gated. Null: no gate. <see cref="VoicePcSpeechSource.Gate"/> turns it on and off at run time.
+    /// </summary>
+    public VoiceGateOptions? VoiceGate { get; init; } = new();
+
+    /// <summary>
+    /// Which Windows capture processing to ask for: Speech (default), Communications (the call
+    /// pipeline, where Windows Voice Clarity and OEM voice isolation such as Lenovo's "Only My
+    /// Voice" usually run), Default or Raw.
+    /// </summary>
+    public CaptureCategory MicMode { get; init; } = CaptureCategory.Speech;
 }
 
 /// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
@@ -82,12 +96,14 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     private readonly RecognitionHost _recognition;
     private readonly ISegmentRecognizer _final;
     private readonly IStreamingRecognizer? _live;
+    private readonly VoiceGate? _gate;
     private TalkKeyHook? _talkKey;
     private Task? _pump;
     private int _disposed;
 
     private VoicePcSpeechSource(VoicePcOptions options, AppClock clock, ActivationController activation, ListeningHost listening,
-        RecognitionHost recognition, ISegmentRecognizer final, IStreamingRecognizer? live, MutableHotwordSource screenHotwords, IReadOnlyList<string> notes)
+        RecognitionHost recognition, ISegmentRecognizer final, IStreamingRecognizer? live, MutableHotwordSource screenHotwords, IReadOnlyList<string> notes,
+        VoiceGate? gate)
     {
         _options = options;
         _clock = clock;
@@ -101,6 +117,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 (same ? "the same words, so each word kept its better confidence" : "other words, so the boosted result stands"));
         }
         _live = live;
+        _gate = gate;
         ScreenHotwords = screenHotwords;
         Notes = notes;
     }
@@ -138,6 +155,9 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
 
     /// <summary>The screen's hotwords (control names, command phrases for the mode), replaced per snapshot.</summary>
     public MutableHotwordSource ScreenHotwords { get; }
+
+    /// <summary>Block 3's voice gate (hands-free only), or null when it was not built; <see cref="VoiceGate.Enabled"/> toggles it.</summary>
+    public VoiceGate? Gate => _gate;
 
     /// <summary>What was loaded, for the console.</summary>
     public IReadOnlyList<string> Notes { get; }
@@ -197,18 +217,28 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 notes.Add($"Live captions: {live.Name}, {spec.Licence}");
             }
 
+            VoiceGate? gate = options.VoiceGate is { } gateOptions ? new VoiceGate(gateOptions) : null;
+            if (gate is not null)
+            {
+                var g = gate.Options;
+                notes.Add($"Block 3: voice gate {(g.Enabled ? "on" : "off")} for hands-free speech: at least {g.MinSnrDb:0} dB above the room noise, " +
+                    $"at most {g.MaxDropBelowUserDb:0} dB quieter than your voice" +
+                    (g.MinCommandConfidence is { } cc ? $", commands heard at {cc:0.00}+" : "") +
+                    (g.MinDictationConfidence is { } dc ? $", dictation at {dc:0.00}+" : ""));
+            }
+
             var activation = new ActivationController();
             var replay = options.WavPath is not null;
             activation.SetMode(RecognitionMode.Command);
             if (options.HandsFree || replay) activation.SetHandsFree(true);
             IAudioSource source = replay
                 ? new WavFileSource(options.WavPath!, realTime: true)
-                : new WasapiSpeechCapture(new WasapiCaptureOptions());
+                : new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
             listening = new ListeningHost(source, vad, activation, new ListeningOptions());
-            var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions());
-            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : "Input: the default microphone (WASAPI, speech category)");
-            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes);
+            var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
+            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
+            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate);
         }
         catch
         {
@@ -273,6 +303,10 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                         OnPartial(new SpeechPartial { TMs = _clock.Ms(p.Time), UtteranceId = checked((int)p.UtteranceId), Text = p.Text });
                         break;
                     case TranscriptFinal f:
+                        if (f.Transcript.Ignored is { } why)
+                        {
+                            OnNotice($"Ignored #{f.Segment.Id}, {why}");
+                        }
                         OnDecoded(SpeechMapping.DecodeOf(f));
                         switch (SpeechMapping.FromFinal(f, _clock))
                         {

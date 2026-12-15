@@ -39,6 +39,16 @@ public sealed record VoiceOptions
     /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). --yes-confidence sets it.
     /// </summary>
     public double YesMinConfidence { get; init; } = 0.8;
+    /// <summary>Block 3's voice gate for hands-free speech (drops background voices); --no-voice-gate turns it off.</summary>
+    public bool VoiceGate { get; init; } = true;
+    /// <summary>--gate-snr: hands-free speech must be this many dB above the room noise (null: the gate's default).</summary>
+    public float? GateSnrDb { get; init; }
+    /// <summary>--gate-drop: hands-free speech this many dB quieter than the user's own is someone else (null: default).</summary>
+    public float? GateDropDb { get; init; }
+    /// <summary>--gate-confidence: a hands-free command heard below this mean confidence is dropped (null: default).</summary>
+    public float? GateConfidence { get; init; }
+    /// <summary>--mic-mode: Windows capture processing (speech, communications, default, raw); null: speech.</summary>
+    public string? MicMode { get; init; }
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -63,16 +73,32 @@ public sealed record VoiceOptions
                 "--slm" => options with { CheckSlm = true },
                 "--no-slm-start" => options with { StartSlm = false },
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
+                "--no-voice-gate" => options with { VoiceGate = false },
+                "--gate-snr" => options with { GateSnrDb = Decibels(args[i], Value()) },
+                "--gate-drop" => options with { GateDropDb = Decibels(args[i], Value()) },
+                "--gate-confidence" => options with { GateConfidence = (float)Confidence(Value(), "--gate-confidence") },
+                "--mic-mode" => options with { MicMode = MicModeName(Value()) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
         return options;
     }
 
-    private static double Confidence(string text) =>
+    private static double Confidence(string text, string option = "--yes-confidence") =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 1
             ? value
-            : throw new ArgumentException($"--yes-confidence needs a number from 0 to 1, not {text}.");
+            : throw new ArgumentException($"{option} needs a number from 0 to 1, not {text}.");
+
+    private static float Decibels(string option, string text) =>
+        float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 60
+            ? value
+            : throw new ArgumentException($"{option} needs a number of dB from 0 to 60, not {text}.");
+
+    private static string MicModeName(string text) => text.ToLowerInvariant() switch
+    {
+        "speech" or "communications" or "default" or "raw" => text.ToLowerInvariant(),
+        _ => throw new ArgumentException($"--mic-mode is speech, communications, default or raw, not {text}."),
+    };
 }
 
 /// <summary>

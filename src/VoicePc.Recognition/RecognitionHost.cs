@@ -28,6 +28,7 @@ public sealed class RecognitionHost : IAsyncDisposable
     private readonly IStreamingRecognizer? live;
     private readonly IHotwordSource? hotwords;
     private readonly RecognitionOptions options;
+    private readonly VoiceGate? gate;
     private readonly JsonlTrace? trace;
     private readonly Channel<SpeechEvent> output = Channel.CreateUnbounded<SpeechEvent>(
         new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
@@ -47,8 +48,12 @@ public sealed class RecognitionHost : IAsyncDisposable
     /// <param name="final">The final-pass recogniser (Parakeet TDT), or null to commit the live text.</param>
     /// <param name="live">The streaming recogniser for captions, or null for no partials.</param>
     /// <param name="hotwords">Phrases to bias the final pass towards, read once per utterance.</param>
+    /// <param name="gate">
+    /// Drops hands-free utterances that are most likely someone else's voice (see <see cref="VoiceGate"/>);
+    /// they still get a final, with empty text and <see cref="Transcript.Ignored"/> set. Null: no gate.
+    /// </param>
     public RecognitionHost(ChannelReader<SpeechEvent> input, ISegmentRecognizer? final, IStreamingRecognizer? live,
-        IHotwordSource? hotwords = null, RecognitionOptions? options = null, JsonlTrace? trace = null)
+        IHotwordSource? hotwords = null, RecognitionOptions? options = null, JsonlTrace? trace = null, VoiceGate? gate = null)
     {
         if (final is null && live is null)
         {
@@ -59,6 +64,7 @@ public sealed class RecognitionHost : IAsyncDisposable
         this.live = live;
         this.hotwords = hotwords;
         this.options = options ?? new RecognitionOptions();
+        this.gate = gate;
         this.trace = trace;
     }
 
@@ -307,17 +313,30 @@ public sealed class RecognitionHost : IAsyncDisposable
     private Transcript Decode(AudioSegment segment)
     {
         var watch = Stopwatch.StartNew();
+        string? liveText = liveResults.TryGetValue(segment.Id, out var lr) ? lr.TextOrNull : null;
+        if (gate?.BeforeDecode(segment) is { Passed: false } early)
+        {
+            // Someone else's voice by its level: not worth a decode.
+            return new Transcript
+            {
+                Text = "",
+                Model = final!.Name,
+                DecodeTime = watch.Elapsed,
+                LiveText = liveText,
+                Ignored = early.Describe(segment.SpeechLevelDbfs),
+            };
+        }
         float gainDb = 0;
         float[] audio = segment.Samples;
         if (options.NormalizeGain)
         {
-            (gainDb, audio) = GainNormalizer.Normalize(audio, segment.SpeechLevelDbfs, options.GainTargetDbfs);
+            float maxGain = gate?.MaxGainDb(segment, GainNormalizer.DefaultMaxGainDb) ?? GainNormalizer.DefaultMaxGainDb;
+            (gainDb, audio) = GainNormalizer.Normalize(audio, segment.SpeechLevelDbfs, options.GainTargetDbfs, maxGain);
         }
         IReadOnlyList<string>? hot = final!.SupportsHotwords ? hotwords?.For(segment.Mode) : null;
         var result = final.Recognize(audio, hot);
         var words = TranscriptBuilder.Words(result);
-        string? liveText = liveResults.TryGetValue(segment.Id, out var lr) ? lr.TextOrNull : null;
-        return new Transcript
+        var transcript = new Transcript
         {
             Text = result.Text,
             Words = words,
@@ -328,6 +347,19 @@ public sealed class RecognitionHost : IAsyncDisposable
             Hotwords = hot is null ? 0 : Math.Min(hot.Count, Sherpa.Hotwords.MaxPhrases),
             GainDb = gainDb,
         };
+        if (gate?.AfterDecode(segment, transcript) is { Passed: false } late)
+        {
+            return transcript with
+            {
+                Text = "",
+                Words = [],
+                Confidence = null,
+                Ignored = late.Describe(segment.SpeechLevelDbfs),
+                IgnoredText = transcript.Text,
+                DecodeTime = watch.Elapsed,
+            };
+        }
+        return transcript;
     }
 
     private Transcript FromLive(AudioSegment segment)

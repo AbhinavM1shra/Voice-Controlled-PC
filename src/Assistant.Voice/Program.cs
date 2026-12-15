@@ -42,6 +42,13 @@ const string Usage = """
                          question, then exit
       --no-slm-start     Block 6b: do not start the model server (scripts\ovms-gpu.ps1) when it is not running
       --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.8)
+      --no-voice-gate    hands-free: act on every voice heard (by default background voices are dropped:
+                         much quieter than yours, close to the room noise, or heard unsure)
+      --gate-snr <dB>    hands-free speech must be this far above the room noise (default 12)
+      --gate-drop <dB>   hands-free speech this much quieter than your own is someone else (default 10)
+      --gate-confidence <0-1>  hands-free commands heard below this are dropped (default 0.5)
+      --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
+                         OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -111,6 +118,21 @@ try
         FixedHotwords = apps.DisplayNames,
         // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
+        // Block 3: drop hands-free speech that is most likely someone else's (push-to-talk is never gated).
+        VoiceGate = new global::VoicePc.Recognition.VoiceGateOptions
+        {
+            Enabled = options.VoiceGate,
+            MinSnrDb = options.GateSnrDb ?? new global::VoicePc.Recognition.VoiceGateOptions().MinSnrDb,
+            MaxDropBelowUserDb = options.GateDropDb ?? new global::VoicePc.Recognition.VoiceGateOptions().MaxDropBelowUserDb,
+            MinCommandConfidence = options.GateConfidence ?? new global::VoicePc.Recognition.VoiceGateOptions().MinCommandConfidence,
+        },
+        MicMode = options.MicMode switch
+        {
+            "communications" => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Communications,
+            "default" => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Default,
+            "raw" => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Raw,
+            _ => global::VoicePc.Platform.Windows.Audio.CaptureCategory.Speech,
+        },
     }, clock);
 }
 catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)
