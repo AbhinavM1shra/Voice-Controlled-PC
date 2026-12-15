@@ -75,6 +75,22 @@ public class DictationFormatterTests
     [InlineData("Cut it to 5 mm please.", "Cut it to 5 mm please.")]
     public void Units(string said, string typed) => Assert.Equal(typed, F(said));
 
+    // 15 Dec 2026 live run: the recogniser wrote "2.5 lakh rupees" and Block 7 typed "₹25 lakh":
+    // every decimal written in digits lost its point. Words ("two point five") were never affected.
+    [Theory]
+    [InlineData("The budget of 2.5 lakh rupees.", "The budget of ₹2.5 lakh.")]
+    [InlineData("It is 1.5 crore rupees.", "It is ₹1.5 crore.")]
+    [InlineData("We need 2.5 lakh.", "We need 2.5 lakh.")]
+    [InlineData("It weighs 2.5 kilograms.", "It weighs 2.5 kg.")]
+    [InlineData("The rate is 2.5 percent.", "The rate is 2.5%.")]
+    [InlineData("It costs 2.5 dollars.", "It costs $2.50.")]
+    [InlineData("It costs 12.99 dollars.", "It costs $12.99.")]
+    [InlineData("It costs 1,250.50 rupees.", "It costs ₹1,250.50.")]
+    [InlineData("Pi is 3.14159.", "Pi is 3.14159.")]
+    [InlineData("Version 2.5.1 is out.", "Version 2.5.1 is out.")]
+    [InlineData("See you at 5 p.m. tomorrow.", "See you at 5 PM tomorrow.")]
+    public void The_recognisers_decimals_keep_their_point(string said, string typed) => Assert.Equal(typed, F(said));
+
     [Theory]
     [InlineData("Meet me at four thirty pm.", "Meet me at 4:30 PM.")]
     [InlineData("Meet me at 4 30 p.m.", "Meet me at 4:30 PM.")]
@@ -89,6 +105,13 @@ public class DictationFormatterTests
     [InlineData("Call me at four: fifteen pm.", "Call me at 4:15 PM.")]
     [InlineData("Meet at 3: 30.", "Meet at 3:30.")]
     [InlineData("Meet at seven: oh five.", "Meet at 7:05.")]
+    // A dot for the colon: a time with am / pm, or between a time cue and a time of day.
+    [InlineData("Let's meet on Friday at 3.30 in the afternoon in room 204.", "Let's meet on Friday at 3:30 in the afternoon in room 204.")]
+    [InlineData("Meet at 3.30 pm.", "Meet at 3:30 PM.")]
+    [InlineData("Call me at 7.45 tonight.", "Call me at 7:45 tonight.")]
+    [InlineData("Prices went up by 2.50 in the morning.", "Prices went up by 2.50 in the morning.")]
+    [InlineData("It costs 3.30 dollars.", "It costs $3.30.")]
+    [InlineData("Pay 3.30 tomorrow.", "Pay 3.30 tomorrow.")]
     // Not a time: no cue word before, or no minutes after the colon.
     [InlineData("Chapter three: thirty days of rain.", "Chapter 3: 30 days of rain.")]
     [InlineData("We need three: milk, eggs and bread.", "We need three: milk, eggs and bread.")]

@@ -85,12 +85,20 @@ public sealed class DictationFormatter(FormattingRules rules)
         public override string ToString() => Lead + Core + Trail;
     }
 
+    /// <summary>
+    /// The word to match on: lower case, without apostrophes or dots ("p.m." is "pm", "don't" is
+    /// "dont"). A dot between digits stays: the recogniser's "2.5" is two and a half, not 25
+    /// (15 Dec 2026 live run: "2.5 lakh rupees" was typed as ₹25 lakh).
+    /// </summary>
     internal static string KeyOf(string core)
     {
-        var sb = new StringBuilder(core.Length);
-        foreach (var ch in core.ToLowerInvariant())
+        var lower = core.ToLowerInvariant();
+        var sb = new StringBuilder(lower.Length);
+        for (var i = 0; i < lower.Length; i++)
         {
-            if (ch is '\'' or '’' or '.') continue;
+            var ch = lower[i];
+            if (ch is '\'' or '’') continue;
+            if (ch == '.' && !(i > 0 && char.IsAsciiDigit(lower[i - 1]) && i + 1 < lower.Length && char.IsAsciiDigit(lower[i + 1]))) continue;
             sb.Append(ch);
         }
         return sb.ToString();
@@ -290,8 +298,16 @@ public sealed class DictationFormatter(FormattingRules rules)
         private int? ClockTime(int i)
         {
             // The recogniser's "3:30" followed by "p.m." (13 Dec 2026): "3:30 PM".
-            if (ClockDigits(_in[i]) is { } clock && _in[i].Trail.Length == 0 && Meridiem(i + 1) is { } said)
-                return EmitTime(i, said.End, $"{clock.H}:{clock.M:00} {said.Written}");
+            if (ClockDigits(_in[i]) is { } clock && _in[i].Trail.Length == 0)
+            {
+                if (Meridiem(i + 1) is { } said) return EmitTime(i, said.End, $"{clock.H}:{clock.M:00} {said.Written}");
+                // 15 Dec 2026 live run: "at 3.30 in the afternoon" (a dot for the colon). A dot is
+                // also a decimal, so without am / pm it is a time only between a time cue and a time
+                // of day; "by" and "about" are left out ("went up by 2.50 in the morning" is money).
+                if (clock.Dotted && _out.Count > 0 && r.TimeCues.Contains(_out[^1].Key) && _out[^1].Key is not ("by" or "about")
+                    && _out[^1].Trail.Length == 0 && TimeOfDayAt(i + 1))
+                    return EmitTime(i, i + 1, $"{clock.H}:{clock.M:00}");
+            }
             if (!Hour(i, out var hour)) return null;
             var k = i + 1;
             int? minute = null;
@@ -345,14 +361,25 @@ public sealed class DictationFormatter(FormattingRules rules)
             return null;
         }
 
-        private static (int H, int M)? ClockDigits(Tok tok)
+        /// <summary>The recogniser's "3:30", or "3.30" (Dotted): hour 1-12, two-digit minutes.</summary>
+        private static (int H, int M, bool Dotted)? ClockDigits(Tok tok)
         {
             var core = tok.Core;
-            var colon = core.IndexOf(':');
+            var dotted = core.IndexOf(':') < 0 && core.Count(c => c == '.') == 1;
+            var colon = core.IndexOf(dotted ? '.' : ':');
             if (colon is < 1 or > 2 || core.Length != colon + 3) return null;
             if (!int.TryParse(core[..colon], NumberStyles.None, CultureInfo.InvariantCulture, out var h) || h is < 1 or > 12) return null;
             if (!int.TryParse(core[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m > 59) return null;
-            return (h, m);
+            return (h, m, dotted);
+        }
+
+        /// <summary>A time of day starts at <paramref name="k"/>: "in the afternoon", "this evening", "tonight", "tomorrow".</summary>
+        private bool TimeOfDayAt(int k)
+        {
+            string? Key(int at) => at < _in.Count && !_in[at].Locked ? _in[at].Key : null;
+            if (Key(k) is "tonight" or "today" or "tomorrow") return true;
+            var part = Key(k) == "in" && Key(k + 1) == "the" ? Key(k + 2) : Key(k) == "this" ? Key(k + 1) : null;
+            return part is "morning" or "afternoon" or "evening" or "night";
         }
 
         private bool Hour(int i, out int hour)
