@@ -70,6 +70,22 @@ numbers:
   model_suffixes: [pro, max, plus, ultra, mini, air, lite, se, note, edge, fe, neo, prime, slim, fold, flip, x, xl, s]
   # Apps where every number is typed in digits (spreadsheets, calculators). Matched on the process name.
   digits_apps: [excel, calc, calculator, scalc, numbers, sheets]
+  # Numbers after these are identifiers (15 Dec 2026): never grouped ("room 204", "order 12345"),
+  # and two or more single digits said after one join up ("room two four" -> "room 24").
+  identifier_words: [room, flat, apartment, apt, unit, house, door, extension, ext, pin, otp, code, passcode,
+    gate, platform, seat, berth, coach, ticket, order, invoice, receipt, account, acct, flight, train, model,
+    version, serial, id, reference, ref, booking, pnr, policy, roll, employee, badge, plot, block, cabin, desk, bay]
+  # Phone numbers (15 Dec 2026): never grouped. A long number after a cue word, or any ten-digit number
+  # starting 6 to 9 (or 11 to 13 digits starting 0, 91 or +91) not followed by a counted word.
+  phone:
+    cues: [number, phone, mobile, cell, cellphone, call, calls, whatsapp, contact, reach, dial, ring, text,
+      tel, telephone, landline, helpline, fax]
+    # Fewest digits a number after a cue needs to count as a phone number.
+    min_digits: 7
+    # plain: 9876543210. spaced: 98765 43210 (ten digits only).
+    style: plain
+  # "SR 6 50" -> "SR650": an all-capital name up to this many letters joins two or more digit groups after it.
+  model_code_letters: 3
 
 currency:
   # The word said after an amount, and the symbol written before it: "500 dollars" -> "$500".
@@ -100,6 +116,9 @@ currency:
   # ("it cost two pounds"); otherwise a weight ("weighs two pounds"). 13 Dec 2026.
   cost_words: [cost, costs, costing, paid, pay, pays, paying, price, priced, worth, spend, spent, charge, charged,
                fee, fees, earn, earned, earns, salary, sold, sell, buy, bought, owe, owes, budget, rent, fine, tip]
+  # Lakh and crore are rupees (15 Dec 2026): the recogniser's "$2.5 lakh" is written "₹2.5 lakh".
+  rupee_scales: [lakh, lakhs, crore, crores]
+  rupee: "₹"
 
 units:
   # Said after a number: the written unit. joined: true writes it with no space ("20%", "30°C").
@@ -170,6 +189,25 @@ lists:
   continuation_words: [and, or, plus, with, but, also, then]
   # Field names where a list never makes sense (single-line boxes).
   single_line_fields: [search, address, url, find, subject, title, to, cc, bcc, name, username, email, phone]
+  # An item of short fragments the recogniser cut with full stops, each this many words or fewer,
+  # is one phrase: "Product. Demo" -> "Product demo" (15 Dec 2026).
+  fragment_words: 2
+
+# Titles before a capitalised name (15 Dec 2026): "Doctor Sandeep" -> "Dr. Sandeep". Both words must
+# be capitalised, so "the doctor said" stays.
+titles:
+  doctor: Dr.
+  mister: Mr.
+  missus: Mrs.
+  misses: Mrs.
+  professor: Prof.
+
+# Email addresses (15 Dec 2026): "amit.test at example.com" -> "amit.test@example.com",
+# "amit dot test at example dot com" too. A plain word before "at" ("amit at example.com") needs a
+# cue word just before it, so "we met at example.com" stays.
+email:
+  tlds: [com, in, org, net, co, io, ai, edu, gov, uk, us, dev, app, me, info, biz, tech, xyz]
+  cues: [email, mail, e-mail, address, id, mailid, emailid, write, send, contact]
 
 vocabulary:
   # Your words: how they are written, and how they may be heard. Matching ignores case, spaces and

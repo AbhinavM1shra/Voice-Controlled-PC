@@ -60,6 +60,7 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             var formatted = _formatter.Format(text, FormatContext.Of(screen));
             text = formatted.Text;
             edits = formatted.Edits;
+            if (screen.ListState != ListState.None) text = JoinFragments(text, _formatter.Rules.ListFragmentWords);
             if (screen.ListState != ListState.None && !_formatter.Rules.ListItemFullStop) text = ListItem(text);
         }
 
@@ -81,6 +82,35 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             empty ? IntentAction.None : IntentAction.TypeText,
             Targets.FocusedField(screen), noise ? Noise(args) : IntentArgs.From(args), speech.Confidence,
             Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
+    }
+
+    /// <summary>
+    /// 15 Dec 2026: a list item the recogniser cut into short fragments with full stops ("Product.
+    /// Demo.") is one phrase: "Product demo." Every fragment must be <paramref name="maxWords"/> words or
+    /// fewer; an item with a longer sentence keeps its stops. A later fragment's capital is dropped
+    /// unless it is "I" or an all-capital word.
+    /// </summary>
+    internal static string JoinFragments(string text, int maxWords)
+    {
+        if (maxWords <= 0) return text;
+        var end = text.EndsWith('.') && !text.EndsWith("..", StringComparison.Ordinal) ? "." : "";
+        var body = end.Length > 0 ? text[..^1] : text;
+        var parts = body.Split(". ", StringSplitOptions.None);
+        if (parts.Length < 2) return text;
+        foreach (var p in parts)
+        {
+            var words = p.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0 || words.Length > maxWords || p.IndexOfAny(['.', '!', '?', ',', ';', ':']) >= 0) return text;
+        }
+        var sb = new System.Text.StringBuilder(parts[0]);
+        for (var k = 1; k < parts.Length; k++)
+        {
+            var p = parts[k];
+            var firstWord = p.Split(' ')[0];
+            var keep = firstWord == "I" || firstWord.StartsWith("I'", StringComparison.Ordinal) || (firstWord.Length > 1 && firstWord.All(c => !char.IsLetter(c) || char.IsUpper(c)));
+            sb.Append(' ').Append(keep ? p : char.ToLowerInvariant(p[0]) + p[1..]);
+        }
+        return sb.Append(end).ToString();
     }
 
     /// <summary>

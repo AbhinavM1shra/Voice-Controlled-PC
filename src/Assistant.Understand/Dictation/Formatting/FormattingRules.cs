@@ -33,6 +33,26 @@ public sealed record FormattingRules
     public IReadOnlySet<string> Brands { get; init; } = new HashSet<string>();
     public IReadOnlySet<string> ModelSuffixes { get; init; } = new HashSet<string>();
     public IReadOnlySet<string> DigitsApps { get; init; } = new HashSet<string>();
+    /// <summary>15 Dec 2026: numbers after these are identifiers, never grouped ("room 204", "order 12345");
+    /// two or more single digits after one join ("room two four" -> "room 24").</summary>
+    public IReadOnlySet<string> IdentifierWords { get; init; } = new HashSet<string>();
+    /// <summary>Words that make a following long number a phone number: no thousands separators.</summary>
+    public IReadOnlySet<string> PhoneCues { get; init; } = new HashSet<string>();
+    public int PhoneMinDigits { get; init; } = 7;
+    /// <summary>plain ("9876543210") or spaced ("98765 43210" for ten digits).</summary>
+    public bool PhoneSpaced { get; init; }
+    /// <summary>"SR 6 50" -> "SR650": an all-capital name of up to this many letters joins the digit groups after it.</summary>
+    public int ModelCodeLetters { get; init; } = 3;
+    /// <summary>Titles before a capitalised name: "Doctor Sandeep" -> "Dr. Sandeep".</summary>
+    public IReadOnlyDictionary<string, string> Titles { get; init; } = new Dictionary<string, string>();
+    /// <summary>Email addresses: top-level domains for a spoken "example dot com", and words that say an address follows.</summary>
+    public IReadOnlySet<string> EmailTlds { get; init; } = new HashSet<string>();
+    public IReadOnlySet<string> EmailCues { get; init; } = new HashSet<string>();
+    /// <summary>"$2.5 lakh" -> "₹2.5 lakh": these scales are rupees.</summary>
+    public IReadOnlySet<string> RupeeScales { get; init; } = new HashSet<string>();
+    public string Rupee { get; init; } = "₹";
+    /// <summary>A list item of short fragments the recogniser cut with full stops ("Product. Demo") is one phrase.</summary>
+    public int ListFragmentWords { get; init; } = 2;
 
     // ---- currency
     public IReadOnlyList<(IReadOnlyList<string> Said, string Symbol)> Currencies { get; init; } = [];
@@ -85,6 +105,7 @@ public sealed record FormattingRules
         if (n.WordsBelow is < 0 or > 1000) throw new InvalidDataException("formatting.yaml numbers.words_below must be 0 to 1000.");
         if (n.Grouping is not ("western" or "indian")) throw new InvalidDataException("formatting.yaml numbers.grouping must be western or indian.");
         if (n.DigitRunMin < 2) throw new InvalidDataException("formatting.yaml numbers.digit_run_min must be 2 or more.");
+        if (n.Phone.Style is not ("plain" or "spaced")) throw new InvalidDataException("formatting.yaml numbers.phone.style must be plain or spaced.");
         if (dto.Lists.PauseMs < 0) throw new InvalidDataException("formatting.yaml lists.pause_ms must be 0 or more.");
 
         var months = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -108,6 +129,17 @@ public sealed record FormattingRules
             Brands = Set(n.Brands),
             ModelSuffixes = Set(n.ModelSuffixes),
             DigitsApps = Set(n.DigitsApps),
+            IdentifierWords = Set(n.IdentifierWords),
+            PhoneCues = Set(n.Phone.Cues),
+            PhoneMinDigits = n.Phone.MinDigits,
+            PhoneSpaced = n.Phone.Style == "spaced",
+            ModelCodeLetters = n.ModelCodeLetters,
+            Titles = dto.Titles.ToDictionary(kv => Key(kv.Key), kv => kv.Value, StringComparer.Ordinal),
+            EmailTlds = Set(dto.Email.Tlds),
+            EmailCues = Set(dto.Email.Cues),
+            RupeeScales = Set(dto.Currency.RupeeScales),
+            Rupee = dto.Currency.Rupee,
+            ListFragmentWords = dto.Lists.FragmentWords,
             Currencies = dto.Currency.Symbols
                 .Select(kv => ((IReadOnlyList<string>)Words(kv.Key), kv.Value))
                 .Where(c => c.Item1.Count > 0)
@@ -165,6 +197,8 @@ public sealed record FormattingRules
         public DatesDto Dates { get; set; } = new();
         public ListsDto Lists { get; set; } = new();
         public List<VocabularyDto> Vocabulary { get; set; } = [];
+        public Dictionary<string, string> Titles { get; set; } = [];
+        public EmailDto Email { get; set; } = new();
     }
 
     private sealed class NumbersDto
@@ -180,6 +214,22 @@ public sealed record FormattingRules
         public List<string> Brands { get; set; } = [];
         public List<string> ModelSuffixes { get; set; } = [];
         public List<string> DigitsApps { get; set; } = [];
+        public List<string> IdentifierWords { get; set; } = [];
+        public PhoneDto Phone { get; set; } = new();
+        public int ModelCodeLetters { get; set; } = 3;
+    }
+
+    private sealed class PhoneDto
+    {
+        public List<string> Cues { get; set; } = [];
+        public int MinDigits { get; set; } = 7;
+        public string Style { get; set; } = "plain";
+    }
+
+    private sealed class EmailDto
+    {
+        public List<string> Tlds { get; set; } = [];
+        public List<string> Cues { get; set; } = [];
     }
 
     private sealed class CurrencyDto
@@ -188,6 +238,8 @@ public sealed record FormattingRules
         public List<string> MinorUnits { get; set; } = [];
         public List<string> ScaleWords { get; set; } = [];
         public List<string> CostWords { get; set; } = [];
+        public List<string> RupeeScales { get; set; } = [];
+        public string Rupee { get; set; } = "₹";
     }
 
     private sealed class UnitDto
@@ -219,6 +271,7 @@ public sealed record FormattingRules
         public List<string> Cues { get; set; } = [];
         public List<string> ContinuationWords { get; set; } = [];
         public List<string> SingleLineFields { get; set; } = [];
+        public int FragmentWords { get; set; } = 2;
     }
 
     private sealed class VocabularyDto
