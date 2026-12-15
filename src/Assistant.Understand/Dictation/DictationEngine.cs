@@ -57,6 +57,7 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
         IReadOnlyList<FormatEdit> edits = [];
         if (escape is null && route.Decision.DictationStyle == DictationStyle.Clean && text.Length > 0)
         {
+            if (screen.ListState != ListState.None) text = DropItemLabel(text, _formatter.Rules.ListItemLabels);
             var formatted = _formatter.Format(text, FormatContext.Of(screen));
             text = formatted.Text;
             edits = formatted.Edits;
@@ -82,6 +83,38 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             empty ? IntentAction.None : IntentAction.TypeText,
             Targets.FocusedField(screen), noise ? Noise(args) : IntentArgs.From(args), speech.Confidence,
             Timing.Span(speech, Enumerable.Range(0, words.Count).Where(i => i != escape)));
+    }
+
+    /// <summary>
+    /// 15 Dec 2026: inside a list, a spoken label at the start of the item is dropped: "First item
+    /// welcome." -> "Welcome.", "Item 1: agenda" -> "Agenda" (formatting.yaml lists.item_labels).
+    /// The label alone ("First item.") leaves nothing to type.
+    /// </summary>
+    internal static string DropItemLabel(string text, IReadOnlyList<IReadOnlyList<string>> labels)
+    {
+        if (labels.Count == 0 || text.Length == 0) return text;
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        static string Key(string w)
+        {
+            var k = new string(w.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            return k == "1" ? "one" : k;
+        }
+        foreach (var label in labels)
+        {
+            if (words.Length < label.Count) continue;
+            var match = true;
+            for (var q = 0; q < label.Count && match; q++)
+            {
+                match = Key(words[q]) == label[q];
+                // No sentence punctuation inside the label: "First. Item" is two sentences.
+                if (match && q < label.Count - 1 && words[q].Length > 0 && ".!?".Contains(words[q][^1])) match = false;
+            }
+            if (!match) continue;
+            var rest = string.Join(' ', words.Skip(label.Count)).TrimStart(',', ':', ';', '-', '.', ' ');
+            if (rest.Length == 0 || rest.All(c => !char.IsLetterOrDigit(c))) return "";
+            return char.ToUpperInvariant(rest[0]) + rest[1..];
+        }
+        return text;
     }
 
     /// <summary>

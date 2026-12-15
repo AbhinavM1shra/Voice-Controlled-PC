@@ -502,7 +502,15 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             }
         }
 
-        if (list.LeadEnd > 0) Run(Part(speech, 0, list.LeadEnd), 0, LeadIn);
+        var startedByLead = false;
+        if (list.LeadEnd > 0)
+        {
+            var was = current.ListState;
+            Run(Part(speech, 0, list.LeadEnd), 0, LeadIn);
+            // 15 Dec 2026: "Start a numbered list. First item. Welcome.": the lead-in started the list, so
+            // the first item fills its empty first line.
+            if (was == ListState.None && current.ListState != ListState.None) fillsCurrentItem = startedByLead = true;
+        }
         for (var n = 0; n < list.Items.Count; n++)
         {
             var item = list.Items[n];
@@ -510,9 +518,13 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 : n == 0 && fillsCurrentItem ? null
                 : "next item";
             if (command is not null) Run(Said(speech, command, item.EnumFrom), item.EnumFrom, MarkImplicit);
-            Run(Part(speech, item.From, item.To), item.From, null);
+            var text = Part(speech, item.From, item.To);
+            // A command sentence inside an item ("Questions. End list.") runs; the rest is typed.
+            if (Split(text, current) is { } pieces)
+                foreach (var piece in pieces) Run(piece.Part, item.From + piece.Offset, null);
+            else Run(text, item.From, null);
         }
-        if (current.ListState == ListState.Numbered) State.ImplicitList = State.ImplicitList || screen.ListState == ListState.None;
+        if (current.ListState == ListState.Numbered && !startedByLead) State.ImplicitList = State.ImplicitList || screen.ListState == ListState.None;
         LastSpokenList = list;
         return results;
     }

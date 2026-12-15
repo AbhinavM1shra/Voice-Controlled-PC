@@ -53,6 +53,8 @@ public sealed record FormattingRules
     public string Rupee { get; init; } = "₹";
     /// <summary>A list item of short fragments the recogniser cut with full stops ("Product. Demo") is one phrase.</summary>
     public int ListFragmentWords { get; init; } = 2;
+    /// <summary>"first item", "item one": dropped from the start of a list item.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> ListItemLabels { get; init; } = [];
 
     // ---- currency
     public IReadOnlyList<(IReadOnlyList<string> Said, string Symbol)> Currencies { get; init; } = [];
@@ -140,6 +142,7 @@ public sealed record FormattingRules
             RupeeScales = Set(dto.Currency.RupeeScales),
             Rupee = dto.Currency.Rupee,
             ListFragmentWords = dto.Lists.FragmentWords,
+            ListItemLabels = Phrases(dto.Lists.ItemLabels),
             Currencies = dto.Currency.Symbols
                 .Select(kv => ((IReadOnlyList<string>)Words(kv.Key), kv.Value))
                 .Where(c => c.Item1.Count > 0)
@@ -272,6 +275,7 @@ public sealed record FormattingRules
         public List<string> ContinuationWords { get; set; } = [];
         public List<string> SingleLineFields { get; set; } = [];
         public int FragmentWords { get; set; } = 2;
+        public List<string> ItemLabels { get; set; } = [];
     }
 
     private sealed class VocabularyDto

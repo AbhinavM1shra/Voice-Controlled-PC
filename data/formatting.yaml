@@ -192,6 +192,9 @@ lists:
   # An item of short fragments the recogniser cut with full stops, each this many words or fewer,
   # is one phrase: "Product. Demo" -> "Product demo" (15 Dec 2026).
   fragment_words: 2
+  # Spoken labels at the start of an item, dropped inside a list (15 Dec 2026): "first item welcome"
+  # types "Welcome". Later labels ("second item", "item three") are next-item commands (commands.yaml).
+  item_labels: [first item, item one, first point, point one, number one, first bullet, bullet one]
 
 # Titles before a capitalised name (15 Dec 2026): "Doctor Sandeep" -> "Dr. Sandeep". Both words must
 # be capitalised, so "the doctor said" stays.

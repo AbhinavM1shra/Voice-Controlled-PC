@@ -209,6 +209,10 @@ public sealed class TolerantMatcher
             var extra = words.Count - want.Count;
             if (extra < 0 || extra > _config.NearMissExtraWords) continue;
             if (!InOrder(words, want)) continue;
+            // 15 Dec 2026: the command's own inline words opening the utterance ("second item product
+            // demo"): the inline split runs it and types the rest, so there is nothing to ask.
+            if (entry.Command.InlinePatterns.Contains(entry.Pattern) && entry.Command.InlineAt != InlineAt.End
+                && Enumerable.Range(0, want.Count).All(q => words[q].Canon == want[q])) continue;
             fits.Add((entry, extra));
         }
         if (fits.Count == 0) return null;
