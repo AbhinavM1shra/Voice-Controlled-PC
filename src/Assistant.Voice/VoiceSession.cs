@@ -11,6 +11,7 @@ using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
+using Assistant.Understand.Feedback;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Focus;
 using VoicePc.Routing;
@@ -45,6 +46,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly OwnConsole _console;
     /// <summary>Feedback experiment 1: null without --feedback (then nothing here changes).</summary>
     private readonly FeedbackLog? _feedback;
+    /// <summary>Feedback experiment 1: each dictation's decode without hotwords, until its utterance is handled.</summary>
+    private readonly ConcurrentDictionary<int, UnboostedText> _unboosted = new();
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
@@ -146,6 +149,7 @@ public sealed class VoiceSession : IAsyncDisposable
     public void Start()
     {
         _feedback?.Start();
+        if (_feedback is not null) _speech.OnUnboosted += plain => _unboosted[plain.UtteranceId] = plain;
         _speech.OnSpeechStarted += s =>
         {
             Times(s.UtteranceId).SpeechStartMs = s.TMs;
@@ -362,6 +366,10 @@ public sealed class VoiceSession : IAsyncDisposable
             Print("-- speech.final");
             Print(ContractJson.Serialize(speech, Options.Pretty));
         }
+        UnboostedText? unboosted = null;
+        if (_feedback is not null && _unboosted.TryRemove(speech.UtteranceId, out unboosted))
+            Print($"  (feedback: decoded again without hotwords in {unboosted.DecodeMs} ms: " +
+                  $"{(WordDoubt.Disagreements(speech.Words.Select(w => w.W).ToList(), unboosted.Words) is { } d && d.Any(x => x) ? $"\"{unboosted.Text}\", {d.Count(x => x)} word(s) differ" : "the same words")})");
 
         if (_stoppedAtOnce.TryRemove(speech.UtteranceId, out var stopping))
         {
@@ -461,7 +469,7 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             actions.Add(result);
-            if (_feedback is not null && FeedbackLog.Utterance(_feedback.Session, speech, listening, decision, intent, snapshot, result) is { } typed)
+            if (_feedback is not null && FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted) is { } typed)
                 _feedback.Write(typed);
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);

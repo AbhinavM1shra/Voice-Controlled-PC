@@ -98,6 +98,8 @@ public sealed record FeedbackUtterance : IContractMessage
     public required string? BoostedText { get; init; }
     /// <summary>The same audio decoded without hotwords; null when not decoded.</summary>
     public required string? UnboostedText { get; init; }
+    /// <summary>What the decode without hotwords cost; null when not decoded.</summary>
+    public required int? UnboostedMs { get; init; }
     /// <summary>Block 10's action.result status for the type_text.</summary>
     public required ActionStatus Status { get; init; }
 }

@@ -1,7 +1,10 @@
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
 using Assistant.Contracts;
+using Assistant.Speech.VoicePc;
+using Assistant.Understand;
 using Assistant.Understand.Config;
+using Assistant.Understand.Feedback;
 
 namespace Assistant.Voice;
 
@@ -49,6 +52,22 @@ public sealed class FeedbackLog : IDisposable
     public string Notice =>
         $"  Feedback mode: the words you dictate are written to {Path} (nowhere else); audio is never saved.";
 
+    /// <summary>What else --feedback changes, printed under <see cref="Notice"/>.</summary>
+    public const string Changes =
+        "  Feedback mode: dictation heard too unsure to type (held, or dropped as noise) is typed anyway and shows red; " +
+        "each dictation is also decoded without hotwords, to compare.";
+
+    /// <summary>
+    /// The settings --feedback runs with (the user's choice, 15 Dec 2026): Block 7 types dictation it
+    /// would hold as unsure (thresholds.unsure_dictation_below) or drop as noise
+    /// (thresholds.noise_dictation_max_words), so the tester sees those words, in red, and can delete
+    /// them. Both rules are dictation only, so command mode is as before.
+    /// </summary>
+    public static UnderstandData TypingUnsure(UnderstandData data) => data with
+    {
+        Config = data.Config with { Thresholds = data.Config.Thresholds with { NoiseMaxWords = 0, UnsureDictationBelow = 0 } },
+    };
+
     public void Start() => Write(SessionMessage(FeedbackEvent.Start));
 
     /// <summary>The end record, once.</summary>
@@ -94,13 +113,16 @@ public sealed class FeedbackLog : IDisposable
     /// and logs nothing), and any password field.
     /// </summary>
     /// <param name="listening">The listening mode when the words were heard.</param>
-    public static FeedbackUtterance? Utterance(string session, SpeechResult speech, Mode? listening, ModeDecision decision,
-        Intent intent, ScreenSnapshot snapshot, ActionResult result)
+    /// <param name="unboosted">The same audio decoded without hotwords, when it was.</param>
+    public static FeedbackUtterance? Utterance(string session, FeedbackConfig config, SpeechResult speech, Mode? listening, ModeDecision decision,
+        Intent intent, ScreenSnapshot snapshot, ActionResult result, UnboostedText? unboosted = null)
     {
         if (listening != Mode.Dictation || decision.Mode != Mode.Dictation) return null;
         if (intent.Kind != IntentKind.Dictation || intent.Action != IntentAction.TypeText) return null;
         if (result.Sensitive || snapshot.FocusedField?.IsPassword == true) return null;
         var last = speech.Words.Count - 1;
+        var text = intent.Args["text"]?.GetValue<string>() ?? "";
+        var dropped = Dropped(intent.Args);
         return new FeedbackUtterance
         {
             TMs = result.TMs,
@@ -111,13 +133,31 @@ public sealed class FeedbackLog : IDisposable
             EndReason = speech.EndReason,
             Confidence = speech.Confidence,
             Heard = speech.Words.Select((w, i) => new FeedbackHeardWord(w.W, w.Conf, i == last)).ToList(),
-            TypedText = intent.Args["text"]?.GetValue<string>() ?? "",
-            Typed = null, // step 2: each typed token, its heard words and its doubt level
-            Dropped = Dropped(intent.Args),
-            BoostedText = null,
-            UnboostedText = null,
+            TypedText = text,
+            Typed = Typed(config, speech, intent, text, dropped, unboosted),
+            Dropped = dropped,
+            BoostedText = unboosted?.BoostedText,
+            UnboostedText = unboosted?.Text,
+            UnboostedMs = unboosted?.DecodeMs,
             Status = result.Status,
         };
+    }
+
+    /// <summary>
+    /// Each typed token with the heard words it came from and its doubt level. The dictation may be
+    /// part of the utterance (split at a pause around a command): its words are found by
+    /// args.verbatim. Null without word timings (no heard words to point at).
+    /// </summary>
+    internal static List<FeedbackTypedWord>? Typed(FeedbackConfig config, SpeechResult speech, Intent intent, string text,
+        IReadOnlyList<FeedbackDroppedWords> dropped, UnboostedText? unboosted)
+    {
+        if (speech.Words.Count == 0) return null;
+        var verbatim = intent.Args["verbatim"]?.GetValue<string>() ?? speech.Text;
+        var partWords = verbatim.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        var (start, count) = TypedWordMap.PartStart(speech.Words, verbatim) is { } at ? (at, partWords) : (0, speech.Words.Count);
+        var kept = TypedWordMap.Kept(start, count, dropped.SelectMany(d => d.Heard));
+        var disagree = WordDoubt.Disagreements(speech.Words.Select(w => w.W).ToList(), unboosted?.Words);
+        return TypedWordMap.Build(speech.Words, kept, text, config, disagree);
     }
 
     /// <summary>args.removed (Block 7's deletions), each with every heard word it covers.</summary>

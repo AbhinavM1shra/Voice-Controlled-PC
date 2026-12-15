@@ -49,6 +49,12 @@ public sealed record VoicePcOptions
     /// Block 9 runs without asking (0.85), above Part 2's thresholds.confident. Null: never (one decode).
     /// </summary>
     public double? HotwordRecheckBelow { get; init; }
+
+    /// <summary>
+    /// Feedback experiment 1 (Assistant.Voice --feedback): in dictation mode, decode every utterance
+    /// a second time without hotwords (<see cref="SecondDecode"/>, <see cref="VoicePcSpeechSource.OnUnboosted"/>).
+    /// </summary>
+    public bool DecodeWithoutHotwords { get; init; }
 }
 
 /// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
@@ -81,6 +87,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     private readonly ListeningHost _listening;
     private readonly RecognitionHost _recognition;
     private readonly ISegmentRecognizer _final;
+    private readonly SecondDecode? _second;
     private readonly IStreamingRecognizer? _live;
     private TalkKeyHook? _talkKey;
     private Task? _pump;
@@ -100,6 +107,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             recheck.Rechecked += (same, cost) => OnNotice($"Block 4: heard unsure with hotwords, so decoded again without them ({cost.TotalMilliseconds:0} ms): " +
                 (same ? "the same words, so each word kept its better confidence" : "other words, so the boosted result stands"));
         }
+        _second = final as SecondDecode;
         _live = live;
         ScreenHotwords = screenHotwords;
         Notes = notes;
@@ -126,6 +134,12 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
 
     /// <summary>Block 3's decode time and hotword count, just before each final.</summary>
     public event Action<DecodeInfo> OnDecoded = delegate { };
+
+    /// <summary>
+    /// Feedback experiment 1 (<see cref="VoicePcOptions.DecodeWithoutHotwords"/>): the same audio
+    /// decoded without hotwords, just before its speech.final. Dictation mode only.
+    /// </summary>
+    public event Action<UnboostedText> OnUnboosted = delegate { };
 
     /// <summary>Something the user should know: microphone state, recognition errors, the talk key.</summary>
     public event Action<string> OnNotice = delegate { };
@@ -187,6 +201,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 final = new HotwordRecheck(final, below);
                 notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them");
             }
+            if (options.DecodeWithoutHotwords && final.SupportsHotwords)
+            {
+                final = new SecondDecode(final);
+                notes.Add("Block 4 (feedback): in dictation every utterance is also decoded without hotwords, to compare");
+            }
             if (options.LiveCaptions)
             {
                 var spec = ModelCatalog.FastConformerStreaming80ms;
@@ -237,7 +256,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// Part 2's mode, so Block 2 ends speech after the right pause: 300 ms in command mode, 800 ms
     /// in dictation (the partner's defaults). Call whenever Part 2's mode can change.
     /// </summary>
-    public void SetMode(Mode mode) => Activation.SetMode(SpeechMapping.RecognitionModeOf(mode));
+    public void SetMode(Mode mode)
+    {
+        Activation.SetMode(SpeechMapping.RecognitionModeOf(mode));
+        if (_second is not null) _second.Enabled = mode == Mode.Dictation;
+    }
 
     public void SetHandsFree(bool on) => Activation.SetHandsFree(on);
 
@@ -274,6 +297,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                         break;
                     case TranscriptFinal f:
                         OnDecoded(SpeechMapping.DecodeOf(f));
+                        if (_second?.Take(f.Transcript.Text) is { } taken)
+                        {
+                            OnUnboosted(new UnboostedText(checked((int)f.Segment.Id), f.Transcript.Text, taken.Plain.Text.Trim(),
+                                SecondDecode.Words(taken.Plain), (int)Math.Round(taken.Cost.TotalMilliseconds)));
+                        }
                         switch (SpeechMapping.FromFinal(f, _clock))
                         {
                             case SpeechResult result: OnFinal(result); break;

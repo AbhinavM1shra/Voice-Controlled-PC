@@ -22,7 +22,7 @@ public class FeedbackContractTests
         TypedText = "23.",
         Typed = typed,
         Dropped = [new("um", RemovalKind.Filler, [0])],
-        BoostedText = null, UnboostedText = null, Status = ActionStatus.Done,
+        BoostedText = "um twenty three", UnboostedText = "um twenty tree", UnboostedMs = 120, Status = ActionStatus.Done,
     };
 
     private static FeedbackAction Action() => new()

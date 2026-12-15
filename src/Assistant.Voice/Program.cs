@@ -83,6 +83,8 @@ if (options.ListApps is { } listApps)
 }
 var data = UnderstandData.Load().WithApps(apps.Spoken);
 if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
+// Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
+if (options.Feedback) data = FeedbackLog.TypingUnsure(data);
 var assist = LanguageAssist.Create(data.Config.Slm);
 if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
@@ -114,6 +116,8 @@ try
         FixedHotwords = apps.DisplayNames,
         // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
+        // Feedback experiment 1: in dictation, also decode without hotwords, to compare.
+        DecodeWithoutHotwords = options.Feedback,
     }, clock);
 }
 catch (Exception e) when (e is FileNotFoundException or InvalidDataException or ArgumentException)
@@ -171,7 +175,11 @@ slm.Changed += session.ModelChanged;
 slm.Start(TimeSpan.FromSeconds(5));
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
-if (feedback is not null) Console.WriteLine(feedback.Notice);
+if (feedback is not null)
+{
+    Console.WriteLine(feedback.Notice);
+    Console.WriteLine(FeedbackLog.Changes);
+}
 Console.WriteLine(data.Config.Thresholds.NearPhraseAccept > 0
     ? $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)"
     : "  Block 5 near-command match: off");

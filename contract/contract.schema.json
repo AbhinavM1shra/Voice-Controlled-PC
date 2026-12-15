@@ -1404,6 +1404,14 @@
           ],
           "description": "The same audio decoded without hotwords; null when not decoded."
         },
+        "unboosted_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "What the decode without hotwords cost (on Block 3's thread, before speech.final); null when not decoded."
+        },
         "status": {
           "enum": [
             "done",
@@ -1435,6 +1443,7 @@
         "dropped",
         "boosted_text",
         "unboosted_text",
+        "unboosted_ms",
         "status"
       ],
       "additionalProperties": false
