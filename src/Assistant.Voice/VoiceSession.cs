@@ -158,7 +158,11 @@ public sealed class VoiceSession : IAsyncDisposable
         if (_feedback is not null) _speech.OnUnboosted += plain => _unboosted[plain.UtteranceId] = plain;
         if (_tracker is not null)
         {
-            _tracker.WordChanged += change => Print(FeedbackLog.Line(change));
+            _tracker.WordChanged += change =>
+            {
+                Print(FeedbackLog.Line(change));
+                _feedback!.Write(FeedbackLog.Action(_feedback.Session, change, _clock.NowMs));
+            };
             _tracking = Task.Run(() => _tracker.RunAsync(_trackerStop.Token));
         }
         _speech.OnSpeechStarted += s =>
@@ -724,6 +728,39 @@ public sealed class VoiceSession : IAsyncDisposable
         }
         if (await AnswerAsync(yes).ConfigureAwait(false) is { } given) await RunHeldAsync(given, []).ConfigureAwait(false);
     });
+
+    /// <summary>
+    /// Feedback experiment 1: the panel's 🗑 on a typed word. On the session's worker, in order with
+    /// speech (never while Block 10 types a dictation): the tracker selects the word after checking
+    /// it, and Block 10 presses Delete (press_keys, source pointer: the click is the person's yes).
+    /// Any thread.
+    /// </summary>
+    public Task<PanelResult> FeedbackDeleteAsync(WordRef word)
+    {
+        if (_tracker is null) return Task.FromResult(PanelResult.NotFollowed);
+        var done = new TaskCompletionSource<PanelResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(async () =>
+        {
+            try
+            {
+                done.SetResult(await _tracker.DeleteAsync(word, async _ =>
+                {
+                    var press = Pressed(IntentAction.PressKeys, new JsonObject { ["keys"] = new JsonArray("delete") },
+                        Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
+                    Print("");
+                    Print("  (feedback panel: delete the selected word)");
+                    var result = await _bus.Publish(press).ConfigureAwait(false);
+                    Report(result);
+                    return result.Status == ActionStatus.Done;
+                }).ConfigureAwait(false));
+            }
+            catch (Exception e)
+            {
+                done.TrySetException(e);
+            }
+        });
+        return done.Task;
+    }
 
     /// <summary>
     /// The bar's stop button: a stop intent straight onto Block 8, which hands it to Block 10 at

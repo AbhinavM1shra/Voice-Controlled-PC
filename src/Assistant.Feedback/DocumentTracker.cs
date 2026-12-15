@@ -4,12 +4,29 @@ using Assistant.Understand.Feedback;
 
 namespace Assistant.Feedback;
 
-/// <summary>What the tester did to one typed word, found by comparing readings of the document (how: edit).</summary>
+/// <summary>What the tester did to one typed word: found by comparing readings of the document (how: edit), or done on the panel.</summary>
 /// <param name="Before">The word as the log last knew it.</param>
-/// <param name="After">What stands there now; null when deleted.</param>
+/// <param name="After">What stands there now; null when deleted (and for selected, marked and text_moved).</param>
 /// <param name="MsSinceTyped">From the dictation being typed to the tester starting this change.</param>
 public sealed record WordChange(int UtteranceId, int IntentId, int WordIndex, FeedbackActionKind Action, string Before, string? After,
-    Doubt Doubt, double? Conf, long MsSinceTyped);
+    Doubt Doubt, double? Conf, long MsSinceTyped, FeedbackHow How = FeedbackHow.Edit);
+
+/// <summary>One typed word of one dictation.</summary>
+public sealed record WordRef(int UtteranceId, int IntentId, int Index);
+
+/// <summary>What a panel action came to.</summary>
+public enum PanelResult
+{
+    Done,
+    /// <summary>The word is not where it should be (or the selection is not it): nothing was done.</summary>
+    TextMoved,
+    /// <summary>The word is not followed in the app (or was deleted): nothing to select.</summary>
+    NotFollowed,
+    /// <summary>Block 10 is typing, or the app with the word is not in front: nothing was done.</summary>
+    Busy,
+    /// <summary>Block 10 did not press Delete, or the word did not go.</summary>
+    Failed,
+}
 
 /// <summary>A typed word as the panel shows it.</summary>
 public enum WordState
@@ -24,7 +41,8 @@ public enum WordState
 
 /// <param name="Typed">As Block 10 typed it.</param>
 /// <param name="Now">What stands there now (a replaced word shows the new text); null when deleted or not followed.</param>
-public sealed record WordView(int Index, string Typed, string? Now, Doubt Doubt, double? Conf, bool IsLastWord, WordState State);
+/// <param name="Marked">The panel's ✗ (true) or ✓ (false); null when not marked.</param>
+public sealed record WordView(int Index, string Typed, string? Now, Doubt Doubt, double? Conf, bool IsLastWord, WordState State, bool? Marked = null);
 
 /// <param name="NotFollowed">Why the words cannot be found in the app; null when they are followed.</param>
 public sealed record UtteranceView(int UtteranceId, int IntentId, string App, long TypedAtMs, string? NotFollowed, IReadOnlyList<WordView> Words);
@@ -98,6 +116,7 @@ public sealed class DocumentTracker
             if (read?.Text is { } text && _fields.TryGetValue(read.Key, out var doc))
             {
                 doc.Element = read.Element;
+                doc.Window = read.Window;
                 if (TrackedText.Diff(doc.Text, text) is { } edit) Track(doc, text, edit, byTester: true, changes);
                 doc.Text = text;
             }
@@ -207,6 +226,132 @@ public sealed class DocumentTracker
         Raise(changes);
     }
 
+    /// <summary>
+    /// The panel's click on a word: selects it in the app, after checking the text there is still
+    /// exactly the word (and the selection then is too). Not: "text moved", and nothing is selected.
+    /// </summary>
+    public async Task<PanelResult> SelectAsync(WordRef word, CancellationToken cancel = default)
+    {
+        var changes = new List<WordChange>();
+        PanelResult result;
+        await _gate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            PollLocked(changes);
+            Settle(changes, flush: false);
+            var placed = Placed(word);
+            result = placed is null ? PanelResult.NotFollowed
+                : _typingSince is not null ? PanelResult.Busy
+                : SelectChecked(placed.Value, changes);
+            if (result == PanelResult.Done) changes.Add(Change(placed!.Value, FeedbackActionKind.Selected, null));
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        Raise(changes, always: true);
+        return result;
+    }
+
+    /// <summary>
+    /// The panel's 🗑: selects the word (checked, as <see cref="SelectAsync"/>), has Block 10 press
+    /// Delete (<paramref name="pressDelete"/>, which says whether it did), and sees the word go.
+    /// Only while the app with the word is in front; never while Block 10 is typing.
+    /// </summary>
+    public async Task<PanelResult> DeleteAsync(WordRef word, Func<CancellationToken, Task<bool>> pressDelete, CancellationToken cancel = default)
+    {
+        var changes = new List<WordChange>();
+        PanelResult result;
+        await _gate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            PollLocked(changes);
+            Settle(changes, flush: false);
+            result = await DeleteLockedAsync(word, pressDelete, changes, cancel).ConfigureAwait(false);
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        Raise(changes, always: true);
+        return result;
+    }
+
+    /// <summary>The panel's ✗ (<paramref name="wrong"/>) or ✓: marks the word, nothing in the app changes.</summary>
+    public async Task<PanelResult> MarkAsync(WordRef word, bool wrong, CancellationToken cancel = default)
+    {
+        var changes = new List<WordChange>();
+        await _gate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            if (Find(word) is not { } found) return PanelResult.NotFollowed;
+            found.Word.Marked = wrong;
+            changes.Add(Change(found, wrong ? FeedbackActionKind.MarkedWrong : FeedbackActionKind.MarkedRight, null));
+            Publish();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        Raise(changes, always: true);
+        return PanelResult.Done;
+    }
+
+    private async Task<PanelResult> DeleteLockedAsync(WordRef word, Func<CancellationToken, Task<bool>> pressDelete, List<WordChange> changes, CancellationToken cancel)
+    {
+        if (Placed(word) is not { } placed) return PanelResult.NotFollowed;
+        if (_typingSince is not null) return PanelResult.Busy;
+        var doc = _fields[placed.Utterance.Field!];
+        if (doc.Window != 0 && _docs.Foreground() != doc.Window) return PanelResult.Busy;
+        var selected = SelectChecked(placed, changes);
+        if (selected != PanelResult.Done) return selected;
+
+        var span = placed.Word.Now!;
+        var before = doc.Text;
+        if (!await pressDelete(cancel).ConfigureAwait(false)) return PanelResult.Failed;
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            if (_docs.Read(doc.Element) is { } now && TrackedText.Insertion(before, now, span.Start, span.Text.Length) is { NewText.Length: 0, OldLength: > 0 } edit
+                && edit.Start == span.Start && edit.OldLength == span.Text.Length)
+            {
+                // The word went: it is deleted (by the panel); the other words move along.
+                placed.Word.Now = null;
+                placed.Word.State = WordState.Deleted;
+                changes.Add(Change(placed, FeedbackActionKind.Deleted, null));
+                Track(doc, now, edit, byTester: true, changes);
+                doc.Text = now;
+                return PanelResult.Done;
+            }
+            if (waited.Elapsed >= _landWait) return PanelResult.Failed;
+            await Task.Delay(50, cancel).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Selects the placed word if the text there is still exactly it; else logs text_moved.</summary>
+    private PanelResult SelectChecked((Tracked Utterance, Word Word) placed, List<WordChange> changes)
+    {
+        var doc = _fields[placed.Utterance.Field!];
+        if (_docs.Select(doc.Element, placed.Word.Now!.Start, placed.Word.Now.Text)) return PanelResult.Done;
+        changes.Add(Change(placed, FeedbackActionKind.TextMoved, null));
+        return PanelResult.TextMoved;
+    }
+
+    private (Tracked Utterance, Word Word)? Find(WordRef word) =>
+        _utterances.FirstOrDefault(u => u.UtteranceId == word.UtteranceId && u.IntentId == word.IntentId) is { } u && word.Index >= 0 && word.Index < u.Words.Count
+            ? (u, u.Words[word.Index]) : null;
+
+    /// <summary>The word, when it is followed and in place in a field that is still read.</summary>
+    private (Tracked Utterance, Word Word)? Placed(WordRef word) =>
+        Find(word) is { } found && found.Utterance.NotFollowed is null && found.Utterance.Field is { } key && _fields.ContainsKey(key)
+        && found.Word is { State: WordState.Live, Now: not null } ? found : null;
+
+    private WordChange Change((Tracked Utterance, Word Word) found, FeedbackActionKind action, string? after) =>
+        new(found.Utterance.UtteranceId, found.Utterance.IntentId, found.Word.Index, action, found.Word.Now?.Text ?? found.Word.Reported, after,
+            found.Word.Doubt, found.Word.Conf, _clock.NowMs - found.Utterance.TypedAtMs, FeedbackHow.Panel);
+
     private async Task<Tracked> FollowAsync(FeedbackUtterance typed, (DocumentRead Read, (int Start, string Text)? Caret)? before,
         List<WordChange> changes, CancellationToken cancel)
     {
@@ -249,6 +394,7 @@ public sealed class DocumentTracker
             _fields[b.Read.Key] = doc;
         }
         doc.Element = b.Read.Element;
+        doc.Window = b.Read.Window;
         if (text is not null)
         {
             if (edit is not null) Track(doc, text, edit, byTester: false, changes);
@@ -396,7 +542,7 @@ public sealed class DocumentTracker
             WordState.Live when u.NotFollowed is not null => WordState.NotFollowed,
             WordState.Live when w.Now is null => WordState.Deleted, // deleted a moment ago, not yet reported
             var state => state,
-        })).ToList());
+        }, w.Marked)).ToList());
 
     private sealed class Doc(string key, object element, string text)
     {
@@ -405,6 +551,9 @@ public sealed class DocumentTracker
         public object Element { get; set; } = element;
 
         public string Text { get; set; } = text;
+
+        /// <summary>The window the field was last read in front of (0: unknown).</summary>
+        public nint Window { get; set; }
 
         public int Failures { get; set; }
     }
@@ -453,6 +602,8 @@ public sealed class DocumentTracker
         public long LastChangeMs { get; set; }
 
         public WordState State { get; set; } = WordState.Live;
+
+        public bool? Marked { get; set; }
 
         public void Touch(long now)
         {

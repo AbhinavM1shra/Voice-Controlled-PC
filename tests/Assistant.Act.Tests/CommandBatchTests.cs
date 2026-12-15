@@ -107,6 +107,22 @@ public class CommandBatchTests
         Assert.Empty(fake.Input.Pressed);
     }
 
+    [Fact]
+    public async Task Delete_pressed_for_on_a_button_runs_the_press_is_the_yes()
+    {
+        // Feedback experiment 1 (15 Dec 2026): the feedback panel's delete, after it checked the selection.
+        var (fake, run) = Desktop();
+        using var _ = run;
+
+        var result = await Valid(run.Executor.Run(Keys("delete") with { Source = IntentSource.Pointer, Confidence = 1 }));
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Single(fake.Input.Pressed);
+        // Said, it still asks.
+        Assert.Equal(GateReasons.RiskyKeys, new SafetyGate().RiskOf(Keys("delete")));
+        Assert.Null(new SafetyGate().RiskOf(Keys("delete") with { Source = IntentSource.Pointer }));
+    }
+
     [Theory]
     [InlineData("ctrl", "s")]
     [InlineData("enter")]

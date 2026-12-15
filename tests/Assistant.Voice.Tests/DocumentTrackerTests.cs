@@ -31,6 +31,12 @@ public class DocumentTrackerTests
 
         public int Reads { get; private set; }
 
+        /// <summary>Select finds other text where the word should be (UI Automation's positions disagree).</summary>
+        public bool Misplaced { get; set; }
+
+        /// <summary>The window in front (the field's is 1).</summary>
+        public nint Front { get; set; } = 1;
+
         public DocumentRead? ReadFocused() => Gone ? null : new DocumentRead(Element, "field-1", 1, "notepad", NoText is null ? Text : null, NoText);
 
         public string? Read(object element)
@@ -42,14 +48,14 @@ public class DocumentTrackerTests
 
         public bool Select(object element, int start, string expected)
         {
-            if (start < 0 || start + expected.Length > Text.Length || Text.Substring(start, expected.Length) != expected) return false;
+            if (Misplaced || start < 0 || start + expected.Length > Text.Length || Text.Substring(start, expected.Length) != expected) return false;
             (Caret, Selected) = (start, expected.Length);
             return true;
         }
 
         public (int Start, string Text)? Selection(object element) => (Caret, Text.Substring(Caret, Selected));
 
-        public nint Foreground() => 1;
+        public nint Foreground() => Front;
 
         /// <summary>Types at the caret, over the selection.</summary>
         public void Type(string text)
@@ -405,5 +411,108 @@ public class DocumentTrackerTests
         Assert.Empty(_changes);
         Assert.Equal(WordState.NotFollowed, Word(1, 1).State);
         Assert.Equal("now", Word(1, 2).Now);
+    }
+
+    // Step 4: the panel's actions.
+
+    /// <summary>Block 10 pressing Delete on the field (what the session's press_keys does).</summary>
+    private Task<bool> PressDelete(CancellationToken _)
+    {
+        _field.Backspace();
+        return Task.FromResult(true);
+    }
+
+    [Fact]
+    public async Task Clicking_a_word_selects_it_in_the_app()
+    {
+        await Dictate("call Rahl now");
+
+        Assert.Equal(PanelResult.Done, await _tracker.SelectAsync(new WordRef(1, 1, 1)));
+
+        Assert.Equal((5, 4), (_field.Caret, _field.Selected));
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Selected, "Rahl", FeedbackHow.Panel), (change.Action, change.Before, change.How));
+    }
+
+    [Fact]
+    public async Task A_word_not_where_it_should_be_is_text_moved_and_nothing_is_selected()
+    {
+        await Dictate("call Rahl now");
+        _field.Caret = _field.Text.Length;
+        _field.Misplaced = true;
+
+        Assert.Equal(PanelResult.TextMoved, await _tracker.SelectAsync(new WordRef(1, 1, 1)));
+        Assert.Equal(PanelResult.TextMoved, await _tracker.DeleteAsync(new WordRef(1, 1, 1), PressDelete));
+
+        Assert.Equal("call Rahl now", _field.Text);
+        Assert.Equal((13, 0), (_field.Caret, _field.Selected));
+        Assert.All(_changes, c => Assert.Equal(FeedbackActionKind.TextMoved, c.Action));
+        Assert.Equal(2, _changes.Count);
+    }
+
+    [Fact]
+    public async Task Delete_selects_the_word_checked_and_Block_10_deletes_it()
+    {
+        await Dictate("call Rahl now");
+
+        Assert.Equal(PanelResult.Done, await _tracker.DeleteAsync(new WordRef(1, 1, 1), PressDelete));
+        await Settled();
+
+        Assert.Equal("call  now", _field.Text);
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Deleted, "Rahl", (string?)null, FeedbackHow.Panel), (change.Action, change.Before, change.After, change.How));
+        Assert.Equal(WordState.Deleted, Word(1, 1).State);
+        Assert.Equal("now", Word(1, 2).Now);
+        Assert.Equal(PanelResult.NotFollowed, await _tracker.DeleteAsync(new WordRef(1, 1, 1), PressDelete)); // gone already
+    }
+
+    [Fact]
+    public async Task Delete_is_refused_while_another_window_is_in_front()
+    {
+        await Dictate("call Rahl now");
+        _field.Front = 2;
+
+        Assert.Equal(PanelResult.Busy, await _tracker.DeleteAsync(new WordRef(1, 1, 1), PressDelete));
+
+        Assert.Equal("call Rahl now", _field.Text);
+        Assert.Empty(_changes);
+    }
+
+    [Fact]
+    public async Task Delete_that_Block_10_did_not_press_changes_nothing()
+    {
+        await Dictate("call Rahl now");
+
+        Assert.Equal(PanelResult.Failed, await _tracker.DeleteAsync(new WordRef(1, 1, 1), _ => Task.FromResult(false)));
+        await Settled();
+
+        Assert.Equal("call Rahl now", _field.Text);
+        Assert.Empty(_changes);
+        Assert.Equal(WordState.Live, Word(1, 1).State);
+    }
+
+    [Fact]
+    public async Task Wrong_and_right_mark_the_word_and_touch_nothing_in_the_app()
+    {
+        await Dictate("call Rahl now");
+
+        Assert.Equal(PanelResult.Done, await _tracker.MarkAsync(new WordRef(1, 1, 1), wrong: true));
+        Assert.Equal(PanelResult.Done, await _tracker.MarkAsync(new WordRef(1, 1, 0), wrong: false));
+
+        Assert.Equal([(FeedbackActionKind.MarkedWrong, "Rahl"), (FeedbackActionKind.MarkedRight, "call")], _changes.Select(c => (c.Action, c.Before)));
+        Assert.All(_changes, c => Assert.Equal(FeedbackHow.Panel, c.How));
+        Assert.Equal((true, false), (Word(1, 1).Marked, Word(1, 0).Marked));
+        Assert.Equal("call Rahl now", _field.Text);
+        Assert.Equal(PanelResult.NotFollowed, await _tracker.MarkAsync(new WordRef(9, 9, 0), wrong: true));
+    }
+
+    [Fact]
+    public async Task Words_not_followed_can_still_be_marked_but_not_selected()
+    {
+        _field.NoText = "notepad gives no text pattern for this field";
+        await Dictate("call Rahl now");
+
+        Assert.Equal(PanelResult.NotFollowed, await _tracker.SelectAsync(new WordRef(1, 1, 1)));
+        Assert.Equal(PanelResult.Done, await _tracker.MarkAsync(new WordRef(1, 1, 1), wrong: true));
     }
 }

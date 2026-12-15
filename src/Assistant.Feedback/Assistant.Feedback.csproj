@@ -16,4 +16,9 @@
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The panel's window is drawn off screen in a test. -->
+    <InternalsVisibleTo Include="Assistant.Voice.Tests" />
+  </ItemGroup>
+
 </Project>

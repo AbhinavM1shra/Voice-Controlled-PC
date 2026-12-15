@@ -1,4 +1,5 @@
 using Assistant.Contracts;
+using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Config;
@@ -259,5 +260,37 @@ public class FeedbackMapOnBlock7Tests
         var unsureToken = Assert.Single(logged.Typed!, t => t.Heard.Contains(unsure));
         Assert.Equal(Doubt.Yellow, unsureToken.Doubt);
         Assert.Contains(typedPart, logged.TypedText);
+    }
+}
+
+/// <summary>Feedback experiment 1, step 4: each thing the tester does to a word, as feedback.action.</summary>
+public class FeedbackActionLogTests
+{
+    [Theory]
+    [InlineData(FeedbackActionKind.Deleted, FeedbackHow.Panel, null)]
+    [InlineData(FeedbackActionKind.Replaced, FeedbackHow.Edit, "Rahul")]
+    [InlineData(FeedbackActionKind.Selected, FeedbackHow.Panel, null)]
+    [InlineData(FeedbackActionKind.TextMoved, FeedbackHow.Panel, null)]
+    [InlineData(FeedbackActionKind.MarkedWrong, FeedbackHow.Panel, null)]
+    [InlineData(FeedbackActionKind.Moved, FeedbackHow.Edit, "Rahl")]
+    public void Each_action_is_a_valid_feedback_action(FeedbackActionKind kind, FeedbackHow how, string? after)
+    {
+        var change = new WordChange(12, 13, 1, kind, "Rahl", after, Doubt.Yellow, 0.42, 4300, how);
+
+        var logged = FeedbackLog.Action("20261215-101500-ab12", change, 9000);
+
+        ContractSchema.AssertValid(logged);
+        Assert.Equal((12, 13, 1, kind, "Rahl", after, how, 4300L), (logged.UtteranceId, logged.IntentId, logged.WordIndex, logged.Action, logged.Before, logged.After, logged.How, logged.MsSinceTyped));
+    }
+
+    [Fact]
+    public void The_console_line_says_what_happened()
+    {
+        Assert.Equal("  (feedback: #12 \"Rahl\" changed to \"Rahul\", 4.3 s after typing)",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Replaced, "Rahl", "Rahul", Doubt.Yellow, 0.42, 4300)));
+        Assert.Equal("  (feedback: #12 \"Rahl\" deleted (panel), 2.0 s after typing)",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Deleted, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
+        Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (panel))",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.MarkedWrong, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
     }
 }

@@ -151,13 +151,35 @@ public sealed class FeedbackLog : IDisposable
         && intent.Kind == IntentKind.Dictation && intent.Action == IntentAction.TypeText
         && snapshot.FocusedField?.IsPassword != true;
 
-    /// <summary>One line for the console: a word the tester changed in the document.</summary>
-    public static string Line(WordChange change) => change.Action switch
+    /// <summary>The feedback.action for one thing the tester did to a typed word.</summary>
+    public static FeedbackAction Action(string session, WordChange change, long nowMs) => new()
     {
-        FeedbackActionKind.Deleted => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" deleted, {Seconds(change.MsSinceTyped)} after typing)",
-        FeedbackActionKind.Moved => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" moved)",
-        _ => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\", {Seconds(change.MsSinceTyped)} after typing)",
+        TMs = nowMs,
+        Session = session,
+        UtteranceId = change.UtteranceId,
+        IntentId = change.IntentId,
+        WordIndex = change.WordIndex,
+        Action = change.Action,
+        Before = change.Before,
+        After = change.After,
+        Doubt = change.Doubt,
+        Conf = change.Conf,
+        MsSinceTyped = Math.Max(0, change.MsSinceTyped),
+        How = change.How,
     };
+
+    /// <summary>One line for the console: a word the tester changed in the document, or did something to on the panel.</summary>
+    public static string Line(WordChange change)
+    {
+        var how = change.How == FeedbackHow.Edit ? "" : $" ({ContractEnum.ToWire(change.How)})";
+        return change.Action switch
+        {
+            FeedbackActionKind.Deleted => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" deleted{how}, {Seconds(change.MsSinceTyped)} after typing)",
+            FeedbackActionKind.Replaced => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\"{how}, {Seconds(change.MsSinceTyped)} after typing)",
+            FeedbackActionKind.TextMoved => $"  (feedback: #{change.UtteranceId} \"{change.Before}\": text moved, nothing done)",
+            _ => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" {ContractEnum.ToWire(change.Action).Replace('_', ' ')}{how})",
+        };
+    }
 
     /// <summary>One line for the console: where a dictation's words are followed, or why not.</summary>
     public static string Line(UtteranceView view) => view.NotFollowed is { } why

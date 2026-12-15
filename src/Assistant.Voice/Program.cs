@@ -167,6 +167,9 @@ if (feed is not null)
     }
 }
 await using var shownBar = bar;
+// Feedback experiment 1: the panel with the last dictations' words (topmost, never takes focus).
+await using var panel = tracker is null || !options.Act ? null
+    : await FeedbackPanel.StartAsync(new PanelOptions(tracker, data.Config.Feedback, session.FeedbackDeleteAsync));
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +

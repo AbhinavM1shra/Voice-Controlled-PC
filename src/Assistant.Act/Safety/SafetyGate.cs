@@ -140,7 +140,8 @@ public sealed class SafetyGate
         if (IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
         if (intent.Args[NearHeardArg] is not null) return GateReasons.NearCommand;
         if (intent.Action == IntentAction.CloseWindow) return GateReasons.CloseWindow;
-        if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent)) return GateReasons.RiskyKeys;
+        // A key a person pressed a button for (feedback panel's delete, 15 Dec 2026): the press is the yes.
+        if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent) && intent.Source != IntentSource.Pointer) return GateReasons.RiskyKeys;
         if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber && intent.Target?.Name is { Length: > 0 } name && IsRisky(name)) return GateReasons.RiskyControl;
         return null;
     }
