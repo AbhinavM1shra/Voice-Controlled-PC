@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Feedback experiment 1, step 6 (15 Dec 2026): re-score feedback sessions at other thresholds.
+
+Reads the session logs Assistant.Voice --feedback writes (demo/output/feedback/<session>.jsonl:
+feedback.session, feedback.utterance and feedback.action records) and asks, for red thresholds
+0.10-0.50 and yellow thresholds 0.30-0.80 in 0.05 steps: how many typed words would have been
+coloured, and how many of the words the tester corrected would have been caught.
+
+A word counts as corrected when the tester deleted it, replaced it, or marked it wrong and did not
+later mark it right (the console's ":report" counts the same way). A word the decode without
+hotwords heard differently was raised to at least yellow when it was logged; it stays at least
+yellow at every threshold here.
+
+Usage:
+    python tools/feedback-report/feedback_report.py                     # every session in demo/output/feedback
+    python tools/feedback-report/feedback_report.py a.jsonl b.jsonl     # these sessions
+    python tools/feedback-report/feedback_report.py --csv grid.csv      # the grid as CSV too
+
+Standard library only. Nothing is sent anywhere.
+"""
+
+import argparse
+import csv
+import glob
+import json
+import os
+import sys
+
+REDS = [round(0.10 + 0.05 * i, 2) for i in range(9)]  # 0.10 .. 0.50
+YELLOWS = [round(0.30 + 0.05 * i, 2) for i in range(11)]  # 0.30 .. 0.80
+DEFAULT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "demo", "output", "feedback")
+
+
+def level(conf, red, yellow):
+    """The doubt level of a confidence at these thresholds (as WordDoubt.Level)."""
+    if conf is None:
+        return "none"
+    if conf < red:
+        return "red"
+    if conf < yellow:
+        return "yellow"
+    return "none"
+
+
+class Session:
+    """One session's typed words and what the tester did to them."""
+
+    def __init__(self, path):
+        self.path = path
+        self.red_below = 0.30
+        self.yellow_below = 0.60
+        self.dictations = 0
+        self.words = {}  # (utterance_id, intent_id, index) -> word
+        changed = set()
+        marks = {}
+        with open(path, encoding="utf-8") as lines:
+            for number, line in enumerate(lines, 1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as e:
+                    raise SystemExit(f"{path}:{number}: not JSON ({e})")
+                kind = record.get("type")
+                if kind == "feedback.session" and record.get("event") == "start":
+                    self.red_below = record["red_below"]
+                    self.yellow_below = record["yellow_below"]
+                elif kind == "feedback.utterance":
+                    self.dictations += 1
+                    for index, word in enumerate(record.get("typed") or []):
+                        self.words[(record["utterance_id"], record["intent_id"], index)] = word
+                elif kind == "feedback.action":
+                    key = (record["utterance_id"], record["intent_id"], record["word_index"])
+                    if record["action"] in ("deleted", "replaced"):
+                        changed.add(key)
+                    elif record["action"] == "marked_wrong":
+                        marks[key] = True
+                    elif record["action"] == "marked_right":
+                        marks[key] = False
+        wrong = {k for k, v in marks.items() if v}
+        self.corrected = {k for k in changed | wrong if k in self.words}
+
+    def raised(self, word):
+        """Logged as yellow though its confidence was not: the decode without hotwords disagreed."""
+        return word["doubt"] == "yellow" and level(word["conf"], self.red_below, self.yellow_below) == "none"
+
+    def doubt(self, word, red, yellow):
+        found = level(word["conf"], red, yellow)
+        return "yellow" if found == "none" and self.raised(word) else found
+
+
+def score(sessions, red, yellow):
+    """The numbers for one pair of thresholds over every session."""
+    row = {"red": red, "yellow": yellow, "words": 0, "red_words": 0, "yellow_words": 0, "corrected": 0,
+           "caught": 0, "caught_red": 0, "last_corrected": 0}
+    for s in sessions:
+        for key, word in s.words.items():
+            d = s.doubt(word, red, yellow)
+            row["words"] += 1
+            row["red_words"] += d == "red"
+            row["yellow_words"] += d == "yellow"
+            if key in s.corrected:
+                row["corrected"] += 1
+                row["caught"] += d != "none"
+                row["caught_red"] += d == "red"
+                row["last_corrected"] += bool(word.get("is_last_word"))
+    coloured = row["red_words"] + row["yellow_words"]
+    row["coloured"] = coloured
+    row["coloured_pct"] = pct(coloured, row["words"])
+    row["caught_pct"] = pct(row["caught"], row["corrected"])
+    row["precision_pct"] = pct(row["caught"], coloured)
+    row["red_precision_pct"] = pct(row["caught_red"], row["red_words"])
+    return row
+
+
+def pct(part, whole):
+    return None if whole == 0 else round(100.0 * part / whole, 1)
+
+
+def show(value):
+    return "-" if value is None else f"{value:.0f}%"
+
+
+def grid(sessions):
+    return [score(sessions, r, y) for r in REDS for y in YELLOWS if r <= y]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Re-score feedback sessions at other red and yellow thresholds.")
+    parser.add_argument("sessions", nargs="*", help="session .jsonl files (default: every one in demo/output/feedback)")
+    parser.add_argument("--csv", help="also write the grid to this CSV file")
+    args = parser.parse_args(argv)
+
+    paths = args.sessions or sorted(glob.glob(os.path.join(DEFAULT_DIR, "*.jsonl")))
+    if not paths:
+        print(f"No sessions: none given and none in {os.path.normpath(DEFAULT_DIR)}.", file=sys.stderr)
+        return 1
+    sessions = [Session(p) for p in paths]
+    rows = grid(sessions)
+
+    words = sum(len(s.words) for s in sessions)
+    corrected = sum(len(s.corrected) for s in sessions)
+    logged = {(s.red_below, s.yellow_below) for s in sessions}
+    print(f"{len(sessions)} session(s), {sum(s.dictations for s in sessions)} dictation(s), {words} typed word(s), {corrected} corrected")
+    print("caught: corrected words that would be red or yellow; precision: coloured words the tester corrected")
+    print("* the thresholds a session was logged with\n")
+    print(f"{'red':>5} {'yellow':>6}  {'coloured':>12}  {'caught':>12}  {'precision':>9}  {'red precision':>13}")
+    for row in rows:
+        mark = "*" if (row["red"], row["yellow"]) in logged else " "
+        print(f"{row['red']:5.2f} {row['yellow']:6.2f}{mark} {row['coloured']:5d} {show(row['coloured_pct']):>6}  "
+              f"{row['caught']:5d} {show(row['caught_pct']):>6}  {show(row['precision_pct']):>9}  {show(row['red_precision_pct']):>13}")
+    if corrected:
+        last = rows[0]["last_corrected"]
+        print(f"\nlast word heard: {last} of {corrected} corrected word(s) ({show(pct(last, corrected))})")
+
+    if args.csv:
+        with open(args.csv, "w", newline="", encoding="utf-8") as out:
+            writer = csv.DictWriter(out, fieldnames=list(rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"\nwrote {args.csv}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -19,6 +19,8 @@ namespace Assistant.Voice;
 public sealed class FeedbackLog : IDisposable
 {
     private readonly Lock _gate = new();
+    private readonly List<FeedbackUtterance> _utterances = [];
+    private readonly List<FeedbackAction> _actions = [];
     private readonly IClock _clock;
     private StreamWriter? _writer;
     private bool _ended;
@@ -87,6 +89,8 @@ public sealed class FeedbackLog : IDisposable
         var line = ContractJson.Serialize(message);
         lock (_gate)
         {
+            if (message is FeedbackUtterance u) _utterances.Add(u);
+            else if (message is FeedbackAction a) _actions.Add(a);
             if (_writer is null)
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!);
@@ -94,6 +98,12 @@ public sealed class FeedbackLog : IDisposable
             }
             _writer.WriteLine(line);
         }
+    }
+
+    /// <summary>The session's numbers so far (":report", and at the end).</summary>
+    public FeedbackReport Report()
+    {
+        lock (_gate) return FeedbackReport.Build([.. _utterances], [.. _actions]);
     }
 
     private FeedbackSession SessionMessage(FeedbackEvent what) => new()

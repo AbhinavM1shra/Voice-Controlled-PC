@@ -189,18 +189,22 @@ public class FeedbackLogTests
             {
                 log.Start();
                 log.Write(FeedbackLog.Utterance(log.Session, log.Config, speech, Mode.Dictation, decision, intent, screen, Result(intent))!);
+                log.Write(FeedbackLog.Action(log.Session, new WordChange(speech.UtteranceId, intent.IntentId, 1, FeedbackActionKind.Deleted, "there.", null, Doubt.Yellow, 0.45, 900, FeedbackHow.Panel), 2000));
+                // Step 6: the report is made from what was written.
+                var report = log.Report();
+                Assert.Equal((1, 2, 1, 1), (report.Dictations, report.Words, report.Corrected, report.CaughtYellow));
                 log.End();
                 log.End(); // once only
             }
 
             var lines = File.ReadAllLines(path);
-            Assert.Equal(3, lines.Length);
+            Assert.Equal(4, lines.Length);
             var messages = lines.Select(ContractJson.Deserialize).ToList();
             foreach (var message in messages) ContractSchema.AssertValid(message);
-            Assert.Equal([MessageType.FeedbackSession, MessageType.FeedbackUtterance, MessageType.FeedbackSession], messages.Select(m => m.Type));
+            Assert.Equal([MessageType.FeedbackSession, MessageType.FeedbackUtterance, MessageType.FeedbackAction, MessageType.FeedbackSession], messages.Select(m => m.Type));
             var start = (FeedbackSession)messages[0];
             Assert.Equal((FeedbackEvent.Start, 0.30, 0.60, 5, "Ctrl+Alt+W"), (start.Event, start.RedBelow, start.YellowBelow, start.RecentUtterances, start.MarkHotkey));
-            Assert.Equal(FeedbackEvent.End, ((FeedbackSession)messages[2]).Event);
+            Assert.Equal(FeedbackEvent.End, ((FeedbackSession)messages[3]).Event);
         }
         finally
         {

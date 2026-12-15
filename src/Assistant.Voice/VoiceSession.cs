@@ -762,6 +762,17 @@ public sealed class VoiceSession : IAsyncDisposable
         return done.Task;
     }
 
+    /// <summary>Feedback experiment 1, step 6: ":report", the session's numbers so far.</summary>
+    public void FeedbackReportTyped()
+    {
+        if (_feedback is null)
+        {
+            Print("  (no report: feedback mode is off; start with --feedback)");
+            return;
+        }
+        foreach (var line in _feedback.Report().Lines()) Print(line);
+    }
+
     /// <summary>
     /// Feedback experiment 1, step 5: the mark hotkey. The dictated words in the app's selection are
     /// marked wrong (logged, how: hotkey). Any thread; nothing is typed or pressed.
@@ -962,6 +973,13 @@ public sealed class VoiceSession : IAsyncDisposable
         if (_tracking is not null) await _tracking.ConfigureAwait(false);
         if (_tracker is not null) await _tracker.FlushAsync().ConfigureAwait(false);
         _trackerStop.Dispose();
+        if (_feedback is not null)
+        {
+            // Feedback experiment 1, step 6: the numbers at the end (quit, the bar's X, input closed).
+            Print("");
+            foreach (var line in _feedback.Report().Lines()) Print(line);
+            Print($"  (written to {_feedback.Path}; tools/feedback-report re-scores it at other thresholds)");
+        }
         _feedback?.End();
         _feedback?.Dispose();
     }

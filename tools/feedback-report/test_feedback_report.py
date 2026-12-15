@@ -1,0 +1,87 @@
+"""Tests for feedback_report.py: python -m unittest discover tools/feedback-report"""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import feedback_report as fr  # noqa: E402
+
+
+def word(text, conf, doubt, last=False):
+    return {"text": text, "heard": [0], "conf": conf, "doubt": doubt, "is_last_word": last}
+
+
+def utterance(uid, typed):
+    return {"type": "feedback.utterance", "v": 1, "utterance_id": uid, "intent_id": uid, "typed": typed}
+
+
+def action(uid, index, kind, how="panel"):
+    return {"type": "feedback.action", "v": 1, "utterance_id": uid, "intent_id": uid, "word_index": index, "action": kind, "how": how}
+
+
+SESSION = [
+    {"type": "feedback.session", "v": 1, "event": "start", "red_below": 0.30, "yellow_below": 0.60},
+    utterance(1, [word("Call", 0.95, "none"), word("Rahl", 0.21, "red"), word("on", 0.9, "none"), word("Friday.", 0.48, "yellow", last=True)]),
+    # "word" heard as "world" without hotwords: logged yellow at 0.92.
+    utterance(2, [word("open", 0.95, "none"), word("word", 0.92, "yellow"), word("now", 0.7, "none", last=True)]),
+    action(1, 1, "replaced", "edit"),       # Rahl -> Rahul: corrected, red
+    action(1, 3, "marked_wrong"),           # Friday. marked wrong ...
+    action(1, 3, "marked_right"),           # ... then right: not corrected
+    action(2, 2, "deleted"),                # now: corrected, not coloured (0.70), last word
+    action(2, 0, "selected"),               # selecting corrects nothing
+    {"type": "feedback.session", "v": 1, "event": "end", "red_below": 0.30, "yellow_below": 0.60},
+]
+
+
+class FeedbackReportTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "s.jsonl")
+        with open(self.path, "w", encoding="utf-8") as f:
+            for record in SESSION:
+                f.write(json.dumps(record) + "\n")
+        self.session = fr.Session(self.path)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_levels_match_the_console(self):
+        self.assertEqual(fr.level(0.29, 0.30, 0.60), "red")
+        self.assertEqual(fr.level(0.30, 0.30, 0.60), "yellow")
+        self.assertEqual(fr.level(0.60, 0.30, 0.60), "none")
+        self.assertEqual(fr.level(None, 0.30, 0.60), "none")
+
+    def test_corrected_words_are_deleted_replaced_or_still_marked_wrong(self):
+        self.assertEqual(self.session.corrected, {(1, 1, 1), (2, 2, 2)})
+
+    def test_at_the_logged_thresholds_the_numbers_are_the_consoles(self):
+        row = fr.score([self.session], 0.30, 0.60)
+        self.assertEqual((row["words"], row["red_words"], row["yellow_words"]), (7, 1, 2))
+        self.assertEqual((row["corrected"], row["caught"], row["caught_red"], row["last_corrected"]), (2, 1, 1, 1))
+        self.assertEqual(row["caught_pct"], 50.0)
+
+    def test_higher_yellow_catches_more_and_a_disagreement_stays_yellow(self):
+        row = fr.score([self.session], 0.30, 0.75)
+        self.assertEqual(row["caught"], 2)  # "now" at 0.70 is yellow now
+        self.assertEqual(self.session.doubt(self.session.words[(2, 2, 1)], 0.10, 0.30), "yellow")  # "word", raised
+
+    def test_the_grid_covers_the_steps_with_red_never_above_yellow(self):
+        rows = fr.grid([self.session])
+        self.assertEqual(fr.REDS[0], 0.10)
+        self.assertEqual(fr.REDS[-1], 0.50)
+        self.assertEqual(fr.YELLOWS[-1], 0.80)
+        self.assertTrue(all(r["red"] <= r["yellow"] for r in rows))
+        self.assertEqual(len(rows), sum(1 for r in fr.REDS for y in fr.YELLOWS if r <= y))
+
+    def test_the_command_line_prints_and_writes_csv(self):
+        out = os.path.join(self.dir.name, "grid.csv")
+        self.assertEqual(fr.main([self.path, "--csv", out]), 0)
+        with open(out, encoding="utf-8") as f:
+            self.assertTrue(f.readline().startswith("red,yellow,words"))
+
+
+if __name__ == "__main__":
+    unittest.main()

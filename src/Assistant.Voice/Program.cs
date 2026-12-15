@@ -51,6 +51,7 @@ const string Usage = """
     While it runs, type in this window and press Enter (the ':' is optional):
       slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
       apps [name]       Block 12: the installed apps, or what one name opens
+      report            feedback mode: words typed, coloured and corrected so far (also printed at quit)
       act on|off, screen, json on|off, hands-free on|off, help, quit
     Closing the bar (its X button) quits too.
     """;
@@ -248,6 +249,9 @@ while (!quit.Task.IsCompleted)
                 break;
             case "apps":
                 foreach (var appLine in AppLookup.Describe(apps, arg)) session.Print(appLine);
+                break;
+            case "report":
+                session.FeedbackReportTyped();
                 break;
             case "hands-free":
                 speech.SetHandsFree(arg != "off");
