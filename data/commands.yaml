@@ -370,12 +370,14 @@
   valid_states: [any]
 
 # ---- Lists -----------------------------------------------------------------------------
-# People say "start a list" as often as "start list" (15 Dec 2026), so the start and end
-# phrases also come with "a" / "the". "start a list" is not inline: "let's start a list of
-# ideas" is ordinary prose, so mid-sentence it is typed; said on its own it starts a list.
+# Said on its own, "Start a list.", "Begin a bulleted list." or "End the list." run through
+# understand.yaml matching (glue words, equivalent words), so no pattern per wording is needed.
+# The "a" / "the" forms below are here only because inline patterns run inside a sentence with no
+# pause ("groceries start a numbered list milk"), and an inline pattern must be written out.
+# "start a list" is not inline: "let's start a list of ideas" is ordinary prose.
 - id: list_start_bullet
   patterns: ["start list", "start bullet list", "start bulleted list", "start bullets list", "bulleted list",
-             "start a list", "start a bullet list", "start a bulleted list", "start a bullets list", "a bulleted list"]
+             "start a bullet list", "start a bulleted list", "start a bullets list"]
   action: list_start
   target: focused_field
   args: { list_type: bullet }
@@ -384,7 +386,7 @@
            "start a bullet list", "start a bulleted list", "start a bullets list"]
 
 - id: list_start_numbered
-  patterns: ["start numbered list", "numbered list", "start a numbered list", "a numbered list"]
+  patterns: ["start numbered list", "numbered list", "start a numbered list"]
   action: list_start
   target: focused_field
   args: { list_type: numbered }

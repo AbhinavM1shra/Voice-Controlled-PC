@@ -23,7 +23,11 @@ public sealed record RouteResult(
     PhraseMatch? Match,
     bool AllPass = true,
     bool CommandListening = false,
-    bool AskTypeOrDo = false);
+    bool AskTypeOrDo = false)
+{
+    /// <summary>Layer 2 (15 Dec 2026): not a command as said, but close to one; Block 9 asks, and a yes teaches the wording.</summary>
+    public bool NearMiss { get; init; }
+}
 
 /// <summary>Phase 4: what words said in a text field are: text, a command, or unsure (ask "Do that, or type it?").</summary>
 public enum FieldCall { Text, Command, Ask }
@@ -55,7 +59,11 @@ public sealed class ModeRouter
         var names = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
         _appNames = config.AppAliases.Count == 0 ? names : names.Union(config.AppAliases.Keys).ToHashSet(StringComparer.Ordinal);
         _soundsLikeApps = new AppNames(_appNames, config.Thresholds.ControlAccept, config.Thresholds.PhoneticScore);
+        Tolerant = config.Matching.Enabled ? new TolerantMatcher(config.Matching, commands.Commands) : null;
     }
+
+    /// <summary>Tolerant command matching (understand.yaml matching); null when it is off.</summary>
+    public TolerantMatcher? Tolerant { get; }
 
     /// <param name="force">
     /// For the recovery commands (Part 2's Block 6): route these words as dictation ("type that") or
@@ -103,6 +111,29 @@ public sealed class ModeRouter
                 if (coreMatches.Any(m => m.IsFull)) (body, matches) = (core, coreMatches);
             }
         }
+        // 15 Dec 2026: no command as written; said on its own, it may still be one once glue words
+        // are skipped and equivalent words made equal ("Begin a bulleted list."): layer 1. In a text
+        // field, words that hold one command's words plus a few more ask first: layer 2.
+        var nearMiss = false;
+        if (Tolerant is not null && !escaped && body.Count > 0 && !matches.Any(m => m.IsFull))
+        {
+            var core = Core(body, screen);
+            if (core.Count > 0)
+            {
+                if (Tolerant.Match(core, live, screen.ListState, (t, c) => Matches(t, [c], maxNameWords, commandMode)) is { } hit)
+                {
+                    (body, matches) = (core, [hit.Match]);
+                }
+                else if (!commandMode && force is null && lead == Lead.None && state.Mode == RouterMode.Normal
+                    && screen.FocusedField is not null
+                    && core.Count <= _config.Routing.MaxCommandWords + _config.Matching.NearMissWordsOver
+                    && Tolerant.NearMiss(core, live, screen.ListState) is { } near)
+                {
+                    (body, matches) = (core, [near.Match]);
+                    nearMiss = true;
+                }
+            }
+        }
         var best = PhraseMatcher.Best(matches, screen.ListState);
 
         var checks = new ModeChecks(
@@ -132,8 +163,11 @@ public sealed class ModeRouter
             Checks = checks,
             DictationStyle = ResolveStyle(screen, state),
         };
-        var unsure = field == FieldCall.Ask && mode == Mode.Command && !state.ListeningMode(screen).Equals(Mode.Command);
-        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode, unsure);
+        var unsure = (field == FieldCall.Ask || nearMiss) && mode == Mode.Command && !state.ListeningMode(screen).Equals(Mode.Command);
+        return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode, unsure)
+        {
+            NearMiss = nearMiss && unsure,
+        };
     }
 
     /// <summary>

@@ -95,6 +95,34 @@ public sealed record RoutingConfig
     public IReadOnlySet<string> RequestClosers { get; init; } = new HashSet<string>(StringComparer.Ordinal) { "for me", "please", "for me please", "again", "now", "for me again" };
 }
 
+/// <summary>
+/// understand.yaml matching (15 Dec 2026): tolerant command matching. A phrase said on its own that
+/// is a command once small words are skipped and word forms made equal ("begin a bulleted list" =
+/// "start bullet list") runs (layer 1); one that holds a command's words plus a few more asks
+/// "Do that, or type it?" (layer 2).
+/// </summary>
+public sealed record MatchingConfig
+{
+    public bool Enabled { get; init; }
+    /// <summary>Words skipped on both sides ("a", "the", "please").</summary>
+    public IReadOnlySet<string> GlueWords { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>Word -> its group's first word ("begin" -> "start", "bulleted" -> "bullet").</summary>
+    public IReadOnlyDictionary<string, string> Canonical { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>Score lost per glue word skipped and per word swapped for an equivalent.</summary>
+    public double GlueCost { get; init; } = 0.05;
+    public double SwapCost { get; init; } = 0.05;
+    /// <summary>A tolerant match runs at this score or above.</summary>
+    public double Accept { get; init; } = 0.8;
+    /// <summary>Only patterns with at least this many words (after glue words) match tolerantly: "the indent" stays text.</summary>
+    public int MinWords { get; init; } = 2;
+    /// <summary>Canonical words that may lead a whole command and are then skipped ("start a new paragraph").</summary>
+    public IReadOnlySet<string> OptionalLeadWords { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>Layer 2: words beyond the command's own (not glue words) a near miss may have.</summary>
+    public int NearMissExtraWords { get; init; } = 2;
+    /// <summary>Layer 2: a near miss is at most routing.max_command_words + this many words.</summary>
+    public int NearMissWordsOver { get; init; } = 2;
+}
+
 public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, AppSet Verbatim);
 
 /// <param name="Tokens">The marker split into normalised words ("i mean" -> [i, mean]).</param>
@@ -159,6 +187,8 @@ public sealed record UnderstandConfig
     public SlmConfig Slm { get; init; } = new();
     /// <summary>understand.yaml routing.</summary>
     public RoutingConfig Routing { get; init; } = new();
+    /// <summary>understand.yaml matching (tolerant command matching); off when absent.</summary>
+    public MatchingConfig Matching { get; init; } = new();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 

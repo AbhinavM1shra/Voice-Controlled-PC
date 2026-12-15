@@ -74,6 +74,7 @@ public static class ConfigLoader
                 kv => new System.Text.RegularExpressions.Regex(kv.Value, System.Text.RegularExpressions.RegexOptions.CultureInvariant)),
             Slm = Slm(dto.Slm),
             Routing = Routing(dto.Routing),
+            Matching = Matching(dto.Matching),
             CapitalizeClasses = dto.Capitalize.Classes,
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
@@ -94,6 +95,40 @@ public static class ConfigLoader
             ObjectWords = r.ObjectWords is null ? defaults.ObjectWords : Words(r.ObjectWords, "routing.object_words"),
             RequestOpeners = r.RequestOpeners is null ? defaults.RequestOpeners : Words(r.RequestOpeners, "routing.request_openers"),
             RequestClosers = r.RequestClosers is null ? defaults.RequestClosers : Words(r.RequestClosers, "routing.request_closers"),
+        };
+    }
+
+    private static MatchingConfig Matching(MatchingYaml? m)
+    {
+        if (m is null) return new MatchingConfig();
+        var canonical = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in m.Equivalents)
+        {
+            var words = group.Select(TextNorm.Simplify).ToList();
+            if (words.Count < 2 || words.Any(w => w.Length == 0 || w.Contains(' ')))
+                throw new InvalidDataException($"matching.equivalents: [{string.Join(", ", group)}] needs two or more single words.");
+            foreach (var w in words)
+            {
+                if (!canonical.TryAdd(w, words[0]))
+                    throw new InvalidDataException($"matching.equivalents: '{w}' is in more than one group.");
+            }
+        }
+        var glue = Words(m.GlueWords, "matching.glue_words");
+        var both = glue.Where(canonical.ContainsKey).ToList();
+        if (both.Count > 0) throw new InvalidDataException($"matching: glue words in an equivalence group: {string.Join(", ", both)}");
+        return new MatchingConfig
+        {
+            Enabled = m.Enabled,
+            GlueWords = glue,
+            Canonical = canonical,
+            GlueCost = Unit(m.GlueCost, "matching.glue_cost"),
+            SwapCost = Unit(m.SwapCost, "matching.swap_cost"),
+            Accept = Unit(m.Accept, "matching.accept"),
+            MinWords = Positive(m.MinWords, "matching.min_words"),
+            // Stored canonical ("begin" -> "start"), as the matcher compares them.
+            OptionalLeadWords = m.OptionalLeadWords.Select(TextNorm.Simplify).Select(w => canonical.TryGetValue(w, out var head) ? head : w).ToHashSet(StringComparer.Ordinal),
+            NearMissExtraWords = m.NearMissExtraWords >= 0 ? m.NearMissExtraWords : throw new InvalidDataException("matching.near_miss_extra_words must be 0 or more."),
+            NearMissWordsOver = m.NearMissWordsOver >= 0 ? m.NearMissWordsOver : throw new InvalidDataException("matching.near_miss_words_over must be 0 or more."),
         };
     }
 
@@ -173,7 +208,23 @@ public sealed class UnderstandYaml
     public CapitalizeYaml Capitalize { get; set; } = new();
     public SlmYaml Slm { get; set; } = new();
     public RoutingYaml? Routing { get; set; }
+    public MatchingYaml? Matching { get; set; }
     public ListsYaml Lists { get; set; } = new();
+}
+
+/// <summary>understand.yaml matching: optional (off when absent).</summary>
+public sealed class MatchingYaml
+{
+    public bool Enabled { get; set; } = true;
+    public List<string> GlueWords { get; set; } = [];
+    public List<List<string>> Equivalents { get; set; } = [];
+    public double? GlueCost { get; set; }
+    public double? SwapCost { get; set; }
+    public double? Accept { get; set; }
+    public int MinWords { get; set; } = 2;
+    public List<string> OptionalLeadWords { get; set; } = [];
+    public int NearMissExtraWords { get; set; } = 2;
+    public int NearMissWordsOver { get; set; } = 2;
 }
 
 public sealed class ThresholdsYaml

@@ -9,6 +9,7 @@ using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Config;
+using Assistant.Understand.Routing;
 using Assistant.Voice;
 using VoicePc.Bar;
 
@@ -88,7 +89,8 @@ using var executor = new Executor(new SafetyGate(safety),
     HandlerSet.Create(windows.Platform, apps.Apps, capabilities), screen, clock);
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
-var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
+// Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
+var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath));
 // Block 6b also sees the volume and brightness, and can look for a control that is off screen.
 var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
 status.Refresh();
