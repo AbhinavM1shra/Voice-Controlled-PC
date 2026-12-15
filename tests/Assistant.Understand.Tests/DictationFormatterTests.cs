@@ -83,6 +83,15 @@ public class DictationFormatterTests
     [InlineData("Wake me at seven oh five am.", "Wake me at 7:05 AM.")]
     [InlineData("It starts at five.", "It starts at five.")]
     [InlineData("I work nine to five.", "I work nine to five.")]
+    // 15 Dec 2026 live run: the recogniser put the clock's colon on the hour.
+    [InlineData("Let's meet on Friday at three: thirty in the afternoon.", "Let's meet on Friday at 3:30 in the afternoon.")]
+    [InlineData("Meet at three: thirty.", "Meet at 3:30.")]
+    [InlineData("Call me at four: fifteen pm.", "Call me at 4:15 PM.")]
+    [InlineData("Meet at 3: 30.", "Meet at 3:30.")]
+    [InlineData("Meet at seven: oh five.", "Meet at 7:05.")]
+    // Not a time: no cue word before, or no minutes after the colon.
+    [InlineData("Chapter three: thirty days of rain.", "Chapter 3: 30 days of rain.")]
+    [InlineData("We need three: milk, eggs and bread.", "We need three: milk, eggs and bread.")]
     public void Times(string said, string typed) => Assert.Equal(typed, F(said));
 
     [Theory]

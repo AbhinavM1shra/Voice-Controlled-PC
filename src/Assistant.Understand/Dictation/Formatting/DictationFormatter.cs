@@ -295,7 +295,9 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (!Hour(i, out var hour)) return null;
             var k = i + 1;
             int? minute = null;
-            if (_in[i].Trail.Length == 0 && Minute(k, out var m, out var afterMinute))
+            // 15 Dec 2026 live run: Parakeet wrote "at three: thirty" (the colon on the hour), typed
+            // "3: 30". A colon after the hour joins it to the minutes; the other rules stay.
+            if ((_in[i].Trail.Length == 0 || _in[i].Trail == ":") && Minute(k, out var m, out var afterMinute))
             {
                 minute = m;
                 k = afterMinute;
