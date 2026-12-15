@@ -36,6 +36,15 @@
     },
     {
       "$ref": "#/$defs/action.result"
+    },
+    {
+      "$ref": "#/$defs/feedback.session"
+    },
+    {
+      "$ref": "#/$defs/feedback.utterance"
+    },
+    {
+      "$ref": "#/$defs/feedback.action"
     }
   ],
   "$defs": {
@@ -1140,6 +1149,389 @@
         "undo",
         "exec_ms",
         "verify_ms"
+      ],
+      "additionalProperties": false
+    },
+    "feedback.session": {
+      "type": "object",
+      "description": "Feedback experiment 1 (15 Dec 2026): written only with --feedback, to demo/output/feedback/<session>.jsonl. One at start and one at end, with the settings in force.",
+      "properties": {
+        "type": {
+          "const": "feedback.session"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: milliseconds since the app started (monotonic)."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The run id the other logs use."
+        },
+        "event": {
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Wall clock, as the other logs write it."
+        },
+        "red_below": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "yellow_below": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "recent_utterances": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mark_hotkey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "event",
+        "time",
+        "red_below",
+        "yellow_below",
+        "recent_utterances",
+        "mark_hotkey"
+      ],
+      "additionalProperties": false
+    },
+    "feedback.utterance": {
+      "type": "object",
+      "description": "Feedback experiment 1: one per dictation Block 10 was given to type in dictation mode, with --feedback only. Carries the words; never written to the utterance log.",
+      "properties": {
+        "type": {
+          "const": "feedback.utterance"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: when Block 10's result came back."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "utterance_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "intent_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "app": {
+          "type": "object",
+          "properties": {
+            "process": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "process",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "end_reason": {
+          "enum": [
+            "key_released",
+            "silence",
+            "cancelled",
+            "max_length"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "speech.final confidence: the lowest word's."
+        },
+        "heard": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "w": {
+                "type": "string"
+              },
+              "conf": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "is_last_word": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "w",
+              "conf",
+              "is_last_word"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "typed_text": {
+          "type": "string",
+          "description": "What Block 7 gave Block 10 to type (args.text)."
+        },
+        "typed": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Each typed token, the heard words it came from (indices into heard) and its doubt level. Null when the map could not be made.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "heard": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "conf": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1,
+                "description": "The lowest confidence of its heard words."
+              },
+              "doubt": {
+                "enum": [
+                  "none",
+                  "yellow",
+                  "red"
+                ]
+              },
+              "is_last_word": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "text",
+              "heard",
+              "conf",
+              "doubt",
+              "is_last_word"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "dropped": {
+          "type": "array",
+          "description": "Heard words Block 7 left out: logged, never shown.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "filler",
+                  "repeat",
+                  "self_correction",
+                  "escape_word"
+                ]
+              },
+              "heard": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "text",
+              "kind",
+              "heard"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "boosted_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decode with hotwords; null when there was no second decode."
+        },
+        "unboosted_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The same audio decoded without hotwords; null when not decoded."
+        },
+        "status": {
+          "enum": [
+            "done",
+            "already",
+            "failed",
+            "blocked",
+            "needs_confirm",
+            "dropped",
+            "not_supported",
+            "cancelled",
+            "timeout"
+          ],
+          "description": "Block 10's action.result status for the type_text."
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "utterance_id",
+        "intent_id",
+        "app",
+        "end_reason",
+        "confidence",
+        "heard",
+        "typed_text",
+        "typed",
+        "dropped",
+        "boosted_text",
+        "unboosted_text",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "feedback.action": {
+      "type": "object",
+      "description": "Feedback experiment 1: one thing the tester did to one typed word, with --feedback only.",
+      "properties": {
+        "type": {
+          "const": "feedback.action"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "utterance_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "word_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Index into the utterance's typed words."
+        },
+        "action": {
+          "enum": [
+            "selected",
+            "deleted",
+            "replaced",
+            "moved",
+            "marked_wrong",
+            "marked_right",
+            "text_moved"
+          ]
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doubt": {
+          "enum": [
+            "none",
+            "yellow",
+            "red"
+          ]
+        },
+        "conf": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ms_since_typed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "how": {
+          "enum": [
+            "panel",
+            "mark",
+            "edit",
+            "hotkey"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "utterance_id",
+        "word_index",
+        "action",
+        "before",
+        "after",
+        "doubt",
+        "conf",
+        "ms_since_typed",
+        "how"
       ],
       "additionalProperties": false
     }

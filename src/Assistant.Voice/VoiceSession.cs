@@ -43,6 +43,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly string? _promptLog;
     private readonly ModeSync _mode;
     private readonly OwnConsole _console;
+    /// <summary>Feedback experiment 1: null without --feedback (then nothing here changes).</summary>
+    private readonly FeedbackLog? _feedback;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
@@ -70,9 +72,11 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
-        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null)
+        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
+        FeedbackLog? feedback = null)
     {
         _bar = bar;
+        _feedback = feedback;
         Options = options;
         _data = data;
         _pipeline = pipeline;
@@ -141,6 +145,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public void Start()
     {
+        _feedback?.Start();
         _speech.OnSpeechStarted += s =>
         {
             Times(s.UtteranceId).SpeechStartMs = s.TMs;
@@ -401,6 +406,7 @@ public sealed class VoiceSession : IAsyncDisposable
         Print($"  screen: {snapshot.FocusedApp.Name} \"{snapshot.FocusedApp.WindowTitle}\", {field}, {snapshot.Controls.Count} controls, " +
               $"snapshot {snapshot.SnapshotId}, read in {readMs} ms from the start of speech{(waitMs > 0 ? $", the transcript waited {waitMs} ms for it" : ", ready before the transcript")}");
 
+        var listening = _mode.Current; // the mode the words were heard in (feedback logs dictation mode only)
         var results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results);
@@ -455,6 +461,8 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             actions.Add(result);
+            if (_feedback is not null && FeedbackLog.Utterance(_feedback.Session, speech, listening, decision, intent, snapshot, result) is { } typed)
+                _feedback.Write(typed);
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
             if (result.Status == ActionStatus.NeedsConfirm && results.Skip(index + 1).Any(r => r.intent is { Kind: not IntentKind.None }))
@@ -867,5 +875,7 @@ public sealed class VoiceSession : IAsyncDisposable
         _work.Writer.TryComplete();
         if (_worker is not null) await _worker.ConfigureAwait(false);
         _log.Dispose();
+        _feedback?.End();
+        _feedback?.Dispose();
     }
 }

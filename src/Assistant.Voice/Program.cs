@@ -43,6 +43,8 @@ const string Usage = """
       --yes-confidence <0-1>  Block 9: a spoken yes counts only at this confidence or more (default 0.7)
       --no-near-match    Block 5: words that match no command as heard are never taken for the
                          command spelled closest ("make that world" -> make that bold); as before 14 Dec
+      --feedback         feedback experiment (dictation only): how sure the model was of each dictated
+                         word, and what the tester fixes; writes the words to demo/output/feedback/
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -123,7 +125,9 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 // Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
 // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
 var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole);
+// Feedback experiment 1 (--feedback only): its own log of the words dictated and what the tester does to them.
+var feedback = FeedbackLog.For(options, data.Config.Feedback, clock);
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback);
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;
@@ -167,6 +171,7 @@ slm.Changed += session.ModelChanged;
 slm.Start(TimeSpan.FromSeconds(5));
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
+if (feedback is not null) Console.WriteLine(feedback.Notice);
 Console.WriteLine(data.Config.Thresholds.NearPhraseAccept > 0
     ? $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)"
     : "  Block 5 near-command match: off");

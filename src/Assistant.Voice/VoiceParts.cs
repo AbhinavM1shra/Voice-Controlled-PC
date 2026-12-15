@@ -42,6 +42,11 @@ public sealed record VoiceOptions
     public double YesMinConfidence { get; init; } = 0.7;
     /// <summary>Block 5's near-command match (14 Dec 2026); --no-near-match turns it off, as before.</summary>
     public bool NearMatch { get; init; } = true;
+    /// <summary>
+    /// Feedback experiment 1 (15 Dec 2026, dictation only): show and log how sure the model was of
+    /// each dictated word. Writes words, but only to demo/output/feedback/&lt;session&gt;.jsonl. Off: nothing changes.
+    /// </summary>
+    public bool Feedback { get; init; }
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -67,6 +72,7 @@ public sealed record VoiceOptions
                 "--no-slm-start" => options with { StartSlm = false },
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
                 "--no-near-match" => options with { NearMatch = false },
+                "--feedback" => options with { Feedback = true },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }

@@ -36,6 +36,17 @@ thresholds:
   near_phrase_lead: 0.15
   near_phrase_min_confidence: 0.10   # 14 Dec replay: 0.30 lost "make that world" (0.16), "he stored the window" (0.17)
 
+# Feedback experiment 1 (15 Dec 2026, dictation only). Used only when Assistant.Voice runs with
+# --feedback: the panel colours each typed word by the lowest confidence of the words it came from.
+feedback:
+  red_below: 0.30        # listening test 11 Dec: mangled words scored 0.09-0.29
+  yellow_below: 0.60
+  recent_utterances: 5   # dictations the panel shows and the tracker follows
+  # Select words in the app and press this to mark them wrong. No Shift: Right Shift is the talk
+  # key and is swallowed, so Ctrl+Alt+Shift+M pressed with it reaches Word as Ctrl+Alt+M (Insert
+  # Comment). Ctrl+Alt+W is bound to nothing in Word (checked 15 Dec) and is free in Windows.
+  mark_hotkey: Ctrl+Alt+W
+
 # "<escape word> <anything>" is always typed. "literal" is decided; "type" is from the
 # partner architecture (Layer 4: "type <words>" forces text).
 escape_words: [literal, type]

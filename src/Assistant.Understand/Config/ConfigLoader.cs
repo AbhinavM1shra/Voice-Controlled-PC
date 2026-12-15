@@ -82,6 +82,34 @@ public static class ConfigLoader
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
             BulletMarker = Required(dto.Lists.BulletMarker, "lists.bullet_marker"),
+            Feedback = Feedback(dto.Feedback),
+        };
+    }
+
+    /// <summary>understand.yaml feedback: (optional; feedback experiment 1, used only with --feedback).</summary>
+    private static FeedbackConfig Feedback(FeedbackYaml? f)
+    {
+        var defaults = new FeedbackConfig();
+        if (f is null) return defaults;
+        var red = f.RedBelow is null ? defaults.RedBelow : Unit(f.RedBelow, "feedback.red_below");
+        var yellow = f.YellowBelow is null ? defaults.YellowBelow : Unit(f.YellowBelow, "feedback.yellow_below");
+        if (red > yellow) throw new InvalidDataException("feedback.red_below must not be above feedback.yellow_below.");
+        Hotkey hotkey;
+        try
+        {
+            hotkey = string.IsNullOrWhiteSpace(f.MarkHotkey) ? defaults.MarkHotkey : Hotkey.Parse(f.MarkHotkey);
+        }
+        catch (FormatException e)
+        {
+            throw new InvalidDataException($"feedback.mark_hotkey: {e.Message}");
+        }
+        return new FeedbackConfig
+        {
+            RedBelow = red,
+            YellowBelow = yellow,
+            RecentUtterances = f.RecentUtterances is null ? defaults.RecentUtterances
+                : f.RecentUtterances is >= 1 and <= 20 ? f.RecentUtterances.Value : throw new InvalidDataException("feedback.recent_utterances must be 1 to 20."),
+            MarkHotkey = hotkey,
         };
     }
 
@@ -178,6 +206,16 @@ public sealed class UnderstandYaml
     public SlmYaml Slm { get; set; } = new();
     public RoutingYaml? Routing { get; set; }
     public ListsYaml Lists { get; set; } = new();
+    public FeedbackYaml? Feedback { get; set; }
+}
+
+/// <summary>understand.yaml feedback: optional (feedback experiment 1).</summary>
+public sealed class FeedbackYaml
+{
+    public double? RedBelow { get; set; }
+    public double? YellowBelow { get; set; }
+    public int? RecentUtterances { get; set; }
+    public string? MarkHotkey { get; set; }
 }
 
 public sealed class ThresholdsYaml

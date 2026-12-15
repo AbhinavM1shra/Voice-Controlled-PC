@@ -392,3 +392,19 @@ All additive. Three new switches in data/understand.yaml, all off by default
 `$env:ASSISTANT_SWITCHES` and `$env:ASSISTANT_SLM_RUNTIME` no longer exist. The sections above keep
 the old names as history. No message changed; `confirm.ask` no longer has the reason `slm`, and
 no intent carries `slm_continues` or `slm_mode: tool_calls`.
+
+## Added: `feedback.session`, `feedback.utterance`, `feedback.action` (feedback experiment 1, 15 Dec 2026)
+
+Three new message types, additive like `action.result`: nothing existing changes, and no other
+block reads them. They are written only when `Assistant.Voice` runs with `--feedback`, and only to
+`demo/output/feedback/<session>.jsonl` (git-ignored, like every `*.jsonl`). They carry the words
+dictated, so they never go to the utterance log. Dictation mode only: command mode writes nothing,
+and a password field is never written. Records in `Assistant.Contracts/FeedbackMessages.cs`.
+
+| Message | When | Fields |
+| --- | --- | --- |
+| `feedback.session` | at start (`event: start`) and at end (`event: end`) | `session` (the run id the other logs use), `time` (wall clock), `red_below`, `yellow_below`, `recent_utterances`, `mark_hotkey` (understand.yaml `feedback:`) |
+| `feedback.utterance` | one per dictation `type_text` Block 10 was given, heard in dictation mode | `utterance_id`, `intent_id`, `app` (`process`, `name`), `end_reason`, `confidence`; `heard[]` (`w`, `conf`, `is_last_word`); `typed_text` (args.text); `typed[]` (`text`, `heard[]` indices into heard, `conf` = the lowest of them, `doubt` none/yellow/red, `is_last_word`), null when the map could not be made; `dropped[]` (`text`, `kind` filler/repeat/self_correction/escape_word, `heard[]`): logged, never shown; `boosted_text`, `unboosted_text` (null without a second decode); `status` (Block 10's) |
+| `feedback.action` | one per thing the tester does to one typed word | `utterance_id`, `word_index` (into typed), `action` (selected, deleted, replaced, moved, marked_wrong, marked_right, text_moved), `before`, `after`, `doubt`, `conf`, `ms_since_typed`, `how` (panel, mark, edit, hotkey) |
+
+Every field is written, nulls included, as in the rest of the contract.

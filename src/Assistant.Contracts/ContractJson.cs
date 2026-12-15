@@ -69,6 +69,9 @@ public static class ContractJson
         MessageType.ModeDecision => typeof(ModeDecision),
         MessageType.Intent => typeof(Intent),
         MessageType.ActionResult => typeof(ActionResult),
+        MessageType.FeedbackSession => typeof(FeedbackSession),
+        MessageType.FeedbackUtterance => typeof(FeedbackUtterance),
+        MessageType.FeedbackAction => typeof(FeedbackAction),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

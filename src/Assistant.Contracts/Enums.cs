@@ -20,6 +20,10 @@ public enum MessageType
     [JsonStringEnumMemberName("mode.decision")] ModeDecision,
     [JsonStringEnumMemberName("intent")] Intent,
     [JsonStringEnumMemberName("action.result")] ActionResult,
+    // Feedback experiment 1 (15 Dec 2026; CONTRACT-CHANGES.md): written only with --feedback.
+    [JsonStringEnumMemberName("feedback.session")] FeedbackSession,
+    [JsonStringEnumMemberName("feedback.utterance")] FeedbackUtterance,
+    [JsonStringEnumMemberName("feedback.action")] FeedbackAction,
 }
 
 public enum Activation { PushToTalk, HandsFree, WakeWord, Switch }

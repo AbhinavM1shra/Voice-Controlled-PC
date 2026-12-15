@@ -172,6 +172,8 @@ public sealed record UnderstandConfig
     public SlmConfig Slm { get; init; } = new();
     /// <summary>understand.yaml routing.</summary>
     public RoutingConfig Routing { get; init; } = new();
+    /// <summary>Feedback experiment 1 (understand.yaml feedback:): used only with Assistant.Voice --feedback.</summary>
+    public FeedbackConfig Feedback { get; init; } = new();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 
