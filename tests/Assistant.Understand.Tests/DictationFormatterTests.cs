@@ -18,7 +18,8 @@ public class DictationFormatterTests
     [Theory]
     // Plain counts: words below ten, digits from ten.
     [InlineData("I have three kids.", "I have three kids.")]
-    [InlineData("I have 3 kids.", "I have three kids.")]
+    // The recogniser's digits stay digits (15 Dec 2026: "5%" was typed "five%").
+    [InlineData("I have 3 kids.", "I have 3 kids.")]
     [InlineData("We invited twenty five people.", "We invited 25 people.")]
     [InlineData("We invited two hundred and fifty people.", "We invited 250 people.")]
     [InlineData("About two thousand five hundred users signed up.", "About 2,500 users signed up.")]
@@ -26,7 +27,7 @@ public class DictationFormatterTests
     [InlineData("It costs five lakh.", "It costs 5 lakh.")]
     // Sentence start keeps words.
     [InlineData("Twelve people came.", "Twelve people came.")]
-    [InlineData("3 people came.", "Three people came.")]
+    [InlineData("3 people came.", "3 people came.")]
     // Idioms keep "one".
     [InlineData("No one came to the meeting.", "No one came to the meeting.")]
     [InlineData("This is one of the 15 options.", "This is one of the 15 options.")]
@@ -45,6 +46,72 @@ public class DictationFormatterTests
     [InlineData("Update to version two point one point three.", "Update to version 2.1.3.")]
     [InlineData("Python three point twelve is out.", "Python 3.12 is out.")]
     public void Numbers(string said, string typed) => Assert.Equal(typed, F(said));
+
+    /// <summary>
+    /// Feedback round 2, step 3 (15 Dec 2026): what Parakeet heard in the five feedback sessions
+    /// (demo/output/feedback, 15 Dec), and what Block 7 should type (demo/feedback-script-v2.md). Parakeet
+    /// writes some numbers as digits and some as words; its digits come out unchanged unless a rule applies.
+    /// </summary>
+    [Theory]
+    // Its digits stay: no spelling out ("five%"), no grouping ("9,845,007,136").
+    [InlineData("Sales grew by 5% in 2026.", "Sales grew by 5% in 2026.")]
+    [InlineData("Call me on 9845007136.", "Call me on 9845007136.")]
+    [InlineData("The Think System SR650 and the Yugoslav 7 on Windows 11.", "The Think System SR650 and the Yugoslav 7 on Windows 11.")]
+    [InlineData("Our revenue crossed 2 crore this year.", "Our revenue crossed 2 crore this year.")]
+    [InlineData("The flat cost 1 crore 20 lakh.", "The flat cost 1 crore 20 lakh.")]
+    [InlineData("It sold 5 lakh 20 units.", "It sold 5 lakh 20 units.")]
+    [InlineData("We have 3 kids and came 1st.", "We have 3 kids and came 1st.")]
+    [InlineData("I paid 5000 dollars for 50000 kg.", "I paid $5,000 for 50000 kg.")]
+    [InlineData("Room 330 is free.", "Room 330 is free.")]
+    [InlineData("The review meeting is on 14th December at 3:30 pm in room 204 Block B.", "The review meeting is on 14th December at 3:30 PM in room 204 Block B.")]
+    // Rupees: Indian grouping, "1 crore 20 lakh" as one figure; one scale word stays.
+    [InlineData("The flat costs 1 crore 20 lakh rupees.", "The flat costs ₹1,20,00,000.")]
+    [InlineData("The flat cost one crore twenty lakh rupees.", "The flat cost ₹1,20,00,000.")]
+    [InlineData("The price is 129,990 rupees.", "The price is ₹1,29,990.")]
+    [InlineData("Battery life should be around 18 hours and the price is 129,990 rupees.", "Battery life should be around 18 hours and the price is ₹1,29,990.")]
+    [InlineData("Each laptop costs one lakh twenty nine thousand nine hundred ninety rupees.", "Each laptop costs ₹1,29,990.")]
+    [InlineData("Each laptop costs 1,29,990 rupees.", "Each laptop costs ₹1,29,990.")]
+    [InlineData("Each laptop costs 1,290 rupees.", "Each laptop costs ₹1,290.")]
+    [InlineData("It is 2 lakh 50 thousand rupees.", "It is ₹2,50,000.")]
+    [InlineData("The budget is 2.5 lakh rupees.", "The budget is ₹2.5 lakh.")]
+    [InlineData("Please bring 12 copies of the report and the budget of 2.5 lakh rupees.", "Please bring 12 copies of the report and the budget of ₹2.5 lakh.")]
+    [InlineData("The project budget is five lakh rupees.", "The project budget is ₹5 lakh.")]
+    [InlineData("And that was one for fifty lakh rupees.", "And that was one for ₹50 lakh.")]
+    [InlineData("Send twelve hundred rupees to Priya by Monday.", "Send ₹1,200 to Priya by Monday.")]
+    [InlineData("The flat cost 2 million euros.", "The flat cost €2 million.")]
+    // Digits said one by one: three or more are one run; a capital letter before joins them.
+    [InlineData("The meeting is at half past ten in room two zero four.", "The meeting is at 10:30 in room 204.")]
+    [InlineData("Room number two zero four.", "Room number 204.")]
+    [InlineData("Meet me in room two oh four.", "Meet me in room 204.")]
+    [InlineData("The code is one oh five.", "The code is 105.")]
+    [InlineData("Arjun lives on the second floor of B four zero two.", "Arjun lives on the second floor of B402.")]
+    [InlineData("My phone number is nine eight seven six five four two three one zero.", "My phone number is 9876542310.")]
+    [InlineData("One of them said it would take two three days.", "One of them said it would take two three days.")]
+    [InlineData("One of them said it would take two to three days.", "One of them said it would take two to three days.")]
+    // Times: half past, quarter to and past, a colon with a space, no colon at all.
+    [InlineData("Rahu and Ananya will join the call at quarter to eight.", "Rahu and Ananya will join the call at 7:45.")]
+    [InlineData("The meeting is at half past 10.", "The meeting is at 10:30.")]
+    [InlineData("They left at a quarter past six pm.", "They left at 6:15 PM.")]
+    [InlineData("Lunch is at quarter to one.", "Lunch is at 12:45.")]
+    [InlineData("It was half to nine.", "It was half to nine.")] // not a time
+    [InlineData("Let's meet on Friday at three: thirty in the afternoon.", "Let's meet on Friday at 3:30 in the afternoon.")]
+    [InlineData("Let's meet on Friday at 3: 30 in the afternoon.", "Let's meet on Friday at 3:30 in the afternoon.")]
+    [InlineData("Let's meet on Friday at 3.30 in the afternoon in room 204.", "Let's meet on Friday at 3:30 in the afternoon in room 204.")]
+    [InlineData("Let's meet at 330 in the afternoon.", "Let's meet at 3:30 in the afternoon.")]
+    [InlineData("At 330 pm we leave.", "At 3:30 PM we leave.")]
+    [InlineData("Rahul and Preyavi joined the call at four fifteen.", "Rahul and Preyavi joined the call at 4:15.")]
+    [InlineData("The train leaves at nine thirty PM on the fifth of March.", "The train leaves at 9:30 PM on the 5th of March.")]
+    [InlineData("Remind Rahul about the meeting on Friday the nineteenth.", "Remind Rahul about the meeting on Friday the 19th.")]
+    // "Doctor" before a name.
+    [InlineData("Doctor Sandeep Chaudhry will visit Bangladesh next Friday.", "Dr. Sandeep Chaudhry will visit Bangladesh next Friday.")]
+    [InlineData("Call doctor Mehta tomorrow.", "Call Dr. Mehta tomorrow.")]
+    [InlineData("I saw the doctor Priya recommended.", "I saw the doctor Priya recommended.")]
+    [InlineData("The doctor will see you now.", "The doctor will see you now.")]
+    [InlineData("Ask the doctor. Priya knows.", "Ask the doctor. Priya knows.")]
+    // Counts as before.
+    [InlineData("We ordered twenty three chairs and seven tables.", "We ordered 23 chairs and seven tables.")]
+    [InlineData("Order twenty ThinkPad X1 Carbon laptops and four Yoga Flim seven laptops.", "Order 20 ThinkPad X1 Carbon laptops and four Yoga Flim seven laptops.")]
+    public void Parakeets_own_numbers_from_the_feedback_sessions(string heard, string typed) => Assert.Equal(typed, F(heard));
 
     [Theory]
     [InlineData("It costs five hundred dollars.", "It costs $500.")]

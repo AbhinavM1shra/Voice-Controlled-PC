@@ -184,6 +184,7 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (tok.Locked || tok.Core.Length == 0) return i;
 
             FixTrailingCurrency(tok);
+            if (Title(i) is int ti) return ti;
             if (Override(i) is int o) return o;
             if (DigitRun(i) is int d) return d;
             if (ClockTime(i) is int t) return t;
@@ -234,6 +235,25 @@ public sealed class DictationFormatter(FormattingRules rules)
                 }
             }
             return result;
+        }
+
+        // ---- titles ----------------------------------------------------------------------
+
+        private static readonly HashSet<string> Determiners =
+            ["the", "a", "an", "my", "your", "his", "her", "our", "their", "this", "that", "its", "whose", "which", "any", "every", "no"];
+
+        /// <summary>
+        /// "Doctor Sandeep" -> "Dr. Sandeep" (15 Dec 2026 live run; formatting.yaml titles): a title right before a
+        /// capitalised word. Not after a determiner ("the doctor Priya saw") or across punctuation.
+        /// </summary>
+        private int? Title(int i)
+        {
+            var tok = _in[i];
+            if (!r.Titles.TryGetValue(tok.Key, out var written) || tok.Trail.Length > 0 || i + 1 >= _in.Count) return null;
+            var next = _in[i + 1];
+            if (next.Lead.Length > 0 || next.Core.Length == 0 || !char.IsUpper(next.Core[0]) || !next.Core.All(c => char.IsLetter(c) || c is '-' or '\'' or '’')) return null;
+            if (_out.Count > 0 && _out[^1].Trail.Length == 0 && Determiners.Contains(LastWordKey(_out[^1]).ToLowerInvariant())) return null;
+            return Emit(i, i + 1, written, "title");
         }
 
         // ---- overrides -----------------------------------------------------------------
@@ -289,6 +309,21 @@ public sealed class DictationFormatter(FormattingRules rules)
                 if (t.Trail.Length > 0) break;
             }
             if (sb.Length < r.DigitRunMin) return null;
+            // A short run that reads as a clock time is the time rule's: "at seven oh five", "seven oh five am".
+            if (sb.Length < 4 && Hour(i, out _) && Minute(i + 1, out _, out var afterMinute) && afterMinute == k
+                && (MeridiemAfter(k).Written is not null || _out.Count > 0 && r.TimeCues.Contains(_out[^1].Key) && _out[^1].Trail.Length == 0))
+                return null;
+            // "B four zero two" -> B402 (a flat, a room): one capital letter right before joins the digits.
+            if (_out.Count > 0 && _out[^1] is { Trail.Length: 0, Core: [var letter] } before && !before.Locked && char.IsAsciiLetterUpper(letter)
+                && letter is not ('I' or 'A') && _in[i].Lead.Length == 0)
+            {
+                _out.RemoveAt(_out.Count - 1);
+                var said = before.Core + " " + Said(i, k);
+                var tok = new Tok(before.Lead, before.Core + sb, _in[k - 1].Trail, locked: true);
+                _out.Add(tok);
+                _edits.Add(new("digit_run", said, tok.Core));
+                return k;
+            }
             return Emit(i, k, sb.ToString(), "digit_run");
         }
 
@@ -297,13 +332,15 @@ public sealed class DictationFormatter(FormattingRules rules)
         /// <summary>"four thirty pm" -> 4:30 PM, "ten am" -> 10 AM, "at five thirty" -> at 5:30, "7 30 p m" -> 7:30 PM.</summary>
         private int? ClockTime(int i)
         {
+            if (PastOrTo(i) is int quarter) return quarter;
             // The recogniser's "3:30" followed by "p.m." (13 Dec 2026): "3:30 PM".
             if (ClockDigits(_in[i]) is { } clock && _in[i].Trail.Length == 0)
             {
                 if (Meridiem(i + 1) is { } said) return EmitTime(i, said.End, $"{clock.H}:{clock.M:00} {said.Written}");
-                // 15 Dec 2026 live run: "at 3.30 in the afternoon" (a dot for the colon). A dot is
-                // also a decimal, so without am / pm it is a time only between a time cue and a time
-                // of day; "by" and "about" are left out ("went up by 2.50 in the morning" is money).
+                // 15 Dec 2026 live run: "at 3.30 in the afternoon" (a dot for the colon), and "330" with
+                // none. A dot is also a decimal and "330" a count, so without am / pm it is a time only
+                // between a time cue and a time of day; "by" and "about" are left out ("went up by 2.50
+                // in the morning" is money).
                 if (clock.Dotted && _out.Count > 0 && r.TimeCues.Contains(_out[^1].Key) && _out[^1].Key is not ("by" or "about")
                     && _out[^1].Trail.Length == 0 && TimeOfDayAt(i + 1))
                     return EmitTime(i, i + 1, $"{clock.H}:{clock.M:00}");
@@ -318,21 +355,7 @@ public sealed class DictationFormatter(FormattingRules rules)
                 minute = m;
                 k = afterMinute;
             }
-            var end = k;
-            string? meridiem = null;
-            if (_in[end - 1].Trail.Length == 0)
-            {
-                if (end < _in.Count && _in[end].Key is "am" or "pm" && !_in[end].Locked)
-                {
-                    meridiem = _in[end].Key == "am" ? r.Am : r.Pm;
-                    end++;
-                }
-                else if (end + 1 < _in.Count && _in[end].Key is "a" or "p" && _in[end].Trail.Length == 0 && _in[end + 1].Key == "m")
-                {
-                    meridiem = _in[end].Key == "a" ? r.Am : r.Pm;
-                    end += 2;
-                }
-            }
+            var (end, meridiem) = MeridiemAfter(k);
             if (meridiem is null)
             {
                 // No am / pm: a clock time only with minutes and a cue before ("at five thirty").
@@ -343,6 +366,35 @@ public sealed class DictationFormatter(FormattingRules rules)
             var written = minute is int mm ? $"{hour}:{mm:00}" : hour.ToString(CultureInfo.InvariantCulture);
             if (meridiem is not null) written += " " + meridiem;
             return EmitTime(i, end, written);
+        }
+
+        /// <summary>
+        /// "half past ten" -> 10:30, "quarter past six" -> 6:15, "(a) quarter to eight" -> 7:45 (15 Dec 2026 live run:
+        /// they were typed "half past 10" and "quarter to eight"). The hour may be the recogniser's digits.
+        /// </summary>
+        private int? PastOrTo(int i)
+        {
+            var at = _in[i].Key == "a" && _in[i].Trail.Length == 0 && i + 1 < _in.Count && _in[i + 1].Key == "quarter" ? i + 1 : i;
+            if (at + 2 >= _in.Count || _in[at].Key is not ("half" or "quarter")) return null;
+            if (Enumerable.Range(i, at + 3 - i).Any(k => _in[k].Locked) || Enumerable.Range(i, at + 2 - i).Any(k => _in[k].Trail.Length > 0)
+                || Enumerable.Range(i + 1, at + 2 - i).Any(k => _in[k].Lead.Length > 0)) return null;
+            var past = _in[at + 1].Key == "past";
+            if (!past && (_in[at + 1].Key != "to" || _in[at].Key == "half")) return null;
+            if (!Hour(at + 2, out var hour)) return null;
+            var (h, m) = past ? (hour, _in[at].Key == "half" ? 30 : 15) : (hour == 1 ? 12 : hour - 1, 45);
+            var (end, meridiem) = MeridiemAfter(at + 3);
+            if (meridiem is null && IsUnitOrCurrencyAt(end)) return null;
+            return EmitTime(i, end, $"{h}:{m:00}" + (meridiem is null ? "" : " " + meridiem));
+        }
+
+        /// <summary>"am", "pm" or "a m" / "p m" right after the word before <paramref name="end"/>: the end after it, and how it is written.</summary>
+        private (int End, string? Written) MeridiemAfter(int end)
+        {
+            if (_in[end - 1].Trail.Length > 0) return (end, null);
+            if (end < _in.Count && _in[end].Key is "am" or "pm" && !_in[end].Locked) return (end + 1, _in[end].Key == "am" ? r.Am : r.Pm);
+            if (end + 1 < _in.Count && _in[end].Key is "a" or "p" && _in[end].Trail.Length == 0 && _in[end + 1].Key == "m")
+                return (end + 2, _in[end].Key == "a" ? r.Am : r.Pm);
+            return (end, null);
         }
 
         /// <summary>"p.m." ends in its own dot, not a sentence's: "3 PM tomorrow", unless it is the last word.</summary>
@@ -361,10 +413,19 @@ public sealed class DictationFormatter(FormattingRules rules)
             return null;
         }
 
-        /// <summary>The recogniser's "3:30", or "3.30" (Dotted): hour 1-12, two-digit minutes.</summary>
+        /// <summary>
+        /// The recogniser's "3:30", or "3.30" or "330" (Dotted: they need more to be a time): hour 1-12,
+        /// two-digit minutes.
+        /// </summary>
         private static (int H, int M, bool Dotted)? ClockDigits(Tok tok)
         {
             var core = tok.Core;
+            if (core.Length is 3 or 4 && core.All(char.IsAsciiDigit) && tok.Lead.Length == 0)
+            {
+                var hh = int.Parse(core[..^2], CultureInfo.InvariantCulture);
+                var mm = int.Parse(core[^2..], CultureInfo.InvariantCulture);
+                return hh is >= 1 and <= 12 && mm <= 59 ? (hh, mm, true) : null;
+            }
             var dotted = core.IndexOf(':') < 0 && core.Count(c => c == '.') == 1;
             var colon = core.IndexOf(dotted ? '.' : ':');
             if (colon is < 1 or > 2 || core.Length != colon + 3) return null;
@@ -522,18 +583,18 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (!n.IsOrdinal && !n.IsVersion && CurrencyAt(end) is { } cur)
             {
                 var k = cur.End;
-                var amount = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits);
+                var amount = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits, cur.Symbol);
                 // "and fifty cents"
                 if (n.Scale is null && !n.IsDecimal && k + 1 < _in.Count && _in[k - 1].Trail.Length == 0 && _in[k].Key == "and"
                     && ParseAt(k + 1) is { IsOrdinal: false, IsDecimal: false, Scale: null } cents && cents.Value is >= 1 and <= 99
                     && cents.End < _in.Count && r.MinorUnits.Contains(_in[cents.End].Key))
                 {
-                    amount = $"{MoneyDigits(n.Digits)}.{(int)cents.Value:00}";
+                    amount = $"{MoneyDigits(n.Digits, cur.Symbol)}.{(int)cents.Value:00}";
                     k = cents.End + 1;
                 }
                 else if (n.Scale is null && n.IsDecimal && n.Digits.Split('.')[1].Length == 1)
                 {
-                    amount = MoneyDigits(n.Digits) + "0";
+                    amount = MoneyDigits(n.Digits, cur.Symbol) + "0";
                 }
                 return Emit(i, k, cur.Symbol + amount, "currency");
             }
@@ -542,16 +603,19 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (!n.IsOrdinal && !n.IsVersion && end < _in.Count && _in[end - 1].Trail.Length == 0 && _in[end].Key is "pounds" or "pound" && !_in[end].Locked && CostBefore())
             {
                 var k = end + 1;
-                var amount = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits);
+                var amount = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits, "£");
                 var at = k < _in.Count && _in[k].Key == "and" ? k + 1 : k;
                 if (n.Scale is null && !n.IsDecimal && _in[k - 1].Trail.Length == 0 && ParseAt(at) is { IsOrdinal: false, IsDecimal: false, Scale: null } pence
                     && pence.Value is >= 1 and <= 99 && pence.End < _in.Count && _in[pence.End].Key is "pence" or "p")
                 {
-                    amount = $"{MoneyDigits(n.Digits)}.{(int)pence.Value:00}";
+                    amount = $"{MoneyDigits(n.Digits, "£")}.{(int)pence.Value:00}";
                     k = pence.End + 1;
                 }
                 return Emit(i, k, "£" + amount, "currency");
             }
+
+            // 2c. The recogniser's "1 crore 20 lakh" that is not an amount stays as written.
+            if (n.Mixed) return CopyWords(i, end);
 
             // 3. Units: "twenty percent" -> 20%, "five kilograms" -> 5 kg.
             if (!n.IsOrdinal && !n.IsVersion && UnitAt(end) is { } unit)
@@ -610,7 +674,8 @@ public sealed class DictationFormatter(FormattingRules rules)
                 var v = (long)n.Value;
                 var digits = _digitsEverywhere || v >= r.WordsBelow || forced;
                 if (digits && !atStart) return Emit(i, end, NumberWords.OrdinalDigits(v), "ordinal");
-                return n.FromDigits ? Emit(i, end, Cap(NumberWords.ToOrdinalWords(v), atStart), "ordinal") : CopyWords(i, end);
+                // The recogniser's "1st" stays as written (15 Dec 2026: digits it wrote come out unchanged).
+                return CopyWords(i, end);
             }
 
             // 10. Plain counts. The recogniser's own "2,000" stays as written (13 Dec 2026: the comma was dropped).
@@ -624,12 +689,8 @@ public sealed class DictationFormatter(FormattingRules rules)
                 var figure = n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : Grouped(n);
                 return Emit(i, end, figure, "number");
             }
-            // Words: from digits ("3 kids" -> "three kids"), or the words as said.
-            if (n.FromDigits)
-            {
-                if (value != decimal.Truncate(value) || value < 0) return CopyWords(i, end);
-                return Emit(i, end, Cap(NumberWords.ToWords((long)value), atStart), "number");
-            }
+            // The words as said. The recogniser's digits stay digits (15 Dec 2026 live run: "5%" was typed
+            // "five%", and "Yoga Slim 7" "Yoga Slim seven").
             return CopyWords(i, end);
         }
 
@@ -655,7 +716,7 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (NumberWords.Parse(keys, 0) is not { } n || n.End < 2) return null;
             var end = i + n.End;
             if (CurrencyAt(end) is { } cur)
-                return Emit(i, cur.End, cur.Symbol + (n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits)), "currency");
+                return Emit(i, cur.End, cur.Symbol + (n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits, cur.Symbol)), "currency");
             if (UnitAt(end) is { } unit)
                 return Emit(i, unit.End, (n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : Grouped(n)) + (unit.Rule.Joined ? "" : " ") + unit.Rule.Written, "unit");
             return null;
@@ -859,12 +920,21 @@ public sealed class DictationFormatter(FormattingRules rules)
         private string Grouped(SpokenNumber n)
         {
             if (n.IsVersion) return n.Digits;
-            // Digits the recogniser wrote stay as written (it may have grouped them already).
-            if (n.FromDigits) return n.Digits.Length > 4 && !n.Digits.Contains(',') && Math.Abs(n.Value) >= 10_000 ? NumberWords.Group(n.Digits, r.IndianGrouping) : n.Digits;
+            // Digits the recogniser wrote stay as written: grouped or not (15 Dec 2026 live run: the
+            // phone number "9845007136" was typed "9,845,007,136"). Money is grouped by MoneyDigits.
+            if (n.FromDigits) return n.Digits;
             return Math.Abs(n.Value) >= 1000 ? NumberWords.Group(n.Digits, r.IndianGrouping) : n.Digits;
         }
 
-        private string MoneyDigits(string digits) => digits.Length > 3 && !digits.Contains(',') ? NumberWords.Group(digits, r.IndianGrouping) : digits;
+        /// <summary>
+        /// An amount's figure: grouped (numbers.grouping) unless the recogniser grouped it already. Rupees
+        /// (currency.indian_grouping) are always grouped the Indian way, regrouping "129,990" as "1,29,990".
+        /// </summary>
+        private string MoneyDigits(string digits, string symbol)
+        {
+            if (r.IndianGroupingSymbols.Contains(symbol)) return NumberWords.Group(digits.Replace(",", "", StringComparison.Ordinal), indian: true);
+            return digits.Length > 3 && !digits.Contains(',') ? NumberWords.Group(digits, r.IndianGrouping) : digits;
+        }
 
         private static string Cap(string text, bool cap) => cap && text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
 

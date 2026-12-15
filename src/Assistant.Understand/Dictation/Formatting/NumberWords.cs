@@ -13,8 +13,10 @@ namespace Assistant.Understand.Dictation.Formatting;
 /// <param name="Scale">The last scale word when the number is a figure and a large scale ("two million", "5 lakh"): kept as a word.</param>
 /// <param name="ScaleBase">The figure before <paramref name="Scale"/> ("2" in "2 million"), in digits.</param>
 /// <param name="FromDigits">It started with a digit token the recogniser wrote ("500", "2.5").</param>
+/// <param name="Mixed">The recogniser's digits and scale words together, more than one scale ("1 crore 20 lakh"):
+/// written as one figure only as an amount.</param>
 public sealed record SpokenNumber(int End, decimal Value, string Digits, bool IsOrdinal, bool IsDecimal, bool IsVersion,
-    string? Scale, string? ScaleBase, bool FromDigits);
+    string? Scale, string? ScaleBase, bool FromDigits, bool Mixed = false);
 
 /// <summary>
 /// English number words both ways: reading "two hundred and five", "twenty-first", "two point
@@ -140,6 +142,7 @@ public static class NumberWords
         string? scaleBase = null;
         var digitsText = "";
         var hundredInGroup = false;
+        var mixed = false;
 
         for (; i < keys.Count && !ordinal; i++)
         {
@@ -150,6 +153,17 @@ public static class NumberWords
                 digitsText = dd;
                 fromDigits = true;
                 last = Last.Digits;
+                continue;
+            }
+            // 15 Dec 2026 live run: Parakeet wrote "1 crore 20 lakh rupees" (typed "1 crore ₹20 lakh"). The
+            // recogniser's digits go on after a scale word, but only into a smaller scale ("20 lakh"), so
+            // "5 lakh 20 people" stays two numbers.
+            if (last == Last.Scale && !w.Contains('.') && TryDigits(w, out var more, out _) && more > 0 && more == decimal.Truncate(more)
+                && i + 1 < keys.Count && Scales.TryGetValue(keys[i + 1], out var smaller) && smaller < lastScale && more * smaller < lastScale)
+            {
+                group = more;
+                last = Last.Digits;
+                mixed = true;
                 continue;
             }
             if (i == start && TryOrdinalDigits(w, out var od))
@@ -279,7 +293,7 @@ public static class NumberWords
         }
         var digits = value.ToString(CultureInfo.InvariantCulture);
         if (digits.Contains('.')) isDecimal = true;
-        return new SpokenNumber(i, value, digits, ordinal, isDecimal, isVersion, keptScale, scaleBase, fromDigits);
+        return new SpokenNumber(i, value, digits, ordinal, isDecimal, isVersion, keptScale, scaleBase, fromDigits, mixed);
     }
 
     /// <summary>Digits after "point": "five" -> "5", "one four" -> "14", "25" -> "25". At least one.</summary>

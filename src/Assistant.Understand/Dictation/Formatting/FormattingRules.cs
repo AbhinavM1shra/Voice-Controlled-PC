@@ -26,7 +26,7 @@ public sealed record FormattingRules
     public bool IndianGrouping { get; init; }
     public IReadOnlyList<IReadOnlyList<string>> DigitsPrefixes { get; init; } = [];
     public IReadOnlyList<IReadOnlyList<string>> WordsPrefixes { get; init; } = [];
-    public int DigitRunMin { get; init; } = 4;
+    public int DigitRunMin { get; init; } = 3;
     public IReadOnlySet<string> LabelNouns { get; init; } = new HashSet<string>();
     public IReadOnlySet<string> YearCues { get; init; } = new HashSet<string>();
     public IReadOnlyList<IReadOnlyList<string>> Idioms { get; init; } = [];
@@ -41,6 +41,12 @@ public sealed record FormattingRules
     /// <summary>"cost", "paid", "price": "pounds" after an amount near one of these is money (£), else a weight.</summary>
     public IReadOnlySet<string> CostWords { get; init; } = new HashSet<string>();
     public IReadOnlySet<string> ScaleWords { get; init; } = new HashSet<string>();
+
+    /// <summary>Currency symbols whose amounts are grouped the Indian way ("₹1,29,990") whatever <see cref="IndianGrouping"/> says.</summary>
+    public IReadOnlySet<string> IndianGroupingSymbols { get; init; } = new HashSet<string>();
+
+    /// <summary>"doctor" -> "Dr.": a title said right before a name (keys simplified).</summary>
+    public IReadOnlyDictionary<string, string> Titles { get; init; } = new Dictionary<string, string>();
 
     // ---- units and measures
     public IReadOnlyList<UnitRule> Units { get; init; } = [];
@@ -116,6 +122,9 @@ public sealed record FormattingRules
             MinorUnits = Set(dto.Currency.MinorUnits),
             CostWords = Set(dto.Currency.CostWords),
             ScaleWords = Set(dto.Currency.ScaleWords),
+            IndianGroupingSymbols = dto.Currency.IndianGrouping.Where(s => s.Length > 0).ToHashSet(StringComparer.Ordinal),
+            Titles = dto.Titles.Where(kv => Key(kv.Key).Length > 0 && kv.Value.Trim().Length > 0)
+                .ToDictionary(kv => Key(kv.Key), kv => kv.Value.Trim(), StringComparer.Ordinal),
             Units = dto.Units
                 .Select(u => new UnitRule(u.Said.Select(Key).Where(s => s.Length > 0).ToList(), u.Written, u.Joined))
                 .ToList(),
@@ -165,6 +174,7 @@ public sealed record FormattingRules
         public DatesDto Dates { get; set; } = new();
         public ListsDto Lists { get; set; } = new();
         public List<VocabularyDto> Vocabulary { get; set; } = [];
+        public Dictionary<string, string> Titles { get; set; } = [];
     }
 
     private sealed class NumbersDto
@@ -173,7 +183,7 @@ public sealed record FormattingRules
         public string Grouping { get; set; } = "western";
         public List<string> DigitsPrefixes { get; set; } = [];
         public List<string> WordsPrefixes { get; set; } = [];
-        public int DigitRunMin { get; set; } = 4;
+        public int DigitRunMin { get; set; } = 3;
         public List<string> LabelNouns { get; set; } = [];
         public List<string> YearCues { get; set; } = [];
         public List<string> Idioms { get; set; } = [];
@@ -188,6 +198,7 @@ public sealed record FormattingRules
         public List<string> MinorUnits { get; set; } = [];
         public List<string> ScaleWords { get; set; } = [];
         public List<string> CostWords { get; set; } = [];
+        public List<string> IndianGrouping { get; set; } = [];
     }
 
     private sealed class UnitDto

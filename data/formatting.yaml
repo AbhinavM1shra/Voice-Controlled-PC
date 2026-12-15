@@ -6,16 +6,21 @@
 enabled: true
 
 numbers:
-  # A bare count below this is written in words ("three people"), from here up in digits
+  # A bare count said below this is written in words ("three people"), from here up in digits
   # ("12 people"). Money, units, times, dates, versions, labels and names always use digits.
+  # Digits the recogniser wrote itself stay as written (15 Dec 2026): "5%" is not "five%", and
+  # "9845007136" is not grouped, unless a money, time or digit-run rule applies.
   words_below: 10
   # Thousands separators for numbers made from words: western (1,000,000) or indian (10,00,000).
+  # Rupee amounts are always indian (currency.indian_grouping).
   grouping: western
   # Said right before a number: force digits ("numeral five" -> 5) or words ("spelled 12" -> twelve).
   digits_prefixes: [numeral]
   words_prefixes: [spelled, spelled out]
   # This many single digits said in a row are a code or phone number, typed as one run of digits.
-  digit_run_min: 4
+  # 3 since 15 Dec 2026: "room two zero four" -> "room 204" (it was "room 2 zero four"); two stay
+  # words ("two three days").
+  digit_run_min: 3
   # Nouns that a number labels: "page five" -> "page 5", "step two" -> "step 2". Kept to nouns
   # that are rarely followed by a counted noun, so "in case one of" stays prose.
   label_nouns: [page, pages, chapter, step, steps, room, level, section, figure, fig, table, line, episode, season,
@@ -96,6 +101,9 @@ currency:
   minor_units: [cents, cent, paise, paisa, pence]
   # Scale words kept after the figure: "two million dollars" -> "$2 million".
   scale_words: [million, billion, trillion, lakh, lakhs, crore, crores]
+  # Amounts in these currencies are grouped the Indian way whatever numbers.grouping says (decided
+  # 11 Dec 2026): ₹1,29,990 and ₹1,20,00,000; the recogniser's "129,990 rupees" is regrouped.
+  indian_grouping: ["₹"]
   # "pounds" after an amount is money (£) only with one of these in the five words before
   # ("it cost two pounds"); otherwise a weight ("weighs two pounds"). 13 Dec 2026.
   cost_words: [cost, costs, costing, paid, pay, pays, paying, price, priced, worth, spend, spent, charge, charged,
@@ -144,6 +152,11 @@ time:
   pm: PM
   # Words before a bare hour and minutes that make it a clock time: "at five thirty" -> "at 5:30".
   cues: [at, by, around, until, till, before, after, from, about]
+
+# A title said right before a name is written short: "Doctor Sandeep" -> "Dr. Sandeep" (15 Dec 2026).
+# Only before a capitalised word, and not after "the", "a", "my" and the like ("the doctor Priya saw").
+titles:
+  doctor: Dr.
 
 dates:
   months: [january, february, march, april, may, june, july, august, september, october, november, december,
