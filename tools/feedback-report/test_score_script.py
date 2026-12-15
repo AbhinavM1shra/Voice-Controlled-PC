@@ -1,0 +1,108 @@
+"""Tests for score_script.py: python -m unittest discover tools/feedback-report"""
+
+import csv
+import os
+import unittest
+
+import score_script as s
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def utterance(uid, heard, typed):
+    """typed: [(text, [heard indices], doubt, conf)]"""
+    return {
+        "type": "feedback.utterance",
+        "utterance_id": uid,
+        "intent_id": uid,
+        "heard": [{"w": w, "conf": 0.9, "is_last_word": False} for w in heard],
+        "typed_text": " ".join(t[0] for t in typed),
+        "typed": [{"text": t, "heard": h, "doubt": d, "conf": c, "is_last_word": False} for t, h, d, c in typed],
+    }
+
+
+SCRIPT = [
+    {"id": "A1", "say": "", "expected": "Rahul will join the call at 7:45."},
+    {"id": "A2", "say": "", "expected": "Call me on 9845007136."},
+    {"id": "A3", "say": "", "expected": "Noted."},
+]
+
+
+class NormTests(unittest.TestCase):
+    def test_case_and_punctuation_go_but_number_marks_stay(self):
+        self.assertEqual(s.words("The flat costs ₹1,20,00,000."), ["the", "flat", "costs", "₹1,20,00,000"])
+        self.assertEqual(s.words("At 7:45, 5% and 2.5 lakh."), ["at", "7:45", "5%", "and", "2.5", "lakh"])
+        self.assertEqual(s.words("Let's go, now!"), ["lets", "go", "now"])
+
+    def test_shared_cases(self):
+        """score-cases.tsv: the C# ScriptWords tests read the same rows."""
+        with open(os.path.join(HERE, "score-cases.tsv"), encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f, delimiter="\t"))
+        self.assertGreater(len(rows), 20)
+        for row in rows:
+            with self.subTest(a=row["a"], b=row["b"]):
+                same = s.said(s.words(row["a"])) == s.said(s.words(row["b"]))
+                self.assertEqual(same, row["same"] == "true", (s.said(s.words(row["a"])), s.said(s.words(row["b"]))))
+
+
+class ScoreTests(unittest.TestCase):
+    def score(self, *utterances):
+        return s.score_session(SCRIPT, list(utterances))
+
+    def test_hearing_and_formatting_errors_are_told_apart(self):
+        lines = self.score(
+            utterance(1, ["Rahu", "will", "join", "the", "call", "at", "quarter", "to", "eight."],
+                      [("Rahu", [0], "none", 0.97), ("will", [1], "none", 1.0), ("join", [2], "none", 1.0), ("the", [3], "none", 1.0),
+                       ("call", [4], "none", 1.0), ("at", [5], "none", 1.0), ("quarter", [6], "none", 1.0), ("to", [7], "none", 1.0),
+                       ("eight.", [8], "none", 1.0)]),
+            utterance(2, ["Call", "me", "on", "9845007136."],
+                      [("Call", [0], "none", 1.0), ("me", [1], "none", 1.0), ("on", [2], "none", 1.0), ("9,845,007,136.", [3], "yellow", 0.6)]),
+        )
+        self.assertEqual([line.id for line in lines], ["A1", "A2"])
+        errors = [(e.line, " ".join(e.expected), " ".join(w.text for w in e.typed), e.kind) for line in lines for e in line.errors]
+        self.assertEqual(errors, [
+            ("A1", "Rahul", "Rahu", "hearing"),
+            ("A1", "7:45.", "quarter to eight.", "formatting"),
+            ("A2", "9845007136.", "9,845,007,136.", "formatting"),
+        ])
+        t = s.totals(lines)
+        self.assertEqual((t["lines"], t["words"], t["errors"], t["hearing"], t["formatting"], t["hearing_colored"]), (2, 11, 3, 1, 2, 0))
+
+    def test_a_line_split_over_two_presses_is_found_and_a_missing_word_is_classified_from_what_was_heard(self):
+        lines = self.score(
+            utterance(1, ["Call", "me"], [("Call", [0], "none", 1.0), ("me", [1], "none", 1.0)]),
+            utterance(2, ["on", "um", "9845007136."], [("on", [0], "none", 1.0), ("9845007136.", [2], "none", 1.0)]),
+        )
+        self.assertEqual([(line.id, line.errors) for line in lines], [("A2", [])])
+
+    def test_a_word_heard_but_not_typed_is_formatting(self):
+        lines = self.score(
+            utterance(1, ["Call", "me", "on", "9845007136."], [("Call", [0], "none", 1.0), ("me", [1], "none", 1.0), ("9845007136.", [3], "none", 1.0)]),
+        )
+        self.assertEqual([(e.kind, e.expected) for e in lines[0].errors], [("formatting", ["on"])])
+
+    def test_a_colored_misheard_word_is_counted(self):
+        heard = ["Call", "me", "on", "9845007137."]
+        lines = self.score(utterance(1, heard, [(w, [k], "red" if k == 3 else "none", 0.3) for k, w in enumerate(heard)]))
+        self.assertEqual((s.totals(lines)["hearing"], s.totals(lines)["hearing_colored"]), (1, 1))
+
+    def test_a_one_word_line_typed_wrong_is_not_found(self):
+        self.assertEqual(self.score(utterance(1, ["Noded."], [("Noded.", [0], "red", 0.3)])), [])
+
+    def test_lines_too_unlike_the_script_are_not_found(self):
+        self.assertEqual(self.score(utterance(1, ["Hello", "there."], [("Hello", [0], "none", 1.0), ("there.", [1], "none", 1.0)])), [])
+
+    def test_dictations_without_a_typed_map_are_unknown(self):
+        u = utterance(1, ["Rahu"], [])
+        u["typed"] = None
+        u["typed_text"] = "Rahu will join the call at 7:45."
+        lines = self.score(u)
+        self.assertEqual([e.kind for e in lines[0].errors], ["unknown"])
+
+    def test_the_script_file_has_25_part_a_lines(self):
+        script = s.read_script(s.DEFAULT_SCRIPT)
+        self.assertEqual([r["id"] for r in script], [f"A{k}" for k in range(1, 26)])
+
+
+if __name__ == "__main__":
+    unittest.main()

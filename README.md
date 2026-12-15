@@ -79,6 +79,10 @@ wrong. Fixes made straight in the document are noticed too.
   as corrections.
   `python tools/feedback-report/feedback_report.py` re-scores the session files at other
   thresholds.
+- When a session is a run of the tester script ([demo/feedback-script-v2.md](demo/feedback-script-v2.md),
+  Part A in `demo/feedback-script-v2.tsv`), `report` also prints the script totals: expected
+  words, errors heard wrong and errors typed wrong, and how many misheard words were coloured.
+  `python tools/feedback-report/score_script.py` lists each error.
 - Before any delete or selection, the text in the app must still be exactly the word. If it is
   not, nothing happens and the panel says *text moved*.
 - Settings: `feedback:` in `data/understand.yaml` (red and yellow thresholds, how many

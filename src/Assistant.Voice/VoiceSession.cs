@@ -779,7 +779,7 @@ public sealed class VoiceSession : IAsyncDisposable
             Print("  (no report: feedback mode is off; start with --feedback)");
             return;
         }
-        foreach (var line in _feedback.Report().Lines()) Print(line);
+        foreach (var line in _feedback.ReportLines()) Print(line);
     }
 
     /// <summary>
@@ -986,7 +986,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             // Feedback experiment 1, step 6: the numbers at the end (quit, the bar's X, input closed).
             Print("");
-            foreach (var line in _feedback.Report().Lines()) Print(line);
+            foreach (var line in _feedback.ReportLines()) Print(line);
             Print($"  (written to {_feedback.Path}; tools/feedback-report re-scores it at other thresholds)");
         }
         _feedback?.End();

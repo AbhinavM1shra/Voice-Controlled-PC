@@ -1,0 +1,26 @@
+id	say	expected
+A1	Priya will send the report on Monday.	Priya will send the report on Monday.
+A2	Please book four tickets for two weeks from now.	Please book four tickets for two weeks from now.
+A3	The parcel was sent to Karthik in Hyderabad.	The parcel was sent to Karthik in Hyderabad.
+A4	Rahul and Ananya will join the call at quarter to eight.	Rahul and Ananya will join the call at 7:45.
+A5	Um, the budget is two point five lakh rupees.	The budget is ₹2.5 lakh.
+A6	The flat costs one crore twenty lakh rupees.	The flat costs ₹1,20,00,000.
+A7	Each laptop costs one lakh twenty nine thousand nine hundred ninety rupees.	Each laptop costs ₹1,29,990.
+A8	Sales grew by five percent in twenty twenty six.	Sales grew by 5% in 2026.
+A9	Call me on nine eight four five double zero seven one three six.	Call me on 9845007136.
+A10	The meeting is at half past ten in room two zero four.	The meeting is at 10:30 in room 204.
+A11	Let's meet at three thirty in the afternoon in conference room B.	Let's meet at 3:30 in the afternoon in conference room B.
+A12	The train leaves at nine thirty pm on the fifth of March.	The train leaves at 9:30 PM on the 5th of March.
+A13	We ordered twenty three chairs and seven tables.	We ordered 23 chairs and seven tables.
+A14	Doctor Sandeep Chaudhary will visit Bengaluru next Friday.	Dr. Sandeep Chaudhary will visit Bengaluru next Friday.
+A15	Lakshmi and Neha are waiting near the elephant statue.	Lakshmi and Neha are waiting near the elephant statue.
+A16	Please save the file before you leave early for lunch.	Please save the file before you leave early for lunch.
+A17	Arjun lives on the second floor of B four zero two.	Arjun lives on the second floor of B402.
+A18	One of them said it would take two three days.	One of them said it would take two three days.
+A19	Order twenty ThinkPad X1 Carbon laptops and four Yoga Slim seven laptops.	Order 20 ThinkPad X1 Carbon laptops and four Yoga Slim 7 laptops.
+A20	Their office is over there, near Pune station.	Their office is over there, near Pune station.
+A21	The Diwali bonus will be paid with the November salary.	The Diwali bonus will be paid with the November salary.
+A22	Thank you.	Thank you.
+A23	Yes, please.	Yes, please.
+A24	Noted.	Noted.
+A25	Remind Rahul about the meeting on Friday the nineteenth.	Remind Rahul about the meeting on Friday the 19th.

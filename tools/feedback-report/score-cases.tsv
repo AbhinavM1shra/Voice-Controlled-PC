@@ -1,0 +1,29 @@
+a	b	same
+1 crore 20 lakh.	₹1,20,00,000.	true
+one crore twenty lakh rupees	₹1,20,00,000	true
+₹2.5 lakh.	two point five lakh rupees	true
+one lakh twenty nine thousand nine hundred ninety rupees	₹1,29,990	true
+₹1,290.	₹1,29,990.	false
+half past 10	10:30	true
+quarter to eight	7:45	true
+three thirty	3:30	true
+nine thirty PM	9:30 PM	true
+five%	5%	true
+five percent	5%	true
+twenty twenty six	2026	true
+9,845,007,136.	9845007136.	true
+nine eight four five double zero seven one three six	9845007136	true
+2 zero four.	204.	true
+two zero four	204	true
+B four zero two	B402	true
+Buddha.	B402.	false
+Doctor	Dr.	true
+seven	7	true
+the fifth of March	the 5th of March	true
+Friday the nineteenth	Friday the 19th	true
+twenty three chairs	23 chairs	true
+two three days	two three days	true
+Rahu	Rahul	false
+cost	costs	false
+Kartik	Karthik	false
+330	3:30	false

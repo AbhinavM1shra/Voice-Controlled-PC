@@ -25,24 +25,32 @@ public sealed class FeedbackLog : IDisposable
     private StreamWriter? _writer;
     private bool _ended;
 
-    public FeedbackLog(string path, string session, FeedbackConfig config, IClock clock)
+    public FeedbackLog(string path, string session, FeedbackConfig config, IClock clock, string? scriptPath = null)
     {
         Path = path;
         Session = session;
         Config = config;
         _clock = clock;
+        ScriptPath = scriptPath;
     }
+
+    /// <summary>The tester script the report scores against (demo/feedback-script-v2.tsv), or null.</summary>
+    public string? ScriptPath { get; }
 
     /// <summary>The log for this run, or null without --feedback.</summary>
     public static FeedbackLog? For(VoiceOptions options, FeedbackConfig config, IClock clock) =>
-        options.Feedback ? new FeedbackLog(DefaultPath(LogSession.Id), LogSession.Id, config, clock) : null;
+        options.Feedback ? new FeedbackLog(DefaultPath(LogSession.Id), LogSession.Id, config, clock, DefaultScriptPath()) : null;
 
     /// <summary>demo/output/feedback/&lt;session&gt;.jsonl at the top of the repo (the folder logs/ is in).</summary>
-    public static string DefaultPath(string session)
+    public static string DefaultPath(string session) => System.IO.Path.Combine(Root(), "demo", "output", "feedback", session + ".jsonl");
+
+    /// <summary>demo/feedback-script-v2.tsv at the top of the repo (Part A of the tester script).</summary>
+    public static string DefaultScriptPath() => System.IO.Path.Combine(Root(), "demo", "feedback-script-v2.tsv");
+
+    private static string Root()
     {
         var logs = System.IO.Path.GetDirectoryName(ActLog.DefaultPath())!;
-        var root = System.IO.Path.GetDirectoryName(logs) ?? logs;
-        return System.IO.Path.Combine(root, "demo", "output", "feedback", session + ".jsonl");
+        return System.IO.Path.GetDirectoryName(logs) ?? logs;
     }
 
     public string Path { get; }
@@ -104,6 +112,36 @@ public sealed class FeedbackLog : IDisposable
     public FeedbackReport Report()
     {
         lock (_gate) return FeedbackReport.Build([.. _utterances], [.. _actions]);
+    }
+
+    /// <summary>
+    /// The report's lines, then (round 2, step 1) the script totals when the session holds a run of the tester
+    /// script: at least <see cref="ScriptScore.MinLines"/> of its lines found, as tools/feedback-report/score_script.py
+    /// scores it. No script file, or too few lines: the report alone.
+    /// </summary>
+    public IEnumerable<string> ReportLines()
+    {
+        foreach (var line in Report().Lines()) yield return line;
+        if (ScriptTotals() is { } totals) yield return "  " + totals.Line() + " (tools/feedback-report/score_script.py lists them)";
+    }
+
+    /// <summary>The script totals, or null (no script, or fewer than <see cref="ScriptScore.MinLines"/> lines found).</summary>
+    public ScriptTotals? ScriptTotals()
+    {
+        if (ScriptPath is null || !File.Exists(ScriptPath)) return null;
+        IReadOnlyList<ScriptLine> script;
+        try
+        {
+            script = ScriptScore.Load(ScriptPath);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        FeedbackUtterance[] utterances;
+        lock (_gate) utterances = [.. _utterances];
+        var lines = ScriptScore.Score(script, utterances);
+        return lines.Count >= ScriptScore.MinLines ? ScriptScore.Totals(lines) : null;
     }
 
     private FeedbackSession SessionMessage(FeedbackEvent what) => new()

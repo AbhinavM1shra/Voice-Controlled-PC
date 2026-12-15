@@ -50,6 +50,66 @@ public class FeedbackLogTests
         Assert.NotNull(FeedbackLog.For(VoiceOptions.Parse(["--feedback"]), Config, new FixedClock()));
     }
 
+    /// <summary>A dictation typed word for word as heard.</summary>
+    private static FeedbackUtterance Typed(int id, string text) => new()
+    {
+        TMs = 1000, Session = "s1", UtteranceId = id, IntentId = id, App = new FeedbackApp("notepad", "Notepad"), EndReason = EndReason.KeyReleased,
+        Confidence = 0.9, Heard = text.Split(' ').Select(w => new FeedbackHeardWord(w, 0.9, false)).ToList(), TypedText = text,
+        Typed = text.Split(' ').Select((w, k) => new FeedbackTypedWord(w, [k], 0.9, Doubt.None, false)).ToList(), Dropped = [],
+        BoostedText = null, UnboostedText = null, UnboostedMs = null, Status = ActionStatus.Done,
+    };
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(9, false)]
+    public void The_report_adds_script_totals_when_the_session_is_a_run_of_the_script(int dictated, bool totals)
+    {
+        // Round 2, step 1: the same totals as tools/feedback-report/score_script.py, from 10 script lines found.
+        var dir = Path.Combine(Path.GetTempPath(), $"feedback-script-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var script = Path.Combine(dir, "script.tsv");
+            var lines = Enumerable.Range(1, 12).Select(k => $"Line number {k} is about item {k} today.").ToList();
+            File.WriteAllLines(script, ["id\tsay\texpected", .. lines.Select((l, k) => $"A{k + 1}\t{l}\t{l}")]);
+            using var log = new FeedbackLog(Path.Combine(dir, "s1.jsonl"), "s1", Config, new FixedClock(), script);
+            for (var k = 0; k < dictated; k++) log.Write(Typed(k + 1, k == 0 ? "Line number 1 is about atom 1 today." : lines[k]));
+
+            var report = log.ReportLines().ToList();
+            Assert.Equal(log.Report().Lines(), report.Take(log.Report().Lines().Count()));
+            if (totals)
+            {
+                Assert.Equal("  script lines: 10 found, 80 expected words, 1 error(s): 1 hearing, 0 formatting, 0 unknown; misheard words colored: 0 of 1 " +
+                    "(tools/feedback-report/score_script.py lists them)", report[^1]);
+            }
+            else
+            {
+                Assert.Equal(log.Report().Lines().Count(), report.Count);
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Without_a_script_file_the_report_is_as_before()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"feedback-test-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            using var log = new FeedbackLog(path, "s1", Config, new FixedClock(), Path.Combine(Path.GetTempPath(), "no-such-script.tsv"));
+            log.Write(Typed(1, "Hello there."));
+            Assert.Equal(log.Report().Lines(), log.ReportLines());
+            Assert.EndsWith(Path.Combine("demo", "feedback-script-v2.tsv"), FeedbackLog.DefaultScriptPath());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void The_log_goes_to_demo_output_feedback_by_session()
     {
