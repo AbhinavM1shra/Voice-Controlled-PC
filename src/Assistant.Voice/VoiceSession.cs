@@ -6,6 +6,7 @@ using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
+using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
@@ -46,6 +47,10 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly OwnConsole _console;
     /// <summary>Feedback experiment 1: null without --feedback (then nothing here changes).</summary>
     private readonly FeedbackLog? _feedback;
+    /// <summary>Feedback experiment 1: where each dictation landed in the document; null without --feedback.</summary>
+    private readonly DocumentTracker? _tracker;
+    private readonly CancellationTokenSource _trackerStop = new();
+    private Task? _tracking;
     /// <summary>Feedback experiment 1: each dictation's decode without hotwords, until its utterance is handled.</summary>
     private readonly ConcurrentDictionary<int, UnboostedText> _unboosted = new();
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
@@ -76,10 +81,11 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
         WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
-        FeedbackLog? feedback = null)
+        FeedbackLog? feedback = null, DocumentTracker? tracker = null)
     {
         _bar = bar;
         _feedback = feedback;
+        _tracker = feedback is null ? null : tracker;
         Options = options;
         _data = data;
         _pipeline = pipeline;
@@ -150,6 +156,11 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         _feedback?.Start();
         if (_feedback is not null) _speech.OnUnboosted += plain => _unboosted[plain.UtteranceId] = plain;
+        if (_tracker is not null)
+        {
+            _tracker.WordChanged += change => Print(FeedbackLog.Line(change));
+            _tracking = Task.Run(() => _tracker.RunAsync(_trackerStop.Token));
+        }
         _speech.OnSpeechStarted += s =>
         {
             Times(s.UtteranceId).SpeechStartMs = s.TMs;
@@ -457,6 +468,9 @@ public sealed class VoiceSession : IAsyncDisposable
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
+            // Feedback experiment 1: the field is read right before and after Block 10 types a dictation.
+            var follow = _tracker is not null && FeedbackLog.Shows(listening, decision, intent, snapshot);
+            if (follow) await _tracker!.BeforeTypingAsync().ConfigureAwait(false);
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try
@@ -469,8 +483,10 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             actions.Add(result);
-            if (_feedback is not null && FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted) is { } typed)
-                _feedback.Write(typed);
+            var typed = _feedback is null ? null : FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted);
+            if (typed is not null) _feedback!.Write(typed);
+            if (follow && await _tracker!.AfterTypingAsync(result.Status is ActionStatus.Done or ActionStatus.Failed ? typed : null).ConfigureAwait(false) is { } followed)
+                Print(FeedbackLog.Line(followed));
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
             if (result.Status == ActionStatus.NeedsConfirm && results.Skip(index + 1).Any(r => r.intent is { Kind: not IntentKind.None }))
@@ -883,6 +899,10 @@ public sealed class VoiceSession : IAsyncDisposable
         _work.Writer.TryComplete();
         if (_worker is not null) await _worker.ConfigureAwait(false);
         _log.Dispose();
+        await _trackerStop.CancelAsync().ConfigureAwait(false);
+        if (_tracking is not null) await _tracking.ConfigureAwait(false);
+        if (_tracker is not null) await _tracker.FlushAsync().ConfigureAwait(false);
+        _trackerStop.Dispose();
         _feedback?.End();
         _feedback?.Dispose();
     }

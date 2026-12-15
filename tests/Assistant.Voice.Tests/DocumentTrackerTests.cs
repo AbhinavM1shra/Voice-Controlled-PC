@@ -1,0 +1,409 @@
+using Assistant.Contracts;
+using Assistant.Feedback;
+using Assistant.Understand.Config;
+
+namespace Assistant.Voice.Tests;
+
+/// <summary>
+/// Feedback experiment 1, step 3 (15 Dec 2026): following dictated words in the document, on a
+/// fake field (its text, caret and selection), with app time in the test's hands.
+/// </summary>
+public class DocumentTrackerTests
+{
+    /// <summary>A text field as UI Automation would read it.</summary>
+    private sealed class FakeField : IDocumentText
+    {
+        public string Text { get; set; } = "";
+
+        public int Caret { get; set; }
+
+        public int Selected { get; set; }
+
+        /// <summary>Readings that fail (an app not answering, a closed window).</summary>
+        public bool Gone { get; set; }
+
+        public string? NoText { get; set; }
+
+        /// <summary>Texts the next readings show first (Block 10's keys still on their way).</summary>
+        public Queue<string> Late { get; } = new();
+
+        public object Element { get; } = new();
+
+        public int Reads { get; private set; }
+
+        public DocumentRead? ReadFocused() => Gone ? null : new DocumentRead(Element, "field-1", 1, "notepad", NoText is null ? Text : null, NoText);
+
+        public string? Read(object element)
+        {
+            Reads++;
+            if (Gone) return null;
+            return Late.TryDequeue(out var early) ? early : Text;
+        }
+
+        public bool Select(object element, int start, string expected)
+        {
+            if (start < 0 || start + expected.Length > Text.Length || Text.Substring(start, expected.Length) != expected) return false;
+            (Caret, Selected) = (start, expected.Length);
+            return true;
+        }
+
+        public (int Start, string Text)? Selection(object element) => (Caret, Text.Substring(Caret, Selected));
+
+        public nint Foreground() => 1;
+
+        /// <summary>Types at the caret, over the selection.</summary>
+        public void Type(string text)
+        {
+            Text = Text[..Caret] + text + Text[(Caret + Selected)..];
+            Caret += text.Length;
+            Selected = 0;
+        }
+
+        /// <summary>Selects <paramref name="what"/> (its first occurrence from <paramref name="from"/>).</summary>
+        public void SelectText(string what, int from = 0) => (Caret, Selected) = (Text.IndexOf(what, from, StringComparison.Ordinal), what.Length);
+
+        public void Backspace()
+        {
+            if (Selected > 0)
+            {
+                Type("");
+                return;
+            }
+            Text = Text[..(Caret - 1)] + Text[Caret..];
+            Caret--;
+        }
+    }
+
+    private readonly FakeField _field = new();
+    private readonly FixedClock _clock = new();
+    private readonly List<WordChange> _changes = [];
+    private readonly DocumentTracker _tracker;
+    private int _ids;
+
+    public DocumentTrackerTests()
+    {
+        _tracker = new DocumentTracker(_field, new FeedbackConfig { RecentUtterances = 3 }, _clock, TimeSpan.FromMilliseconds(200));
+        _tracker.WordChanged += _changes.Add;
+    }
+
+    private static FeedbackUtterance Utterance(int id, string text, params Doubt[] doubts)
+    {
+        var tokens = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return new FeedbackUtterance
+        {
+            TMs = 1000, Session = "s1", UtteranceId = id, IntentId = id, App = new FeedbackApp("notepad", "Notepad"),
+            EndReason = EndReason.Silence, Confidence = 0.5,
+            Heard = tokens.Select((t, i) => new FeedbackHeardWord(t.ToLowerInvariant(), 0.9, i == tokens.Length - 1)).ToList(),
+            TypedText = text,
+            Typed = tokens.Select((t, i) => new FeedbackTypedWord(t, [i], 0.9, i < doubts.Length ? doubts[i] : Doubt.None, i == tokens.Length - 1)).ToList(),
+            Dropped = [], BoostedText = null, UnboostedText = null, UnboostedMs = null, Status = ActionStatus.Done,
+        };
+    }
+
+    /// <summary>A dictation as the session runs it: read, Block 10 types, read again.</summary>
+    private async Task<UtteranceView?> Dictate(string text, string? landed = null)
+    {
+        await _tracker.BeforeTypingAsync();
+        _field.Type(landed ?? text);
+        return await _tracker.AfterTypingAsync(Utterance(++_ids, text));
+    }
+
+    /// <summary>App time moves on and the 300 ms reading runs.</summary>
+    private async Task Later(int ms)
+    {
+        _clock.NowMs += ms;
+        await _tracker.PollAsync();
+    }
+
+    /// <summary>A reading sees the change, and a later one, once the word has stayed so, reports it.</summary>
+    private async Task Settled()
+    {
+        await Later(300);
+        await Later(DocumentTracker.SettleMs);
+    }
+
+    private WordView Word(int utterance, int index) => _tracker.Utterances.Single(u => u.UtteranceId == utterance).Words[index];
+
+    [Fact]
+    public async Task Typed_words_are_found_where_Block_10_typed_them()
+    {
+        _field.Text = "Dear Priya, ";
+        _field.Caret = _field.Text.Length;
+
+        var view = await Dictate("see you Friday.");
+
+        Assert.NotNull(view);
+        Assert.Null(view.NotFollowed);
+        Assert.Equal(["see", "you", "Friday."], view.Words.Select(w => w.Now));
+        Assert.All(view.Words, w => Assert.Equal(WordState.Live, w.State));
+    }
+
+    [Fact]
+    public async Task The_same_word_typed_again_is_placed_at_the_caret()
+    {
+        // "see you" was there; "you" is dictated after "see": the first "you" is the new one.
+        _field.Text = "see you";
+        _field.Caret = 3;
+        await Dictate("you", landed: " you");
+
+        _field.Caret = _field.Text.Length;
+        _field.Backspace(); // the tester takes the old "you" away, letter by letter
+        _field.Backspace();
+        _field.Backspace();
+        await Settled();
+
+        Assert.Empty(_changes);
+        Assert.Equal("you", Word(1, 0).Now);
+    }
+
+    [Fact]
+    public async Task A_deleted_word_is_reported_once_it_settles()
+    {
+        await Dictate("see you Friday.");
+        _clock.NowMs = 5000;
+
+        _field.SelectText("you ");
+        _field.Backspace();
+        await Later(300);
+        Assert.Empty(_changes);
+        Assert.Equal(WordState.Deleted, Word(1, 1).State); // shown struck through at once
+
+        await Settled();
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Deleted, "you", null, 1), (change.Action, change.Before, change.After, change.WordIndex));
+        Assert.Equal(5300 - 1000, change.MsSinceTyped); // typed at 1000, first changed at 5300
+        Assert.Equal("Friday.", Word(1, 2).Now);
+    }
+
+    [Fact]
+    public async Task Typing_over_a_word_letter_by_letter_is_one_replacement()
+    {
+        await Dictate("see you Friday.");
+
+        _field.SelectText("Friday.");
+        foreach (var next in new[] { "M", "o", "n", "d", "a", "y", "." })
+        {
+            _field.Type(next);
+            await Later(300);
+        }
+        Assert.Empty(_changes);
+        Assert.Equal("Monday.", Word(1, 2).Now);
+
+        await Settled();
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Replaced, "Friday.", "Monday."), (change.Action, change.Before, change.After));
+    }
+
+    [Fact]
+    public async Task Backspacing_a_word_away_and_typing_another_is_one_replacement()
+    {
+        await Dictate("call Rahl now");
+
+        _field.Caret = "call Rahl".Length;
+        for (var i = 0; i < 4; i++)
+        {
+            _field.Backspace();
+            await Later(200);
+        }
+        foreach (var c in "Rahul")
+        {
+            _field.Type(c.ToString());
+            await Later(200);
+        }
+        await Settled();
+
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Replaced, "Rahl", "Rahul"), (change.Action, change.Before, change.After));
+        Assert.Equal("Rahul", Word(1, 1).Now);
+    }
+
+    [Fact]
+    public async Task A_word_changed_and_changed_back_is_not_reported()
+    {
+        await Dictate("see you Friday.");
+
+        _field.SelectText("you");
+        _field.Type("u");
+        await Later(300);
+        _field.SelectText("u", 4);
+        _field.Type("you");
+        await Settled();
+
+        Assert.Empty(_changes);
+    }
+
+    [Fact]
+    public async Task A_replaced_word_reports_its_next_change_from_the_new_text()
+    {
+        await Dictate("call Rahl now");
+        _field.SelectText("Rahl");
+        _field.Type("Rahul");
+        await Settled();
+        _field.SelectText("Rahul");
+        _field.Type("");
+        await Settled();
+
+        Assert.Equal([(FeedbackActionKind.Replaced, "Rahl", "Rahul"), (FeedbackActionKind.Deleted, "Rahul", null)],
+            _changes.Select(c => (c.Action, c.Before, c.After)));
+    }
+
+    [Fact]
+    public async Task Block_10s_next_dictation_is_not_taken_for_the_testers_typing()
+    {
+        await Dictate("Hello.");
+        await Later(300);
+
+        await Dictate("How are you.", landed: " How are you."); // Block 10 adds the space
+        await Settled();
+
+        Assert.Empty(_changes);
+        Assert.Equal("Hello.", Word(1, 0).Now);
+        Assert.Equal(["How", "are", "you."], _tracker.Utterances[1].Words.Select(w => w.Now));
+    }
+
+    [Fact]
+    public async Task Typing_Block_10_did_for_something_else_is_not_the_testers_either()
+    {
+        await Dictate("Hello.");
+
+        await _tracker.BeforeTypingAsync();
+        _field.Type("x");
+        await _tracker.AfterTypingAsync(null);
+        await Settled();
+
+        Assert.Empty(_changes);
+    }
+
+    [Fact]
+    public async Task Text_typed_elsewhere_moves_the_words_along_unreported()
+    {
+        await Dictate("see you Friday.");
+
+        _field.Caret = 0;
+        _field.Type("Dear Priya, ");
+        await Settled();
+
+        Assert.Empty(_changes);
+        Assert.Equal(["see", "you", "Friday."], _tracker.Utterances[0].Words.Select(w => w.Now));
+    }
+
+    [Fact]
+    public async Task A_word_cut_and_pasted_in_one_go_is_moved_at_once()
+    {
+        await Dictate("send Rahul the file");
+
+        _field.Text = "send the file Rahul";
+        await Later(300);
+
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Moved, "Rahul", "Rahul"), (change.Action, change.Before, change.After));
+        Assert.Equal(WordState.Live, Word(1, 1).State);
+    }
+
+    [Fact]
+    public async Task Keys_that_reach_the_document_late_are_waited_for()
+    {
+        await _tracker.BeforeTypingAsync();
+        _field.Late.Enqueue("");
+        _field.Late.Enqueue("Hel");
+        _field.Type("Hello there.");
+
+        var view = await _tracker.AfterTypingAsync(Utterance(1, "Hello there."));
+
+        Assert.Null(view!.NotFollowed);
+        Assert.Equal(["Hello", "there."], view.Words.Select(w => w.Now));
+    }
+
+    [Fact]
+    public async Task Words_that_never_arrive_are_shown_without_places()
+    {
+        await _tracker.BeforeTypingAsync();
+        _field.Type("Something else");
+
+        var view = await _tracker.AfterTypingAsync(Utterance(1, "Hello there."));
+
+        Assert.Equal("the typed words were not found in the field", view!.NotFollowed);
+        Assert.All(view.Words, w => Assert.Equal(WordState.NotFollowed, w.State));
+    }
+
+    [Fact]
+    public async Task A_field_without_a_text_pattern_is_not_followed_and_says_why()
+    {
+        _field.NoText = "notepad gives no text pattern for this field";
+
+        var view = await Dictate("Hello there.");
+
+        Assert.Equal("not followed: notepad gives no text pattern for this field", view!.NotFollowed);
+        Assert.Equal(["Hello", "there."], view.Words.Select(w => w.Typed));
+        Assert.All(view.Words, w => Assert.Equal(WordState.NotFollowed, w.State));
+    }
+
+    [Fact]
+    public async Task A_field_that_stops_answering_is_given_up_after_about_three_seconds()
+    {
+        await Dictate("Hello there.");
+
+        _field.Gone = true;
+        for (var i = 0; i < DocumentTracker.GoneAfter - 1; i++) await Later(300);
+        Assert.Null(_tracker.Utterances[0].NotFollowed);
+        await Later(300);
+
+        Assert.Equal("the field is gone", _tracker.Utterances[0].NotFollowed);
+        Assert.Empty(_changes); // closing the window deletes nothing
+    }
+
+    [Fact]
+    public async Task Only_the_last_few_dictations_are_followed()
+    {
+        foreach (var text in new[] { "One.", " Two.", " Three.", " Four." }) await Dictate(text.Trim(), landed: text);
+
+        Assert.Equal([2, 3, 4], _tracker.Utterances.Select(u => u.UtteranceId));
+        _field.SelectText("One.");
+        _field.Type("");
+        await Settled();
+        Assert.Empty(_changes);
+    }
+
+    [Fact]
+    public async Task Nothing_is_read_while_Block_10_is_typing()
+    {
+        await Dictate("Hello.");
+        await _tracker.BeforeTypingAsync();
+        var reads = _field.Reads;
+
+        _field.Type(" More");
+        await Later(300);
+
+        Assert.Equal(reads, _field.Reads);
+        Assert.Empty(_changes);
+    }
+
+    [Fact]
+    public async Task At_the_end_changes_not_yet_settled_are_reported()
+    {
+        await Dictate("see you Friday.");
+        _field.SelectText("you ");
+        _field.Type("");
+        await Later(300);
+
+        await _tracker.FlushAsync();
+
+        Assert.Equal(FeedbackActionKind.Deleted, Assert.Single(_changes).Action);
+    }
+
+    [Fact]
+    public async Task A_dictation_typed_over_a_followed_word_stops_following_it_silently()
+    {
+        await Dictate("call Rahl now");
+
+        _field.SelectText("Rahl"); // selected, then "Rahul" dictated over it
+        await _tracker.BeforeTypingAsync();
+        _field.Type("Rahul");
+        await _tracker.AfterTypingAsync(Utterance(++_ids, "Rahul"));
+        await Settled();
+
+        Assert.Empty(_changes);
+        Assert.Equal(WordState.NotFollowed, Word(1, 1).State);
+        Assert.Equal("now", Word(1, 2).Now);
+    }
+}

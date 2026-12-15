@@ -5,6 +5,7 @@ using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
 using Assistant.Act.Safety;
 using Assistant.Contracts;
+using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
@@ -131,7 +132,10 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
 // Feedback experiment 1 (--feedback only): its own log of the words dictated and what the tester does to them.
 var feedback = FeedbackLog.For(options, data.Config.Feedback, clock);
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback);
+// ... and where each dictation landed in the document (UI Automation's text pattern), read every 300 ms.
+using var documents = feedback is null ? null : new UiaDocumentText();
+var tracker = documents is null ? null : new DocumentTracker(documents, data.Config.Feedback, clock);
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker);
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;

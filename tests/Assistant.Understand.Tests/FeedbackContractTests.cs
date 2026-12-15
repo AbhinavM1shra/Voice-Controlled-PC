@@ -27,7 +27,7 @@ public class FeedbackContractTests
 
     private static FeedbackAction Action() => new()
     {
-        TMs = 9000, Session = "20261215-101500-ab12", UtteranceId = 3, WordIndex = 0, Action = FeedbackActionKind.Replaced,
+        TMs = 9000, Session = "20261215-101500-ab12", UtteranceId = 3, IntentId = 4, WordIndex = 0, Action = FeedbackActionKind.Replaced,
         Before = "23", After = "33", Doubt = Doubt.Yellow, Conf = 0.4, MsSinceTyped = 6500, How = FeedbackHow.Edit,
     };
 

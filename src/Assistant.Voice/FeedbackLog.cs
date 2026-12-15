@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
 using Assistant.Contracts;
+using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Config;
@@ -117,9 +118,7 @@ public sealed class FeedbackLog : IDisposable
     public static FeedbackUtterance? Utterance(string session, FeedbackConfig config, SpeechResult speech, Mode? listening, ModeDecision decision,
         Intent intent, ScreenSnapshot snapshot, ActionResult result, UnboostedText? unboosted = null)
     {
-        if (listening != Mode.Dictation || decision.Mode != Mode.Dictation) return null;
-        if (intent.Kind != IntentKind.Dictation || intent.Action != IntentAction.TypeText) return null;
-        if (result.Sensitive || snapshot.FocusedField?.IsPassword == true) return null;
+        if (!Shows(listening, decision, intent, snapshot) || result.Sensitive) return null;
         var last = speech.Words.Count - 1;
         var text = intent.Args["text"]?.GetValue<string>() ?? "";
         var dropped = Dropped(intent.Args);
@@ -142,6 +141,30 @@ public sealed class FeedbackLog : IDisposable
             Status = result.Status,
         };
     }
+
+    /// <summary>
+    /// Whether the feedback layer shows this intent: a dictation type_text heard in dictation mode,
+    /// not into a password field. Known before Block 10 runs it.
+    /// </summary>
+    public static bool Shows(Mode? listening, ModeDecision decision, Intent intent, ScreenSnapshot snapshot) =>
+        listening == Mode.Dictation && decision.Mode == Mode.Dictation
+        && intent.Kind == IntentKind.Dictation && intent.Action == IntentAction.TypeText
+        && snapshot.FocusedField?.IsPassword != true;
+
+    /// <summary>One line for the console: a word the tester changed in the document.</summary>
+    public static string Line(WordChange change) => change.Action switch
+    {
+        FeedbackActionKind.Deleted => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" deleted, {Seconds(change.MsSinceTyped)} after typing)",
+        FeedbackActionKind.Moved => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" moved)",
+        _ => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\", {Seconds(change.MsSinceTyped)} after typing)",
+    };
+
+    /// <summary>One line for the console: where a dictation's words are followed, or why not.</summary>
+    public static string Line(UtteranceView view) => view.NotFollowed is { } why
+        ? $"  (feedback: #{view.UtteranceId} {why})"
+        : $"  (feedback: following {view.Words.Count(w => w.State == WordState.Live)} word(s) in {view.App})";
+
+    private static string Seconds(long ms) => (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
 
     /// <summary>
     /// Each typed token with the heard words it came from and its doubt level. The dictation may be

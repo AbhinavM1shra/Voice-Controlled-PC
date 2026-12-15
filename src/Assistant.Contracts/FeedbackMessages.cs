@@ -112,7 +112,9 @@ public sealed record FeedbackAction : IContractMessage
     public required long TMs { get; init; }
     public required string Session { get; init; }
     public required int UtteranceId { get; init; }
-    /// <summary>Index into the utterance's typed words.</summary>
+    /// <summary>The dictation's intent (one utterance can type more than one).</summary>
+    public required int IntentId { get; init; }
+    /// <summary>Index into that feedback.utterance's typed words.</summary>
     public required int WordIndex { get; init; }
     public required FeedbackActionKind Action { get; init; }
     public required string? Before { get; init; }

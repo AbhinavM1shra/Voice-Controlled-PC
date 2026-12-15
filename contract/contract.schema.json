@@ -1471,6 +1471,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "intent_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The dictation's intent: one utterance can type more than one (split at a pause, a spoken list)."
+        },
         "word_index": {
           "type": "integer",
           "minimum": 0,
@@ -1533,6 +1538,7 @@
         "t_ms",
         "session",
         "utterance_id",
+        "intent_id",
         "word_index",
         "action",
         "before",

@@ -15,6 +15,8 @@
     <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
     <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+    <!-- Feedback experiment 1 (- -feedback only): following dictated words in the document. -->
+    <ProjectReference Include="..\Assistant.Feedback\Assistant.Feedback.csproj" />
     <!-- Block 11: the partner's status bar (a WPF library since 4a4537b), hosted in this process. -->
     <ProjectReference Include="..\VoicePc.Bar\VoicePc.Bar.csproj" />
   </ItemGroup>

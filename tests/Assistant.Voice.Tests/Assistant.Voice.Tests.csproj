@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\src\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Voice\Assistant.Voice.csproj" />
+    <!-- Feedback experiment 1 (15 Dec 2026): following dictated words in the document. -->
+    <ProjectReference Include="..\..\src\Assistant.Feedback\Assistant.Feedback.csproj" />
     <!-- Block 11: the partner's bar model, to check what BarFeed's events would show (tests only). -->
     <ProjectReference Include="..\..\src\VoicePc.Feedback\VoicePc.Feedback.csproj" />
   </ItemGroup>

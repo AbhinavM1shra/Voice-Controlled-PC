@@ -1,0 +1,33 @@
+namespace Assistant.Feedback;
+
+/// <summary>The focused text element as read once.</summary>
+/// <param name="Element">The element itself, for later reads (opaque here).</param>
+/// <param name="Key">Stays the same for the same element while it lives.</param>
+/// <param name="Window">The window it was read in (the one in front).</param>
+/// <param name="Process">Its process name, for notices.</param>
+/// <param name="Text">The whole text through the text pattern; null when it cannot be had (<paramref name="NoText"/> says why).</param>
+/// <param name="NoText">Why there is no text: no text pattern, a password, too long.</param>
+public sealed record DocumentRead(object Element, string Key, nint Window, string Process, string? Text, string? NoText = null);
+
+/// <summary>Reads (and, for the panel, selects) text in the app in front. UI Automation in the app; a fake in tests.</summary>
+public interface IDocumentText
+{
+    /// <summary>The focused element now; null when nothing is focused or it cannot be read.</summary>
+    DocumentRead? ReadFocused();
+
+    /// <summary>An element's whole text now; null when it is gone or cannot be read this time.</summary>
+    string? Read(object element);
+
+    /// <summary>
+    /// Selects <paramref name="expected"/> at <paramref name="start"/> (an index into <see cref="Read"/>'s
+    /// text) in the element, only if the text there is exactly that, and only if the selection then
+    /// is exactly that. False: the text is not there (nothing was selected), or the selection is not it.
+    /// </summary>
+    bool Select(object element, int start, string expected);
+
+    /// <summary>The selection (or caret, when empty) and where it starts, as an index into <see cref="Read"/>'s text; null when unknown.</summary>
+    (int Start, string Text)? Selection(object element);
+
+    /// <summary>The window in front now.</summary>
+    nint Foreground();
+}
