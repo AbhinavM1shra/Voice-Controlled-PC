@@ -343,7 +343,10 @@ public sealed class VoiceSession : IAsyncDisposable
             Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)}, {snapshot.FocusedApp.Name}{(snapshot.FocusedField is { } f ? $" \"{f.Name}\"" : "")})");
         }
         var mode = _mode.Current ?? Mode.Command;
-        var names = (_lastFull?.Controls ?? []).Skip(1).Select(c => c.Name).Where(n => n.Length is > 0 and <= 40).Distinct().Take(MaxHotwordControls);
+        // Names that read like text (a document's first line as a tab name, a chat message) are not
+        // biased towards: what was typed must not pull the next decode to itself (15 Dec 2026).
+        var names = (_lastFull?.Controls ?? []).Skip(1).Select(c => c.Name)
+            .Where(n => n.Length is > 0 and <= 40 && !CommandPhrases.ReadsLikeText(n)).Distinct().Take(MaxHotwordControls);
         // 12 Dec 2026: while dictating, the user's vocabulary (formatting.yaml) is biased towards too.
         var phrases = CommandPhrases.Hotwords(_data.Commands, mode);
         _speech.SetScreenHotwords(names, mode == Mode.Dictation ? phrases.Concat(_data.Formatting.Hotwords) : phrases);

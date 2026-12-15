@@ -86,6 +86,17 @@ public class DictationEngineTests
         Assert.Equal("I think so.", Clean("Uhhh, I think hmmmm so mmmm").Text);
     }
 
+    [Fact]
+    public void Mm_hmm_and_uh_huh_are_fillers()
+    {
+        // 15 Dec 2026 live run: a stray "Mm-hmm." was typed again and again.
+        Assert.Equal("That works for me.", Clean("Mm-hmm, that works for me.").Text);
+        Assert.Equal("", Clean("Mm-hmm.").Text);
+        Assert.Equal("", Clean("Uh-huh.").Text);
+        Assert.Equal("Okay.", Clean("mhm okay").Text);
+        Assert.Equal("Mm-hmm, that works.", Clean("Mm-hmm, that works.", DictationStyle.Verbatim).Text);
+    }
+
     [Theory]
     [InlineData("to err is human", "To err is human.")]   // in not_fillers
     [InlineData("hm okay", "Hm okay.")]                   // shorter than "hmm"

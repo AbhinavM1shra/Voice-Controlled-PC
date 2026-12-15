@@ -103,6 +103,24 @@ public class ModeRouterTests
     }
 
     [Fact]
+    public void A_command_after_a_filler_is_judged_on_its_own_words()
+    {
+        // 15 Dec 2026 live run: "Mm-hmm." at 0.27 made "command mode" (0.90, 0.97) unsure, and it was typed.
+        var (decision, intent) = new Run(FakeApp.Word).Say("Mm-hmm.:0.27 command:0.90 mode.:0.97 | 0.27");
+
+        Assert.Equal(Mode.Command, decision.Mode);
+        Assert.True(decision.Checks.Confident);
+        Assert.Equal(IntentAction.SetMode, intent!.Action);
+    }
+
+    [Fact]
+    public void Only_fillers_before_a_command_are_left_out_of_its_confidence()
+    {
+        Assert.False(new Run(FakeApp.Word).Say("okay:0.27 command:0.90 mode.:0.97 | 0.27").Decision.Checks.Confident);
+        Assert.False(new Run(FakeApp.Word).Say("um:0.90 command:0.45 mode.:0.97 | 0.45").Decision.Checks.Confident);
+    }
+
+    [Fact]
     public void Stammer_without_word_confidences_falls_back_to_speech_confidence()
     {
         var (decision, _) = new Run(FakeApp.Word).Say("c c close this | 0.55 | hands_free | stammer");

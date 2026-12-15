@@ -117,7 +117,8 @@ dictation_style:
     field_kinds: [terminal, code]
 
 # decided: um, uh, er, hmm, mm. Indian-English particles such as "na" are deliberately NOT fillers.
-fillers: [um, uh, er, hmm, mm]
+# Added 15 Dec 2026 (live run: stray "Mm-hmm." typed again and again): mm-hmm, uh-huh, mhm.
+fillers: [um, uh, er, hmm, mm, mm-hmm, uh-huh, mhm]
 # Held-out fillers count too: any letter may be repeated ("ummmm", "uhhh", "hmmmm"), never
 # shortened ("hm" is not "hmm"). These real words look like a stretched filler and are kept:
 not_fillers: [err]

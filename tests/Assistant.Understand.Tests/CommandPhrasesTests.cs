@@ -12,6 +12,23 @@ public class CommandPhrasesTests
 {
     private static IReadOnlyList<string> For(Mode mode) => CommandPhrases.Hotwords(Run.Data.Commands, mode);
 
+    // 15 Dec 2026 live run: Notepad's tab "Mm-hmm.. Modified." (its first line) was a hotword, and
+    // every unclear sound after it came out "Mm-hmm." Names that read like text are not names.
+    [Theory]
+    [InlineData("Mm-hmm.. Modified.", true)]
+    [InlineData("*Mm-hmm. - Notepad", true)]
+    [InlineData("Thanks for your time.", true)]
+    [InlineData("Can we start now?", true)]
+    [InlineData("Agenda. Modified.", true)]
+    [InlineData("Send", false)]
+    [InlineData("Save As...", false)]
+    [InlineData("notes.txt", false)]
+    [InlineData("Version 2.5", false)]
+    [InlineData("Untitled", false)]
+    [InlineData("Type a message", false)]
+    public void Names_that_read_like_text_are_not_hotwords(string name, bool text) =>
+        Assert.Equal(text, CommandPhrases.ReadsLikeText(name));
+
     [Fact]
     public void Command_mode_has_whole_phrases_and_literal_runs()
     {

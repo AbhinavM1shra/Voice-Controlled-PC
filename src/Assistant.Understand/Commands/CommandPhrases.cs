@@ -13,6 +13,27 @@ namespace Assistant.Understand.Commands;
 /// </summary>
 public static class CommandPhrases
 {
+    /// <summary>
+    /// A control name that reads like text, not a label: it has a sentence end (a full stop,
+    /// question or exclamation mark after a letter, then a space or the end). 15 Dec 2026 live run:
+    /// Notepad names an unsaved tab after its first line ("Mm-hmm.. Modified."), so a stray
+    /// "Mm-hmm." typed there became a hotword, and every unclear sound after it was decoded as
+    /// "Mm-hmm." and typed. Chat messages and document previews read like this too. Labels such as
+    /// "Save As...", "notes.txt" or "Version 2.5" do not.
+    /// </summary>
+    public static bool ReadsLikeText(string name)
+    {
+        for (var i = 1; i < name.Length; i++)
+        {
+            if (name[i] is '.' or '?' or '!' && char.IsLetter(name[i - 1]) && (i + 1 == name.Length || name[i + 1] is ' ' or '.'))
+            {
+                if (name[i] == '.' && i + 1 < name.Length && name[i + 1] == '.' && (i + 2 == name.Length || name[i + 2] == '.')) continue; // "Save As..."
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static IReadOnlyList<string> Hotwords(CommandCatalog catalog, Mode mode)
     {
         var routerMode = mode switch

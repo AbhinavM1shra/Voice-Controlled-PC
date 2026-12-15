@@ -158,7 +158,9 @@ public sealed class ModeRouter
             // v1 simplification: the whole utterance is the phrase, or it is not said alone.
             SaidAlone: best is { IsFull: true },
             Confident: Score.AtLeast(best is { IsFull: true } && best.Command.Args["recovery"] is not null
-                    ? RecoveryConfidence(speech, normalized) : RoutingConfidence(speech, normalized),
+                    ? RecoveryConfidence(speech, normalized)
+                    : best is { IsFull: true } && WithoutLeadingFillers(speech, normalized, body) is double commandWords ? commandWords
+                    : RoutingConfidence(speech, normalized),
                 near is null ? _config.Thresholds.Confident : _config.Thresholds.NearPhraseMinConfidence));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
 
@@ -390,6 +392,23 @@ public sealed class ModeRouter
             .Select(i => i < speech.Words.Count ? speech.Words[i].Conf : null)
             .ToList();
         if (confs.Count == 0 || confs.Any(c => c is null)) return speech.Confidence;
+        return Score.Round(confs.Min(c => c!.Value));
+    }
+
+    /// <summary>
+    /// A command after fillers only ("Mm-hmm. Command mode."): the least sure of the command's own
+    /// words. 15 Dec 2026 live run: "Mm-hmm." at 0.27 before "command mode" at 0.90 and 0.97 made
+    /// the command unsure, and it was typed. The fillers were never part of the command. Null when
+    /// nothing, or something other than fillers, came before the command's words.
+    /// </summary>
+    private double? WithoutLeadingFillers(SpeechResult speech, NormalizedUtterance normalized, IReadOnlyList<NormToken> body)
+    {
+        if (speech.Words.Count == 0 || body.Count == 0) return null;
+        var first = body[0].WordIndex;
+        var before = normalized.Tokens.Where(t => t.WordIndex < first).ToList();
+        if (before.Count == 0 || !before.All(t => _config.IsFiller(t.Text))) return null;
+        var confs = body.Select(t => t.WordIndex).Distinct().Select(i => i < speech.Words.Count ? speech.Words[i].Conf : null).ToList();
+        if (confs.Any(c => c is null)) return null;
         return Score.Round(confs.Min(c => c!.Value));
     }
 
