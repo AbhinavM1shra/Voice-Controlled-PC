@@ -18,6 +18,11 @@ using VoicePc.Bar;
 // Hold Right Shift and speak, or --hands-free.
 //   dotnet run --project src/Assistant.Voice
 
+// Screen perception (16 Dec 2026): per-monitor DPI aware v2 before any window or UI Automation
+// thread exists, so UIA rects, clicks, captures and the numbers overlay are all physical pixels.
+// (The bar used to ask for this when it opened, which --no-bar skipped and came after UIA started.)
+var perMonitorDpi = Dpi.UsePerMonitorV2() || Dpi.ProcessIsPerMonitorAware();
+
 // The window this console runs in, read before anything slow (models, app index) lets the user
 // click elsewhere: commands and dictation never act on it (OwnConsole, 10 Dec).
 var ownConsole = OwnConsole.Capture();
@@ -49,6 +54,10 @@ const string Usage = """
       --gate-snr <dB>    hands-free speech must be this far above the room noise (default 12)
       --gate-drop <dB>   hands-free speech this much quieter than your own is someone else (default 10)
       --gate-confidence <0-1>  hands-free commands heard below this are dropped (default 0.5)
+      --ocr-measure      also OCR the window in front at the start of each utterance and log the
+                         timings and counts (no words); for measuring the screen perception layer
+      --no-ocr           never add OCR text to what the commands can click (sparse windows and the
+                         second try after "click X" finds nothing are off)
       --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
                          OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
 
@@ -57,6 +66,7 @@ const string Usage = """
       slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
       apps [name]       Block 12: the installed apps, or what one name opens
       act on|off, screen, json on|off, hands-free on|off, help, quit
+      ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
     Closing the bar (its X button) quits too.
     """;
 
@@ -106,6 +116,9 @@ status.Refresh();
 pipeline.Escalation.SystemStatus = status.Line;
 pipeline.Escalation.Search = screen;
 
+// Screen perception (16 Dec 2026): the OCR engine, NPU TextRecognizer when Windows serves it to this app, else Windows OCR.
+var (ocr, ocrNotes) = await Assistant.Perception.ScreenTextReaders.BestAsync(CancellationToken.None);
+
 Console.WriteLine("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...");
 VoicePcSpeechSource speech;
 try
@@ -146,7 +159,7 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 // Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
 // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
 var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole);
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, ocr);
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;
@@ -188,6 +201,9 @@ await using var slm = new SlmWatch(assist, session.Print);
 using var slmServer = await StartSlmAsync();
 slm.Changed += session.ModelChanged;
 slm.Start(TimeSpan.FromSeconds(5));
+Console.WriteLine($"  Screen: {(perMonitorDpi ? "per-monitor DPI aware" : "NOT per-monitor DPI aware: numbers and clicks may be off on scaled screens")}; numbers overlay ready (say \"show numbers\")");
+foreach (var note in ocrNotes) Console.WriteLine($"  OCR: {note}");
+if (options.OcrMeasure) Console.WriteLine("  --ocr-measure: each utterance also OCRs the window in front; timings go to the log as \"ocr\" lines");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
 session.Start();
@@ -232,6 +248,9 @@ while (!quit.Task.IsCompleted)
                 break;
             case "screen":
                 session.Post(session.ShowScreenAsync);
+                break;
+            case "ocr":
+                session.Post(() => session.ShowOcrAsync(arg));
                 break;
             case "slm":
                 if (arg is "on" or "off") pipeline.Escalation.Enabled = arg == "on";

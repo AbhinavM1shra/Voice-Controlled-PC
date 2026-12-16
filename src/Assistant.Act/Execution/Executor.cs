@@ -440,6 +440,8 @@ public sealed class Executor : IDisposable, IIntentRunner
             LastTyped = LastTyped,
             AskedOn = work.AskedOn,
             ExpectedApp = ExpectedApp(intent, screen, work.AskedOn),
+            TargetControl = TargetControl(intent, screen, out var targetWindow),
+            TargetWindowRect = targetWindow,
         };
         var start = _time.GetTimestamp();
         ActOutcome outcome;
@@ -491,6 +493,17 @@ public sealed class Executor : IDisposable, IIntentRunner
         var own = latest is not null && latest.SnapshotId == intent.SnapshotId ? latest : FindSnapshot(intent.SnapshotId);
         if (own is not null) return own.FocusedApp;
         return askedOn is { FocusedApp.Process.Length: > 0 } ? askedOn.FocusedApp : null;
+    }
+
+    /// <summary>Week 2: the target control in the snapshot the intent was made from (same id and name), or null.</summary>
+    private ControlInfo? TargetControl(Intent intent, ScreenSnapshot? latest, out IReadOnlyList<int>? windowRect)
+    {
+        windowRect = null;
+        if (intent.Target is not { ControlId: { Length: > 0 } id } target) return null;
+        var own = latest is not null && latest.SnapshotId == intent.SnapshotId ? latest : FindSnapshot(intent.SnapshotId);
+        var control = own?.Controls.FirstOrDefault(c => c.Id == id && c.Name == target.Name);
+        if (control is not null) windowRect = own!.Controls.FirstOrDefault(c => c.Id == "c1" && c.ControlType == "Window")?.Rect;
+        return control;
     }
 
     private ScreenSnapshot? FindSnapshot(int snapshotId)

@@ -205,6 +205,33 @@ public interface INumberOverlay
     void Hide();
 
     bool IsShown { get; }
+
+    /// <summary>
+    /// Week 2 ("which one?", 16 Dec 2026): draw <paramref name="numbers"/> and remember that only
+    /// <paramref name="subset"/> is meant to be shown (null: all of them), so a redraw after a new
+    /// read keeps to it. <see cref="Show(IReadOnlyList{ValueTuple{int, IReadOnlyList{int}}})"/> and
+    /// <see cref="Hide"/> forget the subset.
+    /// </summary>
+    void Show(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers, IReadOnlyCollection<int>? subset) => Show(numbers);
+
+    /// <summary>The numbers a "which one?" question showed, or null when all are shown (or none).</summary>
+    IReadOnlyCollection<int>? Subset => null;
+}
+
+/// <summary>
+/// Clicks at a point on the screen (screen perception, Week 2): for text OCR read, which has no
+/// UI Automation element. Physical pixels (the process is per-monitor DPI aware).
+/// </summary>
+public interface IPointer
+{
+    /// <summary>The top-level window under the point (0 for none), not counting click-through windows such as the numbers.</summary>
+    nint WindowAt(int x, int y);
+
+    /// <summary>Moves the pointer there and clicks the left button. False when Windows refused the input.</summary>
+    bool Click(int x, int y);
+
+    /// <summary>The window's rect [x, y, width, height] as GetWindowRect gives it (as UI Automation reports a window), or null.</summary>
+    IReadOnlyList<int>? WindowRect(nint window);
 }
 
 /// <summary>Everything a handler may touch.</summary>
@@ -212,6 +239,9 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
 {
     /// <summary>The numbers overlay (Block 12's "number + grid overlays"); null until one is built: show_numbers is then not_supported.</summary>
     public INumberOverlay? Overlay { get; init; }
+
+    /// <summary>Clicks by position (Week 2); null: text OCR read cannot be clicked (not_supported).</summary>
+    public IPointer? Pointer { get; init; }
 
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()

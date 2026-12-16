@@ -83,7 +83,16 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
 
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
+        // Screen perception, Week 2: text OCR read has no element; it is clicked where it was seen.
+        if (ActionTargets.Classify(context) == TargetKind.Point) return await ClickAtAsync(context, cancel).ConfigureAwait(false);
         var (element, failure) = await TargetAsync(context, cancel).ConfigureAwait(false);
+        if (failure is { Error: ActionErrors.TargetGone } && CanClickWhereSeen(context))
+        {
+            // A text label, or an element OCR named, that UI Automation cannot find by name (a label
+            // merged from several nodes, an icon button's name that is OCR's): click where it was.
+            context.Note("not found through UI Automation: clicked where it was seen");
+            return await ClickAtAsync(context, cancel).ConfigureAwait(false);
+        }
         if (failure is not null) return failure;
         // A toggle button ("click Bold"): flip it with the Toggle pattern and check the new state
         // (review issue 6). Invoke would press it too, but could not say whether it changed.
@@ -133,6 +142,72 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
     {
         var now = FocusedOrNull();
         return now is not null && (before is null || !now.SameAs(before));
+    }
+
+    /// <summary>A target seen on screen with a rect, that UI Automation could not hand over: a text label or an OCR-named element.</summary>
+    private bool CanClickWhereSeen(ActContext context) =>
+        Platform.Pointer is not null && context.TargetControl is { } seen && ScreenRect.IsUsable(seen.Rect)
+        && (seen.Source is not null || (seen.ControlType == "Text" && seen.Patterns.Count == 0));
+
+    /// <summary>Window rects closer than this (pixels) are the same place: the text read is still where it was.</summary>
+    public const int SamePlaceTolerance = 4;
+
+    /// <summary>
+    /// Week 2: a left click at the centre of the target's rect, as read with its snapshot. Refused
+    /// (target_gone) when the window has moved or resized since, or another window is over the spot.
+    /// Verified as invoke is: the foreground window, the window count or the focus changes within
+    /// ChangeWait; otherwise done, verified false (a click on plain text may change nothing visible).
+    /// </summary>
+    internal async Task<ActOutcome> ClickAtAsync(ActContext context, CancellationToken cancel)
+    {
+        if (Platform.Pointer is not { } pointer) return ActOutcome.NotSupported(context.Intent.Action);
+        if (context.TargetControl is not { } seen || !ScreenRect.IsUsable(seen.Rect)) return Gone(context, "no place on screen is known for it");
+        var foreground = Windows.Foreground();
+        if (foreground == 0) return Gone(context, "no window is in front");
+
+        if (context.TargetWindowRect is { Count: 4 } windowThen && pointer.WindowRect(foreground) is { } windowNow && !SamePlace(windowThen, windowNow))
+        {
+            return Gone(context, "the window moved or changed size since the text was read");
+        }
+
+        var (x, y) = PerceptionFusion.ClickPoint(seen.Rect);
+        if (!InFront(pointer.WindowAt(x, y), foreground))
+        {
+            // The numbers are click-through, but hide them and look again before giving up.
+            if (Platform.Overlay is { IsShown: true } overlay)
+            {
+                overlay.Hide();
+                await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
+            }
+            if (!InFront(pointer.WindowAt(x, y), foreground)) return Gone(context, "another window is over that spot");
+        }
+
+        var windowCount = Windows.TopLevelWindows().Count;
+        var focused = FocusedOrNull();
+        if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
+        context.Note($"clicked at {x},{y} ({seen.Source ?? "uia"} target)");
+
+        bool changed;
+        using (context.Verifying())
+        {
+            changed = await WaitForAsync(() =>
+                Windows.Foreground() != foreground
+                || Windows.TopLevelWindows().Count != windowCount
+                || FocusMoved(focused), Timings.ChangeWait, cancel).ConfigureAwait(false);
+        }
+        return ActOutcome.Done(ExecMethod.Mouse, Say.Name(SayKeys.InvokeDone, context.TargetName), verified: changed);
+    }
+
+    private bool InFront(nint under, nint foreground) =>
+        under != 0 && (under == foreground || Windows.ProcessIdOf(under) == Windows.ProcessIdOf(foreground));
+
+    private static bool SamePlace(IReadOnlyList<int> a, IReadOnlyList<int> b) =>
+        Enumerable.Range(0, 4).All(i => Math.Abs(a[i] - b[i]) <= SamePlaceTolerance);
+
+    private static ActOutcome Gone(ActContext context, string why)
+    {
+        context.Note($"not clicked: {why}");
+        return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, context.TargetName));
     }
 }
 

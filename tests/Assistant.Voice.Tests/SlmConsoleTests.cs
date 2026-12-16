@@ -45,6 +45,9 @@ public class SlmConsoleTests
         Assert.False(VoiceOptions.Parse([]).CheckSlm);
         Assert.True(VoiceOptions.Parse(["--slm"]).CheckSlm);
         Assert.False(VoiceOptions.Parse(["--no-slm-start"]).StartSlm);
+        // 16 Dec 2026, screen perception: OCR alongside each utterance is for measuring, off by default.
+        Assert.False(VoiceOptions.Parse([]).OcrMeasure);
+        Assert.True(VoiceOptions.Parse(["--ocr-measure"]).OcrMeasure);
     }
 
     [Fact]

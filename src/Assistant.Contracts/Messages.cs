@@ -145,6 +145,19 @@ public sealed record ControlInfo(
     /// <summary>Optional (Phase 3): the control's state as read: "checked", "unchecked", "value=50", "expanded", "collapsed", "selected".</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? State { get; init; }
+
+    /// <summary>
+    /// Optional (screen perception, Week 2, 16 Dec 2026): where the control came from when it is
+    /// not plain UI Automation. "ocr": text read off the screen, with no UI Automation element
+    /// (acted on by clicking its rect). "uia_ocr": a UI Automation element that had no name, named
+    /// from the text OCR read inside it. Left out for UI Automation's own controls.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; init; }
+
+    /// <summary>Optional (Week 2): 0-1, how sure the source was of the name, when it says (Windows.Media.Ocr does not).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SourceConfidence { get; init; }
 }
 
 /// <summary>screen.snapshot: what is on screen right now.</summary>

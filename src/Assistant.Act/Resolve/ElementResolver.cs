@@ -15,6 +15,8 @@ public enum TargetKind
     FocusedField,
     /// <summary>A named control in the foreground window.</summary>
     Control,
+    /// <summary>Screen perception, Week 2: a place on screen (text OCR read): clicked by position, no element.</summary>
+    Point,
 }
 
 /// <summary>Decides the <see cref="TargetKind"/> for an intent. Mirrors the target column of data/commands.yaml.</summary>
@@ -41,6 +43,10 @@ public static class ActionTargets
         if (FieldActions.Contains(intent.Action)) return TargetKind.FocusedField;
         if (intent.Action == IntentAction.Focus && context.Arg("direction") is not null) return TargetKind.FocusedField;
         if (target is null) return intent.Action == IntentAction.Scroll ? TargetKind.Window : TargetKind.None;
+        if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber && context.TargetControl is { } seen && PerceptionFusion.ByPosition(seen))
+        {
+            return TargetKind.Point;
+        }
         if (context.Snapshot?.FocusedField is { } field && field.Name == target.Name && field.ControlType == target.ControlType)
         {
             return TargetKind.FocusedField;

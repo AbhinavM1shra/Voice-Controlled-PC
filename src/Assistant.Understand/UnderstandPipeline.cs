@@ -159,6 +159,18 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
 
+    /// <summary>
+    /// Screen perception, Week 2 (16 Dec 2026): the words are a command with a &lt;control&gt; slot
+    /// ("click Programmer") whose name fits nothing on <paramref name="screen"/>. The voice session
+    /// then reads the window with OCR and tries once more before Block 6b is asked. Reads only: no
+    /// state changes, no intent ids used.
+    /// </summary>
+    public bool MissesControl(SpeechResult speech, ScreenSnapshot screen)
+    {
+        var route = _router.Route(speech, screen, State, _clock);
+        return route.Decision.Mode == Mode.Command && route.Match is { } match && _commands.FindsNoControl(match, screen);
+    }
+
     public void Forget(int intentId) => Escalation.Forget(intentId);
 
     /// <summary>

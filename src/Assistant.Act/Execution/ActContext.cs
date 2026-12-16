@@ -45,6 +45,16 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     public FocusedApp? ExpectedApp { get; init; }
 
     /// <summary>
+    /// Screen perception, Week 2: the intent's target as the snapshot it was made from lists it
+    /// (found by the executor in the screen model's recent snapshots), with its rect and source. Null
+    /// when there is no target control or that snapshot is forgotten.
+    /// </summary>
+    public ControlInfo? TargetControl { get; init; }
+
+    /// <summary>The window's rect in the snapshot <see cref="TargetControl"/> came from (its c1), or null.</summary>
+    public IReadOnlyList<int>? TargetWindowRect { get; init; }
+
+    /// <summary>
     /// Set by open_app, switch_app, close_window and minimize_window when done (or already so): the
     /// app now in front. The next steps of the same utterance check against it ("switch to word and
     /// select all"), not against the snapshot they were made from.

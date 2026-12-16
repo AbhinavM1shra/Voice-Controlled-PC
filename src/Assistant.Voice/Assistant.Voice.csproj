@@ -4,7 +4,9 @@
        -> Blocks 9 + 10. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- 16 Dec 2026: a versioned Windows TFM for Assistant.Perception (Windows.Media.Ocr). -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RootNamespace>Assistant.Voice</RootNamespace>
     <!-- Block 6b: SlmServer's job object (LibraryImport). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -14,6 +16,8 @@
     <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
     <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+    <!-- Screen perception (16 Dec 2026): window capture and OCR. -->
+    <ProjectReference Include="..\Assistant.Perception\Assistant.Perception.csproj" />
     <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
     <!-- Block 11: the partner's status bar (a WPF library since 4a4537b), hosted in this process. -->
     <ProjectReference Include="..\VoicePc.Bar\VoicePc.Bar.csproj" />

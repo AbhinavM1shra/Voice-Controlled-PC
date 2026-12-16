@@ -40,9 +40,38 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--log <file>` or `--log none` | The utterance log. Default `logs/voice-log.jsonl`: ids, confidences and timings, no words. |
 | `--log-words` | Also log the words heard. Development only. |
 | `--json`, `--pretty` | Also print the contract messages. |
+| `--no-ocr` | Never add OCR text to the controls commands can click (see "OCR (screen text)"). |
+| `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
-`json on|off`, `hands-free on|off`, `help`, `quit`.
+`ocr [x2]`, `json on|off`, `hands-free on|off`, `help`, `quit`.
+
+### Numbers on screen
+
+Say **show numbers** and every control it can act on in the window in front gets a number; say the
+number ("5", or "click 5") to click it. The numbers go away after a click, when another app comes to
+the front, or with **hide numbers**. While they are shown, the numbers stay on the same controls even
+as the window is read again. They are drawn in a click-through window that never takes the focus and
+is left out of screenshots.
+
+### OCR (screen text)
+
+`ocr` typed in the console reads the text of the app window behind it with Windows OCR and prints
+the lines found with timings (`ocr x2` enlarges the image first, for small text).
+
+Commands use OCR in two cases. When UI Automation finds fewer than 8 named controls in the window,
+or 3 or more clickable controls with no name, the window is read with OCR while you are still
+speaking. And when "click <name>" matches nothing, the window is read once and the command is tried
+again before the language model is asked. OCR text then becomes targets like any control: unnamed
+buttons get the text inside them as their name, text already in a named control is skipped, and
+the rest can be clicked by name or number ("show numbers" numbers it after UI Automation's). Text
+with no UI Automation element is clicked at its centre, and only if the window has not moved and no
+other window covers the spot. `--no-ocr` turns this off.
+
+When two controls fit "click <name>" equally ("Send, or Send?"), only those two controls get numbers
+on screen; say the name or the number. Images stay in memory and the log keeps
+counts and timings only, never the words. The NPU text recognizer (Windows AI) needs the app to be packaged, so for now
+Windows OCR is used; the start-up lines say which.
 
 ### The language model (optional)
 
@@ -77,7 +106,8 @@ one command from a numbered menu instead of planning.
 | 9 | Safety gate: run, ask first, or drop | `Assistant.Act/Safety` |
 | 10 | Does it, then checks that it happened; one retry on another path | `Assistant.Act` |
 | 11 | The Voice Island | `VoicePc.Bar`, `VoicePc.Feedback`, fed by `Assistant.Voice` |
-| 12 | Reads the window in front and the installed apps | `Assistant.Act/Platform/Windows`, `Assistant.Voice/AppIndex` |
+| 12 | Reads the window in front and the installed apps; the numbers overlay | `Assistant.Act/Platform/Windows`, `Assistant.Voice/AppIndex` |
+| 12b | Screen capture and OCR | `Assistant.Perception` |
 
 `Assistant.Voice` is the program: it wires the blocks together. `VoicePc.Core` holds the speech
 blocks' shared types, and `VoicePc.Routing` the app name index and focus tracking types.

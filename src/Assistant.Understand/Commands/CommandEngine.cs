@@ -115,6 +115,11 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                         return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, none, heard, span);
                     }
                     target = Targets.Of(numbered, screen);
+                    // 16 Dec 2026 (Week 1 logs): the number is one of the few on screen, a closed set,
+                    // yet Parakeet scores number words low ("click fourteen" 0.32-0.58), so every
+                    // other "click N" in Calculator was dropped. A number that is on screen takes
+                    // Block 9's exact-phrase bands: runs from 0.50, asks from 0.30. Risky names still ask.
+                    exactSlot = true;
                 }
                 break;
             case SlotKind.Keys:

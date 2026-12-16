@@ -204,6 +204,18 @@ public class CommandBatchTests
     }
 
     [Fact]
+    public void The_window_itself_gets_no_number_on_screen()
+    {
+        // 16 Dec 2026: the live screen model's c1 is the window; a "1" on its edge would read as a stray label.
+        ControlInfo[] controls =
+        [
+            new("c1", "Document1 - Word", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true),
+            new("c2", "Bold", "Button", "", [100, 10, 30, 30], [ControlPattern.Toggle], true),
+        ];
+        Assert.Equal([2], ShowNumbersHandler.Numbered(controls).Select(n => n.Number));
+    }
+
+    [Fact]
     public async Task Show_numbers_keeps_the_last_dictation_for_scratch_that()
     {
         var (_, run) = Desktop(overlay: new FakeOverlay());

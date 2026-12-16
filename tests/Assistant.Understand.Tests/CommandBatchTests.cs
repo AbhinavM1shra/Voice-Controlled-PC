@@ -119,6 +119,19 @@ public class CommandBatchTests
         Assert.Equal(name, intent.Target.Name);
     }
 
+    [Theory]
+    [InlineData("click two | 0.55")]
+    [InlineData("two | 0.35")]
+    public void A_number_on_screen_is_an_exact_slot_so_a_soft_number_word_is_not_dropped(string said)
+    {
+        // Week 1 logs, 16 Dec: "click fourteen" heard at 0.32-0.58 in Calculator was dropped every
+        // other time. The number is one of the few on screen: Block 9's exact-phrase bands apply.
+        var (_, intent) = CommandMode().Say(said);
+
+        Assert.Equal(IntentAction.ClickNumber, intent!.Action);
+        Assert.True(intent.Args[CommandEngine.ExactPhraseArg]!.GetValue<bool>());
+    }
+
     [Fact]
     public void Click_a_number_that_is_not_on_screen_is_kind_none_no_such_number()
     {
