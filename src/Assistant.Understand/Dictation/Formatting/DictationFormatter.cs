@@ -92,13 +92,18 @@ public sealed class DictationFormatter(FormattingRules rules)
     /// </summary>
     internal static string KeyOf(string core)
     {
+        var sb = new StringBuilder(core.Length);
         var lower = core.ToLowerInvariant();
-        var sb = new StringBuilder(lower.Length);
-        for (var i = 0; i < lower.Length; i++)
+        for (var k = 0; k < lower.Length; k++)
         {
-            var ch = lower[i];
-            if (ch is '\'' or '’') continue;
-            if (ch == '.' && !(i > 0 && char.IsAsciiDigit(lower[i - 1]) && i + 1 < lower.Length && char.IsAsciiDigit(lower[i + 1]))) continue;
+            var ch = lower[k];
+            // A decimal point stays (15 Dec 2026: "$2.5 lakh" was typed "$25 lakh"); "p.m." -> "pm".
+            if (ch == '.' && k > 0 && k + 1 < lower.Length && char.IsAsciiDigit(lower[k - 1]) && char.IsAsciiDigit(lower[k + 1]))
+            {
+                sb.Append(ch);
+                continue;
+            }
+            if (ch is '\'' or '’' or '.') continue;
             sb.Append(ch);
         }
         return sb.ToString();
@@ -162,6 +167,7 @@ public sealed class DictationFormatter(FormattingRules rules)
                 || (context.AppProcess is { } app && r.DigitsApps.Contains(TextNorm.Simplify(app)));
             _preferDigits = PrefersDigits(context.TextBefore);
             _in = ApplyVocabulary(_in);
+            _in = ApplyEmail(_in);
 
             var i = 0;
             while (i < _in.Count)
@@ -187,6 +193,7 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (Title(i) is int ti) return ti;
             if (Override(i) is int o) return o;
             if (DigitRun(i) is int d) return d;
+            if (Phone(i) is int ph) return ph;
             if (ClockTime(i) is int t) return t;
             if (Date(i) is int dt) return dt;
             if (Year(i) is int y) return y;
@@ -251,7 +258,7 @@ public sealed class DictationFormatter(FormattingRules rules)
             var tok = _in[i];
             if (!r.Titles.TryGetValue(tok.Key, out var written) || tok.Trail.Length > 0 || i + 1 >= _in.Count) return null;
             var next = _in[i + 1];
-            if (next.Lead.Length > 0 || next.Core.Length == 0 || !char.IsUpper(next.Core[0]) || !next.Core.All(c => char.IsLetter(c) || c is '-' or '\'' or '’')) return null;
+            if (next.Lead.Length > 0 || next.Core.Length == 0 || next.Core == "I" || !char.IsUpper(next.Core[0]) || !next.Core.All(c => char.IsLetter(c) || c is '-' or '\'' or '’')) return null;
             if (_out.Count > 0 && _out[^1].Trail.Length == 0 && Determiners.Contains(LastWordKey(_out[^1]).ToLowerInvariant())) return null;
             return Emit(i, i + 1, written, "title");
         }
@@ -289,8 +296,91 @@ public sealed class DictationFormatter(FormattingRules rules)
 
         // ---- digit runs ----------------------------------------------------------------
 
-        /// <summary>"four two four two" -> 4242; "nine eight oh one" -> 9801. A code, PIN or phone number.</summary>
+        /// <summary>
+        /// Digits read one at a time: "four two four two" -> 4242, "nine eight oh one" -> 9801, "double
+        /// seven" -> 77. 15 Dec 2026: "room 2 zero four" -> "room 204". A run of two or more joins when it
+        /// says zero, oh, double or triple, mixes figures with words, follows an identifier word ("room",
+        /// "flat", "extension"), or is numbers.digit_run_min long. "or", "and" and "to" end a run ("2 or 3").
+        /// </summary>
         private int? DigitRun(int i)
+        {
+            var sb = new StringBuilder();
+            var k = i;
+            var end = i;
+            var endLen = 0;
+            var strong = false;
+            var figure = false;
+            var word = false;
+            while (k < _in.Count)
+            {
+                var t = _in[k];
+                if (k > i && (t.Locked || t.Lead.Length > 0)) break;
+                var key = t.Key;
+                // "double seven", "triple zero".
+                if (key is "double" or "triple" && t.Trail.Length == 0 && k + 1 < _in.Count && !_in[k + 1].Locked && _in[k + 1].Lead.Length == 0
+                    && SingleDigit(_in[k + 1].Key, true) is int rep)
+                {
+                    sb.Append((char)('0' + rep), key == "double" ? 2 : 3);
+                    strong = true;
+                    word = true;
+                    k += 2;
+                    end = k;
+                    endLen = sb.Length;
+                    if (_in[k - 1].Trail.Length > 0) break;
+                    continue;
+                }
+                if (SingleDigit(key, sb.Length > 0) is not int digit) break;
+                if (key.Length == 1 && char.IsAsciiDigit(key[0])) figure = true;
+                else word = true;
+                if (key is "zero" or "oh" or "o") strong = true;
+                sb.Append((char)('0' + digit));
+                k++;
+                // A run never ends on "oh": "two oh my" is not 20.
+                if (key is not ("oh" or "o")) { end = k; endLen = sb.Length; }
+                if (t.Trail.Length > 0) break;
+            }
+            var digits = sb.ToString(0, endLen);
+            if (digits.Length < 2) return null;
+            // "seven oh five am", "at seven oh five": a clock time, not a code.
+            if (digits.Length is 3 or 4 && !IdentifierBefore() && (Meridiem(end) is not null
+                || _out.Count > 0 && _out[^1].Trail.Length == 0 && r.TimeCues.Contains(LastWordKey(_out[^1])))) return null;
+            var join =digits.Length >= r.DigitRunMin || strong || (figure && word) || IdentifierBefore();
+            if (!join) return null;
+            // "B four zero two" -> B402 (a flat, a room; feedback round 2, 15 Dec 2026): one capital letter right before joins the digits.
+            if (_out.Count > 0 && _out[^1] is { Trail.Length: 0, Core: [var letter] } before && !before.Locked && char.IsAsciiLetterUpper(letter)
+                && letter is not ('I' or 'A') && _in[i].Lead.Length == 0)
+            {
+                _out.RemoveAt(_out.Count - 1);
+                var said = before.Core + " " + Said(i, end);
+                var tok = new Tok(before.Lead, before.Core + digits, _in[end - 1].Trail, locked: true);
+                _out.Add(tok);
+                _edits.Add(new("digit_run", said, tok.Core));
+                return end;
+            }
+            return Emit(i, end, digits, "digit_run");
+        }
+
+        private static int? SingleDigit(string key, bool inRun)
+        {
+            if (key.Length == 1 && char.IsAsciiDigit(key[0])) return key[0] - '0';
+            if (key is "oh" or "o") return inRun ? 0 : null;
+            return NumberWords.IsUnit(key) && NumberWords.TryDigit(key, out var d) ? d : null;
+        }
+
+        /// <summary>The word just written is an identifier word ("room", "flat", "PIN"): its number is never grouped.</summary>
+        private bool IdentifierBefore() =>
+            _out.Count > 0 && _out[^1].Trail.Length == 0 && r.IdentifierWords.Contains(LastWordKey(_out[^1]));
+
+        // ---- phone numbers ----------------------------------------------------------------
+
+        /// <summary>
+        /// 15 Dec 2026: "my number is 9,876,543,210" -> 9876543210, "call me on 98765 43210" -> 9876543210.
+        /// One or more figure groups, joined without separators, when a phone cue is in the words before
+        /// (numbers.phone.cues) and there are at least phone.min_digits digits, or when the digits look like
+        /// a phone number on their own (ten starting 6 to 9; 11 to 13 starting 0, 91 or +) and no counted
+        /// word follows ("9,876,543,210 people" stays).
+        /// </summary>
+        private int? Phone(int i)
         {
             var sb = new StringBuilder();
             var k = i;
@@ -298,33 +388,132 @@ public sealed class DictationFormatter(FormattingRules rules)
             {
                 var t = _in[k];
                 if (k > i && (t.Locked || t.Lead.Length > 0)) break;
-                var key = t.Key;
-                int digit;
-                if (key.Length == 1 && char.IsAsciiDigit(key[0])) digit = key[0] - '0';
-                else if (NumberWords.IsUnit(key)) NumberWords.TryDigit(key, out digit);
-                else if (key is "oh" or "o" && sb.Length > 0) digit = 0;
-                else break;
-                sb.Append((char)('0' + digit));
+                if (!IsFigureGroup(t.Core)) break;
+                sb.Append(t.Core.Replace(",", ""));
                 k++;
                 if (t.Trail.Length > 0) break;
             }
-            if (sb.Length < r.DigitRunMin) return null;
-            // A short run that reads as a clock time is the time rule's: "at seven oh five", "seven oh five am".
-            if (sb.Length < 4 && Hour(i, out _) && Minute(i + 1, out _, out var afterMinute) && afterMinute == k
-                && (MeridiemAfter(k).Written is not null || _out.Count > 0 && r.TimeCues.Contains(_out[^1].Key) && _out[^1].Trail.Length == 0))
-                return null;
-            // "B four zero two" -> B402 (a flat, a room): one capital letter right before joins the digits.
-            if (_out.Count > 0 && _out[^1] is { Trail.Length: 0, Core: [var letter] } before && !before.Locked && char.IsAsciiLetterUpper(letter)
-                && letter is not ('I' or 'A') && _in[i].Lead.Length == 0)
+            if (k == i) return null;
+            var digits = sb.ToString();
+            // "plus 91 98765 43210": the spoken plus is the sign.
+            var plusWord = _out.Count > 0 && !_out[^1].Locked && _out[^1].Key == "plus" && _out[^1].Trail.Length == 0 && _in[i].Lead.Length == 0;
+            var plus = plusWord || _in[i].Lead.EndsWith('+');
+            var shape = digits.Length == 10 && digits[0] is >= '6' and <= '9'
+                || digits.Length is >= 11 and <= 13 && (digits[0] == '0' || digits.StartsWith("91", StringComparison.Ordinal) || plus);
+            var cue = digits.Length >= r.PhoneMinDigits && digits.Length <= 15 && PhoneCueBefore();
+            if (!cue && !(shape && !CountedWordAt(k))) return null;
+            var written = r.PhoneSpaced && digits.Length == 10 ? digits[..5] + " " + digits[5..] : digits;
+            if (!plusWord) return Emit(i, k, written, "phone");
+            var sign = _out[^1];
+            _out.RemoveAt(_out.Count - 1);
+            var next = Emit(i, k, "+" + written, "phone");
+            _out[^1].Lead = sign.Lead + _out[^1].Lead;
+            return next;
+        }
+
+        /// <summary>"98765", "9,876,543,210": figures only, maybe with the recogniser's commas, no decimal point.</summary>
+        private static bool IsFigureGroup(string core) =>
+            core.Length > 0 && char.IsAsciiDigit(core[0]) && char.IsAsciiDigit(core[^1]) && core.All(c => char.IsAsciiDigit(c) || c == ',');
+
+        /// <summary>A phone cue in the few words before, in this sentence: "my number is", "call me on", "WhatsApp".</summary>
+        private bool PhoneCueBefore()
+        {
+            for (var k = _out.Count - 1; k >= 0 && k >= _out.Count - 5; k--)
             {
-                _out.RemoveAt(_out.Count - 1);
-                var said = before.Core + " " + Said(i, k);
-                var tok = new Tok(before.Lead, before.Core + sb, _in[k - 1].Trail, locked: true);
-                _out.Add(tok);
-                _edits.Add(new("digit_run", said, tok.Core));
-                return k;
+                var t = _out[k];
+                if (k < _out.Count - 1 && t.Trail.IndexOfAny(SentenceEnds) >= 0) return false;
+                var key = LastWordKey(t);
+                if (!r.PhoneCues.Contains(key)) continue;
+                // "the number of people is 1,000,000" is a count.
+                if (key == "number" && k + 1 < _out.Count && LastWordKey(_out[k + 1]) == "of") continue;
+                return true;
             }
-            return Emit(i, k, sb.ToString(), "digit_run");
+            return false;
+        }
+
+        /// <summary>A lowercase word right after the number that it counts: "9,876,543,210 people".</summary>
+        private bool CountedWordAt(int k)
+        {
+            if (k >= _in.Count || _in[k - 1].Trail.Length > 0) return false;
+            var core = _in[k].Core;
+            if (core.Length == 0 || !char.IsLower(core[0])) return false;
+            return _in[k].Key is not ("and" or "or" or "is" or "was" or "to" or "for" or "if" or "on" or "at" or "please" or "but" or "so" or "then" or "anytime" or "any");
+        }
+
+
+        // ---- email addresses ----------------------------------------------------------------
+
+        /// <summary>
+        /// 15 Dec 2026: "amit.test at example.com" -> "amit.test@example.com", "amit dot test at example dot
+        /// com" -> the same. The right of "at" must be a domain (a dotted name, or words joined by "dot"
+        /// ending in a top-level domain, email.tlds); the left a name, with "dot", "underscore" or "dash"
+        /// between its parts. A plain name ("amit at example.com") needs an email cue just before it.
+        /// </summary>
+        private List<Tok> ApplyEmail(List<Tok> toks)
+        {
+            if (r.EmailTlds.Count == 0) return toks;
+            for (var at = 1; at < toks.Count - 1; at++)
+            {
+                var t = toks[at];
+                if (t.Key != "at" || t.Lead.Length > 0 || t.Trail.Length > 0 || toks[at - 1].Trail.Length > 0) continue;
+                if (Domain(toks, at + 1) is not { } domain) continue;
+                if (Local(toks, at - 1) is not { } local) continue;
+                var cue = false;
+                for (var k = local.Start - 1; k >= 0 && k >= local.Start - 4 && !cue; k--) cue = r.EmailCues.Contains(toks[k].Key);
+                if (!local.Marked && !cue) continue;
+                var address = (local.Text + "@" + domain.Text).ToLowerInvariant();
+                var said = string.Join(' ', toks.Skip(local.Start).Take(domain.End - local.Start).Select(x => x.Core));
+                var tok = new Tok(toks[local.Start].Lead, address, toks[domain.End - 1].Trail, locked: true);
+                toks = [.. toks.Take(local.Start), tok, .. toks.Skip(domain.End)];
+                _edits.Add(new("email", said, address));
+                at = local.Start;
+            }
+            return toks;
+        }
+
+        private static bool IsAddressPart(string core) =>
+            core.Length > 0 && char.IsLetterOrDigit(core[0]) && char.IsLetterOrDigit(core[^1]) && core.All(c => char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or '+');
+
+        private static string? Joiner(string key) => key switch { "dot" or "period" => ".", "underscore" => "_", "dash" or "hyphen" => "-", _ => null };
+
+        /// <summary>The domain from k: "example.com", or "example dot co dot in". Returns the address text and the index after it.</summary>
+        private (string Text, int End)? Domain(List<Tok> toks, int k)
+        {
+            var first = toks[k];
+            if (first.Lead.Length > 0 || !IsAddressPart(first.Core)) return null;
+            var text = first.Core;
+            var end = k + 1;
+            // Spoken dots: "example dot com".
+            while (end + 1 < toks.Count && toks[end - 1].Trail.Length == 0 && toks[end].Key is "dot" && toks[end].Trail.Length == 0
+                && toks[end + 1].Lead.Length == 0 && IsAddressPart(toks[end + 1].Core))
+            {
+                text += "." + toks[end + 1].Core;
+                end += 2;
+            }
+            var dot = text.LastIndexOf('.');
+            if (dot <= 0 || dot == text.Length - 1) return null;
+            var tld = text[(dot + 1)..].ToLowerInvariant();
+            // A written domain needs a letters-only ending ("example.com"); a spoken one a known ending.
+            if (!tld.All(char.IsAsciiLetter) || tld.Length < 2) return null;
+            if (end > k + 1 && !r.EmailTlds.Contains(tld)) return null;
+            return (text, end);
+        }
+
+        /// <summary>The name before "at" ending at k: "amit.test", or "amit dot test", "first underscore last".</summary>
+        private static (string Text, int Start, bool Marked)? Local(List<Tok> toks, int k)
+        {
+            if (!IsAddressPart(toks[k].Core)) return null;
+            var text = toks[k].Core;
+            var start = k;
+            var marked = text.Any(c => c is '.' or '_' or '+' || char.IsAsciiDigit(c));
+            while (start >= 2 && Joiner(toks[start - 1].Key) is { } j && toks[start - 1].Lead.Length == 0 && toks[start - 1].Trail.Length == 0
+                && toks[start].Lead.Length == 0 && toks[start - 2].Trail.Length == 0 && IsAddressPart(toks[start - 2].Core))
+            {
+                text = toks[start - 2].Core + j + text;
+                start -= 2;
+                marked = true;
+            }
+            return (text, start, marked);
         }
 
         // ---- times, dates, years ------------------------------------------------------
@@ -579,6 +768,21 @@ public sealed class DictationFormatter(FormattingRules rules)
             // 1. Idioms keep their words: "no one", "one of", "the first".
             if (!n.FromDigits && InIdiom(i, end)) return CopyWords(i, end);
 
+            // 1b. Lakh and crore are rupees (15 Dec 2026): the recogniser's "$2.5 lakh" -> "₹2.5 lakh".
+            // A "dollars" said after it still makes dollars (rule 2).
+            if (first.Lead.EndsWith('$') && RupeeScaleIn(i, end) && CurrencyAt(end) is null)
+            {
+                first.Lead = first.Lead[..^1] + r.Rupee;
+                _edits.Add(new("currency", "$", r.Rupee));
+            }
+
+            // 1c. Model codes said in groups (15 Dec 2026): "SR 6 50" -> SR650, "SR six fifty" -> SR650.
+            if (!n.IsOrdinal && ModelCode(i) is int code) return code;
+
+            // 1d. Identifiers are never grouped (15 Dec 2026): "order 1,234,567" -> "order 1234567".
+            if (!n.IsOrdinal && !n.IsDecimal && !n.IsVersion && n.Scale is null && IdentifierBefore() && (n.FromDigits || n.Value >= r.WordsBelow))
+                return Emit(i, end, n.Digits.Replace(",", ""), "identifier");
+
             // 2. Money: "five hundred dollars", "$" from a following currency word, cents.
             if (!n.IsOrdinal && !n.IsVersion && CurrencyAt(end) is { } cur)
             {
@@ -758,7 +962,66 @@ public sealed class DictationFormatter(FormattingRules rules)
             // "Pixel eight.", "Galaxy S twenty four Ultra": a capitalised word, then the number at a clause end or before a suffix.
             var clauseEnd = end >= _in.Count || _in[end - 1].Trail.Length > 0 || r.ModelSuffixes.Contains(_in[end].Key)
                 || (_in[end].Core.Length > 0 && char.IsUpper(_in[end].Core[0]));
-            return char.IsUpper(core[0]) && core != "I" && clauseEnd ? new(false) : null;
+            // 15 Dec 2026: inside a run of capitalised words ("the Yoga Slim seven on ...") the number is part of the name.
+            var run = _out.Count >= 2 && _out[^2].Trail.Length == 0 && _out[^2].Core.Length > 0 && char.IsUpper(_out[^2].Core[0]) && _out[^2].Core != "I"
+                && !(_out.Count < 3 || _out[^3].Trail.IndexOfAny(SentenceEnds) >= 0);
+            return char.IsUpper(core[0]) && core != "I" && (clauseEnd || run) ? new(false) : null;
+        }
+
+        /// <summary>Whether a rupee scale word ("lakh", "crore") is in the number or right after it.</summary>
+        private bool RupeeScaleIn(int i, int end)
+        {
+            for (var k = i; k < end; k++) if (r.RupeeScales.Contains(_in[k].Key)) return true;
+            return end < _in.Count && _in[end - 1].Trail.Length == 0 && r.RupeeScales.Contains(_in[end].Key);
+        }
+
+        /// <summary>
+        /// "SR 6 50" -> SR650, "SR six fifty" -> SR650 (15 Dec 2026): a short all-capital name
+        /// (numbers.model_code_letters, not a brand like "RTX" that keeps its space) and two or more
+        /// digit groups after it, with no punctuation between, are one model code.
+        /// </summary>
+        private int? ModelCode(int i)
+        {
+            if (_out.Count == 0) return null;
+            var prev = _out[^1];
+            var core = prev.Core;
+            if (prev.Locked || prev.Trail.Length > 0 || core.Length < 1 || core.Length > r.ModelCodeLetters || !core.All(char.IsAsciiLetter) || !core.All(char.IsUpper)) return null;
+            if (core is "I" or "A" || r.Brands.Contains(KeyOf(core))) return null;
+            if (_out.Count < 2 || _out[^2].Trail.IndexOfAny(SentenceEnds) >= 0) return null;
+            var digits = new StringBuilder();
+            var groups = 0;
+            var k = i;
+            while (k < _in.Count && !_in[k].Locked && (k == i || (_in[k].Lead.Length == 0 && _in[k - 1].Trail.Length == 0)))
+            {
+                if (IsFigureGroup(_in[k].Core) && !_in[k].Core.Contains(','))
+                {
+                    digits.Append(_in[k].Core);
+                    k++;
+                }
+                else if (ParseAt(k) is { IsOrdinal: false, IsDecimal: false, IsVersion: false, Scale: null, FromDigits: false } w && w.Value is >= 0 and < 100 && w.End == NumberEnd(k))
+                {
+                    digits.Append(w.Digits);
+                    k = w.End;
+                }
+                else break;
+                groups++;
+            }
+            if (groups < 2) return null;
+            var said = prev.Core + " " + Said(i, k);
+            _out.RemoveAt(_out.Count - 1);
+            var tok = new Tok(prev.Lead, core + digits, _in[k - 1].Trail, locked: true);
+            _out.Add(tok);
+            _edits.Add(new("name", said, tok.Core));
+            return Suffixes(k, tok);
+        }
+
+        /// <summary>Where one spoken group under 100 ends: "fifty" or "fifty six" but not "six fifty".</summary>
+        private int NumberEnd(int k)
+        {
+            var key = _in[k].Key;
+            if (NumberWords.SmallValue(key) is int v && v >= 20 && v % 10 == 0 && _in[k].Trail.Length == 0 && k + 1 < _in.Count
+                && NumberWords.IsUnit(_in[k + 1].Key) && NumberWords.SmallValue(_in[k + 1].Key) is > 0) return k + 2;
+            return k + 1;
         }
 
         /// <summary>Model suffixes after a model number get capitals: "pro max" -> "Pro Max", "xl" -> "XL". Returns the index after them.</summary>

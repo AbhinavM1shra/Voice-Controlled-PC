@@ -1,0 +1,378 @@
+using System.Collections.Concurrent;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+
+namespace Assistant.Act.Platform.Windows;
+
+/// <summary>
+/// The numbers overlay for "show numbers" / "click 5" (screen perception plan, Week 1, 16 Dec 2026).
+/// One layered, click-through, topmost tool window per monitor that has numbers, drawn with per-pixel
+/// alpha in physical pixels on a thread of its own. It never takes focus (WS_EX_NOACTIVATE), never
+/// takes a click (WS_EX_TRANSPARENT), stays out of Alt+Tab (WS_EX_TOOLWINDOW) and is left out of
+/// screen captures (WDA_EXCLUDEFROMCAPTURE), so OCR never reads the numbers as text. Number N is
+/// drawn on the rect it is given; the numbering itself is Part 2's (control "cN").
+/// </summary>
+public sealed class NumberOverlay : INumberOverlay, IDisposable
+{
+    private const string ClassName = "VoicePcNumberOverlay";
+    private const uint WmApp = 0x8000;
+    private const uint WmQuit = 0x0012;
+
+    private readonly ConcurrentQueue<Action> _work = new();
+    private readonly Thread _thread;
+    private readonly WndProc _wndProc = WindowProc; // kept alive: Windows calls it
+    private readonly Dictionary<string, nint> _windows = new(StringComparer.Ordinal); // by monitor bounds
+    private uint _threadId;
+    private volatile bool _shown;
+    private bool _disposed;
+
+    public NumberOverlay()
+    {
+        var ready = new ManualResetEventSlim();
+        _thread = new Thread(() => Loop(ready)) { IsBackground = true, Name = "Numbers overlay" };
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+        ready.Wait(TimeSpan.FromSeconds(5));
+    }
+
+    public bool IsShown => _shown;
+
+    /// <summary>How long the last drawing took, in milliseconds (for the console).</summary>
+    public long LastDrawMs { get; private set; }
+
+    /// <summary>How many numbers the last drawing put on screen (numbers on no monitor are left out).</summary>
+    public int LastDrawn { get; private set; }
+
+    public IReadOnlyCollection<int>? Subset => _subset;
+
+    private volatile IReadOnlyCollection<int>? _subset;
+
+    public void Show(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers) => Show(numbers, null);
+
+    public void Show(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers, IReadOnlyCollection<int>? subset)
+    {
+        _subset = subset is null ? null : [.. subset];
+        _shown = true;
+        var copy = numbers.ToList();
+        Post(() => Draw(copy));
+    }
+
+    public void Hide()
+    {
+        _shown = false;
+        _subset = null;
+        Post(HideAll);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _shown = false;
+        if (_threadId != 0) PostThreadMessageW(_threadId, WmQuit, 0, 0);
+        _thread.Join(TimeSpan.FromSeconds(2));
+    }
+
+    private void Post(Action action)
+    {
+        if (_disposed || _threadId == 0) return;
+        _work.Enqueue(action);
+        PostThreadMessageW(_threadId, WmApp, 0, 0);
+    }
+
+    private void Loop(ManualResetEventSlim ready)
+    {
+        Dpi.UsePerMonitorV2OnThisThread();
+        _threadId = GetCurrentThreadId();
+        _ = PeekMessageW(out _, 0, 0, 0, 0); // creates this thread's message queue before anyone posts to it
+        var wc = new WndClassEx
+        {
+            Size = (uint)Marshal.SizeOf<WndClassEx>(),
+            WndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+            Instance = GetModuleHandleW(null),
+            ClassName = ClassName,
+        };
+        _ = RegisterClassExW(ref wc); // 0 when already registered by an earlier overlay: CreateWindowEx still finds it
+        ready.Set();
+        while (GetMessageW(out var msg, 0, 0, 0) > 0)
+        {
+            if (msg.Hwnd == 0 && msg.Message == WmApp)
+            {
+                while (_work.TryDequeue(out var action))
+                {
+                    try
+                    {
+                        action();
+                    }
+                    catch (Exception e) when (e is ExternalException or ArgumentException or InvalidOperationException)
+                    {
+                        // A failed drawing leaves the last one; the next show draws again.
+                    }
+                }
+                continue;
+            }
+            TranslateMessage(ref msg);
+            DispatchMessageW(ref msg);
+        }
+        foreach (var hwnd in _windows.Values) DestroyWindow(hwnd);
+        _windows.Clear();
+    }
+
+    private void Draw(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers)
+    {
+        if (!_shown) return;
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var monitors = Displays.All();
+        var badges = NumberBadges.Place(numbers, monitors);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var group in badges.GroupBy(b => b.Monitor))
+        {
+            var monitor = monitors[group.Key];
+            var key = string.Join(',', monitor.Bounds);
+            used.Add(key);
+            if (!_windows.TryGetValue(key, out var hwnd))
+            {
+                hwnd = CreateOverlayWindow();
+                if (hwnd == 0) continue;
+                _windows[key] = hwnd;
+            }
+            Paint(hwnd, [.. group], monitor.Scale);
+        }
+        foreach (var (key, hwnd) in _windows)
+        {
+            if (!used.Contains(key)) ShowWindow(hwnd, SwHide);
+        }
+        LastDrawn = badges.Count;
+        LastDrawMs = started.ElapsedMilliseconds;
+    }
+
+    private void HideAll()
+    {
+        foreach (var hwnd in _windows.Values) ShowWindow(hwnd, SwHide);
+    }
+
+    private static nint CreateOverlayWindow()
+    {
+        var hwnd = CreateWindowExW(
+            WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate | WsExTopmost,
+            ClassName, "Voice numbers", WsPopup, 0, 0, 1, 1, 0, 0, GetModuleHandleW(null), 0);
+        if (hwnd != 0) _ = SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture); // fails harmlessly before Windows 10 2004
+        return hwnd;
+    }
+
+    /// <summary>Draws the badges into one bitmap covering them all and puts it on screen with per-pixel alpha.</summary>
+    private static void Paint(nint hwnd, IReadOnlyList<Badge> badges, double scale)
+    {
+        var area = ScreenRect.Union(badges.Select(b => (IReadOnlyList<int>)[b.X, b.Y, b.Width, b.Height]));
+        if (area is null) return;
+        using var bitmap = new Bitmap(area[2], area[3], PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; // ClearType needs an opaque background
+            using var font = new Font("Segoe UI Semibold", (float)(11.5 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
+            using var fill = new SolidBrush(Color.FromArgb(235, 0, 84, 166));
+            using var edge = new Pen(Color.FromArgb(240, 255, 255, 255), (float)Math.Max(1, scale));
+            using var text = new SolidBrush(Color.White);
+            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            var radius = (float)(4 * scale);
+            foreach (var b in badges)
+            {
+                var box = new RectangleF(b.X - area[0] + 0.5f, b.Y - area[1] + 0.5f, b.Width - 1, b.Height - 1);
+                using var path = Rounded(box, radius);
+                g.FillPath(fill, path);
+                g.DrawPath(edge, path);
+                g.DrawString(b.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), font, text, box, format);
+            }
+        }
+
+        var screenDc = GetDC(0);
+        var memDc = CreateCompatibleDC(screenDc);
+        var hBitmap = bitmap.GetHbitmap(Color.FromArgb(0));
+        var old = SelectObject(memDc, hBitmap);
+        try
+        {
+            var size = new SizeStruct { Cx = area[2], Cy = area[3] };
+            var source = new PointStruct();
+            var dest = new PointStruct { X = area[0], Y = area[1] };
+            var blend = new BlendFunction { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 }; // AC_SRC_OVER, AC_SRC_ALPHA
+            _ = UpdateLayeredWindow(hwnd, screenDc, ref dest, ref size, memDc, ref source, 0, ref blend, UlwAlpha);
+            ShowWindow(hwnd, SwShowNoActivate);
+            _ = SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        }
+        finally
+        {
+            SelectObject(memDc, old);
+            DeleteObject(hBitmap);
+            DeleteDC(memDc);
+            _ = ReleaseDC(0, screenDc);
+        }
+    }
+
+    private static GraphicsPath Rounded(RectangleF r, float radius)
+    {
+        var d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+        var path = new GraphicsPath();
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private static nint WindowProc(nint hwnd, uint msg, nint wParam, nint lParam) =>
+        msg == WmNcHitTest ? HtTransparent : DefWindowProcW(hwnd, msg, wParam, lParam);
+
+    // ---- Win32 -------------------------------------------------------------------------------
+
+    private const uint WsPopup = 0x80000000;
+    private const uint WsExLayered = 0x00080000;
+    private const uint WsExTransparent = 0x00000020;
+    private const uint WsExToolWindow = 0x00000080;
+    private const uint WsExNoActivate = 0x08000000;
+    private const uint WsExTopmost = 0x00000008;
+    private const uint WdaExcludeFromCapture = 0x00000011;
+    private const int SwHide = 0;
+    private const int SwShowNoActivate = 4;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint UlwAlpha = 0x00000002;
+    private const uint WmNcHitTest = 0x0084;
+    private static readonly nint HtTransparent = -1;
+    private static readonly nint HwndTopmost = -1;
+
+    private delegate nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WndClassEx
+    {
+        public uint Size;
+        public uint Style;
+        public nint WndProc;
+        public int ClsExtra;
+        public int WndExtra;
+        public nint Instance;
+        public nint Icon;
+        public nint Cursor;
+        public nint Background;
+        public string? MenuName;
+        public string ClassName;
+        public nint IconSmall;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Msg
+    {
+        public nint Hwnd;
+        public uint Message;
+        public nint WParam;
+        public nint LParam;
+        public uint Time;
+        public int PtX;
+        public int PtY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointStruct
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SizeStruct
+    {
+        public int Cx;
+        public int Cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct BlendFunction
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern ushort RegisterClassExW(ref WndClassEx wc);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint CreateWindowExW(uint exStyle, string className, string windowName, uint style, int x, int y, int width, int height,
+        nint parent, nint menu, nint instance, nint param);
+
+    [DllImport("user32.dll")]
+    private static extern nint DefWindowProcW(nint hwnd, uint msg, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessageW(out Msg msg, nint hwnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessageW(out Msg msg, nint hwnd, uint min, uint max, uint remove);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TranslateMessage(ref Msg msg);
+
+    [DllImport("user32.dll")]
+    private static extern nint DispatchMessageW(ref Msg msg);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostThreadMessageW(uint threadId, uint msg, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyWindow(nint hwnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(nint hwnd, int command);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(nint hwnd, uint affinity);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UpdateLayeredWindow(nint hwnd, nint dstDc, ref PointStruct dst, ref SizeStruct size, nint srcDc, ref PointStruct src,
+        uint key, ref BlendFunction blend, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetDC(nint hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(nint hwnd, nint dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint CreateCompatibleDC(nint dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint SelectObject(nint dc, nint obj);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(nint obj);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteDC(nint dc);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint GetModuleHandleW(string? name);
+}

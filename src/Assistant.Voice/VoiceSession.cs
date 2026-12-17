@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
+using Assistant.Act.Platform;
 using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
 using Assistant.Feedback;
@@ -53,6 +54,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private Task? _tracking;
     /// <summary>Feedback experiment 1: each dictation's decode without hotwords, until its utterance is handled.</summary>
     private readonly ConcurrentDictionary<int, UnboostedText> _unboosted = new();
+    /// <summary>Screen perception (16 Dec 2026): OCR of a window; null when no engine is available.</summary>
+    private readonly IScreenTextReader? _ocr;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
@@ -81,11 +84,12 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
         WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
-        FeedbackLog? feedback = null, DocumentTracker? tracker = null)
+        FeedbackLog? feedback = null, DocumentTracker? tracker = null, IScreenTextReader? ocr = null)
     {
         _bar = bar;
         _feedback = feedback;
         _tracker = feedback is null ? null : tracker;
+        _ocr = ocr;
         Options = options;
         _data = data;
         _pipeline = pipeline;
@@ -278,11 +282,18 @@ public sealed class VoiceSession : IAsyncDisposable
         var done = new TaskCompletionSource<ScreenSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         var read = new ScreenRead(done.Task, _clock.NowMs);
         _reads[utteranceId] = read;
-        _ = Task.Run(() =>
+        if (Options.OcrMeasure) StartOcrMeasure(utteranceId);
+        _ = Task.Run(async () =>
         {
             try
             {
                 var snapshot = CaptureSafely();
+                // Week 2: a window UI Automation says little about (few named controls, or unnamed
+                // buttons) is read with OCR too, while the user is still speaking.
+                if (AutoOcrWhy(snapshot) is { } why && await OcrFuseAsync(snapshot, why, Times(utteranceId)).ConfigureAwait(false) is { } fused)
+                {
+                    snapshot = fused;
+                }
                 read.DoneMs = _clock.NowMs;
                 done.TrySetResult(snapshot);
                 Post(() =>
@@ -296,6 +307,40 @@ public sealed class VoiceSession : IAsyncDisposable
                 done.TrySetException(e);
             }
         });
+    }
+
+    /// <summary>Week 2: why to OCR this snapshot at the start of speech (<see cref="OcrTrigger"/>), or null.</summary>
+    private string? AutoOcrWhy(ScreenSnapshot snapshot)
+    {
+        if (_ocr is null || Options.NoOcr || _mode.Current == Mode.Dictation || OnOwnConsole() is not null) return null;
+        return OcrTrigger.Why(snapshot, _screen.UnnamedCount(snapshot.SnapshotId));
+    }
+
+    /// <summary>
+    /// Week 2: OCR the snapshot's window and fold the text into the snapshot (LiveScreenModel.Fuse:
+    /// same id, so Block 10 and the numbers see it too). Null when OCR is off, failed, or the screen
+    /// moved on. Words stay in memory; the log gets counts.
+    /// </summary>
+    private async Task<ScreenSnapshot?> OcrFuseAsync(ScreenSnapshot snapshot, string trigger, UtteranceTimes times)
+    {
+        if (_ocr is null || Options.NoOcr) return null;
+        var window = _screen.WindowOf(snapshot.SnapshotId);
+        if (window == 0) return null;
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var read = await _ocr.ReadAsync(window, 1, CancellationToken.None).ConfigureAwait(false);
+            if (_screen.Fuse(snapshot.SnapshotId, read) is not { } fused) return null;
+            var use = new OcrUse(trigger, read.Lines.Count, fused.Fused.Named, fused.Fused.Added, fused.Fused.Covered, read.CaptureMs, read.OcrMs, watch.ElapsedMilliseconds);
+            times.Ocr = use;
+            Print($"  (OCR, {trigger}: {use.Lines} lines; named {use.Named} unnamed controls, added {use.Added} text targets, {use.Covered} words already known; {use.TotalMs} ms)");
+            return fused.Snapshot;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.ExternalException or ArgumentException)
+        {
+            Print($"  (OCR, {trigger}: could not read the window: {e.Message})");
+            return null;
+        }
     }
 
     /// <summary>
@@ -328,7 +373,16 @@ public sealed class VoiceSession : IAsyncDisposable
     private Task FocusMovedAsync()
     {
         var snapshot = _screen.CaptureFocus();
-        if (_lastFull is { } full && full.FocusedApp.Process != snapshot.FocusedApp.Process) _lastFull = null;
+        if (_lastFull is { } full && full.FocusedApp.Process != snapshot.FocusedApp.Process)
+        {
+            _lastFull = null;
+            // 16 Dec 2026: numbers belong to the app they were drawn on; another app in front takes them down.
+            if (_windows.Platform.Overlay is { IsShown: true } overlay)
+            {
+                overlay.Hide();
+                Print("  (numbers hidden: another app is in front)");
+            }
+        }
         Prepare(snapshot);
         return Task.CompletedTask;
     }
@@ -407,10 +461,13 @@ public sealed class VoiceSession : IAsyncDisposable
             // Block 9, 2026-12-10: "close window" in Claude, the user said no, and Claude closed: a
             // yes was heard, from anyone, at any confidence ("Yeah." from the room came at 0.07-0.72).
             // A yes now has to be clear; a no stops at any confidence, since it only cancels.
-            if (yes && speech.Confidence < Options.YesMinConfidence - 1e-9)
+            // 15 Dec 2026 (soft speech): how clear depends on how it was heard. Holding the talk key
+            // shows it is the user (0.50); hands-free, room talk can answer too (0.65).
+            var yesBar = Options.YesConfidenceFor(speech.Activation);
+            if (yes && !Options.TakesYes(speech.Activation, speech.Confidence))
             {
                 answer = "yes_unclear";
-                Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {Options.YesMinConfidence:0.00}: not taken. Say \"yes\" or \"no\" again.");
+                Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again.");
                 _bar?.Warn(speech.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
             }
             else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)
@@ -426,8 +483,18 @@ public sealed class VoiceSession : IAsyncDisposable
         }
 
         var (snapshot, readMs, waitMs) = await SnapshotFor(speech.UtteranceId).ConfigureAwait(false);
+        // Week 2: "click Programmer" and nothing on screen is called that: read the window with OCR
+        // and try once more, before Block 6b is asked to guess.
+        if (snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null) && _ocr is not null && !Options.NoOcr
+            && OnOwnConsole() is null && _pipeline.MissesControl(speech, snapshot)
+            && await OcrFuseAsync(snapshot, OcrTrigger.SecondChance, times).ConfigureAwait(false) is { } retried)
+        {
+            snapshot = retried;
+            Prepare(snapshot); // OCR's names become hotwords, after UI Automation's
+        }
         times.ScreenReadMs = readMs;
         times.ScreenWaitMs = waitMs;
+        times.Controls = snapshot.Controls.Count;
         var field = snapshot.FocusedField is { } f ? $"field \"{f.Name}\" ({ContractEnum.ToWire(f.Kind)}{(f.IsPassword ? ", password" : "")})" : "no text field";
         Print($"  screen: {snapshot.FocusedApp.Name} \"{snapshot.FocusedApp.WindowTitle}\", {field}, {snapshot.Controls.Count} controls, " +
               $"snapshot {snapshot.SnapshotId}, read in {readMs} ms from the start of speech{(waitMs > 0 ? $", the transcript waited {waitMs} ms for it" : ", ready before the transcript")}");
@@ -496,6 +563,14 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print(FeedbackLog.Line(followed));
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
+            // 16 Dec 2026 (as Voice Access does): a number said takes the numbers down; "show numbers" brings them back.
+            // Week 2: numbers drawn for a "which one?" go once anything else is done.
+            if (_windows.Platform.Overlay is { IsShown: true } shown && result.Status == ActionStatus.Done
+                && (result.Action == IntentAction.ClickNumber || (shown.Subset is not null && result.Action is not (IntentAction.AskUser or IntentAction.ShowNumbers))))
+            {
+                shown.Hide();
+            }
+            if (intent.Kind == IntentKind.Clarify && result.Status == ActionStatus.Done) ShowChoices(intent, snapshot);
             if (result.Status == ActionStatus.NeedsConfirm && results.Skip(index + 1).Any(r => r.intent is { Kind: not IntentKind.None }))
             {
                 // 14 Dec 2026: "close calculator, start a new tab": the close asked, and the new tab
@@ -948,6 +1023,98 @@ public sealed class VoiceSession : IAsyncDisposable
             _askedIntentId = result.IntentId;
             Print("  Block 9 asks first: say yes or no within 10 s.");
         }
+    }
+
+    // ---- Screen perception: OCR (plan Week 1, 16 Dec 2026) -------------------------------------
+
+    /// <summary>
+    /// :ocr [x2]: reads the text of the app window behind this console (the console itself is in front
+    /// while typing) and prints what was found, with timings; one "ocr" log line, counts only.
+    /// </summary>
+    public async Task ShowOcrAsync(string arg)
+    {
+        if (_ocr is null)
+        {
+            Print("  OCR: no engine is available (see the OCR lines at start-up).");
+            return;
+        }
+        var window = AppWindowBehindConsole();
+        if (window is null)
+        {
+            Print("  OCR: no app window to read (everything else is minimised).");
+            return;
+        }
+        var scale = arg.Trim().Equals("x2", StringComparison.OrdinalIgnoreCase) ? 2.0 : 1.0;
+        try
+        {
+            var read = await _ocr.ReadAsync(window.Handle, scale, CancellationToken.None).ConfigureAwait(false);
+            Print($"  OCR ({read.Engine}{(scale > 1 ? ", enlarged x2" : "")}): {window.ProcessName} \"{window.Title}\", {read.Area[2]}x{read.Area[3]} px: " +
+                  $"{read.Lines.Count} lines, {read.WordCount} words; capture {read.CaptureMs} ms, OCR {read.OcrMs} ms");
+            foreach (var line in read.Lines.Take(30))
+            {
+                var conf = line.Words.Any(w => w.Confidence is not null) ? $" (lowest word {line.Words.Min(w => w.Confidence ?? 1):0.00})" : "";
+                Print($"    [{string.Join(", ", line.Rect)}] {line.Text}{conf}");
+            }
+            if (read.Lines.Count > 30) Print($"    ... {read.Lines.Count - 30} more lines");
+            _log.Write(VoiceLog.OcrEntry(read, window.ProcessName, null));
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.ExternalException or ArgumentException)
+        {
+            Print($"  OCR: could not read {window.ProcessName} ({e.Message}).");
+        }
+    }
+
+    /// <summary>
+    /// Week 2, "which one?": the numbers of the controls the question names, and only those, so
+    /// "Send, or Send?" can be answered with a bare "4". A new read keeps to them.
+    /// </summary>
+    private void ShowChoices(Intent clarify, ScreenSnapshot snapshot)
+    {
+        if (_windows.Platform.Overlay is not { } overlay) return;
+        var ids = (clarify.Args["options"] as JsonArray ?? [])
+            .Select(o => o is JsonObject obj && obj["control_id"] is JsonValue v && v.TryGetValue<string>(out var id) ? id : null)
+            .Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
+        var current = _screen.Current.SnapshotId == snapshot.SnapshotId ? _screen.Current : snapshot;
+        var numbers = ShowNumbersHandler.Numbered([.. current.Controls.Where(c => ids.Contains(c.Id))]);
+        if (numbers.Count < 2) return;
+        overlay.Show(numbers, numbers.Select(n => n.Number).ToHashSet());
+        Print($"  (numbers on the choices: {string.Join(", ", numbers.Select(n => n.Number))}; say the number)");
+    }
+
+    /// <summary>--ocr-measure: OCR the window in front alongside the UIA read, and log it as its own line when done.</summary>
+    private void StartOcrMeasure(int utteranceId)
+    {
+        if (_ocr is null) return;
+        var front = _windows.Platform.Windows.Foreground();
+        if (front == 0 || OnOwnConsole() is not null) return;
+        var app = _windows.Platform.Windows.ProcessName(_windows.Platform.Windows.ProcessIdOf(front));
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var read = await _ocr.ReadAsync(front, 1, CancellationToken.None).ConfigureAwait(false);
+                var controls = _reads.TryGetValue(utteranceId, out var uia) && uia.Snapshot.IsCompletedSuccessfully ? uia.Snapshot.Result.Controls.Count : (int?)null;
+                _log.Write(VoiceLog.OcrEntry(read, app, utteranceId, controls));
+                Print($"  (OCR alongside: {read.Lines.Count} lines, {read.WordCount} words; capture {read.CaptureMs} ms, OCR {read.OcrMs} ms)");
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.ExternalException or ArgumentException)
+            {
+                Print($"  (OCR alongside failed: {e.Message})");
+            }
+        });
+    }
+
+    /// <summary>The first app window in z-order that is not this console, this process (bar, overlay), the desktop or minimised.</summary>
+    private TopWindow? AppWindowBehindConsole()
+    {
+        var windows = _windows.Platform.Windows;
+        foreach (var w in windows.TopLevelWindows())
+        {
+            if (w.ProcessId == Environment.ProcessId || _console.Owns(w.Handle, w.ProcessId)) continue;
+            if (w.ClassName is "Progman" or "Shell_TrayWnd" or "WorkerW" || windows.IsMinimized(w.Handle)) continue;
+            return w;
+        }
+        return null;
     }
 
     /// <summary>:screen: what Part 2 would see now.</summary>

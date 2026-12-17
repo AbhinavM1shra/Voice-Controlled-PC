@@ -138,7 +138,7 @@ public static class ImplicitLists
         return At(keys, 0) is { } e && e.To < keys.Count ? e.Value : null;
     }
 
-    /// <summary>The enumerator at k: "two", "second", "2", "number two", "item 2". Values 1 to 20.</summary>
+    /// <summary>The enumerator at k: "two", "second", "second item", "2", "number two", "item 2". Values 1 to 20.</summary>
     private static Enumerator? At(IReadOnlyList<string> keys, int k)
     {
         var key = keys[k];
@@ -147,6 +147,8 @@ public static class ImplicitLists
         if (key is "secondly") return new(k, k + 1, 2, Family.Ordinal);
         if (key is "thirdly") return new(k, k + 1, 3, Family.Ordinal);
         if (!Value(key, out var v, out var family)) return null;
+        // "first item", "second point" (15 Dec 2026): the label word belongs to the enumerator, not the item.
+        if (family == Family.Ordinal && k + 1 < keys.Count && (Labels.Contains(keys[k + 1]) || keys[k + 1] == "bullet")) return new(k, k + 2, v, family);
         return new(k, k + 1, v, family);
     }
 

@@ -66,7 +66,8 @@ public class ModeRouterTests
     [Fact]
     public void Low_confidence_command_phrase_is_dictation()
     {
-        var (decision, _) = new Run().Say("click send | 0.50");
+        // Under thresholds.exact_command_confident (0.30) since 15 Dec 2026; was 0.50 under 0.60.
+        var (decision, _) = new Run().Say("click send | 0.25");
 
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.Equal(new ModeChecks(true, true, true, Confident: false), decision.Checks);
@@ -87,8 +88,12 @@ public class ModeRouterTests
     [Fact]
     public void Confidence_exactly_at_threshold_is_confident()
     {
-        Assert.True(new Run().Say("click send | 0.60").Decision.Checks.Confident);
-        Assert.False(new Run().Say("click send | 0.59").Decision.Checks.Confident);
+        // An exact phrase: thresholds.exact_command_confident (15 Dec 2026).
+        Assert.True(new Run().Say("click send | 0.30").Decision.Checks.Confident);
+        Assert.False(new Run().Say("click send | 0.29").Decision.Checks.Confident);
+        // Other wordings (tolerant matching): thresholds.confident.
+        Assert.True(new Run(FakeApp.Word).Say("begin a bulleted list | 0.60").Decision.Checks.Confident);
+        Assert.False(new Run(FakeApp.Word).Say("begin a bulleted list | 0.59").Decision.Checks.Confident);
     }
 
     [Fact]
@@ -117,13 +122,15 @@ public class ModeRouterTests
     public void Only_fillers_before_a_command_are_left_out_of_its_confidence()
     {
         Assert.False(new Run(FakeApp.Word).Say("okay:0.27 command:0.90 mode.:0.97 | 0.27").Decision.Checks.Confident);
-        Assert.False(new Run(FakeApp.Word).Say("um:0.90 command:0.45 mode.:0.97 | 0.45").Decision.Checks.Confident);
+        // 17 Dec 2026 merge: an exact phrase needs only thresholds.exact_command_confident (0.30, soft speech), so the
+        // command's own weak word is below that here.
+        Assert.False(new Run(FakeApp.Word).Say("um:0.90 command:0.25 mode.:0.97 | 0.25").Decision.Checks.Confident);
     }
 
     [Fact]
     public void Stammer_without_word_confidences_falls_back_to_speech_confidence()
     {
-        var (decision, _) = new Run(FakeApp.Word).Say("c c close this | 0.55 | hands_free | stammer");
+        var (decision, _) = new Run(FakeApp.Word).Say("c c close this | 0.25 | hands_free | stammer"); // under 0.30 (exact phrase)
 
         Assert.False(decision.Checks.Confident);
         Assert.Equal(Mode.Dictation, decision.Mode);
@@ -132,7 +139,7 @@ public class ModeRouterTests
     [Fact]
     public void Low_confidence_words_that_remain_still_fail()
     {
-        var (decision, _) = new Run(FakeApp.Word).Say("c:0.9 c:0.9 close:0.4 this:0.6 | 0.95 | stammer"); // the words left average 0.50
+        var (decision, _) = new Run(FakeApp.Word).Say("c:0.9 c:0.9 close:0.2 this:0.3 | 0.95 | stammer"); // the words left average 0.25, under 0.30
 
         Assert.False(decision.Checks.Confident);
     }

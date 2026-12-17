@@ -6,6 +6,13 @@ thresholds:
   # `confident`. Was 0.85, which typed or dropped most short commands heard right. Block 9
   # (SafetyGate) still runs a command only at 0.85 and asks "yes or no" between 0.60 and 0.85.
   confident: 0.60
+  # 15 Dec 2026 (soft speech: whispered commands heard right at 0.4-0.85 were typed or asked about):
+  # `confident` for a command phrase said on its own word for word, found by the exact grammar
+  # (not tolerant matching, not a near miss), valid now, any slot as heard (no sounds-like app).
+  # Block 9 runs such a phrase from 0.50, asks between 0.30 and 0.50; risky ones always ask.
+  # The confidence judged skips glue words, polite words and fillers ("scroll down the page").
+  # The hands-free voice gate (Part 1) still drops background voices before this.
+  exact_command_confident: 0.30
   control_accept: 0.80          # decided: accept the top control match at or above this
   clarify_within: 0.10          # decided: top two this close -> ask the user
   clarify_floor: 0.70           # agreed for example E: both clarify options must reach this

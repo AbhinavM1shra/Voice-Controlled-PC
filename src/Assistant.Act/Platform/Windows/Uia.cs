@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Assistant.Act.Execution;
+using Assistant.Contracts;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Conditions;
 using FlaUI.Core.Definitions;
@@ -143,7 +144,23 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
 
     public IUiElement? Parent => uia.Run(() => Raw.Parent) is { } parent ? new UiaElement(uia, parent) : null;
 
-    public bool SameAs(IUiElement other) => other is UiaElement o && uia.Run(() => Raw.Equals(o.Raw));
+    /// <summary>
+    /// Same element. 16 Dec 2026 (PowerPoint "Blank Presentation"): when one of the two has gone
+    /// (its window closed after the click), comparing throws "element not available"; that is
+    /// not the same element, not a failed action.
+    /// </summary>
+    public bool SameAs(IUiElement other)
+    {
+        if (other is not UiaElement o) return false;
+        try
+        {
+            return uia.Run(() => Raw.Equals(o.Raw));
+        }
+        catch (ActException e) when (e.Error == ActionErrors.TargetGone)
+        {
+            return false;
+        }
+    }
 
     public ToggleValue? ToggleState => uia.Run(() => Raw.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault) switch
     {

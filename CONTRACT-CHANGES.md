@@ -11,6 +11,7 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 
 | Addition | Where | Why |
 | --- | --- | --- |
+| `controls[].source` (`ocr` / `uia_ocr`), `controls[].source_confidence` (0-1) | `screen.snapshot` | Added 16 Dec (screen perception, Week 2): controls that came from OCR. `ocr` is text read off the screen with no UI Automation element: Block 10 clicks the centre of its rect (only if the window has not moved and nothing covers the spot). `uia_ocr` is an unnamed clickable element named from the text inside it. They come after UI Automation's controls, so the ids the numbers overlay shows do not move. Left out for UI Automation's own controls. Windows.Media.Ocr gives no confidence, so `source_confidence` is left out for now. |
 | `focused_field.text_before` (string) | `screen.snapshot` | Added 12 Dec (dictation formatting): up to 120 characters before the caret, from UI Automation's text pattern, so dictated numbers follow the document's style. Never read for password fields. Optional: left out when unreadable. |
 
 ## In use now (inside v1's open `intent.args`)

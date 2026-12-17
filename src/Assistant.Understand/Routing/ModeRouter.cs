@@ -30,6 +30,20 @@ public sealed record RouteResult(
 {
     /// <summary>Layer 2 (15 Dec 2026): not a command as said, but close to one; Block 9 asks, and a yes teaches the wording.</summary>
     public bool NearMiss { get; init; }
+
+    /// <summary>
+    /// 15 Dec 2026 (soft speech): the whole utterance is a command phrase word for word, found by the
+    /// exact grammar (not the tolerant layer, not a near miss), valid now, and any slot as heard (no
+    /// sounds-like app). Such a phrase is judged confident at thresholds.exact_command_confident.
+    /// </summary>
+    public bool ExactPhrase { get; init; }
+
+    /// <summary>
+    /// 15 Dec 2026: the confidence a command is judged on: the weakest word that carries meaning
+    /// (glue words, polite words and fillers skipped), never below the speech confidence; with stammer
+    /// fragments merged away, the mean of those words. See <see cref="ModeRouter.CommandConfidence"/>.
+    /// </summary>
+    public double CommandConfidence { get; init; }
 }
 
 /// <summary>Phase 4: what words said in a text field are: text, a command, or unsure (ask "Do that, or type it?").</summary>
@@ -79,6 +93,7 @@ public sealed class ModeRouter
     {
         var normalized = _normalizer.Normalize(speech);
         var tokens = normalized.Tokens;
+        var commandConfidence = CommandConfidence(speech, normalized);
         var live = _commands.LiveIn(state.Mode).ToList();
         var maxNameWords = screen.Controls.Where(c => c.Enabled).Select(c => TextNorm.Parts(c.Name).Count).DefaultIfEmpty(0).Max();
 
@@ -97,7 +112,7 @@ public sealed class ModeRouter
         var commandMode = state.Mode == RouterMode.Normal && (force is null
             ? lead == Lead.ForceCommand || (lead == Lead.None && (state.ListeningMode(screen) == Mode.Command || (field != FieldCall.Text
                 // Only when the words were heard clearly (on by default since 10 Dec: "c c close this" at 0.55 stays dictation).
-                && Score.AtLeast(RoutingConfidence(speech, normalized), _config.Thresholds.Confident))))
+                && Score.AtLeast(commandConfidence, _config.Thresholds.Confident))))
             : force == Mode.Command);
         // "back", "click", "louder", a bare number: commands only in command mode; while dictating they are words.
         if (!commandMode) live = always;
@@ -120,6 +135,7 @@ public sealed class ModeRouter
         // are skipped and equivalent words made equal ("Begin a bulleted list."): layer 1. In a text
         // field, words that hold one command's words plus a few more ask first: layer 2.
         var nearMiss = false;
+        var tolerantHit = false;
         if (Tolerant is not null && !escaped && body.Count > 0 && !matches.Any(m => m.IsFull))
         {
             var core = Core(body, screen);
@@ -128,6 +144,7 @@ public sealed class ModeRouter
                 if (Tolerant.Match(core, live, screen.ListState, (t, c) => Matches(t, [c], maxNameWords, commandMode)) is { } hit)
                 {
                     (body, matches) = (core, [hit.Match]);
+                    tolerantHit = true;
                 }
                 else if (!commandMode && force is null && lead == Lead.None && state.Mode == RouterMode.Normal
                     && screen.FocusedField is not null
@@ -140,6 +157,12 @@ public sealed class ModeRouter
             }
         }
         var best = PhraseMatcher.Best(matches, screen.ListState);
+        // 15 Dec 2026 (soft speech): a command said word for word on its own is unlikely to be a
+        // mishearing that lands exactly on that phrase, so it needs less confidence than other words.
+        // Not while asleep or spelling: there the bar keeps stray words from waking it.
+        var exactPhrase = state.Mode == RouterMode.Normal
+            && best is { IsFull: true, SoundsLikeApp: null } && Score.AtLeast(best.SlotScore, 1.0)
+            && best.Command.IsValidIn(screen.ListState) && !tolerantHit && !nearMiss && !escaped;
 
         // Command mode, and nothing matched as a whole phrase: the one valid phrase the words are
         // spelled closest to, if any ("make that world" -> "make that bold"). It always asks first.
@@ -157,11 +180,15 @@ public sealed class ModeRouter
             ValidInState: best is null || best.Command.IsValidIn(screen.ListState),
             // v1 simplification: the whole utterance is the phrase, or it is not said alone.
             SaidAlone: best is { IsFull: true },
-            Confident: Score.AtLeast(best is { IsFull: true } && best.Command.Args["recovery"] is not null
-                    ? RecoveryConfidence(speech, normalized)
+            // 17 Dec 2026 merge: judged on the command's own words. His CommandConfidence (no glue, polite or filler
+            // words) or ours for "type that"-style recovery phrases and fillers before a command, whichever is higher;
+            // a near match (ours) and an exact phrase (his, soft speech) each have their own lower bar.
+            Confident: Score.AtLeast(Math.Max(commandConfidence,
+                    best is { IsFull: true } && best.Command.Args["recovery"] is not null ? RecoveryConfidence(speech, normalized)
                     : best is { IsFull: true } && WithoutLeadingFillers(speech, normalized, body) is double commandWords ? commandWords
-                    : RoutingConfidence(speech, normalized),
-                near is null ? _config.Thresholds.Confident : _config.Thresholds.NearPhraseMinConfidence));
+                    : 0),
+                near is not null ? _config.Thresholds.NearPhraseMinConfidence
+                : exactPhrase ? _config.Thresholds.ExactCommandConfident : _config.Thresholds.Confident));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
 
         Mode mode;
@@ -186,6 +213,8 @@ public sealed class ModeRouter
         return new RouteResult(decision, normalized, body, escaped, mode == Mode.Command ? best : null, allPass, commandMode, unsure, near)
         {
             NearMiss = nearMiss && unsure,
+            ExactPhrase = exactPhrase && mode == Mode.Command,
+            CommandConfidence = commandConfidence,
         };
     }
 
@@ -421,6 +450,28 @@ public sealed class ModeRouter
             .ToList();
         if (confs.Count == 0 || confs.Any(c => c is null)) return speech.Confidence;
         return Score.Round(confs.Average(c => c!.Value));
+    }
+
+    /// <summary>
+    /// 15 Dec 2026 (soft speech): the confidence a command is judged on. Speech confidence is the
+    /// weakest word's, so a mumbled "the" or "please" sank "scroll down the page". This is the
+    /// weakest word that is not a glue word (matching.glue_words), a polite word or a filler, never
+    /// below <see cref="RoutingConfidence"/>; with stammer fragments merged away, the mean of those
+    /// words, as RoutingConfidence does. Falls back to RoutingConfidence when no such word is left
+    /// or one has no confidence.
+    /// </summary>
+    public double CommandConfidence(SpeechResult speech, NormalizedUtterance normalized)
+    {
+        var routing = RoutingConfidence(speech, normalized);
+        if (speech.Words.Count == 0) return routing;
+        var confs = normalized.Tokens
+            .Where(t => !_config.Matching.GlueWords.Contains(t.Text) && !_config.PoliteWords.Contains(t.Text) && !_config.IsFiller(t.Text))
+            .Select(t => t.WordIndex).Distinct()
+            .Select(i => i < speech.Words.Count ? speech.Words[i].Conf : null)
+            .ToList();
+        if (confs.Count == 0 || confs.Any(c => c is null)) return routing;
+        var content = normalized.DroppedStammer ? confs.Average(c => c!.Value) : confs.Min(c => c!.Value);
+        return Score.Round(Math.Max(routing, content));
     }
 
     /// <summary>Clean or verbatim: a voice override for this app, else the per-app rules.</summary>

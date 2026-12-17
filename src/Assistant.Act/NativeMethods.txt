@@ -22,3 +22,6 @@ GetClassName
 DwmGetWindowAttribute
 IsZoomed
 GetWindowLong
+WindowFromPoint
+GetAncestor
+GetWindowRect

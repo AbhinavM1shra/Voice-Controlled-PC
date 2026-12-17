@@ -594,6 +594,16 @@
                 "type": "string",
                 "description": "Optional (Phase 3): checked, unchecked, value=..., expanded, collapsed, selected."
               },
+              "source": {
+                "enum": ["ocr", "uia_ocr"],
+                "description": "Optional (screen perception, Week 2): ocr = text read off the screen with no UI Automation element (clicked by position); uia_ocr = an unnamed UI Automation element named from the OCR text inside it. Left out for UI Automation's own controls."
+              },
+              "source_confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Optional (Week 2): how sure the source was of the name, when it says."
+              },
               "enabled": {
                 "type": "boolean"
               }

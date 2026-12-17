@@ -65,6 +65,16 @@ public sealed record SafetyOptions
     /// </summary>
     public IReadOnlyCollection<string> RiskWords { get; init; } = [];
 
+    /// <summary>
+    /// 15 Dec 2026 (soft speech): a command said on its own word for word (args.exact_phrase, see
+    /// <see cref="SafetyGate.IsExactPhrase"/>) runs at or above this instead of <see cref="RunAt"/>.
+    /// Whispered commands heard right came at 0.4-0.85.
+    /// </summary>
+    public double RunExactPhrasesAt { get; init; } = 0.50;
+
+    /// <summary>An exact phrase at or above this (and below <see cref="RunExactPhrasesAt"/>) is asked about; below it, dropped.</summary>
+    public double ExactAskAt { get; init; } = 0.30;
+
     /// <summary>An exact app name (open_app / switch_app) runs from AskAt up without asking (practice-run gap 5, 10 Dec).</summary>
     public bool RunExactAppNames { get; init; } = true;
 
@@ -114,6 +124,17 @@ public sealed class SafetyGate
             case IntentKind.Dictation when !Options.GateDictation:
                 return new(GateDecision.Run, null);
         }
+        if (intent.Kind == IntentKind.Command && IsExactPhrase(intent))
+        {
+            // 15 Dec 2026 (soft speech): lower bands for a command said word for word. A risky one
+            // (close window, Send, Alt+F4) never runs without a yes, at any confidence.
+            if (intent.Confidence < Options.ExactAskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
+            if (RiskOf(intent) is { } exactRisk) return new(GateDecision.Ask, exactRisk);
+            if (Options.RunExactAppNames && IsExactAppName(intent) && intent.Confidence >= Options.AskAt - Epsilon) return new(GateDecision.Run, null);
+            return intent.Confidence >= Options.RunExactPhrasesAt - Epsilon
+                ? new(GateDecision.Run, null)
+                : new(GateDecision.Ask, GateReasons.Confidence);
+        }
         if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
         if (RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
         if (Options.RunExactAppNames && IsExactAppName(intent)) return new(GateDecision.Run, null);
@@ -157,6 +178,18 @@ public sealed class SafetyGate
         && intent.Args["app"] is JsonValue app && app.TryGetValue<string>(out var name) && name.Length > 0
         && intent.Args["heard_app"] is null
         && !(intent.Args["source"] is JsonValue source && source.TryGetValue<string>(out var s) && s == "slm");
+
+    /// <summary>
+    /// A command Part 2 marked args.exact_phrase (15 Dec 2026): said on its own as a command phrase
+    /// word for word, its slot as heard. Not 6b's pick, not a type-or-do question, not a sound-alike app.
+    /// </summary>
+    public static bool IsExactPhrase(Intent intent) =>
+        intent.Kind == IntentKind.Command
+        && intent.Args[ExactPhraseArg] is JsonValue v && v.TryGetValue<bool>(out var exact) && exact
+        && !IsSlm(intent) && !IsTypeOrDo(intent) && intent.Args["heard_app"] is null;
+
+    /// <summary>The intent arg Part 2 sets on an exact phrase (CommandEngine.ExactPhraseArg).</summary>
+    public const string ExactPhraseArg = "exact_phrase";
 
     /// <summary>Block 5 was unsure whether these words in a text field were text or a command (args.type_or_do).</summary>
     public static bool IsTypeOrDo(Intent intent) => intent.Args[TypeOrDoArg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;

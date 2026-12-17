@@ -35,11 +35,24 @@ public sealed record VoiceOptions
     /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
     public bool StartSlm { get; init; } = true;
     /// <summary>
-    /// Block 9: a spoken yes to a question counts only at this speech confidence or more (a no at
-    /// any). Room talk gave "Yeah." at 0.07-0.72 (2026-12-10). Was 0.8 until 14 Dec 2026: real yeses at
-    /// 0.70-0.79 were refused again and again, and one refusal dropped a plan step. --yes-confidence sets it.
+    /// Block 9: a spoken yes to a question, said holding the talk key, counts only at this speech
+    /// confidence or more (a no at any). Holding the key shows it is the user, not the room, so the
+    /// bar is lower than hands-free: soft yeses heard right came at 0.66-0.80 and were ignored at the
+    /// old 0.8 (15 Dec 2026). --yes-confidence sets it.
     /// </summary>
-    public double YesMinConfidence { get; init; } = 0.7;
+    public double YesMinConfidence { get; init; } = 0.50;
+    /// <summary>
+    /// Block 9: the same for a yes heard hands-free (any activation but push-to-talk). Room talk gave
+    /// "Yeah." at 0.07-0.72 (2026-12-10), so this stays higher. --hands-free-yes-confidence sets it.
+    /// </summary>
+    public double HandsFreeYesMinConfidence { get; init; } = 0.65;
+
+    /// <summary>The confidence a spoken yes needs, by how it was heard.</summary>
+    public double YesConfidenceFor(Activation activation) =>
+        activation == Activation.PushToTalk ? YesMinConfidence : HandsFreeYesMinConfidence;
+
+    /// <summary>A spoken yes heard this way at this confidence is taken (a no always is).</summary>
+    public bool TakesYes(Activation activation, double confidence) => confidence >= YesConfidenceFor(activation) - 1e-9;
     /// <summary>Block 5's near-command match (14 Dec 2026); --no-near-match turns it off, as before.</summary>
     public bool NearMatch { get; init; } = true;
     /// <summary>
@@ -55,6 +68,17 @@ public sealed record VoiceOptions
     public float? GateDropDb { get; init; }
     /// <summary>--gate-confidence: a hands-free command heard below this mean confidence is dropped (null: default).</summary>
     public float? GateConfidence { get; init; }
+    /// <summary>
+    /// --ocr-measure (screen perception plan, Week 1, 16 Dec 2026): at the start of each utterance,
+    /// also OCR the window in front, alongside the UI Automation read, and log how long it took and how
+    /// much it found (an "ocr" line per utterance; no words). For measuring; nothing uses the text yet.
+    /// </summary>
+    public bool OcrMeasure { get; init; }
+    /// <summary>
+    /// --no-ocr (Week 2): never fold OCR into the snapshot (no OCR on sparse windows, no second try
+    /// when "click X" finds nothing). --ocr-measure and the "ocr" console command still work.
+    /// </summary>
+    public bool NoOcr { get; init; }
     /// <summary>--mic-mode: Windows capture processing (speech, communications, default, raw); null: speech.</summary>
     public string? MicMode { get; init; }
 
@@ -83,11 +107,14 @@ public sealed record VoiceOptions
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
                 "--no-near-match" => options with { NearMatch = false },
                 "--feedback" => options with { Feedback = true },
+                "--hands-free-yes-confidence" => options with { HandsFreeYesMinConfidence = Confidence(Value(), "--hands-free-yes-confidence") },
                 "--no-voice-gate" => options with { VoiceGate = false },
                 "--gate-snr" => options with { GateSnrDb = Decibels(args[i], Value()) },
                 "--gate-drop" => options with { GateDropDb = Decibels(args[i], Value()) },
                 "--gate-confidence" => options with { GateConfidence = (float)Confidence(Value(), "--gate-confidence") },
                 "--mic-mode" => options with { MicMode = MicModeName(Value()) },
+                "--ocr-measure" => options with { OcrMeasure = true },
+                "--no-ocr" => options with { NoOcr = true },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
@@ -141,6 +168,23 @@ public sealed class ModeSync(PipelineState state, Action<Mode> apply)
 }
 
 /// <summary>Per-utterance timings, app milliseconds (null: not seen).</summary>
+/// <summary>
+/// Screen perception, Week 2: one OCR read folded into an utterance's snapshot. Counts and times
+/// only, never the words.
+/// </summary>
+public sealed record OcrUse(string Trigger, int Lines, int Named, int Added, int Covered, long CaptureMs, long OcrMs, long TotalMs)
+{
+    public JsonObject ToJson() => new()
+    {
+        ["trigger"] = Trigger,
+        ["lines"] = Lines,
+        ["named"] = Named,
+        ["added"] = Added,
+        ["covered"] = Covered,
+        ["timings_ms"] = new JsonObject { ["capture"] = CaptureMs, ["ocr"] = OcrMs, ["total"] = TotalMs },
+    };
+}
+
 public sealed record UtteranceTimes
 {
     public long? SpeechStartMs { get; set; }
@@ -151,6 +195,10 @@ public sealed record UtteranceTimes
     public long? DecodeMs { get; set; }
     public int? Hotwords { get; set; }
     public long? ScreenReadMs { get; set; }
+    /// <summary>Controls in the snapshot the utterance was understood against (16 Dec 2026: how much UI Automation found).</summary>
+    public int? Controls { get; set; }
+    /// <summary>Week 2: what OCR added to the snapshot for this utterance (counts only), or null when it did not run.</summary>
+    public OcrUse? Ocr { get; set; }
     /// <summary>How long the transcript waited for the screen read (0: it was ready first).</summary>
     public long? ScreenWaitMs { get; set; }
     public long? IntentMs { get; set; }
@@ -191,6 +239,7 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
             ["end_reason"] = ContractEnum.ToWire(speech.EndReason),
             ["model"] = speech.Model,
             ["hotwords"] = times.Hotwords,
+            ["controls"] = times.Controls,
             ["routes"] = new JsonArray(results.Select(r => (JsonNode)Route(r.Decision, r.Intent)).ToArray()),
             ["actions"] = new JsonArray(actions.Select(a => (JsonNode)new JsonObject
             {
@@ -212,6 +261,7 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
             },
         };
         // Actions not run because the console was in front (10 Dec): action and reason, no words.
+        if (times.Ocr is { } ocr) entry["ocr"] = ocr.ToJson();
         if (refused is { Count: > 0 }) entry["refused"] = new JsonArray(refused.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
         // Block 6b (Phase 0, 10 Dec 2026): the plan's step tool names and the repair rules that
         // fired. Names only, no words.
@@ -258,6 +308,32 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         if (repairs.Count > 0) entry["repairs"] = new JsonArray(repairs.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
         return entry;
     }
+
+    /// <summary>
+    /// One OCR read (screen perception plan, Week 1, 16 Dec 2026), as its own line: the engine, the
+    /// app, the size of the area read, how long capture and OCR took and how much text was found.
+    /// Counts only: the words are never logged, not even with --log-words.
+    /// </summary>
+    /// <param name="utteranceId">The utterance it ran alongside (--ocr-measure); null for the ocr console command.</param>
+    public static JsonObject OcrEntry(Assistant.Act.Platform.ScreenTextRead read, string app, int? utteranceId, int? controls = null) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["kind"] = "ocr",
+        ["utterance_id"] = utteranceId,
+        ["engine"] = read.Engine,
+        ["app"] = app,
+        ["area"] = new JsonArray([.. read.Area.Select(v => (JsonNode?)JsonValue.Create(v))]),
+        ["image_scale"] = read.ImageScale,
+        ["lines"] = read.Lines.Count,
+        ["words"] = read.WordCount,
+        ["controls"] = controls,
+        ["timings_ms"] = new JsonObject
+        {
+            ["capture"] = read.CaptureMs,
+            ["ocr"] = read.OcrMs,
+        },
+    };
 
     private static JsonObject Route(ModeDecision decision, Intent? intent) => new()
     {

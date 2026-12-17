@@ -12,13 +12,19 @@ namespace Assistant.Understand.Tests;
 /// </summary>
 public class RecoveryTests
 {
+    // These tests need a command phrase heard too unsure to run ("select all | 0.5": typed, or kind
+    // none in command mode). Since 15 Dec 2026 an exact phrase is confident from 0.30
+    // (thresholds.exact_command_confident), and below 0.30 two words are dropped as noise, so they
+    // use the old bar of 0.60 for exact phrases too.
+    private static readonly UnderstandData Unsure = Run.Data with { Config = Run.Data.Config with { Thresholds = Run.Data.Config.Thresholds with { ExactCommandConfident = 0.60 } } };
+
     private static string? Arg(Intent intent, string name) => intent.Args[name]?.GetValue<string>();
 
     private static int IntArg(Intent intent, string name) => intent.Args[name]!.GetValue<int>();
 
     private static Run CommandMode(ILanguageAssist? assist = null)
     {
-        var run = new Run(assist: assist);
+        var run = new Run(assist: assist, data: Unsure);
         run.Screen.SetFieldFocused(false);
         return run;
     }
@@ -49,7 +55,7 @@ public class RecoveryTests
     [Fact]
     public void Type_that_while_dictating_types_the_words_again()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("select all | 0.5"); // not confident: typed
         var (_, typed) = Assert.Single(run.SayAll("type that | 0.95"));
 
@@ -106,7 +112,7 @@ public class RecoveryTests
     public void Typed_as_dictation_says_while_dictating()
     {
         // "literal type that" is the escape: it types the words "Type that."
-        var (_, intent) = new Run().Say("literal type that | 0.95");
+        var (_, intent) = new Run(data: Unsure).Say("literal type that | 0.95");
 
         Assert.Equal("Type that.", Arg(intent!, "text"));
     }
@@ -116,7 +122,7 @@ public class RecoveryTests
     [Fact]
     public void Make_that_a_command_deletes_the_dictation_then_runs_the_words()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         var (_, typed) = run.Say("select all | 0.5"); // heard, but not confident: typed "Select all."
         Assert.Equal(IntentKind.Dictation, typed!.Kind);
 
@@ -147,7 +153,9 @@ public class RecoveryTests
     [InlineData("make:0.9 that:0.9 a:0.04 command:0.97 | 0.04")]
     public void An_unsure_short_word_does_not_hide_make_that_a_command(string line)
     {
-        var run = new Run();
+        // 17 Dec 2026 merge: "select all" said word for word at 0.5 is a command under soft speech (exact phrases need 0.30),
+        // so, as the other tests here do, exact phrases need 0.60 again to get a dictation to turn into a command.
+        var run = new Run(data: Unsure);
         run.Say("select all | 0.5");
 
         var results = run.SayAll(line);
@@ -172,7 +180,7 @@ public class RecoveryTests
     public void An_escaped_dictation_runs_without_its_escape_word()
     {
         // The voice demo, rows 18-19: "literal select all" types "Select all.", then it is made a command.
-        var run = new Run();
+        var run = new Run(data: Unsure);
         var (_, typed) = run.Say("literal select all | 0.95");
         Assert.Equal("Select all.", Arg(typed!, "text"));
 
@@ -186,7 +194,7 @@ public class RecoveryTests
     [Fact]
     public void A_control_command_is_matched_on_this_screen()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("click send | 0.5");
 
         var results = run.SayAll("make it a command | 0.95");
@@ -199,7 +207,7 @@ public class RecoveryTests
     [Fact]
     public void Words_that_are_no_command_end_kind_none()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("thanks for the update | 0.95");
 
         var results = run.SayAll("that was a command | 0.95");
@@ -221,7 +229,7 @@ public class RecoveryTests
     [Fact]
     public void A_command_since_the_dictation_ends_it()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("hello there | 0.95");
         run.Say("new line | 0.95");
 
@@ -233,7 +241,7 @@ public class RecoveryTests
     [Fact]
     public void A_setting_since_the_dictation_does_not()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("select all | 0.5");
         run.Say("command mode | 0.95");
 
@@ -245,7 +253,7 @@ public class RecoveryTests
     [Fact]
     public void It_is_used_up()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("hello there | 0.95");
         run.SayAll("make that a command | 0.95");
 
@@ -270,7 +278,7 @@ public class RecoveryTests
     [Fact]
     public async Task The_words_may_still_go_to_6b()
     {
-        var run = new Run(assist: FakeAssist.Picking("click Send"));
+        var run = new Run(assist: FakeAssist.Picking("click Send"), data: Unsure);
         run.Say("please send it | 0.95"); // dictating: typed
 
         var (_, intent) = await run.SayAsync("make that a command | 0.95");
@@ -298,7 +306,7 @@ public class RecoveryTests
     [Fact]
     public void Scratch_that_deletes_the_last_dictation_and_nothing_more()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         var (_, typed) = run.Say("hello there | 0.95");
 
         var (decision, delete) = Assert.Single(run.SayAll("scratch that | 0.95"));
@@ -327,7 +335,7 @@ public class RecoveryTests
     [Fact]
     public void Scratch_that_with_no_dictation_is_kind_none()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("hello there | 0.95");
         run.Say("new line | 0.95");
 
@@ -340,7 +348,7 @@ public class RecoveryTests
     [Fact]
     public void Scratch_that_uses_the_dictation_up()
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("select all | 0.5");
         run.SayAll("scratch that | 0.95");
 
@@ -354,7 +362,7 @@ public class RecoveryTests
     [InlineData("delete it")]
     public void Delete_that_stays_a_plain_delete(string said)
     {
-        var run = new Run();
+        var run = new Run(data: Unsure);
         run.Say("hello there | 0.95");
 
         var (_, intent) = Assert.Single(run.SayAll($"{said} | 0.95"));

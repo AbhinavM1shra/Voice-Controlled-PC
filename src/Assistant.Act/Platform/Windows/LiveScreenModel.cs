@@ -66,6 +66,11 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword) { TextBefore = f.TextBefore }
             : null;
         var window = new ScreenReading.SeenControl(title, "Window", read.WindowAutomationId, read.WindowRect, [ControlPattern.Window], true, false);
+        var controls = withControls ? KeepShownNumbers(handle, Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels)) : [];
+        if (withControls)
+        {
+            lock (_numbersGate) _lastWindow = (id, handle, [.. read.Unnamed.Select(u => new ControlInfo("", "", u.ControlType, u.AutomationId, u.Rect, u.Patterns, true) { Landmark = u.Landmark })]);
+        }
         return Current = _recent.Add(new ScreenSnapshot
         {
             TMs = clock.NowMs,
@@ -73,10 +78,98 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             FocusedApp = app,
             FocusedField = field,
             ListState = ListState.None,
-            Controls = withControls ? Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels) : [],
+            Controls = controls,
             OpenApps = withControls ? OpenApps(top) : null,
             MinimizedApps = withControls ? MinimizedApps(top) : null,
         });
+    }
+
+    // ---- OCR fusion (screen perception plan, Week 2, 16 Dec 2026) -------------------------------
+
+    /// <summary>The last full read: its snapshot id, window, and the clickable elements that had no name.</summary>
+    private (int SnapshotId, nint Window, IReadOnlyList<ControlInfo> Unnamed)? _lastWindow;
+
+    /// <summary>Unnamed elements before this many are kept for OCR to name.</summary>
+    public const int MaxUnnamed = 200;
+
+    /// <summary>How many clickable elements had no name in the read that made this snapshot (0 if it is not the last full read).</summary>
+    public int UnnamedCount(int snapshotId)
+    {
+        lock (_numbersGate) return _lastWindow is { } w && w.SnapshotId == snapshotId ? w.Unnamed.Count : 0;
+    }
+
+    /// <summary>The window the last full read was of, if it made this snapshot.</summary>
+    public nint WindowOf(int snapshotId)
+    {
+        lock (_numbersGate) return _lastWindow is { } w && w.SnapshotId == snapshotId ? w.Window : 0;
+    }
+
+    /// <summary>
+    /// Folds an OCR read of the snapshot's window into it (<see cref="PerceptionFusion.Fuse"/>) and
+    /// puts the result in place of the snapshot, same id, so Part 2, Block 10 and the numbers all see
+    /// one list. Null when the snapshot is gone, was not the last full read, is already fused, or
+    /// the OCR was of another window.
+    /// </summary>
+    public (ScreenSnapshot Snapshot, PerceptionFusion.Fused Fused)? Fuse(int snapshotId, ScreenTextRead read)
+    {
+        if (_recent.Find(snapshotId) is not { } snapshot || snapshot.Controls.Any(c => c.Source is not null)) return null;
+        IReadOnlyList<ControlInfo> unnamed;
+        nint window;
+        lock (_numbersGate)
+        {
+            if (_lastWindow is not { } w || w.SnapshotId != snapshotId || (read.Window != 0 && w.Window != read.Window)) return null;
+            unnamed = w.Unnamed;
+            window = w.Window;
+        }
+        var fused = PerceptionFusion.Fuse(snapshot.Controls, unnamed, read.Lines);
+        var controls = KeepShownNumbers(window, fused.Controls);
+        var result = snapshot with { Controls = controls };
+        _recent.Add(result);
+        if (Current.SnapshotId == snapshotId) Current = result;
+        return (result, fused with { Controls = controls });
+    }
+
+    // ---- Numbers overlay (screen perception plan, Week 1, 16 Dec 2026) ---------------------------
+
+    private readonly Lock _numbersGate = new();
+    private (nint Window, IReadOnlyList<ControlInfo> Controls)? _lastRead;
+    private (nint Window, IReadOnlyList<ControlInfo> Controls)? _shownNumbers;
+
+    /// <summary>
+    /// While the numbers overlay is shown, a new read keeps the numbers already on screen
+    /// (<see cref="Numbering.Keep"/>) and the overlay is redrawn from it, so "click 5" always means
+    /// the 5 the user sees. Another window in front hides the numbers: they belonged to the last one.
+    /// </summary>
+    private IReadOnlyList<ControlInfo> KeepShownNumbers(nint window, IReadOnlyList<ControlInfo> fresh)
+    {
+        var overlay = platform.Platform.Overlay;
+        lock (_numbersGate)
+        {
+            if (overlay is null || !overlay.IsShown)
+            {
+                _shownNumbers = null;
+                _lastRead = (window, fresh);
+                return fresh;
+            }
+            // The numbers on screen were drawn from the read before this one (the "show numbers" utterance's).
+            _shownNumbers ??= _lastRead;
+            if (_shownNumbers is not { } shown || shown.Window != window)
+            {
+                overlay.Hide();
+                _shownNumbers = null;
+                _lastRead = (window, fresh);
+                return fresh;
+            }
+            var kept = Numbering.Keep(fresh, shown.Controls);
+            _shownNumbers = (window, kept);
+            _lastRead = (window, kept);
+            // Week 2: "which one?" shows only the candidates' numbers; a new read keeps it to them.
+            var numbers = Handlers.ShowNumbersHandler.Numbered(kept);
+            if (overlay.Subset is { } only) numbers = [.. numbers.Where(n => only.Contains(n.Number))];
+            if (numbers.Count == 0) overlay.Hide();
+            else overlay.Show(numbers, overlay.Subset);
+            return kept;
+        }
     }
 
     private sealed record FieldRead(string Name, string ControlType, string ClassName, bool IsPassword, bool ReadOnly, int[] Rect)
@@ -119,7 +212,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         }
     }
 
-    private sealed record WindowRead(int[] WindowRect, string WindowAutomationId, FieldRead? Field, List<ScreenReading.SeenControl> Controls);
+    private sealed record WindowRead(int[] WindowRect, string WindowAutomationId, FieldRead? Field, List<ScreenReading.SeenControl> Controls, List<ScreenReading.SeenControl> Unnamed);
 
     /// <summary>On the UIA thread: the focused element (if it is in this process) and, when asked, every control (<see cref="ReadTree"/>).</summary>
     private WindowRead Read(nint handle, int processId, bool withControls)
@@ -144,15 +237,18 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             };
         }
 
+        var unnamed = new List<ScreenReading.SeenControl>();
         return new WindowRead(Rect(window.Properties.BoundingRectangle.ValueOrDefault), window.Properties.AutomationId.ValueOrDefault ?? "", field,
-            withControls ? ReadTree(handle, offscreenToo: false) : []);
+            withControls ? ReadTree(handle, offscreenToo: false, unnamed) : [], unnamed);
     }
 
     /// <summary>
     /// The window's whole tree in one cached call (TreeScope subtree), walked with each
-    /// node's landmark and state. On the UIA thread. Unnamed nodes are left out (their children stay).
+    /// node's landmark and state. On the UIA thread. Unnamed nodes are left out (their children stay);
+    /// when <paramref name="unnamed"/> is given, the unnamed on-screen ones that can be clicked go
+    /// there, for OCR to name (screen perception Week 2). Names lose icon-font glyphs (<see cref="UiText.Clean"/>).
     /// </summary>
-    private List<ScreenReading.SeenControl> ReadTree(nint handle, bool offscreenToo)
+    private List<ScreenReading.SeenControl> ReadTree(nint handle, bool offscreenToo, List<ScreenReading.SeenControl>? unnamed = null)
     {
         var automation = platform.Uia.Automation;
         var lib = automation.PropertyLibrary;
@@ -191,7 +287,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         void Walk(AutomationElement e, string landmark, int parent, bool isRoot, int depth)
         {
             if (controls.Count >= 3000 || depth > 40) return;
-            var name = (e.Properties.Name.ValueOrDefault ?? "").Trim();
+            var name = UiText.Clean(e.Properties.Name.ValueOrDefault ?? "");
             var type = e.Properties.ControlType.ValueOrDefault.ToString();
             var automationId = e.Properties.AutomationId.ValueOrDefault ?? "";
             var here = Landmarks.Inherit(landmark, Landmarks.Starts(type, name, automationId, isRoot));
@@ -213,6 +309,15 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
                         e.Properties.IsEnabled.ValueOrDefault, offscreen, here,
                         Landmarks.State(type, toggled, expanded, selected, range, value, e.Properties.IsPassword.ValueOrDefault), parent));
                     index = controls.Count - 1;
+                }
+            }
+            else if (!isRoot && unnamed is not null && unnamed.Count < MaxUnnamed && e.Properties.IsEnabled.ValueOrDefault && !e.Properties.IsOffscreen.ValueOrDefault)
+            {
+                var has = patterns.Where(p => e.FrameworkAutomationElement.TryGetPropertyValue<bool>(p.Id, out var yes) && yes).Select(p => p.Pattern).ToList();
+                if (has.Any(p => p is ControlPattern.Invoke or ControlPattern.Toggle or ControlPattern.SelectionItem or ControlPattern.ExpandCollapse))
+                {
+                    unnamed.Add(new ScreenReading.SeenControl("", type, automationId, Rect(e.Properties.BoundingRectangle.ValueOrDefault), has,
+                        true, false, here, null, parent));
                 }
             }
             AutomationElement[] children;

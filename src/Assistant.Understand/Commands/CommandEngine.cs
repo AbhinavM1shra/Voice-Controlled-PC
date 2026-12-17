@@ -9,7 +9,8 @@ namespace Assistant.Understand.Commands;
 
 /// <summary>
 /// Block 6: turn a matched command phrase into an intent. Resolves the &lt;control&gt; slot
-/// against the screen; confidence = speech confidence x match score.
+/// against the screen; confidence = command confidence (speech confidence without glue words,
+/// <see cref="RouteResult.CommandConfidence"/>) x match score.
 /// </summary>
 public sealed class CommandEngine(UnderstandConfig config, IControlMatcher matcher, ListStateMachine lists)
 {
@@ -27,6 +28,12 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         IntentTarget? target;
         var args = (JsonObject)command.Args.DeepClone();
         var matchScore = 1.0;
+        // 15 Dec 2026: glue words, polite words and fillers do not lower it (ModeRouter.CommandConfidence).
+        // With stammer fragments merged away the intent still carries Part 1's confidence (example C);
+        // the mean of the words left only decides the routing.
+        var heard = route.Normalized.DroppedStammer ? speech.Confidence : route.CommandConfidence;
+        // The words are a command phrase as said, slot included: Block 9's exact-phrase bands.
+        var exactSlot = match.Pattern.Slot is null or SlotKind.This;
 
         switch (match.Pattern.Slot)
         {
@@ -40,7 +47,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                     var options = candidates.Take(2).Select(c => new ClarifyOption(c.Control.Id, c.Control.Name, c.Score)).ToList();
                     return Make(speech, screen, intentId, clock, IntentKind.Clarify, IntentAction.AskUser, null,
                         IntentArgs.From(new ClarifyArgs($"{options[0].Name}, or {options[1].Name}?", options)),
-                        speech.Confidence, span);
+                        heard, span);
                 }
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept))
                 {
@@ -54,9 +61,10 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                         ["control_query"] = match.SlotText,
                         ["best_match"] = best is null ? null : IntentArgs.From(new ClarifyOption(best.Control.Id, best.Control.Name, best.Score)),
                     };
-                    return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, none, speech.Confidence, span);
+                    return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, none, heard, span);
                 }
                 matchScore = ranked[0].Score;
+                exactSlot = Score.AtLeast(matchScore, 1.0);
                 target = Targets.Of(ranked[0].Control, screen);
                 // "click Bold" on a toggle button is a toggle (flip), which Block 10 can check (review issue 6).
                 if (action == IntentAction.Invoke && ranked[0].Control.Patterns.Contains(ControlPattern.Toggle)) action = IntentAction.Toggle;
@@ -73,6 +81,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 target = null;
                 args["matched_phrase"] = match.Pattern.Text;
                 args["app"] = match.SoundsLikeApp ?? match.SlotText;
+                exactSlot = match.SoundsLikeApp is null;
                 // "open vs code" -> Visual Studio Code (app_aliases, practice-run gap 6, 10 Dec).
                 if (config.AppAliases.TryGetValue(TextNorm.Simplify(args["app"]!.GetValue<string>()), out var aliased)) args["app"] = aliased;
                 if (match.SoundsLikeApp is not null)
@@ -103,9 +112,14 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                             ["reason"] = ReasonNoSuchNumber,
                             ["number"] = number,
                         };
-                        return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, none, speech.Confidence, span);
+                        return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, none, heard, span);
                     }
                     target = Targets.Of(numbered, screen);
+                    // 16 Dec 2026 (Week 1 logs): the number is one of the few on screen, a closed set,
+                    // yet Parakeet scores number words low ("click fourteen" 0.32-0.58), so every
+                    // other "click N" in Calculator was dropped. A number that is on screen takes
+                    // Block 9's exact-phrase bands: runs from 0.50, asks from 0.30. Risky names still ask.
+                    exactSlot = true;
                 }
                 break;
             case SlotKind.Keys:
@@ -122,6 +136,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         {
             args = lists.Apply(action, args, screen, state);
         }
+        if (route.ExactPhrase && exactSlot) args[ExactPhraseArg] = true;
 
         if (route.Near is { } near)
         {
@@ -131,7 +146,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             args["near_score"] = near.Score;
             return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(near.Score * matchScore), span);
         }
-        return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(speech.Confidence * matchScore), span);
+        return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(heard * matchScore), span);
     }
 
     /// <summary>
@@ -223,6 +238,13 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         if (match.Pattern.Slot == SlotKind.Number) args["amount"] = NumberWords.TryParseAfter(match.SlotTokens.Select(t => t.Text).ToList(), match.Pattern.Prefix.Count > 0);
         return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, args, speech.Confidence, span);
     }
+
+    /// <summary>
+    /// Intent arg (15 Dec 2026, soft speech): the command was said on its own as a command phrase word
+    /// for word, its slot as heard (a control matched at 1.0, an app by its name). Block 9 runs it
+    /// from a lower confidence (SafetyGate.IsExactPhrase).
+    /// </summary>
+    public const string ExactPhraseArg = "exact_phrase";
 
     /// <summary>kind none: the phrase is a command whose action needs contract v2.</summary>
     public const string ReasonNeedsV2 = "needs_v2_action";

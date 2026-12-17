@@ -30,7 +30,8 @@ public static class ConfigLoader
             t.NearPhraseAccept is null ? 0.70 : Unit(t.NearPhraseAccept, "thresholds.near_phrase_accept"),
             t.NearPhraseLead is null ? 0.15 : Unit(t.NearPhraseLead, "thresholds.near_phrase_lead"),
             t.NearPhraseMinConfidence is null ? 0.10 : Unit(t.NearPhraseMinConfidence, "thresholds.near_phrase_min_confidence"),
-            t.UnsureDictationBelow is null ? 0.35 : Unit(t.UnsureDictationBelow, "thresholds.unsure_dictation_below"));
+            t.UnsureDictationBelow is null ? 0.35 : Unit(t.UnsureDictationBelow, "thresholds.unsure_dictation_below"),
+            t.ExactCommandConfident is null ? 0.30 : Unit(t.ExactCommandConfident, "thresholds.exact_command_confident"));
 
         var escapeWords = Words(dto.EscapeWords, "escape_words");
         var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
@@ -284,6 +285,7 @@ public sealed class ThresholdsYaml
     public double? NearPhraseLead { get; set; }
     public double? NearPhraseMinConfidence { get; set; }
     public double? UnsureDictationBelow { get; set; }
+    public double? ExactCommandConfident { get; set; }
 }
 
 public sealed class PausesYaml

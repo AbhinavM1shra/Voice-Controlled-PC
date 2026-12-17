@@ -290,10 +290,26 @@ public class VoiceOptionsTests
     public void Yes_or_no(string heard, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(heard));
 
     [Fact]
-    public void A_spoken_yes_needs_confidence_0_8_unless_set()
+    public void A_spoken_yes_needs_confidence_050_held_and_065_hands_free_unless_set()
     {
-        Assert.Equal(0.7, VoiceOptions.Parse([]).YesMinConfidence);
-        Assert.Equal(0.8, VoiceOptions.Parse(["--yes-confidence", "0.8"]).YesMinConfidence);
+        // 15 Dec 2026 (soft speech): was one bar of 0.8 for both.
+        Assert.Equal(0.50, VoiceOptions.Parse([]).YesMinConfidence);
+        Assert.Equal(0.65, VoiceOptions.Parse([]).HandsFreeYesMinConfidence);
+        Assert.Equal(0.7, VoiceOptions.Parse(["--yes-confidence", "0.7"]).YesMinConfidence);
+        Assert.Equal(0.75, VoiceOptions.Parse(["--hands-free-yes-confidence", "0.75"]).HandsFreeYesMinConfidence);
         Assert.Throws<ArgumentException>(() => VoiceOptions.Parse(["--yes-confidence", "2"]));
+        Assert.Throws<ArgumentException>(() => VoiceOptions.Parse(["--hands-free-yes-confidence", "-1"]));
+    }
+
+    [Theory]
+    [InlineData(Activation.PushToTalk, 0.55, true)]   // holding the key: it is the user
+    [InlineData(Activation.PushToTalk, 0.50, true)]
+    [InlineData(Activation.PushToTalk, 0.45, false)]
+    [InlineData(Activation.HandsFree, 0.60, false)]   // hands-free: the room may answer too
+    [InlineData(Activation.HandsFree, 0.70, true)]
+    [InlineData(Activation.WakeWord, 0.60, false)]
+    public void A_soft_yes_is_taken_by_how_it_was_heard(Activation activation, double confidence, bool taken)
+    {
+        Assert.Equal(taken, VoiceOptions.Parse([]).TakesYes(activation, confidence));
     }
 }

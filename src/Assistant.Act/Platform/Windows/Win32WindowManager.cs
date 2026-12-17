@@ -429,6 +429,34 @@ internal static class MarkedInput
     }
 }
 
+/// <summary>Clicks by position for text OCR read (screen perception, Week 2, 16 Dec 2026).</summary>
+internal sealed class Win32Pointer : IPointer
+{
+    public unsafe nint WindowAt(int x, int y)
+    {
+        var at = PInvoke.WindowFromPoint(new System.Drawing.Point(x, y));
+        if (at.IsNull) return 0;
+        var root = PInvoke.GetAncestor(at, GET_ANCESTOR_FLAGS.GA_ROOT);
+        return root.IsNull ? (nint)at.Value : (nint)root.Value;
+    }
+
+    public bool Click(int x, int y)
+    {
+        try
+        {
+            MarkedInput.LeftClick(new System.Drawing.Point(x, y));
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    public unsafe IReadOnlyList<int>? WindowRect(nint window) =>
+        PInvoke.GetWindowRect(new HWND((void*)window), out var r) ? [r.left, r.top, r.right - r.left, r.bottom - r.top] : null;
+}
+
 /// <summary>Starts apps with the shell. The returned Process is not used: Notepad, Edge and Explorer hand off to another process.</summary>
 internal sealed class ShellAppLauncher : IAppLauncher
 {

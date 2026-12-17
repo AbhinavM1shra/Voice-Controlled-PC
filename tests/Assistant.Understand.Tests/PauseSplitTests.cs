@@ -84,7 +84,7 @@ public class PauseSplitTests
     [Fact]
     public void An_unsure_stretch_is_typed()
     {
-        var results = new Run(FakeApp.Word).SayAll("hello / new:0.5 paragraph:0.6 / there | 0.95");
+        var results = new Run(FakeApp.Word).SayAll("hello / new:0.2 paragraph:0.25 / there | 0.95"); // below 0.30 even as an exact phrase
         Assert.Equal(IntentAction.TypeText, Assert.Single(results).Intent!.Action);
     }
 

@@ -110,7 +110,8 @@ public class DictationFormatterTests
     [InlineData("Ask the doctor. Priya knows.", "Ask the doctor. Priya knows.")]
     // Counts as before.
     [InlineData("We ordered twenty three chairs and seven tables.", "We ordered 23 chairs and seven tables.")]
-    [InlineData("Order twenty ThinkPad X1 Carbon laptops and four Yoga Flim seven laptops.", "Order 20 ThinkPad X1 Carbon laptops and four Yoga Flim seven laptops.")]
+    // 17 Dec 2026 merge: his product-name rule writes "Slim seven" as "Slim 7", as the script expects (A19), misheard "Flim" too.
+    [InlineData("Order twenty ThinkPad X1 Carbon laptops and four Yoga Flim seven laptops.", "Order 20 ThinkPad X1 Carbon laptops and four Yoga Flim 7 laptops.")]
     public void Parakeets_own_numbers_from_the_feedback_sessions(string heard, string typed) => Assert.Equal(typed, F(heard));
 
     [Theory]

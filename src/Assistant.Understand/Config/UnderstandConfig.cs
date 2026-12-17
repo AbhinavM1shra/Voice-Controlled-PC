@@ -27,6 +27,9 @@ public sealed record Thresholds(
     // A dictation of 3 words or more heard below UnsureDictationBelow is held, not
     // typed: kind none, reason unsure; "type that" still types it. 0 turns it off.
     double UnsureDictationBelow = 0.35,
+    // 15 Dec 2026 (soft speech): `confident` for a command phrase said on its own word for word
+    // (exact grammar, slot as heard). Block 9 runs such a phrase from 0.50 and asks from 0.30.
+    double ExactCommandConfident = 0.30,
     // Feedback round 2, step 2 (15 Dec 2026), --feedback only, never from understand.yaml: a dictation the
     // noise or unsure rule would not type is typed, and its args carry would_drop (the reason), so the
     // feedback log and panel can tell it apart. Off: those rules drop and hold as above.

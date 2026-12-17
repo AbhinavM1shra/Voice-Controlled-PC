@@ -401,11 +401,28 @@
   inline: ["start numbered list", "start a numbered list"]
 
 - id: list_next
-  patterns: ["next item", "next bullet", "next point"]
+  # 15 Dec 2026: spoken item labels mid-list ("first item welcome second item product demo")
+  # move to the next item. "first item" / "item one" at the start of a list is dropped by
+  # formatting.yaml lists.item_labels. "point two" is not inline: "1 point two percent" is prose.
+  patterns: ["next item", "next bullet", "next point",
+             "second item", "third item", "fourth item", "fifth item", "sixth item", "seventh item",
+             "eighth item", "ninth item", "tenth item",
+             "item two", "item three", "item four", "item five", "item six", "item seven", "item eight",
+             "item nine", "item ten",
+             "second point", "third point", "fourth point", "fifth point", "sixth point", "seventh point",
+             "eighth point", "ninth point", "tenth point",
+             "point two", "point three", "point four", "point five", "point six", "point seven",
+             "point eight", "point nine", "point ten"]
   action: list_next
   target: focused_field
   valid_states: [bullet, numbered]
-  inline: ["next item", "next bullet", "next point"]
+  inline: ["next item", "next bullet", "next point",
+           "second item", "third item", "fourth item", "fifth item", "sixth item", "seventh item",
+           "eighth item", "ninth item", "tenth item",
+           "item two", "item three", "item four", "item five", "item six", "item seven", "item eight",
+           "item nine", "item ten",
+           "second point", "third point", "fourth point", "fifth point", "sixth point", "seventh point",
+           "eighth point", "ninth point", "tenth point"]
 
 - id: list_indent
   patterns: ["indent", "indent that"]

@@ -2,17 +2,24 @@ namespace Assistant.Act.Platform.Windows;
 
 /// <summary>
 /// The real platform: UI Automation on its own thread (2 s connection and transaction timeouts),
-/// Win32 through CsWin32, paced SendInput keyboard, shell launcher. Dispose to stop the UIA thread.
+/// Win32 through CsWin32, paced SendInput keyboard, shell launcher, and the numbers overlay (16 Dec
+/// 2026). Dispose to stop the UIA thread and the overlay's thread.
 /// </summary>
 public sealed class WindowsPlatform : IDisposable
 {
     private readonly UiaThread _uia;
+    private readonly NumberOverlay _overlay;
 
     public WindowsPlatform(ActTimings? timings = null)
     {
         _uia = new UiaThread(uiaTimeout: TimeSpan.FromSeconds(2), callWait: TimeSpan.FromSeconds(5));
         var actTimings = timings ?? new ActTimings();
-        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(), new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings);
+        _overlay = new NumberOverlay();
+        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(), new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings)
+        {
+            Overlay = _overlay,
+            Pointer = new Win32Pointer(),
+        };
     }
 
     public ActPlatform Platform { get; }
@@ -20,5 +27,12 @@ public sealed class WindowsPlatform : IDisposable
     /// <summary>The UI Automation thread, for <see cref="LiveScreenModel"/>.</summary>
     internal UiaThread Uia => _uia;
 
-    public void Dispose() => _uia.Dispose();
+    /// <summary>The numbers overlay, for its drawing time on the console.</summary>
+    public NumberOverlay Overlay => _overlay;
+
+    public void Dispose()
+    {
+        _overlay.Dispose();
+        _uia.Dispose();
+    }
 }

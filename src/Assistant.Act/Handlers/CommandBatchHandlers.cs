@@ -147,12 +147,21 @@ public sealed class ShowNumbersHandler(ActPlatform platform) : OsHandler(platfor
     }
 
     /// <summary>Each control "cN" of the snapshot with its number N and rect.</summary>
-    public static IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> Numbered(ScreenSnapshot? screen)
+    public static IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> Numbered(ScreenSnapshot? screen) => Numbered(screen?.Controls ?? []);
+
+    /// <summary>
+    /// Each control "cN" with its number N and rect. The window itself (c1, the first control) is not
+    /// drawn (16 Dec 2026): a "1" on the window's edge reads as a stray label next to the real ones.
+    /// </summary>
+    public static IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> Numbered(IReadOnlyList<ControlInfo> controls)
     {
         var numbered = new List<(int, IReadOnlyList<int>)>();
-        foreach (var control in screen?.Controls ?? [])
+        foreach (var control in controls)
         {
-            if (control.Id.StartsWith('c') && int.TryParse(control.Id.AsSpan(1), out var number)) numbered.Add((number, control.Rect));
+            if (control.Id.StartsWith('c') && int.TryParse(control.Id.AsSpan(1), out var number) && !(number == 1 && control.ControlType == "Window"))
+            {
+                numbered.Add((number, control.Rect));
+            }
         }
         return numbered;
     }
