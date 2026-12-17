@@ -2,6 +2,7 @@ using Assistant.Contracts;
 using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
+using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Voice.Tests.Support;
 
@@ -108,6 +109,49 @@ public class FeedbackLogTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>Round 3, step 3: --extra-hotwords is off by default, needs --feedback, and is in the session record.</summary>
+    [Fact]
+    public void The_session_says_whether_the_extra_hotwords_were_on()
+    {
+        Assert.False(VoiceOptions.Parse(["--feedback"]).ExtraHotwords);
+        Assert.True(VoiceOptions.Parse(["--extra-hotwords", "--feedback"]).ExtraHotwords);
+        Assert.Throws<ArgumentException>(() => VoiceOptions.Parse(["--extra-hotwords"]));
+        Assert.True(FeedbackLog.For(VoiceOptions.Parse(["--feedback", "--extra-hotwords"]), Config, new FixedClock())!.ExtraHotwords);
+
+        foreach (var extra in new[] { false, true })
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"feedback-test-{Guid.NewGuid():N}.jsonl");
+            try
+            {
+                using (var log = new FeedbackLog(path, "s1", Config, new FixedClock(), extraHotwords: extra))
+                {
+                    log.Start();
+                    log.End();
+                }
+                var sessions = File.ReadAllLines(path).Select(ContractJson.Deserialize).Cast<FeedbackSession>().ToList();
+                Assert.Equal([extra, extra], sessions.Select(s => s.ExtraHotwords));
+                foreach (var s in sessions) ContractSchema.AssertValid(s);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>They are hotwords in dictation mode only, and only when asked for; nothing else changes.</summary>
+    [Fact]
+    public void Extra_hotwords_go_to_Block_4_while_dictating()
+    {
+        var data = UnderstandData.Load();
+        var dictation = Block4Phrases.For(data, Mode.Dictation).ToList();
+
+        Assert.Equal(CommandPhrases.Hotwords(data.Commands, Mode.Dictation).Concat(data.Formatting.Hotwords), dictation);
+        Assert.DoesNotContain("Rahul", dictation);
+        Assert.Equal([.. data.Config.ExtraHotwords, .. dictation], Block4Phrases.For(data, Mode.Dictation, extra: true));
+        Assert.Equal(CommandPhrases.Hotwords(data.Commands, Mode.Command), Block4Phrases.For(data, Mode.Command, extra: true));
     }
 
     [Fact]

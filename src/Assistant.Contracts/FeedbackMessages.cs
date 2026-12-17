@@ -80,6 +80,8 @@ public sealed record FeedbackSession : IContractMessage
     public required double YellowBelow { get; init; }
     public required int RecentUtterances { get; init; }
     public required string MarkHotkey { get; init; }
+    /// <summary>Round 3, step 3: understand.yaml hotwords.extra were among Block 4's hotwords (--extra-hotwords). Absent in logs from before.</summary>
+    public bool ExtraHotwords { get; init; }
 }
 
 /// <summary>A word as Block 4 heard it.</summary>

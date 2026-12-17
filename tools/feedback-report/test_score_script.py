@@ -1,7 +1,11 @@
 """Tests for score_script.py: python -m unittest discover tools/feedback-report"""
 
+import contextlib
 import csv
+import io
+import json
 import os
+import tempfile
 import unittest
 
 import score_script as s
@@ -140,6 +144,53 @@ class CompareTests(unittest.TestCase):
                                   s.score_session(SCRIPT, [self.line(1, "Rahul", "will", "join", "the", "call", "at", "7:45.")]))
         self.assertEqual(s.change_lines(changes, same)[-1], "  1 fixed; 0 error(s) the same in both")
         self.assertEqual(s.change_lines([], 2), ["  nothing changed (2 error(s) the same in both)"])
+
+    def new_errors(self, unboosted, *after):
+        line = self.line(1, *after)
+        line["unboosted_text"] = unboosted
+        clean = [self.line(1, "Rahul", "will", "join", "the", "call", "at", "7:45.")]
+        changes, _ = s.compare(s.score_session(SCRIPT, clean), s.score_session(SCRIPT, [line]))
+        return [(c.after, c.unboosted_right) for c in changes if c.what == "new"], s.change_lines(changes, 0)
+
+    def test_a_new_error_the_decode_without_hotwords_did_not_make(self):
+        new, printed = self.new_errors("Rahul will join the call at quarter to eight.", "Rahul", "will", "join", "the", "crore", "at", "7:45.")
+        self.assertEqual(new, [("crore", True)])
+        self.assertEqual(printed[0].split("->")[1], " crore  (right without hotwords)")
+        self.assertEqual(printed[-1], "  1 new (1 of them right in the same audio without hotwords); 0 error(s) the same in both")
+
+    def test_a_new_error_both_decodes_made(self):
+        new, printed = self.new_errors("Rahul will join the core at 7:45.", "Rahul", "will", "join", "the", "core", "at", "7:45.")
+        self.assertEqual(new, [("core", False)])
+        self.assertEqual(printed[-1], "  1 new; 0 error(s) the same in both")
+
+    def test_new_errors_with_a_missing_or_an_extra_word(self):
+        heard = "Rahul will join the call at 7:45."
+        self.assertEqual(self.new_errors(heard, "Rahul", "will", "join", "the", "at", "7:45.")[0], [("(nothing)", True)])
+        self.assertEqual(self.new_errors(heard, "Rahul", "will", "join", "in", "the", "call", "at", "7:45.")[0], [("in", True)])
+        self.assertEqual(self.new_errors(None, "Rahul", "will", "join", "in", "the", "call", "at", "7:45.")[0], [("in", False)])  # no second decode
+
+    def test_comparing_two_session_files(self):
+        def run(folder, name, extra, *words):
+            path = os.path.join(folder, name)
+            session = {"type": "feedback.session", "session": name, **({} if extra is None else {"extra_hotwords": extra})}
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(json.dumps(r) for r in (session, self.line(1, *words))))
+            return path
+
+        with tempfile.TemporaryDirectory() as folder:
+            a = run(folder, "a.jsonl", False, "Rahu", "will", "join", "the", "call", "at", "7:45.")
+            b = run(folder, "b.jsonl", True, "Rahul", "will", "join", "the", "call", "at", "7:45.")
+            old = run(folder, "old.jsonl", None, "Rahul", "will", "join", "the", "call", "at", "7:45.")
+            out = s.compare_runs(SCRIPT, a, b, 1)
+            self.assertEqual(out[0], "a: a.jsonl (without extra hotwords)")
+            self.assertEqual(out[2], "b: b.jsonl (with extra hotwords)")
+            self.assertIn("1 error(s): 1 hearing", out[1])
+            self.assertIn("0 error(s)", out[3])
+            self.assertEqual(out[-1], "  1 fixed; 0 error(s) the same in both")
+            self.assertIn("not recorded", s.compare_runs(SCRIPT, old, b, 1)[0])
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertIsNone(s.compare_runs(SCRIPT, a, b, 10))
+            self.assertIn("not a run of the script", printed.getvalue())
 
 
 if __name__ == "__main__":

@@ -450,3 +450,6 @@ And on `feedback.utterance`, all optional (earlier logs do not have them) and nu
 - `audio_carried_out_ms`, `audio_carried_in_ms`: with `--feedback`, a dictation cut at the limit
   inside a sentence is cut at the last pause between sentences instead. The audio after it goes out
   of that dictation and into the next. 0 when nothing was moved.
+
+And on `feedback.session`: `extra_hotwords`, whether `hotwords.extra` in understand.yaml was among
+Block 4's hotwords (`--extra-hotwords`). Optional in the schema, because earlier logs do not have it.

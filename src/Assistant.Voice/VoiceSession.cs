@@ -408,9 +408,7 @@ public sealed class VoiceSession : IAsyncDisposable
         // biased towards: what was typed must not pull the next decode to itself (15 Dec 2026).
         var names = (_lastFull?.Controls ?? []).Skip(1).Select(c => c.Name)
             .Where(n => n.Length is > 0 and <= 40 && !CommandPhrases.ReadsLikeText(n)).Distinct().Take(MaxHotwordControls);
-        // 12 Dec 2026: while dictating, the user's vocabulary (formatting.yaml) is biased towards too.
-        var phrases = CommandPhrases.Hotwords(_data.Commands, mode);
-        _speech.SetScreenHotwords(names, mode == Mode.Dictation ? phrases.Concat(_data.Formatting.Hotwords) : phrases);
+        _speech.SetScreenHotwords(names, Block4Phrases.For(_data, mode, Options.ExtraHotwords));
         if (mode == Mode.Command && snapshot.Controls.Count > 1) _pipeline.Prewarm(snapshot);
     }
 

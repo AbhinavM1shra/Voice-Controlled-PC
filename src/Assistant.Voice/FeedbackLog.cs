@@ -26,21 +26,25 @@ public sealed class FeedbackLog : IDisposable
     private StreamWriter? _writer;
     private bool _ended;
 
-    public FeedbackLog(string path, string session, FeedbackConfig config, IClock clock, string? scriptPath = null)
+    public FeedbackLog(string path, string session, FeedbackConfig config, IClock clock, string? scriptPath = null, bool extraHotwords = false)
     {
         Path = path;
         Session = session;
         Config = config;
         _clock = clock;
         ScriptPath = scriptPath;
+        ExtraHotwords = extraHotwords;
     }
 
     /// <summary>The tester script the report scores against (demo/feedback-script-v2.tsv), or null.</summary>
     public string? ScriptPath { get; }
 
+    /// <summary>Round 3: the run had --extra-hotwords.</summary>
+    public bool ExtraHotwords { get; }
+
     /// <summary>The log for this run, or null without --feedback.</summary>
     public static FeedbackLog? For(VoiceOptions options, FeedbackConfig config, IClock clock) =>
-        options.Feedback ? new FeedbackLog(DefaultPath(LogSession.Id), LogSession.Id, config, clock, DefaultScriptPath()) : null;
+        options.Feedback ? new FeedbackLog(DefaultPath(LogSession.Id), LogSession.Id, config, clock, DefaultScriptPath(), options.ExtraHotwords) : null;
 
     /// <summary>demo/output/feedback/&lt;session&gt;.jsonl at the top of the repo (the folder logs/ is in).</summary>
     public static string DefaultPath(string session) => System.IO.Path.Combine(Root(), "demo", "output", "feedback", session + ".jsonl");
@@ -156,6 +160,7 @@ public sealed class FeedbackLog : IDisposable
         YellowBelow = Config.YellowBelow,
         RecentUtterances = Config.RecentUtterances,
         MarkHotkey = Config.MarkHotkey.ToString(),
+        ExtraHotwords = ExtraHotwords,
     };
 
     /// <summary>

@@ -1211,6 +1211,10 @@
         "mark_hotkey": {
           "type": "string",
           "minLength": 1
+        },
+        "extra_hotwords": {
+          "type": "boolean",
+          "description": "Feedback round 3: understand.yaml hotwords.extra were among Block 4's hotwords (--extra-hotwords). Absent in logs from before round 3."
         }
       },
       "required": [

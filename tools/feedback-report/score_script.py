@@ -31,6 +31,12 @@ Assistant.Voice --replay-text; nothing is typed and no microphone is used), scor
 changed against what was typed then. Words heard wrong stay wrong.
     python tools/feedback-report/score_script.py --replay-text demo/output/feedback/20261215-170734-eae8.jsonl
 
+--compare takes two runs of the script, such as one without and one with --extra-hotwords, and prints line by line
+which errors were fixed, which are new, and the totals. The new ones are the cases to watch: where the second
+run's log also has the decode without hotwords and that one was right, the line says so, because then the hotwords
+did the harm and not the way the line was said.
+    python tools/feedback-report/score_script.py --compare without.jsonl with.jsonl
+
 Standard library only. Nothing is sent anywhere.
 """
 
@@ -484,13 +490,14 @@ def classify(expected_words, typed, context):
 
 
 class LineScore:
-    def __init__(self, row, matched, words_expected, errors, typed_at=None):
+    def __init__(self, row, matched, words_expected, errors, typed_at=None, utterances=()):
         self.id = row["id"]
         self.expected = row["expected"]
         self.matched = matched
         self.words = words_expected
         self.errors = errors
         self.typed_at = typed_at or {}  # place of an expected word -> the typed word lined up with it
+        self.utterances = list(utterances)  # the dictations it was typed by
 
 
 def score_session(script, utterances):
@@ -540,7 +547,8 @@ def score_session(script, utterances):
             at = ei or [next((i for i, _ in reversed(pairs[:pairs.index((None, ti[0]))]) if i is not None), -1), "extra"]
             errors.append(Error(row["id"], [expected_raw[keep[k]] for k in ei], ws, classify(exp_words, ws, context), at))
         typed_at = {i: window[j] for i, j in pairs if i is not None and j is not None}
-        lines.append(LineScore(row, hits, len(exp), errors, typed_at))
+        by = {id(w.utterance): w.utterance for w in window}
+        lines.append(LineScore(row, hits, len(exp), errors, typed_at, by.values()))
     return lines
 
 
@@ -580,11 +588,26 @@ def totals_line(t):
 class Change:
     """One difference between two runs: what is wrong in one of them, or wrong in both but typed differently."""
 
-    def __init__(self, line, what, before, after):
+    def __init__(self, line, what, before, after, unboosted_right=False):
         self.line = line
         self.what = what  # fixed, new, changed, line lost, line found
         self.before = before  # text
         self.after = after  # text
+        self.unboosted_right = unboosted_right  # new: the same audio decoded without hotwords had it right
+
+
+def right_without_hotwords(line, error):
+    """
+    The decode without hotwords of the same audio says what the script expects at this error: its expected words
+    with the word on each side, in one piece. False when the log has no such decode.
+    """
+    expected = [w for w in words(line.expected)]
+    if "extra" in error.at:
+        first, last = error.at[0], error.at[0] + 1  # the words the extra ones stand between
+    else:
+        first, last = min(error.at) - 1, max(error.at) + 1
+    around = said(expected[max(0, first):last + 1])
+    return bool(around) and any(f" {around} " in f" {said(words(u.get('unboosted_text') or ''))} " for u in line.utterances)
 
 
 def compare(before, after):
@@ -621,7 +644,7 @@ def compare(before, after):
         for k, f in enumerate(y.errors):
             if k not in matched:
                 was = " ".join(dict.fromkeys(x.typed_at[i].text for i in f.at if i in x.typed_at)) if "extra" not in f.at else "(nothing)"
-                changes.append(Change(line_id, "new", was or " ".join(f.expected), typed_text(f)))
+                changes.append(Change(line_id, "new", was or " ".join(f.expected), typed_text(f), right_without_hotwords(y, f)))
     return changes, same
 
 
@@ -633,10 +656,37 @@ def change_lines(changes, same):
     """The comparison as printed."""
     if not changes:
         return [f"  nothing changed ({same} error(s) the same in both)"]
-    out = [f"  {c.line:<4} {c.what:<10}  {c.before:<28} -> {c.after}" for c in changes]
+    out = [f"  {c.line:<4} {c.what:<10}  {c.before:<28} -> {c.after}" + ("  (right without hotwords)" if c.unboosted_right else "") for c in changes]
     count = {what: sum(c.what == what for c in changes) for what in ("fixed", "new", "changed", "line lost", "line found")}
-    out.append("  " + ", ".join(f"{n} {what}" for what, n in count.items() if n) + f"; {same} error(s) the same in both")
+    worse = sum(c.unboosted_right for c in changes)
+    out.append("  " + ", ".join(f"{n} {what}" + (f" ({worse} of them right in the same audio without hotwords)" if what == "new" and worse else "")
+                                for what, n in count.items() if n) + f"; {same} error(s) the same in both")
     return out
+
+
+def extra_hotwords(path):
+    """Whether the run had --extra-hotwords: True or False, or None in a log from before it was recorded."""
+    with open(path, encoding="utf-8") as lines:
+        for line in lines:
+            if '"feedback.session"' in line:
+                return json.loads(line).get("extra_hotwords")
+    return None
+
+
+def compare_runs(script, before, after, min_lines):
+    """--compare: the two runs' totals and what differs, as printed. None when one of them is not a run of the script."""
+    out, scored = [], []
+    for name, path in (("a", before), ("b", after)):
+        lines = score_session(script, read_session(path))
+        extra = {True: "with extra hotwords", False: "without extra hotwords", None: "extra hotwords not recorded"}[extra_hotwords(path)]
+        out.append(f"{name}: {os.path.basename(path)} ({extra})")
+        if len(lines) < min_lines:
+            print("\n".join(out + [f"   {len(lines)} of {len(script)} script lines found: not a run of the script (--min-lines {min_lines})"]))
+            return None
+        missing = [r["id"] for r in script if r["id"] not in {line.id for line in lines}]
+        out.append("   " + totals_line(totals(lines)) + (f"; not found: {', '.join(missing)}" if missing else ""))
+        scored.append(lines)
+    return out + ["a -> b:"] + change_lines(*compare(*scored))
 
 
 # ---- typing a session's words again --------------------------------------------------------------------------
@@ -677,11 +727,18 @@ def main(argv=None):
     parser.add_argument("--min-lines", type=int, default=MIN_LINES, help=f"lines a session needs to be scored (default {MIN_LINES})")
     parser.add_argument("--replay-text", action="store_true",
                         help="type each session's heard words again through Block 7 as it is now, and score that")
+    parser.add_argument("--compare", nargs=2, metavar=("A", "B"),
+                        help="two runs of the script: which errors of A are fixed in B, and which are new")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # the rupee sign, when the output goes to a file
 
     script = read_script(args.script)
+    if args.compare:
+        out = compare_runs(script, *args.compare, args.min_lines)
+        if out:
+            print("\n".join(out))
+        return 0 if out else 1
     paths = args.sessions or sorted(glob.glob(os.path.join(DEFAULT_DIR, "*.jsonl")))
     if not paths:
         print(f"No sessions: none given and none in {os.path.normpath(DEFAULT_DIR)}.", file=sys.stderr)

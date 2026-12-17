@@ -85,6 +85,7 @@ public static class ConfigLoader
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
             BulletMarker = Required(dto.Lists.BulletMarker, "lists.bullet_marker"),
             Feedback = Feedback(dto.Feedback),
+            ExtraHotwords = (dto.Hotwords?.Extra ?? []).Select(h => Required(h, "hotwords.extra").Trim()).Distinct(StringComparer.Ordinal).ToList(),
         };
     }
 
@@ -244,6 +245,13 @@ public sealed class UnderstandYaml
     public MatchingYaml? Matching { get; set; }
     public ListsYaml Lists { get; set; } = new();
     public FeedbackYaml? Feedback { get; set; }
+    public HotwordsYaml? Hotwords { get; set; }
+}
+
+/// <summary>understand.yaml hotwords: optional (feedback round 3).</summary>
+public sealed class HotwordsYaml
+{
+    public List<string>? Extra { get; set; }
 }
 
 /// <summary>understand.yaml feedback: optional (feedback experiment 1).</summary>

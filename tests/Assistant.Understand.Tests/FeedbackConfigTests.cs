@@ -19,18 +19,28 @@ public class FeedbackConfigTests
     }
 
     [Fact]
-    public void Without_the_section_the_defaults_hold()
+    public void Without_the_section_the_defaults_hold() =>
+        Assert.Equal(new FeedbackConfig(), ConfigLoader.Parse(Without("feedback:")).Feedback);
+
+    /// <summary>understand.yaml without one of its sections.</summary>
+    private static string Without(string section)
     {
         var lines = Yaml.Split('\n').ToList();
-        var start = lines.FindIndex(l => l.TrimEnd() == "feedback:");
+        var start = lines.FindIndex(l => l.TrimEnd() == section);
         Assert.True(start >= 0);
         var end = start + 1;
         while (end < lines.Count && (lines[end].StartsWith(' ') || lines[end].Trim().Length == 0)) end++;
         lines.RemoveRange(start, end - start);
+        return string.Join('\n', lines);
+    }
 
-        var feedback = ConfigLoader.Parse(string.Join('\n', lines)).Feedback;
-
-        Assert.Equal(new FeedbackConfig(), feedback);
+    /// <summary>Round 3, step 3: the names for --extra-hotwords; none without the section.</summary>
+    [Fact]
+    public void The_extra_hotwords_come_from_understand_yaml()
+    {
+        Assert.Equal(["Rahul", "Priya", "Neha", "Karthik", "Ananya", "Lakshmi", "Arjun", "Sandeep Chaudhary", "Bengaluru",
+            "Hyderabad", "Pune", "Diwali", "lakh", "crore", "ThinkPad", "Yoga Slim"], UnderstandData.Load().Config.ExtraHotwords);
+        Assert.Empty(ConfigLoader.Parse(Without("hotwords:")).ExtraHotwords);
     }
 
     [Theory]

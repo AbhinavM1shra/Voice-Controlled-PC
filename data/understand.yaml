@@ -54,6 +54,14 @@ feedback:
   # Comment). Ctrl+Alt+W is bound to nothing in Word (checked 15 Dec) and is free in Windows.
   mark_hotkey: Ctrl+Alt+W
 
+# Feedback round 3 (17 Dec 2026), an experiment: names and words the recogniser gets wrong, as
+# hotwords while dictating, next to the names on screen. Used only with --feedback --extra-hotwords.
+# A hotword can also pull a word that sounds like it to itself ("Riya" to "Priya"): compare two runs
+# of the tester script with tools/feedback-report/score_script.py --compare before keeping any.
+hotwords:
+  extra: [Rahul, Priya, Neha, Karthik, Ananya, Lakshmi, Arjun, Sandeep Chaudhary, Bengaluru,
+          Hyderabad, Pune, Diwali, lakh, crore, ThinkPad, Yoga Slim]
+
 # "<escape word> <anything>" is always typed. "literal" is decided; "type" is from the
 # partner architecture (Layer 4: "type <words>" forces text).
 escape_words: [literal, type]

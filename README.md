@@ -93,6 +93,10 @@ wrong. Fixes made straight in the document are noticed too.
   `python tools/feedback-report/score_script.py` lists each error. After a Block 7 change,
   `score_script.py --replay-text <session.jsonl>` types the words heard in that session again through
   Block 7 as it is now (no microphone, nothing typed anywhere) and lists what changed.
+- `--extra-hotwords` (with `--feedback`; an experiment, off by default) adds the names in
+  `hotwords.extra` in `data/understand.yaml` to the hotwords while dictating. The second decode stays
+  without hotwords. `score_script.py --compare a.jsonl b.jsonl` then shows, for two runs of Part A,
+  which errors are fixed and which are new, and whether the same audio was right without hotwords.
 - Before any delete or selection, the text in the app must still be exactly the word. If it is
   not, nothing happens and the panel says *text moved*.
 - A long dictation (Block 2 cuts at 15-20 s) is cut between sentences in feedback mode, and the

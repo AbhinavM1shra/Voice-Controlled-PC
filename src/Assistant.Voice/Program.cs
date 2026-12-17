@@ -54,6 +54,8 @@ const string Usage = """
                          command spelled closest ("make that world" -> make that bold); as before 14 Dec
       --feedback         feedback experiment (dictation only): how sure the model was of each dictated
                          word, and what the tester fixes; writes the words to demo/output/feedback/
+      --extra-hotwords   with --feedback, an experiment: the names in data/understand.yaml hotwords.extra
+                         are hotwords while dictating, next to the names on screen
       --replay-text <in> <out>  type a feedback session's heard words again through Block 7 as it is now,
                          write the result as a session file, then exit (no microphone, nothing typed);
                          tools/feedback-report/score_script.py --replay-text runs it and scores the result
@@ -239,6 +241,7 @@ if (feedback is not null)
 {
     Console.WriteLine(feedback.Notice);
     Console.WriteLine(FeedbackLog.Changes);
+    if (options.ExtraHotwords) Console.WriteLine($"  Feedback mode: extra hotwords while dictating ({data.Config.ExtraHotwords.Count}, data/understand.yaml hotwords.extra): {string.Join(", ", data.Config.ExtraHotwords)}.");
     if (options.Act) Console.WriteLine(FeedbackLog.HotkeyNotice(data.Config.Feedback.MarkHotkey, markHotkey is not null));
 }
 Console.WriteLine(data.Config.Thresholds.NearPhraseAccept > 0

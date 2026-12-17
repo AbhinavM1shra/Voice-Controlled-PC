@@ -209,6 +209,8 @@ public sealed record UnderstandConfig
     public RoutingConfig Routing { get; init; } = new();
     /// <summary>Feedback experiment 1 (understand.yaml feedback:): used only with Assistant.Voice --feedback.</summary>
     public FeedbackConfig Feedback { get; init; } = new();
+    /// <summary>Feedback round 3 (understand.yaml hotwords.extra): used only with Assistant.Voice --feedback --extra-hotwords.</summary>
+    public IReadOnlyList<string> ExtraHotwords { get; init; } = [];
     /// <summary>understand.yaml matching (tolerant command matching); off when absent.</summary>
     public MatchingConfig Matching { get; init; } = new();
     public required string NumberedMarker { get; init; }

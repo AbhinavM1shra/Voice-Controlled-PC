@@ -5,6 +5,7 @@ using Assistant.Act.Execution;
 using Assistant.Contracts;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
+using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 
 namespace Assistant.Voice;
@@ -61,6 +62,11 @@ public sealed record VoiceOptions
     /// </summary>
     public bool Feedback { get; init; }
     /// <summary>
+    /// Feedback round 3, step 3 (17 Dec 2026), an experiment: understand.yaml hotwords.extra (names the recogniser
+    /// gets wrong) among Block 4's hotwords in dictation mode. Only with <see cref="Feedback"/>. Off by default.
+    /// </summary>
+    public bool ExtraHotwords { get; init; }
+    /// <summary>
     /// Feedback round 3 (17 Dec 2026): --replay-text in.jsonl out.jsonl types a session's heard words again through
     /// Part 2 as it is now (<see cref="FeedbackReplay"/>) and exits; no microphone, no models, nothing typed.
     /// </summary>
@@ -112,6 +118,7 @@ public sealed record VoiceOptions
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
                 "--no-near-match" => options with { NearMatch = false },
                 "--feedback" => options with { Feedback = true },
+                "--extra-hotwords" => options with { ExtraHotwords = true },
                 "--replay-text" => options with { ReplayText = (Value(), Value()) },
                 "--hands-free-yes-confidence" => options with { HandsFreeYesMinConfidence = Confidence(Value(), "--hands-free-yes-confidence") },
                 "--no-voice-gate" => options with { VoiceGate = false },
@@ -124,6 +131,7 @@ public sealed record VoiceOptions
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
+        if (options.ExtraHotwords && !options.Feedback) throw new ArgumentException("--extra-hotwords is part of the feedback experiment: use it with --feedback.");
         return options;
     }
 
@@ -142,6 +150,21 @@ public sealed record VoiceOptions
         "speech" or "communications" or "default" or "raw" => text.ToLowerInvariant(),
         _ => throw new ArgumentException($"--mic-mode is speech, communications, default or raw, not {text}."),
     };
+}
+
+/// <summary>The phrases Block 4 is biased towards besides the names on screen.</summary>
+public static class Block4Phrases
+{
+    /// <summary>
+    /// The command phrases live in the mode; while dictating also the user's vocabulary (formatting.yaml, 12 Dec 2026)
+    /// and, with <paramref name="extra"/>, understand.yaml hotwords.extra first (feedback round 3).
+    /// </summary>
+    public static IEnumerable<string> For(UnderstandData data, Mode mode, bool extra = false)
+    {
+        var phrases = CommandPhrases.Hotwords(data.Commands, mode);
+        if (mode != Mode.Dictation) return phrases;
+        return (extra ? data.Config.ExtraHotwords : []).Concat(phrases).Concat(data.Formatting.Hotwords);
+    }
 }
 
 /// <summary>
