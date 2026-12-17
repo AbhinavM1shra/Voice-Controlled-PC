@@ -271,6 +271,37 @@ public class SearchPageTests
     }
 
     [Fact]
+    public async Task A_search_on_an_empty_tab_searches_from_the_address_bar()
+    {
+        // 17 Dec 2026 live run 15:04 and 15:50: "search for ..." on a new tab was rejected: no search box.
+        var run = new Run(app: FakeApp.Chrome, assist: new Answers([Call("search_page", """{"query":"weather in bangalore"}""")]));
+        var newTab = Page(1300, "New Tab", "");
+
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("look up weather in bangalore for me | 0.95"), newTab);
+
+        var first = Assert.Single(results).intent!;
+        Assert.Equal("press_keys ctrl+l", Did(first));
+        var typing = Assert.Single((await Next(run, first, newTab)).Intents);
+        Assert.Equal("type_text weather in bangalore", Did(typing));
+        Assert.Equal("press_keys enter", Did(Assert.Single((await Next(run, typing, newTab)).Intents)));
+    }
+
+    [Fact]
+    public async Task A_search_after_opening_the_browser_on_an_empty_tab_searches_from_the_address_bar()
+    {
+        var assist = new Answers([Call("open_app", """{"app":"chrome"}"""), Call("search_page", """{"query":"weather in bangalore"}""")]);
+        var run = new Run(app: FakeApp.Word, assist: assist);
+        run.Screen.SetFieldFocused(false);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("bring up chrome and look up weather in bangalore | 0.95"), run.Screen.Current);
+        var first = Assert.Single(results).intent!;
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+
+        var next = Assert.Single((await Next(run, first, Page(1310, "New Tab", ""))).Intents);
+
+        Assert.Equal("press_keys ctrl+l", Did(next));
+    }
+
+    [Fact]
     public async Task A_page_without_a_search_box_stops_the_plan_and_says_so()
     {
         var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);

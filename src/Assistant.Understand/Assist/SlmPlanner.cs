@@ -695,6 +695,21 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// search_page as the steps Block 10 runs on <paramref name="screen"/>: the page's search box focused, the words
     /// typed, Enter. Null when the page shows no search box (<see cref="SearchBox"/>).
     /// </summary>
+    /// <summary>
+    /// 17 Dec 2026 (live run 15:04 and 15:50: "search for ..." on a new tab, rejected: no search box): with no website
+    /// loaded (an address bar with no address in it) and no search box on the page, the browser's address bar is the
+    /// search box: Ctrl+L, the words, Enter. A website loaded without a search box gets null (it was not searched).
+    /// </summary>
+    public static IReadOnlyList<PlannedStep>? SearchOrWebSearchSteps(PlannedStep step, ScreenSnapshot screen) =>
+        SearchSteps(step, screen)
+        ?? (AddressBar(screen) is { } bar && !(bar.State is { } state && state.StartsWith("value=", StringComparison.Ordinal) && state.Length > "value=".Length)
+            ? [
+                new(PressKeys, new JsonObject { ["keys"] = "ctrl+l" }),
+                new(TypeText, new JsonObject { ["text"] = step.Text("query")!.Trim() }),
+                new(PressKeys, new JsonObject { ["keys"] = "enter" }),
+            ]
+            : null);
+
     public static IReadOnlyList<PlannedStep>? SearchSteps(PlannedStep step, ScreenSnapshot screen) => SearchBox(screen) is not { } box ? null :
     [
         new(FocusField, new JsonObject { ["name"] = box.Name, [ScreenControlArg] = box.Id }),

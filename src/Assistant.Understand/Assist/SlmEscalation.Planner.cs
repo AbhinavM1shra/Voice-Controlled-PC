@@ -238,7 +238,7 @@ public sealed partial class SlmEscalation
         // 17 Dec 2026: a search of the website in front runs as its steps, on its search box; none on this page: no plan.
         if (aimed[0].Tool == SlmPlanner.SearchPage)
         {
-            if (SlmPlanner.SearchSteps(aimed[0], screen) is not { } searching)
+            if (SlmPlanner.SearchOrWebSearchSteps(aimed[0], screen) is not { } searching)
             {
                 Log?.Invoke($"slm plan: \"{heard}\" -> rejected (step 1: no search box on this page): {said}");
                 return [Fallback(grammar, ReasonInvalid, latency, model, "step 1: no search box on this page", clock, "no_search_box")];
@@ -836,7 +836,7 @@ public sealed partial class SlmEscalation
     private static async Task<(bool Found, ScreenSnapshot Screen)> ExpandSearchAsync(PlanRun run, ScreenSnapshot screen, CancellationToken ct)
     {
         var planned = run.Steps[run.Current];
-        var (steps, now) = await WaitOnScreenAsync(run, screen, s => SlmPlanner.SearchSteps(planned, s), ct).ConfigureAwait(false);
+        var (steps, now) = await WaitOnScreenAsync(run, screen, s => SlmPlanner.SearchOrWebSearchSteps(planned, s), ct).ConfigureAwait(false);
         if (steps is null) return (false, now);
         run.Steps = [.. run.Steps.Take(run.Current), .. steps, .. run.Steps.Skip(run.Current + 1)];
         return (true, now);
@@ -905,7 +905,7 @@ public sealed partial class SlmEscalation
             return Result(PlanCheck.Searches, $"step 1 is ui_find(\"{aimed[0].Text("query")}\"): the app would search the window and plan again", calls, aimed, unsaid, readBack);
         if (aimed[0].Tool == SlmPlanner.SearchPage)
         {
-            if (SlmPlanner.SearchSteps(aimed[0], screen) is not { } searching)
+            if (SlmPlanner.SearchOrWebSearchSteps(aimed[0], screen) is not { } searching)
                 return Result(PlanCheck.Rejected, "step 1: no search box on this page", calls, aimed, unsaid, readBack);
             aimed = [.. searching, .. aimed.Skip(1)];
         }
