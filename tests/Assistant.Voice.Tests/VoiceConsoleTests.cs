@@ -236,6 +236,31 @@ public class VoiceLogTests
         using var log = new VoiceLog(options.LogPath, false);
         log.Write(new JsonObject()); // nothing to write to, no throw
     }
+
+    [Fact]
+    public void A_plan_stop_says_how_many_controls_the_last_read_had_and_no_words()
+    {
+        // 17 Dec 2026 live run 14:58: "no search box" on a page read as 12 controls, where it had about 100 before.
+        var stop = new Assistant.Understand.Assist.PlanStop(7, 6, 6, "search_page", "no_search_box");
+        var screen = Fixtures.Screen(field: null);
+
+        var entry = VoiceLog.StopEntry(3, stop, screen);
+
+        Assert.Equal(screen.Controls.Count, entry["controls"]!.GetValue<int>());
+        Assert.Equal(screen.FocusedApp.Process, entry["process"]!.GetValue<string>());
+        Assert.Null(entry["title"]);
+        Assert.False(VoiceLog.StopEntry(3, stop).ContainsKey("controls")); // as before when no screen is given
+    }
+
+    [Fact]
+    public void A_window_is_the_same_by_its_process_and_title()
+    {
+        var screen = Fixtures.Screen(field: null);
+        var retitled = screen with { FocusedApp = screen.FocusedApp with { WindowTitle = "Other - " + screen.FocusedApp.WindowTitle } };
+
+        Assert.True(VoiceSession.SameWindow(screen, screen with { SnapshotId = screen.SnapshotId + 1 }));
+        Assert.False(VoiceSession.SameWindow(screen, retitled));
+    }
 }
 
 /// <summary>The console's options and its yes/no reading while Block 9 waits.</summary>

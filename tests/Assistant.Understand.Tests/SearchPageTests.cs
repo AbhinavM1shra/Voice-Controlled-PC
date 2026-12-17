@@ -214,6 +214,26 @@ public class SearchPageTests
     }
 
     [Fact]
+    public async Task A_step_after_opening_an_app_waits_for_the_app_to_come_up()
+    {
+        // 17 Dec 2026 live run 14:57: read 350 ms after Chrome was brought up, the old window was still in front.
+        var assist = new Answers([Call("open_app", """{"app":"notepad"}"""), Call("type_text", """{"text":"hello"}""")]);
+        var (run, first) = await Say(assist, "bring up notepad and write hello in it | 0.95");
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+        var notepad = new ScreenSnapshot
+        {
+            TMs = 30_000, SnapshotId = 1101, FocusedApp = new FocusedApp("notepad.exe", "Notepad", "Untitled - Notepad"),
+            FocusedField = new FocusedField("Text editor", "Document", FieldKind.PlainText, false), ListState = ListState.None, OpenApps = ["Notepad"],
+            Controls = [new ControlInfo("c1", "Untitled - Notepad", "Window", "", [0, 0, 800, 600], [ControlPattern.Window], true)],
+        };
+
+        var typing = Assert.Single((await Next(run, first, Page(1100, "New Tab", ""), notepad, notepad with { SnapshotId = 1102 })).Intents);
+
+        Assert.Equal("type_text hello", Did(typing));
+        Assert.Equal(1102, typing.SnapshotId); // bound in Notepad, not on the screen read before it came up
+    }
+
+    [Fact]
     public async Task A_step_that_changed_no_title_goes_on_at_once()
     {
         var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);

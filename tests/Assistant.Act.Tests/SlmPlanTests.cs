@@ -121,6 +121,26 @@ public class SlmPlanTests
     }
 
     [Fact]
+    public async Task An_unclear_answer_gives_the_question_its_whole_time_again()
+    {
+        var time = new ManualTime();
+        var scroll = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll)), time: time);
+        var plan = Plan((IntentAction.Scroll, null), (IntentAction.Scroll, null));
+        await RunAll(t, plan);
+        time.Advance(TimeSpan.FromSeconds(8));
+
+        Assert.True(t.Executor.AskAgain()); // 17 Dec 2026 live run: a yes 8 s in, too unclear to take
+        time.Advance(TimeSpan.FromSeconds(8));
+
+        Assert.Same(plan[0], t.Executor.Pending); // 16 s after the question, it still waits
+        time.Advance(TimeSpan.FromSeconds(2.1));
+        Assert.Null(t.Executor.Pending);
+        Assert.False(t.Executor.AskAgain());
+        Assert.Empty(scroll.Calls);
+    }
+
+    [Fact]
     public async Task A_newer_question_drops_the_whole_plan()
     {
         var scroll = new FakeHandler();

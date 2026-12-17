@@ -146,6 +146,20 @@ public sealed class Executor : IDisposable, IIntentRunner
         }
     }
 
+    /// <summary>
+    /// 17 Dec 2026 (live run 14:59): a yes heard 8 s into the question was too unclear to take; "say it again" left
+    /// 1.5 s, and the repeat came after the question had gone. The question waiting gets its whole time again.
+    /// </summary>
+    public bool AskAgain()
+    {
+        lock (_lock)
+        {
+            if (_pending is not { Timer: { } timer }) return false;
+            timer.Change(_options.ConfirmWindow, Timeout.InfiniteTimeSpan);
+            return true;
+        }
+    }
+
     /// <summary>The user said no: drops the pending intent. Null when nothing is waiting.</summary>
     public ActionResult? Reject()
     {

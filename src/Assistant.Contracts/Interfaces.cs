@@ -55,6 +55,13 @@ public interface IIntentRunner
 
     /// <summary>Drops the pending intent; null when nothing is waiting.</summary>
     ActionResult? Reject();
+
+    /// <summary>
+    /// 17 Dec 2026: the question waiting for a yes gets its whole time again (an answer was heard, but not clearly
+    /// enough to take, and the user is asked to say it again). False when nothing is waiting. Optional: a runner
+    /// without it keeps the question's first time limit.
+    /// </summary>
+    bool AskAgain() => false;
 }
 
 /// <summary>

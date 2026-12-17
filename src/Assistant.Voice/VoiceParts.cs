@@ -313,18 +313,29 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     /// Where a Block 6b plan stopped without sending another step, and why (17 Dec 2026), as its own line: the
     /// plan_step lines show only the steps that ran. Tool names and codes only, no words.
     /// </summary>
-    public static JsonObject StopEntry(int utteranceId, PlanStop stop) => new()
+    /// <param name="controls">17 Dec 2026: how many controls the last read of the screen had (a page not read shows as a
+    /// few: live run 14:58, 12 where a page had about 100), and its window's app; no words.</param>
+    public static JsonObject StopEntry(int utteranceId, PlanStop stop, ScreenSnapshot? last = null)
     {
-        ["time"] = LogSession.Now(),
-        ["session"] = LogSession.Id,
-        ["kind"] = "plan_stop",
-        ["utterance_id"] = utteranceId,
-        ["plan_id"] = stop.PlanId,
-        ["step"] = stop.Step,
-        ["steps"] = stop.Steps,
-        ["tool"] = stop.Tool,
-        ["why"] = stop.Why,
-    };
+        var entry = new JsonObject
+        {
+            ["time"] = LogSession.Now(),
+            ["session"] = LogSession.Id,
+            ["kind"] = "plan_stop",
+            ["utterance_id"] = utteranceId,
+            ["plan_id"] = stop.PlanId,
+            ["step"] = stop.Step,
+            ["steps"] = stop.Steps,
+            ["tool"] = stop.Tool,
+            ["why"] = stop.Why,
+        };
+        if (last is not null)
+        {
+            entry["controls"] = last.Controls.Count;
+            entry["process"] = last.FocusedApp.Process;
+        }
+        return entry;
+    }
 
     /// <summary>
     /// One OCR read (screen perception plan, Week 1, 16 Dec 2026), as its own line: the engine, the

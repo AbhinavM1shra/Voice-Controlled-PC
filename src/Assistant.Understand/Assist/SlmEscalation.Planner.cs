@@ -338,7 +338,12 @@ public sealed partial class SlmEscalation
                     return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = total }) };
                 }
                 if (run.TitleAtSend is { } title)
-                    screen = await SettleAsync(run, screen, title, Submits(run, run.Current - 1), ct).ConfigureAwait(false);
+                {
+                    // An app opened or switched to (not one already in front) can take a moment to come up, as a page does.
+                    var expectChange = Submits(run, run.Current - 1)
+                        || (result.Status == ActionStatus.Done && run.Steps[run.Current - 1].Tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp);
+                    screen = await SettleAsync(run, screen, title, expectChange, ct).ConfigureAwait(false);
+                }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             case ActionStatus.Failed when result.Verified == false:
             {
@@ -754,16 +759,16 @@ public sealed partial class SlmEscalation
     /// 17 Dec 2026 (live run: "flipkart" typed and Enter, then the search words typed 0.9 s later into a page still
     /// loading): after a step that changed the window's title (a page loaded, a link followed, a new tab, another app),
     /// the next step waits for that window to settle, whatever that step is: two reads in a row show the same title and
-    /// controls (up to <see cref="PageWait"/> in all). After Enter on typed text (<paramref name="submitted"/>), a title
-    /// not changed yet gets up to <see cref="PageStart"/> to change first (an Enter that loads nothing, such as sending a
-    /// chat message, does not wait longer). A step that left the title as it was goes on at once. Without a way to read
-    /// the screen again: no wait.
+    /// controls (up to <see cref="PageWait"/> in all). After Enter on typed text, or an app opened or switched to
+    /// (<paramref name="expectChange"/>), a title not changed yet gets up to <see cref="PageStart"/> to change first (an
+    /// Enter that loads nothing, such as sending a chat message, does not wait longer). A step that left the title as it
+    /// was goes on at once. Without a way to read the screen again: no wait.
     /// </summary>
-    private static async Task<ScreenSnapshot> SettleAsync(PlanRun run, ScreenSnapshot screen, string titleBefore, bool submitted, CancellationToken ct)
+    private static async Task<ScreenSnapshot> SettleAsync(PlanRun run, ScreenSnapshot screen, string titleBefore, bool expectChange, CancellationToken ct)
     {
         if (run.Recapture is not { } recapture) return screen;
         var watch = Stopwatch.StartNew();
-        while (submitted && screen.FocusedApp.WindowTitle == titleBefore && watch.Elapsed < PageStart)
+        while (expectChange && screen.FocusedApp.WindowTitle == titleBefore && watch.Elapsed < PageStart)
         {
             await Task.Delay(PageLook, ct).ConfigureAwait(false);
             screen = await recapture(ct).ConfigureAwait(false);

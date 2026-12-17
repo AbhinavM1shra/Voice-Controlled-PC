@@ -96,6 +96,12 @@ public sealed class BarFeed(AppClock clock)
         lock (_lock) Emit(new UserNotice(Now(), NoticeKind.Warning, text) { UtteranceId = utteranceId });
     }
 
+    /// <summary>17 Dec 2026: the question for <paramref name="utteranceId"/> is asked again, with its whole time (an unclear yes).</summary>
+    public void AskAgain(int utteranceId, string text)
+    {
+        lock (_lock) Emit(new UserNotice(Now(), NoticeKind.Question, text) { UtteranceId = utteranceId, Duration = QuestionHold });
+    }
+
     /// <summary>A notice for the bar: information (a plan read back) or a warning (a step that stopped a plan).</summary>
     public void Notice(int utteranceId, string text, bool warning = false)
     {

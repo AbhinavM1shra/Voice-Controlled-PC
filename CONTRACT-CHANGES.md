@@ -270,6 +270,8 @@ an intent with `intent_id` 0, which the schema does not allow; Block 8 gives it 
 before Block 9 or any observer sees it, so no message with id 0 is ever emitted. The one new
 error code is `duplicate_intent_id`, in the table above.
 
+17 Dec 2026: `IIntentRunner.AskAgain()` (and `IntentBus.AskAgain()`): the question waiting for a yes gets its whole time again, when an answer was heard but not clearly enough to take. It has a default (does nothing, returns false), so a runner without it compiles and behaves as before. No message changes.
+
 ## Block 11 (his status bar): intents from its buttons, no field changes
 
 The bar's stop and mode buttons publish ordinary v1 `intent`s on Block 8 with

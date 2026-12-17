@@ -82,6 +82,9 @@ public sealed class IntentBus : IDisposable
     /// <summary>The user said no: drops Block 9's pending intent. Null when nothing is waiting.</summary>
     public async Task<ActionResult?> Reject() => await Answer(yes: false).ConfigureAwait(false);
 
+    /// <summary>17 Dec 2026: an unclear answer: Block 9's question gets its whole time again. False when nothing is waiting.</summary>
+    public bool AskAgain() => _runner.AskAgain();
+
     /// <summary>Stops taking intents; the ones already in line still go to Block 9.</summary>
     public void Dispose()
     {

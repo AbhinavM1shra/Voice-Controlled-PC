@@ -468,7 +468,10 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 answer = "yes_unclear";
                 Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again.");
-                _bar?.Warn(speech.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
+                // 17 Dec 2026 (live run 14:59): asked to say it again with 1.5 s left, the user was too late. The question
+                // gets its whole time again, and the bar asks it again.
+                if (_bus.AskAgain() && _bus.Pending is { } asked) _bar?.AskAgain(asked.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
+                else _bar?.Warn(speech.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
             }
             else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)
             {
@@ -506,6 +509,8 @@ public sealed class VoiceSession : IAsyncDisposable
         var actions = new List<ActionResult>();
         var refused = new List<string>();
         var windowChanged = false;
+        var seen = snapshot; // the screen the last command was read on
+        ScreenSnapshot? changedFrom = null; // the window a command that ran moved away from
         for (var index = 0; index < results.Count; index++)
         {
             var (decision, understood) = results[index];
@@ -526,8 +531,20 @@ public sealed class VoiceSession : IAsyncDisposable
                 // "switch to notepad and close it": close is read again on the window now in front
                 // (third field run, 10 Dec: it asked to close Chrome, the window the words were heard on).
                 await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
-                var fresh = CaptureSafely();
+                var fresh = await WindowAfterChangeAsync(changedFrom).ConfigureAwait(false);
                 Prepare(fresh);
+                seen = fresh;
+                if (changedFrom is { } from && SameWindow(fresh, from))
+                {
+                    // 17 Dec 2026 (live run 14:57): "open Chrome and type ...": read again 350 ms after Chrome was
+                    // brought up, VS Code was still in front, and the typing was aimed at its terminal. The window
+                    // never changed: what was said for the new one is not done on the old one.
+                    refused.Add($"{ContractEnum.ToWire(intent.Action)}: the window did not change");
+                    Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)}: {from.FocusedApp.Name} is still in front.");
+                    _bar?.Warn(speech.UtteranceId, $"Not run: {from.FocusedApp.Name} is still in front.");
+                    _pipeline.NotSent(intent.IntentId);
+                    continue;
+                }
                 var rebound = _pipeline.Rebind(intent, fresh);
                 Print($"  (next command read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\", snapshot {fresh.SnapshotId}" +
                       $"{(rebound.Target?.Name != intent.Target?.Name ? $": target \"{rebound.Target?.Name}\"" : "")})");
@@ -562,6 +579,7 @@ public sealed class VoiceSession : IAsyncDisposable
             if (follow && await _tracker!.AfterTypingAsync(result.Status is ActionStatus.Done or ActionStatus.Failed ? typed : null).ConfigureAwait(false) is { } followed)
                 Print(FeedbackLog.Line(followed));
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
+            if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status == ActionStatus.Done) changedFrom = seen;
             Report(result);
             // 16 Dec 2026 (as Voice Access does): a number said takes the numbers down; "show numbers" brings them back.
             // Week 2: numbers drawn for a "which one?" go once anything else is done.
@@ -616,6 +634,30 @@ public sealed class VoiceSession : IAsyncDisposable
     /// <summary>How long a new window gets to draw its controls before block 6b reads it for the next round.</summary>
     private static readonly TimeSpan SettleBeforeNextRound = TimeSpan.FromMilliseconds(350);
 
+    /// <summary>17 Dec 2026: how long a command said after another that changed the window waits for that change to show.</summary>
+    private static readonly TimeSpan WindowChangeWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>The same window: same process, same title.</summary>
+    public static bool SameWindow(ScreenSnapshot a, ScreenSnapshot b) =>
+        a.FocusedApp.Process == b.FocusedApp.Process && a.FocusedApp.WindowTitle == b.FocusedApp.WindowTitle;
+
+    /// <summary>
+    /// The screen now; when a command just moved away from <paramref name="from"/>, read again until another window is
+    /// in front (an app brought up can take a moment), for up to <see cref="WindowChangeWait"/>.
+    /// </summary>
+    private async Task<ScreenSnapshot> WindowAfterChangeAsync(ScreenSnapshot? from)
+    {
+        var fresh = CaptureSafely();
+        if (from is null) return fresh;
+        var waited = Stopwatch.StartNew();
+        while (SameWindow(fresh, from) && waited.Elapsed < WindowChangeWait)
+        {
+            await Task.Delay(200).ConfigureAwait(false);
+            fresh = CaptureSafely();
+        }
+        return fresh;
+    }
+
     /// <summary>
     /// Block 6b's next round of a multi-step request: read the window now in front, ask the model
     /// for what is left of the words, and send each step through Block 8 like any other intent
@@ -631,14 +673,16 @@ public sealed class VoiceSession : IAsyncDisposable
         if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
         var snapshot = CaptureSafely();
         Prepare(snapshot);
+        var last = snapshot;
         // 17 Dec 2026: a step whose control is not drawn yet (a website loading) has the screen read again until it is.
         var next = await _pipeline.NextStepAsync(result, snapshot, default, _ =>
         {
             var again = CaptureSafely();
             Prepare(again);
+            last = again;
             return Task.FromResult(again);
         }).ConfigureAwait(false);
-        if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop));
+        if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop, last));
         if (next.Notice is { } notice)
         {
             Print($"  Block 6b: {notice}");
