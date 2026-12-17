@@ -58,7 +58,7 @@ public sealed record VoicePcOptions
 
     /// <summary>
     /// Feedback round 3 (Assistant.Voice --feedback): a dictation cut at the length limit is cut at the
-    /// last pause between sentences instead, and the rest goes into the next one (<see cref="LengthCut"/>).
+    /// last end of a sentence instead, and the rest goes into the next one (<see cref="LengthCut"/>).
     /// </summary>
     public bool CutAtSentences { get; init; }
 
@@ -260,7 +260,9 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
             var limits = new ListeningOptions();
             listening = new ListeningHost(source, vad, activation, limits);
-            var cut = options.CutAtSentences ? new LengthCut(listening.Events) : null;
+            // The plain decode (no hotwords) goes straight to his SherpaOfflineRecognizer, which locks: it can run beside Block 3's.
+            var recogniser = final;
+            var cut = options.CutAtSentences ? new LengthCut(listening.Events, hear: audio => TranscriptBuilder.Words(recogniser.Recognize(audio, null))) : null;
             if (cut is not null) notes.Add($"Block 2 (feedback): a dictation cut at its length limit ({limits.Endpointer.SoftSplitAfter.TotalSeconds:0}-{limits.Endpointer.MaxSegment.TotalSeconds:0} s) is cut between sentences, and the rest goes into the next one");
             var recognition = new RecognitionHost(cut?.Events ?? listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
             notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");

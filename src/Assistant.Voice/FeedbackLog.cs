@@ -222,6 +222,20 @@ public sealed class FeedbackLog : IDisposable
         && intent.Kind == IntentKind.Dictation && intent.Action == IntentAction.TypeText
         && snapshot.FocusedField?.IsPassword != true;
 
+    /// <summary>
+    /// Round 3: the dictation as it is typed over a word the tester clicked on the panel. A short one is the right word
+    /// for that place, so only the word is typed (<see cref="SaidWord.Fit"/>), and no space before it.
+    /// </summary>
+    public static Intent Over(Intent intent, SelectedWord over, UnderstandConfig config)
+    {
+        var args = (JsonObject)intent.Args.DeepClone();
+        args["over_selection"] = true;
+        var text = args["text"]?.GetValue<string>() ?? "";
+        if (text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length is > 0 and <= DocumentTracker.CorrectionMaxWords)
+            args["text"] = SaidWord.Fit(text, over.Text, over.StartsSentence, config);
+        return intent with { Args = args };
+    }
+
     /// <summary>The console line about the mark hotkey: how to use it, or that another program has it.</summary>
     public static string HotkeyNotice(Hotkey hotkey, bool registered) => registered
         ? $"  Feedback mode: the panel shows each dictation's unsure words; select dictated words in the app and press {hotkey} to mark them wrong."
@@ -252,7 +266,7 @@ public sealed class FeedbackLog : IDisposable
         return change.Action switch
         {
             FeedbackActionKind.Deleted => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" deleted{how}, {Seconds(change.MsSinceTyped)} after typing)",
-            FeedbackActionKind.Replaced => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\"{how}, {Seconds(change.MsSinceTyped)} after typing)",
+            FeedbackActionKind.Replaced => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\"{how}, {Seconds(change.MsSinceTyped)} after typing{(SaidWord.OnlyPunctuation(change.Before, change.After) ? ": only punctuation, not a correction" : "")})",
             FeedbackActionKind.ReplacedByDictation => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" replaced by saying \"{change.After}\" (#{change.ByUtteranceId}))",
             FeedbackActionKind.Overwritten => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" was still selected and #{change.ByUtteranceId} was typed over it: not a correction)",
             FeedbackActionKind.TextMoved => $"  (feedback: #{change.UtteranceId} \"{change.Before}\": text moved, nothing done)",

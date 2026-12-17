@@ -370,6 +370,21 @@ public class FormatTests
     }
 
     [Fact]
+    public async Task No_space_when_typed_over_a_selected_word()
+    {
+        // Feedback run 17 Dec 2026: a word clicked on the panel and said again was typed with a second space before it.
+        var (fake, run) = Desktop();
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation("Fazahul will join."));
+        var over = Intents.Dictation("Rahul");
+        over.Args["over_selection"] = true;
+
+        await run.Executor.Run(over);
+
+        Assert.Equal("Rahul", fake.Input.Typed[^1]);
+    }
+
+    [Fact]
     public async Task No_space_after_another_action_or_in_a_password_field()
     {
         var (fake, run) = Desktop();

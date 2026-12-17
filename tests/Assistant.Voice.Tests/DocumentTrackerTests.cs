@@ -683,6 +683,29 @@ public class DocumentTrackerTests
         Assert.Null(_tracker.Selected);
     }
 
+    [Theory]
+    [InlineData("Rahl will join. Call Candy.", 0, "Rahl", true)]
+    [InlineData("Rahl will join. Call Candy.", 2, "join.", false)]
+    [InlineData("Rahl will join. Call Candy.", 3, "Call", true)]
+    [InlineData("Rahl will join. Call Candy.", 4, "Candy.", false)]
+    public async Task Before_typing_it_says_which_word_goes(string text, int word, string over, bool startsSentence)
+    {
+        await Dictate(text);
+        Assert.Null(await _tracker.BeforeTypingAsync());
+        await _tracker.AfterTypingAsync(null);
+        await _tracker.SelectAsync(new WordRef(1, 1, word));
+
+        Assert.Equal(new SelectedWord(over, startsSentence), await _tracker.BeforeTypingAsync());
+    }
+
+    [Fact]
+    public async Task A_word_selected_by_hand_is_not_the_panels()
+    {
+        await Dictate("call Rahl now");
+        _field.SelectText("Rahl");
+        Assert.Null(await _tracker.BeforeTypingAsync());
+    }
+
     [Fact]
     public async Task A_long_dictation_is_not_read_back_while_Block_10_is_still_typing_it()
     {

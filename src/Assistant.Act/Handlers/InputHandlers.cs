@@ -99,7 +99,8 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var sensitive = context.Screen?.FocusedField?.IsPassword == true || focused?.IsPassword == true;
         // A dictation right after Block 10's own, in the same place, continues it: "Hello." then
         // "How are you." used to come out as "Hello.How are you." (2026-12-09). Never in a password.
-        var spaces = !sensitive && text.Length > 0 && context.LastTyped is { } before
+        // Over a selected word (--feedback sets args.over_selection) the space before it is there already.
+        var spaces = !sensitive && !OverSelection(context) && text.Length > 0 && context.LastTyped is { } before
             && NeedsSpace(before.LastChar, text[0]) && StillWhereTyped(context, before, focused) ? 1 : 0;
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
@@ -123,6 +124,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             LastChar = text.Length > 0 ? text[^1] : null,
         });
     }
+
+    private static bool OverSelection(ActContext context) =>
+        context.Intent.Args["over_selection"] is System.Text.Json.Nodes.JsonValue given && given.TryGetValue<bool>(out var over) && over;
 
     /// <summary>The field typed into, its text before (null: no Value pattern), and what was typed.</summary>
     private sealed record TypedCheck(IUiElement Field, string? Before, string Text);

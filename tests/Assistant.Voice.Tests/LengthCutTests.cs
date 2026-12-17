@@ -209,6 +209,61 @@ public class LengthCutTests
         Assert.Null(LengthCut.Split(Segment(1, 0, 15.4, [(0.3, 12), (12.2, 15.3)]), TimeSpan.FromMilliseconds(300), Options)); // the cut's own pause is longer
     }
 
+    /// <summary>20 s of steady speech, quiet only for 40 ms at 13.2 s, between "day." and "Lunch".</summary>
+    private static AudioSegment Steady()
+    {
+        var samples = Enumerable.Range(0, Sample(20)).Select(i => i >= Sample(13.18) && i < Sample(13.22) ? 0f : 0.1f).ToArray();
+        return Segment(1, 0, 20, [(0.3, 20)], SegmentEndReason.MaxLengthHardCut) with { Samples = samples };
+    }
+
+    private static TranscriptWord Word(string text, double start, double end) =>
+        new(text, TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end), 0.9f);
+
+    [Fact]
+    public void In_steady_speech_the_cut_goes_where_the_recogniser_hears_a_sentence_end()
+    {
+        // Live run 17 Dec 2026: "... on the first day. Lunch is at 1 and Can|teen closes at 3", typed "Candy".
+        float[]? heard = null;
+        var split = LengthCut.Split(Steady(), TimeSpan.Zero, Options, audio =>
+        {
+            heard = audio;
+            return [Word("hall.", 0.4, 0.8), Word("Please", 0.9, 1.2), Word("day.", 2.8, 3.1), Word("Lunch", 3.3, 3.6), Word("and", 9.2, 9.4), Word("Candy.", 9.5, 10)];
+        });
+
+        Assert.Equal(Sample(10), heard!.Length); // only what may be moved is decoded for this
+        var (kept, left) = split!.Value;
+        Assert.Equal(13.2, kept.Duration.TotalSeconds, 2);
+        Assert.Equal(20, (kept.Duration + left.Duration).TotalSeconds, 3);
+        Assert.Equal((Sample(0.3), kept.Samples.Length), (kept.VoicedSpans[0].Start, kept.VoicedSpans[0].End));
+        Assert.Equal((0, left.Samples.Length), (left.VoicedSpans[0].Start, left.VoicedSpans[0].End));
+        Assert.Equal(kept.EndTime, left.StartTime);
+        Assert.True(left.ContinuesPrevious);
+    }
+
+    [Fact]
+    public void Without_a_sentence_end_or_when_the_extra_decode_fails_the_pauses_decide()
+    {
+        var pauses = Segment(1, 0, 20, [(0.3, 12), (12.6, 20)]);
+        Assert.Equal(12.3, LengthCut.Split(pauses, TimeSpan.Zero, Options, _ => [Word("so", 1, 1.2), Word("on.", 9, 9.5)])!.Value.Kept.Duration.TotalSeconds, 3);
+        Assert.Equal(12.3, LengthCut.Split(pauses, TimeSpan.Zero, Options, _ => throw new InvalidOperationException())!.Value.Kept.Duration.TotalSeconds, 3);
+        Assert.Null(LengthCut.Split(Steady(), TimeSpan.Zero, Options, _ => []));
+        // A cut in a pause between sentences is right already: nothing is decoded.
+        Assert.Null(LengthCut.Split(pauses, TimeSpan.FromMilliseconds(600), Options, _ => throw new InvalidOperationException("decoded")));
+    }
+
+    [Fact]
+    public void A_pause_as_short_as_the_one_inside_a_word_is_no_place_to_cut() =>
+        Assert.Null(LengthCut.Split(Segment(1, 0, 20, [(0.3, 14), (14.1, 20)]), TimeSpan.Zero, Options)); // the p of "laptop"
+
+    [Theory]
+    [InlineData("hall.", "Please", true)]
+    [InlineData("ready?", "Yes", true)]
+    [InlineData("day.", "3", true)]
+    [InlineData("Dr.", "Sandeep", false)]
+    [InlineData("p.m.", "on", false)]
+    [InlineData("hall", "Please", false)]
+    public void Where_a_sentence_ends(string word, string next, bool ends) => Assert.Equal(ends, LengthCut.EndsSentence(word, next));
+
     [Fact]
     public void Of_pauses_about_as_long_the_last_one_is_taken()
     {

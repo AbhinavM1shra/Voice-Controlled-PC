@@ -18,6 +18,11 @@ public sealed record WordChange(int UtteranceId, int IntentId, int WordIndex, Fe
 /// <summary>One typed word of one dictation.</summary>
 public sealed record WordRef(int UtteranceId, int IntentId, int Index);
 
+/// <summary>The word selected from the panel that a dictation is about to be typed over.</summary>
+/// <param name="Text">As it stands in the field, its punctuation included.</param>
+/// <param name="StartsSentence">Nothing, a line break or a sentence's end is before it.</param>
+public sealed record SelectedWord(string Text, bool StartsSentence);
+
 /// <summary>What a panel action came to.</summary>
 public enum PanelResult
 {
@@ -132,9 +137,11 @@ public sealed class DocumentTracker
 
     /// <summary>Right before Block 10 types a dictation: brings the words up to date, then reads the focused field and its caret.</summary>
     /// <param name="chars">How much it will type: long dictation takes seconds, and is not read back as the tester's typing meanwhile.</param>
-    public async Task BeforeTypingAsync(int chars = 0, CancellationToken cancel = default)
+    /// <returns>The word it will be typed over, when that is still exactly the one a click on the panel selected.</returns>
+    public async Task<SelectedWord?> BeforeTypingAsync(int chars = 0, CancellationToken cancel = default)
     {
         var changes = new List<WordChange>();
+        SelectedWord? over = null;
         await _gate.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
@@ -151,6 +158,8 @@ public sealed class DocumentTracker
                 doc.Text = shown;
             }
             _before = read is null ? null : (read, caret);
+            if (shown is not null && PickedAt(read!.Key, caret) is { Word.Now: { } span })
+                over = new SelectedWord(span.Text, shown[..Math.Min(span.Start, shown.Length)].TrimEnd(' ', '\u00a0') is var front && (front.Length == 0 || front[^1] is '.' or '?' or '!' or '\r' or '\n' or '\v'));
             _typingSince = _clock.NowMs;
             _typingAtMost = TypingAtMost + (long)TypingMsPerChar * Math.Max(0, chars);
             Settle(changes, flush: false);
@@ -161,6 +170,7 @@ public sealed class DocumentTracker
             _gate.Release();
         }
         Raise(changes);
+        return over;
     }
 
     /// <summary>
@@ -512,9 +522,7 @@ public sealed class DocumentTracker
     /// </summary>
     private void TypedOver(FeedbackUtterance typed, (DocumentRead Read, (int Start, string Text)? Caret) before, List<WordChange> changes)
     {
-        if (_picked is not { } picked || before.Caret is not { Text.Length: > 0 } selection) return;
-        if (picked.Utterance.Field != before.Read.Key || picked.Word is not { State: WordState.Live, Now: { } span }) return;
-        if (span.Start != selection.Start || span.Text != selection.Text) return;
+        if (PickedAt(before.Read.Key, before.Caret) is not { } picked) return;
         var words = typed.TypedText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (words == 0) return;
         var action = words <= CorrectionMaxWords ? FeedbackActionKind.ReplacedByDictation : FeedbackActionKind.Overwritten;
@@ -524,6 +532,11 @@ public sealed class DocumentTracker
         picked.Word.TypedOver = true;
         Unpick();
     }
+
+    /// <summary>The word picked on the panel, when the selection in this field is exactly it.</summary>
+    private (Tracked Utterance, Word Word)? PickedAt(string field, (int Start, string Text)? selection) =>
+        _picked is { } picked && selection is { Text.Length: > 0 } s && picked.Utterance.Field == field
+        && picked.Word is { State: WordState.Live, Now: { } span } && span.Start == s.Start && span.Text == s.Text ? picked : null;
 
     /// <summary>Whether the word picked on the panel is still what is selected in the app; true when that changed.</summary>
     private bool PickedPolled()

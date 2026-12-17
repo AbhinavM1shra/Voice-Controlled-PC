@@ -59,6 +59,16 @@ class FeedbackReportTests(unittest.TestCase):
     def test_corrected_words_are_deleted_replaced_or_still_marked_wrong(self):
         self.assertEqual(self.session.corrected, {(1, 1, 1), (2, 2, 2)})
 
+    def test_an_edit_that_changes_only_punctuation_is_not_a_correction(self):
+        self.assertTrue(fr.only_punctuation("Rahul.", "Rahul"))
+        for before, after in (("Candy.", "canteen"), ("its", "it's"), ("5%", "5"), ("Rahul", "Rahul"), ("Rahul.", None), (".", ",")):
+            self.assertFalse(fr.only_punctuation(before, after), (before, after))
+        path = os.path.join(self.dir.name, "p.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for record in SESSION[:3] + [dict(action(1, 3, "replaced", "edit"), before="Friday.", after="Friday"), dict(action(1, 1, "replaced", "edit"), before="Rahl", after="Rahul")]:
+                f.write(json.dumps(record) + "\n")
+        self.assertEqual(fr.Session(path).corrected, {(1, 1, 1)})
+
     def test_at_the_logged_thresholds_the_numbers_are_the_consoles(self):
         row = fr.score([self.session], 0.30, 0.60)
         self.assertEqual((row["words"], row["red_words"], row["yellow_words"]), (7, 1, 2))

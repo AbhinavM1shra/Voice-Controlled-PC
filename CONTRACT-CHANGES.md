@@ -438,6 +438,11 @@ Feedback round 3 (17 Dec 2026), on `feedback.action`:
 - `replaced_by_dictation`: a dictation of three words or fewer was typed over the word while it was
   still selected from the panel. Counts as a correction. `overwritten`: the same with a longer
   dictation. Does not count.
+- A `replaced` that changes only the punctuation around the word ("Rahul." to "Rahul") is logged as
+  before, but the reports do not count it as a correction.
+- On such a dictation, Block 7's `type_text` intent has `over_selection: true` in its args (only with
+  `--feedback`; args are an open object): Block 10 then types no space before it. With three words or
+  fewer, `text` has the old word's punctuation instead of a full stop of its own.
 - `by_utterance_id`: for those two, the dictation that was typed over the word; null otherwise.
   Optional in the schema, because earlier logs do not have it.
 
@@ -448,7 +453,7 @@ And on `feedback.utterance`, all optional (earlier logs do not have them) and nu
 - `audio_limit_ms` (20000), `audio_pause_limit_ms` (15000): Block 2's length limits in force. It cuts
   at the first pause of 200 ms after the second, and at the first wherever it is.
 - `audio_carried_out_ms`, `audio_carried_in_ms`: with `--feedback`, a dictation cut at the limit
-  inside a sentence is cut at the last pause between sentences instead. The audio after it goes out
+  inside a sentence is cut at the last end of a sentence instead. The audio after it goes out
   of that dictation and into the next. 0 when nothing was moved.
 
 And on `feedback.session`: `extra_hotwords`, whether `hotwords.extra` in understand.yaml was among

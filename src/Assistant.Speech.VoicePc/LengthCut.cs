@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using VoicePc;
+using VoicePc.Recognition;
 using VoicePc.Speech;
 
 namespace Assistant.Speech.VoicePc;
@@ -11,8 +12,11 @@ public sealed record LengthCutOptions
     /// <summary>A pause this long at the cut is a sentence's end: the cut stays where it is.</summary>
     public TimeSpan SentencePause { get; init; } = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>The shortest pause the cut is moved to: about the shortest his VAD reports (one 32 ms frame and its lag).</summary>
-    public TimeSpan MinPause { get; init; } = TimeSpan.FromMilliseconds(60);
+    /// <summary>
+    /// The shortest pause the cut is moved to when no sentence's end was heard. Shorter ones are often inside a word:
+    /// the closed lips of the p in "laptop" (17 Dec 2026, measured on steady speech: they did more harm than good).
+    /// </summary>
+    public TimeSpan MinPause { get; init; } = TimeSpan.FromMilliseconds(150);
 
     /// <summary>The most audio carried into the next dictation; with his 20 s limit, no decode is longer than 30 s.</summary>
     public TimeSpan MaxCarried { get; init; } = TimeSpan.FromSeconds(10);
@@ -29,26 +33,34 @@ public sealed record LengthCutOptions
 
 /// <summary>
 /// Feedback round 3, step 2 (17 Dec 2026, Assistant.Voice --feedback only): moves a cut at the length
-/// limit to a pause between sentences. Block 2 cuts a dictation at the first 200 ms pause after 15 s,
+/// limit to the end of a sentence, or else to a pause. Block 2 cuts a dictation at the first 200 ms pause after 15 s,
 /// and at 20 s wherever it is, so the cut can fall inside a sentence. No audio is lost there, but words
 /// are: Parakeet drops an unfinished piece of a sentence at the end of one utterance or the start of the
 /// next ("on the second floor of B | four zero two. One of them said" came back without "four zero two").
-/// So when speech goes on after such a cut, this takes the audio after the last good pause out of the cut
-/// dictation and puts it in front of the next one. Each sample is still decoded exactly once.
+/// So when speech goes on after such a cut, this takes the audio after the last sentence's end out of the cut
+/// dictation and puts it in front of the next one. Each sample still ends up in exactly one dictation.
+/// In steady speech no pause shows where a sentence ends (live run 17 Dec 2026: cut inside "canteen", typed "Candy"),
+/// so the recogniser is asked: the last 10 s of a cut dictation are decoded once more just for that.
 /// Sits between his ListeningHost and his RecognitionHost; dictation mode only; audio stays in memory.
 /// </summary>
 public sealed class LengthCut
 {
     private readonly ChannelReader<SpeechEvent> _input;
     private readonly LengthCutOptions _options;
+    private readonly Func<float[], IReadOnlyList<TranscriptWord>>? _hear;
     private readonly Channel<SpeechEvent> _output = Channel.CreateUnbounded<SpeechEvent>(new UnboundedChannelOptions { SingleWriter = true });
     private readonly ConcurrentDictionary<long, CarriedAudio> _carried = new();
     private UtteranceEnded? _held;
     private TimeSpan _heldUntil;
     private (long UtteranceId, AudioSegment Audio)? _rest;
 
-    public LengthCut(ChannelReader<SpeechEvent> input, LengthCutOptions? options = null)
+    /// <param name="hear">
+    /// Decodes audio into words with times: how the end of a sentence is found in steady speech, where no pause shows
+    /// it. Null: by pauses only.
+    /// </param>
+    public LengthCut(ChannelReader<SpeechEvent> input, LengthCutOptions? options = null, Func<float[], IReadOnlyList<TranscriptWord>>? hear = null)
     {
+        _hear = hear;
         _input = input;
         _options = options ?? new LengthCutOptions();
         _ = Task.Run(RunAsync);
@@ -126,7 +138,7 @@ public sealed class LengthCut
     private void Continue(AudioSegment cut, UtteranceStarted next)
     {
         if (next.ActivationId == cut.ActivationId && next.Mode == cut.Mode
-            && Split(cut, next.SpeechStart - cut.SpeechEnd, _options) is var (kept, rest))
+            && Split(cut, next.SpeechStart - cut.SpeechEnd, _options, _hear) is var (kept, rest))
         {
             _held = _held! with { Segment = kept };
             _rest = (next.UtteranceId, rest);
@@ -161,14 +173,17 @@ public sealed class LengthCut
     }
 
     /// <summary>
-    /// The cut dictation up to the last good pause, and the rest; null when the cut is best where it
-    /// is. The pause is the last one nearly as long as the longest near the end: sentences are apart
-    /// by more than words are, and the later it is, the less is decoded later.
+    /// The cut dictation up to the last sentence's end, and the rest; null when the cut is best where it is. The end is
+    /// the one the recogniser hears (<paramref name="hear"/>). When it hears none, the last good pause: the last one
+    /// nearly as long as the longest near the end, since sentences are apart by more than words are, and the later it
+    /// is, the less is decoded later.
     /// </summary>
     /// <param name="pauseAtCut">The silence from the cut dictation's last word to the next one's first; zero at a cut inside a word.</param>
-    public static (AudioSegment Kept, AudioSegment Left)? Split(AudioSegment cut, TimeSpan pauseAtCut, LengthCutOptions options)
+    public static (AudioSegment Kept, AudioSegment Left)? Split(AudioSegment cut, TimeSpan pauseAtCut, LengthCutOptions options,
+        Func<float[], IReadOnlyList<TranscriptWord>>? hear = null)
     {
         if (pauseAtCut >= options.SentencePause) return null;
+        if (hear is not null && SentenceEnd(cut, options, hear) is { } end) return At(cut, end, TimeSpan.Zero);
         var least = Math.Max(SamplesIn(options.MinPause), SamplesIn(pauseAtCut) + 1);
         var spans = cut.VoicedSpans;
         var pauses = Enumerable.Range(1, Math.Max(0, spans.Count - 1))
@@ -178,25 +193,84 @@ public sealed class LengthCut
         if (pauses.Count == 0) return null;
         var longest = pauses.Max(p => p.Length);
         var at = pauses.Last(p => p.Length >= 0.75 * longest);
+        return At(cut, at.Middle, TimeIn(at.Length));
+    }
 
-        var pause = TimeIn(at.Length);
+    /// <summary>
+    /// Where the last sentence but one ends in the part that may be moved, as the recogniser punctuates it; null when
+    /// it hears no end there. Word times are good to about 80 ms, so the cut goes to the quietest point around them.
+    /// </summary>
+    private static int? SentenceEnd(AudioSegment cut, LengthCutOptions options, Func<float[], IReadOnlyList<TranscriptWord>> hear)
+    {
+        var from = Math.Max(SamplesIn(options.MinKept), cut.Samples.Length - SamplesIn(options.MaxCarried));
+        if (from >= cut.Samples.Length) return null;
+        IReadOnlyList<TranscriptWord> words;
+        try
+        {
+            // As loud as Block 3 makes it for the real decode.
+            words = hear(GainNormalizer.Normalize(cut.Samples[from..], cut.SpeechLevelDbfs).Samples);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null; // the extra decode never costs the dictation itself
+        }
+        for (var k = words.Count - 2; k >= 0; k--)
+        {
+            if (!EndsSentence(words[k].Text, words[k + 1].Text)) continue;
+            var first = Math.Max(0, from + SamplesIn(words[k].End) - Around);
+            var last = Math.Min(cut.Samples.Length, from + SamplesIn(words[k + 1].Start) + Around);
+            return Quietest(cut.Samples, Math.Min(first, last - 1), last);
+        }
+        return null;
+    }
+
+    /// <summary>How far around the recogniser's word times the quietest point is looked for (100 ms).</summary>
+    private const int Around = AudioSegment.SampleRate / 10;
+
+    private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase) { "dr.", "mr.", "mrs.", "ms.", "st.", "no.", "vs.", "etc.", "e.g.", "i.e." };
+
+    /// <summary>"hall." before "Please": a full stop, question or exclamation mark, then a word that starts a sentence. Not "Dr. Sandeep" or "9 p.m. on".</summary>
+    public static bool EndsSentence(string word, string next) =>
+        word.Length > 1 && word[^1] is '.' or '?' or '!' && !Abbreviations.Contains(word) && next.Length > 0 && (char.IsUpper(next[0]) || char.IsDigit(next[0]));
+
+    /// <summary>The middle of the quietest 30 ms between two samples.</summary>
+    private static int Quietest(float[] samples, int from, int to)
+    {
+        var window = Math.Min(AudioSegment.SampleRate * 30 / 1000, to - from);
+        double energy = 0;
+        for (var i = from; i < from + window; i++) energy += samples[i] * samples[i];
+        var (best, least) = (from, energy);
+        for (var start = from + 1; start + window <= to; start++)
+        {
+            energy += samples[start + window - 1] * samples[start + window - 1] - samples[start - 1] * samples[start - 1];
+            if (energy < least) (best, least) = (start, energy);
+        }
+        return best + window / 2;
+    }
+
+    /// <summary>The segment cut in two at a sample: in a pause, or inside a voiced stretch.</summary>
+    private static (AudioSegment Kept, AudioSegment Left)? At(AudioSegment cut, int at, TimeSpan pause)
+    {
+        var before = cut.VoicedSpans.Where(s => s.Start < at).Select(s => new SampleSpan(s.Start, Math.Min(s.End, at) - s.Start)).ToList();
+        var after = cut.VoicedSpans.Where(s => s.End > at).Select(s => new SampleSpan(Math.Max(s.Start, at) - at, s.End - Math.Max(s.Start, at))).ToList();
+        if (before.Count == 0 || after.Count == 0) return null; // no speech on one side
         var kept = cut with
         {
-            Samples = cut.Samples[..at.Middle],
-            SpeechEnd = cut.StartTime + TimeIn(spans[at.After].End),
+            Samples = cut.Samples[..at],
+            SpeechEnd = cut.StartTime + TimeIn(before[^1].End),
             PauseAfter = pause,
             EndReason = SegmentEndReason.MaxLengthAtPause,
-            VoicedSpans = spans.Take(at.After + 1).ToList(),
+            VoicedSpans = before,
         };
         var rest = cut with
         {
-            Samples = cut.Samples[at.Middle..],
-            StartSample = cut.StartSample + at.Middle,
-            StartTime = cut.StartTime + TimeIn(at.Middle),
-            SpeechStart = cut.StartTime + TimeIn(spans[at.After + 1].Start),
+            Samples = cut.Samples[at..],
+            StartSample = cut.StartSample + at,
+            StartTime = cut.StartTime + TimeIn(at),
+            SpeechStart = cut.StartTime + TimeIn(at + after[0].Start),
             PauseBefore = pause,
             ContinuesPrevious = true,
-            VoicedSpans = spans.Skip(at.After + 1).Select(s => new SampleSpan(s.Start - at.Middle, s.Length)).ToList(),
+            VoicedSpans = after,
         };
         return (kept, rest);
     }

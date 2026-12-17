@@ -101,6 +101,14 @@ public class FeedbackReportTests
     }
 
     [Fact]
+    public void An_edit_that_changes_only_punctuation_is_not_a_correction()
+    {
+        var edit = Action(1, 3, FeedbackActionKind.Replaced, FeedbackHow.Edit);
+        Assert.Equal(0, FeedbackReport.Build(Utterances, [edit with { Before = "Friday.", After = "Friday" }]).Corrected);
+        Assert.Equal(1, FeedbackReport.Build(Utterances, [edit with { Before = "Friday.", After = "Friday" }, edit with { Before = "Friday", After = "Monday" }]).Corrected);
+    }
+
+    [Fact]
     public void Dictation_normal_mode_would_drop_is_counted_with_and_without()
     {
         // Round 2, step 2: the same session as test_feedback_report.py's WouldDropTests.

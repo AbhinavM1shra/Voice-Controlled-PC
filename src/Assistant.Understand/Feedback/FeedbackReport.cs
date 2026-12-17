@@ -8,7 +8,8 @@ namespace Assistant.Understand.Feedback;
 /// and feedback.action records (the same ones tools/feedback-report reads back). A word counts as
 /// corrected when the tester deleted it, replaced it, or marked it wrong and did not later mark it
 /// right; a word cleared with others in one edit (a select-all delete, a sent message) is not. Round 3: a word a
-/// short dictation replaced (replaced_by_dictation) is corrected, one a long dictation overwrote is not.
+/// short dictation replaced (replaced_by_dictation) is corrected, one a long dictation overwrote is not, and neither
+/// is one that only lost or gained punctuation.
 /// Caught: a corrected word was red or yellow. Round 2, step 2: dictation normal mode would have held back or
 /// dropped (would_drop) is counted on its own too, and <see cref="WithoutWouldDrop"/> is the report without it. Pure.
 /// </summary>
@@ -75,6 +76,8 @@ public sealed record FeedbackReport(
                 case FeedbackActionKind.Deleted:
                     if (changed.Add(word)) deleted.Add(word);
                     break;
+                case FeedbackActionKind.Replaced when SaidWord.OnlyPunctuation(a.Before, a.After):
+                    break; // "Rahul." made "Rahul": no word was wrong
                 case FeedbackActionKind.Replaced or FeedbackActionKind.ReplacedByDictation:
                     changed.Add(word);
                     break;

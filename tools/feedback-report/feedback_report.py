@@ -116,6 +116,8 @@ class Session:
                     overwritten.add(key)
                 elif record["action"] == "deleted" and record.get("how") == "edit" and record.get("t_ms") is not None:
                     deletions.append((record["t_ms"], key))
+                elif record["action"] == "replaced" and only_punctuation(record.get("before"), record.get("after")):
+                    pass  # "Rahul." made "Rahul": no word was wrong
                 elif record["action"] in ("deleted", "replaced", "replaced_by_dictation"):
                     changed.add(key)
                 elif record["action"] == "overwritten":
@@ -143,6 +145,13 @@ class Session:
     def doubt(self, word, red, yellow):
         found = level(word["conf"], red, yellow)
         return "yellow" if found == "none" and self.raised(word) else found
+
+
+def only_punctuation(before, after):
+    """The two differ only in punctuation around the word (SaidWord.OnlyPunctuation in the console)."""
+    def core(text):
+        return (text or "").strip().lstrip("\"'([{“‘").rstrip(".,;:!?…\"')]}”’")
+    return before != after and core(before) != "" and core(before) == core(after)
 
 
 def before_round_3(records):

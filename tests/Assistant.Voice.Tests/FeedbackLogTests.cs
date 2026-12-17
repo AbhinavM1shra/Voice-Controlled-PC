@@ -31,6 +31,21 @@ public class FeedbackLogTests
     };
 
     /// <summary>Part 2's own decision and intent for the words, on a screen with a text field.</summary>
+    [Theory]
+    [InlineData("Rahul.", "Fazahul", true, "Rahul")]
+    [InlineData("Canteen.", "candy.", false, "canteen.")]
+    [InlineData("Yes, so here the model.", "candy", false, "Yes, so here the model.")] // more than a correction: typed as it is
+    public async Task A_dictation_over_the_word_picked_on_the_panel_is_typed_to_fit(string said, string old, bool startsSentence, string typed)
+    {
+        var (_, intent, _) = await Dictate(Heard([.. said.Split(' ').Select(w => (w, 0.9))]));
+        var before = intent.Args.ToJsonString();
+
+        var over = FeedbackLog.Over(intent, new SelectedWord(old, startsSentence), Fixtures.Data.Config);
+
+        Assert.Equal((typed, true), (over.Args["text"]!.GetValue<string>(), over.Args["over_selection"]!.GetValue<bool>()));
+        Assert.Equal(before, intent.Args.ToJsonString()); // the intent Block 7 made is not changed
+    }
+
     private static async Task<(ModeDecision Decision, Intent Intent, ScreenSnapshot Screen)> Dictate(SpeechResult speech, FocusedField? field = null,
         UnderstandData? data = null)
     {
