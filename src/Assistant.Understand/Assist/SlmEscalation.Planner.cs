@@ -57,7 +57,16 @@ public sealed record PlanNext(IReadOnlyList<Intent> Intents, string? Notice = nu
     /// it goes on, or when it ended without a result (a no, a stop).
     /// </summary>
     public SayMessage? Say { get; init; }
+
+    /// <summary>17 Dec 2026: the plan ended here without another step: where and why, as codes for the field log.</summary>
+    public PlanStop? Stop { get; init; }
 }
+
+/// <summary>
+/// Where a plan stopped and why (17 Dec 2026, for the field log): the step, the step tool, and a code such as
+/// "after_check:not_changed" or "repair_found_nothing:not_found". Tool names and codes only, never the words.
+/// </summary>
+public sealed record PlanStop(int PlanId, int Step, int Steps, string Tool, string Why);
 
 /// <summary>
 /// Block 6b as a planner with a FIFO queue (the redesign of 10 Dec
@@ -104,6 +113,10 @@ public sealed partial class SlmEscalation
         /// <summary>Phase 4: the rest of the plan, still decoding after step 1 started early; NextAsync waits for it.</summary>
         public Task? Rest { get; set; }
         public List<string> Done { get; } = [];
+        /// <summary>17 Dec 2026: what sent the plan to a repair, as a code ("not_found", "blocked:focus_changed"), for <see cref="PlanStop"/>.</summary>
+        public string Cause { get; set; } = "";
+        /// <summary>17 Dec 2026: the rest of an early-started plan could not follow step 1 ("rest_unusable", "rest_other_start").</summary>
+        public string? RestLost { get; set; }
     }
 
     private readonly Dictionary<int, PlanRun> _runs = [];
@@ -224,7 +237,7 @@ public sealed partial class SlmEscalation
             : null;
         if (lookFor is { } query)
         {
-            var looking = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
+            var looking = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, Cause = "ui_find_first" };
             var next = await RepairAsync(looking, $"ui_find(\"{query}\") ran; plan the request with what it found", screen, state, clock, () => grammar.IntentId, ct,
                 replan: true, found: await FoundAsync(query, ct).ConfigureAwait(false)).ConfigureAwait(false);
             if (next.Intents.Count == 0)
@@ -286,8 +299,16 @@ public sealed partial class SlmEscalation
                     // the words asked for a state, the plan only opened the page. Plan the rest on the page now open.
                     var left = run.Steps[^1].Tool == SlmPlanner.Open ? "the Settings page is open, but the setting itself has not been changed yet"
                         : "the menu is open, but what was asked for has not been shown or hidden yet";
+                    run.Cause = "setting_unchanged";
                     return await RepairAsync(run, left, screen, state, clock,
                         nextIntentId, ct, replan: true).ConfigureAwait(false);
+                }
+                if (run.Current >= run.Steps.Count && run.RestLost is { } lost)
+                {
+                    // 17 Dec 2026: the plan's other steps could not follow the step started early: said, not "done".
+                    var only = $"Only step 1 ran: the rest of the plan {(lost == RestUnusable ? "could not be read" : "started with another step")}.";
+                    Log?.Invoke($"slm plan #{run.Id}: {only}");
+                    return new PlanNext([], only) { Stop = new PlanStop(run.Id, 1, 1, run.Steps[0].Tool, lost) };
                 }
                 if (run.Current >= run.Steps.Count)
                 {
@@ -303,10 +324,11 @@ public sealed partial class SlmEscalation
                 var reason = result.StateAfter is { Length: > 0 } after ? after : result.Error ?? "it did not take effect";
                 var stopped = $"Stopped at step {step} of {total}: {what}: {reason}.";
                 Log?.Invoke($"slm plan #{run.Id}: {stopped}");
-                return new PlanNext([], stopped) { Say = Stopped(step, total, what, reason) };
+                return StopAt(run, stopped, step, what, reason, $"after_check:{result.Error ?? "failed"}");
             }
             case ActionStatus.Failed or ActionStatus.NotSupported or ActionStatus.Blocked:
                 var why = result.Error ?? ContractEnum.ToWire(result.Status);
+                run.Cause = $"{ContractEnum.ToWire(result.Status)}:{result.Error ?? "-"}";
                 return await RepairAsync(run, $"{SlmPlanner.Describe(run.Steps[run.Current])} did not work ({why})", screen, state, clock, nextIntentId, ct)
                     .ConfigureAwait(false);
             default:
@@ -347,6 +369,7 @@ public sealed partial class SlmEscalation
         if (planned.Tool == SlmPlanner.UiFind)
         {
             var query = planned.Text("query")!;
+            run.Cause = "ui_find";
             return await RepairAsync(run, $"ui_find(\"{query}\") ran; plan the rest with what it found", screen, state, clock, nextIntentId, ct,
                 replan: true, found: await FoundAsync(query, ct).ConfigureAwait(false)).ConfigureAwait(false);
         }
@@ -355,11 +378,13 @@ public sealed partial class SlmEscalation
             && ChangesWindow(run.Steps[run.Current - 1].Tool))
         {
             // Phase 3: a control named for a window that has changed since the plan: plan the rest again on the new one.
+            run.Cause = "not_found_after_window_change";
             return await RepairAsync(run, $"{SlmPlanner.Describe(planned)}: {problem} (the window changed)", screen, state, clock, nextIntentId, ct, replan: true)
                 .ConfigureAwait(false);
         }
         if (bound is null)
         {
+            run.Cause = "not_found";
             return await RepairAsync(run, $"{SlmPlanner.Describe(planned)}: {problem}", screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
         }
         var id = nextIntentId();
@@ -384,7 +409,8 @@ public sealed partial class SlmEscalation
         if ((replan ? run.Replanned : run.Repaired) || !UsesPlanner || !_assist.IsAvailable)
         {
             Log?.Invoke($"slm plan #{run.Id}: {stopped}");
-            return new PlanNext([], stopped) { Say = Stopped(Math.Min(run.Current + 1, run.Steps.Count), run.Steps.Count, SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what) };
+            var code = !UsesPlanner || !_assist.IsAvailable ? "model_unavailable" : replan ? "second_replan" : "second_repair";
+            return StopAt(run, stopped, at, SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what, $"{code}:{run.Cause}");
         }
         if (replan) run.Replanned = true;
         else run.Repaired = true;
@@ -417,7 +443,8 @@ public sealed partial class SlmEscalation
         if (steps is null || steps.Count == 0 || steps.Any(s => s.Tool == SlmPlanner.AskUser))
         {
             Log?.Invoke($"slm plan #{run.Id}: repair found nothing in {watch.ElapsedMilliseconds} ms; {stopped}");
-            return new PlanNext([], stopped) { Say = Stopped(Math.Min(run.Current + 1, run.Steps.Count), run.Steps.Count, SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what) };
+            return StopAt(run, stopped, Math.Min(run.Current + 1, run.Steps.Count), SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what,
+                $"repair_found_nothing:{run.Cause}");
         }
         var aimed = _planner.AimAtApps(steps, screen).ToList();
         run.Steps = [.. run.Steps.Take(run.Current), .. aimed.Take(_config.MaxPlanSteps)];
@@ -427,7 +454,7 @@ public sealed partial class SlmEscalation
         {
             var end = $"Stopped at step {run.Current + 1}: {SlmPlanner.Describe(planned)}: {problem}.";
             Log?.Invoke($"slm plan #{run.Id}: {end}");
-            return new PlanNext([], end) { Say = Stopped(run.Current + 1, run.Steps.Count, SlmPlanner.Describe(planned), problem ?? "") };
+            return StopAt(run, end, run.Current + 1, SlmPlanner.Describe(planned), problem ?? "", $"repair_step_not_found:{run.Cause}");
         }
         var id = nextIntentId();
         var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply!.Model, clock);
@@ -564,10 +591,12 @@ public sealed partial class SlmEscalation
         ScreenSnapshot screen, long latency, string model, IClock clock)
     {
         var read = _planner.Read([call], out _);
-        if (read is not [var step]) return null;
+        // The step as the checks leave it, as the whole plan will have it (17 Dec 2026: open_app("New Tab") is Ctrl+T,
+        // and was sent as written, for an app that does not exist).
+        if (read is not [var written] || SlmPlanner.KeepSaid([written], heard, out _) is not [var step]) return null;
         var safe = EarlySafe.Contains(step.Tool)
             || (step.Tool == SlmPlanner.Window && step.Text("action")?.ToLowerInvariant() is "minimize" or "maximize" or "restore");
-        if (!safe || SlmPlanner.KeepSaid([step], heard, out _).Count == 0) return null;
+        if (!safe) return null;
         var aimed = _planner.AimAtApps([step], screen).ToList();
         if (aimed.Count != 1 || _planner.Bind(aimed[0], screen, out _) is not { } bound) return null;
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
@@ -589,28 +618,49 @@ public sealed partial class SlmEscalation
         if (read is null || read.Any(s => s.Tool is SlmPlanner.AskUser or SlmPlanner.UiFind))
         {
             Log?.Invoke($"slm plan #{run.Id}: the rest of the plan was unusable; step 1 is the whole plan");
+            if (calls.Count > 1) run.RestLost = RestUnusable;
             return;
         }
-        var aimed = _planner.AimAtApps(SlmPlanner.KeepSaid(read, heard, out _), screen).Take(_config.MaxPlanSteps).ToList();
-        if (aimed.Count == 0) return;
-        if (aimed[0].Tool != run.Steps[0].Tool)
+        var kept = SlmPlanner.KeepSaid(read, heard, out _);
+        if (kept.Count == 0)
+        {
+            run.RestLost = RestUnusable;
+            return;
+        }
+        // Matched before AimAtApps, which may leave the whole plan's step 1 out (17 Dec 2026: "open Chrome and ..." with
+        // Chrome in front; the plan then started with Ctrl+L, was taken for another plan, and only Chrome came up).
+        if (kept[0].Tool != run.Steps[0].Tool)
         {
             // The whole plan starts with another action than the one already running: its later steps
             // were meant to follow that one, so they are not run after this one. Said, not silent.
-            Log?.Invoke($"slm plan #{run.Id}: the rest starts with {SlmPlanner.Describe(aimed[0])}, not the step already started; step 1 is the whole plan");
+            Log?.Invoke($"slm plan #{run.Id}: the rest starts with {SlmPlanner.Describe(kept[0])}, not the step already started; step 1 is the whole plan");
+            run.RestLost = RestOtherStart;
             return;
         }
         // 14 Dec 2026 live run: "open calculator and maximize it" ran only step 1, because the whole
         // plan's step 1 was written a little differently (the app's name) and the rest was dropped
         // without a word. The step already running stands; the rest follows it.
-        if (!JsonNode.DeepEquals(aimed[0].Args, run.Steps[0].Args))
-            Log?.Invoke($"slm plan #{run.Id}: step 1 in the whole plan reads {SlmPlanner.Describe(aimed[0])}; the one started stands");
-        run.Steps = [run.Steps[0], .. aimed.Skip(1)];
-        Log?.Invoke($"slm plan #{run.Id}: the rest decoded: {SlmPlanner.ReadBack(aimed)}");
+        if (!JsonNode.DeepEquals(kept[0].Args, run.Steps[0].Args))
+            Log?.Invoke($"slm plan #{run.Id}: step 1 in the whole plan reads {SlmPlanner.Describe(kept[0])}; the one started stands");
+        // The steps that stand for step 1 (none when it was left out, its app in front already) are the one running.
+        var aimed = _planner.AimAtApps(kept, screen, out var fromFirst);
+        run.Steps = [run.Steps[0], .. aimed.Skip(fromFirst).Take(_config.MaxPlanSteps - 1)];
+        Log?.Invoke($"slm plan #{run.Id}: the rest decoded: {SlmPlanner.ReadBack(run.Steps)}");
     }
 
     private static SayMessage Stopped(int step, int of, string what, string why) =>
         new(SayKeys.PlanStopped, new JsonObject { ["step"] = step, ["of"] = of, ["what"] = what, ["why"] = why });
+
+    /// <summary>The plan ends at <paramref name="step"/>: the line for the person, plan.stopped, and <see cref="PlanStop"/> for the field log.</summary>
+    private static PlanNext StopAt(PlanRun run, string notice, int step, string what, string why, string code) =>
+        new([], notice)
+        {
+            Say = Stopped(step, run.Steps.Count, what, why),
+            Stop = new PlanStop(run.Id, step, run.Steps.Count, run.Steps[Math.Clamp(step - 1, 0, run.Steps.Count - 1)].Tool, code),
+        };
+
+    private const string RestUnusable = "rest_unusable";
+    private const string RestOtherStart = "rest_other_start";
 
     /// <summary>Room for max_plan_steps calls with text to type.</summary>
     private const int PlannerTokens = 480;

@@ -92,6 +92,8 @@ public class Phase4Tests
         Assert.Equal(2, next.Say.Args["step"]!.GetValue<int>());
         Assert.Equal(3, next.Say.Args["of"]!.GetValue<int>());
         Assert.Equal("the field does not show the text", next.Say.Args["why"]!.GetValue<string>());
+        // 17 Dec 2026: and for the field log, codes only.
+        Assert.Equal(new PlanStop(first.IntentId, 2, 3, "type_text", "after_check:not_changed"), next.Stop);
     }
 
     private static readonly SlmToolCall[] SaveThenNewTab = [Call("press_keys", """{"keys":"ctrl+s"}"""), Call("press_keys", """{"keys":"ctrl+n"}""")];
@@ -168,6 +170,91 @@ public class Phase4Tests
         hold.SetResult();
         var second = Assert.Single((await waiting).Intents);
         Assert.Equal(IntentAction.MaximizeWindow, second.Action);
+    }
+
+    /// <summary>Runs a whole plan, every step done: what each step did ("press_keys ctrl+t", "type_text youtube.com").</summary>
+    private static async Task<List<string>> Walk(Run run, Intent first)
+    {
+        var did = new List<string>();
+        var intent = first;
+        for (var n = 0; n < 12; n++)
+        {
+            did.Add(ContractEnum.ToWire(intent.Action) + (intent.Args["keys"] is JsonArray keys ? " " + string.Join("+", keys.Select(k => k!.GetValue<string>()))
+                : intent.Args["text"] is JsonValue text ? " " + text.GetValue<string>()
+                : intent.Args["app"] is JsonValue app ? " " + app.GetValue<string>().ToLowerInvariant() : ""));
+            var next = await Next(run, Result(intent, ActionStatus.Done));
+            if (next.Intents.Count == 0) break;
+            intent = Assert.Single(next.Intents);
+        }
+        return did;
+    }
+
+    [Fact]
+    public async Task The_rest_follows_an_early_step_the_whole_plan_leaves_out()
+    {
+        // 17 Dec 2026: with Chrome in front, step 1 open_app(chrome) started early. The whole plan leaves that
+        // step out (Chrome is in front already), so it started with Ctrl+L, not the step running, and all the rest
+        // was dropped: Chrome came to the front, "done", and nothing else happened.
+        var hold = new TaskCompletionSource();
+        var assist = new Answers([Call("open_app", """{"app":"chrome"}"""), Call("go_to_website", """{"address":"weather in bangalore"}""")]) { Hold = hold };
+        var (run, first) = await Say(assist, "bring up chrome for me and look up the weather in bangalore | 0.95", FakeApp.Chrome);
+        Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
+        hold.SetResult();
+
+        var did = await Walk(run, first);
+
+        Assert.Equal(["press_keys ctrl+l", "type_text weather in bangalore", "press_keys enter"], did.Skip(1));
+    }
+
+    [Fact]
+    public async Task A_second_app_follows_an_early_step_for_the_app_in_front()
+    {
+        // 17 Dec 2026: the whole plan, without the app in front, started with open_app too (Notepad), and was taken
+        // for the step already running: Notepad was never opened.
+        var hold = new TaskCompletionSource();
+        var assist = new Answers([Call("open_app", """{"app":"chrome"}"""), Call("open_app", """{"app":"notepad"}""")]) { Hold = hold };
+        var (run, first) = await Say(assist, "bring up chrome for me and also notepad | 0.95", FakeApp.Chrome);
+        Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
+        hold.SetResult();
+
+        Assert.Equal(["open_app notepad"], (await Walk(run, first)).Skip(1));
+    }
+
+    [Fact]
+    public async Task An_early_step_runs_as_the_checks_change_it()
+    {
+        // 17 Dec 2026: open_app("New Tab") is Ctrl+T after the checks, but early start sent it as written (no app is
+        // called New Tab). Ctrl+T is not a step that starts early, so the whole plan is waited for.
+        var hold = new TaskCompletionSource();
+        var assist = new Answers([Call("open_app", """{"app":"New Tab"}"""), Call("go_to_website", """{"address":"youtube"}""")]) { Hold = hold };
+        var saying = Say(assist, "get me a fresh tab and take me to youtube | 0.95", FakeApp.Chrome);
+        await Task.Delay(200); // an early start has returned by now; otherwise the whole plan is waited for
+        hold.SetResult();
+        var (run, first) = await saying;
+
+        Assert.Null(first.Args["slm_early_start"]);
+        Assert.Equal(["press_keys ctrl+t", "press_keys ctrl+l", "type_text youtube.com", "press_keys enter"], await Walk(run, first));
+    }
+
+    [Fact]
+    public async Task A_rest_that_cannot_follow_an_early_step_is_said_not_done()
+    {
+        // 17 Dec 2026: the rest was dropped and the plan said "done" after step 1. Now it says only step 1 ran.
+        var hold = new TaskCompletionSource();
+        var assist = new Answers([Call("press_keys", """{"keys":"ctrl+n"}"""), Call("window", """{"action":"maximize"}""")])
+        {
+            Hold = hold,
+            FirstStreamed = Call("open_app", """{"app":"calculator"}"""),
+        };
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95");
+        Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
+        hold.SetResult();
+
+        var end = await Next(run, Result(first, ActionStatus.Done));
+
+        Assert.Empty(end.Intents);
+        Assert.Equal("Only step 1 ran: the rest of the plan started with another step.", end.Notice);
+        Assert.Equal(new PlanStop(first.IntentId, 1, 1, "open_app", "rest_other_start"), end.Stop);
     }
 
     [Fact]

@@ -310,6 +310,23 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     }
 
     /// <summary>
+    /// Where a Block 6b plan stopped without sending another step, and why (17 Dec 2026), as its own line: the
+    /// plan_step lines show only the steps that ran. Tool names and codes only, no words.
+    /// </summary>
+    public static JsonObject StopEntry(int utteranceId, PlanStop stop) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["kind"] = "plan_stop",
+        ["utterance_id"] = utteranceId,
+        ["plan_id"] = stop.PlanId,
+        ["step"] = stop.Step,
+        ["steps"] = stop.Steps,
+        ["tool"] = stop.Tool,
+        ["why"] = stop.Why,
+    };
+
+    /// <summary>
     /// One OCR read (screen perception plan, Week 1, 16 Dec 2026), as its own line: the engine, the
     /// app, the size of the area read, how long capture and OCR took and how much text was found.
     /// Counts only: the words are never logged, not even with --log-words.

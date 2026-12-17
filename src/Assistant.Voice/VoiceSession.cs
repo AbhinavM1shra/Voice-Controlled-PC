@@ -632,6 +632,7 @@ public sealed class VoiceSession : IAsyncDisposable
         var snapshot = CaptureSafely();
         Prepare(snapshot);
         var next = await _pipeline.NextStepAsync(result, snapshot).ConfigureAwait(false);
+        if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop));
         if (next.Notice is { } notice)
         {
             Print($"  Block 6b: {notice}");

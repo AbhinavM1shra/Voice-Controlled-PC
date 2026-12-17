@@ -649,14 +649,23 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// chrome" with Claude in front). A window step after a minimise names the minimised app, not
     /// whatever came up instead (field run 10 Dec). Done once, on the screen the plan was made on.
     /// </summary>
-    public IReadOnlyList<PlannedStep> AimAtApps(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen)
+    public IReadOnlyList<PlannedStep> AimAtApps(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen) => AimAtApps(steps, screen, out _);
+
+    /// <param name="fromFirst">
+    /// How many of the steps returned stand for steps[0]: 0 when it was left out (its app in front already, its
+    /// field focused), 2 for a switch_app added before it. An early-started step 1 uses it (17 Dec 2026).
+    /// </param>
+    public IReadOnlyList<PlannedStep> AimAtApps(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen, out int fromFirst)
     {
         var result = new List<PlannedStep>();
         string? inFront = screen.FocusedApp.Name;
         string? minimized = null;
         var moved = false;
-        foreach (var step in steps)
+        fromFirst = 0;
+        for (var index = 0; index < steps.Count; index++)
         {
+            if (index == 1) fromFirst = result.Count;
+            var step = steps[index];
             var args = (JsonObject)step.Args.DeepClone();
             // focus_field on the field that already has focus, before any window change (live bench): a no-op step.
             if (step.Tool == FocusField && !moved && steps.Count > 1 && screen.FocusedField is { } focused
@@ -699,6 +708,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             }
             result.Add(step with { Args = args });
         }
+        if (steps.Count == 1) fromFirst = result.Count;
         return result;
     }
 
