@@ -46,8 +46,45 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
         var text = pattern.DocumentRange.GetText(MaxChars + 1);
         return text.Length > MaxChars
             ? new DocumentRead(focused, key, window, process, null, $"the document is longer than {MaxChars:N0} characters")
-            : new DocumentRead(focused, key, window, process, text);
+            : new DocumentRead(focused, key, window, process, text)
+            {
+                Name = focused.Properties.Name.ValueOrDefault,
+                Placeholder = focused.Properties.HelpText.ValueOrDefault,
+                OneLine = OneLine(focused, window, text),
+            };
     });
+
+    private static bool OneLine(AutomationElement field, nint window, string text)
+    {
+        var type = field.Properties.ControlType.ValueOrDefault;
+        if (type is not (ControlType.Edit or ControlType.ComboBox)) return false; // a Document is a page or a document
+        var handle = field.Properties.NativeWindowHandle.ValueOrDefault;
+        var dpi = GetDpiForWindow(window) is > 0 and var d ? d : 96;
+        return IsOneLine(field.FrameworkAutomationElement.AriaProperties.ValueOrDefault,
+            handle != 0 && (field.Properties.ClassName.ValueOrDefault ?? "").Contains("Edit", StringComparison.OrdinalIgnoreCase) ? GetWindowLongW(handle, GwlStyle) : null,
+            field.Properties.BoundingRectangle.ValueOrDefault.Height * 96.0 / dpi, text);
+    }
+
+    /// <summary>
+    /// Whether an edit control holds one line. Chrome, Edge and apps built on them say so (checked 17 Dec 2026: the
+    /// address bar and input boxes give multiline=false, text areas and chat boxes multiline=true); a Win32 edit by its
+    /// style; any other by having no line break and the height of one line.
+    /// </summary>
+    /// <param name="aria">UI Automation's AriaProperties ("expanded=false;multiline=false;...").</param>
+    /// <param name="win32Style">The window style of a Win32 edit control; null for any other.</param>
+    /// <param name="height">In pixels at 100% scale.</param>
+    public static bool IsOneLine(string? aria, int? win32Style, double height, string text)
+    {
+        if (aria is not null && aria.Contains("multiline=true", StringComparison.OrdinalIgnoreCase)) return false;
+        if (aria is not null && aria.Contains("multiline=false", StringComparison.OrdinalIgnoreCase)) return true;
+        if (win32Style is { } style) return (style & EsMultiline) == 0;
+        return height is > 0 and <= OneLineHeight && text.TrimEnd('\r', '\n').AsSpan().IndexOfAny('\r', '\n') < 0;
+    }
+
+    /// <summary>The tallest one-line box (WinUI's is 32).</summary>
+    private const double OneLineHeight = 40;
+    private const int GwlStyle = -16;
+    private const int EsMultiline = 0x0004;
 
     public string? Read(object element) => Run(_ =>
     {
@@ -158,4 +195,10 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
 
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetWindowLongW(nint hwnd, int index);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetDpiForWindow(nint hwnd);
 }

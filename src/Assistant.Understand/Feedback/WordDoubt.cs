@@ -29,6 +29,10 @@ public static class WordDoubt
     /// hotwords disagrees: the word is not in the longest run of words the two share, compared
     /// without case or punctuation ("Word" and "word" agree). A word with no letters or digits
     /// always agrees. Null when there was no second decode.
+    /// Round 3, step 1c (17 Dec 2026): how a number is written does not count either. Parakeet writes the same
+    /// number in figures in one decode and in words in the other, and "14th" was made yellow at 0.98 because the decode
+    /// without hotwords said "fourteenth". So the two are also compared by what they say (<see cref="ScriptWords.Canon"/>:
+    /// "14th", "5%", "3:30"); a word that agrees either way agrees.
     /// </summary>
     public static bool[]? Disagreements(IReadOnlyList<string> heard, IReadOnlyList<string>? unboosted)
     {
@@ -37,7 +41,44 @@ public static class WordDoubt
         var b = unboosted.Select(TextNorm.Simplify).Where(k => k.Length > 0).ToArray();
         var inCommon = new bool[a.Length];
         foreach (var (i, _) in Lcs.Pairs(a, b, key => key.Length > 0)) inCommon[i] = true;
+
+        var heardUnits = Units(heard);
+        var plainUnits = Units(unboosted);
+        var heardSays = ScriptWords.Canon(heardUnits.Select(u => u.Norm).ToList());
+        var plainSays = ScriptWords.Canon(plainUnits.Select(u => u.Norm).ToList());
+        foreach (var (i, j) in Lcs.Pairs(heardSays.Select(t => t.Token).ToList(), plainSays.Select(t => t.Token).ToList()))
+        {
+            var rupees = plainUnits.Skip(plainSays[j].Start).Take(plainSays[j].End - plainSays[j].Start).Any(u => ScriptWords.IsCurrency(u.Norm));
+            for (var k = heardSays[i].Start; k < heardSays[i].End; k++)
+            {
+                // "5 rupees" and "5" are the same number, but "rupees" was only heard once.
+                if (!rupees && ScriptWords.IsCurrency(heardUnits[k].Norm) && !heardUnits[k].Norm.StartsWith('₹')) continue;
+                foreach (var word in heardUnits[k].Words) inCommon[word] = true;
+            }
+        }
         return a.Select((key, i) => key.Length > 0 && !inCommon[i]).ToArray();
+    }
+
+    /// <summary>
+    /// The words as <see cref="ScriptWords"/> reads them, each with the places it came from: "twenty-three" is two,
+    /// and Parakeet's "3: 30" (a space after the colon) is one.
+    /// </summary>
+    private static List<(string Norm, int[] Words)> Units(IReadOnlyList<string> words)
+    {
+        var units = new List<(string, int[])>();
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (i + 1 < words.Count && words[i].EndsWith(':') && words[i].Length is 2 or 3 && words[i][..^1].All(char.IsAsciiDigit)
+                && ScriptWords.Norm(words[i + 1]) is { Length: 2 } minutes && minutes.All(char.IsAsciiDigit))
+            {
+                units.Add((words[i] + minutes, [i, i + 1]));
+                i++;
+                continue;
+            }
+            foreach (var part in words[i].Split('-', '–'))
+                if (ScriptWords.Norm(part) is { Length: > 0 } norm) units.Add((norm, [i]));
+        }
+        return units;
     }
 }
 

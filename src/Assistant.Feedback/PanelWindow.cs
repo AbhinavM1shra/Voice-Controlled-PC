@@ -26,6 +26,7 @@ internal sealed partial class PanelWindow : Window
     private readonly PanelOptions _options;
     private readonly StackPanel _rows = new();
     private readonly TextBlock _status = new() { Foreground = Grey, Margin = new Thickness(8, 4, 8, 6), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _hint = new() { Text = FeedbackPanel.SelectedHint, Foreground = Picked, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 4, 8, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly Button _delete;
     private readonly Button _wrong;
     private readonly Button _right;
@@ -74,6 +75,7 @@ internal sealed partial class PanelWindow : Window
         DockPanel.SetDock(header, Dock.Top);
         body.Children.Add(header);
         var bottom = new StackPanel { Background = Frozen(Color.FromRgb(0xFA, 0xFA, 0xFA)) };
+        bottom.Children.Add(_hint);
         bottom.Children.Add(tools);
         bottom.Children.Add(_status);
         DockPanel.SetDock(bottom, Dock.Bottom);
@@ -112,6 +114,7 @@ internal sealed partial class PanelWindow : Window
             if (u.NotFollowed is { } why) _rows.Children.Add(new TextBlock { Text = why, Foreground = Grey, FontSize = 11, Margin = new Thickness(4, 0, 0, 4) });
         }
         if (_pickedView is null) _picked = null;
+        _hint.Visibility = _options.Tracker.Selected is null ? Visibility.Collapsed : Visibility.Visible;
         Enable();
     }
 
@@ -215,7 +218,7 @@ internal sealed partial class PanelWindow : Window
         else if (w.Doubt == Doubt.Yellow) lines.Add($"yellow: below {_options.Config.YellowBelow.ToString("0.00", CultureInfo.InvariantCulture)}, or heard differently without hotwords");
         if (w.Now is { } now && now != w.Typed) lines.Add($"typed as “{w.Typed}”");
         if (w.IsLastWord) lines.Add("the last word heard");
-        if (w.State == WordState.Deleted) lines.Add("deleted");
+        if (w.State == WordState.Deleted) lines.Add(w.TypedOver ? "a later dictation was typed over it" : "deleted");
         if (w.State == WordState.NotFollowed) lines.Add("not followed in the app");
         if (wouldDrop is { } why) lines.Add(FeedbackPanel.WouldDropTip(why));
         return string.Join("\n", lines);

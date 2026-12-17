@@ -18,6 +18,12 @@ Round 2 (15 Dec 2026): a dictation logged would_drop (normal mode would have hel
 it as noise; --feedback typed it) is counted in the grid, and counted again without: the *_kept
 columns, and the "without them" line.
 
+Round 3 (17 Dec 2026): the words of an address bar or search box that Enter or a website used up are cleared, not
+corrected, and so is a word a long dictation was typed over while it was still selected from the panel
+(overwritten). Logs from before that have them as "replaced" and "deleted"; they are recognised here by what
+stands there afterwards: the empty address bar's own name ("Address and search bar"), a web address, or the next
+dictation.
+
 Usage:
     python tools/feedback-report/feedback_report.py                     # every session in demo/output/feedback
     python tools/feedback-report/feedback_report.py a.jsonl b.jsonl     # these sessions
@@ -31,11 +37,19 @@ import csv
 import glob
 import json
 import os
+import re
 import sys
 
 REDS = [round(0.10 + 0.05 * i, 2) for i in range(9)]  # 0.10 .. 0.50
 YELLOWS = [round(0.30 + 0.05 * i, 2) for i in range(11)]  # 0.30 .. 0.80
 WIPE_MS = 5  # deletions logged within this many ms of each other came from one edit
+SAME_GO_MS = 1500  # changes reported this close together were one go (the tracker's 1.2 s to settle, and one reading)
+CORRECTION_MAX_WORDS = 3  # DocumentTracker.CorrectionMaxWords
+EMPTY_ADDRESS_BAR = "Address and search bar"  # what Chrome's and Edge's address bar reads as when it is empty
+BROWSERS = {"chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe"}
+# As FieldText.IsWebAddress (src/Assistant.Understand/Feedback/FieldText.cs).
+WEB_ADDRESS = re.compile(r"^(?:[a-z][a-z0-9+.\-]*://\S+|[a-z]:/\S+|(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,})"
+                         r"(?::\d+)?(?:[/?#]\S*)?)$", re.IGNORECASE)
 DEFAULT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "demo", "output", "feedback")
 
 
@@ -65,7 +79,9 @@ class Session:
         changed = set()
         marks = {}
         cleared = set()
+        overwritten = set()
         deletions = []  # (t_ms, key) of deletions found in the document, to find old logs' wipes
+        records = []
         with open(path, encoding="utf-8") as lines:
             for number, line in enumerate(lines, 1):
                 line = line.strip()
@@ -75,38 +91,50 @@ class Session:
                     record = json.loads(line)
                 except json.JSONDecodeError as e:
                     raise SystemExit(f"{path}:{number}: not JSON ({e})")
-                kind = record.get("type")
-                if kind == "feedback.session" and record.get("event") == "start":
-                    self.red_below = record["red_below"]
-                    self.yellow_below = record["yellow_below"]
-                elif kind == "feedback.utterance":
-                    self.dictations += 1
-                    junk = bool(record.get("would_drop"))
-                    self.would_drop_dictations += junk
-                    self.would_drop_noise += junk and record.get("would_drop_reason") == "noise"
-                    for index, word in enumerate(record.get("typed") or []):
-                        key = (record["utterance_id"], record["intent_id"], index)
-                        self.words[key] = word
-                        if junk:
-                            self.would_drop.add(key)
-                elif kind == "feedback.action":
-                    key = (record["utterance_id"], record["intent_id"], record["word_index"])
-                    if record["action"] == "deleted" and record.get("how") == "edit" and record.get("t_ms") is not None:
-                        deletions.append((record["t_ms"], key))
-                    elif record["action"] in ("deleted", "replaced"):
-                        changed.add(key)
-                    elif record["action"] == "cleared":
-                        cleared.add(key)
-                    elif record["action"] == "marked_wrong":
-                        marks[key] = True
-                    elif record["action"] == "marked_right":
-                        marks[key] = False
+                records.append(record)
+        used_up, typed_over = before_round_3(records)
+        for at, record in enumerate(records):
+            kind = record.get("type")
+            if kind == "feedback.session" and record.get("event") == "start":
+                self.red_below = record["red_below"]
+                self.yellow_below = record["yellow_below"]
+            elif kind == "feedback.utterance":
+                self.dictations += 1
+                junk = bool(record.get("would_drop"))
+                self.would_drop_dictations += junk
+                self.would_drop_noise += junk and record.get("would_drop_reason") == "noise"
+                for index, word in enumerate(record.get("typed") or []):
+                    key = (record["utterance_id"], record["intent_id"], index)
+                    self.words[key] = word
+                    if junk:
+                        self.would_drop.add(key)
+            elif kind == "feedback.action":
+                key = (record["utterance_id"], record["intent_id"], record["word_index"])
+                if at in used_up:
+                    cleared.add(key)
+                elif at in typed_over:
+                    overwritten.add(key)
+                elif record["action"] == "deleted" and record.get("how") == "edit" and record.get("t_ms") is not None:
+                    deletions.append((record["t_ms"], key))
+                elif record["action"] in ("deleted", "replaced", "replaced_by_dictation"):
+                    changed.add(key)
+                elif record["action"] == "overwritten":
+                    overwritten.add(key)
+                elif record["action"] == "cleared":
+                    cleared.add(key)
+                    # Cleared after deleted: the rest of a one-line field went in the same go, so it was no correction.
+                    deletions = [d for d in deletions if d[1] != key]
+                elif record["action"] == "marked_wrong":
+                    marks[key] = True
+                elif record["action"] == "marked_right":
+                    marks[key] = False
         for group in moments(deletions):
             utterances = {(key[0], key[1]) for _, key in group}
             (cleared if len(utterances) >= 2 else changed).update(key for _, key in group)
         wrong = {k for k, v in marks.items() if v}
         self.corrected = {k for k in changed | wrong if k in self.words}
         self.cleared = {k for k in cleared if k in self.words and k not in self.corrected}
+        self.overwritten = {k for k in overwritten if k in self.words and k not in self.corrected}
 
     def raised(self, word):
         """Logged as yellow though its confidence was not: the decode without hotwords disagreed."""
@@ -115,6 +143,47 @@ class Session:
     def doubt(self, word, red, yellow):
         found = level(word["conf"], red, yellow)
         return "yellow" if found == "none" and self.raised(word) else found
+
+
+def before_round_3(records):
+    """
+    In a log from before round 3 (its actions have no by_utterance_id): the places of the actions that were an address
+    bar used up, and of those that were a later dictation typed over a word still selected from the panel.
+    """
+    apps, texts = {}, []
+    for at, r in enumerate(records):
+        if r.get("type") == "feedback.utterance":
+            apps[r["utterance_id"]] = ((r.get("app") or {}).get("process") or "").lower()
+            texts.append((at, r.get("typed_text") or ""))
+    acts = [(at, r) for at, r in enumerate(records) if r.get("type") == "feedback.action" and "by_utterance_id" not in r and r.get("how") == "edit"]
+    used_up, typed_over, gone = set(), set(), {}
+    for at, r in acts:
+        after = (r.get("after") or "").strip()
+        if r["action"] not in ("replaced", "cleared") or not after or apps.get(r["utterance_id"]) not in BROWSERS:
+            continue
+        if after != EMPTY_ADDRESS_BAR and not WEB_ADDRESS.match(after):
+            continue
+        # The field was used up here: this word, and the words reported gone just before it, one after another.
+        since = r["t_ms"]
+        for before, d in reversed([a for a in acts if a[0] <= at or a[1]["t_ms"] - r["t_ms"] <= WIPE_MS]):
+            if d["action"] == "deleted" and apps.get(d["utterance_id"]) in BROWSERS and since - d["t_ms"] <= SAME_GO_MS:
+                used_up.add(before)
+                since = min(since, d["t_ms"])
+        used_up.add(at)
+        gone.setdefault((r["utterance_id"], r["intent_id"], r["word_index"]), at)
+    selected = set()
+    for at, r in enumerate(records):
+        if r.get("type") != "feedback.action" or "by_utterance_id" in r:
+            continue
+        key = (r["utterance_id"], r["intent_id"], r["word_index"])
+        if key in gone and at > gone[key]:
+            used_up.add(at)  # whatever was in the address bar later was not this word any more
+        if r["action"] == "selected":
+            selected = {key}
+        elif r["action"] == "replaced" and key in selected and len((r.get("after") or "").split()) > CORRECTION_MAX_WORDS:
+            if any(place > at and text.startswith(r["after"]) for place, text in texts):
+                typed_over.add(at)
+    return used_up, typed_over
 
 
 def moments(deletions):
@@ -187,8 +256,10 @@ def main(argv=None):
     corrected = sum(len(s.corrected) for s in sessions)
     logged = {(s.red_below, s.yellow_below) for s in sessions}
     cleared = sum(len(s.cleared) for s in sessions)
+    overwritten = sum(len(s.overwritten) for s in sessions)
     print(f"{len(sessions)} session(s), {sum(s.dictations for s in sessions)} dictation(s), {words} typed word(s), {corrected} corrected"
-          + (f", {cleared} cleared with others in one edit (not counted)" if cleared else ""))
+          + (f", {cleared} cleared with others in one edit or with an address bar used (not counted)" if cleared else "")
+          + (f", {overwritten} overwritten by a later dictation (not counted)" if overwritten else ""))
     junk = sum(s.would_drop_dictations for s in sessions)
     if junk:
         noise = sum(s.would_drop_noise for s in sessions)

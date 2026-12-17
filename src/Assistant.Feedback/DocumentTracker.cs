@@ -9,7 +9,11 @@ namespace Assistant.Feedback;
 /// <param name="After">What stands there now; null when deleted (and for selected, marked and text_moved).</param>
 /// <param name="MsSinceTyped">From the dictation being typed to the tester starting this change.</param>
 public sealed record WordChange(int UtteranceId, int IntentId, int WordIndex, FeedbackActionKind Action, string Before, string? After,
-    Doubt Doubt, double? Conf, long MsSinceTyped, FeedbackHow How = FeedbackHow.Edit);
+    Doubt Doubt, double? Conf, long MsSinceTyped, FeedbackHow How = FeedbackHow.Edit)
+{
+    /// <summary>Round 3: the dictation that was typed over the word (replaced_by_dictation, overwritten).</summary>
+    public int? ByUtteranceId { get; init; }
+}
 
 /// <summary>One typed word of one dictation.</summary>
 public sealed record WordRef(int UtteranceId, int IntentId, int Index);
@@ -42,7 +46,8 @@ public enum WordState
 /// <param name="Typed">As Block 10 typed it.</param>
 /// <param name="Now">What stands there now (a replaced word shows the new text); null when deleted or not followed.</param>
 /// <param name="Marked">The panel's ✗ (true) or ✓ (false); null when not marked.</param>
-public sealed record WordView(int Index, string Typed, string? Now, Doubt Doubt, double? Conf, bool IsLastWord, WordState State, bool? Marked = null);
+/// <param name="TypedOver">Round 3: gone because a dictation was typed over it, after a click on the panel selected it.</param>
+public sealed record WordView(int Index, string Typed, string? Now, Doubt Doubt, double? Conf, bool IsLastWord, WordState State, bool? Marked = null, bool TypedOver = false);
 
 /// <param name="NotFollowed">Why the words cannot be found in the app; null when they are followed.</param>
 /// <param name="WouldDrop">Round 2, step 2: normal mode would have held this dictation back or dropped it (the panel greys it).</param>
@@ -74,8 +79,20 @@ public sealed class DocumentTracker
     /// <summary>Readings in a row that fail before a field counts as gone (about 3 s).</summary>
     public const int GoneAfter = 10;
 
-    /// <summary>Block 10 typing for longer than this without <see cref="AfterTypingAsync"/>: polling goes on.</summary>
+    /// <summary>
+    /// Block 10 typing for longer than this, and <see cref="TypingMsPerChar"/> for each character, without
+    /// <see cref="AfterTypingAsync"/>: polling goes on.
+    /// </summary>
     private const int TypingAtMost = 5000;
+
+    /// <summary>
+    /// About three times what Block 10 needs (17 Dec 2026, Word: 250 characters took 7.5 s). With 5 s flat, half of
+    /// that dictation was read as the tester's own typing: "14th" was logged as replaced by it.
+    /// </summary>
+    private const int TypingMsPerChar = 100;
+
+    /// <summary>A dictation of up to this many words typed over a word the panel selected is the tester saying the right word.</summary>
+    public const int CorrectionMaxWords = 3;
 
     private readonly IDocumentText _docs;
     private readonly IClock _clock;
@@ -86,7 +103,11 @@ public sealed class DocumentTracker
     private readonly List<Tracked> _utterances = [];
     private (DocumentRead Read, (int Start, string Text)? Caret)? _before;
     private long? _typingSince;
+    private long _typingAtMost = TypingAtMost;
     private IReadOnlyList<UtteranceView> _views = [];
+    /// <summary>The last word a click on the panel selected in the app, and whether it is still selected there.</summary>
+    private (Tracked Utterance, Word Word)? _picked;
+    private WordRef? _selected;
 
     /// <param name="landWait">How long to wait for Block 10's keys to reach the document (default <see cref="LandWaitMs"/>).</param>
     public DocumentTracker(IDocumentText docs, FeedbackConfig config, IClock clock, TimeSpan? landWait = null)
@@ -106,8 +127,12 @@ public sealed class DocumentTracker
     /// <summary>The followed dictations, oldest first.</summary>
     public IReadOnlyList<UtteranceView> Utterances => Volatile.Read(ref _views);
 
+    /// <summary>Round 3: the word a click on the panel selected, while it is still what is selected in the app (the panel's hint).</summary>
+    public WordRef? Selected => Volatile.Read(ref _selected);
+
     /// <summary>Right before Block 10 types a dictation: brings the words up to date, then reads the focused field and its caret.</summary>
-    public async Task BeforeTypingAsync(CancellationToken cancel = default)
+    /// <param name="chars">How much it will type: long dictation takes seconds, and is not read back as the tester's typing meanwhile.</param>
+    public async Task BeforeTypingAsync(int chars = 0, CancellationToken cancel = default)
     {
         var changes = new List<WordChange>();
         await _gate.WaitAsync(cancel).ConfigureAwait(false);
@@ -115,15 +140,19 @@ public sealed class DocumentTracker
         {
             PollLocked(changes);
             var read = _docs.ReadFocused();
-            if (read?.Text is { } text && _fields.TryGetValue(read.Key, out var doc))
+            // An empty field can read as its own name: then there is no caret to go by in what it gives.
+            var shown = read?.Text is { } raw ? FieldText.Shown(raw, read.Name, read.Placeholder) : null;
+            var caret = shown is null || shown.Length == 0 && read!.Text!.Length > 0 ? null : _docs.Selection(read!.Element);
+            if (read is not null) read = read with { Text = shown };
+            if (shown is not null && _fields.TryGetValue(read!.Key, out var doc))
             {
-                doc.Element = read.Element;
-                doc.Window = read.Window;
-                if (TrackedText.Diff(doc.Text, text) is { } edit) Track(doc, text, edit, byTester: true, changes);
-                doc.Text = text;
+                doc.Seen(read);
+                if (TrackedText.Diff(doc.Text, shown) is { } edit) Track(doc, shown, edit, byTester: true, changes);
+                doc.Text = shown;
             }
-            _before = read is null ? null : (read, read.Text is null ? null : _docs.Selection(read.Element));
+            _before = read is null ? null : (read, caret);
             _typingSince = _clock.NowMs;
+            _typingAtMost = TypingAtMost + (long)TypingMsPerChar * Math.Max(0, chars);
             Settle(changes, flush: false);
             Publish();
         }
@@ -150,7 +179,7 @@ public sealed class DocumentTracker
             _before = null;
             if (typed is null)
             {
-                if (before is { Read.Text: not null } b && _fields.TryGetValue(b.Read.Key, out var known) && _docs.Read(b.Read.Element) is { } now)
+                if (before is { Read.Text: not null } b && _fields.TryGetValue(b.Read.Key, out var known) && Read(b.Read) is { } now)
                 {
                     if (TrackedText.Diff(known.Text, now) is { } edit) Track(known, now, edit, byTester: false, changes);
                     known.Text = now;
@@ -245,7 +274,12 @@ public sealed class DocumentTracker
             result = placed is null ? PanelResult.NotFollowed
                 : _typingSince is not null ? PanelResult.Busy
                 : SelectChecked(placed.Value, changes);
-            if (result == PanelResult.Done) changes.Add(Change(placed!.Value, FeedbackActionKind.Selected, null));
+            if (result == PanelResult.Done)
+            {
+                _picked = placed;
+                Volatile.Write(ref _selected, word);
+                changes.Add(Change(placed!.Value, FeedbackActionKind.Selected, null));
+            }
             Publish();
         }
         finally
@@ -329,9 +363,10 @@ public sealed class DocumentTracker
         if (_typingSince is not null) return PanelResult.Busy;
         PollLocked(changes);
         Settle(changes, flush: false);
-        if (_docs.ReadFocused() is not { Text: not null } read || !_fields.TryGetValue(read.Key, out var doc)) return PanelResult.NotFollowed;
-        if (TrackedText.Diff(doc.Text, read.Text) is { } edit) Track(doc, read.Text, edit, byTester: true, changes);
-        doc.Text = read.Text;
+        if (_docs.ReadFocused() is not { Text: { } raw } read || !_fields.TryGetValue(read.Key, out var doc)) return PanelResult.NotFollowed;
+        var text = FieldText.Shown(raw, read.Name, read.Placeholder);
+        if (TrackedText.Diff(doc.Text, text) is { } edit) Track(doc, text, edit, byTester: true, changes);
+        doc.Text = text;
         if (_docs.Selection(read.Element) is not { } selection) return PanelResult.NotFollowed;
         var (from, to) = (selection.Start, selection.Start + selection.Text.Length);
         var marked = 0;
@@ -366,7 +401,7 @@ public sealed class DocumentTracker
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
-            if (_docs.Read(doc.Element) is { } now && TrackedText.Insertion(before, now, span.Start, span.Text.Length) is { NewText.Length: 0, OldLength: > 0 } edit
+            if (Read(doc) is { } now && TrackedText.Insertion(before, now, span.Start, span.Text.Length) is { NewText.Length: 0, OldLength: > 0 } edit
                 && edit.Start == span.Start && edit.OldLength == span.Text.Length)
             {
                 // The word went: it is deleted (by the panel); the other words move along.
@@ -429,7 +464,7 @@ public sealed class DocumentTracker
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
-            if (_docs.Read(b.Read.Element) is { } now)
+            if (Read(b.Read) is { } now)
             {
                 text = now;
                 edit = TrackedText.Insertion(old, now, b.Caret?.Start, b.Caret?.Text.Length ?? 0);
@@ -445,11 +480,14 @@ public sealed class DocumentTracker
             doc = new Doc(b.Read.Key, b.Read.Element, old);
             _fields[b.Read.Key] = doc;
         }
-        doc.Element = b.Read.Element;
-        doc.Window = b.Read.Window;
+        doc.Seen(b.Read);
         if (text is not null)
         {
-            if (edit is not null) Track(doc, text, edit, byTester: false, changes);
+            if (edit is not null)
+            {
+                TypedOver(typed, b, changes);
+                Track(doc, text, edit, byTester: false, changes);
+            }
             doc.Text = text;
         }
         tracked.Field = b.Read.Key;
@@ -467,14 +505,61 @@ public sealed class DocumentTracker
         return tracked;
     }
 
+    /// <summary>
+    /// Round 3: this dictation was typed over the word a click on the panel had selected (the selection right before
+    /// typing was still exactly that word). Up to <see cref="CorrectionMaxWords"/> words: the tester said the right
+    /// word. More: most likely the word was still selected when they went on dictating, so it is only overwritten.
+    /// </summary>
+    private void TypedOver(FeedbackUtterance typed, (DocumentRead Read, (int Start, string Text)? Caret) before, List<WordChange> changes)
+    {
+        if (_picked is not { } picked || before.Caret is not { Text.Length: > 0 } selection) return;
+        if (picked.Utterance.Field != before.Read.Key || picked.Word is not { State: WordState.Live, Now: { } span }) return;
+        if (span.Start != selection.Start || span.Text != selection.Text) return;
+        var words = typed.TypedText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        if (words == 0) return;
+        var action = words <= CorrectionMaxWords ? FeedbackActionKind.ReplacedByDictation : FeedbackActionKind.Overwritten;
+        changes.Add(Change(picked, action, typed.TypedText) with { ByUtteranceId = typed.UtteranceId });
+        picked.Word.Now = null; // the new dictation's words are followed as its own
+        picked.Word.State = WordState.Deleted;
+        picked.Word.TypedOver = true;
+        Unpick();
+    }
+
+    /// <summary>Whether the word picked on the panel is still what is selected in the app; true when that changed.</summary>
+    private bool PickedPolled()
+    {
+        if (_selected is null) return false;
+        if (_picked is { } p && p.Word is { State: WordState.Live, Now: { } span } && p.Utterance.Field is { } key && _fields.TryGetValue(key, out var doc))
+        {
+            if (_docs.Selection(doc.Element) is not { } selection)
+            {
+                Volatile.Write(ref _selected, null); // not read this time: the hint goes, the word stays picked for the next dictation
+                return true;
+            }
+            if (selection.Start == span.Start && selection.Text == span.Text) return false;
+        }
+        Unpick();
+        return true;
+    }
+
+    private void Unpick()
+    {
+        _picked = null;
+        Volatile.Write(ref _selected, null);
+    }
+
+    private string? Read(DocumentRead field) => _docs.Read(field.Element) is { } text ? FieldText.Shown(text, field.Name, field.Placeholder) : null;
+
+    private string? Read(Doc doc) => _docs.Read(doc.Element) is { } text ? FieldText.Shown(text, doc.Name, doc.Placeholder) : null;
+
     /// <summary>Reads every followed field; true when any text changed.</summary>
     private bool PollLocked(List<WordChange> changes)
     {
-        if (_typingSince is { } since && _clock.NowMs - since < TypingAtMost) return false; // Block 10 is typing
+        if (_typingSince is { } since && _clock.NowMs - since < _typingAtMost) return false; // Block 10 is typing
         var changed = false;
         foreach (var (key, doc) in _fields.ToList())
         {
-            var text = _docs.Read(doc.Element);
+            var text = Read(doc);
             if (text is null)
             {
                 if (++doc.Failures < GoneAfter) continue;
@@ -493,7 +578,7 @@ public sealed class DocumentTracker
             doc.Text = text;
             changed = true;
         }
-        return changed;
+        return PickedPolled() || changed;
     }
 
     /// <summary>Moves the field's words through one edit. <paramref name="byTester"/> false: Block 10's own typing, which changes no word.</summary>
@@ -542,9 +627,27 @@ public sealed class DocumentTracker
         // (a chat message sent). Those words are reported cleared.
         if (byTester)
         {
+            if (now - doc.LastEditMs > SettleMs) doc.EditingSinceMs = now;
+            doc.LastEditMs = now;
             var hit = placed.Where((_, i) => outcomes[i].Fate is WordFate.Deleted or WordFate.Replaced).ToList();
             if (hit.Count > 0 && (hit.Select(x => x.u).Distinct().Count() >= 2 || string.IsNullOrWhiteSpace(text)))
                 foreach (var (_, w) in hit) w.Wiped = true;
+            // Round 3: a one-line field used up (Enter, a website opened) or typed over as a whole. The words that went
+            // just before, in the same go (the field backspaced away word by word), went for the same reason.
+            if (doc.OneLine && FieldText.UsedUp(doc.Text, text, edit))
+            {
+                foreach (var (_, w) in hit) w.Wiped = true;
+                foreach (var (u, w) in mine.SelectMany(u => u.Words.Select(w => (u, w))))
+                {
+                    if (w.State == WordState.Live && w.Now is null && w.Gap >= 0) w.Wiped = true;
+                    else if (w.DeletedMs >= doc.EditingSinceMs)
+                    {
+                        // Already reported deleted: cleared after deleted takes the correction back (the reports read it so).
+                        changes.Add(new WordChange(u.UtteranceId, u.IntentId, w.Index, FeedbackActionKind.Cleared, w.Reported, null, w.Doubt, w.Conf, now - u.TypedAtMs));
+                        w.DeletedMs = -1;
+                    }
+                }
+            }
         }
         // Words deleted a moment ago (not yet reported): text typed where one was brings it back as a replacement.
         // Not after a wipe: what is typed next is new text.
@@ -586,6 +689,7 @@ public sealed class DocumentTracker
                 {
                     changes.Add(new WordChange(u.UtteranceId, u.IntentId, w.Index, FeedbackActionKind.Deleted, w.Reported, null, w.Doubt, w.Conf, first - u.TypedAtMs));
                     w.State = WordState.Deleted;
+                    w.DeletedMs = w.LastChangeMs;
                 }
                 else
                 {
@@ -611,7 +715,7 @@ public sealed class DocumentTracker
             WordState.Live when u.NotFollowed is not null => WordState.NotFollowed,
             WordState.Live when w.Now is null => WordState.Deleted, // deleted a moment ago, not yet reported
             var state => state,
-        }, w.Marked)).ToList(), u.WouldDrop);
+        }, w.Marked, w.TypedOver)).ToList(), u.WouldDrop);
 
     private sealed class Doc(string key, object element, string text)
     {
@@ -625,6 +729,27 @@ public sealed class DocumentTracker
         public nint Window { get; set; }
 
         public int Failures { get; set; }
+
+        public string? Name { get; private set; }
+
+        public string? Placeholder { get; private set; }
+
+        public bool OneLine { get; private set; }
+
+        /// <summary>The tester's last change here, and the first of those that came one right after another up to it.</summary>
+        public long LastEditMs { get; set; } = long.MinValue / 2;
+
+        public long EditingSinceMs { get; set; }
+
+        /// <summary>The field as it was read in focus.</summary>
+        public void Seen(DocumentRead read)
+        {
+            Element = read.Element;
+            Window = read.Window;
+            Name = read.Name;
+            Placeholder = read.Placeholder;
+            OneLine = read.OneLine;
+        }
     }
 
     private sealed class Tracked(int utteranceId, int intentId, string app, long typedAtMs, List<Word> words)
@@ -674,6 +799,12 @@ public sealed class DocumentTracker
         public bool Wiped { get; set; }
 
         public long LastChangeMs { get; set; }
+
+        /// <summary>When it went, once reported deleted by the tester's edit; -1: not.</summary>
+        public long DeletedMs { get; set; } = -1;
+
+        /// <summary>A dictation was typed over it while it was selected from the panel.</summary>
+        public bool TypedOver { get; set; }
 
         public WordState State { get; set; } = WordState.Live;
 

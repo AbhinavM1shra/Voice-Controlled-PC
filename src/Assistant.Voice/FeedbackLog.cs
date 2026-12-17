@@ -229,6 +229,7 @@ public sealed class FeedbackLog : IDisposable
         Conf = change.Conf,
         MsSinceTyped = Math.Max(0, change.MsSinceTyped),
         How = change.How,
+        ByUtteranceId = change.ByUtteranceId,
     };
 
     /// <summary>One line for the console: a word the tester changed in the document, or did something to on the panel.</summary>
@@ -239,8 +240,10 @@ public sealed class FeedbackLog : IDisposable
         {
             FeedbackActionKind.Deleted => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" deleted{how}, {Seconds(change.MsSinceTyped)} after typing)",
             FeedbackActionKind.Replaced => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" changed to \"{change.After}\"{how}, {Seconds(change.MsSinceTyped)} after typing)",
+            FeedbackActionKind.ReplacedByDictation => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" replaced by saying \"{change.After}\" (#{change.ByUtteranceId}))",
+            FeedbackActionKind.Overwritten => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" was still selected and #{change.ByUtteranceId} was typed over it: not a correction)",
             FeedbackActionKind.TextMoved => $"  (feedback: #{change.UtteranceId} \"{change.Before}\": text moved, nothing done)",
-            FeedbackActionKind.Cleared => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" cleared with other words, {Seconds(change.MsSinceTyped)} after typing: not a correction)",
+            FeedbackActionKind.Cleared => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" cleared, {Seconds(change.MsSinceTyped)} after typing: not a correction)",
             _ => $"  (feedback: #{change.UtteranceId} \"{change.Before}\" {ContractEnum.ToWire(change.Action).Replace('_', ' ')}{how})",
         };
     }

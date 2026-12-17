@@ -427,3 +427,16 @@ from before round 2 do not have them. The panel shows such a dictation in grey i
 reports count words and corrections with and without them. Block 7 tags the `type_text` intent's
 args with `would_drop` (the reason) only when `--feedback` sets `thresholds` TypeWouldDrop; intent
 args are an open object, and without `--feedback` nothing changes.
+
+Feedback round 3 (17 Dec 2026), all on `feedback.action`:
+
+- `cleared` is also used for a one-line field (an address bar, a search box, any single-line edit):
+  its words are used up, not corrected, when Enter or a website empties it or puts an address in
+  it, or when one change replaces the whole text. A field reading back as its own name or
+  placeholder ("Address and search bar") counts as empty. A `cleared` after a `deleted` for the
+  same word takes that correction back: the rest of the field went in the same go.
+- `replaced_by_dictation`: a dictation of three words or fewer was typed over the word while it was
+  still selected from the panel. Counts as a correction. `overwritten`: the same with a longer
+  dictation. Does not count.
+- `by_utterance_id`: for those two, the dictation that was typed over the word; null otherwise.
+  Optional in the schema, because earlier logs do not have it.

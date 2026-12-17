@@ -73,6 +73,12 @@ public sealed class FeedbackPanel : IAsyncDisposable
         await _closed.Task.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Round 3: shown while a word picked on the panel is still selected in the app. Whatever is dictated next is typed
+    /// over it (17 Dec 2026: the next whole sentence replaced "14th").
+    /// </summary>
+    public const string SelectedHint = "Selected: say the right word, type it, or press Delete";
+
     /// <summary>The panel's line for a result.</summary>
     public static string Say(PanelResult result, string action, string word) => result switch
     {

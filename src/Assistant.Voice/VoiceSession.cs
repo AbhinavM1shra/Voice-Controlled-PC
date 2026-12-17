@@ -574,7 +574,7 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             // Feedback experiment 1: the field is read right before and after Block 10 types a dictation.
             var follow = _tracker is not null && FeedbackLog.Shows(listening, decision, intent, snapshot);
-            if (follow) await _tracker!.BeforeTypingAsync().ConfigureAwait(false);
+            if (follow) await _tracker!.BeforeTypingAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false);
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try

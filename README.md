@@ -81,7 +81,11 @@ wrong. Fixes made straight in the document are noticed too.
 - `report` prints the counts: words coloured, words corrected, how many of those were coloured,
   and how many were the last word heard. It is printed again at `quit`. Words that go with others
   in one edit (a select-all delete, a sent chat message) are logged as cleared and are not counted
-  as corrections.
+  as corrections, and neither are the words of an address bar or search box once Enter or a website
+  has used them up.
+- While a word clicked on the panel is still selected in the app, the panel says *Selected: say the
+  right word, type it, or press Delete*. What you dictate next is typed over it: three words or fewer
+  count as the correction, a longer dictation is logged as overwritten and does not count.
   `python tools/feedback-report/feedback_report.py` re-scores the session files at other
   thresholds.
 - When a session is a run of the tester script ([demo/feedback-script-v2.md](demo/feedback-script-v2.md),

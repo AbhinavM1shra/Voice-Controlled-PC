@@ -312,6 +312,9 @@ public static class ScriptWords
     private static readonly Dictionary<string, string> Aliases = new() { ["doctor"] = "dr" };
     private static readonly HashSet<string> Currency = ["rupees", "rupee", "rs"];
 
+    /// <summary>"rupees", "Rs", "₹20".</summary>
+    internal static bool IsCurrency(string norm) => Currency.Contains(norm) || norm.StartsWith('₹');
+
     /// <summary>Lower case, no punctuation, but ₹, % and the , . : inside a number kept.</summary>
     public static string Norm(string word)
     {

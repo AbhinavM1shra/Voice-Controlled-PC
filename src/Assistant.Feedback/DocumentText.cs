@@ -7,7 +7,17 @@ namespace Assistant.Feedback;
 /// <param name="Process">Its process name, for notices.</param>
 /// <param name="Text">The whole text through the text pattern; null when it cannot be had (<paramref name="NoText"/> says why).</param>
 /// <param name="NoText">Why there is no text: no text pattern, a password, too long.</param>
-public sealed record DocumentRead(object Element, string Key, nint Window, string Process, string? Text, string? NoText = null);
+public sealed record DocumentRead(object Element, string Key, nint Window, string Process, string? Text, string? NoText = null)
+{
+    /// <summary>Round 3: the field's own name; an empty field can read back as it ("Address and search bar").</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Round 3: the hint an empty field shows ("Search Google or type a URL"), when it has one.</summary>
+    public string? Placeholder { get; init; }
+
+    /// <summary>Round 3: a field of one line (address bar, search box): Enter submits it.</summary>
+    public bool OneLine { get; init; }
+}
 
 /// <summary>Reads (and, for the panel, selects) text in the app in front. UI Automation in the app; a fake in tests.</summary>
 public interface IDocumentText

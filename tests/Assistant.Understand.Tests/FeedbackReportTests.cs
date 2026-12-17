@@ -77,8 +77,27 @@ public class FeedbackReportTests
 
         Assert.Equal((1, 0, 1), (report.Corrected, report.CaughtRed, report.CaughtYellow)); // only "word"
         Assert.Equal(2, report.Cleared);
-        Assert.Contains("    cleared: 2 word(s) went with others in one edit (a select-all delete, a sent message): not counted as corrected",
+        Assert.Contains("    cleared: 2 word(s) went with others in one edit (a select-all delete, a sent message, an address bar used): not counted as corrected",
             report.Lines().ToList());
+    }
+
+    [Fact]
+    public void A_short_dictation_over_a_selected_word_corrects_it_and_a_long_one_does_not()
+    {
+        // Round 3, step 1 (17 Dec 2026): the same as test_feedback_report.py's UsedUpTests.
+        var report = FeedbackReport.Build(Utterances,
+        [
+            Action(1, 1, FeedbackActionKind.ReplacedByDictation),
+            Action(2, 1, FeedbackActionKind.Overwritten),
+            Action(1, 3, FeedbackActionKind.Deleted, FeedbackHow.Edit), // the rest of the field went in the same go:
+            Action(1, 3, FeedbackActionKind.Cleared, FeedbackHow.Edit), // taken back
+            Action(2, 2, FeedbackActionKind.Replaced, FeedbackHow.Edit), // a real fix ...
+            Action(2, 2, FeedbackActionKind.Cleared, FeedbackHow.Edit), // ... before the message was sent
+        ]);
+
+        Assert.Equal((2, 1, 0), (report.Corrected, report.CaughtRed, report.CaughtYellow)); // "Rahl" and "now"
+        Assert.Equal((1, 1), (report.Cleared, report.Overwritten));
+        Assert.Contains("    overwritten: 1 word(s) were still selected from the panel when a longer dictation was typed: not counted as corrected", report.Lines().ToList());
     }
 
     [Fact]

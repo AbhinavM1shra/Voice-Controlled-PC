@@ -38,9 +38,18 @@ public enum FeedbackActionKind
     /// <summary>
     /// Gone with other words in one edit: words of two or more dictations at once (select all,
     /// delete), or the field left empty (a chat message sent). A wipe, not a correction; after
-    /// holds what was typed over it, if anything.
+    /// holds what was typed over it, if anything. Round 3: also the words of a one-line field (an
+    /// address bar, a search box) used up by Enter or a website opened, or typed over as a whole. After a
+    /// deleted for the same word, it takes that correction back.
     /// </summary>
     Cleared,
+    /// <summary>
+    /// Round 3 (17 Dec 2026): a dictation of three words or fewer was typed over the word while it was selected
+    /// from the panel: the tester said the right word. after: what was typed; by_utterance_id: that dictation.
+    /// </summary>
+    ReplacedByDictation,
+    /// <summary>Round 3: the same with a longer dictation: the word was most likely still selected by accident. Not a correction.</summary>
+    Overwritten,
 }
 
 /// <summary>feedback.action how: where the action came from.</summary>
@@ -144,4 +153,6 @@ public sealed record FeedbackAction : IContractMessage
     /// <summary>Milliseconds from Block 10 typing the word to this action.</summary>
     public required long MsSinceTyped { get; init; }
     public required FeedbackHow How { get; init; }
+    /// <summary>Round 3: the dictation typed over the word (replaced_by_dictation, overwritten); null for every other action. Absent in logs from before.</summary>
+    public int? ByUtteranceId { get; init; }
 }

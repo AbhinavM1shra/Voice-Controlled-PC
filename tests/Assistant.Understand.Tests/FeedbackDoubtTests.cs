@@ -152,6 +152,31 @@ public class FeedbackDoubtTests
         Assert.Equal([true, false], WordDoubt.Disagreements(["extra", "word"], ["word"])!);
     }
 
+    [Theory]
+    // Round 3, step 1c (17 Dec 2026). The first is session 20261217-155507-f6b9, utterance 4: "14th" was yellow at 0.98.
+    [InlineData("The Review meet is on the 14th of December.", "The review meet is on the fourteenth of December.", "")]
+    [InlineData("Sales grew by 5% this year", "sales grew by five percent this year", "")]
+    [InlineData("Sales grew by five percent", "Sales grew by 5%.", "")]
+    [InlineData("Let's meet at 3:30 today", "Let's meet at three thirty today", "")]
+    [InlineData("Let's meet at three: thirty today", "Let's meet at 3: 30 today", "")]
+    [InlineData("It costs 1,29,990 rupees", "it costs one lakh twenty nine thousand nine hundred ninety rupees", "")]
+    [InlineData("We ordered twenty three chairs", "We ordered 23 chairs", "")]
+    [InlineData("We ordered twenty-three chairs", "We ordered 23 chairs", "")]
+    [InlineData("in twenty twenty six", "in 2026", "")]
+    [InlineData("flat B four zero two", "flat B402", "")]
+    // Still different: another number, another word, a word only one of them heard.
+    [InlineData("on the 14th of December", "on the fourth of December", "14th")]
+    [InlineData("Each laptop costs 1,290 rupees", "Each laptop cost 1,299", "costs 1,290 rupees")]
+    [InlineData("pay 5 rupees now", "pay five now", "rupees")]
+    [InlineData("twenty three chairs", "twenty tree chairs", "three")]
+    [InlineData("at 3:30 with Riya", "at three thirty with Priya", "Riya")]
+    public void How_a_number_is_written_is_not_a_disagreement(string heard, string unboosted, string differ)
+    {
+        var words = heard.Split(' ');
+        var disagree = WordDoubt.Disagreements(words, unboosted.Split(' '))!;
+        Assert.Equal(differ, string.Join(' ', words.Where((_, i) => disagree[i])));
+    }
+
     [Fact]
     public void A_dictation_split_out_of_a_longer_utterance_is_found_by_its_words()
     {

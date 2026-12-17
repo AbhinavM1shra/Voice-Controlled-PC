@@ -21,7 +21,8 @@ public class FeedbackPanelTests
         public string? NoText { get; set; }
         public string? Read(object element) => Text;
         public bool Select(object element, int start, string expected) => Text.Substring(start, expected.Length) == expected;
-        public (int Start, string Text)? Selection(object element) => (Text.Length, "");
+        public (int Start, string Text)? Selection(object element) => Picked ?? (Text.Length, "");
+        public (int, string)? Picked { get; set; }
         public nint Foreground() => 1;
     }
 
@@ -37,9 +38,9 @@ public class FeedbackPanelTests
         };
     }
 
-    private static async Task<DocumentTracker> Sample()
+    private static async Task<DocumentTracker> Sample(Field? field = null)
     {
-        var field = new Field();
+        field ??= new Field();
         var tracker = new DocumentTracker(field, new FeedbackConfig(), new FixedClock(), TimeSpan.FromMilliseconds(50));
         async Task Type(int id, string text, string typed, params (Doubt, double)[] words)
         {
@@ -82,6 +83,29 @@ public class FeedbackPanelTests
         thread.Join();
         if (failed is not null) throw new InvalidOperationException("on the STA thread", failed);
         return result;
+    }
+
+    [Fact]
+    public async Task The_panel_says_what_to_do_while_a_word_is_selected()
+    {
+        var field = new Field();
+        var tracker = await Sample(field);
+        field.NoText = null;
+        field.Picked = (field.Text.IndexOf("Friday.", StringComparison.Ordinal), "Friday.");
+        bool Hint() => OnSta(() =>
+        {
+            var window = new PanelWindow(new PanelOptions(tracker, new FeedbackConfig(), _ => Task.FromResult(PanelResult.Done)));
+            window.Refresh();
+            var bottom = (StackPanel)((DockPanel)window.Content).Children[1];
+            return bottom.Children.OfType<TextBlock>().Single(t => t.Text == "Selected: say the right word, type it, or press Delete").Visibility == Visibility.Visible;
+        });
+
+        Assert.False(Hint());
+        Assert.Equal(PanelResult.Done, await tracker.SelectAsync(new WordRef(1, 1, 3)));
+        Assert.True(Hint());
+        field.Picked = null; // clicked elsewhere
+        await tracker.PollAsync();
+        Assert.False(Hint());
     }
 
     [Fact]

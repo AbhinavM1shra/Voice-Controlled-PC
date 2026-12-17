@@ -1512,7 +1512,9 @@
             "marked_wrong",
             "marked_right",
             "text_moved",
-            "cleared"
+            "cleared",
+            "replaced_by_dictation",
+            "overwritten"
           ]
         },
         "before": {
@@ -1553,6 +1555,14 @@
             "edit",
             "hotkey"
           ]
+        },
+        "by_utterance_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Feedback round 3: the dictation typed over the word (replaced_by_dictation, overwritten); null for every other action. Absent in logs from before round 3."
         }
       },
       "required": [

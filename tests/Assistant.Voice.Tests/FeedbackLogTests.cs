@@ -367,14 +367,18 @@ public class FeedbackActionLogTests
     [InlineData(FeedbackActionKind.TextMoved, FeedbackHow.Panel, null)]
     [InlineData(FeedbackActionKind.MarkedWrong, FeedbackHow.Panel, null)]
     [InlineData(FeedbackActionKind.Moved, FeedbackHow.Edit, "Rahl")]
-    public void Each_action_is_a_valid_feedback_action(FeedbackActionKind kind, FeedbackHow how, string? after)
+    [InlineData(FeedbackActionKind.Cleared, FeedbackHow.Edit, null)]
+    [InlineData(FeedbackActionKind.ReplacedByDictation, FeedbackHow.Panel, "Rahul.", 13)]
+    [InlineData(FeedbackActionKind.Overwritten, FeedbackHow.Panel, "And then we went on from there.", 13)]
+    public void Each_action_is_a_valid_feedback_action(FeedbackActionKind kind, FeedbackHow how, string? after, int? by = null)
     {
-        var change = new WordChange(12, 13, 1, kind, "Rahl", after, Doubt.Yellow, 0.42, 4300, how);
+        var change = new WordChange(12, 13, 1, kind, "Rahl", after, Doubt.Yellow, 0.42, 4300, how) { ByUtteranceId = by };
 
         var logged = FeedbackLog.Action("20261215-101500-ab12", change, 9000);
 
         ContractSchema.AssertValid(logged);
         Assert.Equal((12, 13, 1, kind, "Rahl", after, how, 4300L), (logged.UtteranceId, logged.IntentId, logged.WordIndex, logged.Action, logged.Before, logged.After, logged.How, logged.MsSinceTyped));
+        Assert.Equal(by, logged.ByUtteranceId);
     }
 
     [Fact]
@@ -384,8 +388,12 @@ public class FeedbackActionLogTests
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Replaced, "Rahl", "Rahul", Doubt.Yellow, 0.42, 4300)));
         Assert.Equal("  (feedback: #12 \"Rahl\" deleted (panel), 2.0 s after typing)",
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Deleted, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
-        Assert.Equal("  (feedback: #12 \"Rahl\" cleared with other words, 2.0 s after typing: not a correction)",
+        Assert.Equal("  (feedback: #12 \"Rahl\" cleared, 2.0 s after typing: not a correction)",
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Cleared, "Rahl", null, Doubt.Yellow, 0.42, 2000)));
+        Assert.Equal("  (feedback: #12 \"Rahl\" replaced by saying \"Rahul.\" (#13))",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.ReplacedByDictation, "Rahl", "Rahul.", Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel) { ByUtteranceId = 13 }));
+        Assert.Equal("  (feedback: #12 \"Rahl\" was still selected and #13 was typed over it: not a correction)",
+            FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.Overwritten, "Rahl", "And then we went on.", Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel) { ByUtteranceId = 13 }));
         Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (panel))",
             FeedbackLog.Line(new WordChange(12, 12, 1, FeedbackActionKind.MarkedWrong, "Rahl", null, Doubt.Yellow, 0.42, 2000, FeedbackHow.Panel)));
         Assert.Equal("  (feedback: #12 \"Rahl\" marked wrong (hotkey))",

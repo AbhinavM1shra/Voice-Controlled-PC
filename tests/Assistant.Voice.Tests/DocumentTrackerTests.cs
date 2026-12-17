@@ -1,6 +1,7 @@
 using Assistant.Contracts;
 using Assistant.Feedback;
 using Assistant.Understand.Config;
+using Assistant.Understand.Feedback;
 
 namespace Assistant.Voice.Tests;
 
@@ -40,13 +41,21 @@ public class DocumentTrackerTests
         /// <summary>The focused field's key ("field-1" is the field dictated into).</summary>
         public string FocusedKey { get; set; } = "field-1";
 
-        public DocumentRead? ReadFocused() => Gone ? null : new DocumentRead(Element, FocusedKey, 1, "notepad", NoText is null ? Text : null, NoText);
+        /// <summary>Chrome's address bar (17 Dec 2026): one line, and it reads as its own name when empty.</summary>
+        public string? Name { get; set; }
+
+        public bool OneLine { get; set; }
+
+        private string Shown => Text.Length == 0 && Name is not null ? Name : Text;
+
+        public DocumentRead? ReadFocused() => Gone ? null
+            : new DocumentRead(Element, FocusedKey, 1, "notepad", NoText is null ? Shown : null, NoText) { Name = Name, OneLine = OneLine };
 
         public string? Read(object element)
         {
             Reads++;
             if (Gone) return null;
-            return Late.TryDequeue(out var early) ? early : Text;
+            return Late.TryDequeue(out var early) ? early : Shown;
         }
 
         public bool Select(object element, int start, string expected)
@@ -56,7 +65,10 @@ public class DocumentTrackerTests
             return true;
         }
 
-        public (int Start, string Text)? Selection(object element) => (Caret, Text.Substring(Caret, Selected));
+        /// <summary>The app does not say what is selected this time.</summary>
+        public bool NoSelection { get; set; }
+
+        public (int Start, string Text)? Selection(object element) => NoSelection ? null : (Caret, Text.Substring(Caret, Selected));
 
         public nint Foreground() => Front;
 
@@ -493,6 +505,243 @@ public class DocumentTrackerTests
         Assert.Empty(_changes);
         Assert.Equal(WordState.NotFollowed, Word(1, 1).State);
         Assert.Equal("now", Word(1, 2).Now);
+    }
+
+    // Round 3, step 1a (17 Dec 2026): one-line fields. Sessions 20261215-181113-1536 and 20261215-193759-b1d0, where
+    // Chrome's address bar emptied or went to a website and its words were logged as corrections.
+
+    private void AddressBar() => (_field.Name, _field.OneLine) = ("Address and search bar", true);
+
+    private FeedbackReport Report(params string[] texts) => FeedbackReport.Build(
+        texts.Select((t, i) => Utterance(i + 1, t)),
+        _changes.Select(c => FeedbackLog.Action("s1", c, 5000)));
+
+    [Theory]
+    [InlineData("Yeah.")] // 1536, utterance 7: "Yeah." -> "Address and search bar"
+    [InlineData("Accession.")] // utterance 11
+    [InlineData("Yes.")] // utterance 12, and b1d0 utterance 21
+    public async Task An_emptied_address_bar_reads_as_its_name_and_its_word_is_cleared(string word)
+    {
+        AddressBar();
+        var view = await Dictate(word);
+        Assert.Equal(word, view!.Words[0].Now); // typed into a field that read "Address and search bar"
+
+        _field.SelectText(word);
+        _field.Backspace();
+        await Settled();
+
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Cleared, word, (string?)null), (change.Action, change.Before, change.After));
+        Assert.Equal(0, Report(word).Corrected);
+
+        // The next words typed there by hand are not the old word's new text (utterance 12: "Yes." -> "10.").
+        _field.Type("10.162.");
+        await Settled();
+        Assert.Single(_changes);
+    }
+
+    [Fact]
+    public async Task An_address_bar_backspaced_away_word_by_word_is_cleared_as_a_whole()
+    {
+        // 1536, utterance 4: "that", "was." deleted, then "Okay," -> "Address and search bar".
+        AddressBar();
+        await Dictate("Okay, but that was.");
+
+        _field.SelectText(" that was.");
+        _field.Backspace();
+        await Later(600);
+        _field.SelectText(_field.Text);
+        _field.Backspace();
+        await Settled();
+
+        Assert.Equal(["Okay,", "but", "that", "was."], _changes.Select(c => c.Before).Order(StringComparer.Ordinal).OrderBy(b => Array.IndexOf(["Okay,", "but", "that", "was."], b)));
+        Assert.All(_changes, c => Assert.Equal((FeedbackActionKind.Cleared, (string?)null), (c.Action, c.After)));
+    }
+
+    [Fact]
+    public async Task A_word_already_reported_deleted_is_taken_back_when_the_rest_of_the_bar_follows()
+    {
+        // 1536, utterance 17: "clear." was reported deleted 1.2 s before the bar was empty.
+        AddressBar();
+        const string Said = "I tap in the clear.";
+        await Dictate(Said);
+
+        foreach (var gone in new[] { " clear.", " the", " in" })
+        {
+            _field.SelectText(gone);
+            _field.Backspace();
+            await Later(600);
+        }
+        Assert.Equal((FeedbackActionKind.Deleted, "clear."), (Assert.Single(_changes).Action, _changes[0].Before));
+        _field.SelectText(_field.Text);
+        _field.Backspace();
+        await Settled();
+
+        Assert.Equal(6, _changes.Count); // "clear." twice: deleted, then cleared
+        Assert.All(_changes.Skip(1), c => Assert.Equal(FeedbackActionKind.Cleared, c.Action));
+        Assert.Equal((0, 5), (Report(Said).Corrected, Report(Said).Cleared));
+    }
+
+    [Fact]
+    public async Task Going_to_a_website_clears_the_words_in_the_address_bar()
+    {
+        // b1d0, utterance 22.
+        AddressBar();
+        await Dictate("I am open in dictation mode.");
+
+        _field.Text = "claude.ai/chat/c2001171-24a1-480a-b4a0-eca17be5c747";
+        _field.Caret = 0;
+        await Settled();
+
+        Assert.Equal(6, _changes.Count);
+        Assert.All(_changes, c => Assert.Equal(FeedbackActionKind.Cleared, c.Action));
+    }
+
+    [Fact]
+    public async Task One_change_over_the_whole_of_a_one_line_field_clears_it()
+    {
+        _field.OneLine = true; // a search box
+        await Dictate("cheap phones");
+
+        _field.SelectText(_field.Text);
+        foreach (var c in "weather today")
+        {
+            _field.Type(c.ToString());
+            await Later(100);
+        }
+        await Settled();
+
+        Assert.Equal(2, _changes.Count);
+        Assert.All(_changes, c => Assert.Equal(FeedbackActionKind.Cleared, c.Action));
+    }
+
+    [Fact]
+    public async Task A_word_fixed_in_a_one_line_field_is_still_a_correction()
+    {
+        _field.OneLine = true;
+        await Dictate("tickets for Rahl");
+
+        _field.SelectText("Rahl");
+        _field.Type("Rahul");
+        await Settled();
+
+        var change = Assert.Single(_changes);
+        Assert.Equal((FeedbackActionKind.Replaced, "Rahl", "Rahul"), (change.Action, change.Before, change.After));
+    }
+
+    [Fact]
+    public async Task In_a_document_one_dictation_typed_over_by_hand_is_still_a_correction()
+    {
+        await Dictate("Riya.");
+
+        _field.SelectText("Riya.");
+        _field.Type("Karthik.");
+        await Settled();
+
+        Assert.Equal(FeedbackActionKind.Replaced, Assert.Single(_changes).Action);
+    }
+
+    [Theory]
+    [InlineData("expanded=false;multiline=false;required=false", null, 24, "", true)] // Chrome's address bar, an input box
+    [InlineData("expanded=false;multiline=true;required=false", null, 18, "Chat box", false)] // a chat box of one line so far
+    [InlineData(null, 0x50010080, 600, "", true)] // a Win32 edit: its style says (ES_AUTOHSCROLL)
+    [InlineData(null, 0x50010044, 22, "", false)] // ES_MULTILINE
+    [InlineData("", null, 32, "find this", true)] // a WinUI search box
+    [InlineData("", null, 32, "two\rlines", false)]
+    [InlineData("", null, 300, "", false)]
+    public void One_line_fields_are_told_from_the_rest(string? aria, int? style, double height, string text, bool oneLine) =>
+        Assert.Equal(oneLine, UiaDocumentText.IsOneLine(aria, style, height, text));
+
+    // Round 3, step 1b (17 Dec 2026): a dictation typed over the word the panel had selected.
+
+    private async Task<UtteranceView?> DictateOverSelected(int word, string text)
+    {
+        Assert.Equal(PanelResult.Done, await _tracker.SelectAsync(new WordRef(1, 1, word)));
+        _changes.Clear();
+        return await Dictate(text);
+    }
+
+    [Theory]
+    [InlineData("Rahul", true)]
+    [InlineData("Rahul Kumar Singh", true)] // three words
+    [InlineData("Yes, so here the model says that okay", false)] // 17 Dec, 20261217-155507-f6b9 utterance 4
+    public async Task A_dictation_over_the_selected_word_is_a_correction_when_it_is_short(string said, bool correction)
+    {
+        await Dictate("call Rahl now");
+        await DictateOverSelected(1, said);
+        await Settled();
+
+        Assert.Equal($"call {said} now", _field.Text);
+        var change = Assert.Single(_changes);
+        Assert.Equal((correction ? FeedbackActionKind.ReplacedByDictation : FeedbackActionKind.Overwritten, "Rahl", said, 2, FeedbackHow.Panel),
+            (change.Action, change.Before, change.After, change.ByUtteranceId, change.How));
+        Assert.Equal((1, 1, 1), (change.UtteranceId, change.IntentId, change.WordIndex));
+        Assert.Equal((WordState.Deleted, true), (Word(1, 1).State, Word(1, 1).TypedOver));
+        Assert.Equal("now", Word(1, 2).Now);
+        var report = Report("call Rahl now", said);
+        Assert.Equal(correction ? (1, 0) : (0, 1), (report.Corrected, report.Overwritten));
+        Assert.Null(_tracker.Selected);
+    }
+
+    [Fact]
+    public async Task A_long_dictation_is_not_read_back_while_Block_10_is_still_typing_it()
+    {
+        // The cause of that session's "14th" -> half a sentence: 250 characters took 7.5 s to type, and after 5 s the
+        // half typed so far was read as the tester's typing.
+        const string Said = "Yes, so here the model says that okay the yellow lines are the ones that it can say that maybe okay this is the correct answer";
+        await Dictate("The Review meet is on the 14th of December.");
+        await _tracker.SelectAsync(new WordRef(1, 1, 6));
+        _changes.Clear();
+
+        await _tracker.BeforeTypingAsync(Said.Length);
+        _field.Type(Said[..60]);
+        await Later(6000);
+        await Later(DocumentTracker.SettleMs + 300);
+        Assert.Empty(_changes);
+        _field.Type(Said[60..]);
+        await _tracker.AfterTypingAsync(Utterance(++_ids, Said));
+        await Settled();
+
+        Assert.Equal((FeedbackActionKind.Overwritten, "14th", Said), (Assert.Single(_changes).Action, _changes[0].Before, _changes[0].After));
+    }
+
+    [Fact]
+    public async Task The_word_counts_as_selected_until_something_else_is()
+    {
+        await Dictate("call Rahl now");
+        Assert.Null(_tracker.Selected);
+        await _tracker.SelectAsync(new WordRef(1, 1, 1));
+        await Later(300);
+        Assert.Equal(new WordRef(1, 1, 1), _tracker.Selected); // the panel shows its hint
+
+        var raised = 0;
+        _tracker.Changed += () => raised++;
+        _field.Caret = _field.Text.Length; // the tester clicks at the end of the text
+        _field.Selected = 0;
+        await Later(300);
+        Assert.Null(_tracker.Selected);
+        Assert.Equal(1, raised);
+
+        _changes.Clear();
+        await Dictate("today", landed: " today");
+        await Settled();
+        Assert.Empty(_changes);
+        Assert.Equal("Rahl", Word(1, 1).Now);
+    }
+
+    [Fact]
+    public async Task One_failed_reading_of_the_selection_does_not_lose_the_picked_word()
+    {
+        await Dictate("call Rahl now");
+        await _tracker.SelectAsync(new WordRef(1, 1, 1));
+        _field.NoSelection = true;
+        await Later(300);
+        Assert.Null(_tracker.Selected);
+        _field.NoSelection = false;
+
+        _changes.Clear();
+        await Dictate("Rahul");
+        Assert.Equal(FeedbackActionKind.ReplacedByDictation, Assert.Single(_changes).Action);
     }
 
     // Step 4: the panel's actions.

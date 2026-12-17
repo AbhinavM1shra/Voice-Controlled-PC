@@ -7,7 +7,8 @@ namespace Assistant.Understand.Feedback;
 /// Feedback experiment 1, step 6 (15 Dec 2026): the session's numbers, from its feedback.utterance
 /// and feedback.action records (the same ones tools/feedback-report reads back). A word counts as
 /// corrected when the tester deleted it, replaced it, or marked it wrong and did not later mark it
-/// right; a word cleared with others in one edit (a select-all delete, a sent message) is not.
+/// right; a word cleared with others in one edit (a select-all delete, a sent message) is not. Round 3: a word a
+/// short dictation replaced (replaced_by_dictation) is corrected, one a long dictation overwrote is not.
 /// Caught: a corrected word was red or yellow. Round 2, step 2: dictation normal mode would have held back or
 /// dropped (would_drop) is counted on its own too, and <see cref="WithoutWouldDrop"/> is the report without it. Pure.
 /// </summary>
@@ -27,7 +28,8 @@ public sealed record FeedbackReport(
     int WouldDropDictations = 0,
     int WouldDropWords = 0,
     int WouldDropNoise = 0,
-    FeedbackReport? WithoutWouldDrop = null)
+    FeedbackReport? WithoutWouldDrop = null,
+    int Overwritten = 0)
 {
     public static FeedbackReport Build(IEnumerable<FeedbackUtterance> utterances, IEnumerable<FeedbackAction> actions)
     {
@@ -60,6 +62,8 @@ public sealed record FeedbackReport(
         var changed = new HashSet<(int, int, int)>(); // deleted or replaced
         var mark = new Dictionary<(int, int, int), bool>(); // last mark: true wrong, false right
         var cleared = new HashSet<(int, int, int)>(); // gone in a wipe: not a correction
+        var overwritten = new HashSet<(int, int, int)>(); // a long dictation typed over it: not a correction
+        var deleted = new HashSet<(int, int, int)>();
         foreach (var a in actions)
         {
             var name = ContractEnum.ToWire(a.Action);
@@ -68,11 +72,19 @@ public sealed record FeedbackReport(
             var word = (a.UtteranceId, a.IntentId, a.WordIndex);
             switch (a.Action)
             {
-                case FeedbackActionKind.Deleted or FeedbackActionKind.Replaced:
+                case FeedbackActionKind.Deleted:
+                    if (changed.Add(word)) deleted.Add(word);
+                    break;
+                case FeedbackActionKind.Replaced or FeedbackActionKind.ReplacedByDictation:
                     changed.Add(word);
                     break;
                 case FeedbackActionKind.Cleared:
+                    // Cleared after deleted: the rest of a one-line field went in the same go, so the deletion was no correction.
+                    if (deleted.Remove(word)) changed.Remove(word);
                     cleared.Add(word);
+                    break;
+                case FeedbackActionKind.Overwritten:
+                    overwritten.Add(word);
                     break;
                 case FeedbackActionKind.MarkedWrong:
                     mark[word] = true;
@@ -97,7 +109,8 @@ public sealed record FeedbackReport(
             words.Values.Count(w => w.IsLastWord),
             markedRight,
             counts,
-            cleared.Count(k => words.ContainsKey(k) && !corrected.Contains(k)));
+            cleared.Count(k => words.ContainsKey(k) && !corrected.Contains(k)),
+            Overwritten: overwritten.Count(k => words.ContainsKey(k) && !corrected.Contains(k)));
     }
 
     /// <summary>The report as console lines.</summary>
@@ -113,7 +126,9 @@ public sealed record FeedbackReport(
             ? "    no word was corrected (deleted, replaced or marked wrong)"
             : $"    caught: {caught} of {Corrected} corrected word(s) were coloured ({Share(caught, Corrected)}): red {CaughtRed}, yellow {CaughtYellow}, missed {Corrected - caught}";
         if (Cleared > 0)
-            yield return $"    cleared: {Cleared} word(s) went with others in one edit (a select-all delete, a sent message): not counted as corrected";
+            yield return $"    cleared: {Cleared} word(s) went with others in one edit (a select-all delete, a sent message, an address bar used): not counted as corrected";
+        if (Overwritten > 0)
+            yield return $"    overwritten: {Overwritten} word(s) were still selected from the panel when a longer dictation was typed: not counted as corrected";
         yield return $"    red words corrected: {CaughtRed} of {Red} ({Share(CaughtRed, Red)}); yellow: {CaughtYellow} of {Yellow} ({Share(CaughtYellow, Yellow)}); marked right: {MarkedRight}";
         yield return $"    last word heard: {CorrectedLast} of {Corrected} corrected ({Share(CorrectedLast, Corrected)}), {WordsLast} of {Words} typed ({Share(WordsLast, Words)})";
         if (WithoutWouldDrop is { } kept)
