@@ -26,6 +26,11 @@ Usage:
     python tools/feedback-report/score_script.py a.jsonl          # these sessions
     python tools/feedback-report/score_script.py --script other.tsv
 
+After a Block 7 change, --replay-text sends the words heard in each session through Block 7 as it is now (with
+Assistant.Voice --replay-text; nothing is typed and no microphone is used), scores the result, and lists what
+changed against what was typed then. Words heard wrong stay wrong.
+    python tools/feedback-report/score_script.py --replay-text demo/output/feedback/20261215-170734-eae8.jsonl
+
 Standard library only. Nothing is sent anywhere.
 """
 
@@ -35,12 +40,15 @@ import glob
 import json
 import math
 import os
+import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 DEFAULT_SCRIPT = os.path.join(ROOT, "demo", "feedback-script-v2.tsv")
 DEFAULT_DIR = os.path.join(ROOT, "demo", "output", "feedback")
+REPLAY_DIR = os.path.join(ROOT, "demo", "output", "feedback-replay")  # not DEFAULT_DIR: a replay is not a session
 FOUND_AT = 0.7  # share of a line's words that must be found, in order
 MIN_LINES = 10  # lines a session needs to be scored as a run of this script
 
@@ -437,11 +445,12 @@ def said(ws):
 
 
 class Error:
-    def __init__(self, line, expected, typed, kind):
+    def __init__(self, line, expected, typed, kind, at=()):
         self.line = line
         self.expected = expected  # list of expected words (as in the TSV)
         self.typed = typed  # list of Word
         self.kind = kind  # hearing, formatting, unknown
+        self.at = tuple(at)  # places of the expected words in the line; for extra words, (place before, "extra")
 
     @property
     def colored(self):
@@ -475,12 +484,13 @@ def classify(expected_words, typed, context):
 
 
 class LineScore:
-    def __init__(self, row, matched, words_expected, errors):
+    def __init__(self, row, matched, words_expected, errors, typed_at=None):
         self.id = row["id"]
         self.expected = row["expected"]
         self.matched = matched
         self.words = words_expected
         self.errors = errors
+        self.typed_at = typed_at or {}  # place of an expected word -> the typed word lined up with it
 
 
 def score_session(script, utterances):
@@ -527,8 +537,10 @@ def score_session(script, utterances):
                 before, after = neighbours(pairs, ei)
                 context = (None if before is None else window[before], None if after is None else window[after])
             exp_words = [exp[k] for k in ei]
-            errors.append(Error(row["id"], [expected_raw[keep[k]] for k in ei], ws, classify(exp_words, ws, context)))
-        lines.append(LineScore(row, hits, len(exp), errors))
+            at = ei or [next((i for i, _ in reversed(pairs[:pairs.index((None, ti[0]))]) if i is not None), -1), "extra"]
+            errors.append(Error(row["id"], [expected_raw[keep[k]] for k in ei], ws, classify(exp_words, ws, context), at))
+        typed_at = {i: window[j] for i, j in pairs if i is not None and j is not None}
+        lines.append(LineScore(row, hits, len(exp), errors, typed_at))
     return lines
 
 
@@ -562,6 +574,97 @@ def totals_line(t):
             f"misheard words colored: {t['hearing_colored']} of {t['hearing']}")
 
 
+# ---- two runs of the same script ------------------------------------------------------------------------------
+
+
+class Change:
+    """One difference between two runs: what is wrong in one of them, or wrong in both but typed differently."""
+
+    def __init__(self, line, what, before, after):
+        self.line = line
+        self.what = what  # fixed, new, changed, line lost, line found
+        self.before = before  # text
+        self.after = after  # text
+
+
+def compare(before, after):
+    """
+    Two scorings of the same script: (changes, unchanged errors). Errors are matched by line and by the expected
+    words they are about. fixed: wrong before, right now. new: right before, wrong now. changed: wrong both times,
+    typed differently. A line found in one run only is "line lost" or "line found", not a list of its words.
+    """
+    a, b = {line.id: line for line in before}, {line.id: line for line in after}
+    order = list(dict.fromkeys([line.id for line in before] + [line.id for line in after]))
+    order.sort(key=lambda i: (i.rstrip("0123456789"), int("".join(c for c in i if c.isdigit()) or 0)))
+    changes, same = [], 0
+    for line_id in order:
+        x, y = a.get(line_id), b.get(line_id)
+        if x is None or y is None:
+            found = x or y
+            changes.append(Change(line_id, "line lost" if y is None else "line found", found.expected if x else "(not found)",
+                                  found.expected if y else "(not found)"))
+            continue
+        matched = set()
+        for e in x.errors:
+            partners = [k for k, f in enumerate(y.errors) if set(e.at) - {"extra"} & set(f.at) and ("extra" in e.at) == ("extra" in f.at)]
+            if not partners:
+                now = " ".join(dict.fromkeys(y.typed_at[k].text for k in e.at if k in y.typed_at)) if "extra" not in e.at else "(gone)"
+                changes.append(Change(line_id, "fixed", typed_text(e), now))
+                continue
+            f = y.errors[partners[0]]
+            matched.update(partners)
+            if [w.norm for w in e.typed] == [w.norm for p in partners for w in y.errors[p].typed]:
+                same += 1
+            else:
+                changes.append(Change(line_id, "changed", typed_text(e), " ... ".join(typed_text(y.errors[p]) for p in partners)
+                                      + f"  (expected: {' '.join(f.expected) or 'nothing'})"))
+        for k, f in enumerate(y.errors):
+            if k not in matched:
+                was = " ".join(dict.fromkeys(x.typed_at[i].text for i in f.at if i in x.typed_at)) if "extra" not in f.at else "(nothing)"
+                changes.append(Change(line_id, "new", was or " ".join(f.expected), typed_text(f)))
+    return changes, same
+
+
+def typed_text(error):
+    return " ".join(w.text for w in error.typed) or "(nothing)"
+
+
+def change_lines(changes, same):
+    """The comparison as printed."""
+    if not changes:
+        return [f"  nothing changed ({same} error(s) the same in both)"]
+    out = [f"  {c.line:<4} {c.what:<10}  {c.before:<28} -> {c.after}" for c in changes]
+    count = {what: sum(c.what == what for c in changes) for what in ("fixed", "new", "changed", "line lost", "line found")}
+    out.append("  " + ", ".join(f"{n} {what}" for what, n in count.items() if n) + f"; {same} error(s) the same in both")
+    return out
+
+
+# ---- typing a session's words again --------------------------------------------------------------------------
+
+
+def dotnet():
+    """The .NET CLI: on PATH, or installed per user (%USERPROFILE%\\.dotnet, as scripts/run.ps1 looks for it)."""
+    found = shutil.which("dotnet")
+    if found:
+        return found, os.environ
+    home = os.path.join(os.path.expanduser("~"), ".dotnet")
+    exe = os.path.join(home, "dotnet.exe" if os.name == "nt" else "dotnet")
+    if os.path.exists(exe):
+        return exe, {**os.environ, "DOTNET_ROOT": home}
+    raise SystemExit("dotnet was not found on PATH or in %USERPROFILE%\\.dotnet.")
+
+
+def replay_text(path, build=True):
+    """The session's heard words typed again through Block 7 as it is now: the new session file's path."""
+    out = os.path.join(REPLAY_DIR, os.path.basename(path))
+    exe, env = dotnet()
+    command = [exe, "run", "--project", os.path.join(ROOT, "src", "Assistant.Voice")] + ([] if build else ["--no-build"])
+    run = subprocess.run(command + ["--", "--replay-text", os.path.abspath(path), out], env=env, capture_output=True, text=True, encoding="utf-8")
+    if run.returncode != 0:
+        raise SystemExit(f"Assistant.Voice --replay-text failed:\n{run.stdout}{run.stderr}")
+    return out
+
+
 def describe(word):
     conf = "-" if word.conf is None else f"{word.conf:.2f}"
     return f"{word.text}({word.doubt} {conf})"
@@ -572,7 +675,11 @@ def main(argv=None):
     parser.add_argument("sessions", nargs="*", help="session .jsonl files (default: every one in demo/output/feedback)")
     parser.add_argument("--script", default=DEFAULT_SCRIPT, help="the script TSV (id, say, expected)")
     parser.add_argument("--min-lines", type=int, default=MIN_LINES, help=f"lines a session needs to be scored (default {MIN_LINES})")
+    parser.add_argument("--replay-text", action="store_true",
+                        help="type each session's heard words again through Block 7 as it is now, and score that")
     args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # the rupee sign, when the output goes to a file
 
     script = read_script(args.script)
     paths = args.sessions or sorted(glob.glob(os.path.join(DEFAULT_DIR, "*.jsonl")))
@@ -581,6 +688,11 @@ def main(argv=None):
         return 1
     every, scored = [], 0
     for path in paths:
+        then = None
+        if args.replay_text:
+            then = score_session(script, read_session(path))
+            if len(then) >= args.min_lines:
+                path = replay_text(path, build=scored == 0)
         lines = score_session(script, read_session(path))
         missing = [r["id"] for r in script if r["id"] not in {line.id for line in lines}]
         if len(lines) < args.min_lines:
@@ -598,6 +710,10 @@ def main(argv=None):
                       + " ".join(describe(w) for w in e.typed))
         if lines:
             print("  " + totals_line(totals(lines)))
+        if then is not None:
+            print("  as typed in the live run:\n  " + totals_line(totals(then)))
+            print("  live run -> Block 7 now:")
+            print("\n".join(change_lines(*compare(then, lines))))
         print()
     if scored > 1:
         print("all scored sessions: " + totals_line(totals(every)))

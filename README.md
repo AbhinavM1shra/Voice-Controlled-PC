@@ -87,7 +87,9 @@ wrong. Fixes made straight in the document are noticed too.
 - When a session is a run of the tester script ([demo/feedback-script-v2.md](demo/feedback-script-v2.md),
   Part A in `demo/feedback-script-v2.tsv`), `report` also prints the script totals: expected
   words, errors heard wrong and errors typed wrong, and how many misheard words were coloured.
-  `python tools/feedback-report/score_script.py` lists each error.
+  `python tools/feedback-report/score_script.py` lists each error. After a Block 7 change,
+  `score_script.py --replay-text <session.jsonl>` types the words heard in that session again through
+  Block 7 as it is now (no microphone, nothing typed anywhere) and lists what changed.
 - Before any delete or selection, the text in the app must still be exactly the word. If it is
   not, nothing happens and the panel says *text moved*.
 - Settings: `feedback:` in `data/understand.yaml` (red and yellow thresholds, how many

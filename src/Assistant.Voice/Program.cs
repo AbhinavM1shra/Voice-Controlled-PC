@@ -54,6 +54,9 @@ const string Usage = """
                          command spelled closest ("make that world" -> make that bold); as before 14 Dec
       --feedback         feedback experiment (dictation only): how sure the model was of each dictated
                          word, and what the tester fixes; writes the words to demo/output/feedback/
+      --replay-text <in> <out>  type a feedback session's heard words again through Block 7 as it is now,
+                         write the result as a session file, then exit (no microphone, nothing typed);
+                         tools/feedback-report/score_script.py --replay-text runs it and scores the result
       --no-voice-gate    hands-free: act on every voice heard (by default background voices are dropped:
                          much quieter than yours, close to the room noise, or heard unsure)
       --gate-snr <dB>    hands-free speech must be this far above the room noise (default 12)
@@ -87,6 +90,9 @@ catch (ArgumentException e)
     Console.Error.WriteLine(Usage);
     return 2;
 }
+
+// Feedback round 3: a recorded session's words through today's Block 7. Before the app index and the models: it needs neither.
+if (options.ReplayText is { } replayText) return await FeedbackReplay.RunAsync(replayText.Input, replayText.Output, UnderstandData.Load(), Console.Out);
 
 var clock = new SystemClock();
 // Block 12's app index (the partner's Start-menu scan): "open spotify" for any installed app.

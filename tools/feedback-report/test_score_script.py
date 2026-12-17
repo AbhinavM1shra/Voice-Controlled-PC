@@ -104,5 +104,43 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in script], [f"A{k}" for k in range(1, 26)])
 
 
+class CompareTests(unittest.TestCase):
+    """Two runs of the same script: which errors went, which are new."""
+
+    def line(self, uid, *words):
+        return utterance(uid, list(words), [(w, [k], "none", 1.0) for k, w in enumerate(words)])
+
+    def changes(self, before, after):
+        changes, same = s.compare(s.score_session(SCRIPT, before), s.score_session(SCRIPT, after))
+        return [(c.line, c.what, c.before, c.after) for c in changes], same
+
+    def test_fixed_new_and_the_same(self):
+        before = [self.line(1, "Rahu", "will", "join", "the", "call", "at", "7:45."), self.line(2, "Call", "me", "on", "9845007137.")]
+        after = [self.line(1, "Rahul", "will", "join", "the", "coal", "at", "7:45."), self.line(2, "Call", "me", "on", "9845007137.")]
+        self.assertEqual(self.changes(before, after), ([("A1", "fixed", "Rahu", "Rahul"), ("A1", "new", "call", "coal")], 1))
+
+    def test_wrong_both_times_but_typed_differently(self):
+        before = [self.line(1, "Rahu", "will", "join", "the", "call", "at", "7:45.")]
+        after = [self.line(1, "Raoul", "will", "join", "the", "call", "at", "7:45.")]
+        self.assertEqual(self.changes(before, after), ([("A1", "changed", "Rahu", "Raoul  (expected: Rahul)")], 0))
+
+    def test_an_extra_word_that_goes_or_comes(self):
+        clean = [self.line(1, "Rahul", "will", "join", "the", "call", "at", "7:45.")]
+        extra = [self.line(1, "Rahul", "will", "join", "in", "the", "call", "at", "7:45.")]
+        self.assertEqual(self.changes(extra, clean), ([("A1", "fixed", "in", "(gone)")], 0))
+        self.assertEqual(self.changes(clean, extra), ([("A1", "new", "(nothing)", "in")], 0))
+
+    def test_a_line_found_in_one_run_only(self):
+        noted = [self.line(3, "Noted.")]
+        self.assertEqual(self.changes(noted, []), ([("A3", "line lost", "Noted.", "(not found)")], 0))
+        self.assertEqual(self.changes([], noted), ([("A3", "line found", "(not found)", "Noted.")], 0))
+
+    def test_the_printed_comparison_ends_with_the_counts(self):
+        changes, same = s.compare(s.score_session(SCRIPT, [self.line(1, "Rahu", "will", "join", "the", "call", "at", "7:45.")]),
+                                  s.score_session(SCRIPT, [self.line(1, "Rahul", "will", "join", "the", "call", "at", "7:45.")]))
+        self.assertEqual(s.change_lines(changes, same)[-1], "  1 fixed; 0 error(s) the same in both")
+        self.assertEqual(s.change_lines([], 2), ["  nothing changed (2 error(s) the same in both)"])
+
+
 if __name__ == "__main__":
     unittest.main()

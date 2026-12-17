@@ -60,6 +60,11 @@ public sealed record VoiceOptions
     /// each dictated word. Writes words, but only to demo/output/feedback/&lt;session&gt;.jsonl. Off: nothing changes.
     /// </summary>
     public bool Feedback { get; init; }
+    /// <summary>
+    /// Feedback round 3 (17 Dec 2026): --replay-text in.jsonl out.jsonl types a session's heard words again through
+    /// Part 2 as it is now (<see cref="FeedbackReplay"/>) and exits; no microphone, no models, nothing typed.
+    /// </summary>
+    public (string Input, string Output)? ReplayText { get; init; }
     /// <summary>Block 3's voice gate for hands-free speech (drops background voices); --no-voice-gate turns it off.</summary>
     public bool VoiceGate { get; init; } = true;
     /// <summary>--gate-snr: hands-free speech must be this many dB above the room noise (null: the gate's default).</summary>
@@ -107,6 +112,7 @@ public sealed record VoiceOptions
                 "--yes-confidence" => options with { YesMinConfidence = Confidence(Value()) },
                 "--no-near-match" => options with { NearMatch = false },
                 "--feedback" => options with { Feedback = true },
+                "--replay-text" => options with { ReplayText = (Value(), Value()) },
                 "--hands-free-yes-confidence" => options with { HandsFreeYesMinConfidence = Confidence(Value(), "--hands-free-yes-confidence") },
                 "--no-voice-gate" => options with { VoiceGate = false },
                 "--gate-snr" => options with { GateSnrDb = Decibels(args[i], Value()) },
