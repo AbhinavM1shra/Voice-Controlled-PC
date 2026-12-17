@@ -166,6 +166,27 @@ public class FeedbackLogTests
         Assert.Equal(speech.Text, logged.BoostedText);
     }
 
+    /// <summary>Round 3, step 2: how much audio was decoded, the limits, what was kept around the speech, and what a cut moved.</summary>
+    [Fact]
+    public async Task The_audio_of_a_dictation_is_logged()
+    {
+        var speech = Heard(("we", 0.95), ("read", 0.95), ("it", 0.95));
+        var (decision, intent, screen) = await Dictate(speech);
+        var audio = new SegmentAudio(speech.UtteranceId, 12700, 20000, 15000, 300, 112, 3700, 2500);
+
+        var logged = FeedbackLog.Utterance("s1", Config, speech, Mode.Dictation, decision, intent, screen, Result(intent), audio: audio)!;
+        var without = FeedbackLog.Utterance("s1", Config, speech, Mode.Dictation, decision, intent, screen, Result(intent))!;
+
+        ContractSchema.AssertValid(logged);
+        ContractSchema.AssertValid(without);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(ContractJson.Serialize(logged))!;
+        Assert.Equal([12700, 20000, 15000, 300, 112, 3700, 2500], new[] { "audio_ms", "audio_limit_ms", "audio_pause_limit_ms", "audio_before_ms", "audio_after_ms", "audio_carried_in_ms", "audio_carried_out_ms" }
+            .Select(f => json[f]!.GetValue<int>()));
+        Assert.Equal(audio, FeedbackReplay.Audio(logged)); // --replay-text keeps them
+        Assert.Null(without.AudioMs);
+        Assert.Null(FeedbackReplay.Audio(without));
+    }
+
     [Fact]
     public async Task A_dictation_held_as_unsure_is_not_typed_so_not_logged()
     {

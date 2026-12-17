@@ -82,12 +82,11 @@ wrong. Fixes made straight in the document are noticed too.
   and how many were the last word heard. It is printed again at `quit`. Words that go with others
   in one edit (a select-all delete, a sent chat message) are logged as cleared and are not counted
   as corrections, and neither are the words of an address bar or search box once Enter or a website
-  has used them up.
+  has used them up. `python tools/feedback-report/feedback_report.py` re-scores the session
+  files at other thresholds.
 - While a word clicked on the panel is still selected in the app, the panel says *Selected: say the
   right word, type it, or press Delete*. What you dictate next is typed over it: three words or fewer
   count as the correction, a longer dictation is logged as overwritten and does not count.
-  `python tools/feedback-report/feedback_report.py` re-scores the session files at other
-  thresholds.
 - When a session is a run of the tester script ([demo/feedback-script-v2.md](demo/feedback-script-v2.md),
   Part A in `demo/feedback-script-v2.tsv`), `report` also prints the script totals: expected
   words, errors heard wrong and errors typed wrong, and how many misheard words were coloured.
@@ -96,6 +95,9 @@ wrong. Fixes made straight in the document are noticed too.
   Block 7 as it is now (no microphone, nothing typed anywhere) and lists what changed.
 - Before any delete or selection, the text in the app must still be exactly the word. If it is
   not, nothing happens and the panel says *text moved*.
+- A long dictation (Block 2 cuts at 15-20 s) is cut between sentences in feedback mode, and the
+  rest goes into the next one: a cut inside a sentence lost the words next to it. The log has each
+  dictation's audio length, the limits, and what was moved (`audio_ms`, `audio_carried_out_ms` ...).
 - Settings: `feedback:` in `data/understand.yaml` (red and yellow thresholds, how many
   dictations to show, the hotkey). Script for testers: [demo/feedback-demo.md](demo/feedback-demo.md).
 

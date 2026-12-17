@@ -131,6 +131,20 @@ public sealed record FeedbackUtterance : IContractMessage
     public bool WouldDrop { get; init; }
     /// <summary>Why, when <see cref="WouldDrop"/>; else null.</summary>
     public WouldDropReason? WouldDropReason { get; init; }
+    /// <summary>Round 3, step 2: the length of the audio decoded. Null (or absent, in logs from before) when not known; the same for the six below.</summary>
+    public int? AudioMs { get; init; }
+    /// <summary>Block 2's hard length limit: it cuts here wherever it is.</summary>
+    public int? AudioLimitMs { get; init; }
+    /// <summary>From this length on, Block 2 cuts at the first short pause.</summary>
+    public int? AudioPauseLimitMs { get; init; }
+    /// <summary>Audio kept before speech started.</summary>
+    public int? AudioBeforeMs { get; init; }
+    /// <summary>Audio kept after speech ended.</summary>
+    public int? AudioAfterMs { get; init; }
+    /// <summary>Audio at the start taken over from the dictation before, which was cut at the limit.</summary>
+    public int? AudioCarriedInMs { get; init; }
+    /// <summary>Audio left to the dictation after, because this one was cut at the limit.</summary>
+    public int? AudioCarriedOutMs { get; init; }
 }
 
 /// <summary>feedback.action: one thing the tester did to one typed word.</summary>

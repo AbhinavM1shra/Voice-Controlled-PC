@@ -428,7 +428,7 @@ reports count words and corrections with and without them. Block 7 tags the `typ
 args with `would_drop` (the reason) only when `--feedback` sets `thresholds` TypeWouldDrop; intent
 args are an open object, and without `--feedback` nothing changes.
 
-Feedback round 3 (17 Dec 2026), all on `feedback.action`:
+Feedback round 3 (17 Dec 2026), on `feedback.action`:
 
 - `cleared` is also used for a one-line field (an address bar, a search box, any single-line edit):
   its words are used up, not corrected, when Enter or a website empties it or puts an address in
@@ -440,3 +440,13 @@ Feedback round 3 (17 Dec 2026), all on `feedback.action`:
   dictation. Does not count.
 - `by_utterance_id`: for those two, the dictation that was typed over the word; null otherwise.
   Optional in the schema, because earlier logs do not have it.
+
+And on `feedback.utterance`, all optional (earlier logs do not have them) and null when not known:
+
+- `audio_ms`: the audio decoded. `audio_before_ms`, `audio_after_ms`: how much of it is before the
+  start and after the end of speech.
+- `audio_limit_ms` (20000), `audio_pause_limit_ms` (15000): Block 2's length limits in force. It cuts
+  at the first pause of 200 ms after the second, and at the first wherever it is.
+- `audio_carried_out_ms`, `audio_carried_in_ms`: with `--feedback`, a dictation cut at the limit
+  inside a sentence is cut at the last pause between sentences instead. The audio after it goes out
+  of that dictation and into the next. 0 when nothing was moved.

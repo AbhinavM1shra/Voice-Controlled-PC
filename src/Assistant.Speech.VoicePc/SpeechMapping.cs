@@ -1,5 +1,6 @@
 using Assistant.Contracts;
 using VoicePc;
+using VoicePc.Activation.Endpointing;
 using VoicePc.Speech;
 using ContractActivation = Assistant.Contracts.Activation;
 
@@ -80,6 +81,12 @@ public static class SpeechMapping
     /// <summary>Block 3's decode time, hotword count and the Shift flag for one final.</summary>
     public static DecodeInfo DecodeOf(TranscriptFinal final) => new(checked((int)final.Segment.Id),
         Ms(final.Transcript.DecodeTime), final.Transcript.Hotwords, final.Segment.ShiftHeld);
+
+    /// <summary>How long the decoded audio was, how much of it was not speech, and the limits it was cut by.</summary>
+    /// <param name="carried">What <see cref="LengthCut"/> moved, if it is on.</param>
+    public static SegmentAudio AudioOf(AudioSegment segment, EndpointerOptions limits, CarriedAudio carried = default) => new(checked((int)segment.Id),
+        Ms(segment.Duration), Ms(limits.MaxSegment), Ms(limits.SoftSplitAfter),
+        Ms(segment.SpeechStart - segment.StartTime), Ms(segment.EndTime - segment.SpeechEnd), carried.InMs, carried.OutMs);
 
     public static ContractActivation ActivationOf(ActivationTrigger trigger) => trigger switch
     {

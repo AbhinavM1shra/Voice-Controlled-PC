@@ -1447,6 +1447,62 @@
             null
           ],
           "description": "The rule that would have kept it from being typed (noise: dropped, unsure: held); null when would_drop is false."
+        },
+        "audio_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Feedback round 3: length of the audio decoded for this utterance. Null when not known; absent in logs from before round 3. The same for the other audio_ fields."
+        },
+        "audio_limit_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Block 2's hard length limit in force: it cuts an utterance here wherever it is."
+        },
+        "audio_pause_limit_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "From this length on, Block 2 cuts at the first short pause (200 ms)."
+        },
+        "audio_before_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Audio kept before the start of speech."
+        },
+        "audio_after_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Audio kept after the end of speech."
+        },
+        "audio_carried_in_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Audio at the start taken over from the dictation before, which was cut at the length limit inside a sentence."
+        },
+        "audio_carried_out_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Audio left to the dictation after, because this one was cut at the length limit inside a sentence."
         }
       },
       "required": [

@@ -26,7 +26,7 @@ public sealed class FeedbackReplay(UnderstandData data, FeedbackConfig config, s
     private int _intents;
 
     /// <summary>What Part 2 would type for these words in dictation mode: a record per dictation (none when nothing is typed).</summary>
-    public async Task<IReadOnlyList<FeedbackUtterance>> TypeAsync(SpeechResult speech, FeedbackApp app, UnboostedText? unboosted = null)
+    public async Task<IReadOnlyList<FeedbackUtterance>> TypeAsync(SpeechResult speech, FeedbackApp app, UnboostedText? unboosted = null, SegmentAudio? audio = null)
     {
         var screen = new ScreenSnapshot
         {
@@ -43,7 +43,7 @@ public sealed class FeedbackReplay(UnderstandData data, FeedbackConfig config, s
         foreach (var (decision, intent) in await pipeline.ProcessAllAsync(speech, screen).ConfigureAwait(false))
         {
             if (intent is null) continue;
-            if (FeedbackLog.Utterance(session, config, speech, Mode.Dictation, decision, intent, screen, Done(intent, speech.TMs), unboosted) is { } record)
+            if (FeedbackLog.Utterance(session, config, speech, Mode.Dictation, decision, intent, screen, Done(intent, speech.TMs), unboosted, audio) is { } record)
                 typed.Add(record);
         }
         return typed;
@@ -68,6 +68,12 @@ public sealed class FeedbackReplay(UnderstandData data, FeedbackConfig config, s
     /// <summary>The decode without hotwords that was logged with it, or null.</summary>
     public static UnboostedText? Unboosted(FeedbackUtterance logged) => logged.UnboostedText is { } text
         ? new UnboostedText(logged.UtteranceId, logged.BoostedText ?? "", text, text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), logged.UnboostedMs ?? 0)
+        : null;
+
+    /// <summary>The audio figures that were logged with it, or null (logs from before round 3).</summary>
+    public static SegmentAudio? Audio(FeedbackUtterance logged) => logged.AudioMs is { } ms
+        ? new SegmentAudio(logged.UtteranceId, ms, logged.AudioLimitMs ?? 0, logged.AudioPauseLimitMs ?? 0, logged.AudioBeforeMs ?? 0, logged.AudioAfterMs ?? 0,
+            logged.AudioCarriedInMs ?? 0, logged.AudioCarriedOutMs ?? 0)
         : null;
 
     /// <summary>
@@ -103,7 +109,7 @@ public sealed class FeedbackReplay(UnderstandData data, FeedbackConfig config, s
         var silent = 0;
         foreach (var u in logged.DistinctBy(u => u.UtteranceId))
         {
-            var typed = await replay.TypeAsync(Speech(u), u.App, Unboosted(u)).ConfigureAwait(false);
+            var typed = await replay.TypeAsync(Speech(u), u.App, Unboosted(u), Audio(u)).ConfigureAwait(false);
             if (typed.Count == 0) silent++;
             written.AddRange(typed.Select(t => ContractJson.Serialize(t)));
         }

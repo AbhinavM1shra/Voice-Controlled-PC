@@ -165,8 +165,9 @@ public sealed class FeedbackLog : IDisposable
     /// </summary>
     /// <param name="listening">The listening mode when the words were heard.</param>
     /// <param name="unboosted">The same audio decoded without hotwords, when it was.</param>
+    /// <param name="audio">How much audio was decoded, and the limits it was cut by, when known.</param>
     public static FeedbackUtterance? Utterance(string session, FeedbackConfig config, SpeechResult speech, Mode? listening, ModeDecision decision,
-        Intent intent, ScreenSnapshot snapshot, ActionResult result, UnboostedText? unboosted = null)
+        Intent intent, ScreenSnapshot snapshot, ActionResult result, UnboostedText? unboosted = null, SegmentAudio? audio = null)
     {
         if (!Shows(listening, decision, intent, snapshot) || result.Sensitive) return null;
         var last = speech.Words.Count - 1;
@@ -197,6 +198,13 @@ public sealed class FeedbackLog : IDisposable
             Status = result.Status,
             WouldDrop = wouldDrop is not null,
             WouldDropReason = wouldDrop,
+            AudioMs = audio?.Ms,
+            AudioLimitMs = audio?.LimitMs,
+            AudioPauseLimitMs = audio?.PauseLimitMs,
+            AudioBeforeMs = audio?.BeforeMs,
+            AudioAfterMs = audio?.AfterMs,
+            AudioCarriedInMs = audio?.CarriedInMs,
+            AudioCarriedOutMs = audio?.CarriedOutMs,
         };
     }
 

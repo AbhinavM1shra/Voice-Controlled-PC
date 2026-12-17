@@ -54,6 +54,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private Task? _tracking;
     /// <summary>Feedback experiment 1: each dictation's decode without hotwords, until its utterance is handled.</summary>
     private readonly ConcurrentDictionary<int, UnboostedText> _unboosted = new();
+    /// <summary>Feedback round 3: how much audio each utterance had, until it is handled.</summary>
+    private readonly ConcurrentDictionary<int, SegmentAudio> _audio = new();
     /// <summary>Screen perception (16 Dec 2026): OCR of a window; null when no engine is available.</summary>
     private readonly IScreenTextReader? _ocr;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
@@ -159,7 +161,11 @@ public sealed class VoiceSession : IAsyncDisposable
     public void Start()
     {
         _feedback?.Start();
-        if (_feedback is not null) _speech.OnUnboosted += plain => _unboosted[plain.UtteranceId] = plain;
+        if (_feedback is not null)
+        {
+            _speech.OnUnboosted += plain => _unboosted[plain.UtteranceId] = plain;
+            _speech.OnAudio += audio => _audio[audio.UtteranceId] = audio;
+        }
         if (_tracker is not null)
         {
             _tracker.WordChanged += change =>
@@ -204,6 +210,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             _reads.TryRemove(none.UtteranceId, out _);
             _times.TryRemove(none.UtteranceId, out _);
+            _audio.TryRemove(none.UtteranceId, out _);
             Print($"#{none.UtteranceId} (sound but no words, {none.AudioMs} ms: speech.no_speech)");
             return Task.CompletedTask;
         });
@@ -442,6 +449,8 @@ public sealed class VoiceSession : IAsyncDisposable
         if (_feedback is not null && _unboosted.TryRemove(speech.UtteranceId, out unboosted))
             Print($"  (feedback: decoded again without hotwords in {unboosted.DecodeMs} ms: " +
                   $"{(WordDoubt.Disagreements(speech.Words.Select(w => w.W).ToList(), unboosted.Words) is { } d && d.Any(x => x) ? $"\"{unboosted.Text}\", {d.Count(x => x)} word(s) differ" : "the same words")})");
+        _audio.TryRemove(speech.UtteranceId, out var audio);
+        if (audio is { CarriedOutMs: > 0 }) Print($"  (feedback: cut at the length limit, so its last {audio.CarriedOutMs} ms go into the next dictation)");
 
         if (_stoppedAtOnce.TryRemove(speech.UtteranceId, out var stopping))
         {
@@ -587,7 +596,7 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             actions.Add(result);
-            var typed = _feedback is null ? null : FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted);
+            var typed = _feedback is null ? null : FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted, audio);
             if (typed is not null) _feedback!.Write(typed);
             if (follow && await _tracker!.AfterTypingAsync(result.Status is ActionStatus.Done or ActionStatus.Failed ? typed : null).ConfigureAwait(false) is { } followed)
                 Print(FeedbackLog.Line(followed));

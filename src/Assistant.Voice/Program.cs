@@ -150,6 +150,8 @@ try
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
         // Feedback experiment 1: in dictation, also decode without hotwords, to compare.
         DecodeWithoutHotwords = options.Feedback,
+        // Feedback round 3: a long dictation is cut between sentences, not inside one (words were lost there).
+        CutAtSentences = options.Feedback,
         // Block 3: drop hands-free speech that is most likely someone else's (push-to-talk is never gated).
         VoiceGate = new global::VoicePc.Recognition.VoiceGateOptions
         {

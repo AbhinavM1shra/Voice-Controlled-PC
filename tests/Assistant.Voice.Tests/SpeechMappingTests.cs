@@ -195,6 +195,18 @@ public class SpeechMappingTests
         Assert.Equal(new DecodeInfo(7, 120, 42, true), info);
     }
 
+    /// <summary>Feedback round 3: what feedback.utterance logs about the audio.</summary>
+    [Fact]
+    public void Audio_info_carries_the_length_the_limits_and_what_was_kept_around_the_speech()
+    {
+        var segment = Segment();
+        segment = segment with { SpeechStart = segment.StartTime + TimeSpan.FromMilliseconds(300), SpeechEnd = segment.EndTime - TimeSpan.FromMilliseconds(150) };
+
+        var audio = SpeechMapping.AudioOf(segment, new global::VoicePc.Activation.Endpointing.EndpointerOptions(), new CarriedAudio(0, 3700));
+
+        Assert.Equal(new SegmentAudio(7, (int)Math.Round(segment.Duration.TotalMilliseconds), 20000, 15000, 300, 150, 0, 3700), audio);
+    }
+
     [Fact]
     public void Times_before_app_zero_clamp_to_zero_and_stay_valid()
     {

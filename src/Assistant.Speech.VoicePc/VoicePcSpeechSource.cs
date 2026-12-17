@@ -57,6 +57,12 @@ public sealed record VoicePcOptions
     public bool DecodeWithoutHotwords { get; init; }
 
     /// <summary>
+    /// Feedback round 3 (Assistant.Voice --feedback): a dictation cut at the length limit is cut at the
+    /// last pause between sentences instead, and the rest goes into the next one (<see cref="LengthCut"/>).
+    /// </summary>
+    public bool CutAtSentences { get; init; }
+
+    /// <summary>
     /// Block 3's voice gate: in hands-free listening, drop speech that is most likely someone else's
     /// (much quieter than the user, too close to the room noise, or decoded unsure). Push-to-talk is
     /// never gated. Null: no gate. <see cref="VoicePcSpeechSource.Gate"/> turns it on and off at run time.
@@ -86,6 +92,16 @@ public sealed record SpeechEnd(int UtteranceId, long SpeechEndMs, long ClosedMs,
 /// <param name="ShiftHeld">Shift was held with the talk key (the partner's "force typing"; Part 2 has no field for it yet).</param>
 public sealed record DecodeInfo(int UtteranceId, int DecodeMs, int Hotwords, bool ShiftHeld);
 
+/// <summary>The audio of one decoded utterance (feedback round 3), raised just before its speech.final or speech.no_speech.</summary>
+/// <param name="Ms">All the audio decoded.</param>
+/// <param name="LimitMs">Block 2's hard limit: at this length it cuts wherever it is.</param>
+/// <param name="PauseLimitMs">From this length on, Block 2 cuts at the first short pause.</param>
+/// <param name="BeforeMs">Audio kept before speech started.</param>
+/// <param name="AfterMs">Audio kept after speech ended.</param>
+/// <param name="CarriedInMs">Audio at the start taken over from the dictation before, which was cut at the limit.</param>
+/// <param name="CarriedOutMs">Audio left to the dictation after, because this one was cut at the limit.</param>
+public sealed record SegmentAudio(int UtteranceId, int Ms, int LimitMs, int PauseLimitMs, int BeforeMs, int AfterMs, int CarriedInMs = 0, int CarriedOutMs = 0);
+
 /// <summary>
 /// Blocks 1-4 from the VoicePc projects, in-process, wired
 /// ListeningHost -> RecognitionHost: WASAPI microphone (or a
@@ -104,13 +120,15 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     private readonly SecondDecode? _second;
     private readonly IStreamingRecognizer? _live;
     private readonly VoiceGate? _gate;
+    private readonly ListeningOptions _limits;
+    private readonly LengthCut? _cut;
     private TalkKeyHook? _talkKey;
     private Task? _pump;
     private int _disposed;
 
     private VoicePcSpeechSource(VoicePcOptions options, AppClock clock, ActivationController activation, ListeningHost listening,
         RecognitionHost recognition, ISegmentRecognizer final, IStreamingRecognizer? live, MutableHotwordSource screenHotwords, IReadOnlyList<string> notes,
-        VoiceGate? gate)
+        VoiceGate? gate, ListeningOptions limits, LengthCut? cut)
     {
         _options = options;
         _clock = clock;
@@ -126,6 +144,8 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         _second = final as SecondDecode;
         _live = live;
         _gate = gate;
+        _limits = limits;
+        _cut = cut;
         ScreenHotwords = screenHotwords;
         Notes = notes;
     }
@@ -157,6 +177,9 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// decoded without hotwords, just before its speech.final. Dictation mode only.
     /// </summary>
     public event Action<UnboostedText> OnUnboosted = delegate { };
+
+    /// <summary>Feedback round 3: how much audio each utterance had, just before its final.</summary>
+    public event Action<SegmentAudio> OnAudio = delegate { };
 
     /// <summary>Something the user should know: microphone state, recognition errors, the talk key.</summary>
     public event Action<string> OnNotice = delegate { };
@@ -254,10 +277,13 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 ? new WavFileSource(options.WavPath!, realTime: true)
                 : new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
-            listening = new ListeningHost(source, vad, activation, new ListeningOptions());
-            var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
+            var limits = new ListeningOptions();
+            listening = new ListeningHost(source, vad, activation, limits);
+            var cut = options.CutAtSentences ? new LengthCut(listening.Events) : null;
+            if (cut is not null) notes.Add($"Block 2 (feedback): a dictation cut at its length limit ({limits.Endpointer.SoftSplitAfter.TotalSeconds:0}-{limits.Endpointer.MaxSegment.TotalSeconds:0} s) is cut between sentences, and the rest goes into the next one");
+            var recognition = new RecognitionHost(cut?.Events ?? listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
             notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
-            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate);
+            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate, limits, cut);
         }
         catch
         {
@@ -331,6 +357,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                             OnNotice($"Ignored #{f.Segment.Id}, {why}");
                         }
                         OnDecoded(SpeechMapping.DecodeOf(f));
+                        OnAudio(SpeechMapping.AudioOf(f.Segment, _limits.Endpointer, _cut?.TakeCarried(f.Segment.Id) ?? default));
                         if (_second?.Take(f.Transcript.Text) is { } taken)
                         {
                             OnUnboosted(new UnboostedText(checked((int)f.Segment.Id), f.Transcript.Text, taken.Plain.Text.Trim(),
