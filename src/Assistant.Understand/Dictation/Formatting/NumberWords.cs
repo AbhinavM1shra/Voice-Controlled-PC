@@ -129,7 +129,9 @@ public static class NumberWords
     /// are only "a"/"and"/"point" are never a number. Stops before a word that cannot continue
     /// it, so "one two" is two numbers (digit runs are read by the formatter on their own).
     /// </summary>
-    public static SpokenNumber? Parse(IReadOnlyList<string> keys, int start)
+    /// <param name="amount">A currency word comes after it: the recogniser's digits may then also end the number
+    /// ("1 lakh 29,990" rupees, 17 Dec 2026). Elsewhere they stay apart: "5 lakh 20 units".</param>
+    public static SpokenNumber? Parse(IReadOnlyList<string> keys, int start, bool amount = false)
     {
         if (start >= keys.Count) return null;
         decimal total = 0, group = 0;
@@ -159,7 +161,7 @@ public static class NumberWords
             // recogniser's digits go on after a scale word, but only into a smaller scale ("20 lakh"), so
             // "5 lakh 20 people" stays two numbers.
             if (last == Last.Scale && !w.Contains('.') && TryDigits(w, out var more, out _) && more > 0 && more == decimal.Truncate(more)
-                && i + 1 < keys.Count && Scales.TryGetValue(keys[i + 1], out var smaller) && smaller < lastScale && more * smaller < lastScale)
+                && (i + 1 < keys.Count && Scales.TryGetValue(keys[i + 1], out var smaller) ? smaller < lastScale && more * smaller < lastScale : amount && more < lastScale))
             {
                 group = more;
                 last = Last.Digits;
@@ -253,6 +255,12 @@ public static class NumberWords
         if (last == Last.And) i--; // a trailing "and" is not part of the number
         if (i == start || (last == Last.None && !ordinal)) return null;
         var value = total + group;
+        // "five lakh twenty" is 500,020: the scale word is kept only when nothing comes after it (17 Dec 2026: it was typed "5 lakh").
+        if (total > 0 && group > 0)
+        {
+            keptScale = null;
+            scaleBase = null;
+        }
 
         // Decimals and versions: "two point five", "2 point 5", "two point one point three".
         var isDecimal = false;
@@ -286,12 +294,12 @@ public static class NumberWords
             }
         }
 
-        if (fromDigits && last == Last.Digits)
+        if (fromDigits && last == Last.Digits && total == 0)
         {
             var isDec = digitsText.Contains('.');
             return new SpokenNumber(i, value, digitsText, false, isDec, false, null, null, true);
         }
-        var digits = value.ToString(CultureInfo.InvariantCulture);
+        var digits = value.ToString("0.############", CultureInfo.InvariantCulture); // 2.5 lakh and 500 is 250500, not 250500.0
         if (digits.Contains('.')) isDecimal = true;
         return new SpokenNumber(i, value, digits, ordinal, isDecimal, isVersion, keptScale, scaleBase, fromDigits, mixed);
     }

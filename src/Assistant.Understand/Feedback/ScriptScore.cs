@@ -387,6 +387,18 @@ public static class ScriptWords
         return null;
     }
 
+    /// <summary>"9.30pm" -> 9:30 and pm, "9.30" before "pm" -> 9:30, "9pm" -> 9 and pm; null for anything else.</summary>
+    private static (string Time, string? Joined)? TimeWithAmPm(string w, string next)
+    {
+        var joined = w.Length > 2 && w[^2..] is "am" or "pm" ? w[^2..] : null;
+        if (joined is null && next is not ("am" or "pm")) return null;
+        var time = joined is null ? w : w[..^2];
+        var parts = time.Split('.', ':');
+        if (parts.Length > 2 || parts[0].Length > 2 || !AllDigits(parts[0]) || int.Parse(parts[0], CultureInfo.InvariantCulture) is not (>= 1 and <= 12 and var h)) return null;
+        if (parts.Length == 1) return joined is null ? null : (h.ToString(CultureInfo.InvariantCulture), joined);
+        return parts[1].Length == 2 && AllDigits(parts[1]) && parts[1][0] < '6' ? ($"{h}:{parts[1]}", joined) : null;
+    }
+
     /// <summary>What normalized words say: (token, first word, after the last word).</summary>
     public static List<(string Token, int Start, int End)> Canon(IReadOnlyList<string> ws)
     {
@@ -412,6 +424,14 @@ public static class ScriptWords
                     continue;
                 }
                 output.Add((w, i, i + 1));
+                i++;
+                continue;
+            }
+            // the recogniser's "9.30pm", "9.30 pm", "9pm": the time, then am or pm
+            if (TimeWithAmPm(w, i + 1 < n ? ws[i + 1] : "") is { } clock)
+            {
+                output.Add((clock.Time, i, i + 1));
+                if (clock.Joined is { } half) output.Add((half, i, i + 1));
                 i++;
                 continue;
             }

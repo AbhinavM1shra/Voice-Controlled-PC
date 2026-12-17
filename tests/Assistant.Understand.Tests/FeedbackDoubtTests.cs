@@ -158,6 +158,8 @@ public class FeedbackDoubtTests
     [InlineData("Sales grew by 5% this year", "sales grew by five percent this year", "")]
     [InlineData("Sales grew by five percent", "Sales grew by 5%.", "")]
     [InlineData("Let's meet at 3:30 today", "Let's meet at three thirty today", "")]
+    [InlineData("The train leaves at 9.30pm today", "The train leaves at nine thirty PM today", "")]
+    [InlineData("The train leaves at 9.30pm today", "The train leaves at nine fifteen PM today", "9.30pm")]
     [InlineData("Let's meet at three: thirty today", "Let's meet at 3: 30 today", "")]
     [InlineData("It costs 1,29,990 rupees", "it costs one lakh twenty nine thousand nine hundred ninety rupees", "")]
     [InlineData("We ordered twenty three chairs", "We ordered 23 chairs", "")]

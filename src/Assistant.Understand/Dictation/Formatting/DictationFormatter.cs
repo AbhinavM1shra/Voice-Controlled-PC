@@ -522,6 +522,7 @@ public sealed class DictationFormatter(FormattingRules rules)
         private int? ClockTime(int i)
         {
             if (PastOrTo(i) is int quarter) return quarter;
+            if (TimeWithAmPm(_in[i]) is { } joined) return EmitTime(i, i + 1, joined);
             // The recogniser's "3:30" followed by "p.m." (13 Dec 2026): "3:30 PM".
             if (ClockDigits(_in[i]) is { } clock && _in[i].Trail.Length == 0)
             {
@@ -586,11 +587,28 @@ public sealed class DictationFormatter(FormattingRules rules)
             return (end, null);
         }
 
+        /// <summary>
+        /// The recogniser's time with am / pm joined to it (17 Dec 2026, from the spoken script: "The train leaves at 9.30pm"
+        /// was typed so): "9.30pm" -> 9:30 PM, "9pm" -> 9 PM. Null for anything that is not a clock time ("13pm").
+        /// </summary>
+        private string? TimeWithAmPm(Tok tok)
+        {
+            var key = tok.Key;
+            if (key.Length < 3 || key[^1] != 'm' || key[^2] is not ('a' or 'p') || !char.IsAsciiDigit(key[0])) return null;
+            var digits = key[..^2];
+            string time;
+            if (digits.Length <= 2 && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var hour) && hour is >= 1 and <= 12)
+                time = hour.ToString(CultureInfo.InvariantCulture);
+            else if (ClockDigits(new Tok("", digits, "")) is { } clock) time = $"{clock.H}:{clock.M:00}";
+            else return null;
+            return time + " " + (key[^2] == 'a' ? r.Am : r.Pm);
+        }
+
         /// <summary>"p.m." ends in its own dot, not a sentence's: "3 PM tomorrow", unless it is the last word.</summary>
         private int EmitTime(int i, int end, string written)
         {
             var last = _in[end - 1];
-            var dotted = last.Core.Contains('.') && last.Trail.StartsWith('.') && end < _in.Count;
+            var dotted = last.Core.EndsWith(".m", StringComparison.OrdinalIgnoreCase) && last.Trail.StartsWith('.') && end < _in.Count;
             if (dotted) last.Trail = last.Trail[1..];
             return Emit(i, end, written, "time");
         }
@@ -756,7 +774,7 @@ public sealed class DictationFormatter(FormattingRules rules)
         private int? Number(int i)
         {
             if (_in[i].Key is "a" or "an") return Indefinite(i);
-            if (ParseAt(i) is not { } n) return null;
+            if ((AmountAt(i) ?? ParseAt(i)) is not { } n) return null;
             var end = n.End;
             var first = _in[i];
             var prev = _out.Count > 0 ? _out[^1] : null;
@@ -769,8 +787,8 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (!n.FromDigits && InIdiom(i, end)) return CopyWords(i, end);
 
             // 1b. Lakh and crore are rupees (15 Dec 2026): the recogniser's "$2.5 lakh" -> "₹2.5 lakh".
-            // A "dollars" said after it still makes dollars (rule 2).
-            if (first.Lead.EndsWith('$') && RupeeScaleIn(i, end) && CurrencyAt(end) is null)
+            // A "dollars" said after it still makes dollars (rule 2); "rupees" does not.
+            if (first.Lead.EndsWith('$') && RupeeScaleIn(i, end) && (CurrencyAt(end) is not { } after || after.Symbol == r.Rupee))
             {
                 first.Lead = first.Lead[..^1] + r.Rupee;
                 _edits.Add(new("currency", "$", r.Rupee));
@@ -917,7 +935,8 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (i + 1 >= _in.Count || _in[i].Trail.Length > 0 || _in[i + 1].Key is not ("hundred" or "thousand" or "million" or "billion" or "lakh" or "crore")) return null;
             var keys = Keys(i);
             keys[0] = "one";
-            if (NumberWords.Parse(keys, 0) is not { } n || n.End < 2) return null;
+            var amount = NumberWords.Parse(keys, 0, amount: true);
+            if ((amount is not null && CurrencyAt(i + amount.End) is not null ? amount : NumberWords.Parse(keys, 0)) is not { } n || n.End < 2) return null;
             var end = i + n.End;
             if (CurrencyAt(end) is { } cur)
                 return Emit(i, cur.End, cur.Symbol + (n.Scale is not null ? $"{n.ScaleBase} {n.Scale}" : MoneyDigits(n.Digits, cur.Symbol)), "currency");
@@ -1158,6 +1177,16 @@ public sealed class DictationFormatter(FormattingRules rules)
             if (keys.Count == 0) return null;
             var n = NumberWords.Parse(keys, 0);
             return n is null ? null : n with { End = n.End + k };
+        }
+
+        /// <summary>
+        /// The whole amount when a currency word comes after it and the recogniser wrote its end in digits:
+        /// "1 lakh 29,990 rupees" (17 Dec 2026, typed "1 lakh ₹29,990"). Null when the number is read without this.
+        /// </summary>
+        private SpokenNumber? AmountAt(int k)
+        {
+            if (NumberWords.Parse(Keys(k), 0, amount: true) is not { Mixed: true } n) return null;
+            return CurrencyAt(k + n.End) is null ? null : n with { End = n.End + k };
         }
 
         /// <summary>Whether the text before the caret writes small counts in digits ("3 days") and never in words.</summary>

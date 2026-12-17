@@ -155,6 +155,21 @@ def minute_at(ws, i):
     return None
 
 
+def time_with_am_pm(w, following):
+    """"9.30pm" -> ("9:30", "pm"), "9.30" before "pm" -> ("9:30", None), "9pm" -> ("9", "pm"); None for anything else."""
+    joined = w[-2:] if len(w) > 2 and w[-2:] in ("am", "pm") else None
+    if joined is None and following not in ("am", "pm"):
+        return None
+    parts = (w if joined is None else w[:-2]).replace(":", ".").split(".")
+    if len(parts) > 2 or len(parts[0]) > 2 or not parts[0].isdigit() or not 1 <= int(parts[0]) <= 12:
+        return None
+    if len(parts) == 1:
+        return None if joined is None else (str(int(parts[0])), joined)
+    if len(parts[1]) == 2 and parts[1].isdigit() and parts[1][0] < "6":
+        return f"{int(parts[0])}:{parts[1]}", joined
+    return None
+
+
 def canon(ws):
     """What normalized words say: [(token, start, end)], numbers as their value, times as H:MM, ordinals as 5th."""
     out = []
@@ -174,6 +189,14 @@ def canon(ws):
                 i += 1
                 continue
             i += 3
+            continue
+        # the recogniser's "9.30pm", "9.30 pm", "9pm": the time, then am or pm
+        clock = time_with_am_pm(w, ws[i + 1] if i + 1 < n else "")
+        if clock:
+            out.append((clock[0], i, i + 1))
+            if clock[1]:
+                out.append((clock[1], i, i + 1))
+            i += 1
             continue
         # "three thirty", "nine thirty", "four fifteen": an hour, then minutes
         if is_hour(w) and not w.isdigit() and minute_at(ws, i + 1):

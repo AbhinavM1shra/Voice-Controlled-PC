@@ -46,11 +46,15 @@ public static class WordDoubt
         var plainUnits = Units(unboosted);
         var heardSays = ScriptWords.Canon(heardUnits.Select(u => u.Norm).ToList());
         var plainSays = ScriptWords.Canon(plainUnits.Select(u => u.Norm).ToList());
-        foreach (var (i, j) in Lcs.Pairs(heardSays.Select(t => t.Token).ToList(), plainSays.Select(t => t.Token).ToList()))
+        var same = Lcs.Pairs(heardSays.Select(t => t.Token).ToList(), plainSays.Select(t => t.Token).ToList());
+        // "9.30pm" says two things, the time and pm: it agrees only when both do.
+        var differs = Enumerable.Range(0, heardSays.Count).Except(same.Select(p => p.A)).SelectMany(i => Enumerable.Range(heardSays[i].Start, heardSays[i].End - heardSays[i].Start)).ToHashSet();
+        foreach (var (i, j) in same)
         {
             var rupees = plainUnits.Skip(plainSays[j].Start).Take(plainSays[j].End - plainSays[j].Start).Any(u => ScriptWords.IsCurrency(u.Norm));
             for (var k = heardSays[i].Start; k < heardSays[i].End; k++)
             {
+                if (differs.Contains(k)) continue;
                 // "5 rupees" and "5" are the same number, but "rupees" was only heard once.
                 if (!rupees && ScriptWords.IsCurrency(heardUnits[k].Norm) && !heardUnits[k].Norm.StartsWith('₹')) continue;
                 foreach (var word in heardUnits[k].Words) inCommon[word] = true;

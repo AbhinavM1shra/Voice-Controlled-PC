@@ -73,6 +73,22 @@ public class DictationFormatterTests
     [InlineData("Each laptop costs 1,29,990 rupees.", "Each laptop costs ₹1,29,990.")]
     [InlineData("Each laptop costs 1,290 rupees.", "Each laptop costs ₹1,290.")]
     [InlineData("It is 2 lakh 50 thousand rupees.", "It is ₹2,50,000.")]
+    // 17 Dec 2026 (the script as audio, with "lakh" as a hotword): the amount's end in digits, typed "1 lakh ₹29,990".
+    [InlineData("Each laptop costs 1 lakh 29,990 rupees.", "Each laptop costs ₹1,29,990.")]
+    [InlineData("It is 1 lakh 29 thousand 990 rupees.", "It is ₹1,29,990.")]
+    [InlineData("It is 1 crore 20 lakh 50,000 rupees.", "It is ₹1,20,50,000.")]
+    [InlineData("It is a lakh 29,990 rupees.", "It is ₹1,29,990.")]
+    [InlineData("It cost 2.5 lakh 500 rupees.", "It cost ₹2,50,500.")]
+    [InlineData("It cost 2 million 500,000 dollars.", "It cost $2,500,000.")]
+    [InlineData("The price is $1 lakh 29,990 rupees.", "The price is ₹1,29,990.")]
+    // Only an amount: without a currency word, and across a comma, they stay apart.
+    [InlineData("It sold 1 lakh 29,990 units.", "It sold 1 lakh 29,990 units.")]
+    [InlineData("We paid 5 lakh, 20 rupees each.", "We paid 5 lakh, ₹20 each.")]
+    // What comes after the scale word in words was dropped: "five lakh twenty rupees" was typed "₹5 lakh".
+    [InlineData("It is five lakh twenty rupees.", "It is ₹5,00,020.")]
+    [InlineData("It is one lakh nine hundred ninety rupees.", "It is ₹1,00,990.")]
+    [InlineData("It cost two million five hundred dollars.", "It cost $2,000,500.")]
+    [InlineData("We sold five lakh twenty shirts.", "We sold 500,020 shirts.")]
     [InlineData("The budget is 2.5 lakh rupees.", "The budget is ₹2.5 lakh.")]
     [InlineData("Please bring 12 copies of the report and the budget of 2.5 lakh rupees.", "Please bring 12 copies of the report and the budget of ₹2.5 lakh.")]
     [InlineData("The project budget is five lakh rupees.", "The project budget is ₹5 lakh.")]
@@ -177,6 +193,15 @@ public class DictationFormatterTests
     [InlineData("Let's meet on Friday at 3.30 in the afternoon in room 204.", "Let's meet on Friday at 3:30 in the afternoon in room 204.")]
     [InlineData("Meet at 3.30 pm.", "Meet at 3:30 PM.")]
     [InlineData("Call me at 7.45 tonight.", "Call me at 7:45 tonight.")]
+    // 17 Dec 2026: the recogniser joins am / pm to the time.
+    [InlineData("The train leaves at 9.30pm on the 5th of March.", "The train leaves at 9:30 PM on the 5th of March.")]
+    [InlineData("The train leaves at 9:30pm on 5 March.", "The train leaves at 9:30 PM on 5 March.")]
+    [InlineData("The train leaves at 9.30p.m. on 5 March.", "The train leaves at 9:30 PM on 5 March.")]
+    [InlineData("We leave at 9.30pm. Then we eat.", "We leave at 9:30 PM. Then we eat.")] // the full stop is the sentence's
+    [InlineData("Call at 930pm.", "Call at 9:30 PM.")]
+    [InlineData("The shop is open 9am to 5pm.", "The shop is open 9 AM to 5 PM.")]
+    [InlineData("10am works for me (or 9.30pm).", "10 AM works for me (or 9:30 PM).")]
+    [InlineData("It said 13pm and 9.75pm.", "It said 13pm and 9.75pm.")] // not clock times
     [InlineData("Prices went up by 2.50 in the morning.", "Prices went up by 2.50 in the morning.")]
     [InlineData("It costs 3.30 dollars.", "It costs $3.30.")]
     [InlineData("Pay 3.30 tomorrow.", "Pay 3.30 tomorrow.")]

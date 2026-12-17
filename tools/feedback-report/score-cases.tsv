@@ -8,6 +8,12 @@ half past 10	10:30	true
 quarter to eight	7:45	true
 three thirty	3:30	true
 nine thirty PM	9:30 PM	true
+9.30pm	9:30 PM	true
+nine thirty PM	9.30 p.m.	true
+9pm	nine PM	true
+9.30am	9:30 PM	false
+9.30 rupees	9:30 PM	false
+1 lakh 29,990 rupees	₹1,29,990	true
 five%	5%	true
 five percent	5%	true
 twenty twenty six	2026	true
