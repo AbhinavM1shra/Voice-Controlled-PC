@@ -358,6 +358,8 @@ public class SpokenListTests
     [Theory]
     [InlineData("Open Chrome, search for Virat Kohli on YouTube.")]
     [InlineData("Open Calculator, open Chrome, switch to Calculator, click 2, switch to Chrome.")]
+    [InlineData("Open a new tab, go to Flipkart, search for running shoes.")] // 17 Dec: three pieces, planned before any ran
+    [InlineData("Open a new tab. Go to Flipkart. Search for running shoes.")]
     public async Task With_the_planner_up_a_list_that_would_stop_goes_whole_to_it(string said)
     {
         // 17 Dec 2026 live run: the list ran "open Chrome" and stopped, asking for the rest again: the sentence read as cut.

@@ -122,6 +122,8 @@ public sealed partial class SlmEscalation
         public string? RestLost { get; set; }
         /// <summary>17 Dec 2026: reads the screen again, for a step whose control is not there yet (a page still loading); null: no waiting.</summary>
         public Func<CancellationToken, Task<ScreenSnapshot>>? Recapture { get; set; }
+        /// <summary>17 Dec 2026: the window's title when the step now out was sent.</summary>
+        public string? TitleAtSend { get; set; }
     }
 
     private readonly Dictionary<int, PlanRun> _runs = [];
@@ -208,7 +210,7 @@ public sealed partial class SlmEscalation
         if (steps is null)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock)];
+            return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock, "invalid_call")];
         }
         if (steps.FirstOrDefault(s => s.Tool == SlmPlanner.AskUser) is { } ask)
         {
@@ -224,14 +226,14 @@ public sealed partial class SlmEscalation
         if (steps.Count == 0)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected (only text that was never said): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, "type_text of words never said", clock)];
+            return [Fallback(grammar, ReasonInvalid, latency, model, "type_text of words never said", clock, "unsaid_text")];
         }
         var aimed = _planner.AimAtApps(steps, screen).ToList();
         if (aimed.Count > _config.MaxPlanSteps)
         {
             problem = $"{aimed.Count} steps, more than slm.max_plan_steps {_config.MaxPlanSteps}";
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock)];
+            return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock, "too_many_steps")];
         }
         // 17 Dec 2026: a search of the website in front runs as its steps, on its search box; none on this page: no plan.
         if (aimed[0].Tool == SlmPlanner.SearchPage)
@@ -239,7 +241,7 @@ public sealed partial class SlmEscalation
             if (SlmPlanner.SearchSteps(aimed[0], screen) is not { } searching)
             {
                 Log?.Invoke($"slm plan: \"{heard}\" -> rejected (step 1: no search box on this page): {said}");
-                return [Fallback(grammar, ReasonInvalid, latency, model, "step 1: no search box on this page", clock)];
+                return [Fallback(grammar, ReasonInvalid, latency, model, "step 1: no search box on this page", clock, "no_search_box")];
             }
             aimed = [.. searching, .. aimed.Skip(1)];
         }
@@ -258,7 +260,7 @@ public sealed partial class SlmEscalation
             if (next.Intents.Count == 0)
             {
                 Log?.Invoke($"slm plan: \"{heard}\" -> ui_find(\"{query}\") led nowhere: {said}");
-                return [Fallback(grammar, ReasonInvalid, latency, model, $"ui_find \"{query}\" led nowhere", clock)];
+                return [Fallback(grammar, ReasonInvalid, latency, model, $"ui_find \"{query}\" led nowhere", clock, "not_on_screen")];
             }
             next.Intents[0].Args[ReadBackArg] = SlmPlanner.ReadBack(looking.Steps);
             return [next.Intents[0]];
@@ -269,12 +271,12 @@ public sealed partial class SlmEscalation
         if (first is null)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected (step 1: {problem}): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, $"step 1: {problem}", clock)];
+            return [Fallback(grammar, ReasonInvalid, latency, model, $"step 1: {problem}", clock, "step1_not_found")];
         }
         Log?.Invoke($"slm plan: \"{heard}\" -> {aimed.Count} step{(aimed.Count == 1 ? "" : "s")} in {latency} ms: {readBack}");
 
         // The intent carries how sure the words were.
-        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
+        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, TitleAtSend = screen.FocusedApp.WindowTitle };
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
         intent.Args[ReadBackArg] = readBack;
         lock (_runs) _runs[intent.IntentId] = run;
@@ -335,6 +337,8 @@ public sealed partial class SlmEscalation
                     Log?.Invoke($"slm plan #{run.Id}: all {total} steps done");
                     return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = total }) };
                 }
+                if (run.TitleAtSend is { } title)
+                    screen = await SettleAsync(run, screen, title, Submits(run, run.Current - 1), ct).ConfigureAwait(false);
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             case ActionStatus.Failed when result.Verified == false:
             {
@@ -349,8 +353,22 @@ public sealed partial class SlmEscalation
             case ActionStatus.Failed or ActionStatus.NotSupported or ActionStatus.Blocked:
                 var why = result.Error ?? ContractEnum.ToWire(result.Status);
                 run.Cause = $"{ContractEnum.ToWire(result.Status)}:{result.Error ?? "-"}";
-                return await RepairAsync(run, $"{SlmPlanner.Describe(run.Steps[run.Current])} did not work ({why})", screen, state, clock, nextIntentId, ct)
-                    .ConfigureAwait(false);
+                var failed = run.Steps[run.Current];
+                var noApp = result.Error == ActionErrors.AppNotFound && failed.Tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp;
+                if (noApp && SlmPlanner.GoesToWebsite(run.Steps, run.Current + 1))
+                {
+                    // 17 Dec 2026 (live run; the model, 5 of 5): "open Flipkart and search for running shoes" came back as
+                    // open_app("Flipkart"), then the website itself. No app has that name: the plan goes on to the website,
+                    // which is what was asked for. (Asked to repair, the model asked the person instead, 5 of 5.)
+                    Log?.Invoke($"slm plan #{run.Id}: step {step} of {total}: no app by that name; the next steps go to a website, so the plan goes on");
+                    run.Current++;
+                    return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+                }
+                // 17 Dec 2026 (live run): open_app("Flipkart") failed, and the repair planned it again. Said plainly, for any name.
+                var problem = noApp
+                    ? $"{SlmPlanner.Describe(failed)} did not work: no app called \"{failed.Text("app")}\" is installed on this PC. If it is a website, go_to_website opens it"
+                    : $"{SlmPlanner.Describe(failed)} did not work ({why})";
+                return await RepairAsync(run, problem, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             default:
                 // Said no, stopped, dropped: the rest of the plan goes too.
                 if (run.Current > 0 || result.Status == ActionStatus.Cancelled)
@@ -393,6 +411,19 @@ public sealed partial class SlmEscalation
             return await RepairAsync(run, $"ui_find(\"{query}\") ran; plan the rest with what it found", screen, state, clock, nextIntentId, ct,
                 replan: true, found: await FoundAsync(query, ct).ConfigureAwait(false)).ConfigureAwait(false);
         }
+        if (planned.Tool == SlmPlanner.TypeText && screen.FocusedField is null && Submits(run, run.Current - 1) && SlmPlanner.SearchBox(screen) is not null)
+        {
+            // 17 Dec 2026 (live run 13:12; the model, again: "open a new tab, go to Flipkart, search for running shoes" ->
+            // the address, Enter, then type_text "running shoes"): on a page just loaded nothing has the keyboard, so the
+            // words went nowhere and the plan said done. Typed onto a page with a search box and no field in focus, they
+            // are a search there (an Enter planned after them is the search's own). A page that puts the caret in a field
+            // itself gets them typed as planned.
+            var after = run.Steps.Skip(run.Current + 1).ToList();
+            if (after is [{ Tool: SlmPlanner.PressKeys } enter, ..] && SlmPlanner.Keys(enter.Text("keys")) is ["enter"]) after.RemoveAt(0);
+            run.Steps = [.. run.Steps.Take(run.Current), new PlannedStep(SlmPlanner.SearchPage, new JsonObject { ["query"] = planned.Text("text")!.Trim() }), .. after];
+            Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1}: typing on a page just loaded, with no field in focus: searched with its search box");
+            planned = run.Steps[run.Current];
+        }
         if (planned.Tool == SlmPlanner.SearchPage)
         {
             (var found, screen) = await ExpandSearchAsync(run, screen, ct).ConfigureAwait(false);
@@ -423,6 +454,7 @@ public sealed partial class SlmEscalation
         var id = nextIntentId();
         var intent = StepIntent(run, bound, id, screen.SnapshotId, 0, _assist.Model, clock);
         run.Out = id;
+        run.TitleAtSend = screen.FocusedApp.WindowTitle;
         lock (_runs) _runs[id] = run;
         Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1} of {run.Steps.Count}: {SlmPlanner.Describe(planned)} in {screen.FocusedApp.Name}");
         return new PlanNext([intent]);
@@ -473,9 +505,18 @@ public sealed partial class SlmEscalation
         // Phase 3: a re-plan that starts over ("open display settings" again, desktop run 10 Dec) loses the steps already done.
         if (steps is not null)
             steps = [.. steps.SkipWhile(s => run.Steps.Take(run.Current).Any(d => d.Tool == s.Tool && JsonNode.DeepEquals(d.Args, s.Args)))];
+        // 17 Dec 2026 (live run): the step that failed, planned again as it was (open_app "Flipkart" twice, a second yes asked).
+        // An app that is not installed is not there a moment later either, so the plan stops here instead. (A click that
+        // changed nothing may work the second time: the page was still loading.)
+        if (steps is { Count: > 0 } && run.Current < run.Steps.Count && run.Cause == $"failed:{ActionErrors.AppNotFound}"
+            && steps[0].Tool == run.Steps[run.Current].Tool && JsonNode.DeepEquals(steps[0].Args, run.Steps[run.Current].Args))
+        {
+            Log?.Invoke($"slm plan #{run.Id}: the repair planned the failed step again; {stopped}");
+            return StopAt(run, stopped, run.Current + 1, SlmPlanner.Describe(run.Steps[run.Current]), what, $"repair_repeats:{run.Cause}");
+        }
         if (steps is null || steps.Count == 0 || steps.Any(s => s.Tool == SlmPlanner.AskUser))
         {
-            Log?.Invoke($"slm plan #{run.Id}: repair found nothing in {watch.ElapsedMilliseconds} ms; {stopped}");
+            Log?.Invoke($"slm plan #{run.Id}: repair found nothing in {watch.ElapsedMilliseconds} ms (answer: {(calls.Count == 0 ? "no call" : string.Join(", ", calls.Select(c => c.Name)))}{(steps is null && calls.Count > 0 ? ", unusable" : "")}); {stopped}");
             return StopAt(run, stopped, Math.Min(run.Current + 1, run.Steps.Count), SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what,
                 $"repair_found_nothing:{run.Cause}");
         }
@@ -501,6 +542,7 @@ public sealed partial class SlmEscalation
         var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply!.Model, clock);
         intent.Args["slm_repair"] = true;
         run.Out = id;
+        run.TitleAtSend = screen.FocusedApp.WindowTitle;
         lock (_runs) _runs[id] = run;
         return new PlanNext([intent]);
     }
@@ -640,7 +682,7 @@ public sealed partial class SlmEscalation
         if (!safe) return null;
         var aimed = _planner.AimAtApps([step], screen).ToList();
         if (aimed.Count != 1 || _planner.Bind(aimed[0], screen, out _) is not { } bound) return null;
-        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
+        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, TitleAtSend = screen.FocusedApp.WindowTitle };
         run.Rest = RestOfPlanAsync(run, asking, heard, screen);
         var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
@@ -699,6 +741,46 @@ public sealed partial class SlmEscalation
             Say = Stopped(step, run.Steps.Count, what, why),
             Stop = new PlanStop(run.Id, step, run.Steps.Count, run.Steps[Math.Clamp(step - 1, 0, run.Steps.Count - 1)].Tool, code),
         };
+
+    /// <summary>17 Dec 2026: step <paramref name="index"/> submits typed text: Enter right after typing (an address, a search, a form).</summary>
+    private static bool Submits(PlanRun run, int index) =>
+        index > 0 && index < run.Steps.Count && run.Steps[index].Tool == SlmPlanner.PressKeys && SlmPlanner.Times(run.Steps[index]) is null or 1
+        && SlmPlanner.Keys(run.Steps[index].Text("keys")) is ["enter"] && run.Steps[index - 1].Tool == SlmPlanner.TypeText;
+
+    /// <summary>17 Dec 2026: how long a submit gets to start loading something (its window's title changes) before the plan goes on.</summary>
+    private static readonly TimeSpan PageStart = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// 17 Dec 2026 (live run: "flipkart" typed and Enter, then the search words typed 0.9 s later into a page still
+    /// loading): after a step that changed the window's title (a page loaded, a link followed, a new tab, another app),
+    /// the next step waits for that window to settle, whatever that step is: two reads in a row show the same title and
+    /// controls (up to <see cref="PageWait"/> in all). After Enter on typed text (<paramref name="submitted"/>), a title
+    /// not changed yet gets up to <see cref="PageStart"/> to change first (an Enter that loads nothing, such as sending a
+    /// chat message, does not wait longer). A step that left the title as it was goes on at once. Without a way to read
+    /// the screen again: no wait.
+    /// </summary>
+    private static async Task<ScreenSnapshot> SettleAsync(PlanRun run, ScreenSnapshot screen, string titleBefore, bool submitted, CancellationToken ct)
+    {
+        if (run.Recapture is not { } recapture) return screen;
+        var watch = Stopwatch.StartNew();
+        while (submitted && screen.FocusedApp.WindowTitle == titleBefore && watch.Elapsed < PageStart)
+        {
+            await Task.Delay(PageLook, ct).ConfigureAwait(false);
+            screen = await recapture(ct).ConfigureAwait(false);
+        }
+        if (screen.FocusedApp.WindowTitle == titleBefore) return screen;
+        static string Shape(ScreenSnapshot s) => s.FocusedApp.WindowTitle + "\n" + string.Join("\n", s.Controls.Select(c => $"{c.ControlType}:{c.Name}"));
+        var before = Shape(screen);
+        while (watch.Elapsed < PageWait)
+        {
+            await Task.Delay(PageLook, ct).ConfigureAwait(false);
+            screen = await recapture(ct).ConfigureAwait(false);
+            var now = Shape(screen);
+            if (now == before) break;
+            before = now;
+        }
+        return screen;
+    }
 
     /// <summary>17 Dec 2026: how long a step waits for what it needs on screen (a website still loading), and how often it looks again.</summary>
     public static readonly TimeSpan PageWait = TimeSpan.FromSeconds(5);

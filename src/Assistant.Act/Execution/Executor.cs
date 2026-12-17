@@ -81,7 +81,8 @@ public sealed class Executor : IDisposable, IIntentRunner
         try
         {
             if (IsDisposed) return Task.FromResult(Publish(intent, ActOutcome.Cancelled(), [], "executor disposed"));
-            if (PlanOf(intent) is { Step: > 1 } plan) return PlanFollower(intent, plan);
+            // 17 Dec 2026 (live run): a repaired plan starts at step 1 again, and asked a second time after its yes.
+            if (PlanOf(intent) is { } plan && (plan.Step > 1 || Approved(plan.Id))) return PlanFollower(intent, plan);
             var verdict = _gate.Judge(intent);
             switch (verdict.Decision)
             {
@@ -266,6 +267,12 @@ public sealed class Executor : IDisposable, IIntentRunner
         : "";
 
     // ---- 6b plans (issue 7): one question, then each step through its own risk rules ------
+
+    /// <summary>The plan <paramref name="planId"/> was said yes to.</summary>
+    private bool Approved(int planId)
+    {
+        lock (_lock) return _approvedPlans.Contains(planId);
+    }
 
     /// <summary>A step of a 6b plan: args plan_id, plan_step (1-based), plan_steps.</summary>
     private readonly record struct PlanStep(int Id, int Step, int Steps);

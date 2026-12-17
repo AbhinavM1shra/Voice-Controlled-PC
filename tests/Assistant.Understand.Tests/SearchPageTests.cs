@@ -170,6 +170,62 @@ public class SearchPageTests
     }
 
     [Fact]
+    public async Task Typing_after_a_website_waits_for_the_page_it_loaded()
+    {
+        // 17 Dec 2026 live run: "flipkart" typed and Enter, then the search words typed 0.9 s later into a page still loading.
+        var assist = new Answers([Call("press_keys", """{"keys":"ctrl+t"}"""), Call("go_to_website", """{"address":"flipkart.com"}"""),
+            Call("type_text", """{"text":"running shoes"}""")]);
+        var (run, first) = await Say(assist, "open a new tab go to flipkart and type running shoes | 0.95");
+        var intent = first;
+        foreach (var expected in new[] { "press_keys ctrl+l", "type_text flipkart.com", "press_keys enter" })
+        {
+            intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
+            Assert.Equal(expected, Did(intent));
+        }
+        var box = new ControlInfo("", "Search for Products, Brands and More", "Edit", "", [400, 20, 600, 40], [ControlPattern.Value], true);
+
+        // Read just after Enter: the title has not changed yet; then the page loads, draws its search box, and stays.
+        var focus = Assert.Single((await Next(run, intent, Page(990, "New Tab", ""), Page(991, "flipkart.com", "flipkart.com"),
+            Page(992, "Flipkart", "flipkart.com", box), Page(993, "Flipkart", "flipkart.com", box))).Intents);
+
+        Assert.Equal(993, focus.SnapshotId); // sent once the page had settled
+        // Nothing on the page has the keyboard: typed there, the words would go nowhere. They go in its search box.
+        Assert.Equal("focus Search for Products, Brands and More (Edit)", Did(focus));
+        var typing = Assert.Single((await Next(run, focus, Page(994, "Flipkart", "flipkart.com", box))).Intents);
+        Assert.Equal("type_text running shoes", Did(typing));
+        var search = Assert.Single((await Next(run, typing, Page(995, "Flipkart", "flipkart.com", box))).Intents);
+        Assert.Equal("press_keys enter", Did(search));
+    }
+
+    [Fact]
+    public async Task Typing_on_a_page_that_put_the_caret_in_a_field_types_there()
+    {
+        var assist = new Answers([Call("go_to_website", """{"address":"docs.example.com"}"""), Call("type_text", """{"text":"running shoes"}""")]);
+        var (run, first) = await Say(assist, "go to docs.example.com and type running shoes | 0.95");
+        var intent = first;
+        for (var n = 0; n < 2; n++) intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
+        Assert.Equal("press_keys enter", Did(intent));
+        var box = new ControlInfo("", "Search", "Edit", "", [400, 20, 600, 40], [ControlPattern.Value], true);
+        var page = Page(996, "Untitled document", "docs.example.com", box) with { FocusedField = new FocusedField("Document", "Edit", FieldKind.RichText, false) };
+
+        var typing = Assert.Single((await Next(run, intent, page)).Intents);
+
+        Assert.Equal("type_text running shoes", Did(typing));
+    }
+
+    [Fact]
+    public async Task A_step_that_changed_no_title_goes_on_at_once()
+    {
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
+
+        // Ctrl+T on the New Tab page leaves the title as it was: Ctrl+L is sent on the screen read just after.
+        var next = Assert.Single((await Next(run, first, Page(995, "New Tab", ""), Page(996, "Other", "x"))).Intents);
+
+        Assert.Equal("press_keys ctrl+l", Did(next));
+        Assert.Equal(995, next.SnapshotId);
+    }
+
+    [Fact]
     public async Task A_page_without_a_search_box_stops_the_plan_and_says_so()
     {
         var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);

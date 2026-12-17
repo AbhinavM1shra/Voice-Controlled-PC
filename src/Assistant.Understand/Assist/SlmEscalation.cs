@@ -210,7 +210,7 @@ public sealed partial class SlmEscalation
         if (SlmText.MenuNumber(reply.Text) is not { } number)
         {
             Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}{note}");
-            return Fallback(grammar, ReasonInvalid, watch.ElapsedMilliseconds, model, $"answer {said} is not a menu number", clock);
+            return Fallback(grammar, ReasonInvalid, watch.ElapsedMilliseconds, model, $"answer {said} is not a menu number", clock, "not_a_menu_number");
         }
         var item = number >= 1 && number <= menu.Count ? menu[number - 1] : null;
         said += item is null ? "" : $" = {item.Label}";
@@ -258,7 +258,7 @@ public sealed partial class SlmEscalation
         if (problem is not null)
         {
             Log?.Invoke($"slm: \"{heard}\" -> rejected ({problem}): {said}{note}");
-            return Fallback(grammar, ReasonInvalid, latency, model, problem, clock);
+            return Fallback(grammar, ReasonInvalid, latency, model, problem, clock, "invalid_pick");
         }
         if (OtherApp(heard, screen, response!) is { } other)
         {
@@ -733,10 +733,12 @@ public sealed partial class SlmEscalation
         return (spec.Action, target, (JsonObject)step.Args.DeepClone());
     }
 
-    private Intent Fallback(Intent grammar, string reason, long latency, string model, string? rejected, IClock clock)
+    /// <param name="code">17 Dec 2026: what <paramref name="rejected"/> says as a code with no words in it (args.slm_reject), for the field log.</param>
+    private Intent Fallback(Intent grammar, string reason, long latency, string model, string? rejected, IClock clock, string? code = null)
     {
         var args = NoneArgs(grammar, reason);
         if (rejected is not null) args["slm_rejected"] = rejected;
+        if (code is not null) args["slm_reject"] = code;
         args["source"] = "slm";
         args["slm_latency_ms"] = latency;
         args["model"] = model;

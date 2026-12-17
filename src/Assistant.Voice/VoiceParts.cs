@@ -352,7 +352,15 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         },
     };
 
-    private static JsonObject Route(ModeDecision decision, Intent? intent) => new()
+    private static JsonObject Route(ModeDecision decision, Intent? intent)
+    {
+        var route = RouteFields(decision, intent);
+        // 17 Dec 2026: why 6b rejected it, as a code (no words); only on a rejection, so other lines stay as they were.
+        if (intent?.Args["slm_reject"] is { } reject) route["reject"] = reject.DeepClone();
+        return route;
+    }
+
+    private static JsonObject RouteFields(ModeDecision decision, Intent? intent) => new()
     {
         ["mode"] = ContractEnum.ToWire(decision.Mode),
         ["known_phrase"] = decision.Checks.KnownPhrase,

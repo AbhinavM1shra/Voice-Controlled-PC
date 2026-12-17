@@ -581,6 +581,11 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         words.Count == 0 || words.Count(said.Contains) >= Math.Ceiling(words.Count * 0.6);
 
     /// <summary>"https://www.youtube.com", "www.bbc.co.uk", "gmail.com/inbox": one word with a site's name and ending.</summary>
+    /// <summary>17 Dec 2026: the steps from <paramref name="index"/> go to a website: Ctrl+L, then a web address typed.</summary>
+    public static bool GoesToWebsite(IReadOnlyList<PlannedStep> steps, int index) =>
+        index >= 0 && index + 1 < steps.Count && steps[index].Tool == PressKeys && KeyText(steps[index].Text("keys")) == "ctrl+l"
+        && steps[index + 1].Tool == TypeText && IsWebAddress(steps[index + 1].Text("text"));
+
     public static bool IsWebAddress(string? text)
     {
         var t = text?.Trim() ?? "";

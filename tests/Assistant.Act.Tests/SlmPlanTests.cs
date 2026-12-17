@@ -167,6 +167,24 @@ public class SlmPlanTests
     }
 
     [Fact]
+    public async Task A_repaired_first_step_of_a_plan_said_yes_to_is_not_asked_again()
+    {
+        // 17 Dec 2026 live run: open_app failed after the yes, its repair came as step 1 again and asked a second time.
+        var scroll = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll)), time: new ManualTime());
+        var plan = Plan((IntentAction.Scroll, null), (IntentAction.Scroll, null));
+        await t.Executor.Run(plan[0]);
+        await t.Executor.Confirm()!.WaitAsync(Wait);
+        var repair = Intents.Command(IntentAction.Scroll, 0.71) with { UtteranceId = plan[0].UtteranceId, Args = (JsonObject)plan[0].Args.DeepClone() };
+
+        var result = await t.Executor.Run(repair).WaitAsync(Wait);
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Null(t.Executor.Pending);
+        Assert.Equal(2, scroll.Calls.Count);
+    }
+
+    [Fact]
     public void The_plans_yes_covers_every_later_step_but_not_words_heard_too_badly()
     {
         var gate = new SafetyGate(new SafetyOptions { RiskWords = ["send"] });

@@ -872,7 +872,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 {
                     // An "and" chain is all commands or one request for 6b, as before; a part of a
                     // spoken list that no command matches goes to 6b alone ("close the calculator").
-                    if (!punctuated) return null;
+                    // 17 Dec 2026 (live run): "Open a new tab, go to Flipkart, search for running shoes." went as three
+                    // pieces, each planned alone on the screen before any had run ("go to flipkart" opened a second
+                    // tab; the others were rejected). With the planner up, a list that is not all commands is one request.
+                    if (!punctuated || Escalation.CanPlan) return null;
                     parts.Add(new Piece(part, offset, PartKind.Alone));
                     continue;
                 }

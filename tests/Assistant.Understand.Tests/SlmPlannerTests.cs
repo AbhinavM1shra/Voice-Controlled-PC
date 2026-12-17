@@ -362,6 +362,53 @@ public class SlmPlannerTests
         Assert.StartsWith("Stopped at step 2 of 2: click Italic: no control called \"Italic\" in Word", next.Notice);
     }
 
+    [Fact]
+    public async Task A_name_that_is_no_installed_app_is_said_so_to_the_repair()
+    {
+        // 17 Dec 2026 live run: open_app("Flipkart") failed (app_not_found) and the repair planned it again.
+        var assist = new Answers(
+            [Call("open_app", """{"app":"Flipkart"}"""), Call("search_page", """{"query":"running shoes"}""")],
+            [Call("go_to_website", """{"address":"flipkart.com"}"""), Call("search_page", """{"query":"running shoes"}""")]);
+        var (run, first) = await Say(assist, "open flipkart and search for running shoes | 0.95", FakeApp.Chrome);
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+
+        var repaired = Assert.Single((await Next(run, first, ActionStatus.Failed, now: FakeApp.Chrome, field: false, error: ActionErrors.AppNotFound)).Intents);
+
+        Assert.Contains("no app called \"Flipkart\" is installed on this PC. If it is a website, go_to_website opens it", assist.Prompts[^1]);
+        Assert.Equal(IntentAction.PressKeys, repaired.Action); // Ctrl+L: the website, from the address bar
+    }
+
+    [Fact]
+    public async Task A_name_that_is_no_installed_app_is_skipped_when_the_plan_goes_to_the_website_next()
+    {
+        // 17 Dec 2026: what the model plans, 5 of 5: open_app("Flipkart"), then the website. The repair asked the person instead.
+        var assist = new Answers(
+            [Call("open_app", """{"app":"Flipkart"}"""), Call("go_to_website", """{"address":"flipkart.com"}"""), Call("search_page", """{"query":"running shoes"}""")]);
+        var (run, first) = await Say(assist, "open flipkart and search for running shoes | 0.95", FakeApp.Chrome);
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+
+        var next = Assert.Single((await Next(run, first, ActionStatus.Failed, now: FakeApp.Chrome, field: false, error: ActionErrors.AppNotFound)).Intents);
+
+        Assert.Equal(IntentAction.PressKeys, next.Action); // Ctrl+L, step 2 of the plan
+        Assert.Equal(2, Int(next, SlmEscalation.PlanStepArg));
+        Assert.Single(assist.Prompts); // no repair asked
+    }
+
+    [Fact]
+    public async Task A_repair_that_opens_the_missing_app_again_stops_the_plan()
+    {
+        var assist = new Answers(
+            [Call("open_app", """{"app":"Flipkart"}"""), Call("search_page", """{"query":"running shoes"}""")],
+            [Call("open_app", """{"app":"Flipkart"}"""), Call("search_page", """{"query":"running shoes"}""")]);
+        var (run, first) = await Say(assist, "open flipkart and search for running shoes | 0.95", FakeApp.Chrome);
+
+        var stopped = await Next(run, first, ActionStatus.Failed, now: FakeApp.Chrome, field: false, error: ActionErrors.AppNotFound);
+
+        Assert.Empty(stopped.Intents); // not asked or run a second time
+        Assert.Equal($"repair_repeats:failed:{ActionErrors.AppNotFound}", stopped.Stop!.Why);
+        Assert.Equal(1, stopped.Stop.Step);
+    }
+
     // ---- Tidying a plan (live bench, 10 Dec) ---------------------------------------------------
 
     [Fact]
@@ -373,6 +420,16 @@ public class SlmPlannerTests
         Assert.Equal(IntentAction.Invoke, first.Action);
         Assert.Equal("c2", first.Target!.ControlId);
         Assert.Equal(1, Int(first, SlmEscalation.PlanStepsArg));
+    }
+
+    [Fact]
+    public async Task A_rejected_plan_says_why_as_a_code_without_words()
+    {
+        var assist = new Answers([Call("type_text", """{"text":"Please find attached the file."}""")]);
+        var (_, intent) = await Say(assist, "i want to attach a file to this | 0.95");
+
+        Assert.Equal(IntentKind.None, intent.Kind);
+        Assert.Equal("unsaid_text", Text(intent, "slm_reject")); // for the field log: no words in it
     }
 
     [Fact]
