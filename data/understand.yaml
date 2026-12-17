@@ -178,7 +178,7 @@ slm:
   # steps run one at a time, each on a fresh screen, with one repair if a step fails. When the server
   # has no tool_model (Phi-4-mini is served), 6b picks one command from a numbered menu with model instead.
   model: phi-4-mini             # the menu model: an alias, looked up in /models
-  tool_model: qwen3-4b          # looked up in /models: OVMS's name for OpenVINO/Qwen3-4B-int4-ov
+  tool_model: qwen3-4b          # looked up in /models: OpenVINO/Qwen3-4B-int8-ov (the default since 17 Dec 2026) or -int4-ov
   tool_timeout_ms: 4000         # a tool-call answer is JSON, not one token (field runs: 0.6-2 s warm)
   cold_tool_timeout_ms: 15000   # until the server has answered once: the first request compiles the model on the GPU (third run, 10 Dec: 4 s timed out)
   max_plan_steps: 8             # more steps than this reject the whole plan

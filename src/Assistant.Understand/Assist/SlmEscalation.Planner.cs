@@ -6,6 +6,45 @@ using Assistant.Understand.Text;
 
 namespace Assistant.Understand.Assist;
 
+/// <summary>
+/// What <see cref="SlmEscalation.CheckPlanAsync"/> found for some words: the model's answer as it came, the steps the
+/// code reads from it, and what an escalation would do with them (<see cref="Verdict"/>). Nothing is run.
+/// </summary>
+/// <param name="Verdict">One of the PlanCheck.* constants.</param>
+/// <param name="Problem">Why it is not a plan (or what the model asked, for <see cref="Asks"/>); null for a plan.</param>
+/// <param name="Route">The tool the words were routed to (Phase 4 tool_choice), or null.</param>
+/// <param name="UserPrompt">The live part of the prompt as sent; the fixed part is <see cref="SlmPlanner.System"/> and the tools.</param>
+/// <param name="Reply">The model's answer, null when there was none.</param>
+/// <param name="Calls">The tool calls read from the answer, before any checking.</param>
+/// <param name="Steps">The steps the code made of them (after the checks that passed).</param>
+/// <param name="LeftOut">type_text steps dropped because their words were never said.</param>
+/// <param name="FirstStep">Step 1 bound to this screen: what Block 10 would be sent first.</param>
+public sealed record PlanCheck(string Heard, string Verdict, string? Problem, long LatencyMs, string Model, string? Route, string UserPrompt,
+    SlmToolReply? Reply, IReadOnlyList<SlmToolCall> Calls, IReadOnlyList<PlannedStep> Steps, IReadOnlyList<string> LeftOut, string? ReadBack,
+    BoundStep? FirstStep)
+{
+    /// <summary>A plan the app would run (step 1 now, the rest one at a time).</summary>
+    public const string Plan = "plan";
+
+    /// <summary>Step 1 is ui_find, or names a control not on this screen: the app would search the window and plan again.</summary>
+    public const string Searches = "searches";
+
+    /// <summary>The model made no tool call: the words are not a command.</summary>
+    public const string NotACommand = "not_a_command";
+
+    /// <summary>The model asked the person something (ask_user).</summary>
+    public const string Asks = "asks";
+
+    /// <summary>The calls were read, but a check refused them: an unknown tool, a bad argument, too many steps.</summary>
+    public const string Rejected = "rejected";
+
+    /// <summary>No answer in time, or the server failed.</summary>
+    public const string NoAnswer = "no_answer";
+
+    /// <summary>The server has no tool model (slm.tool_model), so the app would use the menu instead.</summary>
+    public const string NoToolModel = "no_tool_model";
+}
+
 /// <summary>What comes after a step of a queued plan: the next intent (or none), and a line for the person.</summary>
 /// <param name="Notice">"Stopped at step 2 of 3: ..." when the plan ended early, else null.</param>
 public sealed record PlanNext(IReadOnlyList<Intent> Intents, string? Notice = null)
@@ -136,6 +175,12 @@ public sealed partial class SlmEscalation
         var latency = watch.ElapsedMilliseconds;
         var calls = SlmTools.Calls(reply.Reply);
         var said = calls.Count == 0 ? $"\"{Short(reply.Reply.Content)}\"" : string.Join("; ", calls.Select(c => $"{c.Name}({c.RawArguments})"));
+        if (reply.Reply.Error is { } error)
+        {
+            // 16 Dec 2026: the server could not parse a call and ended the stream; the calls before it stand.
+            Log?.Invoke($"slm plan: \"{heard}\" -> the server stopped with an error after {latency} ms: {error}");
+            if (calls.Count == 0) return [Fallback(grammar, ReasonUnavailable, latency, model, null, clock)];
+        }
         if (calls.Count == 0)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> not a command ({said}) in {latency} ms");
@@ -472,7 +517,20 @@ public sealed partial class SlmEscalation
                 ToolChoice = toolChoice,
                 OnCall = onCall,
             };
+            var asking = Stopwatch.StartNew();
             var reply = await _assist.CallToolsAsync(request, timeout.Token).WaitAsync(TimeSpan.FromMilliseconds(limit), ct).ConfigureAwait(false);
+            // 16 Dec 2026 (SLM measure): about one answer in four from Qwen3-4B int4 is one token, the end of the answer,
+            // in 50-100 ms; the same words asked again usually get a plan. Asked once more, in the time that is left.
+            if (reply is { Calls.Count: 0, Error: null, Cut: false } && string.IsNullOrWhiteSpace(reply.Content) && limit - asking.ElapsedMilliseconds > 0)
+            {
+                Log?.Invoke($"slm plan: \"{heard}\" -> an empty answer in {asking.ElapsedMilliseconds} ms; asking once more");
+                var again = await _assist.CallToolsAsync(request, timeout.Token).WaitAsync(TimeSpan.FromMilliseconds(limit - asking.ElapsedMilliseconds), ct).ConfigureAwait(false);
+                if (again is not null)
+                {
+                    reply = again with { Retried = true, LatencyMs = asking.ElapsedMilliseconds };
+                    SlmRepairs.Hit("planner asked again after an empty answer");
+                }
+            }
             Prompted?.Invoke(heard, user, reply?.PromptTokens);
             return new(reply, false);
         }
@@ -556,4 +614,48 @@ public sealed partial class SlmEscalation
 
     /// <summary>Room for max_plan_steps calls with text to type.</summary>
     private const int PlannerTokens = 480;
+
+    /// <summary>
+    /// Asks the planner about <paramref name="heard"/> as an escalation would (same prompt, tools, route and time
+    /// limit) and reads the answer with the same checks as <see cref="PlanAsync"/>, in the same order, but runs
+    /// nothing, queues nothing and skips the grammar: for testing the model (the harness's :plan,
+    /// scripts/test-slm.ps1). Keep it in step with PlanAsync.
+    /// </summary>
+    public async Task<PlanCheck> CheckPlanAsync(string heard, ScreenSnapshot screen, PipelineState state, CancellationToken ct = default)
+    {
+        var user = _planner.User(heard, screen, state);
+        var route = _planner.Retrieval.Route(heard);
+        var watch = Stopwatch.StartNew();
+        PlannerReply asked = default;
+        if (_assist.SupportsTools) asked = await AskPlannerAsync(user, heard, watch, ct, route).ConfigureAwait(false);
+        var latency = watch.ElapsedMilliseconds;
+        var model = asked.Reply?.Model is { Length: > 0 } m ? m : _assist.Model;
+        PlanCheck Result(string verdict, string? problem, IReadOnlyList<SlmToolCall>? calls = null, IReadOnlyList<PlannedStep>? steps = null,
+            IReadOnlyList<string>? leftOut = null, string? readBack = null, BoundStep? first = null) =>
+            new(heard, verdict, problem, latency, model, route, user, asked.Reply, calls ?? [], steps ?? [], leftOut ?? [], readBack, first);
+
+        if (!_assist.SupportsTools) return Result(PlanCheck.NoToolModel, $"the server has no {_config.ToolModel} (slm.tool_model): the app would pick from the menu instead");
+        if (asked.Failed) return Result(PlanCheck.NoAnswer, "no answer in time, or the server failed (see the line above)");
+        if (asked.Reply is null) return Result(PlanCheck.NoAnswer, "the server refused the request with tools");
+        var calls = SlmTools.Calls(asked.Reply);
+        if (calls.Count == 0 && asked.Reply.Error is { } error) return Result(PlanCheck.NoAnswer, $"the server stopped with an error: {error}", calls);
+        if (calls.Count == 0) return Result(PlanCheck.NotACommand, null, calls);
+        var steps = _planner.Read(calls, out var problem);
+        if (steps is null) return Result(PlanCheck.Rejected, problem, calls);
+        if (steps.FirstOrDefault(s => s.Tool == SlmPlanner.AskUser) is { } ask) return Result(PlanCheck.Asks, ask.Text("question"), calls, steps);
+        var kept = SlmPlanner.KeepSaid(steps, heard, out var unsaid);
+        if (kept.Count == 0) return Result(PlanCheck.Rejected, "every step was left out: none of them was in the words said", calls, steps, unsaid);
+        var aimed = _planner.AimAtApps(kept, screen).ToList();
+        var readBack = SlmPlanner.ReadBack(aimed);
+        if (aimed.Count > _config.MaxPlanSteps)
+            return Result(PlanCheck.Rejected, $"{aimed.Count} steps, more than slm.max_plan_steps {_config.MaxPlanSteps}", calls, aimed, unsaid, readBack);
+        if (aimed[0].Tool == SlmPlanner.UiFind)
+            return Result(PlanCheck.Searches, $"step 1 is ui_find(\"{aimed[0].Text("query")}\"): the app would search the window and plan again", calls, aimed, unsaid, readBack);
+        var first = _planner.Bind(aimed[0], screen, out problem);
+        if (first is null && SlmPlanner.ContextToolNames.Contains(aimed[0].Tool))
+            return Result(PlanCheck.Searches, $"step 1's control is not on this screen ({problem}): the app would search the window for it and plan again",
+                calls, aimed, unsaid, readBack);
+        if (first is null) return Result(PlanCheck.Rejected, $"step 1: {problem}", calls, aimed, unsaid, readBack);
+        return Result(PlanCheck.Plan, null, calls, aimed, unsaid, readBack, first);
+    }
 }

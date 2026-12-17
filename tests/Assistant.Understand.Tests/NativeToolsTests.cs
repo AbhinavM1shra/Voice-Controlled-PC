@@ -73,7 +73,7 @@ public class NativeToolsTests
     {
         var planner = Planner();
         var tools = planner.Tools();
-        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], Names(tools).Take(13));
+        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "go_to_website", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], Names(tools).Take(14));
         Assert.Equal(tools.ToJsonString(), planner.Tools().ToJsonString());
         Assert.Equal(planner.System, planner.System);
         Assert.Contains("system_set(property=\"volume\", value=\"20\")", planner.System);

@@ -47,6 +47,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public const string FocusField = "focus_field";
     public const string TypeText = "type_text";
     public const string PressKeys = "press_keys";
+
+    /// <summary>
+    /// 16 Dec 2026 (SLM test, scripts/test-slm.ps1): "open a new tab and open YouTube in it" had no step to go to a
+    /// website, so the model typed the address with type_text (dropped: never said) or pressed it as keys. Run as
+    /// Ctrl+L, the address typed, Enter (<see cref="AimAtApps"/>).
+    /// </summary>
+    public const string GoToWebsite = "go_to_website";
     public const string Scroll = "scroll";
     public const string SelectAll = "select_all";
     public const string Format = "format";
@@ -125,6 +132,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
           Browser tabs are not windows: "ctrl+t" new tab, "ctrl+w" closes the tab, "ctrl+tab" next tab, "ctrl+shift+tab" previous.
           System: "volume_up", "volume_down", "volume_mute", "brightness_up", "brightness_down", "caps_lock", "play_pause";
           "times" repeats a key: volume moves 2% a press, brightness 10%.
+        - go_to_website opens a website in the browser in front, by its address ("youtube.com"). Never type an
+          address with type_text. In a new tab: press_keys(keys="ctrl+t") first.
         - format styles what was just typed (scope "that") or turns a style on or off for what is typed next ("on" / "off").
         - Most things people say near the computer are not requests to it: talking to someone, agreeing,
           thanking, thinking aloud. Then call no function and answer: none
@@ -146,6 +155,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         "take that back" -> press_keys(keys="ctrl+z")
         "jump to the end of the page" -> press_keys(keys="ctrl+end")
         "open a new tab then close it" -> press_keys(keys="ctrl+t"); press_keys(keys="ctrl+w")
+        "open a new tab and go to youtube" -> press_keys(keys="ctrl+t"); go_to_website(address="youtube.com")
+        "open gmail in chrome" -> open_app(app="chrome"); go_to_website(address="gmail.com")
         "turn the volume up a lot" -> press_keys(keys="volume_up", times=10)
         "open my inbox folder" -> click(name="Inbox")
         "scroll down a bunch" -> scroll(direction="down", amount=5)
@@ -167,6 +178,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         Function(TypeText, "Type text where the cursor is.", ("text", Str("exactly the words to type"), true)),
         Function(PressKeys, "Press keys together.", ("keys", Str("joined with +, e.g. ctrl+s, alt+f4, enter, page_down"), true),
             ("times", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 50, ["description"] = "how many times, default 1" }, false)),
+        Function(GoToWebsite, "Go to a website in the browser in front (its address bar, then Enter).",
+            ("address", Str("the site's address, e.g. youtube.com"), true)),
         Function(Scroll, "Scroll the window in front.",
             ("direction", Enum(["up", "down"]), true), ("amount", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 20 }, false)),
         Function(SelectAll, "Select all the text in the field that has focus."),
@@ -316,6 +329,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 a.Remove("control");
                 a["name"] = c.DeepClone();
             }
+            if (tool is GoToWebsite && !a.ContainsKey("address") && AddressKey(a) is { } key)
+            {
+                var address = a[key]!.DeepClone();
+                a.Remove(key);
+                a["address"] = address;
+            }
             return call with { Name = tool, Arguments = a, RawArguments = a.ToJsonString() };
         }
         var verb = name.Split('_')[0];
@@ -328,6 +347,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             "minimise_window" or "minimise" => As(Window, ("action", "minimize")),
             "maximise_window" or "maximise" => As(Window, ("action", "maximize")),
             "invoke" or "press_button" or "click_control" or "click_button" or "tap" or "toggle" => As(Click),
+            GoToWebsite or "navigate" or "navigate_to" or "open_url" or "open_website" or "open_site" or "visit" or "browse" or "go_to_url" => As(GoToWebsite),
+            "go_to" when args is not null && (args.ContainsKey("address") || AddressKey(args) is not null) => As(GoToWebsite),
             "focus" or "go_to" or "focus_control" => As(FocusField),
             "type" or "write" or "type_text" or "dictate" or "enter_text" => As(TypeText),
             "press" or "hit" or "key" or "keys" or "press_key" or "hotkey" or "shortcut" => As(PressKeys),
@@ -342,6 +363,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         };
     }
 
+    /// <summary>The argument a model put a website under, other than "address": url, website, site, link.</summary>
+    private static string? AddressKey(JsonObject args) => new[] { "url", "website", "site", "link" }.FirstOrDefault(args.ContainsKey);
+
     private static string? Check(PlannedStep step)
     {
         string? Need(string key) => step.Text(key) is null ? $"{step.Tool} without {key}" : null;
@@ -352,6 +376,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             Click or FocusField => Need("name"),
             TypeText => step.Args["text"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Length > 0 ? null : "type_text without text",
             PressKeys => Keys(step.Text("keys")) is null ? $"\"{step.Text("keys")}\" is not keys" : null,
+            GoToWebsite => Need("address") ?? (step.Text("address")!.Trim().Length is 0 or > 200 ? $"go_to_website address \"{step.Text("address")}\"" : null),
             Scroll => step.Text("direction") is "up" or "down" ? null : $"scroll direction \"{step.Text("direction")}\"",
             SelectAll => null,
             Format => step.Text("style") is { } s && Styles.Contains(s) ? (step.Text("scope") is null or "that" or "on" or "off" ? null : $"format scope \"{step.Text("scope")}\"") : $"format style \"{step.Text("style")}\"",
@@ -372,18 +397,29 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <summary>
     /// type_text steps whose words were mostly not said are taken out (live bench, 10 Dec: "I want to
     /// attach a file to this" planned typing "Please find attached the file."). Text to type comes from
-    /// the person, never from the model. Numbers pass ("six" may come back as 6).
+    /// the person, never from the model. Numbers pass ("six" may come back as 6). A web address, typed or
+    /// gone to (go_to_website), is kept when its site's name was said ("YouTube": youtube.com, 16 Dec 2026).
     /// </summary>
     public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped)
     {
-        var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var heardWords = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var said = heardWords.ToHashSet(StringComparer.Ordinal);
         dropped = [];
         var kept = new List<PlannedStep>();
         var tabs = (said.Contains("tab") || said.Contains("tabs")) && !said.Contains("window");
         var windowStep = steps.Any(s => s.Tool == Window);
+        // The keys the plan presses itself: a tab step it already has is not added again (16 Dec 2026: open_app(chrome)
+        // then ctrl+t became two new tabs).
+        var planKeys = steps.Where(s => s.Tool == PressKeys).Select(s => KeyText(s.Text("keys"))).OfType<string>().ToHashSet(StringComparer.Ordinal);
         foreach (var original in steps)
         {
-            var step = tabs ? AsTabKeys(original, said, TextNorm.Simplify(heard)) : original;
+            var asKeys = tabs ? AsTabKeys(original, said, TextNorm.Simplify(heard), planKeys) : original;
+            if (asKeys is null)
+            {
+                SlmRepairs.Hit("browser tab: window close dropped, the plan presses ctrl+w itself");
+                continue;
+            }
+            var step = asKeys;
             if (!windowStep && AsWindowStep(step, said) is { } sized)
             {
                 SlmRepairs.Hit($"keys nobody said became window {sized.Text("action")}");
@@ -391,13 +427,27 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 windowStep = true;
             }
             if (!ReferenceEquals(step, original)) SlmRepairs.Hit($"browser tab: {original.Tool} became keys");
-            if (step.Tool is TypeText or UiSetValue) // Phase 3: ui_set_value's text comes from the person too
+            if (step.Tool == GoToWebsite || (step.Tool == TypeText && IsWebAddress(step.Text("text"))))
+            {
+                var address = step.Tool == GoToWebsite ? step.Text("address")! : step.Text("text")!;
+                // A search typed in the address bar ("weather in bangalore") is words, judged as typed text is.
+                var sayable = address.Trim().Any(char.IsWhiteSpace)
+                    ? WordsSaid(TextNorm.Simplify(address).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !w.All(char.IsDigit)).ToList(), said)
+                    : SiteSaid(address, heardWords);
+                if (!sayable)
+                {
+                    SlmRepairs.Hit($"{step.Tool} dropped: the site was not said");
+                    dropped.Add(Describe(step));
+                    continue;
+                }
+            }
+            else if (step.Tool is TypeText or UiSetValue) // Phase 3: ui_set_value's text comes from the person too
             {
                 var words = TextNorm.Simplify(step.Tool == TypeText ? step.Args["text"]?.GetValue<string>() ?? "" : Plain(step.Args["value"])).Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     .Where(w => !w.All(char.IsDigit)).ToList();
                 // Words never said; or the whole utterance as the text ("send my love to everyone at
                 // home" in command mode, live bench): said, but not asked to be typed.
-                if (words.Count > 0 && (words.Count(said.Contains) < Math.Ceiling(words.Count * 0.6) || words.Count >= 0.85 * said.Count))
+                if (words.Count > 0 && (!WordsSaid(words, said) || words.Count >= 0.85 * said.Count))
                 {
                     SlmRepairs.Hit("type_text dropped: words not said");
                     dropped.Add(Describe(step));
@@ -465,7 +515,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// called New Tab). Closing the window in front becomes Ctrl+W; opening a "tab" app becomes
     /// Ctrl+T, or Ctrl+Tab when the person asked to switch.
     /// </summary>
-    private static PlannedStep AsTabKeys(PlannedStep step, HashSet<string> said, string heard)
+    /// <remarks>
+    /// 16 Dec 2026 (SLM test): when the plan presses the tab keys itself ("open a new tab and open YouTube in it" came
+    /// back as open_app(chrome); press_keys(ctrl+t)), the open_app step is left for <see cref="AimAtApps"/> (skipped
+    /// when the browser is in front already) and a window close is dropped, so no tab is opened or closed twice.
+    /// Null: drop the step.
+    /// </remarks>
+    private static PlannedStep? AsTabKeys(PlannedStep step, HashSet<string> said, string heard, IReadOnlySet<string> planKeys)
     {
         static PlannedStep Keys(string keys) => new(PressKeys, new JsonObject { ["keys"] = keys });
         // The app the model named, if the person did not say it ("close this tab" came back as
@@ -475,10 +531,76 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         // Phase 4 (desktop run, 10 Dec 22:09): "shut this notepad tab" is a tab of Notepad, not the Notepad window.
         var tabOfApp = app.Any(w => w is not ("tab" or "tabs" or "new") && (" " + heard + " ").Contains($" {w} tab", StringComparison.Ordinal));
         if (step.Tool == Window && step.Text("action")?.ToLowerInvariant() == "close" && (!appSaid || tabOfApp))
-            return Keys("ctrl+w");
+            return planKeys.Contains("ctrl+w") ? null : Keys("ctrl+w");
         if (step.Tool == OpenApp && (app.Any(w => w is "tab" or "tabs") || !appSaid))
-            return Keys(said.Overlaps(["switch", "next", "different", "other", "another"]) && !said.Contains("new") ? "ctrl+tab" : "ctrl+t");
+        {
+            var keys = said.Overlaps(["switch", "next", "different", "other", "another"]) && !said.Contains("new") ? "ctrl+tab" : "ctrl+t";
+            if (!planKeys.Contains(keys)) return Keys(keys);
+            // An app called "New Tab" is never right; any other app (the browser) is.
+            return app.Any(w => w is "tab" or "tabs") ? null : step;
+        }
         return step;
+    }
+
+    /// <summary>"ctrl+t", "Ctrl + T": the keys as one comparable string, or null when they are not keys.</summary>
+    private static string? KeyText(string? keys) => Keys(keys) is { } parsed ? string.Join("+", parsed) : null;
+
+    /// <summary>Most of the words were said (numbers aside): text to type comes from the person.</summary>
+    private static bool WordsSaid(IReadOnlyList<string> words, HashSet<string> said) =>
+        words.Count == 0 || words.Count(said.Contains) >= Math.Ceiling(words.Count * 0.6);
+
+    /// <summary>"https://www.youtube.com", "www.bbc.co.uk", "gmail.com/inbox": one word with a site's name and ending.</summary>
+    public static bool IsWebAddress(string? text)
+    {
+        var t = text?.Trim() ?? "";
+        if (t.Length == 0 || t.Any(char.IsWhiteSpace)) return false;
+        if (t.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || t.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) return true;
+        var labels = t.Split('/', '?', '#')[0].Split('.');
+        return labels.Length >= 2 && labels.All(l => l.Length > 0 && l.All(c => char.IsLetterOrDigit(c) || c == '-'))
+            && labels[^1].Length >= 2 && labels[^1].All(char.IsLetter);
+    }
+
+    /// <summary>The names in a site's address, without the scheme, "www" and the endings: "mail.google.com" -> mail, google.</summary>
+    public static IReadOnlyList<string> SiteNames(string address)
+    {
+        var t = address.Trim().ToLowerInvariant();
+        foreach (var scheme in new[] { "https://", "http://" })
+        {
+            if (t.StartsWith(scheme, StringComparison.Ordinal)) t = t[scheme.Length..];
+        }
+        var labels = t.Split('/', '?', '#')[0].Split('.', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (labels.Count >= 2) labels.RemoveAt(labels.Count - 1);
+        labels.RemoveAll(l => l is "www" or "m" or "co" or "com" or "org" or "net" or "gov" or "ac" or "edu");
+        return [.. labels.Select(l => l.Replace("-", "", StringComparison.Ordinal)).Where(l => l.Length > 0)];
+    }
+
+    /// <summary>One of the site's names was said, as one word or run together ("you tube": youtube).</summary>
+    private static bool SiteSaid(string address, IReadOnlyList<string> heardWords)
+    {
+        var heard = new HashSet<string>(heardWords, StringComparer.Ordinal);
+        for (var i = 0; i + 1 < heardWords.Count; i++)
+        {
+            heard.Add(heardWords[i] + heardWords[i + 1]);
+            if (i + 2 < heardWords.Count) heard.Add(heardWords[i] + heardWords[i + 1] + heardWords[i + 2]);
+        }
+        return SiteNames(address).Any(heard.Contains);
+    }
+
+    /// <summary>
+    /// go_to_website as the steps Block 10 runs: Ctrl+L (the address bar), the address typed, Enter. A bare name
+    /// gets ".com" ("youtube"); a search ("weather in bangalore") is typed as it is, and the browser searches.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep> WebsiteSteps(PlannedStep step)
+    {
+        var address = step.Text("address")!.Trim();
+        if (!IsWebAddress(address) && !address.Any(char.IsWhiteSpace) && address.All(c => char.IsLetterOrDigit(c) || c == '-')) address += ".com";
+        return
+        [
+            new(PressKeys, new JsonObject { ["keys"] = "ctrl+l" }),
+            new(TypeText, new JsonObject { ["text"] = address }),
+            new(PressKeys, new JsonObject { ["keys"] = "enter" }),
+        ];
     }
 
     /// <summary>
@@ -569,6 +691,11 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     continue;
                 }
                 inFront = step.Text("app");
+            }
+            else if (step.Tool == GoToWebsite)
+            {
+                result.AddRange(WebsiteSteps(step));
+                continue;
             }
             result.Add(step with { Args = args });
         }
@@ -838,6 +965,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         Click => $"click {step.Text("name")}",
         FocusField => $"go to {step.Text("name")}",
         TypeText => $"type “{Shorten(step.Args["text"]?.GetValue<string>() ?? "")}”",
+        GoToWebsite => $"go to {step.Text("address")}",
         PressKeys => $"press {KeyWireNames.Display(Keys(step.Text("keys")) ?? [])}" + (Times(step) is int t and > 1 ? $" {t} times" : ""),
         Scroll => $"scroll {step.Text("direction")}" + (step.Number("amount") is int n ? $" {n}" : ""),
         SelectAll => "select all",

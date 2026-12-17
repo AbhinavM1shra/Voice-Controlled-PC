@@ -331,6 +331,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 PromptTokens = reader.PromptTokens,
                 Cut = cut,
                 FirstCallMs = firstCall,
+                Error = reader.Error,
             };
         }
         catch (HttpRequestException e)

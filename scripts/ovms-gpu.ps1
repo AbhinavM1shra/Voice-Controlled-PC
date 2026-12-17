@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     Block 6b: OpenVINO Model Server on the Arc GPU, at http://127.0.0.1:8000/v1. Qwen3-4B with
-    tool calls (default, issue 7), Phi-4-mini for the menu (-Model Phi4), or the fine-tuned
-    Phi-4-mini menu model (-Model Phi4Menu).
+    tool calls (default, issue 7), the same model in int8 (-Model Qwen3Int8), Phi-4-mini for the
+    menu (-Model Phi4), or the fine-tuned Phi-4-mini menu model (-Model Phi4Menu).
 
 .DESCRIPTION
     -Model Qwen3 (plans with tool calls): OpenVINO/Qwen3-4B-int4-ov (INT4 symmetric, group size 128,
@@ -12,6 +12,10 @@
     per request. This script does not download anything: if the model is not there it prints the
     one command that pulls it and stops. If the model was pulled without the tool parser, it says
     so and prints the command that rewrites its graph.pbtxt.
+
+    -Model Qwen3Int8 (16 Dec 2026): OpenVINO/Qwen3-4B-int8-ov (about 4 GB), served the same way. The int4
+    model writes stray tokens where </tool_call> belongs and sometimes ends its answer at once
+    (scripts\test-slm.ps1 -Repeat 10); this is for measuring whether int8 does better.
 
     -Model Phi4 (menu): OpenVINO/Phi-4-mini-instruct-int4-ov with the graph.pbtxt in its
     own folder, as Block 6b used before issue 7. Nothing in that folder is changed.
@@ -33,12 +37,14 @@
 .EXAMPLE
     .\scripts\ovms-gpu.ps1
 .EXAMPLE
+    .\scripts\ovms-gpu.ps1 -Model Qwen3Int8
+.EXAMPLE
     .\scripts\ovms-gpu.ps1 -Model Phi4
 .EXAMPLE
     .\scripts\ovms-gpu.ps1 -Model Phi4Menu
 #>
 param(
-    [ValidateSet('Qwen3', 'Phi4', 'Phi4Menu')][string]$Model = 'Qwen3',
+    [ValidateSet('Qwen3', 'Qwen3Int8', 'Phi4', 'Phi4Menu')][string]$Model = 'Qwen3',
     [string]$Ovms = "$env:USERPROFILE\ovms\ovms.exe",
     [string]$Repository,
     [string]$CacheDir,
@@ -53,6 +59,17 @@ if (-not $Repository) {
     while ($root -and -not (Test-Path (Join-Path $root 'Assistant.slnx'))) { $root = Split-Path $root }
     if (-not $root) { $root = Split-Path $PSScriptRoot }
     $Repository = Join-Path $root 'models'
+    # 17 Dec 2026: models pulled with ovms --pull may live in %USERPROFILE%\ovms-models instead.
+    $userModels = Join-Path $env:USERPROFILE 'ovms-models'
+    if (-not (Test-Path (Join-Path $Repository 'OpenVINO\Qwen3-4B-int4-ov\graph.pbtxt')) -and
+        -not (Test-Path (Join-Path $Repository 'OpenVINO\Qwen3-4B-int8-ov\graph.pbtxt')) -and (Test-Path $userModels)) {
+        $Repository = $userModels
+    }
+}
+# 17 Dec 2026: with no -Model given (the voice app's own start), the int8 Qwen3-4B is used when it is there:
+# it plans right about twice as often as int4 (scripts\test-slm.ps1 -Repeat 10: 82% against 42%), a bit slower.
+if (-not $PSBoundParameters.ContainsKey('Model') -and (Test-Path (Join-Path $Repository 'OpenVINO\Qwen3-4B-int8-ov\graph.pbtxt'))) {
+    $Model = 'Qwen3Int8'
 }
 if (-not $CacheDir) { $CacheDir = Join-Path $Repository '.ov_cache' }
 
@@ -83,12 +100,13 @@ if ($Model -eq 'Phi4') {
     return
 }
 
-$name = 'OpenVINO/Qwen3-4B-int4-ov'
+$name = if ($Model -eq 'Qwen3Int8') { 'OpenVINO/Qwen3-4B-int8-ov' } else { 'OpenVINO/Qwen3-4B-int4-ov' }
+$size = if ($Model -eq 'Qwen3Int8') { '4 GB' } else { '2.3 GB' }
 $path = Join-Path $Repository $name
 $pull = "& `"$Ovms`" --pull --source_model $name --model_repository_path `"$Repository`" " +
         '--task text_generation --target_device GPU --tool_parser hermes3 --reasoning_parser qwen3 --enable_prefix_caching true'
 if (-not (Test-Path "$path\graph.pbtxt")) {
-    throw "No $name in $Repository. Download it once (about 2.3 GB from Hugging Face):`n  $pull"
+    throw "No $name in $Repository. Download it once (about $size from Hugging Face):`n  $pull"
 }
 if (-not (Select-String -Path "$path\graph.pbtxt" -Pattern 'tool_parser' -Quiet)) {
     throw "$path\graph.pbtxt has no tool parser, so tool calls would come back as text. Rewrite the graph (no new download):`n  $pull --overwrite_models"

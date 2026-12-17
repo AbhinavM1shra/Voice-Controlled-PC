@@ -1,0 +1,45 @@
+# Requests for scripts\test-slm.ps1 -File scripts\slm-test-sentences.txt (add -Repeat 10 to measure)
+# One per line, as a person would say it; lines starting with # are skipped.
+# The screen is Chrome on a new tab unless you pass -App Word or -App Outlook (or put ":app word" on a line).
+#
+# After "=>": the plan that is right, as the app would run it (after the code's own checks).
+#   Steps are separated by ";", other right answers for one step by "|", other right plans by "||".
+#   open APP        an app, or a settings page (part of the name is enough: "open word")
+#   keys KEYS       press_keys, e.g. keys ctrl+t (keys volume_down x5 for times)
+#   type TEXT       type_text; capitals and punctuation do not count
+#   go SITE         go to a website: Ctrl+L, the address, Enter ("go youtube" is right for youtube.com
+#                   and https://www.youtube.com); for a search in the address bar, its words
+#   click NAME      click a button or control (part of its name is enough)
+#   focus NAME      go to a field
+#   window ACTION   minimize, maximize, restore, close
+#   format STYLE    bold, italic, underline, ... (format bold on: the scope must match too)
+#   set PROPERTY V  system_set: set volume 20, set mute on; "-" or "+" is any change down or up
+#   get PROPERTY    system_get
+#   scroll up|down, select all
+#   ask             the model asks the person a question
+#   none            nothing is run (not a command)
+
+# Browser, more than one step
+Open a new tab and open YouTube in it. => keys ctrl+t; go youtube || keys ctrl+t; type youtube.com; keys enter
+Open a new tab and search for weather in Bangalore. => keys ctrl+t; go weather in bangalore || keys ctrl+t; type weather in bangalore; keys enter
+Go back and reload the page. => keys alt+left | click back; keys f5 | keys ctrl+r | click reload
+Bookmark this tab and then close it. => click bookmark this tab | keys ctrl+d; keys ctrl+w
+Open a new tab, go to gmail.com and press enter. => keys ctrl+t; go gmail || keys ctrl+t; go gmail; keys enter
+Open Wikipedia in a new tab. => keys ctrl+t; go wikipedia
+Close this tab and open Amazon. => keys ctrl+w; keys ctrl+t; go amazon || keys ctrl+w; go amazon
+
+# Other apps
+Open Notepad and type hello world. => open notepad; type hello world
+Switch to Word and make the text bold. => open word; format bold || open word; select all; format bold
+Open Outlook and click Send. => open outlook; click send
+Minimize this window and open the calculator. => window minimize; open calculator
+Open Notepad, type shopping list and save it. => open notepad; type shopping list; keys ctrl+s
+
+# Settings and system
+Turn the volume down to 20 and mute it. => set volume 20; set mute on
+Switch to dark mode and make the screen a bit dimmer. => set dark_mode on; set brightness -
+Open Bluetooth settings. => open bluetooth
+
+# Not a command: the model should make no tool call
+Can you hear me okay? => none
+I'll call you back after lunch. => none

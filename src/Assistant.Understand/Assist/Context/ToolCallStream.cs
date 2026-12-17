@@ -29,6 +29,12 @@ public sealed class ToolCallStream
     public int? PromptTokens { get; private set; }
 
     /// <summary>
+    /// 16 Dec 2026: OVMS ends a stream it cannot parse with data: {"error": {"message": "Generated tool call structure is
+    /// not valid"}}. The call it was in the middle of is left out; the ones before it stand.
+    /// </summary>
+    public string? Error { get; private set; }
+
+    /// <summary>
     /// Reads one line of the stream. Returns the calls that this line completed (usually none or
     /// one; at the end, the last).
     /// </summary>
@@ -47,6 +53,11 @@ public sealed class ToolCallStream
             return [];
         }
         if (chunk?["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p)) PromptTokens = p;
+        if (chunk?["error"] is { } error)
+        {
+            Error = error["message"] is JsonValue m && m.TryGetValue<string>(out var message) ? message : error.ToJsonString();
+            return [];
+        }
         // The last chunk (usage) has "choices": [].
         var choice = chunk?["choices"] is JsonArray { Count: > 0 } choices ? choices[0] : null;
         var delta = choice?["delta"];
@@ -79,7 +90,9 @@ public sealed class ToolCallStream
         if (Finished) return [];
         Finished = true;
         var done = new List<SlmToolCall>();
-        while (_completed < _calls.Count) done.Add(Complete(_completed++));
+        // After an error, the last call started is the one the server could not parse.
+        var whole = Error is null ? _calls.Count : _calls.Count - 1;
+        while (_completed < whole) done.Add(Complete(_completed++));
         return done;
     }
 

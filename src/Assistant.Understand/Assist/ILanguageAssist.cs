@@ -55,7 +55,14 @@ public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, Syst
 }
 
 /// <summary>One function call as the server returned it. <paramref name="Arguments"/> is null when they were not a JSON object.</summary>
-public sealed record SlmToolCall(string Name, JsonObject? Arguments, string RawArguments);
+public sealed record SlmToolCall(string Name, JsonObject? Arguments, string RawArguments)
+{
+    /// <summary>
+    /// Text the server left after the arguments' JSON object (16 Dec 2026: when Qwen3 garbles &lt;/tool_call&gt;, the next
+    /// calls land here), or null. <see cref="SlmTools.Calls"/> reads calls out of it.
+    /// </summary>
+    public string? After { get; init; }
+}
 
 /// <summary>
 /// What came back: the calls in order, and any text (a "none", or calls the server's parser left
@@ -75,6 +82,12 @@ public sealed record SlmToolReply(IReadOnlyList<SlmToolCall> Calls, string Conte
 
     /// <summary>Phase 3: when the first call was complete (streamed answers only).</summary>
     public long? FirstCallMs { get; init; }
+
+    /// <summary>An error the server sent in the stream ("Generated tool call structure is not valid"); the call it broke is left out.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>The first answer was empty (no call, no text) and this is the second (<see cref="SlmEscalation"/>'s planner).</summary>
+    public bool Retried { get; init; }
 }
 
 /// <summary>For <c>:slm status</c>.</summary>

@@ -14,7 +14,7 @@ Microphone audio is never written to disk.
 | Git | cloning this repository | git-scm.com |
 | .NET 10 SDK | building and running | dotnet.microsoft.com. A per-user install in `%USERPROFILE%\.dotnet` works too: use `scripts\run.ps1` (below). |
 | Speech models, about 1 GB on disk | listening | `scripts\get-models.ps1` (below) |
-| Optional: OpenVINO Model Server and Qwen3-4B (about 2.3 GB), on an Intel GPU | requests the grammar does not know | [The language model](#the-language-model-optional) |
+| Optional: OpenVINO Model Server and Qwen3-4B (about 4 GB), on an Intel GPU | requests the grammar does not know | [The language model](#the-language-model-optional) |
 
 The first build downloads NuGet packages, and the scripts download the models, so internet is
 needed once. After that everything runs on this PC.
@@ -105,12 +105,19 @@ driver. To install the server once:
 3. Unzip it so that the server is at `%USERPROFILE%\ovms\ovms.exe` (elsewhere: pass `-Ovms <path>`
    to `scripts\ovms-gpu.ps1`).
 
-If the model is not downloaded yet, run the script once; it prints the one command that gets it
-(about 2.3 GB, into `models\OpenVINO\Qwen3-4B-int4-ov`):
+The model is Qwen3-4B in int8, `OpenVINO/Qwen3-4B-int8-ov` (about 4 GB). The script looks for it in
+`models\` and in `%USERPROFILE%\ovms-models`. If it is not downloaded yet, run the script once with
+`-Model Qwen3Int8`; it prints the one command that gets it:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1
+powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1 -Model Qwen3Int8
 ```
+
+Without int8, the script serves the int4 model, `OpenVINO/Qwen3-4B-int4-ov` (about 2.3 GB; `-Model Qwen3`
+asks for it). int4 answers sooner but plans right far less often: on the 17 sample requests in
+`scripts\slm-test-sentences.txt`, asked 10 times each, int8 was right 82% of the time and int4 42%.
+`scripts\test-slm.ps1` sends a request straight to the model and shows its steps; with
+`-File scripts\slm-test-sentences.txt -Repeat 10` it repeats that measurement.
 
 If the server has no Qwen3-4B (`-Model Phi4` or `-Model Phi4Menu` serves Phi-4-mini), the model picks
 one command from a numbered menu instead of planning.
