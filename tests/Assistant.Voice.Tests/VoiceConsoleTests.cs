@@ -252,6 +252,26 @@ public class VoiceLogTests
         Assert.False(VoiceLog.StopEntry(3, stop).ContainsKey("controls")); // as before when no screen is given
     }
 
+    [Theory]
+    [InlineData("step1_not_found", true)]
+    [InlineData("not_on_screen", true)]
+    [InlineData("unsaid_text", false)]
+    [InlineData(null, false)]
+    public void Only_a_plan_whose_first_step_is_not_on_screen_reads_the_page_text(string? reject, bool retried)
+    {
+        // 17 Dec 2026 live run 14:44:50-58: a product named on a shop page, only as text there.
+        var args = new JsonObject { ["reason"] = "slm_invalid" };
+        if (reject is not null) args["slm_reject"] = reject;
+        var none = new Intent
+        {
+            TMs = 1000, IntentId = 4, UtteranceId = 1, SnapshotId = 1, Source = IntentSource.Speech,
+            Kind = IntentKind.None, Action = IntentAction.None, Target = null, Args = args, Confidence = 0.8, TStartMs = 0, TEndMs = 900,
+        };
+
+        Assert.Equal(retried, VoiceSession.PlanMissedScreen([(null!, none)]) is not null);
+        Assert.Null(VoiceSession.PlanMissedScreen([(null!, none), (null!, none)])); // a spoken list: not this
+    }
+
     [Fact]
     public void A_window_is_the_same_by_its_process_and_title()
     {

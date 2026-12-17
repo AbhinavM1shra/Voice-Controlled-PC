@@ -504,6 +504,19 @@ public sealed class VoiceSession : IAsyncDisposable
 
         var listening = _mode.Current; // the mode the words were heard in (feedback logs dictation mode only)
         var results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
+        // 17 Dec 2026 (live run 14:44:50-58): three requests to click a product on a shop page were rejected, since what
+        // they named was only text on the page; "click Nike" right after worked, as only a command's miss read the page
+        // with OCR. Block 6b's first step not on screen gets the same second chance, once.
+        if (PlanMissedScreen(results) is { } missed && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null)
+            && _ocr is not null && !Options.NoOcr && OnOwnConsole() is null
+            && await OcrFuseAsync(snapshot, OcrTrigger.SecondChance, times).ConfigureAwait(false) is { } withText)
+        {
+            snapshot = withText;
+            Prepare(snapshot);
+            times.Controls = snapshot.Controls.Count;
+            _pipeline.NotSent(missed.IntentId);
+            results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
+        }
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results);
         var actions = new List<ActionResult>();
@@ -633,6 +646,11 @@ public sealed class VoiceSession : IAsyncDisposable
 
     /// <summary>How long a new window gets to draw its controls before block 6b reads it for the next round.</summary>
     private static readonly TimeSpan SettleBeforeNextRound = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>17 Dec 2026: the one result is Block 6b's plan rejected because its first step names nothing on screen.</summary>
+    public static Intent? PlanMissedScreen(IReadOnlyList<(ModeDecision decision, Intent? intent)> results) =>
+        results is [(_, { Kind: IntentKind.None } intent)]
+        && intent.Args["slm_reject"]?.GetValue<string>() is "step1_not_found" or "not_on_screen" ? intent : null;
 
     /// <summary>17 Dec 2026: how long a command said after another that changed the window waits for that change to show.</summary>
     private static readonly TimeSpan WindowChangeWait = TimeSpan.FromSeconds(3);

@@ -233,6 +233,31 @@ public class SearchPageTests
         Assert.Equal(1102, typing.SnapshotId); // bound in Notepad, not on the screen read before it came up
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_click_is_never_aimed_at_the_page_itself(bool linkThere)
+    {
+        // 17 Dec 2026 live run 14:53: click("amazon") was matched to the page (its Document), whose middle was clicked.
+        var assist = new Answers([Call("go_to_website", """{"address":"amazon.com"}"""), Call("click", """{"name":"amazon"}""")]);
+        var (run, first) = await Say(assist, "take me to amazon.com and press the amazon thing there | 0.95");
+        var intent = first;
+        for (var n = 0; n < 2; n++) intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
+        Assert.Equal("press_keys enter", Did(intent));
+        var page = new ControlInfo("", "Amazon.com. Spend less. Smile more.", "Document", "", [0, 120, 1920, 900], [ControlPattern.Scroll], true);
+        var link = new ControlInfo("", "Amazon", "Hyperlink", "", [20, 130, 120, 40], [ControlPattern.Invoke], true);
+        var screen = linkThere ? Page(1200, "Amazon.com", "amazon.com", page, link) : Page(1200, "Amazon.com", "amazon.com", page);
+
+        var next = await Next(run, intent, screen);
+
+        if (linkThere) Assert.Equal("invoke Amazon (Hyperlink)", Did(Assert.Single(next.Intents)));
+        else
+        {
+            Assert.Empty(next.Intents); // not the page: the repair found nothing, and the plan stops and says so
+            Assert.NotNull(next.Stop);
+        }
+    }
+
     [Fact]
     public async Task A_step_that_changed_no_title_goes_on_at_once()
     {

@@ -581,6 +581,11 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         words.Count == 0 || words.Count(said.Contains) >= Math.Ceiling(words.Count * 0.6);
 
     /// <summary>"https://www.youtube.com", "www.bbc.co.uk", "gmail.com/inbox": one word with a site's name and ending.</summary>
+    /// <summary>17 Dec 2026: a whole region (a page, a pane) with nothing to press on it: not a click target.</summary>
+    private static bool IsRegion(ControlInfo control) =>
+        control.ControlType is "Document" or "Pane"
+        && !control.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.Toggle or ControlPattern.SelectionItem or ControlPattern.ExpandCollapse);
+
     /// <summary>17 Dec 2026: the steps from <paramref name="index"/> go to a website: Ctrl+L, then a web address typed.</summary>
     public static bool GoesToWebsite(IReadOnlyList<PlannedStep> steps, int index) =>
         index >= 0 && index + 1 < steps.Count && steps[index].Tool == PressKeys && KeyText(steps[index].Text("keys")) == "ctrl+l"
@@ -857,7 +862,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             case Click or FocusField:
             {
                 var name = ControlName(step.Text("name")!);
-                var controls = screen.Controls.Where(c => !c.Patterns.Contains(ControlPattern.Window)).ToList();
+                // 17 Dec 2026 (live run 14:53): click("amazon") was matched to the web page itself (a Document named
+                // "Amazon.com. Spend less. ..."), and clicking it clicks the middle of the page. A region is focused,
+                // never clicked.
+                var controls = screen.Controls.Where(c => !c.Patterns.Contains(ControlPattern.Window) && (step.Tool == FocusField || !IsRegion(c))).ToList();
                 var ranked = matcher.Rank(name, controls);
                 if ((ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept)) && Bare(name) is { } bare)
                     ranked = matcher.Rank(bare, controls); // "the send button" -> "send"
