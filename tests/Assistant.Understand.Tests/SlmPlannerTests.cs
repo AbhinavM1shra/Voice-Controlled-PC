@@ -111,7 +111,7 @@ public class SlmPlannerTests
         Assert.Contains("button \"Send\"", prompt);
         Assert.DoesNotContain("c1:", prompt);
         var names = assist.Tools!.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToList();
-        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "go_to_website", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], names.Take(14));
+        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "go_to_website", "search_page", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], names.Take(15));
     }
 
     [Fact]

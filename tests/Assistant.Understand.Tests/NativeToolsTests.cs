@@ -73,11 +73,11 @@ public class NativeToolsTests
     {
         var planner = Planner();
         var tools = planner.Tools();
-        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "go_to_website", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], Names(tools).Take(14));
+        Assert.Equal(["open_app", "window", "click", "focus_field", "type_text", "press_keys", "go_to_website", "search_page", "scroll", "select_all", "format", "ask_user", "system_get", "system_set", "open"], Names(tools).Take(15));
         Assert.Equal(tools.ToJsonString(), planner.Tools().ToJsonString());
         Assert.Equal(planner.System, planner.System);
         Assert.Contains("system_set(property=\"volume\", value=\"20\")", planner.System);
-        var properties = tools[11]!["function"]!["parameters"]!["properties"]!["property"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>());
+        var properties = tools[12]!["function"]!["parameters"]!["properties"]!["property"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>());
         Assert.Equal(SlmPlanner.SystemProperties, properties);
     }
 

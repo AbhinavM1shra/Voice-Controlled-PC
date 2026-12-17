@@ -42,7 +42,8 @@ public interface IUnderstandPipeline
     /// A step of a queued 6b plan has a result: the next step bound to <paramref name="screen"/>
     /// (captured after that step ran), a repair, or nothing (see <see cref="SlmEscalation.NextAsync"/>).
     /// </summary>
-    Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default) =>
+    Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default,
+        Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null) =>
         Task.FromResult(PlanNext.Nothing);
 }
 
@@ -217,10 +218,18 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public static bool ChangesWindow(IntentAction action) =>
         action is IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
 
-    public async Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default)
+    /// <param name="recapture">17 Dec 2026: reads the screen again, for a step whose control is not there yet (see <see cref="SlmEscalation.NextAsync"/>).</param>
+    public async Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default,
+        Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null)
     {
         State.Observe(screen);
-        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+        var observed = recapture is null ? null : new Func<CancellationToken, Task<ScreenSnapshot>>(async c =>
+        {
+            screen = await recapture(c).ConfigureAwait(false);
+            State.Observe(screen);
+            return screen;
+        });
+        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct, observed).ConfigureAwait(false);
         foreach (var intent in next.Intents)
         {
             var before = State.Save();

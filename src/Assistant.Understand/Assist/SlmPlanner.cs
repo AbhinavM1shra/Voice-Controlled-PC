@@ -54,6 +54,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// Ctrl+L, the address typed, Enter (<see cref="AimAtApps"/>).
     /// </summary>
     public const string GoToWebsite = "go_to_website";
+
+    /// <summary>
+    /// 17 Dec 2026 (live run: "open YouTube and search for Virat Kohli" clicked "Search with your voice"): search the
+    /// website in front with its own search box. No site is named anywhere: when its turn comes, the box is found
+    /// on the page as it is then (<see cref="SearchBox"/>), and the step runs as focus, the words typed, Enter.
+    /// </summary>
+    public const string SearchPage = "search_page";
     public const string Scroll = "scroll";
     public const string SelectAll = "select_all";
     public const string Format = "format";
@@ -134,6 +141,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
           "times" repeats a key: volume moves 2% a press, brightness 10%.
         - go_to_website opens a website in the browser in front, by its address ("youtube.com"). Never type an
           address with type_text. In a new tab: press_keys(keys="ctrl+t") first.
+        - search_page searches the website in front with its own search box: never click a search button or
+          type the words yourself. After go_to_website when the site is not open yet.
         - format styles what was just typed (scope "that") or turns a style on or off for what is typed next ("on" / "off").
         - Most things people say near the computer are not requests to it: talking to someone, agreeing,
           thanking, thinking aloud. Then call no function and answer: none
@@ -157,6 +166,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         "open a new tab then close it" -> press_keys(keys="ctrl+t"); press_keys(keys="ctrl+w")
         "open a new tab and go to youtube" -> press_keys(keys="ctrl+t"); go_to_website(address="youtube.com")
         "open gmail in chrome" -> open_app(app="chrome"); go_to_website(address="gmail.com")
+        "go to wikipedia and look up black holes" -> go_to_website(address="wikipedia.org"); search_page(query="black holes")
         "turn the volume up a lot" -> press_keys(keys="volume_up", times=10)
         "open my inbox folder" -> click(name="Inbox")
         "scroll down a bunch" -> scroll(direction="down", amount=5)
@@ -180,6 +190,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             ("times", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 50, ["description"] = "how many times, default 1" }, false)),
         Function(GoToWebsite, "Go to a website in the browser in front (its address bar, then Enter).",
             ("address", Str("the site's address, e.g. youtube.com"), true)),
+        Function(SearchPage, "Search the website in front with its own search box (the words typed there, then Enter).",
+            ("query", Str("the words to search for, exactly as the person said them"), true)),
         Function(Scroll, "Scroll the window in front.",
             ("direction", Enum(["up", "down"]), true), ("amount", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 20 }, false)),
         Function(SelectAll, "Select all the text in the field that has focus."),
@@ -335,6 +347,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 a.Remove(key);
                 a["address"] = address;
             }
+            if (tool is SearchPage && !a.ContainsKey("query") && new[] { "text", "term", "terms", "q", "keywords", "search" }.FirstOrDefault(a.ContainsKey) is { } words)
+            {
+                var query = a[words]!.DeepClone();
+                a.Remove(words);
+                a["query"] = query;
+            }
             return call with { Name = tool, Arguments = a, RawArguments = a.ToJsonString() };
         }
         var verb = name.Split('_')[0];
@@ -349,6 +367,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             "invoke" or "press_button" or "click_control" or "click_button" or "tap" or "toggle" => As(Click),
             GoToWebsite or "navigate" or "navigate_to" or "open_url" or "open_website" or "open_site" or "visit" or "browse" or "go_to_url" => As(GoToWebsite),
             "go_to" when args is not null && (args.ContainsKey("address") || AddressKey(args) is not null) => As(GoToWebsite),
+            SearchPage or "search" or "search_site" or "search_website" or "site_search" or "search_on_site" or "search_for" => As(SearchPage),
             "focus" or "go_to" or "focus_control" => As(FocusField),
             "type" or "write" or "type_text" or "dictate" or "enter_text" => As(TypeText),
             "press" or "hit" or "key" or "keys" or "press_key" or "hotkey" or "shortcut" => As(PressKeys),
@@ -377,6 +396,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             TypeText => step.Args["text"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Length > 0 ? null : "type_text without text",
             PressKeys => Keys(step.Text("keys")) is null ? $"\"{step.Text("keys")}\" is not keys" : null,
             GoToWebsite => Need("address") ?? (step.Text("address")!.Trim().Length is 0 or > 200 ? $"go_to_website address \"{step.Text("address")}\"" : null),
+            SearchPage => Need("query") ?? (step.Text("query")!.Trim().Length is 0 or > 200 ? $"search_page query \"{step.Text("query")}\"" : null),
             Scroll => step.Text("direction") is "up" or "down" ? null : $"scroll direction \"{step.Text("direction")}\"",
             SelectAll => null,
             Format => step.Text("style") is { } s && Styles.Contains(s) ? (step.Text("scope") is null or "that" or "on" or "off" ? null : $"format scope \"{step.Text("scope")}\"") : $"format style \"{step.Text("style")}\"",
@@ -433,10 +453,21 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 // A search typed in the address bar ("weather in bangalore") is words, judged as typed text is.
                 var sayable = address.Trim().Any(char.IsWhiteSpace)
                     ? WordsSaid(TextNorm.Simplify(address).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !w.All(char.IsDigit)).ToList(), said)
-                    : SiteSaid(address, heardWords);
+                    : SiteSaid(address, heardWords) && WordsSaid(QueryWords(address), said); // 17 Dec 2026: a search the model wrote into the address
                 if (!sayable)
                 {
                     SlmRepairs.Hit($"{step.Tool} dropped: the site was not said");
+                    dropped.Add(Describe(step));
+                    continue;
+                }
+            }
+            else if (step.Tool == SearchPage)
+            {
+                // 17 Dec 2026: the words searched for come from the person, as typed text does.
+                var words = TextNorm.Simplify(step.Text("query") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !w.All(char.IsDigit)).ToList();
+                if (words.Count == 0 || !WordsSaid(words, said))
+                {
+                    SlmRepairs.Hit("search_page dropped: words not said");
                     dropped.Add(Describe(step));
                     continue;
                 }
@@ -603,6 +634,45 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         ];
     }
 
+    /// <summary>The words in a web address's query string ("results?search_query=virat+kohli": virat, kohli), numbers aside.</summary>
+    public static List<string> QueryWords(string address)
+    {
+        var at = address.IndexOf('?');
+        if (at < 0) return [];
+        var values = address[(at + 1)..].Split('#')[0].Split('&').Select(p => p.Contains('=') ? p[(p.IndexOf('=') + 1)..] : p);
+        var text = string.Join(' ', values.Select(v => Uri.UnescapeDataString(v.Replace('+', ' '))));
+        return [.. TextNorm.Simplify(text).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !w.All(char.IsDigit))];
+    }
+
+    /// <summary>A FocusField step's control id on the screen it was made for (<see cref="SearchSteps"/>); never from the model.</summary>
+    public const string ScreenControlArg = "screen_control_id";
+
+    /// <summary>
+    /// 17 Dec 2026: the search box of the website in front, for any site: a box that takes text (an edit, or a combo
+    /// box) whose name says search, in the page rather than a toolbar (the browser's own address bar is in one), and
+    /// not holding a web address (an address bar does). The widest one when there are several. Null: none on screen.
+    /// </summary>
+    public static ControlInfo? SearchBox(ScreenSnapshot screen) => screen.Controls
+        .Where(c => c.Enabled && (c.ControlType == "Edit" || c.ControlType == "ComboBox")
+            && TextNorm.Simplify(c.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("search")
+            && c.Landmark is null or "content" or "dialog"
+            && !(c.State is { } state && state.StartsWith("value=", StringComparison.Ordinal) && IsWebAddress(state["value=".Length..])))
+        .OrderBy(c => c.Landmark == "content" ? 0 : 1)
+        .ThenBy(c => c.Patterns.Contains(ControlPattern.Value) ? 0 : 1)
+        .ThenByDescending(c => c.Rect.Count == 4 ? c.Rect[2] : 0)
+        .FirstOrDefault();
+
+    /// <summary>
+    /// search_page as the steps Block 10 runs on <paramref name="screen"/>: the page's search box focused, the words
+    /// typed, Enter. Null when the page shows no search box (<see cref="SearchBox"/>).
+    /// </summary>
+    public static IReadOnlyList<PlannedStep>? SearchSteps(PlannedStep step, ScreenSnapshot screen) => SearchBox(screen) is not { } box ? null :
+    [
+        new(FocusField, new JsonObject { ["name"] = box.Name, [ScreenControlArg] = box.Id }),
+        new(TypeText, new JsonObject { ["text"] = step.Text("query")!.Trim() }),
+        new(PressKeys, new JsonObject { ["keys"] = "enter" }),
+    ];
+
     /// <summary>
     /// Phase 2: words that name each system property; a system_get / system_set step needs one of them
     /// in what was said (planner bench, 10 Dec: "turn on night light" came back as dark_mode on,
@@ -662,10 +732,19 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         string? minimized = null;
         var moved = false;
         fromFirst = 0;
+        var website = false;
         for (var index = 0; index < steps.Count; index++)
         {
             if (index == 1) fromFirst = result.Count;
             var step = steps[index];
+            // 17 Dec 2026 (live run): go_to_website presses Enter itself; the model's own Enter after it went to the page.
+            if (website && step.Tool == PressKeys && KeyText(step.Text("keys")) == "enter" && Times(step) is null or 1)
+            {
+                SlmRepairs.Hit("enter after go_to_website dropped: it presses Enter itself");
+                website = false;
+                continue;
+            }
+            website = false;
             var args = (JsonObject)step.Args.DeepClone();
             // focus_field on the field that already has focus, before any window change (live bench): a no-op step.
             if (step.Tool == FocusField && !moved && steps.Count > 1 && screen.FocusedField is { } focused
@@ -704,6 +783,20 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             else if (step.Tool == GoToWebsite)
             {
                 result.AddRange(WebsiteSteps(step));
+                website = true;
+                continue;
+            }
+            else if (step.Tool == SearchPage && result.Count > 0 && result[^1].Tool == PressKeys && KeyText(result[^1].Text("keys")) is "ctrl+t" or "ctrl+n")
+            {
+                // 17 Dec 2026 (SLM test): "open a new tab and search for weather in Bangalore" came back as ctrl+t; search_page.
+                // A new tab has no website to search: the browser's address bar searches the web (no ".com" added).
+                SlmRepairs.Hit("search_page on a new tab: searched from the address bar");
+                result.AddRange(
+                [
+                    new(PressKeys, new JsonObject { ["keys"] = "ctrl+l" }),
+                    new(TypeText, new JsonObject { ["text"] = step.Text("query")!.Trim() }),
+                    new(PressKeys, new JsonObject { ["keys"] = "enter" }),
+                ]);
                 continue;
             }
             result.Add(step with { Args = args });
@@ -750,6 +843,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 };
                 return new(action, Targets.FocusedWindow(screen), []);
             }
+            case FocusField when step.Text(ScreenControlArg) is { } id && screen.Controls.FirstOrDefault(c => c.Id == id && c.Name == step.Text("name")) is { } exact:
+                // 17 Dec 2026: the search box found on this screen (SearchSteps), not another control of the same name.
+                return new(IntentAction.Focus, Targets.Of(exact, screen), new JsonObject { ["control_query"] = exact.Name, ["match_score"] = 1.0 });
+            case SearchPage:
+                problem = "search_page runs as the steps SearchSteps makes of it";
+                return null;
             case Click or FocusField:
             {
                 var name = ControlName(step.Text("name")!);
@@ -976,6 +1075,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         FocusField => $"go to {step.Text("name")}",
         TypeText => $"type “{Shorten(step.Args["text"]?.GetValue<string>() ?? "")}”",
         GoToWebsite => $"go to {step.Text("address")}",
+        SearchPage => $"search for “{Shorten(step.Text("query") ?? "")}”",
         PressKeys => $"press {KeyWireNames.Display(Keys(step.Text("keys")) ?? [])}" + (Times(step) is int t and > 1 ? $" {t} times" : ""),
         Scroll => $"scroll {step.Text("direction")}" + (step.Number("amount") is int n ? $" {n}" : ""),
         SelectAll => "select all",

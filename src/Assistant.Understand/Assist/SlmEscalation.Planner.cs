@@ -117,6 +117,8 @@ public sealed partial class SlmEscalation
         public string Cause { get; set; } = "";
         /// <summary>17 Dec 2026: the rest of an early-started plan could not follow step 1 ("rest_unusable", "rest_other_start").</summary>
         public string? RestLost { get; set; }
+        /// <summary>17 Dec 2026: reads the screen again, for a step whose control is not there yet (a page still loading); null: no waiting.</summary>
+        public Func<CancellationToken, Task<ScreenSnapshot>>? Recapture { get; set; }
     }
 
     private readonly Dictionary<int, PlanRun> _runs = [];
@@ -228,6 +230,16 @@ public sealed partial class SlmEscalation
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
             return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock)];
         }
+        // 17 Dec 2026: a search of the website in front runs as its steps, on its search box; none on this page: no plan.
+        if (aimed[0].Tool == SlmPlanner.SearchPage)
+        {
+            if (SlmPlanner.SearchSteps(aimed[0], screen) is not { } searching)
+            {
+                Log?.Invoke($"slm plan: \"{heard}\" -> rejected (step 1: no search box on this page): {said}");
+                return [Fallback(grammar, ReasonInvalid, latency, model, "step 1: no search box on this page", clock)];
+            }
+            aimed = [.. searching, .. aimed.Skip(1)];
+        }
         // Phase 3: a plan that starts by looking (ui_find), or whose first ui_* step names a control that
         // is not on screen (a header the model took for a control; desktop run, 10 Dec): search the
         // window now, plan again with what was found, then ask.
@@ -270,8 +282,12 @@ public sealed partial class SlmEscalation
     /// After a step of a queued plan has a result: the next step bound to <paramref name="screen"/>
     /// (captured after the step ran), a repair after a failure, or the end of the plan.
     /// </summary>
+    /// <param name="recapture">
+    /// 17 Dec 2026: reads the screen again. A step whose control is not on <paramref name="screen"/> yet (a website still
+    /// loading after the step before) waits for it, up to <see cref="PageWait"/>. Null: bound on <paramref name="screen"/> only.
+    /// </param>
     public async Task<PlanNext> NextAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
-        Func<int> nextIntentId, CancellationToken ct = default)
+        Func<int> nextIntentId, CancellationToken ct = default, Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null)
     {
         PlanRun? run;
         lock (_runs)
@@ -280,6 +296,7 @@ public sealed partial class SlmEscalation
             if (result.Status == ActionStatus.NeedsConfirm) return PlanNext.Nothing; // waits for the answer
             _runs.Remove(result.IntentId);
         }
+        run.Recapture = recapture;
         if (run.Rest is { } rest)
         {
             // Phase 4: step 1 started early; the rest of the plan is read before going on.
@@ -373,7 +390,20 @@ public sealed partial class SlmEscalation
             return await RepairAsync(run, $"ui_find(\"{query}\") ran; plan the rest with what it found", screen, state, clock, nextIntentId, ct,
                 replan: true, found: await FoundAsync(query, ct).ConfigureAwait(false)).ConfigureAwait(false);
         }
+        if (planned.Tool == SlmPlanner.SearchPage)
+        {
+            (var found, screen) = await ExpandSearchAsync(run, screen, ct).ConfigureAwait(false);
+            if (!found) return NoSearchBox(run, planned);
+            planned = run.Steps[run.Current];
+        }
         var bound = _planner.Bind(planned, screen, out var problem);
+        if (bound is null)
+        {
+            // 17 Dec 2026 (live run): Enter on youtube.com, then "click Search" read 0.35 s later, before the page had
+            // drawn: the control the step needs is waited for, on the screen read again, before anything is repaired.
+            (bound, screen) = await WaitOnScreenAsync(run, screen, s => _planner.Bind(planned, s, out _), ct).ConfigureAwait(false);
+            if (bound is null) _planner.Bind(planned, screen, out problem);
+        }
         if (bound is null && !run.Replanned && run.Current > 0
             && ChangesWindow(run.Steps[run.Current - 1].Tool))
         {
@@ -450,8 +480,16 @@ public sealed partial class SlmEscalation
         run.Steps = [.. run.Steps.Take(run.Current), .. aimed.Take(_config.MaxPlanSteps)];
         Log?.Invoke($"slm plan #{run.Id}: repaired in {watch.ElapsedMilliseconds} ms after \"{what}\": {SlmPlanner.ReadBack(aimed)}");
         var planned = run.Steps[run.Current];
-        if (_planner.Bind(planned, screen, out var problem) is not { } bound)
+        if (planned.Tool == SlmPlanner.SearchPage)
         {
+            (var searchFound, screen) = await ExpandSearchAsync(run, screen, ct).ConfigureAwait(false);
+            if (!searchFound) return NoSearchBox(run, planned);
+            planned = run.Steps[run.Current];
+        }
+        (var bound, screen) = await WaitOnScreenAsync(run, screen, s => _planner.Bind(planned, s, out _), ct).ConfigureAwait(false);
+        if (bound is null)
+        {
+            _planner.Bind(planned, screen, out var problem);
             var end = $"Stopped at step {run.Current + 1}: {SlmPlanner.Describe(planned)}: {problem}.";
             Log?.Invoke($"slm plan #{run.Id}: {end}");
             return StopAt(run, end, run.Current + 1, SlmPlanner.Describe(planned), problem ?? "", $"repair_step_not_found:{run.Cause}");
@@ -659,6 +697,49 @@ public sealed partial class SlmEscalation
             Stop = new PlanStop(run.Id, step, run.Steps.Count, run.Steps[Math.Clamp(step - 1, 0, run.Steps.Count - 1)].Tool, code),
         };
 
+    /// <summary>17 Dec 2026: how long a step waits for what it needs on screen (a website still loading), and how often it looks again.</summary>
+    public static readonly TimeSpan PageWait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan PageLook = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>
+    /// What <paramref name="find"/> finds on <paramref name="screen"/>; while it finds nothing after an earlier step of
+    /// the plan, the screen is read again every <see cref="PageLook"/> for up to <see cref="PageWait"/>. With the screen
+    /// it was found on, or the last one read.
+    /// </summary>
+    private static async Task<(T? Found, ScreenSnapshot Screen)> WaitOnScreenAsync<T>(PlanRun run, ScreenSnapshot screen, Func<ScreenSnapshot, T?> find,
+        CancellationToken ct) where T : class
+    {
+        var found = find(screen);
+        if (found is not null || run.Recapture is not { } recapture || run.Current == 0) return (found, screen);
+        var watch = Stopwatch.StartNew();
+        while (found is null && watch.Elapsed < PageWait)
+        {
+            await Task.Delay(PageLook, ct).ConfigureAwait(false);
+            screen = await recapture(ct).ConfigureAwait(false);
+            found = find(screen);
+        }
+        return (found, screen);
+    }
+
+    /// <summary>17 Dec 2026: the search_page step now out as the steps it runs as, on the page's search box (waited for); false: none.</summary>
+    private static async Task<(bool Found, ScreenSnapshot Screen)> ExpandSearchAsync(PlanRun run, ScreenSnapshot screen, CancellationToken ct)
+    {
+        var planned = run.Steps[run.Current];
+        var (steps, now) = await WaitOnScreenAsync(run, screen, s => SlmPlanner.SearchSteps(planned, s), ct).ConfigureAwait(false);
+        if (steps is null) return (false, now);
+        run.Steps = [.. run.Steps.Take(run.Current), .. steps, .. run.Steps.Skip(run.Current + 1)];
+        return (true, now);
+    }
+
+    /// <summary>17 Dec 2026: search_page found no search box on the page, even after waiting for it: the plan stops and says so.</summary>
+    private PlanNext NoSearchBox(PlanRun run, PlannedStep planned)
+    {
+        var step = run.Current + 1;
+        var stopped = $"Stopped at step {step} of {run.Steps.Count}: {SlmPlanner.Describe(planned)}: no search box on this page.";
+        Log?.Invoke($"slm plan #{run.Id}: {stopped}");
+        return StopAt(run, stopped, step, SlmPlanner.Describe(planned), "no search box on this page", "no_search_box");
+    }
+
     private const string RestUnusable = "rest_unusable";
     private const string RestOtherStart = "rest_other_start";
 
@@ -701,6 +782,12 @@ public sealed partial class SlmEscalation
             return Result(PlanCheck.Rejected, $"{aimed.Count} steps, more than slm.max_plan_steps {_config.MaxPlanSteps}", calls, aimed, unsaid, readBack);
         if (aimed[0].Tool == SlmPlanner.UiFind)
             return Result(PlanCheck.Searches, $"step 1 is ui_find(\"{aimed[0].Text("query")}\"): the app would search the window and plan again", calls, aimed, unsaid, readBack);
+        if (aimed[0].Tool == SlmPlanner.SearchPage)
+        {
+            if (SlmPlanner.SearchSteps(aimed[0], screen) is not { } searching)
+                return Result(PlanCheck.Rejected, "step 1: no search box on this page", calls, aimed, unsaid, readBack);
+            aimed = [.. searching, .. aimed.Skip(1)];
+        }
         var first = _planner.Bind(aimed[0], screen, out problem);
         if (first is null && SlmPlanner.ContextToolNames.Contains(aimed[0].Tool))
             return Result(PlanCheck.Searches, $"step 1's control is not on this screen ({problem}): the app would search the window for it and plan again",

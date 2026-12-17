@@ -1,0 +1,261 @@
+using System.Text.Json.Nodes;
+using Assistant.Contracts;
+using Assistant.Contracts.Examples;
+using Assistant.Harness;
+using Assistant.Understand.Assist;
+using Assistant.Understand.Commands;
+using Assistant.Understand.Tests.Support;
+
+namespace Assistant.Understand.Tests;
+
+/// <summary>
+/// 17 Dec 2026 (live run: "open YouTube and search for Virat Kohli" clicked YouTube's "Search with your voice", read
+/// 0.35 s after Enter, and left out the typing): search_page searches any website with its own search box, found on the
+/// page when its turn comes; a step whose control is not drawn yet waits for its page. No site is named in the code.
+/// </summary>
+public class SearchPageTests
+{
+    private static SlmToolCall Call(string name, string arguments = "{}") => SlmTools.Call(name, JsonValue.Create(arguments));
+
+    private sealed class Answers(params SlmToolCall[][] rounds) : ILanguageAssist
+    {
+        private int _next;
+        public List<SlmToolRequest> Requests { get; } = [];
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+
+        public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
+            Requests.Add(request);
+            var calls = _next < rounds.Length ? rounds[_next++] : [];
+            foreach (var call in calls) request.OnCall?.Invoke(call);
+            return Task.FromResult<SlmToolReply?>(new SlmToolReply(calls, calls.Length == 0 ? "none" : ""));
+        }
+    }
+
+    /// <summary>
+    /// A web page in Chrome as UI Automation gives it: the address bar in the toolbar (landmark menu) holding the
+    /// page's address, then the page's own controls (landmark content).
+    /// </summary>
+    private static ScreenSnapshot Page(int snapshotId, string title, string address, params ControlInfo[] page) => new()
+    {
+        TMs = 30_000,
+        SnapshotId = snapshotId,
+        FocusedApp = new FocusedApp("chrome.exe", "Google Chrome", $"{title} - Google Chrome"),
+        FocusedField = null,
+        ListState = ListState.None,
+        OpenApps = ["Google Chrome"],
+        Controls =
+        [
+            new ControlInfo("c1", $"{title} - Google Chrome", "Window", "Chrome_WidgetWin_1", [0, 0, 1920, 1080], [ControlPattern.Window], true),
+            new ControlInfo("c2", "Address and search bar", "Edit", "", [160, 48, 1400, 34], [ControlPattern.Value], true) { Landmark = "menu", State = $"value={address}" },
+            .. page.Select((c, i) => c with { Id = $"c{i + 3}", Landmark = c.Landmark ?? "content" }),
+        ],
+    };
+
+    /// <summary>YouTube's top bar as Chrome showed it on 17 Dec 2026: the search box, its search button, and voice search.</summary>
+    private static readonly ControlInfo[] YouTubeTop =
+    [
+        new("", "Search", "ComboBox", "", [700, 70, 560, 40], [ControlPattern.Value], true),
+        new("", "Search", "Button", "", [1260, 70, 64, 40], [ControlPattern.Invoke], true),
+        new("", "Search with your voice", "Button", "", [1340, 70, 40, 40], [ControlPattern.Invoke], true),
+        new("", "Shorts", "Hyperlink", "", [10, 200, 200, 40], [ControlPattern.Invoke], true),
+    ];
+
+    private static ScreenSnapshot YouTube(int snapshotId) => Page(snapshotId, "YouTube", "youtube.com", YouTubeTop);
+    private static ScreenSnapshot Loading(int snapshotId) => Page(snapshotId, "youtube.com", "youtube.com");
+
+    private static async Task<(Run Run, Intent First)> Say(Answers assist, string line)
+    {
+        var run = new Run(app: FakeApp.Chrome, assist: assist);
+        run.Screen.SetFieldFocused(false);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
+        var intent = Assert.Single(results).intent!;
+        ContractSchema.AssertValid(intent);
+        return (run, intent);
+    }
+
+    private static ActionResult Done(Intent intent) => new()
+    {
+        TMs = 20_000, IntentId = intent.IntentId, UtteranceId = intent.UtteranceId, SnapshotId = intent.SnapshotId,
+        Action = intent.Action, Target = intent.Target, Status = ActionStatus.Done, Verified = null, Method = ExecMethod.Keyboard,
+        StateBefore = null, StateAfter = null, Error = null, Sensitive = false, Say = null, Undo = null, ExecMs = 1, VerifyMs = 0,
+    };
+
+    /// <summary>The next step after <paramref name="done"/>, read on <paramref name="screen"/>; <paramref name="later"/>: the screens read again, in turn (the last one stays).</summary>
+    private static async Task<PlanNext> Next(Run run, Intent done, ScreenSnapshot screen, params ScreenSnapshot[] later)
+    {
+        var again = new Queue<ScreenSnapshot>(later);
+        var next = await run.Pipeline.NextStepAsync(Done(done), screen, default,
+            later.Length == 0 ? null : _ => Task.FromResult(again.Count > 1 ? again.Dequeue() : again.Peek()));
+        foreach (var i in next.Intents) ContractSchema.AssertValid(i);
+        return next;
+    }
+
+    private static string Did(Intent intent) => ContractEnum.ToWire(intent.Action)
+        + (intent.Args["keys"] is JsonArray keys ? " " + string.Join("+", keys.Select(k => k!.GetValue<string>()))
+            : intent.Args["text"] is JsonValue text ? " " + text.GetValue<string>()
+            : intent.Target is { ControlId: not null } target ? $" {target.Name} ({target.ControlType})" : "");
+
+    private static readonly SlmToolCall[] TabYouTubeSearch =
+    [
+        Call("press_keys", """{"keys":"ctrl+t"}"""), Call("go_to_website", """{"address":"youtube.com"}"""), Call("search_page", """{"query":"virat kohli"}"""),
+    ];
+
+    private const string Asked = "get me a fresh tab, take me to youtube and look for virat kohli there | 0.95";
+
+    /// <summary>Ctrl+T, then Ctrl+L, the address and Enter on the new tab: the intent for Enter.</summary>
+    private static async Task<Intent> ToEnter(Run run, Intent first)
+    {
+        Assert.Equal("press_keys ctrl+t", Did(first));
+        var intent = first;
+        foreach (var expected in new[] { "press_keys ctrl+l", "type_text youtube.com", "press_keys enter" })
+        {
+            intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
+            Assert.Equal(expected, Did(intent));
+        }
+        return intent;
+    }
+
+    [Fact]
+    public async Task A_search_runs_in_the_pages_own_search_box()
+    {
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
+        var enter = await ToEnter(run, first);
+
+        var focus = Assert.Single((await Next(run, enter, YouTube(950))).Intents);
+        Assert.Equal("focus Search (ComboBox)", Did(focus)); // not "Search with your voice", not the Search button
+        Assert.Equal("c3", focus.Target!.ControlId);
+        var typing = Assert.Single((await Next(run, focus, YouTube(951))).Intents);
+        Assert.Equal("type_text virat kohli", Did(typing));
+        var search = Assert.Single((await Next(run, typing, YouTube(952))).Intents);
+        Assert.Equal("press_keys enter", Did(search));
+        Assert.Equal(7, search.Args[SlmEscalation.PlanStepsArg]!.GetValue<int>());
+
+        var end = await Next(run, search, YouTube(953));
+        Assert.Empty(end.Intents);
+        Assert.Equal(SayKeys.PlanDone, end.Say!.Key);
+    }
+
+    [Fact]
+    public async Task A_search_waits_for_the_page_to_load()
+    {
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
+        var enter = await ToEnter(run, first);
+
+        // Read 0.35 s after Enter, the page has not drawn yet; it has on the second read again.
+        var focus = Assert.Single((await Next(run, enter, Loading(960), Loading(961), YouTube(962))).Intents);
+
+        Assert.Equal("focus Search (ComboBox)", Did(focus));
+        Assert.Equal(962, focus.SnapshotId); // bound on the screen it was found on
+    }
+
+    [Fact]
+    public async Task A_click_waits_for_its_control_to_appear()
+    {
+        var assist = new Answers([Call("go_to_website", """{"address":"youtube.com"}"""), Call("click", """{"name":"Shorts"}""")]);
+        var (run, first) = await Say(assist, "take me to youtube and open the shorts | 0.95");
+        Assert.Equal("press_keys ctrl+l", Did(first));
+        var intent = first;
+        for (var n = 0; n < 2; n++) intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
+        Assert.Equal("press_keys enter", Did(intent));
+
+        var click = Assert.Single((await Next(run, intent, Loading(970), Loading(971), YouTube(972))).Intents);
+
+        Assert.Equal("invoke Shorts (Hyperlink)", Did(click));
+        Assert.Single(assist.Requests); // found by waiting: no repair asked
+    }
+
+    [Fact]
+    public async Task A_page_without_a_search_box_stops_the_plan_and_says_so()
+    {
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
+        var enter = await ToEnter(run, first);
+        var noBox = Page(980, "Some page", "example.com", new ControlInfo("", "Search", "Button", "", [10, 10, 40, 40], [ControlPattern.Invoke], true));
+
+        var next = await Next(run, enter, noBox);
+
+        Assert.Empty(next.Intents);
+        Assert.Equal("Stopped at step 5 of 5: search for “virat kohli”: no search box on this page.", next.Notice);
+        Assert.Equal("no_search_box", next.Stop!.Why);
+    }
+
+    [Fact]
+    public void The_search_box_is_one_that_takes_text_in_the_page()
+    {
+        Assert.Equal("c3", SlmPlanner.SearchBox(YouTube(1))!.Id);
+        // Only buttons named search, and the address bar: no search box.
+        Assert.Null(SlmPlanner.SearchBox(Page(2, "Some page", "example.com",
+            new ControlInfo("", "Search", "Button", "", [10, 10, 40, 40], [ControlPattern.Invoke], true),
+            new ControlInfo("", "Search with your voice", "Button", "", [60, 10, 40, 40], [ControlPattern.Invoke], true))));
+        // Any site's wording: "Search Wikipedia", "Search for products, brands and more".
+        Assert.Equal("Search Wikipedia", SlmPlanner.SearchBox(Page(3, "Wikipedia", "wikipedia.org",
+            new ControlInfo("", "Search Wikipedia", "Edit", "", [600, 20, 400, 30], [ControlPattern.Value], true)))!.Name);
+        Assert.Equal("Search for products, brands and more", SlmPlanner.SearchBox(Page(4, "Shop", "shop.example",
+            new ControlInfo("", "Search for products, brands and more", "Edit", "", [600, 20, 600, 30], [ControlPattern.Value], true)))!.Name);
+        // An address bar the screen model could not place is still not a search box: it holds a web address.
+        Assert.Null(SlmPlanner.SearchBox(Page(5, "Some page", "example.com") with
+        {
+            Controls = [new ControlInfo("c1", "Address and search bar", "Edit", "", [160, 48, 1400, 34], [ControlPattern.Value], true) { State = "value=example.com/page" }],
+        }));
+    }
+
+    private static SlmPlanner Planner()
+    {
+        var data = Run.Data;
+        var t = data.Config.Thresholds;
+        var prompt = new SlmPrompt(new ActionCatalog(data.Commands), data.Config.Slm);
+        return new SlmPlanner(data.Config.Slm, prompt, new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore), t, data.Config.AppAliases) { Settings = data.Settings };
+    }
+
+    private static IReadOnlyList<PlannedStep> Kept(string heard, params SlmToolCall[] calls) =>
+        SlmPlanner.KeepSaid(Planner().Read(calls, out _)!, heard, out _);
+
+    [Fact]
+    public void The_words_searched_for_must_have_been_said()
+    {
+        Assert.Single(Kept("search youtube for virat kohli", Call("search_page", """{"query":"Virat Kohli"}""")));
+        Assert.Empty(Kept("search youtube for him", Call("search_page", """{"query":"virat kohli"}""")));
+        // The model may write the search into the address itself: its words are checked the same way, for any site.
+        Assert.Single(Kept("search youtube for virat kohli", Call("go_to_website", """{"address":"youtube.com/results?search_query=virat+kohli"}""")));
+        Assert.Empty(Kept("search youtube for cricket", Call("go_to_website", """{"address":"youtube.com/results?search_query=virat+kohli"}""")));
+    }
+
+    [Fact]
+    public void Search_tools_the_model_names_otherwise_are_search_page()
+    {
+        var steps = Planner().Read([Call("search", """{"text":"black holes"}""")], out var problem);
+        Assert.Null(problem);
+        var step = Assert.Single(steps!);
+        Assert.Equal(SlmPlanner.SearchPage, step.Tool);
+        Assert.Equal("black holes", step.Text("query"));
+    }
+
+    [Fact]
+    public void A_search_on_a_new_tab_is_typed_in_the_address_bar()
+    {
+        // 17 Dec 2026 (SLM test): "open a new tab and search for weather in Bangalore" -> ctrl+t; search_page. A new tab
+        // has no website to search, so the browser's own search runs it.
+        var steps = Planner().Read([Call("press_keys", """{"keys":"ctrl+t"}"""), Call("search_page", """{"query":"weather in Bangalore"}""")], out _)!;
+
+        var aimed = Planner().AimAtApps(steps, Page(1, "New Tab", ""));
+
+        Assert.Equal(["press_keys", "press_keys", "type_text", "press_keys"], aimed.Select(s => s.Tool));
+        Assert.Equal("weather in Bangalore", aimed[2].Text("text"));
+    }
+
+    [Fact]
+    public void An_enter_after_going_to_a_website_is_not_pressed_twice()
+    {
+        // 17 Dec 2026 live run: go_to_website(youtube); press_keys(enter) pressed Enter on the page as well.
+        var steps = Planner().Read([Call("go_to_website", """{"address":"youtube.com"}"""), Call("press_keys", """{"keys":"enter"}"""),
+            Call("search_page", """{"query":"virat kohli"}""")], out _)!;
+
+        var aimed = Planner().AimAtApps(steps, Page(1, "New Tab", ""));
+
+        Assert.Equal(["press_keys", "type_text", "press_keys", "search_page"], aimed.Select(s => s.Tool));
+    }
+}

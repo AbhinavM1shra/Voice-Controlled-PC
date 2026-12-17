@@ -55,8 +55,8 @@ public static class PlanScore
         var space = text.IndexOf(' ');
         var verb = (space < 0 ? text : text[..space]).ToLowerInvariant();
         var rest = space < 0 ? "" : text[(space + 1)..].Trim();
-        if (verb is not ("open" or "keys" or "type" or "go" or "click" or "focus" or "window" or "format" or "set" or "get" or "scroll" or "select" or "ask" or "none"))
-            throw new FormatException($"\"{verb}\" is not a step: open, keys, type, go, click, focus, window, format, set, get, scroll, select, ask or none.");
+        if (verb is not ("open" or "keys" or "type" or "go" or "search" or "click" or "focus" or "window" or "format" or "set" or "get" or "scroll" or "select" or "ask" or "none"))
+            throw new FormatException($"\"{verb}\" is not a step: open, keys, type, go, search, click, focus, window, format, set, get, scroll, select, ask or none.");
         return new Step(verb, verb == "keys" ? KeysText(rest) : rest);
     }
 
@@ -80,6 +80,7 @@ public static class PlanScore
                 SlmPlanner.Open => new Step("open", step.Text("target") ?? ""),
                 SlmPlanner.PressKeys => new Step("keys", KeysText(step.Text("keys")) + (SlmPlanner.Times(step) is int t and > 1 ? $" x{t}" : "")),
                 SlmPlanner.TypeText => new Step("type", step.Text("text") ?? ""),
+                SlmPlanner.SearchPage => new Step("search", step.Text("query") ?? ""), // 17 Dec 2026
                 SlmPlanner.Click or SlmPlanner.UiInvoke or SlmPlanner.UiSelect or SlmPlanner.UiToggle => new Step("click", step.Text("name") ?? step.Text("target") ?? ""),
                 SlmPlanner.FocusField => new Step("focus", step.Text("name") ?? ""),
                 SlmPlanner.Window => new Step("window", step.Text("action")?.ToLowerInvariant() ?? ""),

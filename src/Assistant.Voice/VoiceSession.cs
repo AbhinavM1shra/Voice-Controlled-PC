@@ -631,7 +631,13 @@ public sealed class VoiceSession : IAsyncDisposable
         if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
         var snapshot = CaptureSafely();
         Prepare(snapshot);
-        var next = await _pipeline.NextStepAsync(result, snapshot).ConfigureAwait(false);
+        // 17 Dec 2026: a step whose control is not drawn yet (a website loading) has the screen read again until it is.
+        var next = await _pipeline.NextStepAsync(result, snapshot, default, _ =>
+        {
+            var again = CaptureSafely();
+            Prepare(again);
+            return Task.FromResult(again);
+        }).ConfigureAwait(false);
         if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop));
         if (next.Notice is { } notice)
         {

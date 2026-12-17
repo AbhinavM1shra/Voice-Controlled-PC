@@ -43,3 +43,8 @@ Open Bluetooth settings. => open bluetooth
 # Not a command: the model should make no tool call
 Can you hear me okay? => none
 I'll call you back after lunch. => none
+# 17 Dec 2026: searching a website with its own search box (search_page), any site.
+Open YouTube and search for Virat Kohli. => go youtube; search virat kohli
+Open a new tab, go to YouTube and search for Virat Kohli. => keys ctrl+t; go youtube; search virat kohli
+Search Amazon for wireless earphones. => go amazon; search wireless earphones
+Go to GitHub and search for whisper. => go github; search whisper
