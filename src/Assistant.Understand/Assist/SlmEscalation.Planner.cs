@@ -97,6 +97,9 @@ public sealed partial class SlmEscalation
     /// <summary>Whether this escalation plans with step tools: the server has the tool model; else the menu.</summary>
     public bool UsesPlanner => _assist.SupportsTools;
 
+    /// <summary>17 Dec 2026: the planner can take a request now: on, served with its tool model, and answering.</summary>
+    public bool CanPlan => Enabled && UsesPlanner && _assist.IsAvailable;
+
     /// <summary>A plan being run: its steps, the next to send, the intent now out, and whether it was repaired.</summary>
     private sealed class PlanRun(int id, Intent grammar, double confidence, List<PlannedStep> steps)
     {

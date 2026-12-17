@@ -1,4 +1,6 @@
 using Assistant.Contracts;
+using Assistant.Contracts.Examples;
+using Assistant.Harness;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Tests.Support;
@@ -336,6 +338,38 @@ public class SpokenListTests
         Assert.Equal(4, results.Count);
         Assert.Equal([IntentAction.OpenApp, IntentAction.OpenApp, IntentAction.SwitchApp], results.Take(3).Select(r => r.Intent!.Action));
         Assert.Equal(UnderstandPipeline.ReasonListStopped, results[3].Intent!.Args["reason"]!.GetValue<string>());
+    }
+
+    /// <summary>A planner model that answers every request with these tool calls.</summary>
+    private sealed class Planning(params SlmToolCall[] calls) : Understand.Assist.ILanguageAssist
+    {
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+        public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
+            foreach (var call in calls) request.OnCall?.Invoke(call);
+            return Task.FromResult<SlmToolReply?>(new SlmToolReply(calls, ""));
+        }
+    }
+
+    [Theory]
+    [InlineData("Open Chrome, search for Virat Kohli on YouTube.")]
+    [InlineData("Open Calculator, open Chrome, switch to Calculator, click 2, switch to Chrome.")]
+    public async Task With_the_planner_up_a_list_that_would_stop_goes_whole_to_it(string said)
+    {
+        // 17 Dec 2026 live run: the list ran "open Chrome" and stopped, asking for the rest again: the sentence read as cut.
+        var planner = new Planning(SlmTools.Call("open_app", System.Text.Json.Nodes.JsonValue.Create("""{"app":"chrome"}""")),
+            SlmTools.Call("search_page", System.Text.Json.Nodes.JsonValue.Create("""{"query":"virat kohli"}""")));
+        var run = new Run(assist: planner);
+        run.Screen.SetFieldFocused(false);
+
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{said} | 0.95"), run.Screen.Current);
+
+        var (_, intent) = Assert.Single(results);
+        Assert.Equal("slm", intent!.Args["source"]!.GetValue<string>());
     }
 
     [Fact]

@@ -861,7 +861,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                     // 14 Dec 2026: a part read on the screen before an earlier part changed the window
                     // ("switch to calculator, click 2") would be matched against controls no longer in
                     // front. The list stops here, and says so; the rest is said again on the new window.
-                    if (!punctuated) return null;
+                    // 17 Dec 2026 (live run): "Open Chrome, search for Virat Kohli on YouTube." ran Chrome and asked for
+                    // the rest again, which read as the sentence cut. With the planner up, the whole sentence goes to it:
+                    // its steps run on the new window, each waiting for what it needs there.
+                    if (!punctuated || Escalation.CanPlan) return null;
                     parts.Add(new Piece(Words(start, words.Count), offset, PartKind.Stopped));
                     return anyGrammar ? parts : null;
                 }
