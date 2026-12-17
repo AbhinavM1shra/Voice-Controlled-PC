@@ -395,6 +395,61 @@ public class SlmPlannerTests
     }
 
     [Fact]
+    public async Task The_repair_after_a_missing_app_plans_and_does_not_ask()
+    {
+        // 17 Dec 2026 live run 15:11-15:14: "open Instagram" three times; the repair asked the person instead of planning.
+        var assist = new Answers([Call("open_app", """{"app":"Instagram"}""")], [Call("go_to_website", """{"address":"instagram.com"}""")]);
+        var (run, first) = await Say(assist, "can you open instagram for me | 0.95", FakeApp.Chrome);
+        Assert.Contains(assist.Tools!, t => t!["function"]!["name"]!.GetValue<string>() == SlmPlanner.AskUser); // the plan itself may ask
+
+        var next = Assert.Single((await Next(run, first, ActionStatus.Failed, now: FakeApp.Chrome, field: false, error: ActionErrors.AppNotFound)).Intents);
+
+        Assert.DoesNotContain(assist.Tools!, t => t!["function"]!["name"]!.GetValue<string>() == SlmPlanner.AskUser);
+        Assert.Equal(IntentAction.PressKeys, next.Action); // Ctrl+L: the website, in the browser in front
+    }
+
+    [Fact]
+    public async Task A_website_with_no_browser_in_front_is_not_typed_into_the_app_in_front()
+    {
+        // 17 Dec 2026, the model with Outlook in front: open_app("instagram") failed, then the website's keys and address.
+        var assist = new Answers([Call("open_app", """{"app":"Instagram"}""")], [Call("go_to_website", """{"address":"instagram.com"}""")]);
+        var (run, first) = await Say(assist, "can you open instagram for me | 0.95", FakeApp.Outlook);
+
+        var stopped = await Next(run, first, ActionStatus.Failed, now: FakeApp.Outlook, error: ActionErrors.AppNotFound);
+
+        Assert.Empty(stopped.Intents);
+        Assert.Equal("Stopped at step 1 of 3: go to instagram.com: no browser in front.", stopped.Notice);
+        Assert.Equal("no_address_bar", stopped.Stop!.Why);
+    }
+
+    [Fact]
+    public async Task A_plan_that_starts_with_a_website_needs_a_browser_in_front()
+    {
+        var assist = new Answers([Call("go_to_website", """{"address":"youtube.com"}""")]);
+        var (_, intent) = await Say(assist, "take me to youtube.com | 0.95", FakeApp.Outlook);
+
+        Assert.Equal(IntentKind.None, intent.Kind);
+        Assert.Equal("no_address_bar", Text(intent, "slm_reject"));
+    }
+
+    [Fact]
+    public void An_address_bar_is_a_text_box_outside_the_page_named_or_filled_for_an_address()
+    {
+        ScreenSnapshot With(params ControlInfo[] controls) => new FakeScreenModel(new ScriptedClock(1), FakeApp.Outlook).Current with { Controls = controls };
+        var named = new ControlInfo("c1", "Address and search bar", "Edit", "", [0, 0, 100, 20], [ControlPattern.Value], true) { Landmark = "menu" };
+        var filled = new ControlInfo("c1", "Omnibox", "Edit", "", [0, 0, 100, 20], [ControlPattern.Value], true) { Landmark = "menu", State = "value=example.com/a" };
+        var formField = new ControlInfo("c1", "Address line 1", "Edit", "", [0, 0, 100, 20], [ControlPattern.Value], true) { Landmark = "content" };
+        var search = new ControlInfo("c1", "Search", "Edit", "", [0, 0, 100, 20], [ControlPattern.Value], true) { Landmark = "menu" };
+
+        Assert.NotNull(SlmPlanner.AddressBar(With(named)));
+        Assert.NotNull(SlmPlanner.AddressBar(With(filled)));
+        Assert.Null(SlmPlanner.AddressBar(With(formField))); // a field on the page, not the browser's
+        Assert.Null(SlmPlanner.AddressBar(With(search))); // Outlook's search box
+        Assert.NotNull(SlmPlanner.AddressBar(new FakeScreenModel(new ScriptedClock(1), FakeApp.Chrome).Current));
+        Assert.Null(SlmPlanner.AddressBar(new FakeScreenModel(new ScriptedClock(1), FakeApp.Outlook).Current));
+    }
+
+    [Fact]
     public async Task A_repair_that_opens_the_missing_app_again_stops_the_plan()
     {
         var assist = new Answers(

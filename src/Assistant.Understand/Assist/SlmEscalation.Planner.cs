@@ -245,6 +245,11 @@ public sealed partial class SlmEscalation
             }
             aimed = [.. searching, .. aimed.Skip(1)];
         }
+        if (SlmPlanner.GoesToWebsite(aimed, 0) && SlmPlanner.AddressBar(screen) is null)
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> rejected (step 1: no browser in front for the website): {said}");
+            return [Fallback(grammar, ReasonInvalid, latency, model, "step 1: no browser in front for the website", clock, "no_address_bar")];
+        }
         // Phase 3: a plan that starts by looking (ui_find), or whose first ui_* step names a control that
         // is not on screen (a header the model took for a control; desktop run, 10 Dec): search the
         // window now, plan again with what was found, then ask.
@@ -429,6 +434,14 @@ public sealed partial class SlmEscalation
             Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1}: typing on a page just loaded, with no field in focus: searched with its search box");
             planned = run.Steps[run.Current];
         }
+        if (SlmPlanner.GoesToWebsite(run.Steps, run.Current))
+        {
+            // 17 Dec 2026 (the model, 4 of 4 with Outlook in front: open_app("instagram") failed, then the website): the
+            // address bar keys and the address went to the app in front, a browser or not. They need a browser's
+            // address bar there (waited for: a browser just opened is still drawing).
+            (var bar, screen) = await WaitOnScreenAsync(run, screen, SlmPlanner.AddressBar, ct).ConfigureAwait(false);
+            if (bar is null) return NoAddressBar(run, run.Steps[run.Current + 1]);
+        }
         if (planned.Tool == SlmPlanner.SearchPage)
         {
             (var found, screen) = await ExpandSearchAsync(run, screen, ct).ConfigureAwait(false);
@@ -503,7 +516,10 @@ public sealed partial class SlmEscalation
             + "Call functions only for what is left of the request, on the screen as it is now. If it cannot be done, answer: none\n"
             + "Do not call again what DONE lists: it has run.\n";
         var watch = Stopwatch.StartNew();
-        var reply = await AskPlannerAsync(user, heard, watch, ct).ConfigureAwait(false);
+        // 17 Dec 2026 (live run 15:11-15:14: "open Instagram" three times; the model, 4 of 4 for "can you open Instagram?"):
+        // after an app that is not installed, the repair asked the person instead of planning. Without ask_user among its
+        // tools it went to the website, 12 of 12 with the browser in front.
+        var reply = await AskPlannerAsync(user, heard, watch, ct, withoutAsking: run.Cause == $"failed:{ActionErrors.AppNotFound}").ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         // A second ui_find is not followed: one re-plan per plan.
         var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? SlmPlanner.KeepSaid(read, heard, out _).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
@@ -529,6 +545,11 @@ public sealed partial class SlmEscalation
         run.Steps = [.. run.Steps.Take(run.Current), .. aimed.Take(_config.MaxPlanSteps)];
         Log?.Invoke($"slm plan #{run.Id}: repaired in {watch.ElapsedMilliseconds} ms after \"{what}\": {SlmPlanner.ReadBack(aimed)}");
         var planned = run.Steps[run.Current];
+        if (SlmPlanner.GoesToWebsite(run.Steps, run.Current))
+        {
+            (var bar, screen) = await WaitOnScreenAsync(run, screen, SlmPlanner.AddressBar, ct).ConfigureAwait(false);
+            if (bar is null) return NoAddressBar(run, run.Steps[run.Current + 1]);
+        }
         if (planned.Tool == SlmPlanner.SearchPage)
         {
             (var searchFound, screen) = await ExpandSearchAsync(run, screen, ct).ConfigureAwait(false);
@@ -616,7 +637,7 @@ public sealed partial class SlmEscalation
 
     /// <summary>One planner request. Failed: a timeout or error (slm_unavailable); a null reply alone: the server refused tools.</summary>
     private async Task<PlannerReply> AskPlannerAsync(string user, string heard, Stopwatch watch, CancellationToken ct,
-        string? toolChoice = null, Action<SlmToolCall>? onCall = null)
+        string? toolChoice = null, Action<SlmToolCall>? onCall = null, bool withoutAsking = false)
     {
         try
         {
@@ -625,7 +646,7 @@ public sealed partial class SlmEscalation
             // Streamed, with a budget per step instead of one for the whole plan.
             limit += _config.MaxPlanSteps * _config.StepBudgetMs;
             timeout.CancelAfter(limit);
-            var request = new SlmToolRequest(_planner.System, user, _planner.Tools(), PlannerTokens, heard)
+            var request = new SlmToolRequest(_planner.System, user, withoutAsking ? _planner.ToolsWithout(SlmPlanner.AskUser) : _planner.Tools(), PlannerTokens, heard)
             {
                 Stream = true,
                 StepBudgetMs = _config.StepBudgetMs,
@@ -821,6 +842,16 @@ public sealed partial class SlmEscalation
         return (true, now);
     }
 
+    /// <summary>17 Dec 2026: a website's steps with no browser in front (no address bar): the plan stops and says so.</summary>
+    private PlanNext NoAddressBar(PlanRun run, PlannedStep address)
+    {
+        var step = run.Current + 1;
+        var what = $"go to {address.Text("text")}";
+        var stopped = $"Stopped at step {step} of {run.Steps.Count}: {what}: no browser in front.";
+        Log?.Invoke($"slm plan #{run.Id}: {stopped}");
+        return StopAt(run, stopped, step, what, "no browser in front", "no_address_bar");
+    }
+
     /// <summary>17 Dec 2026: search_page found no search box on the page, even after waiting for it: the plan stops and says so.</summary>
     private PlanNext NoSearchBox(PlanRun run, PlannedStep planned)
     {
@@ -878,6 +909,8 @@ public sealed partial class SlmEscalation
                 return Result(PlanCheck.Rejected, "step 1: no search box on this page", calls, aimed, unsaid, readBack);
             aimed = [.. searching, .. aimed.Skip(1)];
         }
+        if (SlmPlanner.GoesToWebsite(aimed, 0) && SlmPlanner.AddressBar(screen) is null)
+            return Result(PlanCheck.Rejected, "step 1: no browser in front for the website", calls, aimed, unsaid, readBack);
         var first = _planner.Bind(aimed[0], screen, out problem);
         if (first is null && SlmPlanner.ContextToolNames.Contains(aimed[0].Tool))
             return Result(PlanCheck.Searches, $"step 1's control is not on this screen ({problem}): the app would search the window for it and plan again",

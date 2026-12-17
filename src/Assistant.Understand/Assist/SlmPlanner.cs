@@ -209,6 +209,15 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         return tools;
     }
 
+    /// <summary>17 Dec 2026: the tools without <paramref name="name"/> (a repair that must plan, not ask).</summary>
+    public JsonArray ToolsWithout(string name)
+    {
+        var tools = Tools();
+        foreach (var tool in tools.ToList())
+            if (tool?["function"]?["name"]?.GetValue<string>() == name) tools.Remove(tool);
+        return tools;
+    }
+
     private static void Append(JsonArray tools, JsonArray more)
     {
         foreach (var tool in more.ToList())
@@ -581,6 +590,16 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         words.Count == 0 || words.Count(said.Contains) >= Math.Ceiling(words.Count * 0.6);
 
     /// <summary>"https://www.youtube.com", "www.bbc.co.uk", "gmail.com/inbox": one word with a site's name and ending.</summary>
+    /// <summary>
+    /// 17 Dec 2026: the window's address bar, for a website's steps (Ctrl+L, the address, Enter): a text box outside the
+    /// page (the toolbar, or no landmark) that holds a web address or is named for one ("Address and search bar").
+    /// Null: no browser in front. No browser is named.
+    /// </summary>
+    public static ControlInfo? AddressBar(ScreenSnapshot screen) => screen.Controls.FirstOrDefault(c =>
+        c.Enabled && c.ControlType is "Edit" or "ComboBox" && c.Patterns.Contains(ControlPattern.Value) && c.Landmark is null or "menu"
+        && ((c.State is { } state && state.StartsWith("value=", StringComparison.Ordinal) && IsWebAddress(state["value=".Length..]))
+            || TextNorm.Simplify(c.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("address")));
+
     /// <summary>17 Dec 2026: a whole region (a page, a pane) with nothing to press on it: not a click target.</summary>
     private static bool IsRegion(ControlInfo control) =>
         control.ControlType is "Document" or "Pane"
