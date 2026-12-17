@@ -122,6 +122,21 @@ public class Phase4Tests
         Assert.Single(fake.Input.Pressed); // keys are the only path: not pressed twice
     }
 
+    [Theory]
+    [InlineData("New Tab - Google Chrome")]
+    [InlineData("New tab - Microsoft Edge")]
+    public async Task A_new_tab_from_a_new_tab_cannot_be_seen_and_is_not_a_failure(string title)
+    {
+        // 17 Dec 2026 live run: Ctrl+T on Chrome's New Tab page looks the same afterwards; it stopped a 5-step plan.
+        var fake = new FakePlatform();
+        fake.Windows.Remove(1);
+        fake.Windows.Add(1, 100, "OUTLOOK", title);
+        fake.Windows.ForegroundHandle = 1;
+        var outcome = await Run(fake, new PressKeysHandler(fake.Platform), Keys("ctrl", "t"));
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Null(outcome.Verified);
+    }
+
     [Fact]
     public async Task Other_keys_cannot_be_checked_and_stay_as_they_were()
     {

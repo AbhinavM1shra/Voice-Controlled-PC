@@ -49,8 +49,17 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
     {
         if (context.CheckState is not ScreenSeen before) return null;
         var changed = await WaitForAsync(() => Seen() != before, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);
-        return changed ? PostCheck.Pass : PostCheck.Fail("no new tab or window appeared");
+        if (changed) return PostCheck.Pass;
+        // 17 Dec 2026 (live run): Ctrl+T on Chrome's "New Tab" page opens another "New Tab": same window, same title,
+        // same windows, so nothing shows that it worked. That cannot be checked: not a failure (it stopped a plan).
+        if (LooksNew(before.Title)) return null;
+        return PostCheck.Fail("no new tab or window appeared");
     }
+
+    /// <summary>A title a new tab or window has anyway ("New Tab - Google Chrome", "New tab - Microsoft Edge", "Untitled - Notepad").</summary>
+    private static bool LooksNew(string title) =>
+        title.StartsWith("New Tab", StringComparison.OrdinalIgnoreCase) || title.StartsWith("New InPrivate", StringComparison.OrdinalIgnoreCase)
+        || title.StartsWith("New Incognito", StringComparison.OrdinalIgnoreCase) || title.StartsWith("Untitled", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The most taps of one press_keys (args.times).</summary>
     public const int MaxTimes = 50;
