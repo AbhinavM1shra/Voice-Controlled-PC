@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using VoicePc.Recognition;
+using VoicePc.Speech;
 
 namespace Assistant.Speech.VoicePc;
 
@@ -8,7 +9,12 @@ namespace Assistant.Speech.VoicePc;
 /// <param name="Text">The same audio decoded without hotwords.</param>
 /// <param name="Words">Its words, split as speech.final's are.</param>
 /// <param name="DecodeMs">What the second decode cost.</param>
-public sealed record UnboostedText(int UtteranceId, string BoostedText, string Text, IReadOnlyList<string> Words, int DecodeMs);
+public sealed record UnboostedText(int UtteranceId, string BoostedText, string Text, IReadOnlyList<string> Words, int DecodeMs)
+{
+    /// <summary>The second decode that belongs to this final.</summary>
+    public static UnboostedText Of(TranscriptFinal final, RecognitionResult plain, TimeSpan cost) =>
+        new(checked((int)final.Segment.Id), final.Transcript.Text, plain.Text.Trim(), SecondDecode.Words(plain), (int)Math.Round(cost.TotalMilliseconds));
+}
 
 /// <summary>
 /// Feedback experiment 1 (15 Dec 2026, Assistant.Voice --feedback only): while <see cref="Enabled"/>

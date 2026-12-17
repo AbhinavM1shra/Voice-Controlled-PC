@@ -1,4 +1,6 @@
 using Assistant.Contracts;
+using Assistant.Speech.VoicePc;
+using Assistant.Understand;
 using Assistant.Voice.Tests.Support;
 
 namespace Assistant.Voice.Tests;
@@ -80,5 +82,58 @@ public class FeedbackReplayTests
         Assert.Null(VoiceOptions.Parse([]).ReplayText);
         Assert.Equal(("in.jsonl", "out.jsonl"), VoiceOptions.Parse(["--replay-text", "in.jsonl", "out.jsonl"]).ReplayText);
         Assert.Throws<ArgumentException>(() => VoiceOptions.Parse(["--replay-text", "in.jsonl"]));
+    }
+
+    /// <summary>Step 4: --replay-audio takes WAV files through Blocks 2-7, without and with --extra-hotwords.</summary>
+    [Fact]
+    public void The_audio_option_takes_the_folder_and_the_file_to_write()
+    {
+        Assert.Null(VoiceOptions.Parse([]).ReplayAudio);
+        var options = VoiceOptions.Parse(["--replay-audio", "wavs", "out.jsonl", "--extra-hotwords"]); // --feedback is not needed: nothing is live
+        Assert.Equal((("wavs", "out.jsonl"), true), (options.ReplayAudio!.Value, options.ExtraHotwords));
+    }
+
+    [Fact]
+    public void Audio_files_go_in_number_order_with_silence_between_them()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"replay-audio-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            foreach (var (name, samples) in new[] { ("A10", 800), ("A2", 1600), ("A1", 3200) })
+            {
+                using var wav = new NAudio.Wave.WaveFileWriter(Path.Combine(dir, name + ".wav"), new NAudio.Wave.WaveFormat(16000, 16, 1));
+                wav.WriteSamples(Enumerable.Repeat(0.5f, samples).ToArray(), 0, samples);
+            }
+
+            var files = FeedbackReplay.Wavs(dir);
+            Assert.Equal(["A1", "A2", "A10"], files.Select(Path.GetFileNameWithoutExtension));
+            Assert.Empty(FeedbackReplay.Wavs(Path.Combine(dir, "none")));
+
+            var (audio, starts) = WavBatch.Stream(files);
+            const int quiet = 24000; // 1.5 s: longer than the pause that ends a dictation
+            Assert.Equal([quiet, 2 * quiet + 3200, 3 * quiet + 4800], starts);
+            Assert.Equal(4 * quiet + 5600, audio.Length);
+            Assert.Equal(5600, audio.Count(x => x > 0.4f));
+            Assert.All(starts, s => Assert.True(audio[s] > 0.4f && Math.Abs(audio[s - 1]) < 0.001f));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_extra_hotwords_are_added_to_those_of_a_live_dictation()
+    {
+        var data = UnderstandData.Load();
+        var without = FeedbackReplay.Hotwords(data, ["Some App"], extra: false);
+        var with = FeedbackReplay.Hotwords(data, ["Some App"], extra: true);
+
+        Assert.Contains("Bold", without);
+        Assert.Contains("Some App", without);
+        Assert.DoesNotContain("Priya", without);
+        Assert.Empty(without.Except(with));
+        Assert.Equal(data.Config.ExtraHotwords.Concat(["Lakh", "Crore"]).Order(StringComparer.Ordinal), with.Except(without).Order(StringComparer.Ordinal));
     }
 }

@@ -71,6 +71,11 @@ public sealed record VoiceOptions
     /// Part 2 as it is now (<see cref="FeedbackReplay"/>) and exits; no microphone, no models, nothing typed.
     /// </summary>
     public (string Input, string Output)? ReplayText { get; init; }
+    /// <summary>
+    /// Feedback round 3, step 4 (17 Dec 2026): --replay-audio folder out.jsonl takes WAV files through Blocks 2-7 as
+    /// dictations, without and with --extra-hotwords, and exits; no microphone, nothing typed.
+    /// </summary>
+    public (string Input, string Output)? ReplayAudio { get; init; }
     /// <summary>Block 3's voice gate for hands-free speech (drops background voices); --no-voice-gate turns it off.</summary>
     public bool VoiceGate { get; init; } = true;
     /// <summary>--gate-snr: hands-free speech must be this many dB above the room noise (null: the gate's default).</summary>
@@ -120,6 +125,7 @@ public sealed record VoiceOptions
                 "--feedback" => options with { Feedback = true },
                 "--extra-hotwords" => options with { ExtraHotwords = true },
                 "--replay-text" => options with { ReplayText = (Value(), Value()) },
+                "--replay-audio" => options with { ReplayAudio = (Value(), Value()) },
                 "--hands-free-yes-confidence" => options with { HandsFreeYesMinConfidence = Confidence(Value(), "--hands-free-yes-confidence") },
                 "--no-voice-gate" => options with { VoiceGate = false },
                 "--gate-snr" => options with { GateSnrDb = Decibels(args[i], Value()) },
@@ -131,7 +137,7 @@ public sealed record VoiceOptions
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
-        if (options.ExtraHotwords && !options.Feedback) throw new ArgumentException("--extra-hotwords is part of the feedback experiment: use it with --feedback.");
+        if (options.ExtraHotwords && !options.Feedback && options.ReplayAudio is null) throw new ArgumentException("--extra-hotwords is part of the feedback experiment: use it with --feedback.");
         return options;
     }
 

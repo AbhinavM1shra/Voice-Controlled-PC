@@ -59,6 +59,9 @@ const string Usage = """
       --replay-text <in> <out>  type a feedback session's heard words again through Block 7 as it is now,
                          write the result as a session file, then exit (no microphone, nothing typed);
                          tools/feedback-report/score_script.py --replay-text runs it and scores the result
+      --replay-audio <folder> <out>  take the folder's 16 kHz WAV files (A1.wav ...) through Blocks 2-7 as
+                         dictations into Notepad, write them as a session file, then exit (no microphone,
+                         nothing typed); with --extra-hotwords, those too
       --no-voice-gate    hands-free: act on every voice heard (by default background voices are dropped:
                          much quieter than yours, close to the room noise, or heard unsure)
       --gate-snr <dB>    hands-free speech must be this far above the room noise (default 12)
@@ -112,6 +115,15 @@ if (options.ListApps is { } listApps)
     return 0;
 }
 var data = UnderstandData.Load().WithApps(apps.Spoken);
+
+// Feedback round 3: WAV files as dictations, to compare hotwords without a live run.
+if (options.ReplayAudio is { } replayAudio)
+    return await FeedbackReplay.RunAudioAsync(replayAudio.Input, replayAudio.Output, new VoicePcOptions
+    {
+        ModelsDir = options.ModelsDir,
+        FixedHotwords = apps.DisplayNames,
+        HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, new SafetyOptions().RunAt),
+    }, data, options.ExtraHotwords, Console.Out);
 if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
 // Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
 if (options.Feedback) data = FeedbackLog.TypingUnsure(data);

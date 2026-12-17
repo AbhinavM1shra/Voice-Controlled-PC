@@ -218,15 +218,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     {
         var modelsDir = ModelsFolder.Resolve(options.ModelsDir);
         var notes = new List<string> { $"Models: {modelsDir}" };
-        var sileroPath = Path.Combine(modelsDir, "silero_vad.onnx");
-        if (!File.Exists(sileroPath))
-        {
-            throw new FileNotFoundException($"{sileroPath} not found. Run scripts\\get-models.ps1 -NoLive, or pass --models <folder>.");
-        }
-        var parakeet = ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, modelsDir)
-            ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run scripts\\get-models.ps1 -NoLive.");
-        parakeet.EnsurePresent();
-        if (options.VerifyModels) parakeet.VerifyHashes();
+        var sileroPath = VadPath(modelsDir);
 
         var screenHotwords = new MutableHotwordSource();
         IHotwordSource hotwords = options.FixedHotwords.Count > 0
@@ -237,18 +229,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         ListeningHost? listening = null;
         try
         {
-            final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true });
-            notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {ModelCatalog.ParakeetTdtV2Int8.Licence}");
-            if (options.HotwordRecheckBelow is { } below && final.SupportsHotwords)
-            {
-                final = new HotwordRecheck(final, below);
-                notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them");
-            }
-            if (options.DecodeWithoutHotwords && final.SupportsHotwords)
-            {
-                final = new SecondDecode(final);
-                notes.Add("Block 4 (feedback): in dictation every utterance is also decoded without hotwords, to compare");
-            }
+            final = Recognizer(options, modelsDir, notes);
             if (options.LiveCaptions)
             {
                 var spec = ModelCatalog.FastConformerStreaming80ms;
@@ -292,6 +273,36 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             listening?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             throw;
         }
+    }
+
+    /// <summary>The voice activity model's file; throws when it is missing.</summary>
+    internal static string VadPath(string modelsDir)
+    {
+        var path = Path.Combine(modelsDir, "silero_vad.onnx");
+        return File.Exists(path) ? path
+            : throw new FileNotFoundException($"{path} not found. Run scripts\\get-models.ps1 -NoLive, or pass --models <folder>.");
+    }
+
+    /// <summary>Block 3's final recogniser with Block 4's checks around it; throws when the model is missing.</summary>
+    internal static ISegmentRecognizer Recognizer(VoicePcOptions options, string modelsDir, List<string> notes)
+    {
+        var parakeet = ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, modelsDir)
+            ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run scripts\\get-models.ps1 -NoLive.");
+        parakeet.EnsurePresent();
+        if (options.VerifyModels) parakeet.VerifyHashes();
+        ISegmentRecognizer final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true });
+        notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {ModelCatalog.ParakeetTdtV2Int8.Licence}");
+        if (options.HotwordRecheckBelow is { } below && final.SupportsHotwords)
+        {
+            final = new HotwordRecheck(final, below);
+            notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them");
+        }
+        if (options.DecodeWithoutHotwords && final.SupportsHotwords)
+        {
+            final = new SecondDecode(final);
+            notes.Add("Block 4 (feedback): in dictation every utterance is also decoded without hotwords, to compare");
+        }
+        return final;
     }
 
     /// <summary>Starts listening, and the talk key unless a WAV file is replayed.</summary>
@@ -360,8 +371,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                         OnAudio(SpeechMapping.AudioOf(f.Segment, _limits.Endpointer, _cut?.TakeCarried(f.Segment.Id) ?? default));
                         if (_second?.Take(f.Transcript.Text) is { } taken)
                         {
-                            OnUnboosted(new UnboostedText(checked((int)f.Segment.Id), f.Transcript.Text, taken.Plain.Text.Trim(),
-                                SecondDecode.Words(taken.Plain), (int)Math.Round(taken.Cost.TotalMilliseconds)));
+                            OnUnboosted(UnboostedText.Of(f, taken.Plain, taken.Cost));
                         }
                         switch (SpeechMapping.FromFinal(f, _clock))
                         {

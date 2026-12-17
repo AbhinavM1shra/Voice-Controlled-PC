@@ -97,6 +97,11 @@ wrong. Fixes made straight in the document are noticed too.
   `hotwords.extra` in `data/understand.yaml` to the hotwords while dictating. The second decode stays
   without hotwords. `score_script.py --compare a.jsonl b.jsonl` then shows, for two runs of Part A,
   which errors are fixed and which are new, and whether the same audio was right without hotwords.
+- Without a live run: `tools\feedback-report\make_script_audio.ps1` speaks Part A with a Windows Indian
+  English voice into `recordings\script-v2\` (one WAV per line), and `Assistant.Voice --replay-audio
+  <folder> <out.jsonl>`, with and without `--extra-hotwords`, takes the files through Blocks 2-7 and writes
+  a session file to score or compare. A synthetic voice is clearer than a person: use it to check that a
+  change does no harm, not to count errors.
 - Before any delete or selection, the text in the app must still be exactly the word. If it is
   not, nothing happens and the panel says *text moved*.
 - A long dictation (Block 2 cuts at 15-20 s) is cut between sentences in feedback mode, and the

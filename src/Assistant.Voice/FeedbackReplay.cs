@@ -2,6 +2,7 @@ using System.Text.Json;
 using Assistant.Contracts;
 using Assistant.Speech.VoicePc;
 using Assistant.Understand;
+using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 
 namespace Assistant.Voice;
@@ -11,7 +12,8 @@ namespace Assistant.Voice;
 /// through Part 2 as it is now (Block 7 and the typed-word map), on a made-up screen with a plain text field, and
 /// come out as feedback.utterance records, the same as a live run writes. Nothing is typed anywhere, and the
 /// model server is never asked. Used by "--replay-text" (a session file's heard words; tools/feedback-report/
-/// score_script.py --replay-text runs it) to see what a Block 7 change does to a session already recorded.
+/// score_script.py --replay-text runs it) to see what a Block 7 change does to a session already recorded, and by
+/// "--replay-audio" (WAV files of the tester script through Blocks 2-7) to compare hotwords without a live run.
 /// </summary>
 /// <remarks>
 /// What a session file does not hold is not replayed: pauses between words, the text before the caret and the
@@ -119,6 +121,71 @@ public sealed class FeedbackReplay(UnderstandData data, FeedbackConfig config, s
             (silent > 0 ? $" ({silent} utterance(s) typed nothing this time)" : "")).ConfigureAwait(false);
         return 0;
     }
+
+    /// <summary>Names like those on a Notepad window (written from its menus and toolbar, not read from one): Block 4's on-screen names here.</summary>
+    public static IReadOnlyList<string> NotepadNames { get; } =
+    [
+        "Text editor", "Untitled. Unmodified.", "Close Tab", "Add New Tab", "File", "Edit", "View", "Settings", "Headings", "Lists", "Bold", "Italic",
+        "Link", "Table", "Clear formatting", "Rewrite", "Minimize", "Maximize", "Close", "System", "Vertical scroll bar", "Zoom", "Line ending", "Encoding",
+    ];
+
+    /// <summary>
+    /// "--replay-audio folder out.jsonl": the folder's WAV files (A1.wav ... A25.wav; names in number order) as dictations
+    /// into Notepad: Blocks 2-4 with the hotwords a live dictation has (the window's names, the command phrases, the
+    /// vocabulary, the installed apps, and with --extra-hotwords those), then Part 2. A session file like a live run's.
+    /// </summary>
+    public static async Task<int> RunAudioAsync(string input, string output, VoicePcOptions speech, UnderstandData data, bool extraHotwords, TextWriter console)
+    {
+        var files = Wavs(input);
+        if (files.Count == 0)
+        {
+            await console.WriteLineAsync($"No WAV files in {input}.").ConfigureAwait(false);
+            return 1;
+        }
+        var session = Path.GetFileNameWithoutExtension(output);
+        var hotwords = Hotwords(data, speech.FixedHotwords, extraHotwords);
+        IReadOnlyList<WavUtterance> heard;
+        try
+        {
+            heard = await WavBatch.DecodeAsync(speech with { DecodeWithoutHotwords = true }, files, hotwords).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is FileNotFoundException or InvalidDataException)
+        {
+            await console.WriteLineAsync(e.Message).ConfigureAwait(false);
+            return 1;
+        }
+        File.Delete(output);
+        using var log = new FeedbackLog(output, session, data.Config.Feedback, new SystemClock(), extraHotwords: extraHotwords);
+        log.Start();
+        var replay = new FeedbackReplay(data, data.Config.Feedback, session);
+        var typed = 0;
+        foreach (var u in heard)
+        {
+            foreach (var record in await replay.TypeAsync(u.Speech, new FeedbackApp("Notepad.exe", "Notepad"), u.Unboosted, u.Audio).ConfigureAwait(false))
+            {
+                log.Write(record);
+                typed++;
+                await console.WriteLineAsync($"  {Path.GetFileNameWithoutExtension(u.File),-5} {record.TypedText}").ConfigureAwait(false);
+            }
+        }
+        log.End();
+        var silent = files.Except(heard.Select(h => h.File)).Select(Path.GetFileNameWithoutExtension).ToList();
+        await console.WriteLineAsync($"{files.Count} file(s), {heard.Count} utterance(s), {typed} dictation(s), {hotwords.Count} hotwords ({(extraHotwords ? "with" : "without")} the extra ones) -> {output}" +
+            (silent.Count > 0 ? $"; nothing heard in {string.Join(", ", silent)}" : "")).ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>The hotwords of a dictation into Notepad, in the order a live run gives them.</summary>
+    public static IReadOnlyList<string> Hotwords(UnderstandData data, IReadOnlyList<string> apps, bool extra) =>
+    [
+        .. global::VoicePc.Recognition.HotwordLists.WithCapitals(NotepadNames.Where(n => !CommandPhrases.ReadsLikeText(n)).Concat(Block4Phrases.For(data, Mode.Dictation, extra))),
+        .. apps,
+    ];
+
+    /// <summary>The folder's WAV files with their numbers in order (A2 before A10), or the one file.</summary>
+    public static IReadOnlyList<string> Wavs(string input) => File.Exists(input) ? [input]
+        : !Directory.Exists(input) ? []
+        : [.. Directory.GetFiles(input, "*.wav").OrderBy(f => System.Text.RegularExpressions.Regex.Replace(Path.GetFileName(f), "[0-9]+", m => m.Value.PadLeft(6, '0')), StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Block 10's answer, as if the words had been typed.</summary>
     private static ActionResult Done(Intent intent, long tMs) => new()
