@@ -91,9 +91,16 @@ public sealed class HandGestures(HandsConfig config)
     public double Confidence(double score) =>
         0.85 + 0.15 * Math.Clamp((score - config.MinScore) / Math.Max(1e-6, 1 - config.MinScore), 0, 1);
 
-    /// <summary>Why a hand gesture may not fire now (null: armed): gestures off, or no face.</summary>
-    public static GestureSuppressed? WhyNot(bool gesturesOn, bool face) =>
-        !gesturesOn ? GestureSuppressed.GesturesOff : !face ? GestureSuppressed.NoFace : null;
+    /// <summary>
+    /// Why a hand gesture may not fire now (null: armed): gestures off, no face, or the user's own keyboard or mouse
+    /// in the last hands.quiet_after_input_ms (Step 9: hands typing or on the mouse look like pinches;
+    /// <paramref name="sinceInputMs"/>: since then, null: none seen).
+    /// </summary>
+    public static GestureSuppressed? WhyNot(bool gesturesOn, bool face, HandsConfig? config = null, long? sinceInputMs = null) =>
+        !gesturesOn ? GestureSuppressed.GesturesOff
+        : !face ? GestureSuppressed.NoFace
+        : sinceInputMs < (config ?? new HandsConfig()).QuietAfterInputMs ? GestureSuppressed.UserInput
+        : null;
 
     /// <summary>One frame (hand null: none in the frame). What fired or was suppressed this frame.</summary>
     public List<HandGestureEvent> Update(HandObservation? hand, GestureSuppressed? whyNot, long tMs)

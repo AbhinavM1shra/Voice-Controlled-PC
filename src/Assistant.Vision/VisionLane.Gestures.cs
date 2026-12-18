@@ -60,6 +60,9 @@ public sealed partial class VisionLane
     private void OnGestureFrame(FrameResult result)
     {
         if (_head is not { } head) return;
+        FaceSeen(result);
+        // Step 9: the user's own keyboard and mouse (gestures give way to them).
+        _input.Poll(_clock.NowMs, head.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true);
         var speaking = Speaking(_clock.NowMs);
         var gesturesOn = State.GesturesOn;
         var calibrating = _gestureCalibration is not null || head.Calibrating;
@@ -67,7 +70,8 @@ public sealed partial class VisionLane
         if (_faces is { } faces) OnFaceFrame(result, faces, head, speaking, gesturesOn);
         if (_hands is { } hands && !calibrating)
         {
-            foreach (var e in hands.Update(result.Hand, HandGestures.WhyNot(gesturesOn, result.Face is not null), result.FrameTMs)) HandleHand(e, head);
+            var whyNot = HandGestures.WhyNot(gesturesOn, result.Face is not null, _config.Hands, _input.Since(_clock.NowMs));
+            foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e, head);
         }
     }
 
@@ -102,7 +106,7 @@ public sealed partial class VisionLane
             faces.Reset();
             return;
         }
-        var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, speaking);
+        var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, speaking, _input.Since(_clock.NowMs));
         foreach (var e in faces.Update(result.Face, whyNot, result.FrameTMs)) Handle(e, head);
     }
 

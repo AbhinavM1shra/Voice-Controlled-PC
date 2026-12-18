@@ -104,7 +104,11 @@ public static class FaceModel
 /// when the face's presence falls below <see cref="ModelsConfig.FaceRedetectBelow"/> (and every
 /// <see cref="ModelsConfig.FaceRecountFrames"/> frames, to count the faces in view). Not thread-safe: one frame at a time.
 /// </summary>
-public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisionModel? blendshapes, ModelsConfig config)
+/// <param name="countMinScore">
+/// Faces counted (<see cref="FaceObservation.Faces"/>, "exactly one face" for gestures) need at least this detector
+/// score: face.min_presence. A face is still followed from the detector's 0.5 up.
+/// </param>
+public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisionModel? blendshapes, ModelsConfig config, double countMinScore = 0.5)
 {
     private const float MinDetection = 0.5f;
     private const float NmsThreshold = 0.3f;
@@ -115,6 +119,11 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
     private RotatedRect? _rect;
     private int _faces;
     private int _sinceCount;
+    private float[] _lastScores = [];
+    private int _blendTick;
+
+    /// <summary>Blendshapes on every this many frames, the last scores kept between (Step 9's step-down 2: 2).</summary>
+    public int BlendshapesEvery { get; set; } = 1;
 
     /// <summary>Forget the face (the camera went off): the next frame starts with the detector.</summary>
     public void Reset()
@@ -122,6 +131,7 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
         _rect = null;
         _faces = 0;
         _sinceCount = 0;
+        _lastScores = [];
     }
 
     public FaceObservation? Process(VideoFrame frame)
@@ -132,7 +142,7 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
             _sinceCount = 0;
             detected = true;
             var faces = Detect(frame);
-            _faces = faces.Count;
+            _faces = faces.Count(f => f.Score >= countMinScore);
             if (_rect is null)
             {
                 if (faces.Count == 0) return null;
@@ -151,7 +161,11 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
         var landmarks = Project(outputs[0], FaceModel.Landmarks, FaceModel.MeshInput, 1f, rect);
         _rect = Rects.FaceFromLandmarks(landmarks, FaceModel.Landmarks);
         var scores = Array.Empty<float>();
-        if (blendshapes is not null)
+        if (blendshapes is not null && (_blendTick++ % Math.Max(1, BlendshapesEvery) != 0) && _lastScores.Length > 0)
+        {
+            scores = _lastScores;
+        }
+        else if (blendshapes is not null)
         {
             for (var i = 0; i < FaceModel.BlendshapeSubset.Length; i++)
             {
@@ -159,6 +173,7 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
                 _blendInput[i * 2 + 1] = landmarks[FaceModel.BlendshapeSubset[i] * 3 + 1];
             }
             scores = blendshapes.Run(_blendInput)[0];
+            _lastScores = scores;
         }
         return new FaceObservation(presence, landmarks, scores, HeadPose.FromLandmarks(landmarks), rect, Math.Max(_faces, 1), detected);
     }

@@ -41,28 +41,52 @@ public sealed class VisionStreamWriter : IDisposable
         if (!_queue.TryAdd(frame)) Interlocked.Increment(ref _dropped);
     }
 
+    /// <summary>The writer thread owns the file: it writes every line given, then closes it.</summary>
     private void Loop()
     {
-        foreach (var frame in _queue.GetConsumingEnumerable())
+        try
+        {
+            foreach (var frame in _queue.GetConsumingEnumerable())
+            {
+                try
+                {
+                    _writer.WriteLine(ContractJson.Serialize(frame));
+                }
+                catch (IOException)
+                {
+                    Interlocked.Increment(ref _dropped);
+                }
+            }
+        }
+        finally
         {
             try
             {
-                _writer.WriteLine(ContractJson.Serialize(frame));
+                _writer.Dispose();
             }
             catch (IOException)
             {
-                Interlocked.Increment(ref _dropped);
             }
         }
-        _writer.Flush();
     }
 
+    /// <summary>
+    /// No more frames: the writer thread finishes at normal priority (below normal, a busy PC can starve it for many
+    /// seconds) and this waits, up to 30 s, for the lines given to be written and the file closed. If the disk is
+    /// stuck longer, the thread closes the file on its own when it can.
+    /// </summary>
     public void Dispose()
     {
         _queue.CompleteAdding();
-        _thread.Join(TimeSpan.FromSeconds(5));
-        _writer.Dispose();
-        _queue.Dispose();
+        try
+        {
+            _thread.Priority = ThreadPriority.Normal;
+        }
+        catch (ThreadStateException)
+        {
+            // Already ended.
+        }
+        if (_thread.Join(TimeSpan.FromSeconds(30))) _queue.Dispose();
     }
 
     public static string DefaultPath(string root, string session) =>
@@ -116,6 +140,39 @@ public sealed record ReplayEvent(long TMs, string Gesture, GestureOutcome Outcom
 /// </summary>
 public static class VisionReplay
 {
+    /// <summary>
+    /// Step 9: the head pointer's jitter at rest from a recorded stream: each frame's head angles through the pointer's
+    /// 1€ filter and absolute mapping (the default profile, centred on the first face) onto <paramref name="screen"/>,
+    /// rounded to pixels, into a <see cref="JitterMeter"/>. The median jitter of the still seconds, px, and how many
+    /// seconds were still out of how many with a face; null without a still second.
+    /// </summary>
+    public static (double? JitterPx, int StillSeconds, int Seconds) Jitter(IEnumerable<VisionFrame> frames, GestureConfig config, ScreenArea screen)
+    {
+        var (minCutoff, beta) = OneEuroFilter.Steadied(config.Pointer);
+        var yawFilter = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
+        var pitchFilter = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
+        var meter = new JitterMeter(config.Performance);
+        var still = new List<double>();
+        HeadProfile? profile = null;
+        long? first = null;
+        long last = 0;
+        foreach (var frame in frames)
+        {
+            if (frame.Face is not { } face || frame.Calibrating) continue;
+            profile ??= HeadProfile.Default(config.Calibration).CentredOn(face.Yaw, face.Pitch);
+            first ??= frame.TMs;
+            last = frame.TMs;
+            var yaw = yawFilter.Filter(face.Yaw, frame.TMs);
+            var pitch = pitchFilter.Filter(face.Pitch, frame.TMs);
+            var (x, y) = HeadMapper.Absolute(profile, yaw, pitch, screen, config.Pointer.Margin);
+            var (cx, cy) = screen.Clamp(x, y);
+            meter.Add(frame.TMs, cx, cy);
+        }
+        var seconds = first is { } f ? (int)((last - f) / 1000) : 0;
+        var stillSeconds = meter.StillSeconds;
+        return (meter.Take(), stillSeconds, seconds);
+    }
+
     public static List<ReplayEvent> Run(IEnumerable<VisionFrame> frames, GestureConfig config, IReadOnlyList<FaceGestureDef> faceGestures)
     {
         var faces = new FaceGestures(faceGestures, config.Face, config.Calibration);

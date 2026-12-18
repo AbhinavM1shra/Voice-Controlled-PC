@@ -30,8 +30,16 @@ script pins both bundles and every file it keeps.
 
 **Devices.** Each model compiles on the first of `gesture.models.devices` (NPU, GPU, CPU) that compiles it and runs
 it once; the compiled model is cached in `gesture.models.cache_folder`. Measured on this PC (Core Ultra 7 258V, 18
-Dec 2026), ms per inference: NPU 0.6-2.7, GPU 0.01-1.0, CPU 0.01-2.9. All seven run on all three devices (the face
-mesh and the classifier have an open batch size, fixed to 1 before compiling).
+Dec 2026), ms per inference: NPU 0.6-2.7, GPU 0.01-1.0, CPU 0.01-2.9. The face mesh and the classifier have an
+open batch size, fixed to 1 before compiling.
+
+**Correction (Step 9).** `vision bench` (with `--gesture`: every model on every device, 100 runs) shows that two
+models do not run on the CPU with OpenVINO 2025.4: the face mesh (`[CPU] MaxPool ... Check
+'batch_size.is_dynamic() || batch_size.get_length() > 0' failed`, a batch of 0 inside the graph) and the gesture
+classifier (an empty output). Compiling for the CPU without the cache, and giving the request input tensors of
+the fixed shape, change nothing. All seven run on the NPU and the GPU. So a PC with neither a working NPU nor GPU
+cannot run the face models: the camera then does not start and the lane says why (`... runs on none of ...`).
+The figures for each model and device are in `docs/vision-measurements.md`.
 
 ## How close the lane is to MediaPipe (tools/vision-check)
 

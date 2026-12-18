@@ -1892,6 +1892,44 @@
           "minimum": 0,
           "maximum": 3,
           "description": "0 normal; 1 fewer frames while speaking; 2 blendshapes every other frame; 3 hands off."
+        },
+        "jitter_px": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Step 9: the head pointer's jitter at rest, px (median of the still seconds)."
+        },
+        "decode_slowdown_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Step 9: Parakeet's decode with the camera on minus without, ms (median of the last eight utterances)."
+        },
+        "skipped": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Step 9: frames left out on purpose (step-down 1, while someone speaks)."
+        },
+        "camera_delay_p50_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Step 9: from the camera taking a frame to the frame reaching the lane, ms (the camera's and Windows' share of frame-to-cursor)."
+        },
+        "camera_delay_p95_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
         }
       },
       "required": [
@@ -1963,7 +2001,8 @@
             "risky_question",
             "no_question",
             "not_calibrated",
-            "pointer_paused"
+            "pointer_paused",
+            "user_input"
           ]
         },
         "action": {

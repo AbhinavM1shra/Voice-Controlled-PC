@@ -9,7 +9,10 @@ namespace Assistant.Vision;
 public sealed record FrameResult(long FrameTMs, long DoneTMs, FaceObservation? Face, HandObservation? Hand);
 
 /// <summary>The frame thread's numbers since the last <see cref="VisionEngine.TakeStats"/>.</summary>
-public sealed record EngineStats(double Fps, long Frames, long Dropped, Dictionary<string, double> MsPerModel, double? FrameToResultP50Ms, double? FrameToResultP95Ms);
+/// <param name="Skipped">Frames left out on purpose (Step 9's step-down 1, while someone speaks); Fps does not count them.</param>
+/// <param name="CameraDelayP50Ms">Step 9: from the camera taking a frame to the frame reaching the lane (the camera's and Windows' share).</param>
+public sealed record EngineStats(double Fps, long Frames, long Dropped, Dictionary<string, double> MsPerModel, double? FrameToResultP50Ms, double? FrameToResultP95Ms,
+    long Skipped = 0, double Seconds = 0, double? CameraDelayP50Ms = null, double? CameraDelayP95Ms = null);
 
 /// <summary>
 /// The camera, the models and the frame thread (Step 3). The models load the first time the camera goes on and stay
@@ -26,6 +29,7 @@ public sealed class VisionEngine : IAsyncDisposable
     private readonly SemaphoreSlim _switch = new(1, 1);
     private readonly Lock _statsGate = new();
     private readonly List<double> _latencies = [];
+    private readonly List<double> _delays = [];
     private VisionModels? _models;
     private FaceTracker? _face;
     private HandTracker? _hand;
@@ -34,6 +38,10 @@ public sealed class VisionEngine : IAsyncDisposable
     private volatile bool _running;
     private long _frames;
     private long _statsFrames;
+    private long _skipped;
+    private long _statsSkipped;
+    private long _lastProcessedTMs = long.MinValue / 4;
+    private volatile int _stepDown;
     private long _statsDropped;
     private long _statsTicks = Stopwatch.GetTimestamp();
     private int _errors;
@@ -50,6 +58,12 @@ public sealed class VisionEngine : IAsyncDisposable
 
     /// <summary>Each frame's result, on the frame thread. Keep handlers short.</summary>
     public event Action<FrameResult>? Observed;
+
+    /// <summary>
+    /// Each frame's face, on the frame thread, as soon as the face models are done and before the hand models run
+    /// (the result's Hand is null): the head pointer's, so the hands do not delay the cursor (Step 9).
+    /// </summary>
+    public event Action<FrameResult>? FaceObserved;
 
     /// <summary>A frame failed in a model (first time and every 100th): the message.</summary>
     public event Action<string>? Failed;
@@ -69,6 +83,20 @@ public sealed class VisionEngine : IAsyncDisposable
 
     public long Frames => Interlocked.Read(ref _frames);
 
+    /// <summary>Someone is speaking now (set by the lane): at step-down 1 and up, frames come at performance.speech_fps then.</summary>
+    public Func<bool>? Speaking { get; set; }
+
+    /// <summary>Step 9's level: 1 fewer frames while speaking, 2 also blendshapes every other frame, 3 also no hands.</summary>
+    public int StepDown
+    {
+        get => _stepDown;
+        set
+        {
+            _stepDown = Math.Clamp(value, 0, 3);
+            if (_face is { } face) face.BlendshapesEvery = _stepDown >= 2 ? 2 : 1;
+        }
+    }
+
     private string Under(string path) => Path.IsPathRooted(path) ? path : Path.Combine(_root, path);
 
     /// <summary>Loads the models (first time only, off the caller's thread) and opens the camera. Throws when either fails.</summary>
@@ -83,7 +111,8 @@ public sealed class VisionEngine : IAsyncDisposable
                 var models = await Task.Run(() => VisionModels.Load(Under(_config.Models.Folder), _config.Models.Devices, Under(_config.Models.CacheFolder), _hands), cancel)
                     .ConfigureAwait(false);
                 _models = models;
-                _face = new FaceTracker(models.FaceDetector, models.FaceMesh, models.Blendshapes, _config.Models);
+                _face = new FaceTracker(models.FaceDetector, models.FaceMesh, models.Blendshapes, _config.Models, _config.Face.MinPresence);
+                _face.BlendshapesEvery = _stepDown >= 2 ? 2 : 1;
                 if (_hands) _hand = new HandTracker(models.PalmDetector!, models.HandLandmarks!, models.Embedder, models.Classifier, _config.Hands);
             }
             _camera = await Vision.Camera.OpenAsync(_config.Camera, _clock, cancel).ConfigureAwait(false);
@@ -137,12 +166,29 @@ public sealed class VisionEngine : IAsyncDisposable
         {
             var frame = camera.Next(TimeSpan.FromMilliseconds(200));
             if (frame is null) continue;
+            // Step-down 1 and up: while someone speaks, frames at performance.speech_fps (the rest left out).
+            if (_stepDown >= 1 && frame.TMs - _lastProcessedTMs < 1000.0 / _config.Performance.SpeechFps - 5 && (Speaking?.Invoke() ?? false))
+            {
+                camera.Return(frame);
+                Interlocked.Increment(ref _skipped);
+                continue;
+            }
+            _lastProcessedTMs = frame.TMs;
+            var arrivedTMs = frame.ArrivedTMs;
             FaceObservation? face = null;
             HandObservation? hand = null;
             try
             {
                 face = _face!.Process(frame);
-                if (_hand is not null) hand = _hand.Process(frame);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                if (_errors++ % 100 == 0) Failed?.Invoke($"a frame failed in the models: {e.Message.Split('\n')[0].Trim()}");
+            }
+            Notify(FaceObserved, new FrameResult(frame.TMs, _clock.NowMs, face, null));
+            try
+            {
+                if (_hand is not null && _stepDown < 3) hand = _hand.Process(frame);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -158,16 +204,22 @@ public sealed class VisionEngine : IAsyncDisposable
             lock (_statsGate)
             {
                 if (_latencies.Count < 10_000) _latencies.Add(result.DoneTMs - result.FrameTMs);
+                if (_delays.Count < 10_000) _delays.Add(arrivedTMs - result.FrameTMs);
             }
-            // A handler's failure (the head pointer, gestures) is said every 100th time; it never stops the frames.
-            try
-            {
-                Observed?.Invoke(result);
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                if (_handlerErrors++ % 100 == 0) Failed?.Invoke($"a frame's result failed: {e.GetType().Name}: {e.Message.Split('\n')[0].Trim()}");
-            }
+            Notify(Observed, result);
+        }
+    }
+
+    /// <summary>A handler's failure (the head pointer, gestures) is said every 100th time; it never stops the frames.</summary>
+    private void Notify(Action<FrameResult>? handlers, FrameResult result)
+    {
+        try
+        {
+            handlers?.Invoke(result);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (_handlerErrors++ % 100 == 0) Failed?.Invoke($"a frame's result failed: {e.GetType().Name}: {e.Message.Split('\n')[0].Trim()}");
         }
     }
 
@@ -179,14 +231,19 @@ public sealed class VisionEngine : IAsyncDisposable
             var now = Stopwatch.GetTimestamp();
             var seconds = Stopwatch.GetElapsedTime(_statsTicks, now).TotalSeconds;
             var frames = Frames - _statsFrames;
+            var skipped = Interlocked.Read(ref _skipped) - _statsSkipped;
             var dropped = _statsDropped + (_camera?.Dropped ?? 0);
             var sorted = _latencies.Order().ToList();
+            var delays = _delays.Order().ToList();
             var stats = new EngineStats(seconds <= 0 ? 0 : Math.Round(frames / seconds, 1), frames, dropped,
-                _models?.TakeMsPerModel() ?? [], Percentile(sorted, 0.5), Percentile(sorted, 0.95));
+                _models?.TakeMsPerModel() ?? [], Percentile(sorted, 0.5), Percentile(sorted, 0.95), skipped, seconds,
+                Percentile(delays, 0.5), Percentile(delays, 0.95));
             _statsFrames = Frames;
+            _statsSkipped += skipped;
             _statsDropped = -(_camera?.Dropped ?? 0);
             _statsTicks = now;
             _latencies.Clear();
+            _delays.Clear();
             return stats;
         }
     }

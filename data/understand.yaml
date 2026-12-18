@@ -119,6 +119,7 @@ gesture:
     min_presence: 0.7          # exactly one face, at least this presence
     max_turn_deg: 30           # face turned less than this from the camera
     quiet_after_speech_ms: 300 # nobody speaking now or this recently
+    quiet_after_input_ms: 1000 # nor the user's own key, mouse button or mouse move this recently (Step 9)
     click_still_ms: 300        # with no snapped control, a click needs the pointer still this long
     click_still_px: 15
     confidence_low: 0.85       # a gesture's intent confidence: peak at enter ...
@@ -142,14 +143,20 @@ gesture:
     pinch_click_ms: 150
     pinch_drag_ms: 600         # held this long: mouse down; the head moves the pointer; open: mouse up
     refractory_ms: 800
+    quiet_after_input_ms: 1500 # not this soon after the user's own key, mouse button or mouse move (hands on them look like pinches)
     hold_ms:
       open_palm: 400           # stop
       thumbs_up: 500           # yes to Block 9's question (a risky one wants a spoken yes)
       thumbs_down: 500         # no
   performance:
     target_fps: 25
-    speech_fps: 15             # while speech is active and the decoder is slowed
-    decode_slowdown_ms: 20     # slowed: this much slower than with the camera off
+    speech_fps: 15             # step-down 1: while someone speaks, frames at this rate
+    decode_slowdown_ms: 20     # Parakeet slowed: this much slower than with the camera off, beyond its noise
+    decode_base_ms: 240        # Parakeet without the camera: this plus decode_ms_per_audio_s a second of audio
+    decode_ms_per_audio_s: 100 #   (2200 past utterances; camera-off utterances in a run move the line by their median)
+    decode_window: 8           # the slowdown: median of this many camera-on utterances, counted only above its noise
+    step_up_after_s: 60        # a step-down is undone after this long with fast frames and decodes
+    jitter_rest_px: 25         # jitter: a second whose cursor stays within this many px is "at rest"
 
 # Feedback round 3 (17 Dec 2026), an experiment: names and words the recogniser gets wrong, as
 # hotwords while dictating, next to the names on screen. Used only with --feedback --extra-hotwords.

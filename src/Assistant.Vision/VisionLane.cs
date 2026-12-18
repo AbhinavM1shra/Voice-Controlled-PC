@@ -26,6 +26,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     private VisionEngine? _engine;
     private HeadPointerDriver? _head;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _acting = new();
+    private readonly UserInputWatch _input = new();
     private Task _cameraSwitch = Task.CompletedTask;
     private readonly string _root;
 
@@ -112,11 +113,14 @@ public sealed partial class VisionLane : IAsyncDisposable
         _head = new HeadPointerDriver(_config, _clock, new ProfileStore(), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
         _head.CalibrationEnded += HeadCalibrated;
         _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
-        _engine.Observed += _head.OnFrame;
+        // Step 9: the head pointer moves as soon as the face is done, before the hand models.
+        _engine.FaceObserved += _head.OnFrame;
         // Step 5: face gestures, after the head pointer on each frame; Step 6: hand gestures with --gesture=all.
         StartFaceGestures();
         StartHandGestures();
         _engine.Observed += OnGestureFrame;
+        // Step 9: step-downs, Parakeet's slowdown, the idle camera.
+        StartPerformance();
         if (State.CameraOn) SwitchCamera(on: true, "start");
     }
 
@@ -130,7 +134,11 @@ public sealed partial class VisionLane : IAsyncDisposable
             {
                 try
                 {
-                    if (on) await engine.StartAsync(_stop.Token).ConfigureAwait(false);
+                    if (on)
+                    {
+                        await engine.StartAsync(_stop.Token).ConfigureAwait(false);
+                        CameraOpened();
+                    }
                     else
                     {
                         await engine.StopAsync().ConfigureAwait(false);
@@ -265,6 +273,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         bus.ResultPublished += result =>
         {
             _acting.TryRemove(result.IntentId, out _);
+            _input.Acted(_clock.NowMs);
             Freeze();
             if (!mine.ContainsKey(result.IntentId)) return;
             if (result.Status != ActionStatus.NeedsConfirm) mine.TryRemove(result.IntentId, out _);
@@ -345,9 +354,11 @@ public sealed partial class VisionLane : IAsyncDisposable
         if (stats?.FrameToResultP50Ms is { } p50)
         {
             lines.Add($"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms" +
-                (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms." : "."));
+                (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms" : "") +
+                (stats.CameraDelayP50Ms is { } d50 ? $"; of which the camera's own delay p50 {d50:0} ms, p95 {stats.CameraDelayP95Ms:0} ms." : "."));
         }
         if (FaceStatusLine() is { } faceLine) lines.Add(faceLine);
+        if (PerformanceStatusLine() is { } performanceLine) lines.Add(performanceLine);
         if (HandStatusLine() is { } handLine) lines.Add(handLine);
         if (_head is { } head)
         {
@@ -403,7 +414,10 @@ public sealed partial class VisionLane : IAsyncDisposable
             {
                 var engine = _engine?.TakeStats();
                 var cursor = _head?.TakeLatency() ?? (null, null);
+                var jitter = _head?.TakeJitter();
+                if (jitter is not null) _lastJitter = jitter;
                 _lastCursor = cursor;
+                PerformancePeriod(engine);
                 _lastStats = engine;
                 _lastCpu = _cpu.Sample();
                 _log.Write(new VisionStats
@@ -417,7 +431,12 @@ public sealed partial class VisionLane : IAsyncDisposable
                     CpuPercent = Math.Round(_lastCpu, 1),
                     FrameToCursorP50Ms = cursor.P50,
                     FrameToCursorP95Ms = cursor.P95,
-                    StepDown = 0,
+                    StepDown = StepDownLevel,
+                    JitterPx = jitter,
+                    DecodeSlowdownMs = _decodes?.Slowdown(),
+                    Skipped = engine is null ? null : (int)engine.Skipped,
+                    CameraDelayP50Ms = engine?.CameraDelayP50Ms,
+                    CameraDelayP95Ms = engine?.CameraDelayP95Ms,
                 });
             }
         }

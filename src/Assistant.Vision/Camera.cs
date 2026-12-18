@@ -190,7 +190,8 @@ public sealed class Camera : IAsyncDisposable
             image.CopyToBuffer(buffer.AsBuffer(0, size));
             // When the camera took it: its QPC time, as an age, onto the app clock.
             var age = frame.SystemRelativeTime is { } taken ? QpcNow() - taken : TimeSpan.Zero;
-            var video = new VideoFrame(buffer, image.PixelWidth, image.PixelHeight, stride, _clock.NowMs - (long)Math.Max(0, age.TotalMilliseconds));
+            var arrived = _clock.NowMs;
+            var video = new VideoFrame(buffer, image.PixelWidth, image.PixelHeight, stride, arrived - (long)Math.Max(0, age.TotalMilliseconds)) { ArrivedTMs = arrived };
             Interlocked.Increment(ref _arrived);
             lock (_gate)
             {

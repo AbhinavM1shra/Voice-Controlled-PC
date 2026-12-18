@@ -604,3 +604,16 @@ frame and when calibration changes them, `ranges` (gesture id to [neutral, max])
 never an image, never landmarks (no face shape), no words. `VisionReplay` runs a stream through the
 face and hand gesture machines again; `tests/vision-fixtures/` holds recorded streams and
 `expected-events.jsonl` (empty at first) their events, which a test checks.
+
+**Step 9 (measuring and stepping down)** adds optional fields to `vision.stats`: `jitter_px` (the
+head pointer's jitter at rest, px, median of the still seconds), `decode_slowdown_ms` (Parakeet's
+decode with the camera on minus the camera-off line, median of the last 8 utterances),
+`skipped` (frames left out on purpose at step-down 1 while someone speaks), and
+`camera_delay_p50_ms` / `camera_delay_p95_ms` (from the camera taking a frame to the frame reaching
+the lane: the camera's and Windows' share of frame-to-cursor). `step_down` now carries the level (0-3)
+instead of always 0. One new `vision.gesture` reason, `user_input`: the user's own key, mouse button
+or mouse move in the last `face.quiet_after_input_ms` (1000) or `hands.quiet_after_input_ms` (1500).
+`--no-act` now holds gesture actions back as it does speech: no intent is published. New settings:
+`performance.decode_base_ms` (240), `decode_ms_per_audio_s` (100), `decode_window` (8),
+`step_up_after_s` (60), `jitter_rest_px` (25), and the two `quiet_after_input_ms`. Measurements:
+`docs/vision-measurements.md`.

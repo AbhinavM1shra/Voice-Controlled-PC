@@ -88,6 +88,7 @@ const string Usage = """
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
       vision            with --gesture: frames a second, ms per model and its device, CPU, the pointer
       vision <command>  with --gesture: a vision command typed as said (vision calibrate, vision dwell on)
+      vision bench      with --gesture: each model's time on NPU, GPU and CPU
     Closing the bar (its X button) quits too.
     """;
 
@@ -224,6 +225,10 @@ if (vision is not null)
     speech.OnSpeechStarted += _ => vision.SpeechStarted();
     speech.OnSpeechEnded += _ => vision.SpeechEnded();
     vision.TalkKeyHeld = () => speech.Activation.TalkKeyHeld;
+    // Step 9: Parakeet's decode times, so the lane steps down when the camera slows it; step-downs on the console.
+    speech.OnDecoded += d => vision.Decoded(d.UtteranceId, d.DecodeMs);
+    speech.OnAudio += a => vision.AudioDecoded(a.UtteranceId, a.Ms);
+    vision.Note = session.Print;
     listenOnce = new ListenOnce(speech, TimeSpan.FromMilliseconds(vision.Config.Face.ListenWaitMs));
     vision.ListenOnce = listenOnce.Start;
 }
@@ -362,6 +367,15 @@ while (!quit.Task.IsCompleted)
                 break;
             case "vision":
                 if (vision is null) session.Print($"  {Assistant.Vision.VisionState.OffNotice}");
+                else if (arg.Trim().Equals("bench", StringComparison.OrdinalIgnoreCase))
+                {
+                    session.Print("  (vision bench: every model on NPU, GPU and CPU; about half a minute)");
+                    _ = vision.BenchAsync().ContinueWith(t =>
+                    {
+                        if (t.IsFaulted) session.Print($"  (vision bench failed: {t.Exception?.InnerException?.Message})");
+                        else foreach (var benchLine in t.Result) session.Print(benchLine);
+                    }, TaskScheduler.Default);
+                }
                 else if (!string.IsNullOrWhiteSpace(arg))
                 {
                     // Typed as said: "vision calibrate", "vision dwell on" (no microphone needed).

@@ -242,6 +242,27 @@ public class Step3Tests
     }
 
     [Fact]
+    public void Step9_only_faces_at_the_presence_bar_count_and_blendshapes_can_run_every_other_frame()
+    {
+        // Two faces: a clear one (logit 10) and a doubtful one (logit 0.4, score 0.6) far from it.
+        var (boxes, scores) = OneFace(272, 40);
+        var (otherBoxes, otherScores) = OneFace(700, 20, score: 0.4f);
+        for (var i = 700 * 16; i < 701 * 16; i++) boxes[i] = otherBoxes[i];
+        scores[700] = otherScores[700];
+        var detector = new FakeModel("face_detector", _ => [boxes, scores]);
+        var mesh = new FakeModel("face_landmarks_detector", _ => [Mesh(), [5f], [0]]);
+        var blend = new FakeModel("face_blendshapes", _ => [Enumerable.Range(0, 52).Select(i => i / 100f).ToArray()]);
+        Assert.Equal(1, new FaceTracker(detector, mesh, blend, new ModelsConfig(), countMinScore: 0.7).Process(Blank())!.Faces);
+        Assert.Equal(2, new FaceTracker(detector, mesh, blend, new ModelsConfig(), countMinScore: 0.5).Process(Blank())!.Faces);
+
+        var tracker = new FaceTracker(detector, mesh, blend, new ModelsConfig()) { BlendshapesEvery = 2 };
+        var calls = blend.Calls;
+        var frames = Enumerable.Range(0, 4).Select(_ => tracker.Process(Blank())!).ToList();
+        Assert.Equal(2, blend.Calls - calls);
+        Assert.All(frames, f => Assert.Equal(0.25f, f.Blendshape("jawOpen"), 4)); // kept between
+    }
+
+    [Fact]
     public void The_face_is_found_once_then_followed_without_the_detector()
     {
         var (tracker, detector, mesh, _, _) = Face();

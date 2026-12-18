@@ -719,6 +719,12 @@ public sealed class VoiceSession : IAsyncDisposable
     /// </summary>
     public Task<ActionResult?> PublishVisionAsync(Intent intent, string line)
     {
+        // --no-act: Part 2 only, as for speech; the gesture is said, nothing is done.
+        if (!Options.Act)
+        {
+            Print($"  Vision: {line} (--no-act: not done)");
+            return Task.FromResult<ActionResult?>(null);
+        }
         var done = new TaskCompletionSource<ActionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(async () =>
         {
@@ -755,6 +761,11 @@ public sealed class VoiceSession : IAsyncDisposable
     /// </summary>
     public async Task<ActionResult?> PublishVisionNowAsync(Intent intent, string line)
     {
+        if (!Options.Act)
+        {
+            Print($"  Vision: {line} (--no-act: not done)");
+            return null;
+        }
         var ready = intent with
         {
             UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)),

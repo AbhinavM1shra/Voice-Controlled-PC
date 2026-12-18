@@ -335,6 +335,9 @@ public sealed record FaceConfig
     /// <summary>Nobody speaking now or in this many ms before.</summary>
     public int QuietAfterSpeechMs { get; init; } = 300;
 
+    /// <summary>Step 9: no face gesture fires this long after the user's own key, mouse button or mouse move.</summary>
+    public int QuietAfterInputMs { get; init; } = 1000;
+
     /// <summary>A click with no snapped control clicks at the pointer only if it has been still this long.</summary>
     public int ClickStillMs { get; init; } = 300;
 
@@ -381,6 +384,7 @@ public sealed record FaceConfig
         GestureConfig.Unit(MinPresence, "face.min_presence");
         GestureConfig.Positive(MaxTurnDeg, "face.max_turn_deg");
         GestureConfig.NotNegative(QuietAfterSpeechMs, "face.quiet_after_speech_ms");
+        GestureConfig.NotNegative(QuietAfterInputMs, "face.quiet_after_input_ms");
         GestureConfig.NotNegative(ClickStillMs, "face.click_still_ms");
         GestureConfig.Positive(ClickStillPx, "face.click_still_px");
         GestureConfig.Unit(ConfidenceLow, "face.confidence_low");
@@ -413,6 +417,9 @@ public sealed record HandsConfig
     /// <summary>After a hand gesture fires, nothing for this long.</summary>
     public int RefractoryMs { get; init; } = 800;
 
+    /// <summary>Step 9: no hand gesture fires this long after the user's own key, mouse button or mouse move (hands on the keyboard look like pinches).</summary>
+    public int QuietAfterInputMs { get; init; } = 1500;
+
     /// <summary>How long each classifier gesture is held before it fires.</summary>
     public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
     {
@@ -435,6 +442,7 @@ public sealed record HandsConfig
         GestureConfig.Positive(PinchClickMs, "hands.pinch_click_ms");
         if (PinchDragMs <= PinchClickMs) throw new InvalidDataException("understand.yaml gesture.hands.pinch_drag_ms must be above pinch_click_ms.");
         GestureConfig.NotNegative(RefractoryMs, "hands.refractory_ms");
+        GestureConfig.NotNegative(QuietAfterInputMs, "hands.quiet_after_input_ms");
     }
 }
 
@@ -450,8 +458,28 @@ public sealed record PerformanceConfig
     /// <summary>The decoder counts as slowed when it is this much slower than with the camera off.</summary>
     public double DecodeSlowdownMs { get; init; } = 20;
 
+    /// <summary>Parakeet's decode without the camera: this many ms, plus decode_ms_per_audio_s a second of audio (2200 utterances).</summary>
+    public double DecodeBaseMs { get; init; } = 240;
+
+    /// <summary>...and this many ms for each second of audio.</summary>
+    public double DecodeMsPerAudioS { get; init; } = 100;
+
+    /// <summary>The decode slowdown is the median of this many utterances decoded with the camera on.</summary>
+    public int DecodeWindow { get; init; } = 8;
+
+    /// <summary>A step-down is undone after this long with fast frames and decodes.</summary>
+    public double StepUpAfterS { get; init; } = 60;
+
+    /// <summary>Jitter: a second whose cursor positions stay within this many px is "at rest".</summary>
+    public double JitterRestPx { get; init; } = 25;
+
     internal void Check()
     {
+        GestureConfig.NotNegative(DecodeBaseMs, "performance.decode_base_ms");
+        GestureConfig.NotNegative(DecodeMsPerAudioS, "performance.decode_ms_per_audio_s");
+        if (DecodeWindow < 3) throw new InvalidDataException("understand.yaml gesture.performance.decode_window must be 3 or more.");
+        GestureConfig.Positive(StepUpAfterS, "performance.step_up_after_s");
+        GestureConfig.Positive(JitterRestPx, "performance.jitter_rest_px");
         GestureConfig.Positive(TargetFps, "performance.target_fps");
         GestureConfig.Positive(SpeechFps, "performance.speech_fps");
         GestureConfig.NotNegative(DecodeSlowdownMs, "performance.decode_slowdown_ms");

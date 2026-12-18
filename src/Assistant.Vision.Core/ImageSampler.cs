@@ -5,7 +5,11 @@ namespace Assistant.Vision;
 /// process; only numbers taken from them are kept.
 /// </summary>
 /// <param name="TMs">When the camera took it, on the app clock.</param>
-public sealed record VideoFrame(byte[] Bgra, int Width, int Height, int Stride, long TMs);
+public sealed record VideoFrame(byte[] Bgra, int Width, int Height, int Stride, long TMs)
+{
+    /// <summary>When the frame reached the lane (the app clock); TMs is when the camera took it. Step 9: the camera's own delay.</summary>
+    public long ArrivedTMs { get; init; } = TMs;
+}
 
 /// <summary>
 /// The crop each model is given (ImageToTensorCalculator): a rotated rectangle of the frame, resized to the model's

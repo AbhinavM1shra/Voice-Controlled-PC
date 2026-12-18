@@ -39,6 +39,8 @@ public enum GestureSuppressed
     NotCalibrated,
     /// <summary>The pointer is paused (the open mouth or "pointer off"): only the gesture that resumes it works.</summary>
     PointerPaused,
+    /// <summary>Step 9: the user typed, clicked or moved the mouse by hand in the last face/hands.quiet_after_input_ms.</summary>
+    UserInput,
 }
 
 /// <summary>vision.deixis choice kind: what "this" or "here" was taken to mean.</summary>
@@ -110,6 +112,15 @@ public sealed record VisionStats : IContractMessage
     public required double? FrameToCursorP95Ms { get; init; }
     /// <summary>Step 9's step-down level: 0 normal, 1 fewer frames while speaking, 2 blendshapes every other frame, 3 hands off.</summary>
     public required int StepDown { get; init; }
+    /// <summary>Step 9: the head pointer's jitter at rest, px (median of the still seconds); null without a still second.</summary>
+    public double? JitterPx { get; init; }
+    /// <summary>Step 9: Parakeet's decode with the camera on minus without, ms (median of the last eight); null before one.</summary>
+    public double? DecodeSlowdownMs { get; init; }
+    /// <summary>Step 9: frames left out on purpose (step-down 1, while someone speaks).</summary>
+    public int? Skipped { get; init; }
+    /// <summary>Step 9: from the camera taking a frame to the frame reaching the lane, ms (the camera's and Windows' share of frame-to-cursor).</summary>
+    public double? CameraDelayP50Ms { get; init; }
+    public double? CameraDelayP95Ms { get; init; }
 }
 
 /// <summary>vision.gesture: a gesture held long enough, fired or suppressed.</summary>

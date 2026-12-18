@@ -143,15 +143,17 @@ public sealed class FaceGestures(IReadOnlyList<FaceGestureDef> gestures, FaceCon
 
     /// <summary>
     /// Why gestures may not fire now (null: armed): gestures off, no face, two faces, the face turned away or
-    /// not clearly a face, or speech now or in the last face.quiet_after_speech_ms.
+    /// not clearly a face, speech now or in the last face.quiet_after_speech_ms, or the user's own keyboard or mouse in
+    /// the last face.quiet_after_input_ms (Step 9; <paramref name="sinceInputMs"/>: since then, null: none seen).
     /// </summary>
-    public static GestureSuppressed? WhyNot(FaceObservation? observed, FaceConfig config, bool gesturesOn, bool speaking)
+    public static GestureSuppressed? WhyNot(FaceObservation? observed, FaceConfig config, bool gesturesOn, bool speaking, long? sinceInputMs = null)
     {
         if (!gesturesOn) return GestureSuppressed.GesturesOff;
         if (observed is not { } f) return GestureSuppressed.NoFace;
         if (f.Faces > 1) return GestureSuppressed.TwoFaces;
         if (f.Presence < config.MinPresence || f.Pose.Turned >= config.MaxTurnDeg) return GestureSuppressed.FaceTurnedAway;
         if (speaking) return GestureSuppressed.Speaking;
+        if (sinceInputMs < config.QuietAfterInputMs) return GestureSuppressed.UserInput;
         return null;
     }
 

@@ -81,6 +81,51 @@ public sealed class VisionModels : IDisposable
         }
     }
 
+    /// <summary>One model on one device in <see cref="Bench"/>: its median ms, or why it did not run there.</summary>
+    public sealed record BenchResult(string Device, string Model, double? MedianMs, double? P95Ms, string? Error);
+
+    /// <summary>
+    /// Step 9: every model on each device, compiled there alone (cached), run <paramref name="runs"/> times on blank
+    /// input after five warm-up runs; the median and p95 ms. The lane's own models keep running meanwhile.
+    /// </summary>
+    public static List<BenchResult> Bench(string folder, string cacheFolder, IReadOnlyList<string> devices, bool hands, int runs = 100)
+    {
+        var results = new List<BenchResult>();
+        using var core = new Core();
+        var available = core.get_available_devices();
+        foreach (var device in devices)
+        {
+            foreach (var name in Names(hands))
+            {
+                if (!available.Contains(device))
+                {
+                    results.Add(new BenchResult(device, name, null, null, "not on this PC"));
+                    continue;
+                }
+                try
+                {
+                    using var model = OvModel.Compile(core, Path.Combine(folder, name + ".tflite"), name, [device], cacheFolder);
+                    var inputs = model.BlankInputs();
+                    for (var i = 0; i < 5; i++) model.Run(inputs);
+                    var times = new List<double>(runs);
+                    for (var i = 0; i < runs; i++)
+                    {
+                        var started = Stopwatch.GetTimestamp();
+                        model.Run(inputs);
+                        times.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    }
+                    times.Sort();
+                    results.Add(new BenchResult(device, name, Math.Round(times[times.Count / 2], 2), Math.Round(times[(int)Math.Ceiling(0.95 * times.Count) - 1], 2), null));
+                }
+                catch (VisionModelException e)
+                {
+                    results.Add(new BenchResult(device, name, null, null, e.Message.Split('\n')[0]));
+                }
+            }
+        }
+        return results;
+    }
+
     public static IEnumerable<string> Names(bool hands) => hands
         ? ["face_detector", "face_landmarks_detector", "face_blendshapes", "hand_detector", "hand_landmarks_detector", "gesture_embedder", "canned_gesture_classifier"]
         : ["face_detector", "face_landmarks_detector", "face_blendshapes"];
@@ -123,6 +168,9 @@ internal sealed class OvModel : IVisionModel, IDisposable
 
     public string Device { get; }
 
+    /// <summary>Zeros of each input's size (Step 9's bench).</summary>
+    public float[][] BlankInputs() => [.. _inputs.Select(t => new float[(int)t.get_size()])];
+
     /// <summary>The first device that compiles the model and runs it once; every device's error when none does.</summary>
     public static OvModel Compile(Core core, string path, string name, IReadOnlyList<string> devices, string cacheFolder)
     {
@@ -153,7 +201,7 @@ internal sealed class OvModel : IVisionModel, IDisposable
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 compiled?.Dispose();
-                errors.Add($"{device}: {e.Message.Split('\n')[0].Trim()}");
+                errors.Add($"{device}: {Brief(e)}");
             }
             finally
             {
@@ -164,6 +212,15 @@ internal sealed class OvModel : IVisionModel, IDisposable
     }
 
     /// <summary>Open dimensions (the batch of the face mesh and the classifier) become 1: the NPU and the CPU need fixed shapes.</summary>
+    /// <summary>An OpenVINO error's first lines that say something (its first line is often only where it was thrown).</summary>
+    private static string Brief(Exception e)
+    {
+        var lines = e.Message.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => !l.StartsWith("Exception from src", StringComparison.Ordinal) || !l.EndsWith(':')).Take(2);
+        var text = string.Join(" ", lines);
+        return text.Length == 0 ? e.GetType().Name : text.Length > 240 ? text[..240] + "..." : text;
+    }
+
     private static void FixBatch(Model model)
     {
         var shapes = new Dictionary<ulong, PartialShape>();

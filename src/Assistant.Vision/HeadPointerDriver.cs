@@ -22,6 +22,7 @@ public sealed class HeadPointerDriver : IDisposable
     private readonly Dwell _dwell;
     private readonly CursorMover _cursor;
     private readonly OverlayHost _overlay = new();
+    private readonly JitterMeter _jitter;
     private readonly Lock _latencyGate = new();
     private readonly List<double> _latencies = [];
     private HeadProfile? _profile;
@@ -49,6 +50,7 @@ public sealed class HeadPointerDriver : IDisposable
         _snapper = new Snapper(config.Pointer);
         _dwell = new Dwell(config.Dwell);
         _cursor = new CursorMover(config.Pointer.RateHz);
+        _jitter = new JitterMeter(config.Performance);
         _profile = store.Load();
         Calibrated = _profile is not null;
     }
@@ -134,6 +136,9 @@ public sealed class HeadPointerDriver : IDisposable
         }
     }
 
+    /// <summary>The cursor's jitter at rest since the last call, px (median of the still seconds); null without one.</summary>
+    public double? TakeJitter() => _jitter.Take();
+
     /// <summary>One frame's result (the frame thread).</summary>
     public void OnFrame(FrameResult result)
     {
@@ -192,6 +197,7 @@ public sealed class HeadPointerDriver : IDisposable
             _stillAt = (x, y);
             _stillSinceMs = now;
         }
+        _jitter.Add(now, x, y);
         var target = _snapper.Update(x, y, _controls());
         if (_cursor.MoveTo(x, y))
         {
