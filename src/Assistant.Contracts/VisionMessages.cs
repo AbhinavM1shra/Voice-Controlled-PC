@@ -1,0 +1,171 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace Assistant.Contracts;
+
+// ---- Vision lane (gesture control, 18 Dec 2026) ---------------------------------------------
+// Written only when Assistant.Voice runs with --gesture, and only to demo/output/vision/<session>.jsonl.
+// Numbers only: no camera images, no face images or embeddings, ever. See CONTRACT-CHANGES.md "Vision lane".
+
+/// <summary>vision.session event: the lane started, ended, or a setting changed (a voice command, the hotkey).</summary>
+public enum VisionEvent { Start, End, Change }
+
+/// <summary>vision.gesture outcome.</summary>
+public enum GestureOutcome { Fired, Suppressed }
+
+/// <summary>Why a gesture held long enough did not fire (vision.gesture reason).</summary>
+public enum GestureSuppressed
+{
+    /// <summary>Someone is speaking, or spoke in the last face.quiet_after_speech_ms.</summary>
+    Speaking,
+    NoFace,
+    /// <summary>More than one face in view.</summary>
+    TwoFaces,
+    /// <summary>The face is turned more than face.max_turn_deg from the camera, or its presence is below face.min_presence.</summary>
+    FaceTurnedAway,
+    /// <summary>"gestures off".</summary>
+    GesturesOff,
+    /// <summary>A click with no snapped control and a pointer that was not still.</summary>
+    NoTarget,
+    /// <summary>Within the refractory time of the last gesture.</summary>
+    Refractory,
+    /// <summary>A hand gesture with the hand out of frame for part of the hold.</summary>
+    NoHand,
+    /// <summary>A thumbs up to a question about a risky control: only a spoken yes counts.</summary>
+    RiskyQuestion,
+    /// <summary>A yes or no with no question waiting.</summary>
+    NoQuestion,
+    /// <summary>The user cannot make it (calibration found no range), so it is off.</summary>
+    NotCalibrated,
+    /// <summary>The pointer is paused (the open mouth or "pointer off"): only the gesture that resumes it works.</summary>
+    PointerPaused,
+}
+
+/// <summary>vision.deixis choice kind: what "this" or "here" was taken to mean.</summary>
+public enum DeixisChoice
+{
+    /// <summary>One control had at least deixis.min_share of the window.</summary>
+    Control,
+    /// <summary>"here" / "there": the median pointer position.</summary>
+    Point,
+    /// <summary>No control had enough of the window: the user is asked which.</summary>
+    Ask,
+    /// <summary>Nothing named under the pointer, or no pointer samples.</summary>
+    None,
+}
+
+/// <summary>Where a pointer sample came from.</summary>
+public enum PointerSource { Mouse, Head }
+
+/// <summary>vision.session: one at start, one at end, one per change of setting.</summary>
+public sealed record VisionSession : IContractMessage
+{
+    public MessageType Type { get; init; } = MessageType.VisionSession;
+    public int V { get; init; } = ContractVersion.Current;
+    public required long TMs { get; init; }
+    public required string Session { get; init; }
+    public required VisionEvent Event { get; init; }
+    public required string Time { get; init; }
+    /// <summary>mouse, face or all.</summary>
+    public required string Flag { get; init; }
+    public required bool Record { get; init; }
+    public required bool CameraOn { get; init; }
+    public required bool GesturesOn { get; init; }
+    public required bool PointerOn { get; init; }
+    public required bool DwellOn { get; init; }
+    /// <summary>The camera in use: name, sharing mode, size, frame rate; null when off or never opened.</summary>
+    public required VisionCamera? Camera { get; init; }
+    /// <summary>Each model's device ("face_landmarks": "NPU"); empty before any model loads.</summary>
+    public required IReadOnlyDictionary<string, string> Devices { get; init; }
+    /// <summary>The gesture: settings in force (numbers and names only).</summary>
+    public required JsonObject Settings { get; init; }
+    /// <summary>The audio clock (word times) minus the app clock, ms: 0 when they agree. Null when not measured.</summary>
+    public required double? ClockOffsetMs { get; init; }
+    /// <summary>A change: what changed it ("voice: camera_off", "hotkey", "idle"); null for start and end.</summary>
+    public required string? Why { get; init; }
+}
+
+/// <summary>The camera a vision.session names.</summary>
+/// <param name="Mode">shared or exclusive.</param>
+public sealed record VisionCamera(string Name, string Mode, int Width, int Height, double Fps);
+
+/// <summary>vision.stats: every gesture.stats_every_s while the lane runs.</summary>
+public sealed record VisionStats : IContractMessage
+{
+    public MessageType Type { get; init; } = MessageType.VisionStats;
+    public int V { get; init; } = ContractVersion.Current;
+    public required long TMs { get; init; }
+    public required string Session { get; init; }
+    /// <summary>Frames processed a second over the period (0 with the camera off).</summary>
+    public required double Fps { get; init; }
+    public required int Frames { get; init; }
+    /// <summary>Frames the camera gave that were skipped (processing still busy, or stepped down).</summary>
+    public required int Dropped { get; init; }
+    /// <summary>Mean milliseconds per inference, by model.</summary>
+    public required IReadOnlyDictionary<string, double> MsPerModel { get; init; }
+    /// <summary>This process's CPU over the period, percent of one core times cores (0-100 of the machine).</summary>
+    public required double CpuPercent { get; init; }
+    /// <summary>Frame to cursor (frame time to SendInput), ms, p50 and p95; null without head pointer moves.</summary>
+    public required double? FrameToCursorP50Ms { get; init; }
+    public required double? FrameToCursorP95Ms { get; init; }
+    /// <summary>Step 9's step-down level: 0 normal, 1 fewer frames while speaking, 2 blendshapes every other frame, 3 hands off.</summary>
+    public required int StepDown { get; init; }
+}
+
+/// <summary>vision.gesture: a gesture held long enough, fired or suppressed.</summary>
+public sealed record VisionGesture : IContractMessage
+{
+    public MessageType Type { get; init; } = MessageType.VisionGesture;
+    public int V { get; init; } = ContractVersion.Current;
+    public required long TMs { get; init; }
+    public required string Session { get; init; }
+    /// <summary>The gesture's id in gestures.yaml (raise_eyebrows, pinch, dwell ...).</summary>
+    public required string Gesture { get; init; }
+    /// <summary>The highest score while held, as a fraction of the user's range (face) or the recognizer's score (hand).</summary>
+    public required double Peak { get; init; }
+    public required int HeldMs { get; init; }
+    public required GestureOutcome Outcome { get; init; }
+    /// <summary>Null when it fired.</summary>
+    public required GestureSuppressed? Reason { get; init; }
+    /// <summary>The action it stands for (click, right_click, stop ...).</summary>
+    public required string Action { get; init; }
+    /// <summary>The intent it made, when it fired and made one.</summary>
+    public required int? IntentId { get; init; }
+}
+
+/// <summary>One control under the pointer during the deixis window.</summary>
+/// <param name="Share">Its share of the window's samples, 0-1.</param>
+public sealed record DeixisCandidate(string Name, string ControlType, double Share);
+
+/// <summary>vision.deixis: how one "this" or "here" was resolved.</summary>
+public sealed record VisionDeixis : IContractMessage
+{
+    public MessageType Type { get; init; } = MessageType.VisionDeixis;
+    public int V { get; init; } = ContractVersion.Current;
+    public required long TMs { get; init; }
+    public required string Session { get; init; }
+    public required int UtteranceId { get; init; }
+    /// <summary>The pointing word: this, that, it, here or there.</summary>
+    public required string Word { get; init; }
+    /// <summary>The word's start and end, app clock.</summary>
+    public required long WordStartMs { get; init; }
+    public required long WordEndMs { get; init; }
+    /// <summary>The pointer samples' window, app clock: deixis.before_word_ms before the word to its end.</summary>
+    public required long FromMs { get; init; }
+    public required long ToMs { get; init; }
+    public required int Samples { get; init; }
+    /// <summary>Which pointer the samples came from (the one that moved last).</summary>
+    public required PointerSource? PointerSource { get; init; }
+    public required IReadOnlyList<DeixisCandidate> Candidates { get; init; }
+    public required DeixisChoice Choice { get; init; }
+    /// <summary>The control chosen, when the choice is control.</summary>
+    public required string? ChoiceName { get; init; }
+    /// <summary>[x, y], screen pixels: the median position for here and there, the control's centre otherwise.</summary>
+    public required IReadOnlyList<int>? Point { get; init; }
+    /// <summary>Why, as a code: majority, no_majority, nothing_named, no_samples, median.</summary>
+    public required string Why { get; init; }
+
+    /// <summary>The intent it made, when one was published.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? IntentId { get; init; }
+}

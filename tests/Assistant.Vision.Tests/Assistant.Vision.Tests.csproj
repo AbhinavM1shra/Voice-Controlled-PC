@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Vision lane (18 Dec 2026): the pure logic in Assistant.Vision.Core. No camera, no models, no Windows APIs. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Assistant.Vision.Core\Assistant.Vision.Core.csproj" />
+    <!-- Part 2's grammar and config: the vision phrases must not take a phrase Part 2 already has. Also brings data/*. -->
+    <ProjectReference Include="..\..\src\Assistant.Understand\Assistant.Understand.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,385 @@
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace Assistant.Vision;
+
+/// <summary>
+/// data/understand.yaml gesture: (vision lane, 18 Dec 2026). Used only when Assistant.Voice runs with --gesture.
+/// Every number is a starting value from the brief, not a constant: the defaults here are the brief's, and
+/// understand.yaml writes them out so they can be changed. Unknown keys are errors, as in the rest of the file.
+/// </summary>
+public sealed record GestureConfig
+{
+    /// <summary>The camera on and off. Not the brief's Ctrl+Alt+G: Word binds it (understand.yaml says more).</summary>
+    public string Hotkey { get; init; } = "Ctrl+Alt+X";
+
+    /// <summary>A vision.stats line this often.</summary>
+    public double StatsEveryS { get; init; } = 5;
+
+    public DeixisConfig Deixis { get; init; } = new();
+
+    public CameraConfig Camera { get; init; } = new();
+
+    public ModelsConfig Models { get; init; } = new();
+
+    public PointerConfig Pointer { get; init; } = new();
+
+    public DwellConfig Dwell { get; init; } = new();
+
+    public CalibrationConfig Calibration { get; init; } = new();
+
+    public FaceConfig Face { get; init; } = new();
+
+    public HandsConfig Hands { get; init; } = new();
+
+    public PerformanceConfig Performance { get; init; } = new();
+
+    /// <summary>The brief's values.</summary>
+    public static GestureConfig Default { get; } = new();
+
+    /// <summary>
+    /// The gesture: section of understand.yaml's text; the defaults when there is none. Throws
+    /// <see cref="InvalidDataException"/> for an unknown key or a value out of range.
+    /// </summary>
+    public static GestureConfig FromUnderstandYaml(string yaml)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(yaml));
+        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root) return Default;
+        if (!root.Children.TryGetValue(new YamlScalarNode("gesture"), out var section) || section is not YamlMappingNode) return Default;
+        var text = new StringWriter();
+        new YamlStream(new YamlDocument(section)).Save(text, assignAnchors: false);
+        GestureConfig config;
+        try
+        {
+            config = Yaml.Deserialize<GestureConfig>(text.ToString().TrimEnd('.', '\n', '\r')) ?? Default;
+        }
+        catch (YamlException e)
+        {
+            throw new InvalidDataException($"understand.yaml gesture: {e.InnerException?.Message ?? e.Message}", e);
+        }
+        config.Check();
+        return config;
+    }
+
+    /// <summary>understand.yaml next to the app (data/understand.yaml), or the defaults when it has no gesture: section.</summary>
+    public static GestureConfig Load(string? path = null) =>
+        FromUnderstandYaml(File.ReadAllText(path ?? Path.Combine(AppContext.BaseDirectory, "data", "understand.yaml")));
+
+    private static IDeserializer Yaml { get; } = new DeserializerBuilder()
+        .WithNamingConvention(UnderscoredNamingConvention.Instance)
+        .Build();
+
+    /// <summary>Range checks; the message names the key.</summary>
+    public void Check()
+    {
+        Positive(StatsEveryS, "stats_every_s");
+        Deixis.Check();
+        Camera.Check();
+        Models.Check();
+        Pointer.Check();
+        Dwell.Check();
+        Calibration.Check();
+        Face.Check();
+        Hands.Check();
+        Performance.Check();
+    }
+
+    internal static void Positive(double value, string key)
+    {
+        if (!(value > 0)) throw new InvalidDataException($"understand.yaml gesture.{key} must be more than 0, not {value}.");
+    }
+
+    internal static void Unit(double value, string key)
+    {
+        if (value is < 0 or > 1 || double.IsNaN(value)) throw new InvalidDataException($"understand.yaml gesture.{key} must be from 0 to 1, not {value}.");
+    }
+
+    internal static void NotNegative(double value, string key)
+    {
+        if (!(value >= 0)) throw new InvalidDataException($"understand.yaml gesture.{key} must be 0 or more, not {value}.");
+    }
+}
+
+/// <summary>gesture.deixis: "click this" and "scroll here" (Step 2).</summary>
+public sealed record DeixisConfig
+{
+    /// <summary>The pointer window starts this long before the word.</summary>
+    public int BeforeWordMs { get; init; } = 400;
+
+    /// <summary>The control under the pointer longest wins if it has at least this share of the window; otherwise ask.</summary>
+    public double MinShare { get; init; } = 0.60;
+
+    /// <summary>Pointer history kept.</summary>
+    public double HistoryS { get; init; } = 10;
+
+    /// <summary>Pointer samples a second.</summary>
+    public int SampleHz { get; init; } = 60;
+
+    /// <summary>The live controls are read again this long after the last UI Automation event.</summary>
+    public int ControlsDebounceMs { get; init; } = 150;
+
+    internal void Check()
+    {
+        GestureConfig.NotNegative(BeforeWordMs, "deixis.before_word_ms");
+        GestureConfig.Unit(MinShare, "deixis.min_share");
+        GestureConfig.Positive(HistoryS, "deixis.history_s");
+        GestureConfig.Positive(SampleHz, "deixis.sample_hz");
+        GestureConfig.Positive(ControlsDebounceMs, "deixis.controls_debounce_ms");
+    }
+}
+
+/// <summary>gesture.camera (Step 3).</summary>
+public sealed record CameraConfig
+{
+    /// <summary>"front": the built-in front camera; anything else: part of the camera's name.</summary>
+    public string Name { get; init; } = "front";
+
+    public int Width { get; init; } = 640;
+
+    public int Height { get; init; } = 480;
+
+    public int Fps { get; init; } = 30;
+
+    /// <summary>Shared mode (a Teams or Zoom call keeps working) is kept only at this frame rate or more; else exclusive.</summary>
+    public double MinSharedFps { get; init; } = 15;
+
+    /// <summary>The camera goes off after this long with no face (Step 9).</summary>
+    public double IdleOffMinutes { get; init; } = 5;
+
+    internal void Check()
+    {
+        if (string.IsNullOrWhiteSpace(Name)) throw new InvalidDataException("understand.yaml gesture.camera.name is empty.");
+        GestureConfig.Positive(Width, "camera.width");
+        GestureConfig.Positive(Height, "camera.height");
+        GestureConfig.Positive(Fps, "camera.fps");
+        GestureConfig.Positive(MinSharedFps, "camera.min_shared_fps");
+        GestureConfig.Positive(IdleOffMinutes, "camera.idle_off_minutes");
+    }
+}
+
+/// <summary>gesture.models (Step 3).</summary>
+public sealed record ModelsConfig
+{
+    /// <summary>Where scripts/get-vision-models.ps1 puts the models (git-ignored), from the top of the repo.</summary>
+    public string Folder { get; init; } = "models/vision";
+
+    /// <summary>Each model loads on the first of these that works.</summary>
+    public List<string> Devices { get; init; } = ["NPU", "GPU", "CPU"];
+
+    /// <summary>OpenVINO's compiled-model cache, so the NPU compile happens once.</summary>
+    public string CacheFolder { get; init; } = "models/vision/cache";
+
+    /// <summary>The face detector runs again when the landmark model's face presence drops below this.</summary>
+    public double FaceRedetectBelow { get; init; } = 0.5;
+
+    /// <summary>Development only: a local video for tools/vision-check (never committed); empty: none.</summary>
+    public string CheckVideo { get; init; } = "";
+
+    internal void Check()
+    {
+        if (Devices.Count == 0) throw new InvalidDataException("understand.yaml gesture.models.devices is empty.");
+        foreach (var d in Devices.Where(d => d is not ("NPU" or "GPU" or "CPU")))
+            throw new InvalidDataException($"understand.yaml gesture.models.devices: '{d}' is not NPU, GPU or CPU.");
+        GestureConfig.Unit(FaceRedetectBelow, "models.face_redetect_below");
+    }
+}
+
+/// <summary>gesture.pointer (Step 4).</summary>
+public sealed record PointerConfig
+{
+    /// <summary>absolute (head direction maps to a screen point) or joystick (outside a dead zone, the angle sets the speed).</summary>
+    public string Mode { get; init; } = "absolute";
+
+    /// <summary>The calibrated range covers the primary screen plus this much on each side.</summary>
+    public double Margin { get; init; } = 0.10;
+
+    /// <summary>1€ filter, degrees: the cutoff at rest (Hz).</summary>
+    public double MinCutoffHz { get; init; } = 1.0;
+
+    /// <summary>1€ filter: how fast the cutoff rises with speed.</summary>
+    public double Beta { get; init; } = 0.01;
+
+    /// <summary>1€ filter: the cutoff for the speed estimate (Hz).</summary>
+    public double DCutoffHz { get; init; } = 1.0;
+
+    /// <summary>0-1: more steadiness lowers min_cutoff and beta together; 0.5 keeps them as written.</summary>
+    public double Steadiness { get; init; } = 0.5;
+
+    /// <summary>A control this close to the pointer (to its rectangle) is the target.</summary>
+    public double SnapRadiusPx { get; init; } = 48;
+
+    /// <summary>The target changes only when another control is this much closer (0.25: 25%).</summary>
+    public double SnapSwitch { get; init; } = 0.25;
+
+    /// <summary>Cursor moves a second at most.</summary>
+    public int RateHz { get; init; } = 60;
+
+    /// <summary>Joystick mode: no movement within this angle of neutral.</summary>
+    public double JoystickDeadZoneDeg { get; init; } = 3;
+
+    /// <summary>Joystick mode: pixels a second per degree outside the dead zone.</summary>
+    public double JoystickSpeed { get; init; } = 60;
+
+    internal void Check()
+    {
+        if (Mode is not ("absolute" or "joystick")) throw new InvalidDataException($"understand.yaml gesture.pointer.mode is absolute or joystick, not '{Mode}'.");
+        GestureConfig.NotNegative(Margin, "pointer.margin");
+        GestureConfig.Positive(MinCutoffHz, "pointer.min_cutoff_hz");
+        GestureConfig.NotNegative(Beta, "pointer.beta");
+        GestureConfig.Positive(DCutoffHz, "pointer.d_cutoff_hz");
+        GestureConfig.Unit(Steadiness, "pointer.steadiness");
+        GestureConfig.NotNegative(SnapRadiusPx, "pointer.snap_radius_px");
+        GestureConfig.Unit(SnapSwitch, "pointer.snap_switch");
+        GestureConfig.Positive(RateHz, "pointer.rate_hz");
+        GestureConfig.NotNegative(JoystickDeadZoneDeg, "pointer.joystick_dead_zone_deg");
+        GestureConfig.Positive(JoystickSpeed, "pointer.joystick_speed");
+    }
+}
+
+/// <summary>gesture.dwell (Step 4).</summary>
+public sealed record DwellConfig
+{
+    /// <summary>Off by default; "dwell on" turns it on.</summary>
+    public bool Enabled { get; init; }
+
+    /// <summary>Snapped and moving less than this...</summary>
+    public double StillPx { get; init; } = 15;
+
+    /// <summary>...for this long clicks.</summary>
+    public int HoldMs { get; init; } = 1000;
+
+    internal void Check()
+    {
+        GestureConfig.Positive(StillPx, "dwell.still_px");
+        GestureConfig.Positive(HoldMs, "dwell.hold_ms");
+    }
+}
+
+/// <summary>gesture.calibration (Steps 4 and 5).</summary>
+public sealed record CalibrationConfig
+{
+    /// <summary>How long each point (centre, corners) is looked at.</summary>
+    public int HoldMs { get; init; } = 1000;
+
+    /// <summary>Each gesture is shown this many times.</summary>
+    public int GestureRepeats { get; init; } = 2;
+
+    /// <summary>A gesture whose calibrated maximum is less than this above neutral cannot be made: it is skipped.</summary>
+    public double MinGestureRange { get; init; } = 0.15;
+
+    internal void Check()
+    {
+        GestureConfig.Positive(HoldMs, "calibration.hold_ms");
+        GestureConfig.Positive(GestureRepeats, "calibration.gesture_repeats");
+        GestureConfig.Unit(MinGestureRange, "calibration.min_gesture_range");
+    }
+}
+
+/// <summary>gesture.face (Step 5).</summary>
+public sealed record FaceConfig
+{
+    /// <summary>A gesture starts above this fraction of the user's own range (neutral to maximum).</summary>
+    public double Enter { get; init; } = 0.6;
+
+    /// <summary>...and is idle again only below this.</summary>
+    public double Exit { get; init; } = 0.35;
+
+    /// <summary>After firing, nothing for this long.</summary>
+    public int RefractoryMs { get; init; } = 800;
+
+    /// <summary>Exactly one face, with at least this presence score.</summary>
+    public double MinPresence { get; init; } = 0.7;
+
+    /// <summary>Face turned less than this from the camera.</summary>
+    public double MaxTurnDeg { get; init; } = 30;
+
+    /// <summary>Nobody speaking now or in this many ms before.</summary>
+    public int QuietAfterSpeechMs { get; init; } = 300;
+
+    /// <summary>A click with no snapped control clicks at the pointer only if it has been still this long.</summary>
+    public int ClickStillMs { get; init; } = 300;
+
+    /// <summary>"Still" for that: moving less than this.</summary>
+    public double ClickStillPx { get; init; } = 15;
+
+    /// <summary>A gesture's confidence runs from this (peak at enter) ...</summary>
+    public double ConfidenceLow { get; init; } = 0.85;
+
+    /// <summary>... to this (peak at the user's maximum).</summary>
+    public double ConfidenceHigh { get; init; } = 1.0;
+
+    internal void Check()
+    {
+        GestureConfig.Unit(Enter, "face.enter");
+        GestureConfig.Unit(Exit, "face.exit");
+        if (Exit >= Enter) throw new InvalidDataException("understand.yaml gesture.face.exit must be below face.enter.");
+        GestureConfig.NotNegative(RefractoryMs, "face.refractory_ms");
+        GestureConfig.Unit(MinPresence, "face.min_presence");
+        GestureConfig.Positive(MaxTurnDeg, "face.max_turn_deg");
+        GestureConfig.NotNegative(QuietAfterSpeechMs, "face.quiet_after_speech_ms");
+        GestureConfig.NotNegative(ClickStillMs, "face.click_still_ms");
+        GestureConfig.Positive(ClickStillPx, "face.click_still_px");
+        GestureConfig.Unit(ConfidenceLow, "face.confidence_low");
+        GestureConfig.Unit(ConfidenceHigh, "face.confidence_high");
+        if (ConfidenceHigh < ConfidenceLow) throw new InvalidDataException("understand.yaml gesture.face.confidence_high must not be below confidence_low.");
+    }
+}
+
+/// <summary>gesture.hands (Step 6, --gesture=all only).</summary>
+public sealed record HandsConfig
+{
+    /// <summary>The gesture recognizer's score a hand gesture needs.</summary>
+    public double MinScore { get; init; } = 0.6;
+
+    /// <summary>The hand landmark model's presence a hand needs.</summary>
+    public double MinPresence { get; init; } = 0.5;
+
+    /// <summary>A pinch: thumb tip to index tip, divided by the hand's size, below this.</summary>
+    public double PinchEnter { get; init; } = 0.25;
+
+    /// <summary>...and open again above this.</summary>
+    public double PinchExit { get; init; } = 0.35;
+
+    /// <summary>A pinch held this long clicks.</summary>
+    public int PinchClickMs { get; init; } = 150;
+
+    /// <summary>A pinch held this long presses the mouse button (drag); opening it lets go.</summary>
+    public int PinchDragMs { get; init; } = 600;
+
+    /// <summary>After a hand gesture fires, nothing for this long.</summary>
+    public int RefractoryMs { get; init; } = 800;
+
+    internal void Check()
+    {
+        GestureConfig.Unit(MinScore, "hands.min_score");
+        GestureConfig.Unit(MinPresence, "hands.min_presence");
+        GestureConfig.Positive(PinchEnter, "hands.pinch_enter");
+        if (PinchExit <= PinchEnter) throw new InvalidDataException("understand.yaml gesture.hands.pinch_exit must be above pinch_enter.");
+        GestureConfig.Positive(PinchClickMs, "hands.pinch_click_ms");
+        if (PinchDragMs <= PinchClickMs) throw new InvalidDataException("understand.yaml gesture.hands.pinch_drag_ms must be above pinch_click_ms.");
+        GestureConfig.NotNegative(RefractoryMs, "hands.refractory_ms");
+    }
+}
+
+/// <summary>gesture.performance (Step 9).</summary>
+public sealed record PerformanceConfig
+{
+    /// <summary>The face pipeline's goal.</summary>
+    public double TargetFps { get; init; } = 25;
+
+    /// <summary>While speech is active and the decoder is slowed, the camera drops to this.</summary>
+    public double SpeechFps { get; init; } = 15;
+
+    /// <summary>The decoder counts as slowed when it is this much slower than with the camera off.</summary>
+    public double DecodeSlowdownMs { get; init; } = 20;
+
+    internal void Check()
+    {
+        GestureConfig.Positive(TargetFps, "performance.target_fps");
+        GestureConfig.Positive(SpeechFps, "performance.speech_fps");
+        GestureConfig.NotNegative(DecodeSlowdownMs, "performance.decode_slowdown_ms");
+    }
+}

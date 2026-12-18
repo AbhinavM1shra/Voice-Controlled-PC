@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Vision lane (gesture control, 18 Dec 2026), the Windows part: the live controls (UI Automation events),
+       the pointer history's mouse samples, and later the camera, inference, overlay and cursor. Loaded and run
+       only when Assistant.Voice starts with -gesture; the pure logic is in Assistant.Vision.Core. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Assistant.Vision</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Vision.Core\Assistant.Vision.Core.csproj" />
+    <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+  </ItemGroup>
+
+</Project>

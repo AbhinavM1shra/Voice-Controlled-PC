@@ -1,0 +1,62 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Assistant.Contracts;
+
+namespace Assistant.Vision;
+
+/// <summary>
+/// The vision lane's log (18 Dec 2026), demo/output/vision/&lt;session&gt;.jsonl: one contract message per line
+/// (vision.session, vision.stats, vision.gesture, vision.deixis, and the intents and action.results whose source is
+/// speech+pointer or vision.gesture). Numbers, names of controls and gesture ids only: never a camera image, a face
+/// image or a face embedding. *.jsonl is git-ignored. Written only with --gesture.
+/// </summary>
+public sealed class VisionLog(string path, string session) : IDisposable
+{
+    private readonly Lock _gate = new();
+    private StreamWriter? _writer;
+    private bool _disposed;
+
+    public string Path { get; } = path;
+
+    /// <summary>The run id every log of this run shares.</summary>
+    public string Session { get; } = session;
+
+    /// <summary>demo/output/vision/&lt;session&gt;.jsonl under <paramref name="root"/> (the repo's top).</summary>
+    public static string DefaultPath(string root, string session) =>
+        System.IO.Path.Combine(root, "demo", "output", "vision", session + ".jsonl");
+
+    /// <summary>How many lines were written (for tests and :vision).</summary>
+    public int Lines { get; private set; }
+
+    public void Write(IContractMessage message)
+    {
+        var line = ContractJson.Serialize(message);
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (_writer is null)
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!);
+                _writer = new StreamWriter(Path, append: true) { AutoFlush = true };
+            }
+            _writer.WriteLine(line);
+            Lines++;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _writer?.Dispose();
+            _writer = null;
+        }
+    }
+
+    /// <summary>The settings in force as the log writes them: snake_case names, numbers and names only.</summary>
+    public static JsonObject Settings(GestureConfig config) =>
+        JsonSerializer.SerializeToNode(config, SettingsJson)!.AsObject();
+
+    private static readonly JsonSerializerOptions SettingsJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+}

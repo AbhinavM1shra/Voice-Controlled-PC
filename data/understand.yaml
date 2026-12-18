@@ -54,6 +54,79 @@ feedback:
   # Comment). Ctrl+Alt+W is bound to nothing in Word (checked 15 Dec) and is free in Windows.
   mark_hotkey: Ctrl+Alt+W
 
+# Vision lane (gesture control, 18 Dec 2026). Used only when Assistant.Voice runs with --gesture
+# (--gesture=mouse: point and speak with the mouse; --gesture: camera, head pointer, face gestures;
+# --gesture=all: hand gestures too). Every number is a starting value from the brief, to tune.
+# Which gesture does what, and the voice command phrases, are in data/gestures.yaml.
+gesture:
+  # The camera on and off. The brief's Ctrl+Alt+G is taken in Word (SelectAndScrollToNextE2o, checked 18 Dec 2026
+  # with Word's FindKey); Ctrl+Alt+X is bound to nothing in Word, Notepad or Edge's shortcut list, Windows registers
+  # it, and the left hand presses it alone. Not Shift: Right Shift is the talk key.
+  hotkey: Ctrl+Alt+X
+  stats_every_s: 5             # a vision.stats line this often
+  deixis:                      # "click this", "scroll here"
+    before_word_ms: 400        # the pointer window starts this long before the word, ends at its end
+    min_share: 0.60            # the control under the pointer longest wins with this share; else ask
+    history_s: 10              # pointer samples kept
+    sample_hz: 60
+    controls_debounce_ms: 150  # the live controls are read again this long after a UI Automation event
+  camera:
+    name: front                # the built-in front camera; else part of a camera's name
+    width: 640
+    height: 480
+    fps: 30
+    min_shared_fps: 15         # shared mode (Teams or Zoom keeps the camera) below this: exclusive
+    idle_off_minutes: 5        # no face this long: the camera goes off
+  models:
+    folder: models/vision      # scripts/get-vision-models.ps1 (git-ignored)
+    devices: [NPU, GPU, CPU]   # each model loads on the first that works
+    cache_folder: models/vision/cache
+    face_redetect_below: 0.5   # the face detector runs again below this face presence
+    check_video: ""            # development only: a local video for tools/vision-check (never committed)
+  pointer:
+    mode: absolute             # absolute, or joystick (outside a dead zone the angle sets the speed)
+    margin: 0.10               # the calibrated range covers the primary screen plus this on each side
+    min_cutoff_hz: 1.0         # 1 euro filter on yaw and pitch, in degrees
+    beta: 0.01
+    d_cutoff_hz: 1.0
+    steadiness: 0.5            # 0-1: higher lowers min_cutoff and beta together; 0.5 keeps them as written
+    snap_radius_px: 48         # a control this close (to its rectangle) is the target
+    snap_switch: 0.25          # another control must be 25% closer to take over
+    rate_hz: 60                # cursor moves a second at most
+    joystick_dead_zone_deg: 3
+    joystick_speed: 60         # pixels a second per degree outside the dead zone
+  dwell:
+    enabled: false             # "dwell on"
+    still_px: 15
+    hold_ms: 1000
+  calibration:
+    hold_ms: 1000              # each point (centre, corners) looked at this long
+    gesture_repeats: 2         # each face gesture shown this many times
+    min_gesture_range: 0.15    # a gesture with less range than this above neutral is skipped
+  face:
+    enter: 0.6                 # fractions of the user's own range, neutral to maximum
+    exit: 0.35
+    refractory_ms: 800
+    min_presence: 0.7          # exactly one face, at least this presence
+    max_turn_deg: 30           # face turned less than this from the camera
+    quiet_after_speech_ms: 300 # nobody speaking now or this recently
+    click_still_ms: 300        # with no snapped control, a click needs the pointer still this long
+    click_still_px: 15
+    confidence_low: 0.85       # a gesture's intent confidence: peak at enter ...
+    confidence_high: 1.0       # ... to peak at the user's maximum
+  hands:                       # --gesture=all only
+    min_score: 0.6             # the gesture recognizer's score
+    min_presence: 0.5
+    pinch_enter: 0.25          # thumb tip to index tip / hand size
+    pinch_exit: 0.35
+    pinch_click_ms: 150
+    pinch_drag_ms: 600         # held this long: mouse down; the head moves the pointer; open: mouse up
+    refractory_ms: 800
+  performance:
+    target_fps: 25
+    speech_fps: 15             # while speech is active and the decoder is slowed
+    decode_slowdown_ms: 20     # slowed: this much slower than with the camera off
+
 # Feedback round 3 (17 Dec 2026), an experiment: names and words the recogniser gets wrong, as
 # hotwords while dictating, next to the names on screen. Used only with --feedback --extra-hotwords.
 # A hotword can also pull a word that sounds like it to itself ("Riya" to "Priya"): compare two runs

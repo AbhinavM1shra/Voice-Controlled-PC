@@ -24,6 +24,11 @@ public enum MessageType
     [JsonStringEnumMemberName("feedback.session")] FeedbackSession,
     [JsonStringEnumMemberName("feedback.utterance")] FeedbackUtterance,
     [JsonStringEnumMemberName("feedback.action")] FeedbackAction,
+    // Vision lane (18 Dec 2026; CONTRACT-CHANGES.md): written only with --gesture.
+    [JsonStringEnumMemberName("vision.session")] VisionSession,
+    [JsonStringEnumMemberName("vision.stats")] VisionStats,
+    [JsonStringEnumMemberName("vision.gesture")] VisionGesture,
+    [JsonStringEnumMemberName("vision.deixis")] VisionDeixis,
 }
 
 public enum Activation { PushToTalk, HandsFree, WakeWord, Switch }
@@ -115,7 +120,18 @@ public enum IntentAction
 }
 
 /// <summary>intent.source</summary>
-public enum IntentSource { Speech, Key, Switch, Gesture, Pointer }
+public enum IntentSource
+{
+    Speech,
+    Key,
+    Switch,
+    Gesture,
+    Pointer,
+    /// <summary>Vision lane (18 Dec 2026): "click this" said while pointing (the mouse, or the head with --gesture).</summary>
+    [JsonStringEnumMemberName("speech+pointer")] SpeechPointer,
+    /// <summary>Vision lane (18 Dec 2026): a face or hand gesture, or a dwell click (--gesture).</summary>
+    [JsonStringEnumMemberName("vision.gesture")] VisionGesture,
+}
 
 public enum ListState { None, Bullet, Numbered }
 

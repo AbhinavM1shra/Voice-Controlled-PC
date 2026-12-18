@@ -1,0 +1,17 @@
+# Vision lane (gesture control, 18 Dec 2026). Used only when Assistant.Voice runs with --gesture
+# (--gesture=mouse, --gesture=all). The numbers (holds, thresholds) are in understand.yaml gesture:.
+#
+# voice_commands: said on their own, with --gesture they control the vision lane and never reach
+# Part 2 or the language model (Block 6b). Without --gesture they get "Gestures are off. Start with
+# --gesture." Matching ignores case and punctuation, and a "please" at either end.
+voice_commands:
+  camera_on: ["camera on", "turn the camera on", "turn on the camera", "start the camera"]
+  camera_off: ["camera off", "turn the camera off", "turn off the camera", "stop the camera"]
+  gestures_on: ["gestures on", "turn gestures on", "turn on gestures"]
+  gestures_off: ["gestures off", "turn gestures off", "turn off gestures"]
+  pointer_on: ["pointer on", "turn the pointer on", "turn on the pointer", "resume pointer", "resume the pointer"]
+  pointer_off: ["pointer off", "turn the pointer off", "turn off the pointer", "pause pointer", "pause the pointer"]
+  recenter: ["recenter", "re center", "recentre", "re centre", "recenter the pointer", "recentre the pointer", "center the pointer", "centre the pointer"]
+  calibrate: ["calibrate", "calibrate the pointer", "calibrate gestures", "calibrate the camera"]
+  dwell_on: ["dwell on", "dwell click on", "turn dwell on", "turn on dwell"]
+  dwell_off: ["dwell off", "dwell click off", "turn dwell off", "turn off dwell"]

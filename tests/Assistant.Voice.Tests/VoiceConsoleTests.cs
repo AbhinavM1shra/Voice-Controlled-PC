@@ -318,6 +318,30 @@ public class VoiceOptionsTests
     [InlineData("--wav")]
     public void Bad_options_throw(string arg) => Assert.Throws<ArgumentException>(() => VoiceOptions.Parse([arg]));
 
+    [Fact]
+    public void Without_gesture_flags_the_vision_lane_is_off()
+    {
+        Assert.Equal(Assistant.Vision.GestureFlag.None, VoiceOptions.Parse([]).Gesture);
+        Assert.False(VoiceOptions.Parse(["--feedback"]).Gesture.On);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--gesture" }, Assistant.Vision.GestureMode.Face, false)]
+    [InlineData(new[] { "--gesture=mouse" }, Assistant.Vision.GestureMode.Mouse, false)]
+    [InlineData(new[] { "--gesture=all", "--gesture-record" }, Assistant.Vision.GestureMode.All, true)]
+    [InlineData(new[] { "--gesture-record", "--hands-free", "--gesture" }, Assistant.Vision.GestureMode.Face, true)]
+    public void Gesture_flags(string[] args, Assistant.Vision.GestureMode mode, bool record)
+    {
+        var options = VoiceOptions.Parse(args);
+        Assert.Equal(mode, options.Gesture.Mode);
+        Assert.Equal(record, options.Gesture.Record);
+    }
+
+    [Theory]
+    [InlineData("--gesture-record")]
+    [InlineData("--gesture=nose")]
+    public void Bad_gesture_flags_throw(string arg) => Assert.Throws<ArgumentException>(() => VoiceOptions.Parse([arg]));
+
     [Theory]
     [InlineData("Yes.", true)]
     [InlineData("yeah", true)]

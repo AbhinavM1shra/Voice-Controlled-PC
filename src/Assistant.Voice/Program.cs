@@ -73,6 +73,11 @@ const string Usage = """
                          second try after "click X" finds nothing are off)
       --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
                          OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
+      --gesture          gesture control: the camera, a head pointer, face gestures, and "click this" said
+                         while looking; settings in data/understand.yaml gesture:, gestures in data/gestures.yaml
+      --gesture=mouse    only "click this" / "scroll here" said while pointing with the mouse (no camera)
+      --gesture=all      --gesture plus hand gestures (open palm stops, thumbs up / down answer, pinch clicks)
+      --gesture-record   with one of those: also write the gesture stream (numbers only, never images)
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -81,6 +86,7 @@ const string Usage = """
       report            feedback mode: words typed, coloured and corrected so far (also printed at quit)
       act on|off, screen, json on|off, hands-free on|off, help, quit
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
+      vision            with --gesture: frames a second, ms per model and its device, CPU
     Closing the bar (its X button) quits too.
     """;
 
@@ -197,7 +203,15 @@ var feedback = FeedbackLog.For(options, data.Config.Feedback, clock);
 // ... and where each dictation landed in the document (UI Automation's text pattern), read every 300 ms.
 using var documents = feedback is null ? null : new UiaDocumentText();
 var tracker = documents is null ? null : new DocumentTracker(documents, data.Config.Feedback, clock);
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker, ocr);
+// Vision lane (18 Dec 2026): its voice command phrases are read either way, only so that "camera on" said without
+// --gesture gets "Gestures are off" instead of going to Part 2. Everything else exists only with --gesture.
+var visionPhrases = LoadVisionPhrases(options.Gesture.On);
+VoiceSession? visionSession = null;
+var vision = options.Gesture.On ? StartVision() : null;
+await using var visionLane = vision;
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker, ocr,
+    visionPhrases, vision);
+visionSession = session;
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;
@@ -234,6 +248,8 @@ await using var panel = tracker is null || !options.Act ? null
     : await FeedbackPanel.StartAsync(new PanelOptions(tracker, data.Config.Feedback, session.FeedbackDeleteAsync));
 // ... and the mark hotkey: dictated words selected in the app are marked wrong.
 using var markHotkey = tracker is null || !options.Act ? null : MarkHotkey.Register(data.Config.Feedback.MarkHotkey, session.FeedbackMarkPressed);
+// Vision lane: the camera hotkey (gesture.hotkey, Ctrl+Alt+X), with --gesture only.
+using var cameraHotkey = vision is null ? null : MarkHotkey.Register(Hotkey.Parse(vision.Config.Hotkey), () => vision.HotkeyPressed());
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
@@ -255,6 +271,13 @@ if (feedback is not null)
     Console.WriteLine(FeedbackLog.Changes);
     if (options.ExtraHotwords) Console.WriteLine($"  Feedback mode: extra hotwords while dictating ({data.Config.ExtraHotwords.Count}, data/understand.yaml hotwords.extra): {string.Join(", ", data.Config.ExtraHotwords)}.");
     if (options.Act) Console.WriteLine(FeedbackLog.HotkeyNotice(data.Config.Feedback.MarkHotkey, markHotkey is not null));
+}
+if (vision is not null)
+{
+    foreach (var line in vision.StartLines()) Console.WriteLine(line);
+    if (cameraHotkey is null) Console.WriteLine($"  Vision: the hotkey {vision.Config.Hotkey} is taken by another program; say \"camera on\" / \"camera off\" instead.");
+    vision.Watch(bus);
+    vision.Start();
 }
 Console.WriteLine(data.Config.Thresholds.NearPhraseAccept > 0
     ? $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)"
@@ -366,6 +389,40 @@ async Task<SlmServer?> StartSlmAsync()
     Console.WriteLine($"    Not answering, and not started ({why}): a command the grammar does not know gets no second try.");
     Console.WriteLine("    Start it in another window: powershell -ExecutionPolicy Bypass -File scripts\\ovms-gpu.ps1 (a line here says when it answers)");
     return null;
+}
+
+// Vision lane: the phrases of its voice commands (data/gestures.yaml). Without --gesture a file that does not load only
+// costs the "Gestures are off" answer; with it, it stops the start.
+static Assistant.Vision.VisionPhrases? LoadVisionPhrases(bool gesture)
+{
+    try
+    {
+        return Assistant.Vision.VisionPhrases.Load();
+    }
+    catch (Exception e) when (!gesture && e is IOException or InvalidDataException or UnauthorizedAccessException)
+    {
+        Console.WriteLine($"  (data/gestures.yaml did not load: {e.Message})");
+        return null;
+    }
+}
+
+// Vision lane (--gesture only): its settings, its log, and the lane. Its phrases never go to Block 6b.
+Assistant.Vision.VisionLane StartVision()
+{
+    var config = Assistant.Vision.GestureConfig.Load();
+    var log = new Assistant.Vision.VisionLog(Assistant.Vision.VisionLog.DefaultPath(RepoRoot(), LogSession.Id), LogSession.Id);
+    pipeline.Escalation.ExcludedPhrases = visionPhrases!.Commands.Keys
+        .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
+    return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,
+        () => speech.Clock.Ms(global::VoicePc.MonoClock.Now) - clock.NowMs,
+        (text, warning) => visionSession?.VisionSaid(text, warning));
+}
+
+// The top of the repo: the folder logs/ is in (ActLog finds it by Assistant.slnx).
+static string RepoRoot()
+{
+    var logs = Path.GetDirectoryName(ActLog.DefaultPath())!;
+    return Path.GetDirectoryName(logs) ?? logs;
 }
 
 // --slm: is the model there, does it answer? Starts it for the check (and stops it after) if need be.

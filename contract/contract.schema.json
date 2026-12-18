@@ -45,6 +45,18 @@
     },
     {
       "$ref": "#/$defs/feedback.action"
+    },
+    {
+      "$ref": "#/$defs/vision.session"
+    },
+    {
+      "$ref": "#/$defs/vision.stats"
+    },
+    {
+      "$ref": "#/$defs/vision.gesture"
+    },
+    {
+      "$ref": "#/$defs/vision.deixis"
     }
   ],
   "$defs": {
@@ -750,7 +762,9 @@
             "key",
             "switch",
             "gesture",
-            "pointer"
+            "pointer",
+            "speech+pointer",
+            "vision.gesture"
           ]
         },
         "kind": {
@@ -1640,6 +1654,468 @@
         "conf",
         "ms_since_typed",
         "how"
+      ],
+      "additionalProperties": false
+    },
+    "vision.session": {
+      "type": "object",
+      "description": "Vision lane (18 Dec 2026): written only with --gesture, to demo/output/vision/<session>.jsonl. One at start, one at end, one per change of setting. Numbers only: never images.",
+      "properties": {
+        "type": {
+          "const": "vision.session"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: milliseconds since the app started (monotonic)."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The run id the other logs use."
+        },
+        "event": {
+          "enum": [
+            "start",
+            "end",
+            "change"
+          ]
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Wall clock, as the other logs write it."
+        },
+        "flag": {
+          "enum": [
+            "mouse",
+            "face",
+            "all"
+          ],
+          "description": "--gesture=mouse, --gesture, --gesture=all."
+        },
+        "record": {
+          "type": "boolean",
+          "description": "--gesture-record: the numbers-only stream is written too."
+        },
+        "camera_on": {
+          "type": "boolean"
+        },
+        "gestures_on": {
+          "type": "boolean"
+        },
+        "pointer_on": {
+          "type": "boolean"
+        },
+        "dwell_on": {
+          "type": "boolean"
+        },
+        "camera": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "mode": {
+                  "enum": [
+                    "shared",
+                    "exclusive"
+                  ]
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "fps": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "mode",
+                "width",
+                "height",
+                "fps"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "The camera in use; null when off or never opened."
+        },
+        "devices": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "NPU",
+              "GPU",
+              "CPU",
+              "none"
+            ]
+          },
+          "description": "Each model's device; empty before any model loads."
+        },
+        "settings": {
+          "type": "object",
+          "description": "The gesture: settings in force: numbers and names only."
+        },
+        "clock_offset_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The audio clock (word times) minus the app clock; null when not measured."
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A change: what changed it (voice: camera_off, hotkey, idle); null for start and end."
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "event",
+        "time",
+        "flag",
+        "record",
+        "camera_on",
+        "gestures_on",
+        "pointer_on",
+        "dwell_on",
+        "camera",
+        "devices",
+        "settings",
+        "clock_offset_ms",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "vision.stats": {
+      "type": "object",
+      "description": "Vision lane: every gesture.stats_every_s while the lane runs.",
+      "properties": {
+        "type": {
+          "const": "vision.stats"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: milliseconds since the app started (monotonic)."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The run id the other logs use."
+        },
+        "fps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ms_per_model": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "cpu_percent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frame_to_cursor_p50_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "frame_to_cursor_p95_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "step_down": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "0 normal; 1 fewer frames while speaking; 2 blendshapes every other frame; 3 hands off."
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "fps",
+        "frames",
+        "dropped",
+        "ms_per_model",
+        "cpu_percent",
+        "frame_to_cursor_p50_ms",
+        "frame_to_cursor_p95_ms",
+        "step_down"
+      ],
+      "additionalProperties": false
+    },
+    "vision.gesture": {
+      "type": "object",
+      "description": "Vision lane: a gesture held long enough, fired or suppressed, and why.",
+      "properties": {
+        "type": {
+          "const": "vision.gesture"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: milliseconds since the app started (monotonic)."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The run id the other logs use."
+        },
+        "gesture": {
+          "type": "string",
+          "minLength": 1
+        },
+        "peak": {
+          "type": "number",
+          "minimum": 0
+        },
+        "held_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "enum": [
+            "fired",
+            "suppressed"
+          ]
+        },
+        "reason": {
+          "enum": [
+            null,
+            "speaking",
+            "no_face",
+            "two_faces",
+            "face_turned_away",
+            "gestures_off",
+            "no_target",
+            "refractory",
+            "no_hand",
+            "risky_question",
+            "no_question",
+            "not_calibrated",
+            "pointer_paused"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intent_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "gesture",
+        "peak",
+        "held_ms",
+        "outcome",
+        "reason",
+        "action",
+        "intent_id"
+      ],
+      "additionalProperties": false
+    },
+    "vision.deixis": {
+      "type": "object",
+      "description": "Vision lane: how one \"this\" or \"here\" was resolved from the pointer's samples around the word.",
+      "properties": {
+        "type": {
+          "const": "vision.deixis"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shared app clock: milliseconds since the app started (monotonic)."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The run id the other logs use."
+        },
+        "utterance_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "word": {
+          "enum": [
+            "this",
+            "that",
+            "it",
+            "here",
+            "there"
+          ]
+        },
+        "word_start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "word_end_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "from_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "to_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pointer_source": {
+          "enum": [
+            null,
+            "mouse",
+            "head"
+          ]
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "control_type": {
+                "type": "string"
+              },
+              "share": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "name",
+              "control_type",
+              "share"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "choice": {
+          "enum": [
+            "control",
+            "point",
+            "ask",
+            "none"
+          ]
+        },
+        "choice_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "point": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "description": "majority, no_majority, nothing_named, no_samples, median."
+        },
+        "intent_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional: the intent it made, when one was published."
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "utterance_id",
+        "word",
+        "word_start_ms",
+        "word_end_ms",
+        "from_ms",
+        "to_ms",
+        "samples",
+        "pointer_source",
+        "candidates",
+        "choice",
+        "choice_name",
+        "point",
+        "why"
       ],
       "additionalProperties": false
     }

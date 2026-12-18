@@ -246,6 +246,11 @@ public sealed class UnderstandYaml
     public ListsYaml Lists { get; set; } = new();
     public FeedbackYaml? Feedback { get; set; }
     public HotwordsYaml? Hotwords { get; set; }
+    /// <summary>
+    /// gesture: (vision lane, 18 Dec 2026): read by Assistant.Vision.Core (GestureConfig), not by Part 2, and used
+    /// only with Assistant.Voice --gesture. Accepted here so the strict loader does not reject the section.
+    /// </summary>
+    public Dictionary<object, object>? Gesture { get; set; }
 }
 
 /// <summary>understand.yaml hotwords: optional (feedback round 3).</summary>

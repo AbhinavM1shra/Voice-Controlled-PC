@@ -23,6 +23,9 @@
     <ProjectReference Include="..\Assistant.Feedback\Assistant.Feedback.csproj" />
     <!-- Block 11: the partner's status bar (a WPF library since 4a4537b), hosted in this process. -->
     <ProjectReference Include="..\VoicePc.Bar\VoicePc.Bar.csproj" />
+    <!-- Vision lane (18 Dec 2026, - -gesture only): pointing, the head pointer and gestures. -->
+    <ProjectReference Include="..\Assistant.Vision.Core\Assistant.Vision.Core.csproj" />
+    <ProjectReference Include="..\Assistant.Vision\Assistant.Vision.csproj" />
   </ItemGroup>
 
   <ItemGroup>

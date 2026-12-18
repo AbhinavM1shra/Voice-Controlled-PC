@@ -97,6 +97,11 @@ public sealed record VoiceOptions
     public bool NoOcr { get; init; }
     /// <summary>--mic-mode: Windows capture processing (speech, communications, default, raw); null: speech.</summary>
     public string? MicMode { get; init; }
+    /// <summary>
+    /// Vision lane (18 Dec 2026): --gesture, --gesture=mouse, --gesture=all, --gesture-record. Off by default: then
+    /// nothing vision-related loads (no camera, no models, no threads, no commands).
+    /// </summary>
+    public Assistant.Vision.GestureFlag Gesture { get; init; } = Assistant.Vision.GestureFlag.None;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -104,6 +109,11 @@ public sealed record VoiceOptions
         for (var i = 0; i < args.Count; i++)
         {
             string Value() => i + 1 < args.Count ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
+            if (Assistant.Vision.GestureFlag.TryApply(args[i], options.Gesture, out var gesture))
+            {
+                options = options with { Gesture = gesture };
+                continue;
+            }
             options = args[i] switch
             {
                 "--models" => options with { ModelsDir = Value() },
@@ -138,6 +148,7 @@ public sealed record VoiceOptions
             };
         }
         if (options.ExtraHotwords && !options.Feedback && options.ReplayAudio is null) throw new ArgumentException("--extra-hotwords is part of the feedback experiment: use it with --feedback.");
+        options.Gesture.Check();
         return options;
     }
 

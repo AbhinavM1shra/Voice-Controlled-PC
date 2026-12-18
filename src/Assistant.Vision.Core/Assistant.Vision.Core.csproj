@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Vision lane (gesture control, 18 Dec 2026), the pure part: settings, phrases, pointer history,
+       "this" and "here", the 1€ filter, head-to-screen mapping, snapping and the gesture state machines.
+       No Windows APIs (the camera, inference, overlay and input are in Assistant.Vision). Used only
+       when Assistant.Voice runs with the gesture flag. -->
+  <PropertyGroup>
+    <RootNamespace>Assistant.Vision</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+  </ItemGroup>
+
+</Project>

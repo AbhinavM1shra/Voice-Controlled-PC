@@ -69,6 +69,13 @@ public sealed partial class SlmEscalation
     /// <summary>Turned off by :slm off, or by slm.enabled: false.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// Vision lane (18 Dec 2026): words never sent to the model when said alone, normalised as
+    /// <see cref="TextNorm.Simplify"/> does: Assistant.Voice --gesture puts its own phrases here ("camera off",
+    /// "click this"). Empty otherwise, so nothing changes without --gesture.
+    /// </summary>
+    public IReadOnlySet<string> ExcludedPhrases { get; set; } = new HashSet<string>();
+
     /// <summary>One line per call: what was asked, what came back, what was rejected and why.</summary>
     public event Action<string>? Log;
 
@@ -98,6 +105,7 @@ public sealed partial class SlmEscalation
         if (state.Mode != RouterMode.Normal) return $"the router is in {state.Mode.ToString().ToLowerInvariant()} mode";
         if (intent is null) return "no intent";
         if (intent.Kind != IntentKind.None) return "the grammar matched";
+        if (ExcludedPhrases.Count > 0 && ExcludedPhrases.Contains(TextNorm.Simplify(speech.Text))) return "a gesture phrase (--gesture): never sent to the model";
         var reason = intent.Args["reason"]?.GetValue<string>();
         if (reason is null || !_config.EscalateReasons.Contains(reason)) return $"grammar reason {reason ?? "(none)"} is not sent to the model";
         var heardConfidence = SpeechConfidence(speech);

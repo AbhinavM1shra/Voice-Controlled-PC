@@ -6,6 +6,8 @@
     <Project Path="src/Assistant.Act/Assistant.Act.csproj" />
     <Project Path="src/Assistant.Perception/Assistant.Perception.csproj" />
     <Project Path="src/Assistant.Speech.VoicePc/Assistant.Speech.VoicePc.csproj" />
+    <Project Path="src/Assistant.Vision.Core/Assistant.Vision.Core.csproj" />
+    <Project Path="src/Assistant.Vision/Assistant.Vision.csproj" />
     <Project Path="src/Assistant.Voice/Assistant.Voice.csproj" />
     <Project Path="src/Assistant.Feedback/Assistant.Feedback.csproj" />
     <Project Path="src/VoicePc.Core/VoicePc.Core.csproj" />
@@ -20,6 +22,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Assistant.Understand.Tests/Assistant.Understand.Tests.csproj" />
     <Project Path="tests/Assistant.Act.Tests/Assistant.Act.Tests.csproj" />
+    <Project Path="tests/Assistant.Vision.Tests/Assistant.Vision.Tests.csproj" />
     <Project Path="tests/Assistant.Voice.Tests/Assistant.Voice.Tests.csproj" />
     <Project Path="tests/VoicePc.Tests/VoicePc.Tests.csproj" />
   </Folder>

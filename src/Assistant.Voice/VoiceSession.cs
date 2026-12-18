@@ -78,6 +78,10 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly Action<string> _onRepair;
     private readonly ConcurrentDictionary<int, Intent> _planSteps = new();
     private readonly ConcurrentDictionary<int, IReadOnlyList<string>> _planTools = new();
+    /// <summary>Vision lane: its voice command phrases, read even without --gesture (to answer "Gestures are off"); may be null.</summary>
+    private readonly Assistant.Vision.VisionPhrases? _visionPhrases;
+    /// <summary>Vision lane: null without --gesture (then nothing here changes but that answer).</summary>
+    private readonly Assistant.Vision.VisionLane? _vision;
 
     private sealed record ScreenRead(Task<ScreenSnapshot> Snapshot, long StartedMs)
     {
@@ -86,9 +90,12 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
         WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
-        FeedbackLog? feedback = null, DocumentTracker? tracker = null, IScreenTextReader? ocr = null)
+        FeedbackLog? feedback = null, DocumentTracker? tracker = null, IScreenTextReader? ocr = null,
+        Assistant.Vision.VisionPhrases? visionPhrases = null, Assistant.Vision.VisionLane? vision = null)
     {
         _bar = bar;
+        _visionPhrases = visionPhrases;
+        _vision = vision;
         _feedback = feedback;
         _tracker = feedback is null ? null : tracker;
         _ocr = ocr;
@@ -492,6 +499,15 @@ public sealed class VoiceSession : IAsyncDisposable
             return;
         }
 
+        // Vision lane (18 Dec 2026): "camera off" and the other vision commands said alone never reach Part 2 or Block 6b.
+        // With --gesture the lane does them; without it they only get "Gestures are off. Start with --gesture."
+        if (_visionPhrases?.Match(speech.Text) is { } visionCommand)
+        {
+            _reads.TryRemove(speech.UtteranceId, out _);
+            VisionCommandHeard(speech, visionCommand, times);
+            return;
+        }
+
         var (snapshot, readMs, waitMs) = await SnapshotFor(speech.UtteranceId).ConfigureAwait(false);
         // Week 2: "click Programmer" and nothing on screen is called that: read the window with OCR
         // and try once more, before Block 6b is asked to guess.
@@ -636,6 +652,38 @@ public sealed class VoiceSession : IAsyncDisposable
               $"-> action done {VoiceLog.Ms(UtteranceTimes.Between(times.IntentMs, times.ActionDoneMs))}");
         _planTools.TryRemove(speech.UtteranceId, out var planTools);
         _log.Write(VoiceLog.Entry(speech, results, actions, times, Options.LogWords, refused, VoiceLog.Slm(planTools, DrainRepairs())));
+    }
+
+    /// <summary>
+    /// A vision voice command said alone: with --gesture the lane applies it (and says so through
+    /// <see cref="VisionSaid"/>); without, Block 11 says gestures are off. One utterance log line either way, with the
+    /// command's id (no words).
+    /// </summary>
+    private void VisionCommandHeard(SpeechResult speech, Assistant.Vision.VisionCommand command, UtteranceTimes times)
+    {
+        var id = Assistant.Vision.VisionPhrases.Wire(command);
+        var entry = VoiceLog.Entry(speech, [], [], times, Options.LogWords);
+        entry["vision_command"] = id;
+        if (_vision is null)
+        {
+            entry["gesture_off"] = true;
+            Print($"  Vision: {id} is a gesture command. {Assistant.Vision.VisionState.OffNotice}");
+            _bar?.Notice(speech.UtteranceId, Assistant.Vision.VisionState.OffNotice, warning: true);
+        }
+        else
+        {
+            _vision.Command(command, "voice: " + id);
+        }
+        times.ActionDoneMs = _clock.NowMs;
+        _log.Write(entry);
+    }
+
+    /// <summary>Vision lane: a line for the user, on the console and on Block 11's bar. Any thread.</summary>
+    public void VisionSaid(string text, bool warning)
+    {
+        if (text.Length == 0) return;
+        Print($"  Vision: {text}");
+        _bar?.Notice(Volatile.Read(ref _lastUtteranceId), text, warning);
     }
 
     /// <summary>The repair rules that fired since the last log line took them.</summary>

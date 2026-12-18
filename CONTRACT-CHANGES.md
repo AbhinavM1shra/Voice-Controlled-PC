@@ -458,3 +458,39 @@ And on `feedback.utterance`, all optional (earlier logs do not have them) and nu
 
 And on `feedback.session`: `extra_hotwords`, whether `hotwords.extra` in understand.yaml was among
 Block 4's hotwords (`--extra-hotwords`). Optional in the schema, because earlier logs do not have it.
+
+## Added: vision lane (gesture control, 18 Dec 2026)
+
+Additive, like the feedback messages: nothing existing changes, and without `--gesture` none of
+it is written or sent. Records in `Assistant.Contracts/VisionMessages.cs`; the lane is
+`src/Assistant.Vision.Core` (pure) and `src/Assistant.Vision` (Windows).
+
+**Two new `intent.source` values.** Gestures and pointing are intents on Block 8 like speech, so
+Blocks 9 and 10 judge and run them as they do spoken ones.
+
+| Value | Meaning |
+| --- | --- |
+| `speech+pointer` | "click this", "scroll here" said while pointing (the mouse with `--gesture=mouse`; the head pointer or the mouse, whichever moved last, with `--gesture`) |
+| `vision.gesture` | a face or hand gesture, or a dwell click (`--gesture`, `--gesture=all`) |
+
+**Four new message types**, written only to `demo/output/vision/<session>.jsonl` (git-ignored like
+every `*.jsonl`). Numbers, control names and gesture ids only: never a camera image, a face image
+or a face embedding.
+
+| Message | When | Fields |
+| --- | --- | --- |
+| `vision.session` | at start, at end, and at each change of setting (`event`: start, end, change) | `flag` (mouse, face, all), `record`, `camera_on`, `gestures_on`, `pointer_on`, `dwell_on`, `camera` (`name`, `mode` shared/exclusive, `width`, `height`, `fps`, or null), `devices` (model name to NPU/GPU/CPU), `settings` (understand.yaml `gesture:` in force), `clock_offset_ms` (the audio clock minus the app clock; null when not measured), `why` (what made a change: `voice: camera_off`, `hotkey`, `idle`) |
+| `vision.stats` | every `gesture.stats_every_s` (5 s) | `fps`, `frames`, `dropped`, `ms_per_model`, `cpu_percent` (this process, percent of the machine), `frame_to_cursor_p50_ms`, `frame_to_cursor_p95_ms`, `step_down` (0-3, Step 9) |
+| `vision.gesture` | a gesture held long enough | `gesture` (its gestures.yaml id), `peak`, `held_ms`, `outcome` (fired, suppressed), `reason` (speaking, no_face, two_faces, face_turned_away, gestures_off, no_target, refractory, no_hand, risky_question, no_question, not_calibrated, pointer_paused; null when fired), `action`, `intent_id` |
+| `vision.deixis` | one per "this" or "here" resolved | `utterance_id`, `word`, `word_start_ms`, `word_end_ms`, `from_ms`, `to_ms` (the pointer window), `samples`, `pointer_source` (mouse, head), `candidates[]` (`name`, `control_type`, `share`), `choice` (control, point, ask, none), `choice_name`, `point` ([x, y]), `why` (majority, no_majority, nothing_named, no_samples, median), `intent_id` (optional) |
+
+The vision log also gets a copy of every `intent` and `action.result` whose source is
+`speech+pointer` or `vision.gesture`, as the other logs have them.
+
+**Part 2 and Block 6b.** understand.yaml has a `gesture:` section (the lane's numbers); Part 2's
+loader accepts it and ignores it. The vision voice commands (data/gestures.yaml `voice_commands`:
+camera on/off, gestures on/off, pointer on/off, recenter, calibrate, dwell on/off) said alone never
+reach Part 2: with `--gesture` the lane does them; without it Block 11 says "Gestures are off. Start
+with --gesture." and the utterance log line has `vision_command` (the id) and `gesture_off: true`.
+With `--gesture` the phrases are also in `SlmEscalation.ExcludedPhrases`, so Block 6b never gets
+them (empty without the flag). No phrase is also a commands.yaml phrase (a test checks).
