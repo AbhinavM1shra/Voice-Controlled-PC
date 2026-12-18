@@ -15,3 +15,5 @@ models/
 
 # Voice recordings for speech-to-text tests: never committed
 recordings/
+# Vision lane (tools/vision-check): its dev-only Python environment
+tools/vision-check/.venv/

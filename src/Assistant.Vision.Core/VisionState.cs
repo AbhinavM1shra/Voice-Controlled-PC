@@ -95,6 +95,9 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
         return new($"Camera off: no face for {config.Camera.IdleOffMinutes:0.#} minutes. Say \"camera on\" to bring it back.", true);
     }
 
+    /// <summary>The camera or its models did not start (Step 3): it is off, as if "camera off" had been said.</summary>
+    public void CameraFailed() => CameraOn = false;
+
     /// <summary>The pointer paused or resumed by a gesture (the silent open mouth).</summary>
     public VisionReply TogglePointer()
     {

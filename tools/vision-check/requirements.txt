@@ -1,0 +1,6 @@
+# Dev only (tools/vision-check): MediaPipe to compare with, OpenCV to read the video, pythonnet to run the lane's
+# C# code in the same process (frames never leave it).
+mediapipe==0.10.21
+opencv-python==4.11.0.86
+pythonnet==3.0.5
+numpy<2

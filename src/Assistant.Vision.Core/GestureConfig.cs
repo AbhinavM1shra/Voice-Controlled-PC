@@ -175,6 +175,9 @@ public sealed record ModelsConfig
     /// <summary>The face detector runs again when the landmark model's face presence drops below this.</summary>
     public double FaceRedetectBelow { get; init; } = 0.5;
 
+    /// <summary>While a face is followed, the detector still runs every this many frames to count the faces in view (two faces: no gestures).</summary>
+    public int FaceRecountFrames { get; init; } = 15;
+
     /// <summary>Development only: a local video for tools/vision-check (never committed); empty: none.</summary>
     public string CheckVideo { get; init; } = "";
 
@@ -184,6 +187,7 @@ public sealed record ModelsConfig
         foreach (var d in Devices.Where(d => d is not ("NPU" or "GPU" or "CPU")))
             throw new InvalidDataException($"understand.yaml gesture.models.devices: '{d}' is not NPU, GPU or CPU.");
         GestureConfig.Unit(FaceRedetectBelow, "models.face_redetect_below");
+        GestureConfig.Positive(FaceRecountFrames, "models.face_recount_frames");
     }
 }
 

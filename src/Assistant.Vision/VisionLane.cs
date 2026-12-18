@@ -23,11 +23,16 @@ public sealed class VisionLane : IAsyncDisposable
     private bool _ended;
     private LiveControls? _live;
     private Ticker? _mouse;
+    private VisionEngine? _engine;
+    private Task _cameraSwitch = Task.CompletedTask;
+    private readonly string _root;
 
     /// <param name="say">A line for the user (the console and Block 11) and whether it is a warning.</param>
     /// <param name="clockOffset">The audio clock (word times) minus the app clock, ms; null when unknown.</param>
-    public VisionLane(GestureFlag flag, GestureConfig config, VisionLog log, IClock clock, Func<double?> clockOffset, Action<string, bool> say)
+    /// <param name="root">The repository's top folder (the vision models are under it); the app's folder when null.</param>
+    public VisionLane(GestureFlag flag, GestureConfig config, VisionLog log, IClock clock, Func<double?> clockOffset, Action<string, bool> say, string? root = null)
     {
+        _root = root ?? AppContext.BaseDirectory;
         Flag = flag;
         _config = config;
         _log = log;
@@ -56,6 +61,9 @@ public sealed class VisionLane : IAsyncDisposable
 
     public VisionLog Log => _log;
 
+    /// <summary>The camera, the models and the frame thread (null with --gesture=mouse and before <see cref="Start"/>).</summary>
+    public VisionEngine? Engine => _engine;
+
     /// <summary>The lines printed at start-up, under the other blocks'.</summary>
     public IReadOnlyList<string> StartLines()
     {
@@ -83,6 +91,41 @@ public sealed class VisionLane : IAsyncDisposable
         // Step 2: the controls in front kept current, and the mouse sampled, for "click this".
         _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs);
         _mouse = new Ticker("Vision mouse samples", _config.Deixis.SampleHz, SampleMouse);
+        // Step 3: the camera and the models (not with --gesture=mouse).
+        if (!Flag.Camera) return;
+        _engine = new VisionEngine(_config, Flag.Mode == GestureMode.All, _clock, _root);
+        _engine.Failed += message => _say($"Vision: {message}", true);
+        if (State.CameraOn) SwitchCamera(on: true, "start");
+    }
+
+    /// <summary>Opens or closes the camera off the caller's thread, one switch after another; a failure turns it off and says why.</summary>
+    private void SwitchCamera(bool on, string why)
+    {
+        if (_engine is not { } engine) return;
+        lock (_gate)
+        {
+            _cameraSwitch = _cameraSwitch.ContinueWith(async _ =>
+            {
+                try
+                {
+                    if (on) await engine.StartAsync(_stop.Token).ConfigureAwait(false);
+                    else await engine.StopAsync().ConfigureAwait(false);
+                    _log.Write(Session(VisionEvent.Change, on ? $"camera opened ({why})" : $"camera closed ({why})"));
+                }
+                catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+                {
+                    lock (_gate) State.CameraFailed();
+                    _log.Write(Session(VisionEvent.Change, "camera failed"));
+                    var reason = e is UnauthorizedAccessException
+                        ? "Windows does not let this app use the camera (Settings, Privacy and security, Camera)."
+                        : e.Message.Split('\n')[0].Trim();
+                    _say($"Vision: the camera is off: {reason} The mouse still points.", true);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+        }
     }
 
     private (int X, int Y)? _lastMouse;
@@ -139,6 +182,7 @@ public sealed class VisionLane : IAsyncDisposable
         lock (_gate) reply = State.Apply(command);
         if (reply.Changed) _log.Write(Session(VisionEvent.Change, why));
         _say(reply.Say, reply.Warning);
+        if (reply.Changed && command is VisionCommand.CameraOn or VisionCommand.CameraOff) SwitchCamera(command == VisionCommand.CameraOn, why);
         return reply;
     }
 
@@ -167,6 +211,55 @@ public sealed class VisionLane : IAsyncDisposable
         };
     }
 
+    private EngineStats? _lastStats;
+    private double _lastCpu;
+
+    /// <summary>The console's "vision" command: the camera, frames a second, each model's device and time, CPU, the face now.</summary>
+    public IReadOnlyList<string> StatusLines()
+    {
+        var lines = new List<string>();
+        var period = $"last {_config.StatsEveryS:0.#} s";
+        if (_engine is null)
+        {
+            lines.Add($"  Vision ({Flag.Text}): no camera; the mouse points ({History.Count} samples kept). CPU {_lastCpu:0.0}% ({period}).");
+            return lines;
+        }
+        var camera = _engine.Camera is { } c ? $"{c.Name}, {c.Mode} {c.Width}x{c.Height} at {c.Fps:0.#} fps" : "off";
+        var stats = _lastStats;
+        lines.Add($"  Vision ({Flag.Text}): camera {(State.CameraOn ? "on" : "off")} ({camera}); " +
+            (stats is null ? "no numbers yet" : $"{stats.Fps:0.0} frames a second, {stats.Dropped} dropped") + $"; CPU {_lastCpu:0.0}% ({period}).");
+        var devices = _engine.Devices;
+        if (devices.Count == 0)
+        {
+            lines.Add("  Models: not loaded yet.");
+        }
+        else
+        {
+            var times = stats?.MsPerModel ?? [];
+            lines.Add($"  Models (loaded in {_engine.ModelLoadMs / 1000.0:0.0} s; OpenVINO devices here: {string.Join(", ", _engine.Available)}): " +
+                string.Join(", ", devices.Select(d => $"{d.Key} {d.Value}" + (times.TryGetValue(d.Key, out var ms) ? $" {ms:0.00} ms" : ""))));
+        }
+        if (stats?.FrameToResultP50Ms is { } p50) lines.Add($"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms.");
+        var last = _engine.Last;
+        if (last?.Face is { } face)
+        {
+            var shapes = new[] { "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "mouthLeft", "mouthRight", "jawOpen", "mouthSmileLeft", "mouthSmileRight" };
+            lines.Add($"  Face: presence {face.Presence:0.00}, {face.Faces} in view; yaw {face.Pose.Yaw:0}, pitch {face.Pose.Pitch:0}, roll {face.Pose.Roll:0} " +
+                $"(turned {face.Pose.Turned:0}); " + string.Join(", ", shapes.Select(n => $"{n} {face.Blendshape(n):0.00}")));
+        }
+        else if (State.CameraOn)
+        {
+            lines.Add("  Face: none in view.");
+        }
+        if (Flag.Mode == GestureMode.All)
+        {
+            lines.Add(last?.Hand is { } hand
+                ? $"  Hand: presence {hand.Presence:0.00}, {hand.Gesture} {hand.GestureScore:0.00}, pinch {hand.Pinch:0.00}."
+                : "  Hand: none in view.");
+        }
+        return lines;
+    }
+
     private VisionSession Session(VisionEvent what, string? why) => new()
     {
         TMs = _clock.NowMs,
@@ -179,8 +272,8 @@ public sealed class VisionLane : IAsyncDisposable
         GesturesOn = State.GesturesOn,
         PointerOn = State.PointerOn,
         DwellOn = State.DwellOn,
-        Camera = null,
-        Devices = new Dictionary<string, string>(),
+        Camera = _engine?.Camera,
+        Devices = new Dictionary<string, string>(_engine?.Devices ?? new Dictionary<string, string>()),
         Settings = VisionLog.Settings(_config),
         ClockOffsetMs = _clockOffset(),
         Why = why,
@@ -193,15 +286,18 @@ public sealed class VisionLane : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false))
             {
+                var engine = _engine?.TakeStats();
+                _lastStats = engine;
+                _lastCpu = _cpu.Sample();
                 _log.Write(new VisionStats
                 {
                     TMs = _clock.NowMs,
                     Session = _log.Session,
-                    Fps = 0,
-                    Frames = 0,
-                    Dropped = 0,
-                    MsPerModel = new Dictionary<string, double>(),
-                    CpuPercent = Math.Round(_cpu.Sample(), 1),
+                    Fps = engine?.Fps ?? 0,
+                    Frames = (int)(engine?.Frames ?? 0),
+                    Dropped = (int)(engine?.Dropped ?? 0),
+                    MsPerModel = engine?.MsPerModel ?? new Dictionary<string, double>(),
+                    CpuPercent = Math.Round(_lastCpu, 1),
                     FrameToCursorP50Ms = null,
                     FrameToCursorP95Ms = null,
                     StepDown = 0,
@@ -222,6 +318,10 @@ public sealed class VisionLane : IAsyncDisposable
         }
         await _stop.CancelAsync().ConfigureAwait(false);
         if (_stats is not null) await _stats.ConfigureAwait(false);
+        Task pending;
+        lock (_gate) pending = _cameraSwitch;
+        await pending.ConfigureAwait(false);
+        if (_engine is not null) await _engine.DisposeAsync().ConfigureAwait(false);
         _mouse?.Dispose();
         _live?.Dispose();
         _log.Write(Session(VisionEvent.End, null));

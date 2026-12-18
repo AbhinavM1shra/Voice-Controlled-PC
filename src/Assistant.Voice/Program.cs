@@ -344,6 +344,10 @@ while (!quit.Task.IsCompleted)
             case "report":
                 session.FeedbackReportTyped();
                 break;
+            case "vision":
+                if (vision is null) session.Print($"  {Assistant.Vision.VisionState.OffNotice}");
+                else foreach (var visionLine in vision.StatusLines()) session.Print(visionLine);
+                break;
             case "hands-free":
                 speech.SetHandsFree(arg != "off");
                 session.Print(arg != "off" ? "  (hands-free on)" : $"  (hands-free off: hold {speech.TalkKeyName})");
@@ -415,7 +419,7 @@ Assistant.Vision.VisionLane StartVision()
         .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
     return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,
         () => speech.Clock.Ms(global::VoicePc.MonoClock.Now) - clock.NowMs,
-        (text, warning) => visionSession?.VisionSaid(text, warning));
+        (text, warning) => visionSession?.VisionSaid(text, warning), RepoRoot());
 }
 
 // The top of the repo: the folder logs/ is in (ActLog finds it by Assistant.slnx).

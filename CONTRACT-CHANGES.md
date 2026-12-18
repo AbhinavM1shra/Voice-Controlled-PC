@@ -531,3 +531,12 @@ with the flag: "click that" and "click here" (Part 2's click_short, which clicke
 "close that" (Part 2's close_window on the window in front; with the flag, what the pointer is
 on). A test checks no other phrase is taken. The utterance log line gets `deixis` (the verb id)
 and each pointing word a `vision.deixis` line.
+
+**Step 3 (camera and models)** adds no message and no field. `vision.session` now fills `camera`
+(`name` is the configured name, "front", never the device's) and `devices` (model file name to NPU,
+GPU or CPU), and writes a `change` line when the camera opens, closes or fails (`why`: `camera
+opened (start)`, `camera closed (voice: camera_off)`, `camera failed`). `vision.stats` now has real
+`fps`, `frames`, `dropped` and `ms_per_model`; `frame_to_cursor_*` stay null until the head pointer
+moves the cursor (Step 4). New setting: `gesture.models.face_recount_frames` (15): while a face is
+followed, the face detector still runs every this many frames to count the faces in view. Models and
+their licences: docs/models.md.

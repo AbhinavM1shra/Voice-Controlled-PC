@@ -82,6 +82,7 @@ gesture:
     devices: [NPU, GPU, CPU]   # each model loads on the first that works
     cache_folder: models/vision/cache
     face_redetect_below: 0.5   # the face detector runs again below this face presence
+    face_recount_frames: 15    # and every this many frames anyway, to count the faces in view (two: no gestures)
     check_video: ""            # development only: a local video for tools/vision-check (never committed)
   pointer:
     mode: absolute             # absolute, or joystick (outside a dead zone the angle sets the speed)
