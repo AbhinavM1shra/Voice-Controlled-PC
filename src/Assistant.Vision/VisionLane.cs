@@ -152,15 +152,20 @@ public sealed partial class VisionLane : IAsyncDisposable
         }
     }
 
-    private (int X, int Y)? _lastMouse;
 
-    /// <summary>One mouse sample: where the cursor is and the control under it.</summary>
+    /// <summary>
+    /// One pointer sample: where the cursor is and the control there. Step 7: with the camera on, the cursor is the
+    /// head's while it is where the head pointer put it and the pointer is on (the control is the one it snapped
+    /// to); anywhere else the mouse moved it. "click this" then uses whichever moved last.
+    /// </summary>
     private void SampleMouse()
     {
         if (Cursor.Position() is not { } at) return;
-        // Step 4 moves the cursor too: those moves are the head's, not the mouse's.
-        if (_head?.CursorAt is { } head && head == at && _lastMouse != at) { _lastMouse = at; return; }
-        _lastMouse = at;
+        if (_head is { } head && State.CameraOn && State.PointerOn && head.CursorAt == at)
+        {
+            History.Add(new PointerSample(_clock.NowMs, at.X, at.Y, PointerSource.Head, head.Target ?? _live?.At(at.X, at.Y)));
+            return;
+        }
         History.Add(new PointerSample(_clock.NowMs, at.X, at.Y, PointerSource.Mouse, _live?.At(at.X, at.Y)));
     }
 
@@ -186,8 +191,11 @@ public sealed partial class VisionLane : IAsyncDisposable
             _live is null ? null : _live.WindowUnder);
     }
 
-    /// <summary>The pointer whose samples a window uses: with --gesture=mouse always the mouse (Step 7 adds the head).</summary>
-    private PointerSource? SourceFor(long from, long to) => Flag.Camera ? null : PointerSource.Mouse;
+    /// <summary>
+    /// The pointer whose samples a window uses: with --gesture=mouse always the mouse; with the camera, whichever of
+    /// the head and the mouse had moved last by the window's end (Step 7). The vision.deixis line logs it.
+    /// </summary>
+    private PointerSource? SourceFor(long from, long to) => Flag.Camera ? History.MovedLast(to) ?? PointerSource.Mouse : PointerSource.Mouse;
 
     /// <summary>One vision.deixis line per pointing word, with the intent it made (the first, for a drag).</summary>
     public void LogDeixis(DeixisPlan plan, int utteranceId, int? intentId)

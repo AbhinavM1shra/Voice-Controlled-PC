@@ -584,3 +584,11 @@ unknown reason): the bar says "Say yes for this one." and the `vision.gesture` l
 with `risky_question`; with no question waiting it is `no_question`. Hand gestures are not held back
 by speech; they need a face (`no_face`) and a hand that stays in the frame (`no_hand`). New setting:
 `gesture.hands.hold_ms` (open_palm 400, thumbs_up 500, thumbs_down 500).
+
+**Step 7 (the head pointer in the pointing history)** adds nothing to the contract. With the camera
+on, each pointer sample (60 a second) is the head's while the cursor is where the head pointer put
+it and the pointer is on (its control is the one the pointer snapped to), and the mouse's otherwise.
+"click this" and the other pointing phrases use the samples of whichever had moved last by the end
+of the word; `vision.deixis` `pointer_source` says which (`head` or `mouse`). A source "moved" when
+its sample is not where its own last sample was, so a still mouse sampled between head moves does
+not take over.

@@ -96,8 +96,12 @@ public sealed class PointerHistory(double historyS, int sampleHz)
     private readonly long _keepMs = (long)(historyS * 1000);
     private int _start;
     private int _count;
+    private readonly Dictionary<PointerSource, (int X, int Y)> _lastAt = [];
 
-    /// <summary>The source that moved last (Step 7); null before any sample.</summary>
+    /// <summary>
+    /// The source that moved last (Step 7): a sample moved when it is not where that source's own last sample was
+    /// (a still mouse sampled between head moves did not move). Null before any sample.
+    /// </summary>
     public PointerSource? LastMoved { get; private set; }
 
     public int Count
@@ -109,15 +113,8 @@ public sealed class PointerHistory(double historyS, int sampleHz)
     {
         lock (_gate)
         {
-            if (_count > 0)
-            {
-                var last = _ring[(_start + _count - 1) % _ring.Length];
-                if (last.X != sample.X || last.Y != sample.Y || last.Source != sample.Source) LastMoved = sample.Source;
-            }
-            else
-            {
-                LastMoved = sample.Source;
-            }
+            if (!_lastAt.TryGetValue(sample.Source, out var at) || at != (sample.X, sample.Y)) LastMoved = sample.Source;
+            _lastAt[sample.Source] = (sample.X, sample.Y);
             if (_count == _ring.Length)
             {
                 _start = (_start + 1) % _ring.Length;
@@ -147,6 +144,27 @@ public sealed class PointerHistory(double historyS, int sampleHz)
             }
         }
         return found;
+    }
+
+    /// <summary>
+    /// The source that had moved last at <paramref name="atMs"/> (Step 7: "click this" uses that pointer's samples):
+    /// the latest sample up to then that was not where its source's previous sample was. Null with no samples.
+    /// </summary>
+    public PointerSource? MovedLast(long atMs)
+    {
+        lock (_gate)
+        {
+            var previous = new Dictionary<PointerSource, (int X, int Y)>();
+            PointerSource? moved = null;
+            for (var i = 0; i < _count; i++)
+            {
+                var s = _ring[(_start + i) % _ring.Length];
+                if (s.TMs > atMs) break;
+                if (!previous.TryGetValue(s.Source, out var at) || at != (s.X, s.Y)) moved = s.Source;
+                previous[s.Source] = (s.X, s.Y);
+            }
+            return moved;
+        }
     }
 
     /// <summary>The newest sample, if any.</summary>
