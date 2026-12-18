@@ -20,6 +20,7 @@
     <PackageReference Include="OpenVINO.CSharp.API" Version="2025.4.0" />
     <!-- Native DLLs only; its lib folder is .NET Framework, so NuGet warns (NU1701). -->
     <PackageReference Include="OpenVINO.runtime.win" Version="2025.4.0" NoWarn="NU1701" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
   </ItemGroup>
 
 </Project>

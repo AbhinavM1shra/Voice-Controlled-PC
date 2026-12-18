@@ -227,6 +227,12 @@ public sealed record PointerConfig
     /// <summary>Joystick mode: pixels a second per degree outside the dead zone.</summary>
     public double JoystickSpeed { get; init; } = 60;
 
+    /// <summary>The mouse moved by hand: the head leaves the cursor alone for this long.</summary>
+    public int MouseYieldMs { get; init; } = 1000;
+
+    /// <summary>The overlay shows a fired gesture's name this long.</summary>
+    public int LabelMs { get; init; } = 600;
+
     internal void Check()
     {
         if (Mode is not ("absolute" or "joystick")) throw new InvalidDataException($"understand.yaml gesture.pointer.mode is absolute or joystick, not '{Mode}'.");
@@ -240,6 +246,8 @@ public sealed record PointerConfig
         GestureConfig.Positive(RateHz, "pointer.rate_hz");
         GestureConfig.NotNegative(JoystickDeadZoneDeg, "pointer.joystick_dead_zone_deg");
         GestureConfig.Positive(JoystickSpeed, "pointer.joystick_speed");
+        GestureConfig.NotNegative(MouseYieldMs, "pointer.mouse_yield_ms");
+        GestureConfig.Positive(LabelMs, "pointer.label_ms");
     }
 }
 
@@ -268,6 +276,18 @@ public sealed record CalibrationConfig
     /// <summary>How long each point (centre, corners) is looked at.</summary>
     public int HoldMs { get; init; } = 1000;
 
+    /// <summary>Before that, this long to turn the head to the point.</summary>
+    public int SettleMs { get; init; } = 800;
+
+    /// <summary>Before calibration: degrees of yaw from the centre to each side of the screen.</summary>
+    public double DefaultYawRangeDeg { get; init; } = 15;
+
+    /// <summary>Before calibration: degrees of pitch from the centre to the top and the bottom.</summary>
+    public double DefaultPitchRangeDeg { get; init; } = 10;
+
+    /// <summary>Calibration fails when the head turned less than this towards a side.</summary>
+    public double MinRangeDeg { get; init; } = 4;
+
     /// <summary>Each gesture is shown this many times.</summary>
     public int GestureRepeats { get; init; } = 2;
 
@@ -277,6 +297,10 @@ public sealed record CalibrationConfig
     internal void Check()
     {
         GestureConfig.Positive(HoldMs, "calibration.hold_ms");
+        GestureConfig.NotNegative(SettleMs, "calibration.settle_ms");
+        GestureConfig.Positive(DefaultYawRangeDeg, "calibration.default_yaw_range_deg");
+        GestureConfig.Positive(DefaultPitchRangeDeg, "calibration.default_pitch_range_deg");
+        GestureConfig.Positive(MinRangeDeg, "calibration.min_range_deg");
         GestureConfig.Positive(GestureRepeats, "calibration.gesture_repeats");
         GestureConfig.Unit(MinGestureRange, "calibration.min_gesture_range");
     }

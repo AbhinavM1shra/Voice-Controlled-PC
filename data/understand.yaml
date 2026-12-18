@@ -96,12 +96,18 @@ gesture:
     rate_hz: 60                # cursor moves a second at most
     joystick_dead_zone_deg: 3
     joystick_speed: 60         # pixels a second per degree outside the dead zone
+    mouse_yield_ms: 1000       # the mouse moved by hand: the head leaves the cursor alone this long
+    label_ms: 600              # the overlay shows a fired gesture's name this long
   dwell:
     enabled: false             # "dwell on"
     still_px: 15
     hold_ms: 1000
   calibration:
     hold_ms: 1000              # each point (centre, corners) looked at this long
+    settle_ms: 800             # after this long to turn the head there
+    default_yaw_range_deg: 15  # before calibration: degrees from the centre to each side ...
+    default_pitch_range_deg: 10 # ... and to the top and the bottom
+    min_range_deg: 4           # calibration fails if the head turned less than this towards a side
     gesture_repeats: 2         # each face gesture shown this many times
     min_gesture_range: 0.15    # a gesture with less range than this above neutral is skipped
   face:

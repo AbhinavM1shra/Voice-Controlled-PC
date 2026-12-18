@@ -710,6 +710,42 @@ public sealed class VoiceSession : IAsyncDisposable
         _bar?.Notice(Volatile.Read(ref _lastUtteranceId), text, warning);
     }
 
+    /// <summary>
+    /// Vision lane (Steps 4-6): a gesture's or a dwell's intent (source vision.gesture) onto Block 8, on the session's
+    /// worker in order with speech, as a bar button's is: it carries the last utterance and a fresh snapshot of the
+    /// window in front (its target gets that app). Blocks 9 and 10 judge and run it like speech; a risky one asks and
+    /// waits for a spoken yes. Any thread.
+    /// </summary>
+    public Task<ActionResult?> PublishVisionAsync(Intent intent, string line)
+    {
+        var done = new TaskCompletionSource<ActionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(async () =>
+        {
+            try
+            {
+                var snapshot = _screen.CaptureFocus();
+                var ready = intent with
+                {
+                    UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)),
+                    SnapshotId = Math.Max(1, snapshot.SnapshotId),
+                    Target = intent.Target is { } target ? target with { App = snapshot.FocusedApp.Name } : null,
+                };
+                Print("");
+                Print($"  Vision: {line}");
+                Prepare(snapshot);
+                var result = await _bus.Publish(ready).ConfigureAwait(false);
+                Settle(result);
+                Report(result);
+                done.TrySetResult(result);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                done.TrySetException(e);
+            }
+        });
+        return done.Task;
+    }
+
     /// <summary>The repair rules that fired since the last log line took them.</summary>
     private List<string> DrainRepairs()
     {

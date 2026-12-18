@@ -540,3 +540,17 @@ opened (start)`, `camera closed (voice: camera_off)`, `camera failed`). `vision.
 moves the cursor (Step 4). New setting: `gesture.models.face_recount_frames` (15): while a face is
 followed, the face detector still runs every this many frames to count the faces in view. Models and
 their licences: docs/models.md.
+
+**Step 4 (head pointer)** adds no message and no field. A dwell click (off by default; "dwell on")
+is a `click_point` intent with `source: vision.gesture`, `confidence` 0.95, the snapped control as
+`target` (`control_id` null) and `args.gesture: "dwell"` next to `x`, `y`, `button`, `clicks`; it
+goes through Block 8, 9 and 10 like the spoken "click this", and its `vision.gesture` line has
+`gesture: "dwell"`, `action: "click_point"` and the intent id. `vision.stats` now fills
+`frame_to_cursor_p50_ms` and `frame_to_cursor_p95_ms`. `vision.session` `change` lines get `why`
+`calibrated` or `calibration failed`. The calibration profile (head ranges in degrees, later the
+gesture ranges) is stored in `%LOCALAPPDATA%\VoiceAccess\vision-profile.dat`, numbers only,
+encrypted with DPAPI for the Windows user. New settings: `gesture.pointer.mouse_yield_ms` (1000:
+after the mouse moves by hand the head leaves the cursor alone this long), `gesture.pointer.label_ms`
+(600), `gesture.calibration.settle_ms` (800), `default_yaw_range_deg` (15),
+`default_pitch_range_deg` (10, the ranges before calibration) and `min_range_deg` (4). The console
+command `vision <command>` takes a vision command typed as said ("vision calibrate").

@@ -72,7 +72,7 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
             case VisionCommand.Calibrate:
                 if (!Flag.Camera) return new("Nothing to calibrate with --gesture=mouse.", false, true);
                 if (!CameraOn) return new("The camera is off: say \"camera on\" first.", false, true);
-                return new("Calibration starts.", false);
+                return new("Calibration: look at each blue dot until its ring is full: the centre, then the four corners.", false);
             case VisionCommand.DwellOn:
                 if (!Flag.Camera) return new("No dwell clicks with --gesture=mouse.", false, true);
                 if (DwellOn) return new("Dwell clicks are already on.", false);

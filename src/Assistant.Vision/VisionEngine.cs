@@ -37,6 +37,7 @@ public sealed class VisionEngine : IAsyncDisposable
     private long _statsDropped;
     private long _statsTicks = Stopwatch.GetTimestamp();
     private int _errors;
+    private int _handlerErrors;
 
     /// <param name="root">The repository's top folder: gesture.models.folder and cache_folder are under it unless absolute.</param>
     public VisionEngine(GestureConfig config, bool hands, IClock clock, string root)
@@ -158,7 +159,15 @@ public sealed class VisionEngine : IAsyncDisposable
             {
                 if (_latencies.Count < 10_000) _latencies.Add(result.DoneTMs - result.FrameTMs);
             }
-            Observed?.Invoke(result);
+            // A handler's failure (the head pointer, gestures) is said every 100th time; it never stops the frames.
+            try
+            {
+                Observed?.Invoke(result);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                if (_handlerErrors++ % 100 == 0) Failed?.Invoke($"a frame's result failed: {e.GetType().Name}: {e.Message.Split('\n')[0].Trim()}");
+            }
         }
     }
 

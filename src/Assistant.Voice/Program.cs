@@ -86,7 +86,8 @@ const string Usage = """
       report            feedback mode: words typed, coloured and corrected so far (also printed at quit)
       act on|off, screen, json on|off, hands-free on|off, help, quit
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
-      vision            with --gesture: frames a second, ms per model and its device, CPU
+      vision            with --gesture: frames a second, ms per model and its device, CPU, the pointer
+      vision <command>  with --gesture: a vision command typed as said (vision calibrate, vision dwell on)
     Closing the bar (its X button) quits too.
     """;
 
@@ -212,6 +213,7 @@ await using var visionLane = vision;
 await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker, ocr,
     visionPhrases, vision);
 visionSession = session;
+if (vision is not null) vision.Publish = session.PublishVisionAsync;
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;
@@ -346,6 +348,12 @@ while (!quit.Task.IsCompleted)
                 break;
             case "vision":
                 if (vision is null) session.Print($"  {Assistant.Vision.VisionState.OffNotice}");
+                else if (!string.IsNullOrWhiteSpace(arg))
+                {
+                    // Typed as said: "vision calibrate", "vision dwell on" (no microphone needed).
+                    if (visionPhrases?.Match(arg) is { } typedCommand) vision.Command(typedCommand, "typed");
+                    else session.Print("  (vision: not a vision command; say or type camera on/off, gestures on/off, pointer on/off, recenter, calibrate, dwell on/off)");
+                }
                 else foreach (var visionLine in vision.StatusLines()) session.Print(visionLine);
                 break;
             case "hands-free":

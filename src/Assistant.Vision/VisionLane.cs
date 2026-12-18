@@ -24,6 +24,8 @@ public sealed class VisionLane : IAsyncDisposable
     private LiveControls? _live;
     private Ticker? _mouse;
     private VisionEngine? _engine;
+    private HeadPointerDriver? _head;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _acting = new();
     private Task _cameraSwitch = Task.CompletedTask;
     private readonly string _root;
 
@@ -64,6 +66,15 @@ public sealed class VisionLane : IAsyncDisposable
     /// <summary>The camera, the models and the frame thread (null with --gesture=mouse and before <see cref="Start"/>).</summary>
     public VisionEngine? Engine => _engine;
 
+    /// <summary>The head pointer (null with --gesture=mouse and before <see cref="Start"/>).</summary>
+    public HeadPointerDriver? Head => _head;
+
+    /// <summary>
+    /// Puts a gesture's or a dwell's intent on Block 8 through the voice session (its worker, in order with speech):
+    /// the intent and the console line; the result. Set by Assistant.Voice once the session exists.
+    /// </summary>
+    public Func<Intent, string, Task<ActionResult?>>? Publish { get; set; }
+
     /// <summary>The lines printed at start-up, under the other blocks'.</summary>
     public IReadOnlyList<string> StartLines()
     {
@@ -94,7 +105,16 @@ public sealed class VisionLane : IAsyncDisposable
         // Step 3: the camera and the models (not with --gesture=mouse).
         if (!Flag.Camera) return;
         _engine = new VisionEngine(_config, Flag.Mode == GestureMode.All, _clock, _root);
-        _engine.Failed += message => _say($"Vision: {message}", true);
+        _engine.Failed += message => _say(message, true);
+        // Step 4: the head pointer, the overlay and dwell clicks.
+        _head = new HeadPointerDriver(_config, _clock, new ProfileStore(), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
+        _head.CalibrationEnded += (line, warning) =>
+        {
+            _say(line, warning);
+            _log.Write(Session(VisionEvent.Change, warning ? "calibration failed" : "calibrated"));
+        };
+        _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
+        _engine.Observed += _head.OnFrame;
         if (State.CameraOn) SwitchCamera(on: true, "start");
     }
 
@@ -109,7 +129,11 @@ public sealed class VisionLane : IAsyncDisposable
                 try
                 {
                     if (on) await engine.StartAsync(_stop.Token).ConfigureAwait(false);
-                    else await engine.StopAsync().ConfigureAwait(false);
+                    else
+                    {
+                        await engine.StopAsync().ConfigureAwait(false);
+                        _head?.CameraOff();
+                    }
                     _log.Write(Session(VisionEvent.Change, on ? $"camera opened ({why})" : $"camera closed ({why})"));
                 }
                 catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
@@ -119,7 +143,7 @@ public sealed class VisionLane : IAsyncDisposable
                     var reason = e is UnauthorizedAccessException
                         ? "Windows does not let this app use the camera (Settings, Privacy and security, Camera)."
                         : e.Message.Split('\n')[0].Trim();
-                    _say($"Vision: the camera is off: {reason} The mouse still points.", true);
+                    _say($"The camera is off: {reason} The mouse still points.", true);
                 }
                 catch (OperationCanceledException)
                 {
@@ -135,13 +159,10 @@ public sealed class VisionLane : IAsyncDisposable
     {
         if (Cursor.Position() is not { } at) return;
         // Step 4 moves the cursor too: those moves are the head's, not the mouse's.
-        if (HeadMovedCursorTo is { } head && head == at && _lastMouse != at) { _lastMouse = at; return; }
+        if (_head?.CursorAt is { } head && head == at && _lastMouse != at) { _lastMouse = at; return; }
         _lastMouse = at;
         History.Add(new PointerSample(_clock.NowMs, at.X, at.Y, PointerSource.Mouse, _live?.At(at.X, at.Y)));
     }
-
-    /// <summary>Where the head pointer last put the cursor (Step 4), so its moves are not taken for the mouse's.</summary>
-    public (int X, int Y)? HeadMovedCursorTo { get; set; }
 
     // ---- Step 2: point and speak ------------------------------------------------------------------
 
@@ -183,6 +204,28 @@ public sealed class VisionLane : IAsyncDisposable
         if (reply.Changed) _log.Write(Session(VisionEvent.Change, why));
         _say(reply.Say, reply.Warning);
         if (reply.Changed && command is VisionCommand.CameraOn or VisionCommand.CameraOff) SwitchCamera(command == VisionCommand.CameraOn, why);
+        if (_head is { } head && !reply.Warning)
+        {
+            switch (command)
+            {
+                case VisionCommand.PointerOn when reply.Changed:
+                    head.PointerOn = true;
+                    head.Recenter();
+                    break;
+                case VisionCommand.PointerOff when reply.Changed:
+                    head.PointerOn = false;
+                    break;
+                case VisionCommand.Recenter:
+                    head.Recenter();
+                    break;
+                case VisionCommand.Calibrate:
+                    head.Calibrate();
+                    break;
+                case VisionCommand.DwellOn or VisionCommand.DwellOff:
+                    head.DwellOn = State.DwellOn;
+                    break;
+            }
+        }
         return reply;
     }
 
@@ -199,20 +242,67 @@ public sealed class VisionLane : IAsyncDisposable
         var mine = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
         bus.IntentPublished += intent =>
         {
+            // Step 4: while Block 10 acts, the cursor is Block 10's (the head leaves it alone).
+            _acting[intent.IntentId] = _clock.NowMs;
+            Freeze();
             if (intent.Source is not (IntentSource.SpeechPointer or IntentSource.VisionGesture)) return;
             mine[intent.IntentId] = true;
             _log.Write(intent);
         };
         bus.ResultPublished += result =>
         {
+            _acting.TryRemove(result.IntentId, out _);
+            Freeze();
             if (!mine.ContainsKey(result.IntentId)) return;
             if (result.Status != ActionStatus.NeedsConfirm) mine.TryRemove(result.IntentId, out _);
             _log.Write(result);
         };
     }
 
+    /// <summary>The head pointer is frozen while an intent is between Block 8 and its result (at most 5 s).</summary>
+    private void Freeze()
+    {
+        var now = _clock.NowMs;
+        foreach (var (id, since) in _acting)
+        {
+            if (now - since > 5000) _acting.TryRemove(id, out _);
+        }
+        if (_head is { } head) head.Frozen = !_acting.IsEmpty;
+    }
+
+    /// <summary>A dwell click: click_point at the target's centre, source vision.gesture, through the session; and its vision.gesture line.</summary>
+    private async Task DwellClickAsync(ControlRef target, int heldMs)
+    {
+        if (Publish is not { } publish) return;
+        _head?.ShowLabel("Click");
+        var now = _clock.NowMs;
+        var intent = GestureIntents.Click("dwell", target.Centre, target, "left", 1, 0.95, now - heldMs, now);
+        ActionResult? result = null;
+        try
+        {
+            result = await publish(intent, $"dwell click on {ControlKinds.Describe(target)}").ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _say($"The dwell click did not go through: {e.Message}", true);
+        }
+        _log.Write(new VisionGesture
+        {
+            TMs = _clock.NowMs,
+            Session = _log.Session,
+            Gesture = "dwell",
+            Peak = 1,
+            HeldMs = heldMs,
+            Outcome = GestureOutcome.Fired,
+            Reason = null,
+            Action = "click_point",
+            IntentId = result?.IntentId,
+        });
+    }
+
     private EngineStats? _lastStats;
     private double _lastCpu;
+    private (double? P50, double? P95) _lastCursor;
 
     /// <summary>The console's "vision" command: the camera, frames a second, each model's device and time, CPU, the face now.</summary>
     public IReadOnlyList<string> StatusLines()
@@ -239,7 +329,17 @@ public sealed class VisionLane : IAsyncDisposable
             lines.Add($"  Models (loaded in {_engine.ModelLoadMs / 1000.0:0.0} s; OpenVINO devices here: {string.Join(", ", _engine.Available)}): " +
                 string.Join(", ", devices.Select(d => $"{d.Key} {d.Value}" + (times.TryGetValue(d.Key, out var ms) ? $" {ms:0.00} ms" : ""))));
         }
-        if (stats?.FrameToResultP50Ms is { } p50) lines.Add($"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms.");
+        if (stats?.FrameToResultP50Ms is { } p50)
+        {
+            lines.Add($"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms" +
+                (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms." : "."));
+        }
+        if (_head is { } head)
+        {
+            lines.Add($"  Pointer: {(State.PointerOn ? "on" : "paused")}, {_config.Pointer.Mode}, {(head.Calibrated ? "calibrated" : "not calibrated (say \"calibrate\")")}" +
+                (head.Point is { } at ? $", at {at.X},{at.Y}" : "") + (head.Target is { } t ? $", on {ControlKinds.Describe(t)}" : "") +
+                $"; dwell {(State.DwellOn ? "on" : "off")}.");
+        }
         var last = _engine.Last;
         if (last?.Face is { } face)
         {
@@ -287,6 +387,8 @@ public sealed class VisionLane : IAsyncDisposable
             while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false))
             {
                 var engine = _engine?.TakeStats();
+                var cursor = _head?.TakeLatency() ?? (null, null);
+                _lastCursor = cursor;
                 _lastStats = engine;
                 _lastCpu = _cpu.Sample();
                 _log.Write(new VisionStats
@@ -298,8 +400,8 @@ public sealed class VisionLane : IAsyncDisposable
                     Dropped = (int)(engine?.Dropped ?? 0),
                     MsPerModel = engine?.MsPerModel ?? new Dictionary<string, double>(),
                     CpuPercent = Math.Round(_lastCpu, 1),
-                    FrameToCursorP50Ms = null,
-                    FrameToCursorP95Ms = null,
+                    FrameToCursorP50Ms = cursor.P50,
+                    FrameToCursorP95Ms = cursor.P95,
                     StepDown = 0,
                 });
             }
@@ -324,6 +426,7 @@ public sealed class VisionLane : IAsyncDisposable
         if (_engine is not null) await _engine.DisposeAsync().ConfigureAwait(false);
         _mouse?.Dispose();
         _live?.Dispose();
+        _head?.Dispose();
         _log.Write(Session(VisionEvent.End, null));
         _log.Dispose();
         _stop.Dispose();

@@ -1,0 +1,257 @@
+using Assistant.Contracts;
+
+namespace Assistant.Vision;
+
+/// <summary>
+/// The head pointer (Step 4), on the frame thread: the head pose through the 1€ filter, mapped to the primary
+/// screen (absolute or joystick), snapped to the nearest control (bubble cursor), the cursor moved there (marked
+/// SendInput, at most pointer.rate_hz), the overlay kept current, dwell clicks counted, and calibration run when
+/// asked. It moves the cursor and nothing else: a dwell click is handed to the lane as a click to publish on Block 8.
+/// The cursor stays put while the pointer is paused, while Block 10 acts, during calibration, and for
+/// pointer.mouse_yield_ms after the mouse moved by hand.
+/// </summary>
+public sealed class HeadPointerDriver : IDisposable
+{
+    private readonly GestureConfig _config;
+    private readonly IClock _clock;
+    private readonly ProfileStore _store;
+    private readonly Func<IReadOnlyList<ControlRef>> _controls;
+    private readonly OneEuroFilter _yaw;
+    private readonly OneEuroFilter _pitch;
+    private readonly Snapper _snapper;
+    private readonly Dwell _dwell;
+    private readonly CursorMover _cursor;
+    private readonly OverlayHost _overlay = new();
+    private readonly Lock _latencyGate = new();
+    private readonly List<double> _latencies = [];
+    private HeadProfile? _profile;
+    private HeadCalibration? _calibration;
+    private (double X, double Y)? _point;
+    private long _lastFrameMs;
+    private long _yieldUntilMs;
+    private bool _recenter;
+    private string? _label;
+    private long _labelUntil;
+
+    public HeadPointerDriver(GestureConfig config, IClock clock, ProfileStore store, Func<IReadOnlyList<ControlRef>> controls)
+    {
+        _config = config;
+        _clock = clock;
+        _store = store;
+        _controls = controls;
+        var (minCutoff, beta) = OneEuroFilter.Steadied(config.Pointer);
+        _yaw = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
+        _pitch = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
+        _snapper = new Snapper(config.Pointer);
+        _dwell = new Dwell(config.Dwell);
+        _cursor = new CursorMover(config.Pointer.RateHz);
+        _profile = store.Load();
+        Calibrated = _profile is not null;
+    }
+
+    /// <summary>The cursor moves with the head ("pointer off" and the silent open mouth pause it).</summary>
+    public volatile bool PointerOn = true;
+
+    /// <summary>Dwell clicks count ("dwell on").</summary>
+    public volatile bool DwellOn;
+
+    /// <summary>Block 10 is acting (the lane sets it from Block 8): the cursor is Block 10's.</summary>
+    public volatile bool Frozen;
+
+    /// <summary>A stored profile was found, or calibration made one.</summary>
+    public bool Calibrated { get; private set; }
+
+    /// <summary>The snapped control now (null: none).</summary>
+    public ControlRef? Target => _snapper.Target;
+
+    /// <summary>Where the head points now, screen pixels (null before the first face).</summary>
+    public (int X, int Y)? Point => _point is { } p ? ((int)Math.Round(p.X), (int)Math.Round(p.Y)) : null;
+
+    /// <summary>Where this last put the cursor: the mouse sampler leaves those positions out.</summary>
+    public (int X, int Y)? CursorAt => _cursor.Last;
+
+    /// <summary>A dwell click: the target, and how long it was held, ms. On the frame thread.</summary>
+    public event Action<ControlRef, int>? DwellClicked;
+
+    /// <summary>Calibration ended: the line for the user and whether it is a warning. On the frame thread.</summary>
+    public event Action<string, bool>? CalibrationEnded;
+
+    /// <summary>Each cursor move: when, where, the control there (Step 7 keeps them in the pointer history).</summary>
+    public event Action<long, int, int, ControlRef?>? Moved;
+
+    /// <summary>The next face centres the pointer ("recenter", "pointer on").</summary>
+    public void Recenter() => _recenter = true;
+
+    /// <summary>Starts head calibration: the centre, then each corner.</summary>
+    public void Calibrate() => _calibration = new HeadCalibration(_config.Calibration, _clock.NowMs);
+
+    public bool Calibrating => _calibration is not null;
+
+    /// <summary>Shows a fired gesture's name by the pointer for pointer.label_ms.</summary>
+    public void ShowLabel(string label)
+    {
+        _label = label;
+        _labelUntil = Environment.TickCount64 + _config.Pointer.LabelMs;
+    }
+
+    /// <summary>The camera went off: the dot and the outline go, the filters start again.</summary>
+    public void CameraOff()
+    {
+        _yaw.Reset();
+        _pitch.Reset();
+        _snapper.Reset();
+        _dwell.Reset();
+        _calibration = null;
+        _overlay.Show(OverlayState.Empty);
+    }
+
+    /// <summary>Frame-to-cursor times since the last call, ms: p50 and p95 (null: no move).</summary>
+    public (double? P50, double? P95) TakeLatency()
+    {
+        lock (_latencyGate)
+        {
+            var sorted = _latencies.Order().ToList();
+            _latencies.Clear();
+            return (VisionEngine.Percentile(sorted, 0.5), VisionEngine.Percentile(sorted, 0.95));
+        }
+    }
+
+    /// <summary>One frame's result (the frame thread).</summary>
+    public void OnFrame(FrameResult result)
+    {
+        var screen = PrimaryScreen();
+        if (result.Face is not { } face)
+        {
+            _dwell.Reset();
+            _calibration?.Add(null, result.DoneTMs);
+            Show(screen, cameraFace: false);
+            return;
+        }
+        var pose = face.Pose;
+        if (_calibration is { } calibration)
+        {
+            if (calibration.Add(pose, result.DoneTMs) && calibration.Done) EndCalibration(calibration);
+            Show(screen, cameraFace: true);
+            return;
+        }
+        if (_profile is null || _recenter)
+        {
+            _profile = (_profile ?? HeadProfile.Default(_config.Calibration)).CentredOn(pose.Yaw, pose.Pitch);
+            _recenter = false;
+            _yaw.Reset();
+            _pitch.Reset();
+        }
+        var yaw = _yaw.Filter(pose.Yaw, result.FrameTMs);
+        var pitch = _pitch.Filter(pose.Pitch, result.FrameTMs);
+        var dt = _lastFrameMs == 0 ? 0 : result.FrameTMs - _lastFrameMs;
+        _lastFrameMs = result.FrameTMs;
+        var now = _clock.NowMs;
+        // The mouse moved by hand since the head last put the cursor: the head waits.
+        if (_cursor.Last is { } mine && Cursor.Position() is { } at && (Math.Abs(at.X - mine.X) > 2 || Math.Abs(at.Y - mine.Y) > 2) && !Frozen)
+        {
+            _yieldUntilMs = now + _config.Pointer.MouseYieldMs;
+            _point = (at.X, at.Y);
+        }
+        if (!PointerOn || Frozen || now < _yieldUntilMs)
+        {
+            if (now < _yieldUntilMs && Cursor.Position() is { } held) _point = (held.X, held.Y);
+            _dwell.Reset();
+            Show(screen, cameraFace: true);
+            return;
+        }
+        var point = _config.Pointer.Mode == "joystick"
+            ? HeadMapper.Joystick(_profile, yaw, pitch, _point ?? screen.Centre, dt, screen, _config.Pointer.JoystickDeadZoneDeg, _config.Pointer.JoystickSpeed)
+            : HeadMapper.Absolute(_profile, yaw, pitch, screen, _config.Pointer.Margin);
+        var (x, y) = screen.Clamp(point.X, point.Y);
+        _point = (x, y);
+        var target = _snapper.Update(x, y, _controls());
+        if (_cursor.MoveTo(x, y))
+        {
+            lock (_latencyGate)
+            {
+                if (_latencies.Count < 10_000) _latencies.Add(_clock.NowMs - result.FrameTMs);
+            }
+            Moved?.Invoke(_clock.NowMs, x, y, target);
+        }
+        if (DwellOn && _dwell.Update(x, y, target, now) && target is not null)
+        {
+            DwellClicked?.Invoke(target, _config.Dwell.HoldMs);
+        }
+        else if (!DwellOn)
+        {
+            _dwell.Reset();
+        }
+        Show(screen, cameraFace: true);
+    }
+
+    private void EndCalibration(HeadCalibration calibration)
+    {
+        _calibration = null;
+        if (calibration.Profile is { } made)
+        {
+            _profile = made with { Gestures = _profile?.Gestures ?? made.Gestures, Made = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) };
+            Calibrated = true;
+            _yaw.Reset();
+            _pitch.Reset();
+            try
+            {
+                _store.Save(_profile);
+                CalibrationEnded?.Invoke("Calibrated. The pointer follows your head.", false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+            {
+                CalibrationEnded?.Invoke($"Calibrated for now; the profile was not saved ({e.Message}).", true);
+            }
+        }
+        else
+        {
+            _recenter = _profile is null;
+            CalibrationEnded?.Invoke($"Calibration did not work: {calibration.Failed}. Say \"calibrate\" to try again.", true);
+        }
+    }
+
+    /// <summary>The profile now (for Step 5's gesture ranges).</summary>
+    public HeadProfile? Profile => _profile;
+
+    /// <summary>Replaces the profile and saves it (Step 5 adds gesture ranges).</summary>
+    public void SaveProfile(HeadProfile profile)
+    {
+        _profile = profile;
+        Calibrated = true;
+        _store.Save(profile);
+    }
+
+    private void Show(ScreenArea screen, bool cameraFace)
+    {
+        if (_calibration is { } c)
+        {
+            _overlay.Show(new OverlayState(null, null, 0, null, 0, cameraFace, (Pixel(screen, HeadCalibration.Where(c.Point)), c.Progress)));
+            return;
+        }
+        (int X, int Y)? cursor = PointerOn ? Point : null;
+        var label = Environment.TickCount64 < _labelUntil ? _label : null;
+        _overlay.Show(new OverlayState(cursor, PointerOn ? _snapper.Target?.Rect : null, DwellOn ? _dwell.Progress : 0, label, _labelUntil, cameraFace, null));
+    }
+
+    private static (int X, int Y) Pixel(ScreenArea screen, (double U, double V) at) =>
+        ((int)(screen.X + at.U * screen.Width), (int)(screen.Y + at.V * screen.Height));
+
+    private ScreenArea _screen;
+    private long _screenReadMs;
+    private bool _screenRead;
+
+    /// <summary>The primary screen (the one at 0, 0), read again every 2 s (a resolution change, a dock).</summary>
+    private ScreenArea PrimaryScreen()
+    {
+        var now = Environment.TickCount64;
+        if (_screenRead && now - _screenReadMs < 2000) return _screen;
+        _screenRead = true;
+        _screenReadMs = now;
+        var primary = Act.Platform.Windows.Displays.All()
+            .FirstOrDefault(m => m.Bounds[0] <= 0 && m.Bounds[1] <= 0 && m.Bounds[0] + m.Bounds[2] > 0 && m.Bounds[1] + m.Bounds[3] > 0);
+        _screen = primary is null ? new ScreenArea(0, 0, 1920, 1080) : new ScreenArea(primary.Bounds[0], primary.Bounds[1], primary.Bounds[2], primary.Bounds[3]);
+        return _screen;
+    }
+
+    public void Dispose() => _overlay.Dispose();
+}
