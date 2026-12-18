@@ -164,6 +164,11 @@ public sealed class SafetyGate
         // A key a person pressed a button for (feedback panel's delete, 15 Dec 2026): the press is the yes.
         if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent) && intent.Source != IntentSource.Pointer) return GateReasons.RiskyKeys;
         if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber && intent.Target?.Name is { Length: > 0 } name && IsRisky(name)) return GateReasons.RiskyControl;
+        // Vision lane (18 Dec 2026): a click or a drag started at a point (new actions), or a toggle pointed at
+        // ("click this" on a toggle button), on a control named in the risk list. Spoken toggles are as before.
+        if ((intent.Action is IntentAction.ClickPoint or IntentAction.PointerDown
+             || (intent.Action == IntentAction.Toggle && intent.Source is IntentSource.SpeechPointer or IntentSource.VisionGesture))
+            && intent.Target?.Name is { Length: > 0 } pointed && IsRisky(pointed)) return GateReasons.RiskyControl;
         return null;
     }
 

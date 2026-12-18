@@ -159,6 +159,8 @@ public sealed class BarFeed(AppClock clock)
         // Phase 4 (11 Dec 2026): a step whose after-check failed, and how a 6b plan ended.
         SayKeys.FailedCheck => $"Couldn't {Words(Text(say, "action"))} {Text(say, "name")}: {Text(say, "why")}.",
         SayKeys.PlanDone => "Done.",
+        // Vision lane (18 Dec 2026): "what is this".
+        SayKeys.PointerDescribe => $"That is the {Text(say, "name")} {Text(say, "kind")}.",
         SayKeys.PlanStopped => $"Couldn't finish: step {Text(say, "step")} of {Text(say, "of")}, {Text(say, "what")}: {Text(say, "why")}.",
         _ => null,
     };

@@ -115,6 +115,21 @@ public enum IntentAction
     SetValue,
     /// <summary>Added 2026-12-10 (Phase 3): scroll a control into view (ScrollItem pattern). Planner only.</summary>
     ScrollTo,
+    /// <summary>
+    /// Vision lane (18 Dec 2026; CONTRACT-CHANGES.md): click at a screen point. args.x, args.y (physical pixels),
+    /// args.button (left, right, middle), args.clicks (1 or 2). target: the control there, when one is named.
+    /// </summary>
+    ClickPoint,
+    /// <summary>Vision lane: turn the mouse wheel at a point. args.x, args.y, args.direction (up, down), args.amount (notches).</summary>
+    ScrollPoint,
+    /// <summary>Vision lane: press a mouse button at a point and hold it (a drag starts). args.x, args.y, args.button.</summary>
+    PointerDown,
+    /// <summary>Vision lane: move the pointer, the button still held. args.x, args.y.</summary>
+    PointerMove,
+    /// <summary>Vision lane: let the button go at a point (the drag ends). args.x, args.y, args.button.</summary>
+    PointerUp,
+    /// <summary>Vision lane: "what is this": say the target's name and kind. Nothing is done.</summary>
+    Describe,
     AskUser,
     None,
 }

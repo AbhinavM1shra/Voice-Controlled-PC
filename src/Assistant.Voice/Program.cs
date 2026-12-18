@@ -411,7 +411,7 @@ Assistant.Vision.VisionLane StartVision()
 {
     var config = Assistant.Vision.GestureConfig.Load();
     var log = new Assistant.Vision.VisionLog(Assistant.Vision.VisionLog.DefaultPath(RepoRoot(), LogSession.Id), LogSession.Id);
-    pipeline.Escalation.ExcludedPhrases = visionPhrases!.Commands.Keys
+    pipeline.Escalation.ExcludedPhrases = visionPhrases!.Commands.Keys.Concat(Assistant.Vision.DeixisGrammar.Load().Phrases())
         .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
     return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,
         () => speech.Clock.Ms(global::VoicePc.MonoClock.Now) - clock.NowMs,

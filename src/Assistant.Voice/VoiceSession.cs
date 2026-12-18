@@ -508,10 +508,13 @@ public sealed class VoiceSession : IAsyncDisposable
             return;
         }
 
+        // Vision lane (Step 2): "click this", "scroll here" said alone, with --gesture: the pointer decides what they mean.
+        var deictic = _vision?.MatchDeixis(speech);
+
         var (snapshot, readMs, waitMs) = await SnapshotFor(speech.UtteranceId).ConfigureAwait(false);
         // Week 2: "click Programmer" and nothing on screen is called that: read the window with OCR
         // and try once more, before Block 6b is asked to guess.
-        if (snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null) && _ocr is not null && !Options.NoOcr
+        if (deictic is null && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null) && _ocr is not null && !Options.NoOcr
             && OnOwnConsole() is null && _pipeline.MissesControl(speech, snapshot)
             && await OcrFuseAsync(snapshot, OcrTrigger.SecondChance, times).ConfigureAwait(false) is { } retried)
         {
@@ -526,11 +529,13 @@ public sealed class VoiceSession : IAsyncDisposable
               $"snapshot {snapshot.SnapshotId}, read in {readMs} ms from the start of speech{(waitMs > 0 ? $", the transcript waited {waitMs} ms for it" : ", ready before the transcript")}");
 
         var listening = _mode.Current; // the mode the words were heard in (feedback logs dictation mode only)
-        var results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
+        // Vision lane (Step 2): a pointing phrase never reaches Part 2; its intents go through the same loop below.
+        var pointing = deictic is null ? null : _vision!.PlanDeixis(deictic, speech, snapshot, _bus.NextId);
+        var results = pointing is not null ? PointingResults(pointing) : await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
         // 17 Dec 2026 (live run 14:44:50-58): three requests to click a product on a shop page were rejected, since what
         // they named was only text on the page; "click Nike" right after worked, as only a command's miss read the page
         // with OCR. Block 6b's first step not on screen gets the same second chance, once.
-        if (PlanMissedScreen(results) is { } missed && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null)
+        if (pointing is null && PlanMissedScreen(results) is { } missed && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null)
             && _ocr is not null && !Options.NoOcr && OnOwnConsole() is null
             && await OcrFuseAsync(snapshot, OcrTrigger.SecondChance, times).ConfigureAwait(false) is { } withText)
         {
@@ -651,7 +656,26 @@ public sealed class VoiceSession : IAsyncDisposable
               $"-> intent {VoiceLog.Ms(UtteranceTimes.Between(times.TranscriptMs, times.IntentMs))} " +
               $"-> action done {VoiceLog.Ms(UtteranceTimes.Between(times.IntentMs, times.ActionDoneMs))}");
         _planTools.TryRemove(speech.UtteranceId, out var planTools);
-        _log.Write(VoiceLog.Entry(speech, results, actions, times, Options.LogWords, refused, VoiceLog.Slm(planTools, DrainRepairs())));
+        var logged = VoiceLog.Entry(speech, results, actions, times, Options.LogWords, refused, VoiceLog.Slm(planTools, DrainRepairs()));
+        if (pointing is not null)
+        {
+            // Vision lane: the pointing verb (no words), and a vision.deixis line per pointing word.
+            logged["deixis"] = Assistant.Vision.DeixisGrammar.Wire(deictic!.Verb);
+            _vision!.LogDeixis(pointing, speech.UtteranceId, actions.Count > 0 ? actions[0].IntentId : null);
+        }
+        _log.Write(logged);
+    }
+
+    /// <summary>
+    /// Vision lane (Step 2): a pointing phrase's plan as Part 2's results would be, so the loop that publishes them
+    /// treats it as it treats speech (the console guard, Block 9's questions, the rest held for an answer). With
+    /// nothing to do, its line is said and no intent goes anywhere.
+    /// </summary>
+    private List<(ModeDecision decision, Intent? intent)> PointingResults(Assistant.Vision.DeixisPlan plan)
+    {
+        foreach (var (word, outcome) in plan.Outcomes) Print($"  Vision: {Assistant.Vision.DeixisPlanner.Line(word, outcome)}");
+        if (plan.Say is { } say) VisionSaid(say, warning: true);
+        return plan.Intents.Count == 0 ? [(plan.Decision, null)] : [.. plan.Intents.Select(i => (plan.Decision, (Intent?)i))];
     }
 
     /// <summary>
@@ -1110,7 +1134,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
     /// <summary>Everything but opening or switching apps, stop and the internal actions acts on the window in front.</summary>
     private static bool ActsOnForeground(IntentAction action) =>
-        action is not (IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Stop) && !InternalHandler.Actions.Contains(action);
+        action is not (IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Stop or IntentAction.Describe) && !InternalHandler.Actions.Contains(action);
 
     /// <summary>
     /// Part 2's own state (asleep, the spoken mode, the list) follows what Block 9 and 10 did with

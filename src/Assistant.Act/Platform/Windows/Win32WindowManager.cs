@@ -387,6 +387,28 @@ internal static class MarkedInput
         Anonymous = new INPUT._Anonymous_e__Union { mi = new MOUSEINPUT { dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
     };
 
+    /// <summary>Vision lane: a marked mouse event (a button, or the wheel with <paramref name="data"/>).</summary>
+    public static INPUT Mouse(MOUSE_EVENT_FLAGS flags, int data = 0) => new()
+    {
+        type = INPUT_TYPE.INPUT_MOUSE,
+        Anonymous = new INPUT._Anonymous_e__Union { mi = new MOUSEINPUT { dwFlags = flags, mouseData = unchecked((uint)data), dwExtraInfo = OwnInput.Marker } },
+    };
+
+    /// <summary>The logical button's down flag (left and right swap with the system setting, as LeftClick does).</summary>
+    public static MOUSE_EVENT_FLAGS DownFlag(string button) => (button, FlaUI.Core.Input.Mouse.AreButtonsSwapped) switch
+    {
+        ("right", false) or ("left", true) => MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTDOWN,
+        ("middle", _) => MOUSE_EVENT_FLAGS.MOUSEEVENTF_MIDDLEDOWN,
+        _ => MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTDOWN,
+    };
+
+    public static MOUSE_EVENT_FLAGS UpFlag(string button) => (button, FlaUI.Core.Input.Mouse.AreButtonsSwapped) switch
+    {
+        ("right", false) or ("left", true) => MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTUP,
+        ("middle", _) => MOUSE_EVENT_FLAGS.MOUSEEVENTF_MIDDLEUP,
+        _ => MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTUP,
+    };
+
     /// <summary>The keys a real keyboard sends with the extended-key flag (navigation block, right-hand modifiers, Windows keys, ...).</summary>
     public static bool IsExtended(VIRTUAL_KEY key) => key is VIRTUAL_KEY.VK_INSERT or VIRTUAL_KEY.VK_DELETE
         or VIRTUAL_KEY.VK_HOME or VIRTUAL_KEY.VK_END or VIRTUAL_KEY.VK_PRIOR or VIRTUAL_KEY.VK_NEXT
@@ -455,6 +477,48 @@ internal sealed class Win32Pointer : IPointer
 
     public unsafe IReadOnlyList<int>? WindowRect(nint window) =>
         PInvoke.GetWindowRect(new HWND((void*)window), out var r) ? [r.left, r.top, r.right - r.left, r.bottom - r.top] : null;
+
+    // Vision lane (18 Dec 2026): every event carries OwnInput.Marker, as Block 10's keys do.
+
+    public bool Click(int x, int y, string button, int clicks)
+    {
+        if (button == "left" && clicks == 1) return Click(x, y);
+        return Send(x, y, () =>
+        {
+            var events = new List<INPUT>();
+            for (var i = 0; i < clicks; i++)
+            {
+                events.Add(MarkedInput.Mouse(MarkedInput.DownFlag(button)));
+                events.Add(MarkedInput.Mouse(MarkedInput.UpFlag(button)));
+            }
+            return events;
+        });
+    }
+
+    public bool Wheel(int x, int y, int notches) =>
+        Send(x, y, () => [MarkedInput.Mouse(MOUSE_EVENT_FLAGS.MOUSEEVENTF_WHEEL, notches * 120)]);
+
+    public bool Down(int x, int y, string button) => Send(x, y, () => [MarkedInput.Mouse(MarkedInput.DownFlag(button))]);
+
+    public bool MoveTo(int x, int y) => Send(x, y, () => [MarkedInput.Move()]);
+
+    public bool Up(int x, int y, string button) => Send(x, y, () => [MarkedInput.Mouse(MarkedInput.UpFlag(button))]);
+
+    /// <summary>Places the cursor (SetCursorPos, physical pixels: the process is per-monitor DPI aware), then sends the events.</summary>
+    private static bool Send(int x, int y, Func<List<INPUT>> events)
+    {
+        try
+        {
+            FlaUI.Core.Input.Mouse.Position = new System.Drawing.Point(x, y);
+            var list = events();
+            Span<INPUT> inputs = [.. list];
+            return PInvoke.SendInput(inputs, Marshal.SizeOf<INPUT>()) == inputs.Length;
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>Starts apps with the shell. The returned Process is not used: Notepad, Edge and Explorer hand off to another process.</summary>

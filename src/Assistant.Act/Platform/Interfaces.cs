@@ -273,6 +273,23 @@ public interface IPointer
 
     /// <summary>The window's rect [x, y, width, height] as GetWindowRect gives it (as UI Automation reports a window), or null.</summary>
     IReadOnlyList<int>? WindowRect(nint window);
+
+    // ---- Vision lane (18 Dec 2026): click_point, scroll_point, pointer_down / move / up. Defaults: not supported. ----
+
+    /// <summary>Moves the pointer there and clicks <paramref name="button"/> (left, right, middle) <paramref name="clicks"/> times. False: refused or not supported.</summary>
+    bool Click(int x, int y, string button, int clicks) => button == "left" && clicks == 1 && Click(x, y);
+
+    /// <summary>Moves the pointer there and turns the wheel <paramref name="notches"/> (positive: away from the user, up).</summary>
+    bool Wheel(int x, int y, int notches) => false;
+
+    /// <summary>Moves the pointer there and presses <paramref name="button"/>, leaving it down.</summary>
+    bool Down(int x, int y, string button) => false;
+
+    /// <summary>Moves the pointer there (a button may be down).</summary>
+    bool MoveTo(int x, int y) => false;
+
+    /// <summary>Moves the pointer there and lets <paramref name="button"/> go.</summary>
+    bool Up(int x, int y, string button) => false;
 }
 
 /// <summary>Everything a handler may touch.</summary>

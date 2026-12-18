@@ -494,3 +494,40 @@ reach Part 2: with `--gesture` the lane does them; without it Block 11 says "Ges
 with --gesture." and the utterance log line has `vision_command` (the id) and `gesture_off: true`.
 With `--gesture` the phrases are also in `SlmEscalation.ExcludedPhrases`, so Block 6b never gets
 them (empty without the flag). No phrase is also a commands.yaml phrase (a test checks).
+
+**Step 2: six new `intent.action` values** (and in `action.result.action` and `undo.action`), all
+from pointing. Every one carries `args.x`, `args.y` (physical screen pixels) except `describe`;
+pointing intents also carry `args.deixis` (the verb id: click, double_click, right_click, open,
+select, what_is, close, click_here, scroll_down_here, scroll_up_here, drag), `args.words` (the
+pointing words said), `args.share` (the winner's share of the samples, when a control was chosen)
+and `args.exact_phrase: true`, so Block 9 judges them as an exact spoken command (bands 0.50/0.30)
+and a risky name always asks.
+
+| Action | Args | Done by |
+| --- | --- | --- |
+| `click_point` | `x`, `y`, `button` (left, right, middle), `clicks` (1, 2) | SendInput at the point; verified when the focus, the window in front or the window count changes |
+| `scroll_point` | `x`, `y`, `direction` (down, up), `amount` (notches) | the wheel at the point |
+| `pointer_down` | `x`, `y`, `button` | button down at the point (a drag starts) |
+| `pointer_move` | `x`, `y` | the pointer moves there, button held |
+| `pointer_up` | `x`, `y`, `button` | button up there (the drag ends); says `drag.done` |
+| `describe` | `kind` (the type in words: button, menu item, tab) | nothing on screen: says `pointer.describe` |
+
+A point on this process's own windows (the bar, the overlay) is never clicked. Block 9:
+`click_point` and `pointer_down` on a target named in the risk list ask first, as `invoke` does;
+so does a `toggle` whose source is `speech+pointer` or `vision.gesture` (a spoken toggle is as
+before). Without `--gesture` none of these intents is ever made.
+
+**`close_window` gets two optional args** for "close that": `point` ([x, y]) and `scope` (tab,
+window). With `point` and scope tab, the tab under the point gets a middle click; with scope
+window, the window under the point closes (the one in front as before, one behind by WM_CLOSE).
+Without `point`, close_window is exactly as before. It still always asks first.
+
+**Two new say keys:** `pointer.describe` {`name`, `control_type`, `kind`} ("That is the Bold
+button.") and `drag.done` {`name`}.
+
+**Pointing phrases** (data/gestures.yaml `deixis:`) said alone are taken by the vision lane before
+Part 2, with `--gesture` only. Three of them are also commands.yaml phrases and change meaning
+with the flag: "click that" and "click here" (Part 2's click_short, which clicked nothing) and
+"close that" (Part 2's close_window on the window in front; with the flag, what the pointer is
+on). A test checks no other phrase is taken. The utterance log line gets `deixis` (the verb id)
+and each pointing word a `vision.deixis` line.

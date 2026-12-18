@@ -820,6 +820,12 @@
             "open",
             "set_value",
             "scroll_to",
+            "click_point",
+            "scroll_point",
+            "pointer_down",
+            "pointer_move",
+            "pointer_up",
+            "describe",
             "ask_user",
             "none"
           ]
@@ -965,6 +971,12 @@
             "open",
             "set_value",
             "scroll_to",
+            "click_point",
+            "scroll_point",
+            "pointer_down",
+            "pointer_move",
+            "pointer_up",
+            "describe",
             "ask_user",
             "none"
           ],
@@ -1128,6 +1140,12 @@
                 "open",
                 "set_value",
                 "scroll_to",
+                "click_point",
+                "scroll_point",
+                "pointer_down",
+                "pointer_move",
+                "pointer_up",
+                "describe",
                 "ask_user",
                 "none"
               ]

@@ -117,6 +117,12 @@ public static class HandlerSet
         // Phase 3 (10 Dec 2026): only the planner sends these.
         set[IntentAction.SetValue] = new SetValueHandler(platform);
         set[IntentAction.ScrollTo] = new ScrollToHandler(platform);
+        // Vision lane (18 Dec 2026): pointing and gestures. Only --gesture sends these, and close_window with
+        // args.point; without args.point close_window goes to its handler as before.
+        var pointer = new PointerHandler(platform);
+        foreach (var action in PointerHandler.Actions) set[action] = pointer;
+        set[IntentAction.Describe] = new DescribeHandler();
+        set[IntentAction.CloseWindow] = new PointedCloseHandler(platform, set[IntentAction.CloseWindow]);
         return set;
     }
 }

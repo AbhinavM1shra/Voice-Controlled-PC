@@ -21,6 +21,8 @@ public sealed class VisionLane : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private Task? _stats;
     private bool _ended;
+    private LiveControls? _live;
+    private Ticker? _mouse;
 
     /// <param name="say">A line for the user (the console and Block 11) and whether it is a warning.</param>
     /// <param name="clockOffset">The audio clock (word times) minus the app clock, ms; null when unknown.</param>
@@ -33,7 +35,18 @@ public sealed class VisionLane : IAsyncDisposable
         _clockOffset = clockOffset;
         _say = say;
         State = new VisionState(flag, config);
+        Grammar = DeixisGrammar.Load();
+        History = new PointerHistory(config.Deixis.HistoryS, config.Deixis.SampleHz);
     }
+
+    /// <summary>The pointing phrases (data/gestures.yaml deixis:).</summary>
+    public DeixisGrammar Grammar { get; }
+
+    /// <summary>The last seconds of pointer samples (the mouse; the head pointer from Step 4).</summary>
+    public PointerHistory History { get; }
+
+    /// <summary>The window in front's controls, kept current (null before <see cref="Start"/>).</summary>
+    public LiveControls? Live => _live;
 
     public GestureFlag Flag { get; }
 
@@ -67,6 +80,56 @@ public sealed class VisionLane : IAsyncDisposable
     {
         _log.Write(Session(VisionEvent.Start, null));
         _stats = Task.Run(() => StatsLoopAsync(_stop.Token));
+        // Step 2: the controls in front kept current, and the mouse sampled, for "click this".
+        _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs);
+        _mouse = new Ticker("Vision mouse samples", _config.Deixis.SampleHz, SampleMouse);
+    }
+
+    private (int X, int Y)? _lastMouse;
+
+    /// <summary>One mouse sample: where the cursor is and the control under it.</summary>
+    private void SampleMouse()
+    {
+        if (Cursor.Position() is not { } at) return;
+        // Step 4 moves the cursor too: those moves are the head's, not the mouse's.
+        if (HeadMovedCursorTo is { } head && head == at && _lastMouse != at) { _lastMouse = at; return; }
+        _lastMouse = at;
+        History.Add(new PointerSample(_clock.NowMs, at.X, at.Y, PointerSource.Mouse, _live?.At(at.X, at.Y)));
+    }
+
+    /// <summary>Where the head pointer last put the cursor (Step 4), so its moves are not taken for the mouse's.</summary>
+    public (int X, int Y)? HeadMovedCursorTo { get; set; }
+
+    // ---- Step 2: point and speak ------------------------------------------------------------------
+
+    /// <summary>A pointing phrase said alone ("click this", "scroll here"), or null.</summary>
+    public DeicticRequest? MatchDeixis(SpeechResult speech) => Grammar.Match(speech);
+
+    /// <summary>
+    /// Resolves each pointing word from the pointer samples around it and plans the intents, against the utterance's
+    /// own snapshot. Runs on the voice session's worker, after the words were heard, so the samples are all in.
+    /// </summary>
+    public DeixisPlan PlanDeixis(DeicticRequest request, SpeechResult speech, ScreenSnapshot snapshot, Func<int> nextId)
+    {
+        var outcomes = new List<DeixisOutcome>();
+        foreach (var word in request.Words)
+        {
+            var (from, to) = DeixisResolver.Window(word, _config.Deixis);
+            var samples = History.Between(from, to, SourceFor(from, to));
+            outcomes.Add(DeixisResolver.Resolve(word, samples, _config.Deixis, _live is null ? null : _live.IsVisible));
+        }
+        return DeixisPlanner.Plan(request, outcomes, speech, snapshot, nextId, _clock.NowMs, _config.Deixis.MinShare,
+            _live is null ? null : _live.WindowUnder);
+    }
+
+    /// <summary>The pointer whose samples a window uses: with --gesture=mouse always the mouse (Step 7 adds the head).</summary>
+    private PointerSource? SourceFor(long from, long to) => Flag.Camera ? null : PointerSource.Mouse;
+
+    /// <summary>One vision.deixis line per pointing word, with the intent it made (the first, for a drag).</summary>
+    public void LogDeixis(DeixisPlan plan, int utteranceId, int? intentId)
+    {
+        foreach (var (word, outcome) in plan.Outcomes)
+            _log.Write(DeixisPlanner.LogLine(_log.Session, utteranceId, word, outcome, _clock.NowMs, intentId));
     }
 
     /// <summary>A vision voice command (said with --gesture): applied, logged when it changed something, said.</summary>
@@ -159,6 +222,8 @@ public sealed class VisionLane : IAsyncDisposable
         }
         await _stop.CancelAsync().ConfigureAwait(false);
         if (_stats is not null) await _stats.ConfigureAwait(false);
+        _mouse?.Dispose();
+        _live?.Dispose();
         _log.Write(Session(VisionEvent.End, null));
         _log.Dispose();
         _stop.Dispose();

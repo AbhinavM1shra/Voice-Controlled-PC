@@ -119,4 +119,7 @@ public sealed class GesturesYaml
 {
     /// <summary>Command id (camera_on ...) to the phrases that say it.</summary>
     public Dictionary<string, List<string>> VoiceCommands { get; set; } = [];
+
+    /// <summary>"click this", "scroll here" (Step 2): read by <see cref="DeixisGrammar"/>.</summary>
+    public DeixisYaml? Deixis { get; set; }
 }

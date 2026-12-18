@@ -381,6 +381,97 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 
     private static int[] Rect(System.Drawing.Rectangle r) => [r.X, r.Y, r.Width, r.Height];
 
+    // ---- Vision lane (18 Dec 2026, --gesture only): a second LiveScreenModel, on a WindowsPlatform of its own, keeps
+    // the controls current for pointing. These two are used only there.
+
+    /// <summary>
+    /// Vision lane: the element at a screen point and its ancestors, innermost first, up to the top-level window
+    /// (name, control type, rect): "click this" keeps a control only when this chain holds it, so a control another
+    /// window covers is left out. Empty when UI Automation finds nothing there.
+    /// </summary>
+    public IReadOnlyList<(string Name, string ControlType, int[] Rect)> ElementsAt(int x, int y, TimeSpan wait) =>
+        platform.Uia.Run(() =>
+        {
+            var automation = platform.Uia.Automation;
+            var chain = new List<(string, string, int[])>();
+            var element = automation.FromPoint(new System.Drawing.Point(x, y));
+            var walker = automation.TreeWalkerFactory.GetControlViewWalker();
+            var root = automation.GetDesktop();
+            while (element is not null && chain.Count < 40)
+            {
+                try
+                {
+                    if (element.Equals(root)) break;
+                    chain.Add((UiText.Clean(element.Properties.Name.ValueOrDefault ?? ""), element.Properties.ControlType.ValueOrDefault.ToString(),
+                        Rect(element.Properties.BoundingRectangle.ValueOrDefault)));
+                    element = walker.GetParent(element);
+                }
+                catch (Exception e) when (e is COMException or InvalidOperationException or TimeoutException)
+                {
+                    break;
+                }
+            }
+            return (IReadOnlyList<(string, string, int[])>)chain;
+        }, wait);
+
+    /// <summary>
+    /// Vision lane: calls <paramref name="changed"/> (on UI Automation's own threads: keep it short, no UI Automation
+    /// calls) when focus moves, a window opens, or the structure of <paramref name="window"/> changes. Dispose to stop.
+    /// </summary>
+    public IDisposable WatchChanges(nint window, Action changed) => platform.Uia.Run(() =>
+    {
+        var automation = platform.Uia.Automation;
+        var stops = new List<Action>();
+        try
+        {
+            var focus = automation.RegisterFocusChangedEvent(_ => changed());
+            stops.Add(() => automation.UnregisterFocusChangedEvent(focus));
+            var desktop = automation.GetDesktop();
+            var opened = desktop.RegisterAutomationEvent(automation.EventLibrary.Window.WindowOpenedEvent, TreeScope.Subtree, (_, _) => changed());
+            stops.Add(() => desktop.FrameworkAutomationElement.UnregisterAutomationEventHandler(opened));
+            if (window != 0 && automation.FromHandle(window) is { } element)
+            {
+                var structure = element.RegisterStructureChangedEvent(TreeScope.Subtree, (_, _, _) => changed());
+                stops.Add(() => element.FrameworkAutomationElement.UnregisterStructureChangedEventHandler(structure));
+            }
+        }
+        catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException or TimeoutException)
+        {
+            // Some windows refuse events: the caller's slower re-read still keeps the controls current.
+        }
+        return (IDisposable)new Unwatch(platform.Uia, stops);
+    }, TimeSpan.FromSeconds(5));
+
+    private sealed class Unwatch(UiaThread uia, List<Action> stops) : IDisposable
+    {
+        private int _done;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 1) return;
+            try
+            {
+                uia.Run<bool>(() =>
+                {
+                    foreach (var stop in stops)
+                    {
+                        try
+                        {
+                            stop();
+                        }
+                        catch (Exception e) when (e is COMException or InvalidOperationException or ArgumentException)
+                        {
+                        }
+                    }
+                    return true;
+                }, TimeSpan.FromSeconds(5));
+            }
+            catch (Execution.ActException)
+            {
+            }
+        }
+    }
+
     /// <summary>"WINWORD.EXE" and "Microsoft Word", as far as this process may read them.</summary>
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, string> _appNames = new();

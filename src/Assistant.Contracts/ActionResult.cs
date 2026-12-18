@@ -161,6 +161,10 @@ public static class SayKeys
     public const string ToggleAlreadyOff = "toggle.already_off";
     /// <summary>{name}</summary>
     public const string InvokeDone = "invoke.done";
+    /// <summary>Vision lane (18 Dec 2026), "what is this": {name, control_type, kind} (kind: the type in words, "button").</summary>
+    public const string PointerDescribe = "pointer.describe";
+    /// <summary>Vision lane: a drag ended (pointer_up after pointer_down): {name} (where it was dropped; "" for a spot).</summary>
+    public const string DragDone = "drag.done";
     /// <summary>{name}</summary>
     public const string ExpandDone = "expand.done";
     /// <summary>{name}</summary>

@@ -15,3 +15,23 @@ voice_commands:
   calibrate: ["calibrate", "calibrate the pointer", "calibrate gestures", "calibrate the camera"]
   dwell_on: ["dwell on", "dwell click on", "turn dwell on", "turn on dwell"]
   dwell_off: ["dwell off", "dwell click off", "turn dwell off", "turn off dwell"]
+
+# deixis: point and speak (Step 2). <this> is one of this_words and means the control the pointer was on
+# around the word (from understand.yaml gesture.deixis.before_word_ms before it to its end); <here> is one of
+# here_words and means the spot (the median position). Said alone, with --gesture these never reach Part 2 or
+# Block 6b, in any listening mode. Without --gesture they are Part 2's words, as before.
+deixis:
+  this_words: [this, that, it]
+  here_words: [here, there]
+  phrases:
+    click: ["click <this>"]                    # "click that" was Part 2's click_short (no action in contract v1)
+    double_click: ["double click <this>"]
+    right_click: ["right click <this>"]
+    open: ["open <this>"]                      # a file or other item: a double click; anything else: a click
+    select: ["select this"]                    # not "select that" / "select it": Part 2's select_that (the last dictation)
+    what_is: ["what is <this>", "what's <this>"]
+    close: ["close that"]                      # tabs and windows only; "close this" / "close it" stay Part 2's (the window in front)
+    click_here: ["click <here>"]
+    scroll_down_here: ["scroll <here>", "scroll down <here>"]
+    scroll_up_here: ["scroll up <here>"]
+    drag: ["drag <this> <here>", "drag <this> to <here>", "drag <this> over <here>", "drag <this> over to <here>"]
