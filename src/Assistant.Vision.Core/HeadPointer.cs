@@ -261,6 +261,9 @@ public sealed class HeadCalibration(CalibrationConfig config, long startMs)
 
     public string? Failed { get; private set; }
 
+    /// <summary><see cref="Failed"/> when no face was seen at a point.</summary>
+    public const string NoFace = "no face was seen";
+
     /// <summary>0-1 through the current point's hold (0 while settling).</summary>
     public double Progress { get; private set; }
 
@@ -290,7 +293,7 @@ public sealed class HeadCalibration(CalibrationConfig config, long startMs)
         if (_samples.Count < 3)
         {
             Done = true;
-            Failed = "no face was seen";
+            Failed = NoFace;
             return true;
         }
         _points[Point] = (Median(_samples.Select(s => s.Yaw)), Median(_samples.Select(s => s.Pitch)));

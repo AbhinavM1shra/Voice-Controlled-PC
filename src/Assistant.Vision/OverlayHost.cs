@@ -168,7 +168,14 @@ public sealed class OverlayHost : IDisposable
         var boxes = new List<Rectangle>();
         if (state.Target is { } t) boxes.Add(new Rectangle(t[0], t[1], t[2], t[3]));
         if (state.Cursor is { } c) boxes.Add(new Rectangle(c.X - (int)radius, c.Y - (int)radius, (int)(radius * 2), (int)(radius * 2)));
-        if (label is not null && state.Cursor is { } lc) boxes.Add(new Rectangle(lc.X + (int)(16 * scale), lc.Y + (int)(16 * scale), (int)(160 * scale), (int)(34 * scale)));
+        if (label is not null && state.Cursor is { } lc)
+        {
+            using var probe = new Bitmap(1, 1);
+            using var pg = Graphics.FromImage(probe);
+            using var probeFont = new Font("Segoe UI Semibold", (float)(14 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
+            var measured = pg.MeasureString(label, probeFont);
+            boxes.Add(new Rectangle(lc.X + (int)(16 * scale), lc.Y + (int)(16 * scale), (int)(measured.Width + 16 * scale), (int)(measured.Height + 10 * scale)));
+        }
         var area = boxes.Aggregate(Rectangle.Union);
         area.Inflate(pad, pad);
         using var bitmap = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);

@@ -9,7 +9,7 @@ namespace Assistant.Vision;
 /// and pointing become intents that Assistant.Voice publishes on Block 8, so Blocks 9 and 10 treat them like speech;
 /// the lane only moves the cursor (head pointer, Step 4).
 /// </summary>
-public sealed class VisionLane : IAsyncDisposable
+public sealed partial class VisionLane : IAsyncDisposable
 {
     private readonly GestureConfig _config;
     private readonly VisionLog _log;
@@ -108,13 +108,11 @@ public sealed class VisionLane : IAsyncDisposable
         _engine.Failed += message => _say(message, true);
         // Step 4: the head pointer, the overlay and dwell clicks.
         _head = new HeadPointerDriver(_config, _clock, new ProfileStore(), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
-        _head.CalibrationEnded += (line, warning) =>
-        {
-            _say(line, warning);
-            _log.Write(Session(VisionEvent.Change, warning ? "calibration failed" : "calibrated"));
-        };
+        _head.CalibrationEnded += HeadCalibrated;
         _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
         _engine.Observed += _head.OnFrame;
+        // Step 5: face gestures, after the head pointer on each frame.
+        StartFaceGestures();
         if (State.CameraOn) SwitchCamera(on: true, "start");
     }
 
@@ -334,6 +332,7 @@ public sealed class VisionLane : IAsyncDisposable
             lines.Add($"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms" +
                 (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms." : "."));
         }
+        if (FaceStatusLine() is { } faceLine) lines.Add(faceLine);
         if (_head is { } head)
         {
             lines.Add($"  Pointer: {(State.PointerOn ? "on" : "paused")}, {_config.Pointer.Mode}, {(head.Calibrated ? "calibrated" : "not calibrated (say \"calibrate\")")}" +

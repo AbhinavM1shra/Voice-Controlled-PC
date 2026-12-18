@@ -35,3 +35,61 @@ deixis:
     scroll_down_here: ["scroll <here>", "scroll down <here>"]
     scroll_up_here: ["scroll up <here>"]
     drag: ["drag <this> <here>", "drag <this> to <here>", "drag <this> over <here>", "drag <this> over to <here>"]
+
+# face_gestures (Step 5): with --gesture and "gestures on". signal: the blendshapes averaged (MediaPipe's
+# names), or head_roll (degrees; + is a tilt to the user's left, the camera image not mirrored). neutral and
+# max: the signal at rest and at its fullest before calibration; "calibrate" measures the user's own. A gesture
+# starts at gesture.face.enter (0.6) of that range, fires after gesture.face.hold_ms, and is over below
+# gesture.face.exit (0.35). action: click, right_click, double_click (at the snapped control, or the pointer if
+# it was still), toggle_pointer (pause or resume the head pointer), listen (one utterance), scroll_down and
+# scroll_up (at the pointer, again while held). label: shown by the pointer when it fires. prompt: calibration.
+face_gestures:
+  raise_eyebrows:
+    signal: [browInnerUp, browOuterUpLeft, browOuterUpRight]
+    neutral: 0.05
+    max: 0.65
+    action: click
+    label: Click
+    prompt: Raise your eyebrows
+  mouth_left:
+    signal: [mouthLeft]
+    neutral: 0.02
+    max: 0.5
+    action: right_click
+    label: Right click
+    prompt: Pull your mouth to your left
+  mouth_right:
+    signal: [mouthRight]
+    neutral: 0.02
+    max: 0.5
+    action: double_click
+    label: Double click
+    prompt: Pull your mouth to your right
+  open_mouth:
+    signal: [jawOpen]
+    neutral: 0.02
+    max: 0.55
+    action: toggle_pointer
+    label: Pointer
+    prompt: Open your mouth wide, without a sound
+  smile:
+    signal: [mouthSmileLeft, mouthSmileRight]
+    neutral: 0.05
+    max: 0.75
+    action: listen
+    label: Listening
+    prompt: Smile
+  tilt_right:
+    signal: [head_roll]
+    neutral: 0
+    max: -20
+    action: scroll_down
+    label: Scroll down
+    prompt: Tilt your head to your right
+  tilt_left:
+    signal: [head_roll]
+    neutral: 0
+    max: 20
+    action: scroll_up
+    label: Scroll up
+    prompt: Tilt your head to your left

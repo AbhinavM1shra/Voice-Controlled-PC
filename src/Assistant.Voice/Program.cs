@@ -213,7 +213,19 @@ await using var visionLane = vision;
 await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker, ocr,
     visionPhrases, vision);
 visionSession = session;
-if (vision is not null) vision.Publish = session.PublishVisionAsync;
+ListenOnce? listenOnce = null;
+if (vision is not null)
+{
+    // Vision lane: gestures and dwell clicks go through the session onto Block 8; speech holds face gestures back;
+    // the smile opens the microphone for one utterance.
+    vision.Publish = session.PublishVisionAsync;
+    speech.OnSpeechStarted += _ => vision.SpeechStarted();
+    speech.OnSpeechEnded += _ => vision.SpeechEnded();
+    vision.TalkKeyHeld = () => speech.Activation.TalkKeyHeld;
+    listenOnce = new ListenOnce(speech, TimeSpan.FromMilliseconds(vision.Config.Face.ListenWaitMs));
+    vision.ListenOnce = listenOnce.Start;
+}
+using var listenOnceLease = listenOnce;
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;

@@ -20,6 +20,42 @@ public static class GestureIntents
             ["clicks"] = clicks,
         });
 
+    /// <summary>
+    /// A face gesture's intent (Step 5): clicks at the snapped control's centre or the pointer, scrolls at the
+    /// pointer, listen is set_mode listening (the voice side then opens the microphone for one utterance);
+    /// toggle_pointer has none (the lane pauses or resumes the pointer itself).
+    /// </summary>
+    public static Intent? ForFace(FaceGestureEvent fired, (int X, int Y) pointer, ControlRef? target, int scrollNotches, long nowMs)
+    {
+        var g = fired.Gesture;
+        var start = nowMs - fired.HeldMs;
+        var at = target?.Centre ?? pointer;
+        return g.Action switch
+        {
+            FaceAction.Click => Click(g.Id, at, target, "left", 1, fired.Confidence, start, nowMs),
+            FaceAction.RightClick => Click(g.Id, at, target, "right", 1, fired.Confidence, start, nowMs),
+            FaceAction.DoubleClick => Click(g.Id, at, target, "left", 2, fired.Confidence, start, nowMs),
+            FaceAction.ScrollDown or FaceAction.ScrollUp => Make(g.Id, IntentAction.ScrollPoint, target, fired.Confidence, start, nowMs, new JsonObject
+            {
+                ["x"] = pointer.X,
+                ["y"] = pointer.Y,
+                ["direction"] = g.Action == FaceAction.ScrollDown ? "down" : "up",
+                ["amount"] = scrollNotches,
+            }),
+            FaceAction.Listen => Make(g.Id, IntentAction.SetMode, null, fired.Confidence, start, nowMs, new JsonObject { ["mode"] = "listening" }),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Why a face click may not go (null: it may): the pointer paused, or no snapped control and a pointer that
+    /// was not still for face.click_still_ms.
+    /// </summary>
+    public static GestureSuppressed? ClickBlocked(ControlRef? target, long stillMs, bool pointerOn, FaceConfig config) =>
+        !pointerOn ? GestureSuppressed.PointerPaused
+        : target is null && stillMs < config.ClickStillMs ? GestureSuppressed.NoTarget
+        : (GestureSuppressed?)null;
+
     public static Intent Make(string gesture, IntentAction action, ControlRef? on, double confidence, long startMs, long nowMs, JsonObject args)
     {
         args["gesture"] = gesture;

@@ -32,6 +32,10 @@ public sealed class HeadPointerDriver : IDisposable
     private bool _recenter;
     private string? _label;
     private long _labelUntil;
+    private (double X, double Y) _stillAt;
+    private long _stillSinceMs;
+    private string? _prompt;
+    private double _promptProgress;
 
     public HeadPointerDriver(GestureConfig config, IClock clock, ProfileStore store, Func<IReadOnlyList<ControlRef>> controls)
     {
@@ -73,8 +77,8 @@ public sealed class HeadPointerDriver : IDisposable
     /// <summary>A dwell click: the target, and how long it was held, ms. On the frame thread.</summary>
     public event Action<ControlRef, int>? DwellClicked;
 
-    /// <summary>Calibration ended: the line for the user and whether it is a warning. On the frame thread.</summary>
-    public event Action<string, bool>? CalibrationEnded;
+    /// <summary>Calibration ended: the line for the user, whether it is a warning, and whether a face was seen. On the frame thread.</summary>
+    public event Action<string, bool, bool>? CalibrationEnded;
 
     /// <summary>Each cursor move: when, where, the control there (Step 7 keeps them in the pointer history).</summary>
     public event Action<long, int, int, ControlRef?>? Moved;
@@ -94,6 +98,19 @@ public sealed class HeadPointerDriver : IDisposable
         _labelUntil = Environment.TickCount64 + _config.Pointer.LabelMs;
     }
 
+    /// <summary>How long the pointer has moved less than face.click_still_ms (Step 5's clicks with no target).</summary>
+    public long StillMs(long nowMs) => _point is null ? 0 : nowMs - _stillSinceMs;
+
+    /// <summary>
+    /// Gesture calibration's prompt (Step 5), shown in the middle of the screen with its progress; the cursor stays
+    /// put meanwhile. Null ends it.
+    /// </summary>
+    public void ShowPrompt(string? text, double progress)
+    {
+        _prompt = text;
+        _promptProgress = progress;
+    }
+
     /// <summary>The camera went off: the dot and the outline go, the filters start again.</summary>
     public void CameraOff()
     {
@@ -102,6 +119,7 @@ public sealed class HeadPointerDriver : IDisposable
         _snapper.Reset();
         _dwell.Reset();
         _calibration = null;
+        _prompt = null;
         _overlay.Show(OverlayState.Empty);
     }
 
@@ -128,6 +146,11 @@ public sealed class HeadPointerDriver : IDisposable
             return;
         }
         var pose = face.Pose;
+        if (_prompt is not null)
+        {
+            Show(screen, cameraFace: true);
+            return;
+        }
         if (_calibration is { } calibration)
         {
             if (calibration.Add(pose, result.DoneTMs) && calibration.Done) EndCalibration(calibration);
@@ -164,6 +187,11 @@ public sealed class HeadPointerDriver : IDisposable
             : HeadMapper.Absolute(_profile, yaw, pitch, screen, _config.Pointer.Margin);
         var (x, y) = screen.Clamp(point.X, point.Y);
         _point = (x, y);
+        if (Math.Sqrt((x - _stillAt.X) * (x - _stillAt.X) + (y - _stillAt.Y) * (y - _stillAt.Y)) > _config.Face.ClickStillPx)
+        {
+            _stillAt = (x, y);
+            _stillSinceMs = now;
+        }
         var target = _snapper.Update(x, y, _controls());
         if (_cursor.MoveTo(x, y))
         {
@@ -196,17 +224,18 @@ public sealed class HeadPointerDriver : IDisposable
             try
             {
                 _store.Save(_profile);
-                CalibrationEnded?.Invoke("Calibrated. The pointer follows your head.", false);
+                CalibrationEnded?.Invoke("Head calibrated. The pointer follows your head.", false, true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
-                CalibrationEnded?.Invoke($"Calibrated for now; the profile was not saved ({e.Message}).", true);
+                CalibrationEnded?.Invoke($"Head calibrated for now; the profile was not saved ({e.Message}).", true, true);
             }
         }
         else
         {
             _recenter = _profile is null;
-            CalibrationEnded?.Invoke($"Calibration did not work: {calibration.Failed}. Say \"calibrate\" to try again.", true);
+            CalibrationEnded?.Invoke($"Head calibration did not work: {calibration.Failed}. Say \"calibrate\" to try again.", true,
+                calibration.Failed != HeadCalibration.NoFace);
         }
     }
 
@@ -223,6 +252,12 @@ public sealed class HeadPointerDriver : IDisposable
 
     private void Show(ScreenArea screen, bool cameraFace)
     {
+        if (_prompt is { } prompt)
+        {
+            var centre = Pixel(screen, (0.5, 0.5));
+            _overlay.Show(new OverlayState(centre, null, 0, prompt, long.MaxValue, cameraFace, (centre, _promptProgress)));
+            return;
+        }
         if (_calibration is { } c)
         {
             _overlay.Show(new OverlayState(null, null, 0, null, 0, cameraFace, (Pixel(screen, HeadCalibration.Where(c.Point)), c.Progress)));

@@ -554,3 +554,20 @@ after the mouse moves by hand the head leaves the cursor alone this long), `gest
 (600), `gesture.calibration.settle_ms` (800), `default_yaw_range_deg` (15),
 `default_pitch_range_deg` (10, the ranges before calibration) and `min_range_deg` (4). The console
 command `vision <command>` takes a vision command typed as said ("vision calibrate").
+
+**Step 5 (face gestures)** adds no message, field or action. A face gesture that fires is an intent
+with `source: vision.gesture`, `args.gesture` its id (gestures.yaml `face_gestures`) and `confidence`
+from 0.85 (peak at enter) to 1.0 (peak at the user's fullest): `click_point` (raise_eyebrows: left,
+mouth_left: right, mouth_right: two clicks) at the snapped control's centre (`target` it, with
+`control_id` null) or the pointer; `scroll_point` (tilt_right: down, tilt_left: up, `amount` 2, again
+every 400 ms while held) at the pointer; `set_mode` `{mode: listening}` (smile; then the microphone is
+open for one utterance). open_mouth makes no intent: it pauses or resumes the head pointer, and
+`vision.session` writes a `change` line (`why`: `gesture: open_mouth`). Every gesture held long enough
+writes a `vision.gesture` line: `fired` with the intent id, or `suppressed` with `reason` (speaking,
+no_face, two_faces, face_turned_away, gestures_off, no_target, refractory, not_calibrated,
+pointer_paused). New `change` whys: `gestures calibrated`, `gesture calibration failed`. The profile's
+`gestures` now holds each gesture's calibrated neutral and maximum. New settings in
+`gesture.face`: `hold_ms` (one per gesture: 400, 500, 500, 600, 700, 500, 500), `scroll_every_ms`
+(400), `scroll_notches` (2), `listen_wait_ms` (8000); in `gesture.calibration`: `gesture_rest_ms`
+(1200), `gesture_make_ms` (1800). docs/requests-for-voicepc.md asks the VoicePc code for a
+one-utterance activation (the smile now borrows hands-free).

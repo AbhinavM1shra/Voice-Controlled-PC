@@ -1,0 +1,204 @@
+using Assistant.Contracts;
+
+namespace Assistant.Vision;
+
+/// <summary>
+/// Step 5: face gestures. Each frame after the head pointer: arming (gestures on, one face, facing the camera,
+/// nobody speaking), the state machines, and what fired: clicks and scrolls are intents on Block 8 (through the
+/// voice session, so Blocks 9 and 10 handle them like speech), listen is set_mode listening plus one utterance of
+/// microphone, toggle_pointer pauses or resumes the head pointer here. Every suppression is a vision.gesture line.
+/// "calibrate" goes on from the head to the gestures, twice each.
+/// </summary>
+public sealed partial class VisionLane
+{
+    private FaceGestures? _faces;
+    private GestureCalibration? _gestureCalibration;
+    private volatile bool _speaking;
+    private long _speechEndedMs = long.MinValue / 4;
+    private string? _lastFired;
+
+    /// <summary>Whether the talk key is held now (set by Assistant.Voice): that counts as speaking.</summary>
+    public Func<bool>? TalkKeyHeld { get; set; }
+
+    /// <summary>Opens the microphone for one utterance (set by Assistant.Voice); false when it was open already.</summary>
+    public Func<bool>? ListenOnce { get; set; }
+
+    /// <summary>The face gestures (null without the camera, or when gestures.yaml has none).</summary>
+    public FaceGestures? Faces => _faces;
+
+    /// <summary>Speech started (Blocks 1-4): face gestures wait until it ends and face.quiet_after_speech_ms more.</summary>
+    public void SpeechStarted() => _speaking = true;
+
+    public void SpeechEnded()
+    {
+        _speaking = false;
+        Volatile.Write(ref _speechEndedMs, _clock.NowMs);
+    }
+
+    private bool Speaking(long nowMs) =>
+        _speaking || (TalkKeyHeld?.Invoke() ?? false) || nowMs - Volatile.Read(ref _speechEndedMs) < _config.Face.QuietAfterSpeechMs;
+
+    private void StartFaceGestures()
+    {
+        if (_engine is null) return;
+        try
+        {
+            var gestures = FaceGestureSet.Load(_config.Face, Path.Combine(_root, "data", "gestures.yaml") is var p && File.Exists(p) ? p : null);
+            if (gestures.Count == 0) return;
+            _faces = new FaceGestures(gestures, _config.Face, _config.Calibration) { Ranges = _head?.Profile?.Gestures };
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException)
+        {
+            _say($"Face gestures are off: {e.Message}", true);
+            return;
+        }
+        _engine.Observed += OnFaceFrame;
+    }
+
+    /// <summary>The head's calibration ended: go on to the gestures unless no face was seen.</summary>
+    private void HeadCalibrated(string line, bool warning, bool faceSeen)
+    {
+        _log.Write(Session(VisionEvent.Change, warning ? "calibration failed" : "calibrated"));
+        if (!faceSeen || _faces is null)
+        {
+            _say(line, warning);
+            return;
+        }
+        _say(line + $" Now the face gestures, {_config.Calibration.GestureRepeats} times each: do what the middle of the screen says.", warning);
+        _gestureCalibration = new GestureCalibration(_faces.Gestures, _config.Calibration, _clock.NowMs);
+        _faces.Reset();
+        _say(_gestureCalibration.Prompt, false);
+        _head?.ShowPrompt(_gestureCalibration.Prompt, 0);
+    }
+
+    /// <summary>One frame's face (the frame thread).</summary>
+    private void OnFaceFrame(FrameResult result)
+    {
+        if (_faces is not { } faces || _head is not { } head) return;
+        if (_gestureCalibration is { } calibration)
+        {
+            if (calibration.Add(result.Face, result.DoneTMs)) GestureCalibrationStep(calibration);
+            head.ShowPrompt(calibration.Done ? null : calibration.Prompt, calibration.Progress);
+            return;
+        }
+        if (head.Calibrating)
+        {
+            faces.Reset();
+            return;
+        }
+        var now = _clock.NowMs;
+        var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, State.GesturesOn, Speaking(now));
+        foreach (var e in faces.Update(result.Face, whyNot, result.FrameTMs)) Handle(e, head);
+    }
+
+    private void GestureCalibrationStep(GestureCalibration calibration)
+    {
+        if (!calibration.Done)
+        {
+            _say(calibration.Prompt, false);
+            return;
+        }
+        _gestureCalibration = null;
+        _head?.ShowPrompt(null, 0);
+        if (calibration.Failed is { } failed)
+        {
+            _log.Write(Session(VisionEvent.Change, "gesture calibration failed"));
+            _say($"Gesture calibration stopped: {failed}. Say \"calibrate\" to try again.", true);
+            return;
+        }
+        _faces!.Ranges = calibration.Ranges;
+        var skipped = calibration.Skipped.Count == 0 ? "" : $" Too small to use, so left out: {string.Join(", ", calibration.Skipped.Select(id => id.Replace('_', ' ')))}.";
+        try
+        {
+            if (_head is { } head) head.SaveProfile((head.Profile ?? HeadProfile.Default(_config.Calibration)) with { Gestures = calibration.Ranges });
+            _say("Face gestures calibrated." + skipped, calibration.Skipped.Count > 0);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            _say($"Face gestures calibrated for now; the profile was not saved ({e.Message})." + skipped, true);
+        }
+        _log.Write(Session(VisionEvent.Change, "gestures calibrated"));
+    }
+
+    private void Handle(FaceGestureEvent e, HeadPointerDriver head)
+    {
+        var g = e.Gesture;
+        var action = FaceGestureDef.Wire(g.Action);
+        if (e.Outcome == GestureOutcome.Suppressed)
+        {
+            LogGesture(e, action, null, e.Reason);
+            return;
+        }
+        var now = _clock.NowMs;
+        if (g.Action == FaceAction.TogglePointer)
+        {
+            VisionReply reply;
+            lock (_gate) reply = State.TogglePointer();
+            head.PointerOn = State.PointerOn;
+            if (State.PointerOn) head.Recenter();
+            head.ShowLabel(State.PointerOn ? "Pointer on" : "Pointer paused");
+            _log.Write(Session(VisionEvent.Change, $"gesture: {g.Id}"));
+            _say(reply.Say, false);
+            LogGesture(e, action, null, null);
+            return;
+        }
+        var target = State.PointerOn ? head.Target : null;
+        if (g.Clicks && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)
+        {
+            LogGesture(e with { Outcome = GestureOutcome.Suppressed }, action, null, blocked);
+            return;
+        }
+        var pointer = (State.PointerOn ? head.Point : null) ?? Cursor.Position() ?? (0, 0);
+        if (GestureIntents.ForFace(e, pointer, target, _config.Face.ScrollNotches, now) is not { } intent || Publish is not { } publish)
+        {
+            LogGesture(e, action, null, null);
+            return;
+        }
+        head.ShowLabel(g.Label);
+        _lastFired = $"{g.Id} ({g.Label.ToLowerInvariant()})";
+        var on = target is null ? $"at {pointer.X},{pointer.Y}" : $"on {ControlKinds.Describe(target)}";
+        _ = PublishGestureAsync(e, action, intent, g.Action == FaceAction.Listen ? $"{g.Id}: listening" : $"{g.Id}: {g.Label.ToLowerInvariant()} {on}", publish);
+    }
+
+    private async Task PublishGestureAsync(FaceGestureEvent e, string action, Intent intent, string line, Func<Intent, string, Task<ActionResult?>> publish)
+    {
+        ActionResult? result = null;
+        try
+        {
+            result = await publish(intent, line).ConfigureAwait(false);
+            if (e.Gesture.Action == FaceAction.Listen && result?.Status == ActionStatus.Done && ListenOnce?.Invoke() == true)
+                _say("Listening for one sentence.", false);
+        }
+        catch (Exception x) when (x is not OutOfMemoryException)
+        {
+            _say($"The {e.Gesture.Id.Replace('_', ' ')} gesture did not go through: {x.Message}", true);
+        }
+        LogGesture(e, action, result?.IntentId, null);
+    }
+
+    private void LogGesture(FaceGestureEvent e, string action, int? intentId, GestureSuppressed? reason) =>
+        _log.Write(new VisionGesture
+        {
+            TMs = _clock.NowMs,
+            Session = _log.Session,
+            Gesture = e.Gesture.Id,
+            Peak = e.Peak,
+            HeldMs = e.HeldMs,
+            Outcome = reason is null ? GestureOutcome.Fired : GestureOutcome.Suppressed,
+            Reason = reason,
+            Action = action,
+            IntentId = intentId,
+        });
+
+    /// <summary>The console's face gesture line: on or off, ranges, the values now, the last fired.</summary>
+    private string? FaceStatusLine()
+    {
+        if (_faces is not { } faces) return null;
+        var ranges = faces.Ranges is { Count: > 0 } r
+            ? "calibrated" + (faces.Gestures.Where(g => r.TryGetValue(g.Id, out var range) && !g.Usable(range, _config.Calibration.MinGestureRange)).Select(g => g.Id).ToList() is { Count: > 0 } left
+                ? $" ({string.Join(", ", left)} left out)" : "")
+            : "default ranges (say \"calibrate\")";
+        var values = string.Join(", ", faces.Gestures.Select((g, i) => $"{g.Id} {Math.Max(0, faces.Values[i]):0.00}"));
+        return $"  Face gestures: {(State.GesturesOn ? "on" : "off")}, {ranges}; now {values}" + (_lastFired is { } last ? $"; last fired: {last}." : ".");
+    }
+}

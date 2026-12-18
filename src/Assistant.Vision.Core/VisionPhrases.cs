@@ -122,4 +122,18 @@ public sealed class GesturesYaml
 
     /// <summary>"click this", "scroll here" (Step 2): read by <see cref="DeixisGrammar"/>.</summary>
     public DeixisYaml? Deixis { get; set; }
+
+    /// <summary>Face gestures (Step 5): read by <see cref="FaceGestureSet"/>.</summary>
+    public Dictionary<string, FaceGestureYaml>? FaceGestures { get; set; }
+}
+
+/// <summary>One face gesture in data/gestures.yaml (for the deserializer only).</summary>
+public sealed class FaceGestureYaml
+{
+    public List<string> Signal { get; set; } = [];
+    public double Neutral { get; set; }
+    public double Max { get; set; }
+    public string Action { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Prompt { get; set; } = "";
 }

@@ -294,6 +294,12 @@ public sealed record CalibrationConfig
     /// <summary>A gesture whose calibrated maximum is less than this above neutral cannot be made: it is skipped.</summary>
     public double MinGestureRange { get; init; } = 0.15;
 
+    /// <summary>Gesture calibration: the face at rest this long before each gesture ...</summary>
+    public int GestureRestMs { get; init; } = 1200;
+
+    /// <summary>... then the gesture made and held this long.</summary>
+    public int GestureMakeMs { get; init; } = 1800;
+
     internal void Check()
     {
         GestureConfig.Positive(HoldMs, "calibration.hold_ms");
@@ -303,6 +309,8 @@ public sealed record CalibrationConfig
         GestureConfig.Positive(MinRangeDeg, "calibration.min_range_deg");
         GestureConfig.Positive(GestureRepeats, "calibration.gesture_repeats");
         GestureConfig.Unit(MinGestureRange, "calibration.min_gesture_range");
+        GestureConfig.Positive(GestureRestMs, "calibration.gesture_rest_ms");
+        GestureConfig.Positive(GestureMakeMs, "calibration.gesture_make_ms");
     }
 }
 
@@ -339,8 +347,33 @@ public sealed record FaceConfig
     /// <summary>... to this (peak at the user's maximum).</summary>
     public double ConfidenceHigh { get; init; } = 1.0;
 
+    /// <summary>How long each face gesture (gestures.yaml face_gestures) is held before it fires.</summary>
+    public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
+    {
+        ["raise_eyebrows"] = 400,
+        ["mouth_left"] = 500,
+        ["mouth_right"] = 500,
+        ["open_mouth"] = 600,
+        ["smile"] = 700,
+        ["tilt_right"] = 500,
+        ["tilt_left"] = 500,
+    };
+
+    /// <summary>A head tilt held on scrolls again this often.</summary>
+    public int ScrollEveryMs { get; init; } = 400;
+
+    /// <summary>Wheel notches each scroll.</summary>
+    public int ScrollNotches { get; init; } = 2;
+
+    /// <summary>Smile: the microphone stays open this long for speech to start, then closes again.</summary>
+    public int ListenWaitMs { get; init; } = 8000;
+
     internal void Check()
     {
+        foreach (var (id, ms) in HoldMs) GestureConfig.Positive(ms, $"face.hold_ms.{id}");
+        GestureConfig.Positive(ScrollEveryMs, "face.scroll_every_ms");
+        GestureConfig.Positive(ScrollNotches, "face.scroll_notches");
+        GestureConfig.Positive(ListenWaitMs, "face.listen_wait_ms");
         GestureConfig.Unit(Enter, "face.enter");
         GestureConfig.Unit(Exit, "face.exit");
         if (Exit >= Enter) throw new InvalidDataException("understand.yaml gesture.face.exit must be below face.enter.");

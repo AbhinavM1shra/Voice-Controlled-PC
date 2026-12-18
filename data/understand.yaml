@@ -109,7 +109,9 @@ gesture:
     default_pitch_range_deg: 10 # ... and to the top and the bottom
     min_range_deg: 4           # calibration fails if the head turned less than this towards a side
     gesture_repeats: 2         # each face gesture shown this many times
-    min_gesture_range: 0.15    # a gesture with less range than this above neutral is skipped
+    min_gesture_range: 0.15    # a gesture with less range than this above neutral is skipped (head tilts: 30-degree units)
+    gesture_rest_ms: 1200      # gestures: the face at rest this long ...
+    gesture_make_ms: 1800      # ... then the gesture made and held this long, each time
   face:
     enter: 0.6                 # fractions of the user's own range, neutral to maximum
     exit: 0.35
@@ -121,6 +123,17 @@ gesture:
     click_still_px: 15
     confidence_low: 0.85       # a gesture's intent confidence: peak at enter ...
     confidence_high: 1.0       # ... to peak at the user's maximum
+    hold_ms:                   # held this long before it fires (gestures.yaml face_gestures)
+      raise_eyebrows: 400      # click
+      mouth_left: 500          # right click
+      mouth_right: 500         # double click
+      open_mouth: 600          # silent: pause or resume the pointer
+      smile: 700               # listen for one utterance
+      tilt_right: 500          # scroll down while held
+      tilt_left: 500           # scroll up while held
+    scroll_every_ms: 400       # a tilt held on scrolls again this often ...
+    scroll_notches: 2          # ... this many wheel notches
+    listen_wait_ms: 8000       # smile: the microphone open this long for speech to start
   hands:                       # --gesture=all only
     min_score: 0.6             # the gesture recognizer's score
     min_presence: 0.5

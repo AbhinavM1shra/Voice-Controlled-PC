@@ -732,6 +732,8 @@ public sealed class VoiceSession : IAsyncDisposable
                 };
                 Print("");
                 Print($"  Vision: {line}");
+                // A setting (the smile's set_mode listening) moves Part 2's own state as a bar button does.
+                _pipeline.Accept(ready, snapshot);
                 Prepare(snapshot);
                 var result = await _bus.Publish(ready).ConfigureAwait(false);
                 Settle(result);
