@@ -29,6 +29,7 @@ public enum MessageType
     [JsonStringEnumMemberName("vision.stats")] VisionStats,
     [JsonStringEnumMemberName("vision.gesture")] VisionGesture,
     [JsonStringEnumMemberName("vision.deixis")] VisionDeixis,
+    [JsonStringEnumMemberName("vision.frame")] VisionFrame,
 }
 
 public enum Activation { PushToTalk, HandsFree, WakeWord, Switch }

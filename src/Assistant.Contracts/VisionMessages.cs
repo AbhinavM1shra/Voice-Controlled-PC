@@ -169,3 +169,41 @@ public sealed record VisionDeixis : IContractMessage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? IntentId { get; init; }
 }
+
+/// <summary>
+/// vision.frame (Step 8, --gesture-record only): one camera frame's numbers, as the gesture logic reads them, for
+/// replay. Never an image, never landmarks (no face shape): presence, head angles, the 52 blendshape scores, the
+/// hand's class and scores and pinch, whether someone was speaking, the switches, and the cursor. With
+/// --gesture=mouse (no camera) one per pointer sample, face and hand null. Written to its own file,
+/// demo/output/vision/&lt;session&gt;-stream.jsonl.
+/// </summary>
+public sealed record VisionFrame : IContractMessage
+{
+    public MessageType Type { get; init; } = MessageType.VisionFrame;
+    public int V { get; init; } = ContractVersion.Current;
+    /// <summary>The frame's capture time on the app clock.</summary>
+    public required long TMs { get; init; }
+    public required string Session { get; init; }
+    /// <summary>Frames since the stream started, from 1.</summary>
+    public required int Frame { get; init; }
+    public required VisionFrameFace? Face { get; init; }
+    public required VisionFrameHand? Hand { get; init; }
+    /// <summary>Speech now or in the last face.quiet_after_speech_ms (face gestures wait).</summary>
+    public required bool Speaking { get; init; }
+    public required bool GesturesOn { get; init; }
+    public required bool PointerOn { get; init; }
+    /// <summary>Head or gesture calibration ran: the gesture machines were reset, not run.</summary>
+    public required bool Calibrating { get; init; }
+    /// <summary>Where the cursor was, physical pixels; null when it could not be read.</summary>
+    public required IReadOnlyList<int>? Cursor { get; init; }
+    /// <summary>The user's calibrated gesture ranges, id to [neutral, max]: on the first frame and when they change; null otherwise.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<double>>? Ranges { get; init; }
+}
+
+/// <summary>A frame's face: numbers only.</summary>
+/// <param name="Blendshapes">The 52 scores in MediaPipe's order (empty without the blendshape model).</param>
+public sealed record VisionFrameFace(double Presence, int Faces, double Yaw, double Pitch, double Roll, double Turned, IReadOnlyList<double> Blendshapes);
+
+/// <summary>A frame's hand: numbers only.</summary>
+/// <param name="Gesture">The classifier's best class, 0-7 in MediaPipe's order (None, Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou).</param>
+public sealed record VisionFrameHand(double Presence, double Right, int Gesture, double Score, IReadOnlyList<double> Scores, double Pinch);

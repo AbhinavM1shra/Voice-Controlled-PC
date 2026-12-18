@@ -76,6 +76,7 @@ public static class ContractJson
         MessageType.VisionStats => typeof(VisionStats),
         MessageType.VisionGesture => typeof(VisionGesture),
         MessageType.VisionDeixis => typeof(VisionDeixis),
+        MessageType.VisionFrame => typeof(VisionFrame),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

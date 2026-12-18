@@ -50,9 +50,25 @@ public sealed partial class VisionLane
         catch (Exception e) when (e is InvalidDataException or IOException)
         {
             _say($"Face gestures are off: {e.Message}", true);
-            return;
         }
-        _engine.Observed += OnFaceFrame;
+    }
+
+    /// <summary>
+    /// Each frame after the head pointer (the frame thread): speech, the switches and calibration read once, the frame
+    /// recorded (--gesture-record), then the face gestures and the hand gestures. Replay (Step 8) runs the same.
+    /// </summary>
+    private void OnGestureFrame(FrameResult result)
+    {
+        if (_head is not { } head) return;
+        var speaking = Speaking(_clock.NowMs);
+        var gesturesOn = State.GesturesOn;
+        var calibrating = _gestureCalibration is not null || head.Calibrating;
+        Record(result, speaking, gesturesOn, calibrating);
+        if (_faces is { } faces) OnFaceFrame(result, faces, head, speaking, gesturesOn);
+        if (_hands is { } hands && !calibrating)
+        {
+            foreach (var e in hands.Update(result.Hand, HandGestures.WhyNot(gesturesOn, result.Face is not null), result.FrameTMs)) HandleHand(e, head);
+        }
     }
 
     /// <summary>The head's calibration ended: go on to the gestures unless no face was seen.</summary>
@@ -71,12 +87,12 @@ public sealed partial class VisionLane
         _head?.ShowPrompt(_gestureCalibration.Prompt, 0);
     }
 
-    /// <summary>One frame's face (the frame thread).</summary>
-    private void OnFaceFrame(FrameResult result)
+    /// <summary>One frame's face: calibration's step, or the gesture machines (reset while anything calibrates).</summary>
+    private void OnFaceFrame(FrameResult result, FaceGestures faces, HeadPointerDriver head, bool speaking, bool gesturesOn)
     {
-        if (_faces is not { } faces || _head is not { } head) return;
         if (_gestureCalibration is { } calibration)
         {
+            faces.Reset();
             if (calibration.Add(result.Face, result.DoneTMs)) GestureCalibrationStep(calibration);
             head.ShowPrompt(calibration.Done ? null : calibration.Prompt, calibration.Progress);
             return;
@@ -86,8 +102,7 @@ public sealed partial class VisionLane
             faces.Reset();
             return;
         }
-        var now = _clock.NowMs;
-        var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, State.GesturesOn, Speaking(now));
+        var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, speaking);
         foreach (var e in faces.Update(result.Face, whyNot, result.FrameTMs)) Handle(e, head);
     }
 

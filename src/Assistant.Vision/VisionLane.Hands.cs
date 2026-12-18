@@ -25,15 +25,6 @@ public sealed partial class VisionLane
     {
         if (_engine is null || Flag.Mode != GestureMode.All) return;
         _hands = new HandGestures(_config.Hands);
-        _engine.Observed += OnHandFrame;
-    }
-
-    private void OnHandFrame(FrameResult result)
-    {
-        if (_hands is not { } hands || _head is not { } head) return;
-        if (_gestureCalibration is not null || head.Calibrating) return;
-        var whyNot = HandGestures.WhyNot(State.GesturesOn, result.Face is not null);
-        foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e, head);
     }
 
     private void HandleHand(HandGestureEvent e, HeadPointerDriver head)

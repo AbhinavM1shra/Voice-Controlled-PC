@@ -592,3 +592,15 @@ it and the pointer is on (its control is the one the pointer snapped to), and th
 of the word; `vision.deixis` `pointer_source` says which (`head` or `mouse`). A source "moved" when
 its sample is not where its own last sample was, so a still mouse sampled between head moves does
 not take over.
+
+**Step 8 (recording and replay)** adds one message, `vision.frame` (schema in
+`contract/contract.schema.json`), written only with `--gesture-record`, to its own file,
+`demo/output/vision/<session>-stream.jsonl`, one line per camera frame (with `--gesture=mouse`, per
+pointer sample, `face` and `hand` null): `t_ms` (the frame's capture time), `session`, `frame` (from
+1), `face` (`presence`, `faces`, `yaw`, `pitch`, `roll`, `turned`, the 52 `blendshapes`) or null,
+`hand` (`presence`, `right`, `gesture` as the class number 0-7, `score`, the 8 `scores`, `pinch`) or
+null, `speaking`, `gestures_on`, `pointer_on`, `calibrating`, `cursor` ([x, y]) and, on the first
+frame and when calibration changes them, `ranges` (gesture id to [neutral, max]). Numbers only:
+never an image, never landmarks (no face shape), no words. `VisionReplay` runs a stream through the
+face and hand gesture machines again; `tests/vision-fixtures/` holds recorded streams and
+`expected-events.jsonl` (empty at first) their events, which a test checks.

@@ -57,6 +57,9 @@
     },
     {
       "$ref": "#/$defs/vision.deixis"
+    },
+    {
+      "$ref": "#/$defs/vision.frame"
     }
   ],
   "$defs": {
@@ -2134,6 +2137,195 @@
         "choice_name",
         "point",
         "why"
+      ],
+      "additionalProperties": false
+    },
+    "vision.frame": {
+      "type": "object",
+      "description": "Vision lane, --gesture-record only: one camera frame's numbers for replay, in demo/output/vision/<session>-stream.jsonl. Never an image, never landmarks.",
+      "properties": {
+        "type": {
+          "const": "vision.frame"
+        },
+        "v": {
+          "const": 1,
+          "description": "Contract version. Bump on any breaking change."
+        },
+        "t_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The frame's capture time on the shared app clock."
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "face": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "presence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "faces": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "yaw": {
+                  "type": "number"
+                },
+                "pitch": {
+                  "type": "number"
+                },
+                "roll": {
+                  "type": "number"
+                },
+                "turned": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "blendshapes": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 52
+                }
+              },
+              "required": [
+                "presence",
+                "faces",
+                "yaw",
+                "pitch",
+                "roll",
+                "turned",
+                "blendshapes"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "hand": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "presence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "right": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "gesture": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "scores": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 8
+                },
+                "pinch": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "presence",
+                "right",
+                "gesture",
+                "score",
+                "scores",
+                "pinch"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "speaking": {
+          "type": "boolean"
+        },
+        "gestures_on": {
+          "type": "boolean"
+        },
+        "pointer_on": {
+          "type": "boolean"
+        },
+        "calibrating": {
+          "type": "boolean"
+        },
+        "cursor": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
+        },
+        "ranges": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "t_ms",
+        "session",
+        "frame",
+        "face",
+        "hand",
+        "speaking",
+        "gestures_on",
+        "pointer_on",
+        "calibrating",
+        "cursor"
       ],
       "additionalProperties": false
     }

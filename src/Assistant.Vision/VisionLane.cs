@@ -83,7 +83,7 @@ public sealed partial class VisionLane : IAsyncDisposable
             $"  Vision lane ({Flag.Text}): {Describe()}; log {_log.Path} (numbers only).",
         };
         if (Flag.Camera) lines.Add($"  {VisionState.CameraNotice}");
-        if (Flag.Record) lines.Add("  --gesture-record: the gesture stream (head pose, face and hand scores; numbers, no images) is written too.");
+        if (Flag.Record) lines.Add($"  --gesture-record: the gesture stream (head angles, face and hand scores; numbers only, no images, no landmarks) goes to {VisionStreamWriter.DefaultPath(_root, _log.Session)}.");
         lines.Add($"  Vision commands: camera on/off, gestures on/off, pointer on/off, recenter, calibrate, dwell on/off; {_config.Hotkey}: the camera on and off.");
         return lines;
     }
@@ -99,6 +99,8 @@ public sealed partial class VisionLane : IAsyncDisposable
     {
         _log.Write(Session(VisionEvent.Start, null));
         _stats = Task.Run(() => StatsLoopAsync(_stop.Token));
+        // Step 8: --gesture-record writes the numbers-only stream.
+        StartRecording();
         // Step 2: the controls in front kept current, and the mouse sampled, for "click this".
         _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs);
         _mouse = new Ticker("Vision mouse samples", _config.Deixis.SampleHz, SampleMouse);
@@ -114,6 +116,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 5: face gestures, after the head pointer on each frame; Step 6: hand gestures with --gesture=all.
         StartFaceGestures();
         StartHandGestures();
+        _engine.Observed += OnGestureFrame;
         if (State.CameraOn) SwitchCamera(on: true, "start");
     }
 
@@ -166,7 +169,9 @@ public sealed partial class VisionLane : IAsyncDisposable
             History.Add(new PointerSample(_clock.NowMs, at.X, at.Y, PointerSource.Head, head.Target ?? _live?.At(at.X, at.Y)));
             return;
         }
-        History.Add(new PointerSample(_clock.NowMs, at.X, at.Y, PointerSource.Mouse, _live?.At(at.X, at.Y)));
+        var now = _clock.NowMs;
+        History.Add(new PointerSample(now, at.X, at.Y, PointerSource.Mouse, _live?.At(at.X, at.Y)));
+        RecordMouse(now, at);
     }
 
     // ---- Step 2: point and speak ------------------------------------------------------------------
@@ -437,6 +442,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         _mouse?.Dispose();
         _live?.Dispose();
         _head?.Dispose();
+        _stream?.Dispose();
         _log.Write(Session(VisionEvent.End, null));
         _log.Dispose();
         _stop.Dispose();
