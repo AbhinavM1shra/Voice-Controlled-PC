@@ -138,6 +138,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     {
                         await engine.StartAsync(_stop.Token).ConfigureAwait(false);
                         CameraOpened();
+                        FirstRunCalibration();
                     }
                     else
                     {
@@ -249,6 +250,21 @@ public sealed partial class VisionLane : IAsyncDisposable
         }
         return reply;
     }
+
+    /// <summary>
+    /// The first run (no saved profile): calibration starts as soon as the camera is open, once a session (Step 4).
+    /// Said as "calibrate" would say it; a failed one leaves the default ranges and "calibrate" to try again.
+    /// </summary>
+    private void FirstRunCalibration()
+    {
+        if (_firstRunAsked || _head is not { FirstRun: true, Calibrating: false } head) return;
+        _firstRunAsked = true;
+        _log.Write(Session(VisionEvent.Change, "first run: calibrate"));
+        _say("First run: " + State.Apply(VisionCommand.Calibrate).Say, false);
+        head.Calibrate();
+    }
+
+    private bool _firstRunAsked;
 
     /// <summary>The camera hotkey: camera on when off, off when on.</summary>
     public VisionReply HotkeyPressed() =>

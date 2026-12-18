@@ -817,12 +817,12 @@ public sealed class VoiceSession : IAsyncDisposable
 
     /// <summary>
     /// Vision lane (Step 6): whether a thumbs up may answer a question Block 9 asked for this reason. Not a risky
-    /// one (a risky control, risky keys, closing a window) and not one whose reason is not known: those want a
-    /// spoken yes. A thumbs down (no) answers any question.
+    /// one (a risky control or risky keys: Block 9's risk list) and not one whose reason is not known: those want
+    /// a spoken yes. Other questions (closing a window, a low confidence, type or do) take a thumbs up, as the
+    /// brief says. A thumbs down (no) answers any question.
     /// </summary>
     public static bool ThumbsUpAnswers(string? reason) =>
-        reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys
-            or Assistant.Act.Safety.GateReasons.CloseWindow);
+        reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys);
 
     /// <summary>The repair rules that fired since the last log line took them.</summary>
     private List<string> DrainRepairs()

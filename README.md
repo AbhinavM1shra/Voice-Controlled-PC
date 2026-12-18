@@ -57,9 +57,12 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--feedback` | Feedback mode for testing dictation: see [Feedback mode](#feedback-mode). Writes the dictated words to `demo/output/feedback/`. |
 | `--no-ocr` | Never add OCR text to the controls commands can click (see "OCR (screen text)"). |
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
+| `--gesture`, `--gesture=mouse`, `--gesture=all` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
+| `--gesture-record` | With one of those: also write the gesture stream (numbers only, never images). |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
-`ocr [x2]`, `json on|off`, `hands-free on|off`, `report`, `help`, `quit`.
+`ocr [x2]`, `json on|off`, `hands-free on|off`, `report`, `help`, `quit`, and with `--gesture`
+`vision`, `vision <command>` and `vision bench`.
 
 ### Feedback mode
 
@@ -171,6 +174,72 @@ asks for it). int4 answers sooner but plans right far less often: on the 17 samp
 If the server has no Qwen3-4B (`-Model Phi4` or `-Model Phi4Menu` serves Phi-4-mini), the model picks
 one command from a numbered menu instead of planning.
 
+### Gesture control
+
+Point with your head, act with a face or hand gesture, or say "click this" about what you point at. It runs
+only when started with `--gesture`; without the flag no camera, model, thread or command of it loads.
+Gestures and pointing become intents on the intent bus (Block 8), so Block 9 asks about them and Block 10
+does them exactly as for speech. Speech comes first: face gestures wait while anyone speaks, and all
+gestures wait a moment after you type or use the mouse yourself.
+
+| Flag | What runs |
+| --- | --- |
+| (none) | Nothing new. |
+| `--gesture=mouse` | "click this", "open this", "what is this", "click here", "drag this here"... said while pointing with the mouse. No camera. |
+| `--gesture` | The camera, the head pointer, face gestures, and pointing with the head. |
+| `--gesture=all` | All of that, and hand gestures. |
+| `--gesture-record` | With one of those: also write the numbers-only gesture stream to `demo/output/vision/` (for tests). |
+
+**Privacy.** Camera frames stay in memory, are never written to disk and never leave the process. No face
+images or face embeddings are kept anywhere; the logs hold numbers only. The start line says
+`Camera on. No images are saved.` The head and gesture calibration is stored encrypted for your Windows
+account (DPAPI) in `%LOCALAPPDATA%\VoiceAccess\vision-profile.dat`.
+
+**Models.** Download the MediaPipe face and hand models once (Apache 2.0, checked by SHA-256, into
+`models\vision\`; see [docs/models.md](docs/models.md)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\get-vision-models.ps1
+```
+
+They run in this process with OpenVINO, on the NPU (else the GPU). Two of the face and hand models do not run
+on the CPU, so a PC needs a working NPU or GPU for the camera. Measured speed and latency:
+[docs/vision-measurements.md](docs/vision-measurements.md).
+
+**Calibration.** The first time the camera runs, calibration starts by itself: look at each blue dot until its
+ring is full (the centre, then the four corners), then rest your face and make each face gesture as the middle
+of the screen says. Say "calibrate" to do it again. Until then the pointer uses default ranges.
+
+**Gestures** (the defaults):
+
+| Gesture | Hold | Does |
+| --- | --- | --- |
+| Raise eyebrows | 400 ms | click the outlined control (or the spot, if the pointer is still) |
+| Mouth to your left | 500 ms | right click |
+| Mouth to your right | 500 ms | double click |
+| Open mouth, silently | 600 ms | pause or resume the head pointer |
+| Smile | 700 ms | listen for one sentence without the talk key |
+| Tilt head right / left | 500 ms | scroll down / up at the pointer, again every 0.4 s while tilted |
+| Open palm (`--gesture=all`) | 400 ms | stop, as saying "stop" |
+| Thumbs up / down (`--gesture=all`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
+| Pinch (`--gesture=all`) | 150 ms | click; held 600 ms: mouse down, move the head, open the hand: mouse up (drag) |
+
+**Voice commands** (said alone): "camera on" / "camera off" (also **Ctrl+Alt+X**),
+"gestures on" / "gestures off", "pointer on" / "pointer off", "recenter", "calibrate",
+"dwell on" / "dwell off" (a click after resting on a control for 1 s). Pointing phrases: "click this", "double click this", "right click this", "open this",
+"select this", "what is this", "close that", "click here", "scroll here", "scroll up here",
+"drag this here". The camera turns itself off after 5 minutes with no face.
+
+**Changing gestures.** `data/gestures.yaml` holds the voice command phrases, the pointing phrases and the face
+gestures: for each face gesture its `signal` (MediaPipe blendshape names averaged, or `head_roll` in degrees),
+`neutral` and `max` before calibration, its `action` (`click`, `right_click`, `double_click`,
+`toggle_pointer`, `listen`, `scroll_down`, `scroll_up`), the `label` shown when it fires and the calibration
+`prompt`. Give a gesture another action by changing `action`; leave one out by deleting it. Every number
+(hold times, thresholds, the pointer's steadiness, snap radius, dwell time, frame-rate step-downs) is in the
+`gesture:` section of `data/understand.yaml`; a hold time for each face gesture there must match
+`gestures.yaml`. A wrong name or value stops the start with a message saying which. The demo script is
+[demo/vision-demo.md](demo/vision-demo.md).
+
 ## How it works
 
 | Block | What it does | Where |
@@ -193,6 +262,8 @@ one command from a numbered menu instead of planning.
 `Assistant.Voice` is the program: it wires the blocks together. `Assistant.Feedback` is feedback
 mode's panel, hotkey, and tracking of dictated words in the document (used only with `--feedback`). `VoicePc.Core` holds the speech
 blocks' shared types, and `VoicePc.Routing` the app name index and focus tracking types.
+`Assistant.Vision.Core` (logic, no Windows calls) and `Assistant.Vision` (camera, models, cursor, overlay) are
+gesture control, loaded only with `--gesture`.
 
 Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
 [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md) lists what was added and why.

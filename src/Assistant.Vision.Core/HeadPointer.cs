@@ -64,6 +64,12 @@ public sealed record HeadProfile(double NeutralYaw, double NeutralPitch, double 
     public string Made { get; init; } = "";
 
     /// <summary>
+    /// The head's part was calibrated (it has a date). A profile saved with gesture ranges only (the head's
+    /// calibration did not work) keeps the default head ranges and is not.
+    /// </summary>
+    public bool HeadCalibrated => Made.Length > 0;
+
+    /// <summary>
     /// Before calibration: centred where the head is now, calibration.default_yaw_range_deg each side and
     /// default_pitch_range_deg up and down. Turning to the user's left turns the face to the camera image's right
     /// (the image is not mirrored), so left is +yaw; looking up is +pitch.

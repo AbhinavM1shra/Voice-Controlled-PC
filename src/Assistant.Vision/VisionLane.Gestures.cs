@@ -75,16 +75,20 @@ public sealed partial class VisionLane
         }
     }
 
-    /// <summary>The head's calibration ended: go on to the gestures unless no face was seen.</summary>
-    private void HeadCalibrated(string line, bool warning, bool faceSeen)
+    /// <summary>
+    /// The head's calibration ended: go on to the gestures unless no face was seen. A head that did not calibrate
+    /// (too little movement) still gets its gestures calibrated: joystick mode needs no range.
+    /// </summary>
+    private void HeadCalibrated(string line, bool warning, bool faceSeen, bool calibrated)
     {
-        _log.Write(Session(VisionEvent.Change, warning ? "calibration failed" : "calibrated"));
+        _log.Write(Session(VisionEvent.Change, calibrated ? "calibrated" : "calibration failed"));
         if (!faceSeen || _faces is null)
         {
             _say(line, warning);
             return;
         }
-        _say(line + $" Now the face gestures, {_config.Calibration.GestureRepeats} times each: do what the middle of the screen says.", warning);
+        var next = $"Now the face gestures, {_config.Calibration.GestureRepeats} times each: do what the middle of the screen says.";
+        _say(calibrated ? $"{line} {next}" : $"{line.Replace(" Say \"calibrate\" to try again.", "", StringComparison.Ordinal)} {next} Afterwards, say \"calibrate\" to try the head again.", warning);
         _gestureCalibration = new GestureCalibration(_faces.Gestures, _config.Calibration, _clock.NowMs);
         _faces.Reset();
         _say(_gestureCalibration.Prompt, false);

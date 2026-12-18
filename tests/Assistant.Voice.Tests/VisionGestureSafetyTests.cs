@@ -13,7 +13,7 @@ public class VisionGestureSafetyTests
     [InlineData(GateReasons.NearCommand, true)]
     [InlineData(GateReasons.RiskyControl, false)]
     [InlineData(GateReasons.RiskyKeys, false)]
-    [InlineData(GateReasons.CloseWindow, false)]
+    [InlineData(GateReasons.CloseWindow, true)]
     [InlineData(null, false)]
     public void A_thumbs_up_answers_only_questions_that_are_not_risky(string? reason, bool answers) =>
         Assert.Equal(answers, VoiceSession.ThumbsUpAnswers(reason));

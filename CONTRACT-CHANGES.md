@@ -579,9 +579,10 @@ the bar's stop button is. A short pinch (150-600 ms, released) is a `click_point
 cursor with the button down, and opening the pinch (or the hand leaving the frame, the camera
 closing, the app ending) is `pointer_up` at the pointer; all `args.gesture: pinch`. Thumbs up and
 down (500 ms) make no intent: they answer Block 9's question as the bar's Yes and No do. A thumbs
-up does not answer a question asked for `risky_control`, `risky_keys` or `close_window` (or of an
-unknown reason): the bar says "Say yes for this one." and the `vision.gesture` line is suppressed
-with `risky_question`; with no question waiting it is `no_question`. Hand gestures are not held back
+up does not answer a question asked for `risky_control` or `risky_keys` (or of an unknown reason):
+the bar says "Say yes for this one." and the `vision.gesture` line is suppressed with
+`risky_question`; with no question waiting it is `no_question`. (Step 10 corrected this: Step 6 also
+refused `close_window`, which the brief lets a thumbs up answer.) Hand gestures are not held back
 by speech; they need a face (`no_face`) and a hand that stays in the frame (`no_hand`). New setting:
 `gesture.hands.hold_ms` (open_palm 400, thumbs_up 500, thumbs_down 500).
 
@@ -617,3 +618,11 @@ or mouse move in the last `face.quiet_after_input_ms` (1000) or `hands.quiet_aft
 `performance.decode_base_ms` (240), `decode_ms_per_audio_s` (100), `decode_window` (8),
 `step_up_after_s` (60), `jitter_rest_px` (25), and the two `quiet_after_input_ms`. Measurements:
 `docs/vision-measurements.md`.
+
+**Step 10 (demo script and README)** adds nothing to the contract. `demo/vision-demo.md` has the 24
+demo cases with the log line to check for each; the README has a "Gesture control" section. Two
+corrections to earlier steps came with it: a thumbs up now answers a `close_window` question (the
+brief's rule; Step 6 refused it), and calibration starts by itself on the first run with the camera
+(no saved profile; `vision.session` change `first run: calibrate`), as the brief's Step 4 says. A
+head calibration that does not work still goes on to the face gestures, and the profile saved then
+does not count as calibrated (`HeadProfile.HeadCalibrated`: only one with a date).

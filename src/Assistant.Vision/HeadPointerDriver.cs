@@ -52,7 +52,8 @@ public sealed class HeadPointerDriver : IDisposable
         _cursor = new CursorMover(config.Pointer.RateHz);
         _jitter = new JitterMeter(config.Performance);
         _profile = store.Load();
-        Calibrated = _profile is not null;
+        FirstRun = _profile is null;
+        Calibrated = _profile?.HeadCalibrated == true;
     }
 
     /// <summary>The cursor moves with the head ("pointer off" and the silent open mouth pause it).</summary>
@@ -67,6 +68,9 @@ public sealed class HeadPointerDriver : IDisposable
     /// <summary>A stored profile was found, or calibration made one.</summary>
     public bool Calibrated { get; private set; }
 
+    /// <summary>No profile was saved before: the first run with the camera on this PC for this user (Step 4).</summary>
+    public bool FirstRun { get; }
+
     /// <summary>The snapped control now (null: none).</summary>
     public ControlRef? Target => _snapper.Target;
 
@@ -79,8 +83,11 @@ public sealed class HeadPointerDriver : IDisposable
     /// <summary>A dwell click: the target, and how long it was held, ms. On the frame thread.</summary>
     public event Action<ControlRef, int>? DwellClicked;
 
-    /// <summary>Calibration ended: the line for the user, whether it is a warning, and whether a face was seen. On the frame thread.</summary>
-    public event Action<string, bool, bool>? CalibrationEnded;
+    /// <summary>
+    /// Calibration ended: the line for the user, whether it is a warning, whether a face was seen, and whether the
+    /// head was calibrated. On the frame thread.
+    /// </summary>
+    public event Action<string, bool, bool, bool>? CalibrationEnded;
 
     /// <summary>Each cursor move: when, where, the control there (Step 7 keeps them in the pointer history).</summary>
     public event Action<long, int, int, ControlRef?>? Moved;
@@ -230,18 +237,18 @@ public sealed class HeadPointerDriver : IDisposable
             try
             {
                 _store.Save(_profile);
-                CalibrationEnded?.Invoke("Head calibrated. The pointer follows your head.", false, true);
+                CalibrationEnded?.Invoke("Head calibrated. The pointer follows your head.", false, true, true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
-                CalibrationEnded?.Invoke($"Head calibrated for now; the profile was not saved ({e.Message}).", true, true);
+                CalibrationEnded?.Invoke($"Head calibrated for now; the profile was not saved ({e.Message}).", true, true, true);
             }
         }
         else
         {
             _recenter = _profile is null;
             CalibrationEnded?.Invoke($"Head calibration did not work: {calibration.Failed}. Say \"calibrate\" to try again.", true,
-                calibration.Failed != HeadCalibration.NoFace);
+                calibration.Failed != HeadCalibration.NoFace, false);
         }
     }
 
@@ -249,10 +256,11 @@ public sealed class HeadPointerDriver : IDisposable
     public HeadProfile? Profile => _profile;
 
     /// <summary>Replaces the profile and saves it (Step 5 adds gesture ranges).</summary>
+    /// <remarks>Calibrated only if the head's part was calibrated (it has a date); gesture ranges alone do not make it so.</remarks>
     public void SaveProfile(HeadProfile profile)
     {
         _profile = profile;
-        Calibrated = true;
+        Calibrated = profile.HeadCalibrated;
         _store.Save(profile);
     }
 
