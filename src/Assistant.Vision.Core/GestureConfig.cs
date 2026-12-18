@@ -413,8 +413,21 @@ public sealed record HandsConfig
     /// <summary>After a hand gesture fires, nothing for this long.</summary>
     public int RefractoryMs { get; init; } = 800;
 
+    /// <summary>How long each classifier gesture is held before it fires.</summary>
+    public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
+    {
+        ["open_palm"] = 400,
+        ["thumbs_up"] = 500,
+        ["thumbs_down"] = 500,
+    };
+
     internal void Check()
     {
+        foreach (var (id, ms) in HoldMs)
+        {
+            if (id is not ("open_palm" or "thumbs_up" or "thumbs_down")) throw new InvalidDataException($"understand.yaml gesture.hands.hold_ms.{id}: the hand gestures are open_palm, thumbs_up and thumbs_down.");
+            GestureConfig.Positive(ms, $"hands.hold_ms.{id}");
+        }
         GestureConfig.Unit(MinScore, "hands.min_score");
         GestureConfig.Unit(MinPresence, "hands.min_presence");
         GestureConfig.Positive(PinchEnter, "hands.pinch_enter");

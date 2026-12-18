@@ -219,6 +219,8 @@ if (vision is not null)
     // Vision lane: gestures and dwell clicks go through the session onto Block 8; speech holds face gestures back;
     // the smile opens the microphone for one utterance.
     vision.Publish = session.PublishVisionAsync;
+    vision.PublishNow = session.PublishVisionNowAsync;
+    vision.Answer = session.GestureAnswerAsync;
     speech.OnSpeechStarted += _ => vision.SpeechStarted();
     speech.OnSpeechEnded += _ => vision.SpeechEnded();
     vision.TalkKeyHeld = () => speech.Activation.TalkKeyHeld;
@@ -379,6 +381,8 @@ while (!quit.Task.IsCompleted)
     }
 }
 quit.TrySetResult();
+// Vision lane: a pinch drag still holding the mouse button lets go while the session can still act.
+if (vision is not null) await vision.ReleaseHeldButtonAsync();
 return 0;
 
 // Block 6b at start-up: a test question if the model answers; else the server started here (it

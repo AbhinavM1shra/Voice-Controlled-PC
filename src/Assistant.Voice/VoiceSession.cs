@@ -68,6 +68,7 @@ public sealed class VoiceSession : IAsyncDisposable
     private Task? _worker;
     private ScreenSnapshot? _lastFull;
     private int? _askedIntentId;
+    private string? _askedReason; // Block 9's reason for the question asked (vision lane, Step 6: thumbs up)
     private int _lastUtteranceId;
     private int _lastSnapshotId;
     private int _acting; // > 0 while the worker waits for Block 10 to finish an action
@@ -748,6 +749,70 @@ public sealed class VoiceSession : IAsyncDisposable
         return done.Task;
     }
 
+    /// <summary>
+    /// Vision lane (Step 6): the open palm's stop, straight onto Block 8 as the bar's stop button is, so it does not
+    /// wait behind the utterance being handled. Any thread.
+    /// </summary>
+    public async Task<ActionResult?> PublishVisionNowAsync(Intent intent, string line)
+    {
+        var ready = intent with
+        {
+            UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)),
+            SnapshotId = Math.Max(1, Volatile.Read(ref _lastSnapshotId)),
+        };
+        Print("");
+        Print($"  Vision: {line}");
+        var result = await _bus.Publish(ready).ConfigureAwait(false);
+        Report(result);
+        return result;
+    }
+
+    /// <summary>
+    /// Vision lane (Step 6): a thumbs up or down on Block 9's question, on the session's worker as the bar's Yes and
+    /// No are. A thumbs up does not answer a risky question (a risky control, risky keys, closing a window, or one
+    /// whose reason is not known): that wants a spoken yes, and the bar says so. Any thread.
+    /// </summary>
+    public Task<Assistant.Vision.GestureAnswer> GestureAnswerAsync(bool yes)
+    {
+        var done = new TaskCompletionSource<Assistant.Vision.GestureAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(async () =>
+        {
+            try
+            {
+                if (_bus.Pending is not { } pending)
+                {
+                    done.TrySetResult(Assistant.Vision.GestureAnswer.NoQuestion);
+                    return;
+                }
+                var reason = pending.IntentId == _askedIntentId ? _askedReason : null;
+                if (yes && !ThumbsUpAnswers(reason))
+                {
+                    VisionSaid("Say yes for this one.", warning: true);
+                    done.TrySetResult(Assistant.Vision.GestureAnswer.Risky);
+                    return;
+                }
+                Print("");
+                Print($"  Vision: thumbs {(yes ? "up: yes" : "down: no")}");
+                if (await AnswerAsync(yes).ConfigureAwait(false) is { } given) await RunHeldAsync(given, []).ConfigureAwait(false);
+                done.TrySetResult(Assistant.Vision.GestureAnswer.Answered);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                done.TrySetException(e);
+            }
+        });
+        return done.Task;
+    }
+
+    /// <summary>
+    /// Vision lane (Step 6): whether a thumbs up may answer a question Block 9 asked for this reason. Not a risky
+    /// one (a risky control, risky keys, closing a window) and not one whose reason is not known: those want a
+    /// spoken yes. A thumbs down (no) answers any question.
+    /// </summary>
+    public static bool ThumbsUpAnswers(string? reason) =>
+        reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys
+            or Assistant.Act.Safety.GateReasons.CloseWindow);
+
     /// <summary>The repair rules that fired since the last log line took them.</summary>
     private List<string> DrainRepairs()
     {
@@ -1208,6 +1273,7 @@ public sealed class VoiceSession : IAsyncDisposable
         else if (result.Status == ActionStatus.NeedsConfirm)
         {
             _askedIntentId = result.IntentId;
+            _askedReason = result.Say?.Args["reason"]?.GetValue<string>();
             Print("  Block 9 asks first: say yes or no within 10 s.");
         }
     }

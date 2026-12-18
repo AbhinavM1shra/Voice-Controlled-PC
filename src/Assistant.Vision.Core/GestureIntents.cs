@@ -48,6 +48,27 @@ public static class GestureIntents
     }
 
     /// <summary>
+    /// A hand gesture's intent (Step 6): open palm is stop; a short pinch a click at the snapped control or the
+    /// pointer; a long pinch the left button down there (pointer_down) and, when it opens, up at the pointer
+    /// (pointer_up). Thumbs make none: they answer Block 9's question as the bar's Yes and No do.
+    /// </summary>
+    public static Intent? ForHand(HandGestureEvent fired, (int X, int Y) pointer, ControlRef? target, long nowMs)
+    {
+        var start = nowMs - fired.HeldMs;
+        var at = target?.Centre ?? pointer;
+        return fired.Action switch
+        {
+            HandAction.Stop => Make(fired.Gesture, IntentAction.Stop, null, fired.Confidence, start, nowMs, []),
+            HandAction.Click => Click(fired.Gesture, at, target, "left", 1, fired.Confidence, start, nowMs),
+            HandAction.DragStart => Make(fired.Gesture, IntentAction.PointerDown, target, fired.Confidence, start, nowMs,
+                new JsonObject { ["x"] = at.X, ["y"] = at.Y, ["button"] = "left" }),
+            HandAction.DragEnd => Make(fired.Gesture, IntentAction.PointerUp, target, fired.Confidence, start, nowMs,
+                new JsonObject { ["x"] = pointer.X, ["y"] = pointer.Y, ["button"] = "left" }),
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// Why a face click may not go (null: it may): the pointer paused, or no snapped control and a pointer that
     /// was not still for face.click_still_ms.
     /// </summary>

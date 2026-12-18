@@ -111,8 +111,9 @@ public sealed partial class VisionLane : IAsyncDisposable
         _head.CalibrationEnded += HeadCalibrated;
         _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
         _engine.Observed += _head.OnFrame;
-        // Step 5: face gestures, after the head pointer on each frame.
+        // Step 5: face gestures, after the head pointer on each frame; Step 6: hand gestures with --gesture=all.
         StartFaceGestures();
+        StartHandGestures();
         if (State.CameraOn) SwitchCamera(on: true, "start");
     }
 
@@ -131,6 +132,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     {
                         await engine.StopAsync().ConfigureAwait(false);
                         _head?.CameraOff();
+                        await ReleaseHeldButtonAsync().ConfigureAwait(false);
                     }
                     _log.Write(Session(VisionEvent.Change, on ? $"camera opened ({why})" : $"camera closed ({why})"));
                 }
@@ -333,6 +335,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                 (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms." : "."));
         }
         if (FaceStatusLine() is { } faceLine) lines.Add(faceLine);
+        if (HandStatusLine() is { } handLine) lines.Add(handLine);
         if (_head is { } head)
         {
             lines.Add($"  Pointer: {(State.PointerOn ? "on" : "paused")}, {_config.Pointer.Mode}, {(head.Calibrated ? "calibrated" : "not calibrated (say \"calibrate\")")}" +

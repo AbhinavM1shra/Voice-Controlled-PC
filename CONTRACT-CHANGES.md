@@ -571,3 +571,16 @@ pointer_paused). New `change` whys: `gestures calibrated`, `gesture calibration 
 (400), `scroll_notches` (2), `listen_wait_ms` (8000); in `gesture.calibration`: `gesture_rest_ms`
 (1200), `gesture_make_ms` (1800). docs/requests-for-voicepc.md asks the VoicePc code for a
 one-utterance activation (the smile now borrows hands-free).
+
+**Step 6 (hand gestures, `--gesture=all`)** adds no message, field or action. Open palm (400 ms)
+is a `stop` intent (`source: vision.gesture`, `args.gesture: open_palm`) put on Block 8 at once, as
+the bar's stop button is. A short pinch (150-600 ms, released) is a `click_point`; a long one
+(600 ms) is `pointer_down` (left) at the snapped control or the pointer, the head then moves the
+cursor with the button down, and opening the pinch (or the hand leaving the frame, the camera
+closing, the app ending) is `pointer_up` at the pointer; all `args.gesture: pinch`. Thumbs up and
+down (500 ms) make no intent: they answer Block 9's question as the bar's Yes and No do. A thumbs
+up does not answer a question asked for `risky_control`, `risky_keys` or `close_window` (or of an
+unknown reason): the bar says "Say yes for this one." and the `vision.gesture` line is suppressed
+with `risky_question`; with no question waiting it is `no_question`. Hand gestures are not held back
+by speech; they need a face (`no_face`) and a hand that stays in the frame (`no_hand`). New setting:
+`gesture.hands.hold_ms` (open_palm 400, thumbs_up 500, thumbs_down 500).

@@ -142,6 +142,10 @@ gesture:
     pinch_click_ms: 150
     pinch_drag_ms: 600         # held this long: mouse down; the head moves the pointer; open: mouse up
     refractory_ms: 800
+    hold_ms:
+      open_palm: 400           # stop
+      thumbs_up: 500           # yes to Block 9's question (a risky one wants a spoken yes)
+      thumbs_down: 500         # no
   performance:
     target_fps: 25
     speech_fps: 15             # while speech is active and the decoder is slowed
