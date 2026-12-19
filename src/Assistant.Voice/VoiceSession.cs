@@ -12,6 +12,8 @@ using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
+using Assistant.Understand.Dictation;
+using Assistant.Understand.Dictation.Formatting;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Focus;
 using VoicePc.Platform.Windows.Input;
@@ -331,6 +333,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             Times(s.UtteranceId).SpeechStartMs = s.TMs;
             StartScreenRead(s.UtteranceId);
+            ReadSite();
         };
         _speech.OnSpeechEnded += e =>
         {
@@ -371,6 +374,18 @@ public sealed class VoiceSession : IAsyncDisposable
         });
         _speech.OnPartial += partial => Print($"  ... {partial.Text}");
         _speech.OnNotice += notice => Print($"  ({notice})");
+        // 20 Dec 2026. Both come on the keyboard hook's thread, so the work goes elsewhere at once.
+        _speech.OnDiscardAsked += () => ThreadPool.QueueUserWorkItem(_ =>
+            _bar?.Notice(Volatile.Read(ref _lastUtteranceId), PressAgainToDiscard, warning: true, TimeSpan.FromSeconds(_data.Config.Dictation.ConfirmCancelWithinS)));
+        _speech.OnTypeLast += () => ThreadPool.QueueUserWorkItem(_ => TypeLastPressed());
+        _speech.OnUserKey += () => Volatile.Write(ref _lastUserKey, Environment.TickCount64);
+        if (_data.Config.Dictation.LearnCorrections && Options.WavPath is null)
+        {
+            _corrections = new CorrectionWatch(() => UiaWatchedField.Focused(_windows.Platform.Tree), Learn);
+            _speech.OnUserKey += _corrections.OnKey;
+            _speech.OnSpeechStarted += _ => _corrections.Finish();
+        }
+        if (_data.Formatting.Modes.Any(m => m.Sites.Count > 0)) _pipeline.Site = SiteOf;
         _bus.ResultPublished += result =>
         {
             // Each plan step's outcome as its own log line (Phase 0, 10 Dec 2026). Step 1's line
@@ -810,6 +825,22 @@ public sealed class VoiceSession : IAsyncDisposable
             return;
         }
 
+        // 20 Dec 2026: "... stop dictation" ends hands-free listening; what came before it is handled as usual.
+        if (speech.Activation == Contracts.Activation.HandsFree && StopPhrase.Strip(speech, _data.Config.Dictation.StopPhrases) is { } before)
+        {
+            _speech.SetHandsFree(false);
+            Print($"  (\"stop dictation\": hands-free off; hold {_speech.TalkKeyName} to talk)");
+            _bar?.Notice(speech.UtteranceId, "Hands-free is off.");
+            if (before.Words.Count == 0)
+            {
+                _reads.TryRemove(speech.UtteranceId, out _);
+                times.ActionDoneMs = _clock.NowMs;
+                _log.Write(VoiceLog.Entry(speech, [], [], times, Options.LogWords));
+                return;
+            }
+            speech = before;
+        }
+
         if (_held is not null && _bus.Pending is null) DropHeld("the question was not answered");
         // From here until its last part has run, the user taking the mouse or keyboard stops it.
         using var watching = _takeover?.Arm();
@@ -902,6 +933,11 @@ public sealed class VoiceSession : IAsyncDisposable
             actions.Add(result);
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             Report(result);
+            if (snapshot.FocusedField?.IsPassword != true && LostWords(intent, result, _data.Config.Dictation.TypeLastKey) is { } lost)
+            {
+                Print($"  ({lost})");
+                _bar?.Warn(speech.UtteranceId, lost);
+            }
             if (WhyNothing(intent) is { } nothing)
             {
                 Print($"  ({nothing})");
@@ -917,6 +953,7 @@ public sealed class VoiceSession : IAsyncDisposable
             if (intent.Kind == IntentKind.Clarify && result.Status == ActionStatus.Done) ShowChoices(intent, snapshot);
             if (result.Status == ActionStatus.NeedsConfirm && result.Say?.Key != SayKeys.ConfirmPlanStep) heldFrom = result.IntentId;
         }
+        await AfterDictationAsync(speech, snapshot, results, actions, heardIn).ConfigureAwait(false);
         if (notRun.Count > 0) Print($"  (not run, stopped after these words were heard: {string.Join(", ", notRun)})");
         if (heldFrom is { } askedId && held.Count > 0)
         {
@@ -1205,6 +1242,175 @@ public sealed class VoiceSession : IAsyncDisposable
         await AnswerAsync(yes).ConfigureAwait(false);
     });
 
+    // ---- After a dictation (20 Dec 2026) -----------------------------------------------------------
+
+    private CorrectionWatch? _corrections;
+    private readonly CorrectionPairs _pairs = new(CorrectionPairs.DefaultPath);
+    private long _lastUserKey;
+
+    /// <summary>How long a key can still keep Enter from being pressed (dictation.press_enter_in).</summary>
+    private static readonly TimeSpan EnterDelay = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// The utterance ended with dictated words that arrived: the field is watched for corrections, and
+    /// in the apps of dictation.press_enter_in Enter is pressed unless the user touches a key first.
+    /// Enter only for push-to-talk: hands-free speech ends at every pause.
+    /// </summary>
+    private async Task AfterDictationAsync(SpeechResult speech, ScreenSnapshot snapshot,
+        IReadOnlyList<(ModeDecision decision, Intent? intent)> results, List<ActionResult> actions, int heardIn)
+    {
+        if (results.Count == 0 || results[^1].intent is not { Kind: IntentKind.Dictation, Action: IntentAction.TypeText } last) return;
+        if (actions.Count == 0 || actions[^1] is not { Status: ActionStatus.Done } done || done.IntentId != last.IntentId) return;
+        if (snapshot.FocusedField is { IsPassword: true }) return;
+        var process = Path.GetFileNameWithoutExtension(snapshot.FocusedApp.Process);
+        if (_data.Config.Dictation.PressEnterIn.Contains(process) && speech.Activation == Contracts.Activation.PushToTalk)
+        {
+            var typedAt = Environment.TickCount64;
+            var window = _windows.Platform.Windows.Foreground();
+            await Task.Delay(EnterDelay).ConfigureAwait(false);
+            if (Volatile.Read(ref _lastUserKey) >= typedAt || StoppedSince(heardIn) || _windows.Platform.Windows.Foreground() != window)
+            {
+                Print("  (Enter not pressed: a key was pressed, or another window came in front)");
+                return;
+            }
+            var enter = Pressed(IntentAction.PressKeys, new JsonObject { ["keys"] = new JsonArray("enter") }, speech.UtteranceId, snapshot.SnapshotId, _clock.NowMs)
+                with { Source = IntentSource.Speech };
+            var result = await _bus.Publish(enter).ConfigureAwait(false);
+            actions.Add(result);
+            Report(result);
+            return; // sent: there is nothing left to correct
+        }
+        if (snapshot.FocusedField?.Kind is not FieldKind.Terminal && last.Args["text"]?.GetValue<string>() is { } text) _ = _corrections?.Typed(text);
+    }
+
+    /// <summary>The user changed dictated words: a fix made twice becomes vocabulary. Never logs the words.</summary>
+    private void Learn(string before, string inserted, string after)
+    {
+        var found = Corrections.Find(before, inserted, after);
+        if (found.Count == 0) return;
+        foreach (var fix in _pairs.Record(found))
+        {
+            if (!_data.Formatting.User.Add(fix.Term, [fix.Heard], learned: true)) continue;
+            Print($"  (learnt a word from your corrections: \"vocabulary\" lists them)");
+            _bar?.Notice(Volatile.Read(ref _lastUtteranceId), $"Learnt “{fix.Term}”.");
+        }
+    }
+
+    private Task<string?> _site = Task.FromResult<string?>(null);
+
+    /// <summary>At the start of speech in a browser: the page's host, for formatting.yaml modes. In the background.</summary>
+    private void ReadSite()
+    {
+        if (_pipeline.Site is null) return;
+        var window = _windows.Platform.Windows.Foreground();
+        _site = Task.Run(() =>
+        {
+            try
+            {
+                return DictationMode.Browsers.Contains(_windows.Platform.Windows.ProcessName(_windows.Platform.Windows.ProcessIdOf(window)))
+                    ? DictationMode.HostOf(_windows.Platform.Tree.PageAddress(window)) : null;
+            }
+            catch (Exception)
+            {
+                return null; // the window went, or the browser does not answer: the app's own mode
+            }
+        });
+    }
+
+    /// <summary>The last site read; waits a moment for one still being read.</summary>
+    private string? SiteOf(ScreenSnapshot screen) => _site.Wait(TimeSpan.FromMilliseconds(150)) ? _site.Result : null;
+
+    /// <summary>vocabulary; vocabulary add Raunak = rownak, ronak; remove Raunak; import file; export file.</summary>
+    public Task VocabularyAsync(string arg)
+    {
+        var user = _data.Formatting.User;
+        var parts = arg.Split(' ', 2, StringSplitOptions.TrimEntries);
+        var rest = parts.Length > 1 ? parts[1].Trim('"') : "";
+        try
+        {
+            switch (parts[0].ToLowerInvariant())
+            {
+                case "add" when rest.Split('=', 2, StringSplitOptions.TrimEntries) is var add && add[0].Length is > 0 and <= UserVocabulary.MaxTermChars:
+                    var spellings = add.Length > 1 ? add[1].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+                    Print(user.Add(add[0], spellings) ? $"  Vocabulary: {add[0]} added." : $"  Vocabulary: {add[0]} was there already.");
+                    break;
+                case "remove" when rest.Length > 0:
+                    Print(user.Remove(rest) ? $"  Vocabulary: {rest} removed." : $"  Vocabulary: no {rest} among your own words.");
+                    break;
+                case "import" when rest.Length > 0:
+                    if (new FileInfo(rest).Length > HexWords.MaxBytes) throw new InvalidDataException("The file is larger than 8 MB.");
+                    var read = HexWords.Read(File.ReadAllBytes(rest));
+                    var added = read.Terms.Count(t => user.Add(t.Term, t.SoundsLike));
+                    Print($"  Vocabulary: {added} of {read.Terms.Count} words were new{(read.Skipped.Count > 0 ? $"; {read.Skipped.Count} entries skipped:" : ".")}");
+                    foreach (var why in read.Skipped.Take(10)) Print($"    {why}");
+                    break;
+                case "export" when rest.Length > 0:
+                    using (var file = new StreamWriter(new FileStream(rest, FileMode.CreateNew))) file.Write(HexWords.Write(user.Terms)); // never over another file
+                    Print($"  Vocabulary: {user.Terms.Count} words written to {Path.GetFullPath(rest)}.");
+                    break;
+                case "":
+                    Print($"  Your own words ({user.Terms.Count}; {_data.Formatting.Vocabulary.Count} more in data\\formatting.yaml):");
+                    foreach (var t in user.Terms) Print($"    {t.Term}{(t.SoundsLike.Count > 0 ? $" (heard as {string.Join(", ", t.SoundsLike)})" : "")}{(t.Learned ? ", learnt" : "")}");
+                    if (user.Problem is { } problem) Print($"    {problem}");
+                    break;
+                default:
+                    Print("  vocabulary | vocabulary add Raunak = rownak, ronak | remove <word> | import <file.hexwords> | export <file.hexwords>");
+                    break;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            Print($"  Vocabulary: {e.Message}");
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>A key during a long press of the talk key (dictation.confirm_cancel).</summary>
+    public const string PressAgainToDiscard = "Press again to discard what you said.";
+
+    /// <summary>The type-last shortcut (dictation.type_last_key): the last dictation into the window in front.</summary>
+    public void TypeLastPressed() => Post(async () =>
+    {
+        var id = Volatile.Read(ref _lastUtteranceId);
+        Print("");
+        Print("  (the shortcut: type the last dictation again)");
+        var snapshot = _screen.CaptureFocus();
+        var pressed = new SpeechResult
+        {
+            TMs = _clock.NowMs, UtteranceId = Math.Max(1, id), Text = "", Confidence = 1, Words = [], Activation = Contracts.Activation.PushToTalk,
+            EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 0, LatencyMs = 0, Model = "",
+        };
+        if (!Options.Act) return;
+        if (OnOwnConsole() is not null || _pipeline.TypeAgain(pressed, snapshot, IntentSource.Key) is not { } intent)
+        {
+            _bar?.Notice(id, OnOwnConsole() is null ? "Nothing dictated yet." : "Not typed: the voice console is in front.");
+            return;
+        }
+        Report(await _bus.Publish(intent).ConfigureAwait(false));
+    });
+
+    /// <summary>history: the last dictations; history clear: forgets them.</summary>
+    public Task HistoryAsync(string arg)
+    {
+        if (arg == "clear")
+        {
+            _pipeline.History.Clear();
+            Print("  History: cleared.");
+            return Task.CompletedTask;
+        }
+        var entries = _pipeline.History.Entries;
+        Print(entries.Count == 0 ? "  History: nothing dictated yet." : $"  History ({entries.Count}, newest first; \"history clear\" forgets them):");
+        for (var i = 0; i < entries.Count; i++) Print($"    {i + 1}. {entries[i].At.ToLocalTime():HH:mm} {entries[i].App}: {entries[i].Text.Replace("\n", " / ")}");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What to tell the user when dictated words did not arrive; null when they did, or when the bar already says where they are.</summary>
+    public static string? LostWords(Intent intent, ActionResult result, string shortcut) =>
+        intent is { Kind: IntentKind.Dictation, Action: IntentAction.TypeText } && result.Status is ActionStatus.Blocked or ActionStatus.Failed
+            && result.Say?.Key != SayKeys.TypedToClipboard
+            ? $"Not typed. Say \"type that again\"{(shortcut.Length > 0 ? $" or press {VoicePc.Activation.Input.KeyShortcut.Parse(shortcut).Name}" : "")} where you want it."
+            : null;
+
     /// <summary>
     /// The bar's stop button: a stop intent straight onto Block 8, which hands it to Block 10 at
     /// once, so it does not wait behind the utterance being handled. Any thread.
@@ -1447,6 +1653,7 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         _focus?.Dispose();
         _mouseHook?.Dispose();
+        _corrections?.Dispose();
         SlmRepairs.Fired -= _onRepair;
         await _speech.DisposeAsync().ConfigureAwait(false);
         _work.Writer.TryComplete();

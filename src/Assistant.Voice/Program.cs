@@ -70,6 +70,8 @@ const string Usage = """
       slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
       apps [name]       Block 12: the installed apps, or what one name opens
       act on|off, screen, json on|off, hands-free on|off, help, quit
+      history [clear]   the last dictations (say "type that again" or press Ctrl+Alt+V for the last one)
+      vocabulary        your own words; also: add Raunak = rownak, remove, import and export (.hexwords files)
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
     Closing the bar (its X button) quits too.
     """;
@@ -102,6 +104,10 @@ if (options.ListApps is { } listApps)
     return 0;
 }
 var data = UnderstandData.Load().WithApps(apps.Spoken);
+// 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".
+var ownWords = new Assistant.Understand.Dictation.Formatting.UserVocabulary(Assistant.Understand.Dictation.Formatting.UserVocabulary.DefaultPath);
+data = data with { Formatting = data.Formatting with { User = ownWords } };
+if (ownWords.Problem is { } ownWordsProblem) Console.WriteLine($"  Vocabulary: {ownWordsProblem}");
 var assist = LanguageAssist.Create(data.Config.Slm);
 if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
@@ -109,12 +115,28 @@ var screen = new LiveScreenModel(windows, clock);
 var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
 var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
 // Phase 1 (17 Dec 2026, act.check_keys, off by default): press_keys reads the screen before and after.
+// 20 Dec 2026 (understand.yaml dictation): long text is pasted, never at the desktop, and into the window spoken at.
+var dictation = data.Config.Dictation;
+var insertion = new Assistant.Act.Platform.TextInsertion(new Win32Clipboard())
+{
+    Paste = dictation.Paste,
+    PasteOverChars = dictation.PasteOverChars,
+    PasteAlwaysIn = dictation.PasteAlwaysIn,
+    PasteNeverIn = dictation.PasteNeverIn,
+    CheckTarget = dictation.CheckTarget,
+    ReturnToApp = dictation.ReturnToApp,
+};
 using var executor = new Executor(new SafetyGate(safety),
-    HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys }, apps.Apps, capabilities), screen, clock);
+    HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys, Insertion = insertion }, apps.Apps, capabilities), screen, clock,
+    new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3) });
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
 // Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
-var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath));
+var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath))
+{
+    History = new Assistant.Understand.Dictation.DictationHistory(data.Config.Dictation.History,
+        data.Config.Dictation.HistoryOnDisk ? Assistant.Understand.Dictation.DictationHistory.DefaultPath : null, data.Config.Dictation.HistoryDays),
+};
 // Block 6b also sees the volume and brightness, and can look for a control that is off screen.
 var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
 status.Refresh();
@@ -138,6 +160,11 @@ try
         TalkKey = options.TalkKey,
         LiveCaptions = options.LiveCaptions,
         EarlyDecode = options.EarlyDecode,
+        DecodeWhileSpeaking = data.Config.Dictation.DecodeWhileSpeaking,
+        ReleasePad = TimeSpan.FromMilliseconds(data.Config.Dictation.ReleasePadMs),
+        ConfirmDiscardAfter = data.Config.Dictation.ConfirmCancel ? TimeSpan.FromSeconds(data.Config.Dictation.ConfirmCancelAfterS) : null,
+        ConfirmDiscardWithin = TimeSpan.FromSeconds(data.Config.Dictation.ConfirmCancelWithinS),
+        TypeLastKey = data.Config.Dictation.TypeLastKey,
         FixedHotwords = apps.DisplayNames,
         // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
@@ -200,6 +227,10 @@ if (feed is not null)
     }
 }
 await using var shownBar = bar;
+// 20 Dec 2026: other apps' sound goes down while the user speaks. Never for a replayed file.
+using var quietAudio = options.WavPath is not null || QuietAudioWhileSpeaking.IsOff(dictation) ? null
+    : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), QuietAudioWhileSpeaking.DefaultJournal, why => session.Print($"  (other apps' sound: {why})"));
+if (quietAudio is not null) speech.OnEvent += quietAudio.On;
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
@@ -275,6 +306,12 @@ while (!quit.Task.IsCompleted)
                 session.Print($"  Block 6b: {(pipeline.Escalation.Enabled ? "on" : "off (slm on)")}; model: {slm.Status()}" +
                     (slmServer is null ? "" : slmServer.HasExited ? "; the server this console started has stopped" : "; server started by this console"));
                 if (assist is OpenAiCompatibleAssist) _ = Task.Run(async () => session.Print($"  Block 6b: {(await slm.TestAsync(TimeSpan.FromSeconds(30))).Line}"));
+                break;
+            case "history":
+                session.Post(() => session.HistoryAsync(arg));
+                break;
+            case "vocabulary" or "vocab":
+                session.Post(() => session.VocabularyAsync(arg));
                 break;
             case "json":
                 session.Options = session.Options with { Json = arg != "off" };

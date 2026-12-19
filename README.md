@@ -45,7 +45,22 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
-`ocr [x2]`, `json on|off`, `hands-free on|off`, `help`, `quit`.
+`ocr [x2]`, `json on|off`, `hands-free on|off`, `history [clear]`, `vocabulary`, `help`, `quit`.
+
+### Dictation
+
+- Text over 40 characters is pasted through the clipboard, which is put back afterwards; shorter text is
+  typed. If another window came in front while you spoke, the one you spoke at is brought back first.
+- **Type that again**, or Ctrl+Alt+V, types the last dictation again. `history` lists the last 20 (in memory only).
+- Other apps' sound goes down while you speak.
+- Cancelling a recording longer than 15 seconds needs a second press.
+- A word you correct the same way twice after dictating is learnt. `vocabulary` lists your own words;
+  `vocabulary add Raunak = rownak`, `remove`, `import` and `export` (`.hexwords` files) change them.
+- **Stop dictation**, after a pause or on its own, ends hands-free listening.
+- Terminals get no added full stop or capital. Modes per app and website are in `formatting.yaml` (`modes`).
+
+Each has a switch under `dictation:` in `understand.yaml`. The ideas come from
+[Hex](https://github.com/anomalyco/hex) (MIT licence).
 
 ### Numbers on screen
 
@@ -197,7 +212,7 @@ between 0.6 and 0.8 are asked about too; below 0.6 nothing happens.
 | --- | --- |
 | `commands.yaml` | The command phrases |
 | `understand.yaml` | Thresholds, word lists, app names and styles, the model's settings |
-| `formatting.yaml` | Dictation formatting: numbers, money, units, lists ("$500", "X1") |
+| `formatting.yaml` | Dictation formatting: numbers, money, units, lists ("$500", "X1"), tech terms, modes per app |
 | `settings-catalog.yaml` | Windows Settings pages it can open |
 | `plan-examples.yaml` | Solved examples shown to the model |
 | `suite.yaml` | The labelled test suite |

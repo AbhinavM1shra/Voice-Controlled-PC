@@ -36,6 +36,9 @@ public sealed class BarFeed(AppClock clock)
     /// <summary>The hint for "scratch that" with nothing to scratch (failed.no_dictation).</summary>
     public const string NothingToScratch = "Nothing to scratch: no dictation since the last command.";
 
+    /// <summary>20 Dec 2026: dictation with the desktop or the taskbar in front (typed.to_clipboard).</summary>
+    public const string OnClipboard = "No text field here, so your words are on the clipboard. Press Ctrl+V where you want them.";
+
     private const int RecentIds = 1024;
 
     private readonly Lock _lock = new();
@@ -97,9 +100,10 @@ public sealed class BarFeed(AppClock clock)
     }
 
     /// <summary>A notice for the bar: information (a plan read back) or a warning (a step that stopped a plan).</summary>
-    public void Notice(int utteranceId, string text, bool warning = false)
+    /// <param name="hold">How long it stays; null: the bar's default.</param>
+    public void Notice(int utteranceId, string text, bool warning = false, TimeSpan? hold = null)
     {
-        lock (_lock) Emit(new UserNotice(Now(), warning ? NoticeKind.Warning : NoticeKind.Info, text) { UtteranceId = utteranceId });
+        lock (_lock) Emit(new UserNotice(Now(), warning ? NoticeKind.Warning : NoticeKind.Info, text) { UtteranceId = utteranceId, Duration = hold });
     }
 
     /// <summary>One routing decision, in his terms.</summary>
@@ -283,6 +287,7 @@ public sealed class BarFeed(AppClock clock)
                 ActionStatus.Done or ActionStatus.Already => (StepStatus.Succeeded, PlanOutcome.Succeeded, (string?)null),
                 ActionStatus.Cancelled => (StepStatus.Cancelled, PlanOutcome.Cancelled, "Stopped"),
                 ActionStatus.Dropped => (StepStatus.Cancelled, PlanOutcome.Cancelled, $"Not done: {step.Title}"),
+                _ when result.Say?.Key == SayKeys.TypedToClipboard => (StepStatus.Failed, PlanOutcome.Failed, OnClipboard),
                 _ when result.Error == ActionErrors.DialogWaiting => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: waiting for your answer"),
                 _ when result.Say?.Key == SayKeys.FailedCheck => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Text(result.Say, "why")}"),
                 _ => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Words(result.Error ?? ContractEnum.ToWire(result.Status))}"),
