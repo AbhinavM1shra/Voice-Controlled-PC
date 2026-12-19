@@ -283,7 +283,7 @@ slm:
   # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
   # phrases exactly anyway.
   menu_exclude: [pause_listening, stop, command_mode, dictation_mode, default_mode, clean_mode, verbatim_mode,
-                 type_that, make_that_a_command, scratch_that,
+                 type_that, type_again, make_that_a_command, scratch_that,
                  # 2026-12-09 (issue 5): one menu number cannot carry the keys or the number to click.
                  press_keys, click_number, number_short]
 
@@ -360,3 +360,46 @@ matching:
 # Blocks 9 + 10 (Phase 1 of "Reliable planning with Qwen3.5-4B", 17 Dec 2026): off until a bench shows it helps.
 act:
   check_keys: false             # press_keys reads the window, focus, value and clipboard before and after; a change marks it checked
+
+# Dictation (20 Dec 2026), from ideas in the open-source app Hex: how speech is recorded and how the
+# words get into the app. Each line is a switch; leaving one out gives the value shown here.
+dictation:
+  # The talk key is released: this much silence (silence before the release counts) ends listening at
+  # once; while speech goes on, listening runs at most 300 ms more. 60 to 300; 150 is the old value.
+  release_pad_ms: 100
+  # Text longer than paste_over_chars goes in through the clipboard (Ctrl+V, or Ctrl+Shift+V in a
+  # terminal) and the clipboard is put back after. Short text is typed. Never in a password field, nor
+  # when the clipboard holds something that could not be put back. Processes are named without .exe.
+  paste: true
+  paste_over_chars: 40
+  paste_always_in: []
+  paste_never_in: [mintty]
+  check_target: true            # words are never typed at the desktop or taskbar: they go on the clipboard and the bar says so
+  return_to_app: true           # another window came in front while you spoke: the one you spoke at is brought back first
+  press_enter_in: []            # press Enter after a push-to-talk dictation in these apps, e.g. [slack]; any key within half a second skips it
+  # At the end of hands-free speech these end hands-free listening, and are not typed ([]: off).
+  stop_phrases: [stop dictation]
+  # Other apps' sound while you speak: duck (down to duck_to of their volume), mute or off.
+  quiet_audio: duck
+  duck_to: 0.2
+  pause_media: false            # also pause music and videos while you speak, and start them again after
+  keep_awake: true              # the PC does not go to sleep while you speak
+  # Cancelling a recording longer than this needs a second press within confirm_cancel_within_s.
+  confirm_cancel: true
+  confirm_cancel_after_s: 15
+  confirm_cancel_within_s: 3
+  # "type that again" and type_last_key type the last dictation again. The last `history` dictations are
+  # kept in memory only; history_on_disk also writes the words to a file only you can read, under
+  # %LOCALAPPDATA%\VoiceAccess, for history_days days.
+  history: 20
+  history_on_disk: false
+  history_days: 7
+  type_last_key: "ctrl+alt+v"   # "" for none
+  # A word you correct the same way twice after dictating becomes vocabulary (only the two words are
+  # kept, in %LOCALAPPDATA%\VoiceAccess\vocabulary.json and correction-pairs.json).
+  learn_corrections: true
+  # Decode a long utterance piece by piece at its pauses (0.4 s or longer, 5 s or more apart) while you
+  # are still speaking. 20 Dec 2026, 12 spoken clips of 11-14 s: text 357 ms after the key is let go instead
+  # of 847 ms, the same words, but full stops and commas differ in 11 of the 12, so it is off. With pauses of
+  # 0.8 s or more the utterance ends there anyway, and it makes no difference.
+  decode_while_speaking: false

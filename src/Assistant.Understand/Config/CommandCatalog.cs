@@ -117,7 +117,10 @@ public static class RecoveryCommands
     /// <summary>"scratch that": delete the last dictation, nothing more.</summary>
     public const string ScratchThat = "scratch_that";
 
-    public static IReadOnlyList<string> All { get; } = [TypeThat, MakeThatACommand, ScratchThat];
+    /// <summary>"type that again": the last dictation, as it was typed (20 Dec 2026).</summary>
+    public const string TypeAgain = "type_again";
+
+    public static IReadOnlyList<string> All { get; } = [TypeThat, MakeThatACommand, ScratchThat, TypeAgain];
 }
 
 /// <summary>data/commands.yaml, validated.</summary>

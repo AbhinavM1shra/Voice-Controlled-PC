@@ -425,6 +425,8 @@ public sealed record UnderstandConfig
     public PerceptionConfig Perception { get; init; } = new();
     /// <summary>understand.yaml act (Phase 1, 17 Dec 2026).</summary>
     public ActConfig Act { get; init; } = new();
+    /// <summary>understand.yaml dictation (20 Dec 2026).</summary>
+    public DictationConfig Dictation { get; init; } = new();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 

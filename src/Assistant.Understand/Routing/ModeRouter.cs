@@ -77,6 +77,10 @@ public sealed class ModeRouter
         Tolerant = config.Matching.Enabled ? new TolerantMatcher(config.Matching, commands.Commands) : null;
     }
 
+    /// <summary>formatting.yaml modes, and the website in front (asked only in a browser, when a mode names a site).</summary>
+    public IReadOnlyList<Dictation.Formatting.DictationMode> Modes { get; init; } = [];
+    public Func<ScreenSnapshot, string?>? Site { get; set; }
+
     /// <summary>Tolerant command matching (understand.yaml matching); null when it is off.</summary>
     public TolerantMatcher? Tolerant { get; }
 
@@ -461,6 +465,7 @@ public sealed class ModeRouter
     public DictationStyle ResolveStyle(ScreenSnapshot screen, PipelineState state)
     {
         if (state.StyleOverrides.TryGetValue(screen.FocusedApp.Process, out var chosen)) return chosen;
+        if (Dictation.Formatting.DictationMode.For(Modes, screen, Site)?.Style is { } style) return style;
         var rules = _config.DictationStyle;
         if (rules.Verbatim.Contains(screen)) return DictationStyle.Verbatim;
         if (rules.Clean.Contains(screen)) return DictationStyle.Clean;

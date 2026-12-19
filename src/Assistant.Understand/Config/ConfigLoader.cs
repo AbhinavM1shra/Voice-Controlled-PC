@@ -78,6 +78,7 @@ public static class ConfigLoader
             Matching = Matching(dto.Matching),
             Perception = Perception(dto.Perception),
             Act = new ActConfig { CheckKeys = dto.Act?.CheckKeys ?? false },
+            Dictation = DictationYaml.ToConfig(dto.Dictation),
             CapitalizeClasses = dto.Capitalize.Classes,
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
@@ -343,6 +344,7 @@ public sealed class UnderstandYaml
     public MatchingYaml? Matching { get; set; }
     public PerceptionYaml? Perception { get; set; }
     public ActYaml? Act { get; set; }
+    public DictationYaml? Dictation { get; set; }
     public ListsYaml Lists { get; set; } = new();
 }
 

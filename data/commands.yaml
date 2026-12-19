@@ -270,6 +270,16 @@
   args: { recovery: type_that }
   valid_states: [any]
 
+# type_again (20 Dec 2026): the last dictation once more, exactly as it was typed, even when commands
+# came in between or it never arrived. The same as the shortcut (understand.yaml dictation.type_last_key).
+- id: type_again
+  patterns: ["type that again", "type it again", "paste that again", "paste it again",
+             "type the last dictation", "paste the last dictation", "paste last dictation"]
+  action: type_text
+  target: focused_field
+  args: { recovery: type_again }
+  valid_states: [any]
+
 - id: make_that_a_command
   patterns: ["make that a command", "make it a command", "that was a command"]
   action: delete

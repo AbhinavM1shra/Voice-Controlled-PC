@@ -1,0 +1,209 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Assistant.Understand.Dictation.Formatting;
+
+/// <param name="Term">How it is written.</param>
+/// <param name="SoundsLike">What the recogniser may write instead.</param>
+/// <param name="Learned">Learnt from the user's corrections, not imported.</param>
+public sealed record UserTerm(string Term, IReadOnlyList<string> SoundsLike, bool Learned = false);
+
+/// <summary>
+/// The user's own words (20 Dec 2026), beside formatting.yaml's vocabulary: learnt from corrections
+/// or imported from a .hexwords file, kept in %LOCALAPPDATA%\VoiceAccess\vocabulary.json (never in
+/// git). The formatter and the recogniser's hotwords follow a change at once. Thread-safe.
+/// </summary>
+public sealed class UserVocabulary
+{
+    public const int MaxTerms = 500, MaxTermChars = 64, MaxSpellings = 16, MaxSpellingWords = 8;
+
+    private readonly Lock _lock = new();
+    private readonly string? _path;
+    private readonly List<UserTerm> _terms = [];
+    private int _version;
+
+    /// <param name="path">Null: memory only.</param>
+    public UserVocabulary(string? path = null)
+    {
+        _path = path;
+        try
+        {
+            if (path is not null && File.Exists(path))
+            {
+                var saved = JsonSerializer.Deserialize<List<UserTerm>>(File.ReadAllText(path)) ?? [];
+                _terms.AddRange(saved.Where(t => t is { Term: not null, SoundsLike: not null }));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Problem = $"{path} could not be read ({e.Message}); a change will replace it, with the old file kept as .bad";
+        }
+    }
+
+    public static string DefaultPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "vocabulary.json");
+
+    /// <summary>Why the file could not be read, for the console.</summary>
+    public string? Problem { get; private set; }
+
+    /// <summary>Goes up at every change, so that readers rebuild their index.</summary>
+    public int Version => Volatile.Read(ref _version);
+
+    public IReadOnlyList<UserTerm> Terms
+    {
+        get { lock (_lock) return [.. _terms]; }
+    }
+
+    /// <summary>Adds a term, or the spellings it does not have yet to a term that is there. False: nothing new, or the list is full.</summary>
+    public bool Add(string term, IReadOnlyList<string> soundsLike, bool learned = false)
+    {
+        lock (_lock)
+        {
+            var at = _terms.FindIndex(t => Same(t.Term, term));
+            if (at < 0)
+            {
+                if (_terms.Count >= MaxTerms) return false;
+                _terms.Add(new UserTerm(term, [.. soundsLike.Where(s => !Same(s, term)).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxSpellings)], learned));
+            }
+            else
+            {
+                var old = _terms[at];
+                var more = soundsLike.Where(s => !Same(s, term) && !old.SoundsLike.Any(o => Same(o, s))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (more.Count == 0 || old.SoundsLike.Count >= MaxSpellings) return false;
+                _terms[at] = old with { SoundsLike = [.. old.SoundsLike.Concat(more).Take(MaxSpellings)] };
+            }
+            Changed();
+            return true;
+        }
+    }
+
+    public bool Remove(string term)
+    {
+        lock (_lock)
+        {
+            if (_terms.RemoveAll(t => Same(t.Term, term)) == 0) return false;
+            Changed();
+            return true;
+        }
+    }
+
+    internal static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+
+    private void Changed()
+    {
+        Interlocked.Increment(ref _version);
+        if (_path is null) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            if (Problem is not null && File.Exists(_path)) File.Move(_path, _path + ".bad", overwrite: true);
+            Problem = null;
+            File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(_terms, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(_path + ".tmp", _path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // kept in memory
+    }
+}
+
+/// <param name="Terms">What the file adds.</param>
+/// <param name="Skipped">What was left out, and why.</param>
+public sealed record HexWordsResult(IReadOnlyList<UserTerm> Terms, IReadOnlyList<string> Skipped);
+
+/// <summary>
+/// Hex's word file (.hexwords, version 1; Hex's docs/specs/hex-words.md), so that a list can move
+/// between the two. Its vocabulary is read as terms, its replacements ("jet hub" -> "GitHub") as a
+/// term with that spelling; a replacement that deletes words has no counterpart here and is skipped.
+/// </summary>
+public static class HexWords
+{
+    public const int MaxBytes = 8 * 1024 * 1024;
+
+    /// <exception cref="InvalidDataException">Not a .hexwords file.</exception>
+    public static HexWordsResult Read(byte[] bytes)
+    {
+        if (bytes.Length > MaxBytes) throw new InvalidDataException("The file is larger than 8 MB.");
+        JsonObject root;
+        try
+        {
+            var text = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes).TrimStart('\uFEFF');
+            root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new InvalidDataException("Not a Hex words file.");
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException)
+        {
+            throw new InvalidDataException("Not a Hex words file: it is not valid JSON.");
+        }
+        if (Text(root["format"]) != "hex.words") throw new InvalidDataException("Not a Hex words file (format is not hex.words).");
+        if (root["version"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version < 1) throw new InvalidDataException("Not a Hex words file (no version).");
+
+        var terms = new List<UserTerm>();
+        var skipped = new List<string>();
+        var n = 0;
+        foreach (var item in root["vocabulary"] as JsonArray ?? [])
+        {
+            var where = $"vocabulary {++n}";
+            if (n > UserVocabulary.MaxTerms)
+            {
+                skipped.Add($"{where} and after: more than {UserVocabulary.MaxTerms} terms");
+                break;
+            }
+            if (item is not JsonObject o || Clean(Text(o["term"]), int.MaxValue) is not { } term)
+            {
+                skipped.Add($"{where}: no usable term");
+                continue;
+            }
+            var spellings = new List<string>();
+            foreach (var s in o["soundsLike"] as JsonArray ?? [])
+            {
+                if (spellings.Count < UserVocabulary.MaxSpellings && Clean(Text(s), UserVocabulary.MaxSpellingWords) is { } spelling) spellings.Add(spelling);
+                else skipped.Add($"{where}: a spelling that cannot be used");
+            }
+            terms.Add(new UserTerm(term, spellings));
+        }
+        n = 0;
+        foreach (var item in root["replacements"] as JsonArray ?? [])
+        {
+            var where = $"replacement {++n}";
+            if (n > 1000)
+            {
+                skipped.Add($"{where} and after: more than 1000 replacements");
+                break;
+            }
+            if (item is JsonObject o && Clean(Text(o["heard"]), UserVocabulary.MaxSpellingWords) is { } heard && Clean(Text(o["write"]), int.MaxValue) is { } write)
+                terms.Add(new UserTerm(write, [heard]));
+            else skipped.Add($"{where}: it deletes words, or is too long");
+        }
+        return new HexWordsResult(terms, skipped);
+    }
+
+    public static string Write(IEnumerable<UserTerm> terms)
+    {
+        var list = new JsonArray();
+        foreach (var t in terms.Take(UserVocabulary.MaxTerms))
+        {
+            var o = new JsonObject { ["term"] = t.Term };
+            if (t.SoundsLike.Count > 0) o["soundsLike"] = new JsonArray([.. t.SoundsLike.Take(UserVocabulary.MaxSpellings).Select(s => (JsonNode)s)]);
+            list.Add((JsonNode)o);
+        }
+        return new JsonObject
+        {
+            ["format"] = "hex.words",
+            ["version"] = 1,
+            ["madeBy"] = new JsonObject { ["app"] = "Voice Access", ["version"] = "1" },
+            ["vocabulary"] = list,
+        }.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>Composed, single spaces; null when empty, without a letter or digit, too long, or with a hidden character.</summary>
+    private static string? Clean(string? text, int maxWords)
+    {
+        if (text is null) return null;
+        var words = text.Normalize().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var clean = string.Join(' ', words);
+        var hidden = clean.Any(c => char.IsControl(c)
+            || (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format && c is not ('\u200C' or '\u200D')));
+        return words.Length <= maxWords && clean.EnumerateRunes().Count() <= UserVocabulary.MaxTermChars && clean.Any(char.IsLetterOrDigit) && !hidden ? clean : null;
+    }
+}
