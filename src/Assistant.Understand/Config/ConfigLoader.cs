@@ -209,6 +209,24 @@ public static class ConfigLoader
             CoverAll = s.CoverAll ?? true,
             GoalAgent = s.GoalAgent ?? true,
             Recipes = s.Recipes ?? true,
+            Planner = s.Planner?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "v1" => PlannerVersion.V1,
+                "v2" => PlannerVersion.V2,
+                _ => throw new InvalidDataException($"slm.planner must be v1 or v2, not \"{s.Planner}\"."),
+            },
+            ShortControls = s.ShortControls switch
+            {
+                null => 20,
+                >= 0 and <= 60 => s.ShortControls.Value,
+                _ => throw new InvalidDataException("slm.short_controls must be 0 to 60."),
+            },
+            ShortExamples = s.ShortExamples switch
+            {
+                null => 10,
+                >= 0 and <= 20 => s.ShortExamples.Value,
+                _ => throw new InvalidDataException("slm.short_examples must be 0 to 20."),
+            },
             GoalRounds = s.GoalRounds switch
             {
                 null => 3,
@@ -419,6 +437,9 @@ public sealed class SlmYaml
     public bool? CoverAll { get; set; }
     public bool? GoalAgent { get; set; }
     public bool? Recipes { get; set; }
+    public string? Planner { get; set; }
+    public int? ShortControls { get; set; }
+    public int? ShortExamples { get; set; }
     public int? GoalRounds { get; set; }
 }
 

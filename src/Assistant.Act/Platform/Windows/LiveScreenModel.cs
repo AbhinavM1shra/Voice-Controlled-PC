@@ -79,8 +79,33 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             Controls = controls,
             OpenApps = withControls ? OpenApps(top) : null,
             MinimizedApps = withControls ? MinimizedApps(top) : null,
+            OpenWindows = withControls ? OpenWindows(top, handle) : null,
             GridShown = platform.Platform.Overlay is { GridShown: true } ? true : null,
         });
+    }
+
+    /// <summary>
+    /// One window read by its handle without bringing it forward (the bench saves real screens with it): its
+    /// controls and no text field. Not <see cref="Current"/>, and not kept.
+    /// </summary>
+    public ScreenSnapshot CaptureWindow(nint handle)
+    {
+        var windows = platform.Platform.Windows;
+        var top = windows.TopLevelWindows();
+        var processId = windows.ProcessIdOf(handle);
+        var (exe, description) = ProcessFile(processId);
+        var title = top.FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
+        var read = platform.Uia.Run(() => Read(handle, processId, withControls: true), TimeSpan.FromSeconds(20));
+        var window = new ScreenReading.SeenControl(title, "Window", read.WindowAutomationId, read.WindowRect, [ControlPattern.Window], true, false);
+        return new ScreenSnapshot
+        {
+            TMs = clock.NowMs,
+            SnapshotId = 0,
+            FocusedApp = new FocusedApp(exe, ScreenReading.AppName(windows.ProcessName(processId), description, title), title),
+            FocusedField = null,
+            ListState = ListState.None,
+            Controls = Landmarks.Choose(window, read.Controls, null, MaxControls, MaxTextLabels),
+        };
     }
 
     // ---- OCR fusion (screen perception plan, Week 2, 16 Dec 2026) -------------------------------
@@ -340,7 +365,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         foreach (var w in top)
         {
             if (SwitchAppHandler.IsShell(w) || w.ProcessId == Environment.ProcessId || !windows.IsMinimized(w.Handle)) continue;
-            var name = _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description));
+            var name = AppOf(w);
             if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
             if (names.Count == 12) break;
         }
@@ -394,12 +419,32 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         foreach (var w in top)
         {
             if (SwitchAppHandler.IsShell(w) || w.ProcessId == Environment.ProcessId) continue;
-            var name = _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description));
+            var name = AppOf(w);
             if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
             if (names.Count == 12) break;
         }
         return names;
     }
+
+    /// <summary>The app a window belongs to. One ApplicationFrameHost process holds every packaged app (Calculator, Settings), so its windows are named by their titles, not by process.</summary>
+    private string AppOf(TopWindow w) =>
+        w.ProcessName.StartsWith("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)
+            ? ScreenReading.AppName(w.ProcessName, null, w.Title)
+            : _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description));
+
+    /// <summary>
+    /// The open windows for the planner (19 Dec 2026), front first, at most 10: the app and the title without the
+    /// app's name. The window in front always comes first, whatever the z-order says.
+    /// </summary>
+    private IReadOnlyList<OpenWindow> OpenWindows(IReadOnlyList<TopWindow> top, nint front) =>
+    [
+        .. top.Where(w => w.Handle == front || !SwitchAppHandler.IsShell(w) && w.ProcessId != Environment.ProcessId)
+            .OrderBy(w => w.Handle == front ? 0 : 1)
+            .Select(w => (Window: w, App: AppOf(w))).Where(x => x.App.Length > 0).Take(MaxOpenWindows)
+            .Select(x => new OpenWindow(x.App, ScreenReading.ShortTitle(x.Window.Title, x.App)) { Minimized = platform.Platform.Windows.IsMinimized(x.Window.Handle) ? true : null }),
+    ];
+
+    public const int MaxOpenWindows = 10;
 
     private static (string Exe, string? Description) ProcessFile(int processId)
     {
@@ -460,6 +505,16 @@ public static class ScreenReading
         if (TitleApp(title) is { } named && Squash(named) is { Length: >= 3 } squashed && Squash(process).Contains(squashed, StringComparison.Ordinal))
             return named;
         return processName;
+    }
+
+    /// <summary>A window title without the app's name at its end ("Letter.docx - Word" -> "Letter.docx"), at most 40 characters; "" when the name is all there is.</summary>
+    public static string ShortTitle(string title, string app)
+    {
+        var text = title.Trim();
+        if (TitleApp(text) is { } last && last.Length < text.Length && (last.Contains(app, StringComparison.OrdinalIgnoreCase) || app.Contains(last, StringComparison.OrdinalIgnoreCase)))
+            text = text[..^last.Length].TrimEnd(' ', '-', '|', '\u2014', '\u2013');
+        if (text.Equals(app, StringComparison.OrdinalIgnoreCase)) return "";
+        return text.Length <= 40 ? text : text[..39].TrimEnd() + "\u2026";
     }
 
     /// <summary>The last part of a window title, where Windows apps put their name: "Report.docx - Word" -> "Word", "Chat | Microsoft Teams" -> "Microsoft Teams".</summary>

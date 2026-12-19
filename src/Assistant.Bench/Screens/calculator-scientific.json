@@ -1,0 +1,1052 @@
+{
+  "type": "screen.snapshot",
+  "v": 1,
+  "t_ms": 0,
+  "snapshot_id": 0,
+  "focused_app": {
+    "process": "ApplicationFrameHost.exe",
+    "name": "Calculator",
+    "window_title": "Calculator"
+  },
+  "focused_field": null,
+  "list_state": "none",
+  "controls": [
+    {
+      "id": "c1",
+      "name": "Calculator",
+      "control_type": "Window",
+      "automation_id": "",
+      "rect": [
+        39,
+        32,
+        333,
+        539
+      ],
+      "patterns": [
+        "window"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "c2",
+      "name": "Euler's number",
+      "control_type": "Button",
+      "automation_id": "eulerButton",
+      "rect": [
+        176,
+        301,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c3",
+      "name": "Scientific operator panels",
+      "control_type": "List",
+      "automation_id": "",
+      "rect": [
+        46,
+        260,
+        320,
+        40
+      ],
+      "patterns": [
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c4",
+      "name": "Functions",
+      "control_type": "Button",
+      "automation_id": "funcButton",
+      "rect": [
+        185,
+        263,
+        107,
+        36
+      ],
+      "patterns": [
+        "toggle"
+      ],
+      "enabled": true,
+      "landmark": "dialog",
+      "state": "unchecked"
+    },
+    {
+      "id": "c5",
+      "name": "Absolute value",
+      "control_type": "Button",
+      "automation_id": "absButton",
+      "rect": [
+        176,
+        338,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c6",
+      "name": "Pi",
+      "control_type": "Button",
+      "automation_id": "piButton",
+      "rect": [
+        113,
+        301,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c7",
+      "name": "Clear",
+      "control_type": "Button",
+      "automation_id": "clearButton",
+      "rect": [
+        238,
+        301,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c8",
+      "name": "Memory subtract",
+      "control_type": "Button",
+      "automation_id": "MemMinus",
+      "rect": [
+        206,
+        221,
+        51,
+        34
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c9",
+      "name": "Memory add",
+      "control_type": "Button",
+      "automation_id": "MemPlus",
+      "rect": [
+        154,
+        221,
+        50,
+        34
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c10",
+      "name": "Reciprocal",
+      "control_type": "Button",
+      "automation_id": "invertButton",
+      "rect": [
+        113,
+        338,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c11",
+      "name": "Exponential",
+      "control_type": "Button",
+      "automation_id": "expButton",
+      "rect": [
+        238,
+        338,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c12",
+      "name": "Trigonometry",
+      "control_type": "Button",
+      "automation_id": "trigButton",
+      "rect": [
+        50,
+        263,
+        133,
+        36
+      ],
+      "patterns": [
+        "toggle"
+      ],
+      "enabled": true,
+      "landmark": "dialog",
+      "state": "unchecked"
+    },
+    {
+      "id": "c13",
+      "name": "Right parenthesis",
+      "control_type": "Button",
+      "automation_id": "closeParenthesisButton",
+      "rect": [
+        176,
+        376,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c14",
+      "name": "Memory store",
+      "control_type": "Button",
+      "automation_id": "memButton",
+      "rect": [
+        259,
+        221,
+        50,
+        34
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c15",
+      "name": "Left parenthesis",
+      "control_type": "Button",
+      "automation_id": "openParenthesisButton",
+      "rect": [
+        113,
+        376,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c16",
+      "name": "Factorial",
+      "control_type": "Button",
+      "automation_id": "factorialButton",
+      "rect": [
+        238,
+        376,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c17",
+      "name": "Inverse function",
+      "control_type": "Button",
+      "automation_id": "shiftButton",
+      "rect": [
+        50,
+        301,
+        61,
+        36
+      ],
+      "patterns": [
+        "toggle"
+      ],
+      "enabled": true,
+      "landmark": "dialog",
+      "state": "unchecked"
+    },
+    {
+      "id": "c18",
+      "name": "Scientific notation",
+      "control_type": "Button",
+      "automation_id": "ftoeButton",
+      "rect": [
+        102,
+        185,
+        51,
+        34
+      ],
+      "patterns": [
+        "toggle"
+      ],
+      "enabled": true,
+      "landmark": "dialog",
+      "state": "unchecked"
+    },
+    {
+      "id": "c19",
+      "name": "Backspace",
+      "control_type": "Button",
+      "automation_id": "backSpaceButton",
+      "rect": [
+        301,
+        301,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c20",
+      "name": "Eight",
+      "control_type": "Button",
+      "automation_id": "num8Button",
+      "rect": [
+        176,
+        413,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c21",
+      "name": "Square",
+      "control_type": "Button",
+      "automation_id": "xpower2Button",
+      "rect": [
+        50,
+        338,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c22",
+      "name": "Modulo",
+      "control_type": "Button",
+      "automation_id": "modButton",
+      "rect": [
+        301,
+        338,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c23",
+      "name": "Display is 0",
+      "control_type": "Text",
+      "automation_id": "CalculatorResults",
+      "rect": [
+        46,
+        137,
+        320,
+        47
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c24",
+      "name": "0",
+      "control_type": "Pane",
+      "automation_id": "TextContainer",
+      "rect": [
+        58,
+        137,
+        296,
+        47
+      ],
+      "patterns": [
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c25",
+      "name": "Seven",
+      "control_type": "Button",
+      "automation_id": "num7Button",
+      "rect": [
+        113,
+        413,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c26",
+      "name": "Nine",
+      "control_type": "Button",
+      "automation_id": "num9Button",
+      "rect": [
+        239,
+        413,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c27",
+      "name": "Square root",
+      "control_type": "Button",
+      "automation_id": "squareRootButton",
+      "rect": [
+        50,
+        376,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c28",
+      "name": "Divide by",
+      "control_type": "Button",
+      "automation_id": "divideButton",
+      "rect": [
+        301,
+        376,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c29",
+      "name": "Degrees toggle",
+      "control_type": "Button",
+      "automation_id": "degButton",
+      "rect": [
+        50,
+        185,
+        50,
+        34
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c30",
+      "name": "Five",
+      "control_type": "Button",
+      "automation_id": "num5Button",
+      "rect": [
+        176,
+        451,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c31",
+      "name": "Four",
+      "control_type": "Button",
+      "automation_id": "num4Button",
+      "rect": [
+        113,
+        451,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c32",
+      "name": "Six",
+      "control_type": "Button",
+      "automation_id": "num6Button",
+      "rect": [
+        239,
+        451,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c33",
+      "name": "'X' to the exponent",
+      "control_type": "Button",
+      "automation_id": "powerButton",
+      "rect": [
+        50,
+        413,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c34",
+      "name": "Multiply by",
+      "control_type": "Button",
+      "automation_id": "multiplyButton",
+      "rect": [
+        301,
+        413,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c35",
+      "name": "Two",
+      "control_type": "Button",
+      "automation_id": "num2Button",
+      "rect": [
+        176,
+        488,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c36",
+      "name": "Ten to the exponent",
+      "control_type": "Button",
+      "automation_id": "powerOf10Button",
+      "rect": [
+        50,
+        451,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c37",
+      "name": "Minus",
+      "control_type": "Button",
+      "automation_id": "minusButton",
+      "rect": [
+        301,
+        451,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c38",
+      "name": "One",
+      "control_type": "Button",
+      "automation_id": "num1Button",
+      "rect": [
+        113,
+        488,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c39",
+      "name": "Three",
+      "control_type": "Button",
+      "automation_id": "num3Button",
+      "rect": [
+        239,
+        488,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c40",
+      "name": "Log",
+      "control_type": "Button",
+      "automation_id": "logBase10Button",
+      "rect": [
+        50,
+        488,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c41",
+      "name": "Plus",
+      "control_type": "Button",
+      "automation_id": "plusButton",
+      "rect": [
+        301,
+        488,
+        61,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c42",
+      "name": "Zero",
+      "control_type": "Button",
+      "automation_id": "num0Button",
+      "rect": [
+        176,
+        526,
+        61,
+        35
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c43",
+      "name": "Positive negative",
+      "control_type": "Button",
+      "automation_id": "negateButton",
+      "rect": [
+        113,
+        526,
+        61,
+        35
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c44",
+      "name": "Decimal separator",
+      "control_type": "Button",
+      "automation_id": "decimalSeparatorButton",
+      "rect": [
+        239,
+        526,
+        61,
+        35
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c45",
+      "name": "Open Navigation",
+      "control_type": "Button",
+      "automation_id": "TogglePaneButton",
+      "rect": [
+        50,
+        71,
+        40,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c46",
+      "name": "Open history flyout",
+      "control_type": "Button",
+      "automation_id": "HistoryButton",
+      "rect": [
+        326,
+        73,
+        32,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c47",
+      "name": "Minimize Calculator",
+      "control_type": "Button",
+      "automation_id": "Minimize",
+      "rect": [
+        228,
+        33,
+        46,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c48",
+      "name": "Calculator",
+      "control_type": "Window",
+      "automation_id": "TitleBar",
+      "rect": [
+        178,
+        33,
+        188,
+        32
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c49",
+      "name": "Maximize Calculator",
+      "control_type": "Button",
+      "automation_id": "Maximize",
+      "rect": [
+        274,
+        33,
+        46,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c50",
+      "name": "Natural log",
+      "control_type": "Button",
+      "automation_id": "logBaseEButton",
+      "rect": [
+        50,
+        526,
+        61,
+        35
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c51",
+      "name": "Equals",
+      "control_type": "Button",
+      "automation_id": "equalButton",
+      "rect": [
+        301,
+        526,
+        61,
+        35
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c52",
+      "name": "Close Calculator",
+      "control_type": "Button",
+      "automation_id": "Close",
+      "rect": [
+        320,
+        33,
+        46,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c53",
+      "name": "Calculator",
+      "control_type": "Text",
+      "automation_id": "AppName",
+      "rect": [
+        94,
+        41,
+        55,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c54",
+      "name": "DEG",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        62,
+        193,
+        25,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c55",
+      "name": "F-E",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        118,
+        193,
+        19,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c56",
+      "name": "Trigonometry",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        82,
+        273,
+        73,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c57",
+      "name": "Function",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        217,
+        273,
+        47,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c58",
+      "name": "log",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        70,
+        497,
+        20,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c59",
+      "name": "ln",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        75,
+        534,
+        12,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c60",
+      "name": "exp",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        258,
+        347,
+        22,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c61",
+      "name": "mod",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        317,
+        347,
+        29,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    },
+    {
+      "id": "c62",
+      "name": "Scientific Calculator mode",
+      "control_type": "Text",
+      "automation_id": "Header",
+      "rect": [
+        94,
+        74,
+        83,
+        27
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "dialog"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+# Apps that have steps of their own for the short planner (slm.planner: v2, 19 Dec 2026). When one of these apps
+# is in front, or is named in the words, its steps are put before the window's controls, and the controls the steps
+# already cover are held back, so the model writes "calc 12*7" and not a press for each of Calculator's buttons.
+# Anything no step covers stays in the list and can be clicked.
+#   app        the name the screen model gives the app
+#   names      what people call it; the app's own name when left out
+#   steps      step lines, as in ShortPlanner.System, with what they do here
+#   examples   solved requests with the app in front, sent only when its steps are
+#   hold_back  controls left out while the app is in front: automation ids or names, * for any letters
+- app: Calculator
+  names: [calculator, calc]
+  steps:
+    - "calc 8*5 - a new sum"
+    - "calc +5, calc -5, calc *3, calc /3 - carry on from the number it shows"
+    - "calc clear - back to 0"
+    - "calc standard, calc scientific, calc programmer (for binary and hex) - change its mode"
+    - "keys ctrl+c - copy its answer"
+  examples:
+    - {say: "take 8 off what it says", steps: "calc -8"}
+    - {say: "give me the one with logs and powers", steps: "calc scientific"}
+    - {say: "let me see hex", steps: "calc programmer"}
+    - {say: "7 times 6", steps: "calc 7*6"}
+    - {say: "i'm done with the calculator", steps: "close calculator"}
+    - {say: "calculator back to its normal size", steps: "restore calculator"}
+    - {say: "hide the calculator", steps: "minimize calculator"}
+    - {say: "put what it says in excel", steps: "keys ctrl+c\nopen excel\nkeys ctrl+v"}
+  hold_back: [num*Button, plusButton, minusButton, multiplyButton, divideButton, equalButton, percentButton, decimalSeparatorButton,
+              negateButton, invertButton, xpower2Button, squareRootButton, powerButton, powerOf10Button, clearButton, clearEntryButton,
+              openParenthesisButton, closeParenthesisButton, Mem*, memButton, TogglePaneButton, TextContainer]
+- app: File Explorer
+  names: [file explorer, explorer]
+  steps:
+    - "new_folder NAME - make a folder here"
+    - "rename, delete, copy, move NAME - what is listed here; a folder that is not listed needs new_folder first"
+  examples:
+    - {say: "give me a trips folder", steps: "new_folder trips"}
+    - {say: "put the letter in a new folder called family", steps: "new_folder family\nmove letter > family"}
+  hold_back: [New, Paste]
+- app: Notepad
+  names: [notepad]
+  steps:
+    - "keys ctrl+a, then type TEXT - replace the whole note"
+    - "keys ctrl+a, then keys delete - empty the note"
+    - "click View, then click Status bar - show or hide it; the other things in its menus the same way"
+  examples:
+    - {say: "i don't want to see the status bar", steps: "click View\nclick Status bar"}
+    - {say: "this should all say closed on sunday", steps: "keys ctrl+a\ntype closed on sunday"}
+- app: Settings
+  names: [settings]
+  steps:
+    - "settings PAGE - go to another page"
+    - "brightness N, volume N - instead of their sliders"
+    - "switch NAME on, switch NAME off - a switch on any page"
+  hold_back: [Brightness]

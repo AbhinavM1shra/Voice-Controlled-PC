@@ -1,0 +1,43 @@
+# Held out: commands on the real apps' controls, written on 19 Dec 2026 before the fixes for planner-screens.yaml were
+# started (same form). Never tune on these and keep them out of short-examples.yaml; report their score on its own.
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: how much is 45 plus 38, expect: "press_keys:escape > type_text:=45+38="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: take 12 away from that, expect: "type_text:=-12="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: divide what's there by 4, expect: "type_text:=/4="}
+- {category: calc, on: notepad, open: [Notepad - note.txt, Calculator - Calculator], say: what's 20 percent of 150, expect: "open_app:calculator > press_keys:escape > type_text:=150*0.2= | open_app:calculator > press_keys:escape > type_text:=0.2*150="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: wipe the calculator and start again, expect: "press_keys:escape | click:clear"}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: i need sine and cosine on here, expect: "press_keys:alt+2"}
+- {category: calc, on: calculator-scientific, open: [Calculator - Calculator], say: go back to the plain calculator, expect: "press_keys:alt+1"}
+- {category: calc, on: calculator-scientific, open: [Calculator - Calculator], say: what do i get if i multiply 6 by 13, expect: "press_keys:escape > type_text:=6*13="}
+- {category: calc, on: notepad, open: [Notepad - note.txt, Calculator - Calculator], say: go to the calculator and work out 90 minus 17, expect: "open_app:calculator > press_keys:escape > type_text:=90-17="}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: put this result in notepad, expect: "press_keys:ctrl+c > open_app:notepad > press_keys:ctrl+v"}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: write down that the dentist is on tuesday at four, expect: "open_app:notepad > type_text:dentist is on tuesday at four"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: empty this note, expect: "press_keys:ctrl+a > press_keys:delete"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: swap all of this for back in ten minutes, expect: "press_keys:ctrl+a > type_text:=back in ten minutes"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: add best wishes at the bottom, expect: "press_keys:ctrl+end > type_text:=best wishes | press_keys:ctrl+end > press_keys:enter > type_text:=best wishes"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: turn off word wrap, expect: "click:view > click:word wrap"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: find the word rent in here, expect: "press_keys:ctrl+f > type_text:=rent"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: i want a folder named holiday, expect: "press_keys:ctrl+shift+n > type_text:=holiday > press_keys:enter"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: make folders for bills and letters, expect: "press_keys:ctrl+shift+n > type_text:=bills > press_keys:enter > press_keys:ctrl+shift+n > type_text:=letters > press_keys:enter"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: delete the draft file, expect: "ui_select:draft > press_keys:delete"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: change the name of notes to ideas, expect: "ui_select:notes > press_keys:f2 > type_text:ideas > press_keys:enter"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: duplicate the plan file, expect: "ui_select:plan > press_keys:ctrl+c > press_keys:ctrl+v"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: open the notes file, expect: "click:notes | open:notes"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: sort these by size, expect: "click:sort > click:size | click:size"}
+- {category: settings, on: settings-display, open: [Settings - Settings], say: turn on night light, expect: "ui_toggle:night light | open:night light > ui_toggle:night light"}
+- {category: settings, on: settings-display, open: [Settings - Settings], say: change the screen resolution, expect: "click:display resolution | open:display"}
+- {category: settings, on: settings-display, open: [Settings - Settings], say: make the screen dimmer, expect: "system_set:brightness"}
+- {category: settings, on: settings-display, open: [Settings - Settings], say: go to the sound page, expect: "open:sound | click:sound"}
+- {category: settings, on: settings-display, open: [Settings - Settings], say: scroll down to see more, expect: "scroll:down"}
+- {category: browser, on: browser, open: [Google Chrome - New Tab], say: open a tab and look up cake recipes, expect: "press_keys:ctrl+t > type_text:cake recipes > press_keys:enter | press_keys:ctrl+t > type_text:cake recipes"}
+- {category: browser, on: browser, open: [Google Chrome - New Tab], say: go back, expect: "press_keys:alt+left | click:back"}
+- {category: browser, on: browser, open: [Google Chrome - New Tab], say: bookmark this page, expect: "click:bookmark | press_keys:ctrl+d"}
+- {category: window, on: browser, open: [Google Chrome - New Tab, Calculator - Calculator], say: switch to the calculator, expect: "open_app:calculator"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: go to my notes, expect: "open_app:notepad"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Word - Letter to landlord.docx, Notepad - note.txt], say: go back to my letter, expect: "open_app:word"}
+- {category: window, on: calculator, open: [Calculator - Calculator, File Explorer - bench-sandbox], say: show me the folder window, expect: "open_app:file explorer | open:file explorer"}
+- {category: window, on: notepad, open: [Notepad - note.txt, Google Chrome - New Tab], say: get everything off the screen, expect: "press_keys:win+d"}
+- {category: window, on: calculator, open: [Calculator - Calculator], say: make the calculator smaller again, expect: "window:restore"}
+- {category: talk, on: notepad, open: [Notepad - note.txt], say: my notes from school were always messy, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator], say: he can't do sums without a calculator, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox], say: the folder fell off the shelf, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator], say: i left my calculator on the bus, expect: "none"}

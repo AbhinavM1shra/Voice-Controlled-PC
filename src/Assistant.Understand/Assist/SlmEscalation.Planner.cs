@@ -754,7 +754,8 @@ public sealed partial class SlmEscalation
             && !(_config.Recipes && SlmPlanner.CalculatorModeAsked(heard) is not null)
             ? new TaskCompletionSource<SlmToolCall>(TaskCreationOptions.RunContinuationsAsynchronously)
             : null;
-        var asking = AskPlannerAsync(WithMarks(_planner.User(heard, screen, state), screen, image) + (correction ?? ""), heard, watch, ct, route,
+        var asking = AskPlannerAsync(Short(image) ? _short.User(heard, screen, state, correction)
+                : WithMarks(_planner.User(heard, screen, state), screen, image) + (correction ?? ""), heard, watch, ct, route,
             firstCall is null ? null : c => firstCall.TrySetResult(c), image, offerLook, screen);
         if (firstCall is not null && await Task.WhenAny(asking, firstCall.Task).ConfigureAwait(false) == firstCall.Task
             && EarlyStart(grammar, heardConfidence, heard, firstCall.Task.Result, asking, screen, watch.ElapsedMilliseconds, model, clock, image) is { } started)
@@ -798,7 +799,7 @@ public sealed partial class SlmEscalation
             {
                 Log?.Invoke($"slm plan: \"{heard}\" -> unreadable ({problem}): {said}; asking once more");
                 return await PlanWithAsync(grammar, heardConfidence, heard, screen, state, clock, image, offerLook, watch, ct,
-                    Correction(said, problem!)).ConfigureAwait(false);
+                    Short(image) ? V2.ShortPlanner.Correction(reply.Reply.Content) : Correction(said, problem!)).ConfigureAwait(false);
             }
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
             return ([Invalid(grammar, latency, model, problem, RejectedKind.BadCall, clock)], null);
@@ -840,7 +841,7 @@ public sealed partial class SlmEscalation
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> {steps.Count} step{(steps.Count == 1 ? "" : "s")} for {parts.Count} parts: {said}; asking once more");
             return await PlanWithAsync(grammar, heardConfidence, heard, screen, state, clock, image, offerLook, watch, ct,
-                SlmPlanner.Missing(said, parts)).ConfigureAwait(false);
+                Short(image) ? V2.ShortPlanner.Missing(reply.Reply.Content, parts) : SlmPlanner.Missing(said, parts)).ConfigureAwait(false);
         }
         if (steps.Count == 0)
         {
@@ -1132,7 +1133,8 @@ public sealed partial class SlmEscalation
         var heard = Heard(run.Grammar);
         // Vision on demand: a repair sees the window when the plan did (or with slm.vision.mode always).
         var image = run.Saw || VisionMode == VisionMode.Always ? await LookAsync(screen, run.Grammar.UtteranceId, ct).ConfigureAwait(false) : null;
-        var user = WithMarks(_planner.User(heard, screen, state), screen, image)
+        var user = Short(image) ? _short.User(heard, screen, state, V2.ShortPlanner.Left(run.Done, what))
+            : WithMarks(_planner.User(heard, screen, state), screen, image)
             + $"PLANNED: {SlmPlanner.ReadBack(run.Steps)}\n"
             + $"DONE: {(run.Done.Count == 0 ? "nothing yet" : string.Join(", ", run.Done))}\n"
             + $"FAILED: {what}\n"
@@ -1189,7 +1191,8 @@ public sealed partial class SlmEscalation
     {
         var heard = Heard(run.Grammar);
         var image = run.Saw || VisionMode == VisionMode.Always ? await LookAsync(screen, run.Grammar.UtteranceId, ct).ConfigureAwait(false) : null;
-        var user = WithMarks(_planner.User(heard, screen, state), screen, image)
+        var user = Short(image) ? _short.User(heard, screen, state, V2.ShortPlanner.Next(run.Done))
+            : WithMarks(_planner.User(heard, screen, state), screen, image)
             + $"GOAL: the person's words above (HEARD). DONE SO FAR, in order: {string.Join(", ", run.Done)}\n"
             + "The screen above is the screen NOW, after those steps.\n"
             + "Reached means the end is on the screen now: a folder or file with the name asked for, the words asked for in the text, "
@@ -1384,6 +1387,16 @@ public sealed partial class SlmEscalation
     }
 
     /// <param name="TimedOut">17 Dec 2026: Failed because no answer came in time (else an error), for the log's slm_rejected_kind.</param>
+    /// <summary>The short planner answers (slm.planner: v2): every request without a picture.</summary>
+    private bool Short(SlmImage? image) => _config.Planner == PlannerVersion.V2 && image is null;
+
+    /// <summary>The short planner's request for these words on this screen (the bench asks with the same one).</summary>
+    public SlmToolRequest ShortRequest(string heard, ScreenSnapshot screen, PipelineState state, string? after = null) =>
+        ShortRequest(heard, _short.User(heard, screen, state, after), screen);
+
+    private SlmToolRequest ShortRequest(string heard, string user, ScreenSnapshot? screen) =>
+        new(V2.ShortPlanner.System, user, [], V2.ShortPlanner.MaxTokens, heard) { Turns = _short.Turns(heard, screen), ReadLines = answer => _short.Read(answer, heard), Sample = true };
+
     private readonly record struct PlannerReply(SlmToolReply? Reply, bool Failed, bool TimedOut = false);
 
     /// <summary>One planner request. Failed: a timeout or error (slm_unavailable); a null reply alone: the server refused tools.</summary>
@@ -1404,9 +1417,10 @@ public sealed partial class SlmEscalation
                 limit += _config.Vision.ExtraTimeoutMs; // reading the image takes longer
                 firstCall += _config.Vision.ExtraTimeoutMs;
             }
+            if (Short(image)) limit = firstCall; // not streamed: the whole plan in one go
             timeout.CancelAfter(limit);
-            var tools = _planner.Subset(image is not null ? _planner.Tools(vision: true) : offerLook ? TextTools() : _planner.Tools(), screen);
-            var request = new SlmToolRequest(_planner.SystemFor(image is not null), user, tools, PlannerTokens, heard)
+            var tools = Short(image) ? [] : _planner.Subset(image is not null ? _planner.Tools(vision: true) : offerLook ? TextTools() : _planner.Tools(), screen);
+            var request = Short(image) ? ShortRequest(heard, user, screen) : new SlmToolRequest(_planner.SystemFor(image is not null), user, tools, PlannerTokens, heard)
             {
                 Stream = true,
                 StepBudgetMs = _config.StepBudgetMs,
@@ -1453,7 +1467,7 @@ public sealed partial class SlmEscalation
         if (read is not [var step]) return null;
         var safe = EarlySafe.Contains(step.Tool)
             || (step.Tool == SlmPlanner.Window && step.Text("action")?.ToLowerInvariant() is "minimize" or "maximize" or "restore");
-        if (!safe || SlmPlanner.KeepSaid([step], heard, out _, _config.RelatedClicks).Count == 0) return null;
+        if (!safe || SlmPlanner.KeepSaid([step], heard, out _, _config.RelatedClicks, whole: false).Count == 0) return null;
         var aimed = _planner.AimAtApps([step], screen).ToList();
         if (aimed.Count != 1 || _planner.Bind(aimed[0], screen, out _) is not { } bound) return null;
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed)

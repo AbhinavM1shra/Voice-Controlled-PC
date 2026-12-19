@@ -133,6 +133,12 @@ public sealed record SlmConfig
     /// Calculator's and File Explorer's own keys. On by default since 19 Dec 2026.
     /// </summary>
     public bool Recipes { get; init; } = true;
+    /// <summary>slm.planner (19 Dec 2026): v1, tool calls with the whole screen and all tools; v2, the short planner (<see cref="Assist.V2.ShortPlanner"/>). Requests with a picture are always v1.</summary>
+    public PlannerVersion Planner { get; init; } = PlannerVersion.V1;
+    /// <summary>slm.short_controls: most controls the short planner is shown, the ones that fit the words first. 0 to 60.</summary>
+    public int ShortControls { get; init; } = 20;
+    /// <summary>slm.short_examples: solved requests nearest to the words that go with a short request, besides the fixed ones. 0 to 20.</summary>
+    public int ShortExamples { get; init; } = 10;
 
     /// <summary>
     /// slm.tool_model may list several aliases, best first ("qwen3.5-4b, qwen3-4b"): the first one
@@ -452,6 +458,9 @@ public sealed record UnderstandConfig
         return runs;
     }
 }
+
+/// <summary>understand.yaml slm.planner (19 Dec 2026).</summary>
+public enum PlannerVersion { V1, V2 }
 
 /// <summary>understand.yaml slm.recent_commands (Phase 1, 17 Dec 2026).</summary>
 public enum RecentCommandsMode

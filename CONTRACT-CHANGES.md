@@ -397,3 +397,11 @@ All additive. Three new switches in data/understand.yaml, all off by default
 `$env:ASSISTANT_SWITCHES` and `$env:ASSISTANT_SLM_RUNTIME` no longer exist. The sections above keep
 the old names as history. No message changed; `confirm.ask` no longer has the reason `slm`, and
 no intent carries `slm_continues` or `slm_mode: tool_calls`.
+
+## Open windows for the short planner (19 Dec 2026)
+
+- **`screen.snapshot.open_windows`** (optional array of up to 10, the window in front first):
+  `{app, title, minimized?}`, the title without the app's name and at most 40 characters. Left out
+  when the screen model does not list them. Only Block 6b's short planner reads it.
+- `open_apps` and `minimized_apps` now name packaged apps (Calculator, Settings) by their window
+  titles; before they could all read "Application Frame Host".

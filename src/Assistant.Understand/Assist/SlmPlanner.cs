@@ -843,7 +843,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// the person, never from the model. Numbers pass ("six" may come back as 6).
     /// </summary>
     /// <param name="relatedClicks">slm.related_clicks: also leave out clicks on controls unrelated to the words (<see cref="Unrelated"/>).</param>
-    public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false)
+    public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false, bool whole = true)
     {
         var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         dropped = [];
@@ -866,7 +866,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     .Where(w => !w.All(char.IsDigit)).ToList();
                 // Words never said; or the whole utterance as the text ("send my love to everyone at
                 // home" in command mode, live bench): said, but not asked to be typed.
-                if (words.Count > 0 && (words.Count(said.Contains) < Math.Ceiling(words.Count * 0.6) || words.Count >= 0.85 * said.Count))
+                if (words.Count > 0 && (words.Count(said.Contains) < Math.Ceiling(words.Count * 0.6) || words.Count >= 0.85 * said.Count && !AsksToWriteThis(heard)))
                 {
                     SlmRepairs.Hit("type_text dropped: words not said");
                     dropped.Add(Describe(step));
@@ -910,7 +910,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 continue;
             }
             else if (step.Tool == Window && step.Text("action")?.ToLowerInvariant() is { } action
-                && WindowWords.TryGetValue(action, out var cues) && !cues.Any(c => Contains(said, c)))
+                && WindowWords.TryGetValue(action, out var cues) && !cues.Any(c => Contains(said, c)) && !(whole && steps.Count == 1 && NamesSaidApp(step, said)))
             {
                 // A window step nobody asked for (live bench: "show me my sent items" planned
                 // maximize first; "go back to chrome" planned minimize first).
@@ -924,6 +924,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     }
 
     // ---- Goal fixes (17 Dec 2026, behind slm.related_clicks and slm.cover_all) ----------------
+
+    /// <summary>
+    /// "write the meeting is moved to friday" (19 Dec 2026): the first word says the rest is to be written, so
+    /// text that is nearly the whole sentence is right, not talk taken for dictation.
+    /// </summary>
+    public static bool AsksToWriteThis(string heard) =>
+        TextNorm.Parts(TextNorm.Simplify(heard)).FirstOrDefault(w => w is not ("please" or "can" or "could" or "you" or "now" or "and" or "then" or "okay" or "just")) is "write" or "type";
 
     private static readonly string[] SaveWords = ["save", "saved", "saving", "store", "keep", "file"];
 
@@ -979,7 +986,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             UiInvoke or UiToggle or UiSelect or UiExpand => Plain(step.Args["target"]),
             _ => null,
         };
-        if (string.IsNullOrWhiteSpace(name)) return false;
+        if (string.IsNullOrWhiteSpace(name) || FromRecipe(step)) return false; // a recipe names the button, not the person
         var words = TextNorm.Simplify(name).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(w => !ControlFiller.Contains(w)).ToList();
         if (words.Count == 0 || words.All(LeadsOn.Contains)) return false;
@@ -996,6 +1003,14 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         }
         return !words.Any(w => w.All(char.IsDigit) ? said.Contains(w) : heard.Any(h => SameStem(w, h)));
     }
+
+    /// <summary>
+    /// The window step is on an app the person named (19 Dec 2026: "i don't need the calculator any more" was planned
+    /// as close calculator and dropped for want of a word like "close"). As the whole plan it is the model's reading of
+    /// the request, not a stray step beside it.
+    /// </summary>
+    private static bool NamesSaidApp(PlannedStep step, HashSet<string> said) =>
+        step.Text("app") is { } app && TextNorm.Simplify(app).Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } words && words.All(said.Contains);
 
     private static bool IsClick(PlannedStep step) => step.Tool is Click or UiInvoke or UiToggle or UiSelect or UiExpand;
 
@@ -1389,8 +1404,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         string? inFront = screen.FocusedApp.Name;
         string? minimized = null;
         var moved = false;
-        foreach (var step in steps)
+        foreach (var planned in steps)
         {
+            var step = AtOpenWindow(planned, screen);
             var args = (JsonObject)step.Args.DeepClone();
             // focus_field on the field that already has focus, before any window change (live bench): a no-op step.
             if (step.Tool == FocusField && !moved && steps.Count > 1 && screen.FocusedField is { } focused
@@ -1443,6 +1459,29 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         }
         return result;
     }
+
+    /// <summary>
+    /// 19 Dec 2026 (goal bench: "go back to my note" opened an app called "note"): a name that is no app but fits an
+    /// open window, by its app ("note", Notepad) or by every word being in its title ("letter", Word - Letter.docx),
+    /// means that window's app. Names of real apps are left as they are.
+    /// </summary>
+    private PlannedStep AtOpenWindow(PlannedStep step, ScreenSnapshot screen)
+    {
+        if (step.Tool is not (OpenApp or SwitchApp or Window) || step.Text("app") is not { } app || screen.OpenWindows is not { Count: > 0 } windows) return step;
+        var name = TextNorm.Simplify(app);
+        if (name.Length < 3 || IsKnownApp?.Invoke(name) == true || appAliases.ContainsKey(name) || windows.Any(w => TextNorm.Simplify(w.App) == name)) return step;
+        var words = TextNorm.Parts(name);
+        var fit = windows.FirstOrDefault(w => TextNorm.Simplify(w.App) is var open && (open.StartsWith(name, StringComparison.Ordinal) || name.StartsWith(open + " ", StringComparison.Ordinal))) // "excel budget", as it is listed
+            ?? windows.FirstOrDefault(w => TextNorm.Parts(TextNorm.Simplify(w.Title.Replace('.', ' '))).ToHashSet(StringComparer.Ordinal).IsSupersetOf(words));
+        if (fit is null) return step;
+        SlmRepairs.Hit("app name read as an open window");
+        var args = (JsonObject)step.Args.DeepClone();
+        args["app"] = fit.App;
+        return step with { Args = args };
+    }
+
+    /// <summary>Whether a simplified name is an app this PC has or the data names.</summary>
+    public Func<string, bool>? IsKnownApp { get; init; }
 
     private bool IsApp(string said, string app, ScreenSnapshot screen)
     {

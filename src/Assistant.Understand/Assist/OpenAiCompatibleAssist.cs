@@ -241,6 +241,17 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         if (!_available || BaseUrl is null || ToolModelId is null) return null;
         if (!await EnterAsync(request.Prewarm, ct).ConfigureAwait(false)) return null;
         var watch = Stopwatch.StartNew();
+        if (request.ReadLines is not null)
+        {
+            try
+            {
+                return await LinesAsync(request, watch, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _one.Release();
+            }
+        }
         var body = new JsonObject
         {
             ["model"] = ModelFor(request),
@@ -302,6 +313,77 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         }
     }
 
+
+    /// <summary>The short planner's request (slm.planner: v2): example turns, no tools, the answer read as step lines.</summary>
+    private async Task<SlmToolReply?> LinesAsync(SlmToolRequest request, Stopwatch watch, CancellationToken ct)
+    {
+        var messages = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt });
+        foreach (var (user, assistant) in request.Turns)
+        {
+            messages.Add(new JsonObject { ["role"] = "user", ["content"] = user });
+            messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = assistant });
+        }
+        messages.Add(new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt });
+        var body = new JsonObject
+        {
+            ["model"] = ModelFor(request),
+            ["temperature"] = 0,
+            ["max_tokens"] = request.MaxTokens,
+            ["messages"] = messages,
+        };
+        ThinkingOff(body);
+        if (request.Sample) Sampling(body, _config.Sampling);
+        try
+        {
+            using var response = await _http.PostAsJsonAsync($"{BaseUrl}/chat/completions", body, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+            if (json?["choices"]?[0]?["message"] is not { } message) return null;
+            IsWarm = true;
+            var content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text.Trim() : "";
+            var reply = new SlmToolReply(request.ReadLines!(content), content)
+            {
+                Model = body["model"]!.GetValue<string>(),
+                LatencyMs = watch.ElapsedMilliseconds,
+                FirstCallMs = watch.ElapsedMilliseconds,
+                PromptTokens = json["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p) ? p : null,
+            };
+            Dump(body, reply);
+            return reply;
+        }
+        catch (HttpRequestException e)
+        {
+            MarkDown(e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// For measuring only: with the environment variable ASSISTANT_SLM_DUMP set to a folder, each planner request
+    /// and its answer are written there. Off when unset; the files hold what was said and what is on screen.
+    /// </summary>
+    private static void Dump(JsonObject body, SlmToolReply reply)
+    {
+        if (Environment.GetEnvironmentVariable("ASSISTANT_SLM_DUMP") is not { Length: > 0 } folder) return;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var file = new JsonObject
+            {
+                ["request"] = body.DeepClone(),
+                ["answer"] = reply.Content,
+                ["calls"] = new JsonArray([.. reply.Calls.Select(c => (JsonNode?)$"{c.Name}({c.RawArguments})")]),
+                ["prompt_tokens"] = reply.PromptTokens,
+                ["first_call_ms"] = reply.FirstCallMs,
+                ["total_ms"] = reply.LatencyMs,
+            };
+            File.WriteAllText(Path.Combine(folder, $"{DateTime.Now:HHmmss-fff}.json"), file.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (IOException)
+        {
+            // Measuring only.
+        }
+    }
 
     /// <summary>
     /// Phase 3: the tool request streamed. Each call goes to the request's OnCall as soon as it is
@@ -369,7 +451,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 }
             }
             IsWarm = true;
-            return new SlmToolReply([.. reader.Completed], reader.Content)
+            var answer = new SlmToolReply([.. reader.Completed], reader.Content)
             {
                 Model = body["model"]!.GetValue<string>(),
                 LatencyMs = watch.ElapsedMilliseconds,
@@ -377,6 +459,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 Cut = cut,
                 FirstCallMs = firstCall,
             };
+            Dump(body, answer);
+            return answer;
         }
         catch (HttpRequestException e)
         {

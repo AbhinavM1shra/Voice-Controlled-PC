@@ -59,7 +59,10 @@ param(
     [string]$Ovms = "$env:USERPROFILE\ovms\ovms.exe",
     [string]$Repository,
     [string]$CacheDir,
-    [int]$Port = 8000
+    [int]$Port = 8000,
+    # Prompt tokens read in one go (Qwen35). 19 Dec 2026, 82 planner commands on the Arc 140V: 2048 gave a median of
+    # 582 ms, OVMS's own default of 256 gave 666 and 732 ms, with the same score. 0 = what the model's graph says.
+    [int]$MaxBatchedTokens = 2048
 )
 $ErrorActionPreference = 'Stop'
 
@@ -123,8 +126,21 @@ if ($Model -eq 'Qwen35') {
         throw "$qwen35Path\graph.pbtxt has no tool parser, so tool calls would come back as text. Rewrite the graph (no new download):`n  $qwen35Pull --overwrite_models"
     }
     New-Item -ItemType Directory -Force $CacheDir | Out-Null
+    $served = $qwen35Path
+    if ($MaxBatchedTokens -gt 0) {
+        # The model's graph with this one setting added, in a temp folder: the model's own folder is not changed.
+        $graph = [IO.File]::ReadAllText((Join-Path (Resolve-Path $qwen35Path) 'graph.pbtxt'))
+        $weights = (Resolve-Path $qwen35Path).Path.Replace('\', '/')
+        if ($graph -match 'models_path:\s*"\./"' -and $graph -notmatch 'max_num_batched_tokens') {
+            $graph = $graph -replace 'models_path:\s*"\./"', "models_path: `"$weights`", max_num_batched_tokens: $MaxBatchedTokens"
+            $served = Join-Path ([IO.Path]::GetTempPath()) 'assistant-ovms-qwen35'
+            New-Item -ItemType Directory -Force $served | Out-Null
+            [IO.File]::WriteAllText((Join-Path $served 'graph.pbtxt'), $graph)
+        }
+        else { Write-Host "The model's graph.pbtxt sets its own batch size or path; served as it is." }
+    }
     Write-Host "Block 6b (tool calls, sees the window): $qwen35 on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
-    & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $qwen35Path --model_name $qwen35 --cache_dir $CacheDir
+    & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $served --model_name $qwen35 --cache_dir $CacheDir
     return
 }
 

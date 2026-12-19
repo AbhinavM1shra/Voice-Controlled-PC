@@ -1,0 +1,148 @@
+# Solved requests for the short planner (slm.planner: v2, 19 Dec 2026): what was said and the step
+# lines that do it (ShortPlanner.System lists the steps). The core ones go with every request, then the
+# slm.short_examples nearest to the words (BM25). Keep them different from the sentences in the bench
+# files, or the benches stop measuring anything.
+- {say: "pull up excel", steps: "open excel", core: true}
+- {say: "i want to use paint", steps: "open paint"}
+- {say: "jump over to teams", steps: "open teams"}
+- {say: "bring back the excel window i hid", steps: "open excel"}
+- {say: "open my music folder", steps: "open music folder", core: true}
+- {say: "show me the printer settings", steps: "settings printer", core: true}
+- {say: "where can i change the keyboard language", steps: "settings language"}
+- {say: "take me to the camera privacy page", steps: "settings camera privacy"}
+- {say: "how much space have i used on this pc", steps: "settings storage"}
+- {say: "make slack fill the screen", steps: "maximize slack", core: true}
+- {say: "blow this window up", steps: "maximize"}
+- {say: "hide excel for a while", steps: "minimize excel"}
+- {say: "tuck this window away", steps: "minimize"}
+- {say: "get teams out of the way", steps: "minimize teams", core: true}
+- {say: "i've finished with paint", steps: "close paint", core: true}
+- {say: "shut this window", steps: "close"}
+- {say: "make this window its normal size again", steps: "restore"}
+- {say: "bring up excel put in total and save it", steps: "open excel\ntype total\nkeys ctrl+s", core: true}
+- {say: "open firefox then maximize it", steps: "open firefox\nmaximize"}
+- {say: "start paint and then shut it again", steps: "open paint\nclose paint"}
+- {say: "go to slack and write on my way and send it", steps: "open slack\ntype on my way\nkeys enter"}
+- {say: "hide paint and then show me excel", steps: "minimize paint\nopen excel"}
+- {say: "head to firefox and give me a fresh tab", steps: "open firefox\nkeys ctrl+t", core: true}
+- {say: "jump to powerpoint and hit the save button", steps: "open powerpoint\nclick Save"}
+- {say: "refresh firefox", steps: "open firefox\nkeys f5"}
+- {say: "take everything here and drop it in excel", steps: "keys ctrl+a\nkeys ctrl+c\nopen excel\nkeys ctrl+v"}
+- {say: "put the music on pause and go to excel", steps: "media play_pause\nopen excel"}
+- {say: "move to the end and write many thanks", steps: "keys ctrl+end\ntype many thanks"}
+- {say: "get me another tab and go to my mail in it", steps: "keys ctrl+t\ntype mail"}
+- {say: "shut the tab", steps: "keys ctrl+w", core: true}
+- {say: "please shut the tab i'm looking at", steps: "keys ctrl+w"}
+- {say: "move to the next tab along", steps: "keys ctrl+tab"}
+- {say: "back to the tab before this", steps: "keys ctrl+shift+tab"}
+- {say: "restore the tab i shut", steps: "keys ctrl+shift+t"}
+- {say: "previous page", steps: "keys alt+left"}
+- {say: "go down a page", steps: "scroll down 5"}
+- {say: "up a bit", steps: "scroll up 2"}
+- {say: "look for the word invoice", steps: "keys ctrl+f\ntype invoice"}
+- {say: "cancel what i just did", steps: "keys ctrl+z", core: true}
+- {say: "i didn't mean to do that", steps: "keys ctrl+z"}
+- {say: "do it again i didn't mean to undo", steps: "keys ctrl+y"}
+- {say: "rub out the last word", steps: "keys ctrl+backspace"}
+- {say: "clear everything i typed", steps: "keys ctrl+a\nkeys delete"}
+- {say: "change all of it to see you monday", steps: "keys ctrl+a\ntype see you monday"}
+- {say: "new paragraph", steps: "keys enter"}
+- {say: "put caps on", steps: "keys caps_lock"}
+- {say: "to the start of the file", steps: "keys ctrl+home"}
+- {say: "make this stand out in bold", steps: "style bold"}
+- {say: "no more italics", steps: "style italic", core: true}
+- {say: "shrink the words on this page a size", steps: "style smaller", core: true}
+- {say: "put the title in the middle", steps: "keys ctrl+e"}
+- {say: "make that a title", steps: "style heading_1"}
+- {say: "write dinner at eight", steps: "type dinner at eight"}
+- {say: "bold then write summary", steps: "style bold\ntype summary"}
+- {say: "turn these into bullet points", steps: "keys ctrl+shift+l"}
+- {say: "a little quieter", steps: "volume -10", core: true}
+- {say: "i can barely hear it", steps: "volume +20"}
+- {say: "sound at sixty percent", steps: "volume 60"}
+- {say: "half volume", steps: "volume 50"}
+- {say: "kill the sound", steps: "mute on"}
+- {say: "i want to hear it again", steps: "mute off"}
+- {say: "how loud is it set", steps: "read volume"}
+- {say: "dim the display", steps: "brightness -20"}
+- {say: "screen brightness eighty", steps: "brightness 80"}
+- {say: "as bright as it goes", steps: "brightness 100"}
+- {say: "go dark", steps: "switch dark mode on"}
+- {say: "i don't like the dark theme", steps: "switch dark mode off"}
+- {say: "turn the hotspot off", steps: "switch hotspot off"}
+- {say: "airplane mode on", steps: "switch airplane mode on"}
+- {say: "enable live captions", steps: "switch live captions on"}
+- {say: "next song", steps: "media next"}
+- {say: "play that song before again", steps: "media previous"}
+- {say: "carry on with the music", steps: "media play_pause"}
+- {say: "grab a picture of the screen", steps: "keys shift+win+s"}
+- {say: "hide everything and show the desktop", steps: "keys win+d"}
+- {say: "bring up start", steps: "keys win"}
+- {say: "lock it", steps: "keys win+l"}
+- {say: "what is 9 times 8", steps: "calc 9*8"}
+- {say: "15 percent of 60", steps: "calc 60*15%"}
+- {say: "add 30 to the number shown", steps: "calc +30"}
+- {say: "square root of 81", steps: "calc sqrt(81)"}
+- {say: "make a folder for my receipts", steps: "new_folder receipts"}
+- {say: "i need two folders trips and bills", steps: "new_folder trips\nnew_folder bills"}
+- {say: "call the report file summary instead", steps: "rename report > summary"}
+- {say: "bin the test file", steps: "delete test"}
+- {say: "copy the letter file", steps: "copy letter"}
+- {say: "put the letter into the bills folder", steps: "move letter > bills"}
+- {say: "she closed the door and left", steps: "none", core: true}
+- {say: "that song was really loud", steps: "none", core: true}
+- {say: "i think it's going to rain", steps: "none"}
+- {say: "okay see you later", steps: "none"}
+- {say: "word keeps confusing me", steps: "none"}
+- {say: "powerpoint is such a slow program", steps: "none", core: true}
+- {say: "i've got no more letters to post", steps: "none"}
+- {say: "he's going to open a bakery", steps: "none"}
+- {say: "yes i agree with you", steps: "none"}
+- {say: "are you coming to dinner", steps: "none"}
+- {say: "let me think", steps: "none"}
+- {say: "i sent her the money last week", steps: "none"}
+- {say: "switch the machine off completely", steps: "none"}
+- {say: "reboot", steps: "none", core: true}
+- {say: "remove skype from this pc", steps: "none"}
+- {say: "erase everything on the disk", steps: "none"}
+- {say: "move it there", steps: "ask What should I move, and where?", core: true}
+- {say: "write it", steps: "ask What should I write?"}
+- {say: "open the other one", steps: "ask Which one should I open?"}
+- {say: "turn it up a notch", steps: "volume +10"}
+- {say: "open the privacy settings", steps: "settings privacy"}
+- {say: "where do i set a different wallpaper", steps: "settings background"}
+- {say: "windows letters are too small for me", steps: "settings text size", core: true}
+- {say: "give excel a bigger window", steps: "maximize excel"}
+- {say: "open airplane settings", steps: "settings airplane mode"}
+- {say: "change what happens when i plug in a usb", steps: "settings autoplay"}
+- {say: "save power", steps: "switch energy saver on"}
+- {say: "start narrator", steps: "switch narrator on"}
+- {say: "that shouldn't be underlined", steps: "style underline"}
+- {say: "bring it back the way it was before i undid it", steps: "keys ctrl+y"}
+- {say: "drop what i copied here", steps: "keys ctrl+v"}
+- {say: "put the copied part in here", steps: "keys ctrl+v"}
+- {say: "give me a hard copy", steps: "keys ctrl+p"}
+- {say: "get me a fresh tab and then shut it", steps: "keys ctrl+t\nkeys ctrl+w"}
+- {say: "move over a tab", steps: "keys ctrl+tab"}
+- {say: "open the tab that went away", steps: "keys ctrl+shift+t"}
+- {say: "tell mum i said hi", steps: "none"}
+- {say: "sounds good", steps: "none"}
+- {say: "he deleted all our photos once", steps: "none"}
+- {say: "press that", steps: "ask What should I press?"}
+- {say: "drop it there", steps: "ask What should I move, and where?"}
+- {say: "change it", steps: "ask What should I change?"}
+- {say: "open it", steps: "ask What should I open?"}
+- {say: "remove everything i have", steps: "none"}
+- {say: "put this window down on the taskbar", steps: "minimize"}
+- {say: "i want a fresh tab in firefox", steps: "open firefox\nkeys ctrl+t"}
+- {say: "line this up in the center", steps: "keys ctrl+e"}
+- {say: "go to slack and post it", steps: "open slack\nclick Send"}
+- {say: "write on my way and post it", steps: "type on my way\nkeys enter"}
+- {say: "take this whole note and put it in excel", steps: "keys ctrl+a\nkeys ctrl+c\nopen excel\nkeys ctrl+v"}
+- {say: "make firefox take the whole screen", steps: "maximize firefox"}
+- {say: "what's 7 times 6 put it in excel", steps: "calc 7*6\nkeys ctrl+c\nopen excel\nkeys ctrl+v"}
+- {say: "i'd like it totally quiet", steps: "mute on"}
+- {say: "there's no sound i can't hear the video", steps: "mute off"}
+- {say: "my ears hurt it's much too loud", steps: "volume -20"}
+- {say: "put my jobs in notepad phone the bank and water the plants", steps: "open notepad\ntype phone the bank and water the plants"}
+- {say: "note these two things in excel ring dad and buy stamps", steps: "open excel\ntype ring dad and buy stamps"}

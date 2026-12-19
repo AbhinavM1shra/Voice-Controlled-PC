@@ -48,6 +48,12 @@ public interface ILanguageAssist
 public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, System.Text.Json.Nodes.JsonArray Tools, int MaxTokens, string Heard,
     bool Prewarm = false)
 {
+    /// <summary>The short planner (slm.planner: v2): question and answer turns sent between the system part and the user part.</summary>
+    public IReadOnlyList<(string User, string Assistant)> Turns { get; init; } = [];
+
+    /// <summary>The short planner: no tools are sent, and this reads the answer's lines as calls. Not streamed: a whole plan is a few tokens.</summary>
+    public Func<string, IReadOnlyList<SlmToolCall>>? ReadLines { get; init; }
+
     /// <summary>Ask for a streamed answer; each call is reported to <see cref="OnCall"/> as soon as it is complete.</summary>
     public bool Stream { get; init; }
 

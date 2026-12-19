@@ -95,4 +95,12 @@ public class ScreenReadingTests
         Assert.Equal([ControlPattern.Toggle], controls[1].Patterns);
         Assert.Equal([110, 110, 20, 20], controls[1].Rect);
     }
+
+    [Theory]
+    [InlineData("Letter.docx - Word", "Word", "Letter.docx")]
+    [InlineData("News - Google Chrome", "Google Chrome", "News")]
+    [InlineData("Calculator", "Calculator", "")]
+    [InlineData("Artist - Song", "Spotify", "Artist - Song")]
+    public void A_short_title_leaves_out_the_apps_name(string title, string app, string expected) =>
+        Assert.Equal(expected, ScreenReading.ShortTitle(title, app));
 }

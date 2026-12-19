@@ -22,6 +22,10 @@ public sealed class PlannerCase
     public string Expect { get; set; } = "";
     /// <summary>Other wordings of the same request, with the same expected plans (17 Dec 2026).</summary>
     public List<string> Variants { get; set; } = [];
+    /// <summary>A real app's saved screen (BenchScreens, 19 Dec 2026) instead of a harness one, by name.</summary>
+    public string? On { get; set; }
+    /// <summary>With On: the open windows, front first, "App - title", "(hidden)" after a minimised one.</summary>
+    public List<string> Open { get; set; } = [];
 
     public FakeApp Screen => App?.ToLowerInvariant() switch
     {
@@ -47,7 +51,7 @@ public static class PlannerBench
 {
     public static async Task<int> RunAsync(UnderstandData data, BenchOptions options)
     {
-        var cases = PlannerCase.Load(Path.Combine(options.Root, "data", "planner-bench.yaml"))
+        var cases = PlannerCase.Load(Path.Combine(options.Root, "data", options.Cases ?? "planner-bench.yaml"))
             .Where(c => options.Only is null || c.Category.Equals(options.Only, StringComparison.OrdinalIgnoreCase)).ToList();
         var assist = LanguageAssist.Create(data.Config.Slm);
         if (assist is OpenAiCompatibleAssist remote) await remote.WaitForCheckAsync(TimeSpan.FromSeconds(15));
@@ -69,7 +73,7 @@ public static class PlannerBench
             {
                 for (var i = 0; i < options.Repeat; i++)
                 {
-                    var answer = await AskAsync(data, assist, c, words, look);
+                    var answer = await AskAsync(data, assist, c, words, look, options);
                     runs.Add(answer);
                     Console.WriteLine($"{(answer.Ok ? "ok  " : "MISS")} [{c.Category}] \"{words}\" #{i + 1} -> {answer.Plan} ({answer.Ms} ms)");
                 }
@@ -82,11 +86,13 @@ public static class PlannerBench
     /// <summary>One answer to one wording.</summary>
     public sealed record Answer(PlannerCase Case, string Words, string Plan, bool Ok, bool Valid, long Ms, long? FirstCallMs, int? PromptTokens, int Repaired, string Raw);
 
-    private static async Task<Answer> AskAsync(UnderstandData data, ILanguageAssist assist, PlannerCase c, string words, bool look)
+    private static async Task<Answer> AskAsync(UnderstandData data, ILanguageAssist assist, PlannerCase c, string words, bool look, BenchOptions options)
     {
         var clock = new ScriptedClock(9_500);
-        var screen = new FakeScreenModel(clock, c.Screen);
-        screen.SetFieldFocused(c.Field);
+        var harness = new FakeScreenModel(clock, c.Screen);
+        harness.SetFieldFocused(c.Field);
+        var screen = c.On is { } on ? BenchScreens.Load(options.Root, on, c.Open) with { TMs = 9_500, SnapshotId = 900 } : options.Open.Count == 0 ? harness.Current
+            : BenchScreens.WithOpen(harness.Current, [harness.Current.FocusedApp.Name, .. options.Open]);
         var pipeline = new UnderstandPipeline(data, new ScriptedClock(10_000), assist: assist);
         var planner = pipeline.Escalation.Planner;
         var config = data.Config.Slm;
@@ -97,8 +103,10 @@ public static class PlannerBench
             try
             {
                 using var cts = new CancellationTokenSource(config.PlanBudgetMs + config.MaxPlanSteps * config.StepBudgetMs);
+                if (config.Planner == PlannerVersion.V2)
+                    return await assist.CallToolsAsync(pipeline.Escalation.ShortRequest(words, screen, pipeline.State, user.Length == 0 ? null : user), cts.Token);
                 return await assist.CallToolsAsync(new SlmToolRequest(planner.SystemFor(false), user,
-                    planner.Subset(planner.Tools(vision: false, look: look), screen.Current), 480, words)
+                    planner.Subset(planner.Tools(vision: false, look: look), screen), 480, words)
                 {
                     Stream = true,
                     StepBudgetMs = config.StepBudgetMs,
@@ -117,12 +125,13 @@ public static class PlannerBench
             problem = null;
             calls = r is null ? [] : SlmTools.Calls(r);
             return calls.Count == 0 ? [] : planner.Read(calls, out problem) is { } read
-                ? planner.AimAtApps(SlmPlanner.KeepSaid(read, words, out _, config.RelatedClicks), screen.Current) : null;
+                ? planner.AimAtApps(SlmPlanner.KeepSaid(read, words, out _, config.RelatedClicks), screen) : null;
         }
         static string Raw(IReadOnlyList<SlmToolCall> calls, SlmToolReply? r) =>
             string.Join("; ", calls.Select(x => $"{x.Name}({x.RawArguments})")) + (r?.Content is { Length: > 0 } text ? $" \"{text.ReplaceLineEndings(" ")}\"" : "");
 
-        var user = planner.User(words, screen.Current, pipeline.State);
+        var v2 = config.Planner == PlannerVersion.V2; // Ask then takes only what comes after the screen
+        var user = v2 ? "" : planner.User(words, screen, pipeline.State);
         var reply = await Ask(user);
         var firstCallMs = reply?.FirstCallMs;
         var steps = Plan(reply, out var calls, out var problem);
@@ -131,7 +140,7 @@ public static class PlannerBench
         if (config.CoverAll && steps is not null && SlmPlanner.Parts(words) is { Count: > 1 } parts && SlmPlanner.Asked(steps) < parts.Count && calls.Count > 0)
         {
             SlmRepairs.Hit("cover_all: asked again for the parts left out");
-            reply = await Ask(user + SlmPlanner.Missing(string.Join("; ", calls.Select(x => $"{x.Name}({x.RawArguments})")), parts));
+            reply = await Ask(v2 ? Assistant.Understand.Assist.V2.ShortPlanner.Missing(reply!.Content, parts) : user + SlmPlanner.Missing(string.Join("; ", calls.Select(x => $"{x.Name}({x.RawArguments})")), parts));
             steps = Plan(reply, out calls, out problem);
             raw += " || " + Raw(calls, reply);
         }
@@ -246,7 +255,7 @@ public static class PlannerBench
         var n => n.ToJsonString(),
     };
 
-    /// <summary>"open_app:notepad > type_text:hello world": same tools in order, each key contained (case and punctuation aside).</summary>
+    /// <summary>"open_app:notepad > type_text:hello world": same tools in order, each key contained (case and punctuation aside), or, written "type_text:=+15=", exactly that (case and spaces aside).</summary>
     public static bool Matches(string expected, IReadOnlyList<PlannedStep> steps)
     {
         if (expected == "none") return steps.Count == 0;
@@ -256,6 +265,11 @@ public static class PlannerBench
         {
             var parts = want[i].Split(':', 2);
             if (Same(parts[0]) != Same(steps[i].Tool)) return false;
+            if (parts.Length == 2 && parts[1].StartsWith('='))
+            {
+                if (!Exact(parts[1][1..]).Equals(Exact(Key(steps[i]) ?? ""), StringComparison.OrdinalIgnoreCase)) return false;
+                continue;
+            }
             if (parts.Length == 2 && !Plain(Key(steps[i]) ?? "").Contains(Plain(parts[1]), StringComparison.Ordinal)) return false;
         }
         return true;
@@ -268,6 +282,8 @@ public static class PlannerBench
         SlmPlanner.UiInvoke or SlmPlanner.UiSelect or SlmPlanner.UiToggle or SlmPlanner.UiExpand => SlmPlanner.Click,
         _ => tool,
     };
+
+    private static string Exact(string s) => s.Replace(" ", "", StringComparison.Ordinal);
 
     private static string Plain(string s) => new([.. s.ToLowerInvariant().Where(ch => char.IsLetterOrDigit(ch) || ch == ' ' || ch == '+')]);
 

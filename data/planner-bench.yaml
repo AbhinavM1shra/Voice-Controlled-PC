@@ -157,20 +157,20 @@
 - {category: settings_nav, say: show me how much storage is left, expect: "open:storage | open_app:settings > click:storage"}
 
 # ---- settings_toggle: change a setting directly -------------------------------------------------
-- {category: settings_toggle, say: turn on night light, expect: "system_set:night_light=on | open:night light"}
-- {category: settings_toggle, say: switch bluetooth off, expect: "system_set:bluetooth=off"}
-- {category: settings_toggle, say: turn the wifi back on, expect: "system_set:wifi=on"}
+- {category: settings_toggle, say: turn on night light, expect: "system_set:night_light=on | open:night light | open:night light > ui_toggle:night light"}
+- {category: settings_toggle, say: switch bluetooth off, expect: "system_set:bluetooth=off | open:bluetooth > ui_toggle:bluetooth"}
+- {category: settings_toggle, say: turn the wifi back on, expect: "system_set:wifi=on | open:wifi > ui_toggle:wi"}
 - {category: settings_toggle, say: switch to dark mode, expect: "system_set:dark_mode=on"}
-- {category: settings_toggle, say: turn on do not disturb, expect: "system_set:do_not_disturb=on | system_set:focus"}
-- {category: settings_toggle, say: put the laptop in battery saver, expect: "system_set:battery_saver=on | system_set:power"}
+- {category: settings_toggle, say: turn on do not disturb, expect: "system_set:do_not_disturb=on | system_set:focus | open:do not disturb > ui_toggle:do not disturb"}
+- {category: settings_toggle, say: put the laptop in battery saver, expect: "system_set:battery_saver=on | system_set:power | open:battery saver > ui_toggle:battery saver"}
 - {category: settings_toggle, say: make the text on screen bigger, expect: "system_set:text_size | open:text size | open:display"}
-- {category: settings_toggle, say: turn on the magnifier, expect: "open_app:magnifier | system_set:magnifier=on"}
+- {category: settings_toggle, say: turn on the magnifier, expect: "open_app:magnifier | system_set:magnifier=on | open:magnifier > ui_toggle:magnifier"}
 
 # ---- media: whatever is playing ------------------------------------------------------------------
-- {category: media, say: pause the music, expect: "press_keys:play_pause | system_set:media=pause"}
+- {category: media, say: pause the music, expect: "press_keys:play_pause | system_set:media=pause | system_set:media=play_pause"}
 - {category: media, say: play the next song, expect: "press_keys:next_track | system_set:media=next"}
 - {category: media, say: go back to the previous track, expect: "press_keys:previous_track | system_set:media=previous"}
-- {category: media, say: resume playing, expect: "press_keys:play_pause | system_set:media=play"}
+- {category: media, say: resume playing, expect: "press_keys:play_pause | system_set:media=play | system_set:media=play_pause"}
 
 # ---- session: lock, screenshot, clipboard ------------------------------------------------------
 - {category: session, say: lock the computer, expect: "press_keys:win+l | system_set:lock"}

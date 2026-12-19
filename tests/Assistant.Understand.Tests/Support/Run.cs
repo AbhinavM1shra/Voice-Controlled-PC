@@ -1,6 +1,7 @@
 using Assistant.Contracts;
 using Assistant.Contracts.Examples;
 using Assistant.Harness;
+using Assistant.Understand.Config;
 
 namespace Assistant.Understand.Tests.Support;
 
@@ -10,7 +11,16 @@ namespace Assistant.Understand.Tests.Support;
 /// </summary>
 public sealed class Run
 {
-    public static readonly UnderstandData Data = UnderstandData.Load();
+    private static readonly UnderstandData File = UnderstandData.Load();
+
+    /// <summary>
+    /// understand.yaml with the first planner (slm.planner: v1) and its goal check on: most planner tests are of its
+    /// requests. The short planner the file turns on is tested in ShortPlannerTests.
+    /// </summary>
+    public static readonly UnderstandData Data = File with
+    {
+        Config = File.Config with { Slm = File.Config.Slm with { Planner = PlannerVersion.V1, GoalAgent = true } },
+    };
 
     /// <summary>
     /// The planner on its own: the five goal switches off (on in understand.yaml since 19 Dec 2026), for

@@ -523,6 +523,21 @@
           ],
           "description": "Whether the cursor is inside a list the assistant started."
         },
+        "open_windows": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "properties": {
+              "app": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "description": "Without the app's name; empty when there is nothing else." },
+              "minimized": { "type": "boolean" }
+            },
+            "required": ["app", "title"],
+            "additionalProperties": false
+          },
+          "description": "Optional (19 Dec 2026): the open windows, the one in front first. Block 6b shows them to the model."
+        },
         "minimized_apps": {
           "type": "array",
           "maxItems": 12,

@@ -1,0 +1,1228 @@
+{
+  "type": "screen.snapshot",
+  "v": 1,
+  "t_ms": 0,
+  "snapshot_id": 0,
+  "focused_app": {
+    "process": "explorer.exe",
+    "name": "File Explorer",
+    "window_title": "bench-sandbox - File Explorer"
+  },
+  "focused_field": null,
+  "list_state": "none",
+  "controls": [
+    {
+      "id": "c1",
+      "name": "bench-sandbox - File Explorer",
+      "control_type": "Window",
+      "automation_id": "",
+      "rect": [
+        112,
+        252,
+        1139,
+        600
+      ],
+      "patterns": [
+        "window"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "c2",
+      "name": "Date modified",
+      "control_type": "Edit",
+      "automation_id": "System.DateModified",
+      "rect": [
+        585,
+        507,
+        162,
+        19
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c3",
+      "name": "draft",
+      "control_type": "ListItem",
+      "automation_id": "3",
+      "rect": [
+        293,
+        504,
+        675,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c4",
+      "name": "Explorer Pane",
+      "control_type": "Pane",
+      "automation_id": "main",
+      "rect": [
+        119,
+        388,
+        1126,
+        458
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c5",
+      "name": "Folder Layout Pane",
+      "control_type": "Pane",
+      "automation_id": "FolderLayoutContainer",
+      "rect": [
+        119,
+        388,
+        1126,
+        458
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c6",
+      "name": "notes",
+      "control_type": "ListItem",
+      "automation_id": "2",
+      "rect": [
+        293,
+        476,
+        675,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c7",
+      "name": "Items View",
+      "control_type": "List",
+      "automation_id": "",
+      "rect": [
+        279,
+        388,
+        966,
+        433
+      ],
+      "patterns": [
+        "value",
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c8",
+      "name": "old",
+      "control_type": "ListItem",
+      "automation_id": "1",
+      "rect": [
+        293,
+        448,
+        675,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c9",
+      "name": "plan",
+      "control_type": "ListItem",
+      "automation_id": "0",
+      "rect": [
+        293,
+        420,
+        675,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c10",
+      "name": "Type",
+      "control_type": "Edit",
+      "automation_id": "System.ItemTypeText",
+      "rect": [
+        747,
+        507,
+        135,
+        19
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c11",
+      "name": "Date modified",
+      "control_type": "SplitButton",
+      "automation_id": "System.DateModified",
+      "rect": [
+        585,
+        388,
+        162,
+        26
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c12",
+      "name": "Filter dropdown",
+      "control_type": "Button",
+      "automation_id": "DropDown",
+      "rect": [
+        731,
+        388,
+        15,
+        26
+      ],
+      "patterns": [
+        "invoke",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c13",
+      "name": "Header",
+      "control_type": "Header",
+      "automation_id": "",
+      "rect": [
+        279,
+        388,
+        966,
+        26
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c14",
+      "name": "More options",
+      "control_type": "Button",
+      "automation_id": "MoreButton",
+      "rect": [
+        694,
+        341,
+        48,
+        46
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c15",
+      "name": "View",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        600,
+        341,
+        87,
+        46
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c16",
+      "name": "Type",
+      "control_type": "SplitButton",
+      "automation_id": "System.ItemTypeText",
+      "rect": [
+        747,
+        388,
+        135,
+        26
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c17",
+      "name": "Sort",
+      "control_type": "Button",
+      "automation_id": "SortAndGroupButton",
+      "rect": [
+        512,
+        341,
+        84,
+        46
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c18",
+      "name": "Name",
+      "control_type": "Edit",
+      "automation_id": "System.ItemNameDisplay",
+      "rect": [
+        315,
+        507,
+        270,
+        19
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c19",
+      "name": "BreadcrumbBarItemButton",
+      "control_type": "Button",
+      "automation_id": "PART_ItemButton",
+      "rect": [
+        671,
+        304,
+        43,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c20",
+      "name": "logs",
+      "control_type": "SplitButton",
+      "automation_id": "",
+      "rect": [
+        671,
+        304,
+        67,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c21",
+      "name": "Address Bar",
+      "control_type": "Edit",
+      "automation_id": "TextBox",
+      "rect": [
+        320,
+        300,
+        646,
+        32
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c22",
+      "name": "VC-PC",
+      "control_type": "SplitButton",
+      "automation_id": "",
+      "rect": [
+        591,
+        304,
+        81,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c23",
+      "name": "Size",
+      "control_type": "Edit",
+      "automation_id": "System.Size",
+      "rect": [
+        882,
+        507,
+        90,
+        19
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c24",
+      "name": "bench",
+      "control_type": "SplitButton",
+      "automation_id": "",
+      "rect": [
+        738,
+        304,
+        79,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c25",
+      "name": "Desktop",
+      "control_type": "SplitButton",
+      "automation_id": "",
+      "rect": [
+        498,
+        304,
+        93,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c26",
+      "name": "Status bar",
+      "control_type": "StatusBar",
+      "automation_id": "StatusBarModuleInner",
+      "rect": [
+        119,
+        821,
+        1126,
+        25
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c27",
+      "name": "Size",
+      "control_type": "SplitButton",
+      "automation_id": "System.Size",
+      "rect": [
+        882,
+        388,
+        90,
+        26
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c28",
+      "name": "Name",
+      "control_type": "SplitButton",
+      "automation_id": "System.ItemNameDisplay",
+      "rect": [
+        279,
+        388,
+        306,
+        26
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c29",
+      "name": "bench-sandbox",
+      "control_type": "SplitButton",
+      "automation_id": "",
+      "rect": [
+        817,
+        304,
+        114,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c30",
+      "name": "More",
+      "control_type": "SplitButton",
+      "automation_id": "",
+      "rect": [
+        467,
+        304,
+        31,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c31",
+      "name": "Start backup",
+      "control_type": "SplitButton",
+      "automation_id": "FirstCrumbStackPanel",
+      "rect": [
+        323,
+        304,
+        145,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c32",
+      "name": "Start backup",
+      "control_type": "Button",
+      "automation_id": "PART_FirstCrumb",
+      "rect": [
+        323,
+        304,
+        118,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c33",
+      "name": "Paste",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        317,
+        341,
+        40,
+        46
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c34",
+      "name": "Add New Tab",
+      "control_type": "Button",
+      "automation_id": "AddButton",
+      "rect": [
+        374,
+        265,
+        32,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c35",
+      "name": "Vertical",
+      "control_type": "ScrollBar",
+      "automation_id": "NonClientVerticalScrollBar",
+      "rect": [
+        258,
+        388,
+        9,
+        433
+      ],
+      "patterns": [
+        "range_value"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c36",
+      "name": "Close Tab",
+      "control_type": "Button",
+      "automation_id": "CloseButton",
+      "rect": [
+        331,
+        264,
+        32,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c37",
+      "name": "Line up",
+      "control_type": "Button",
+      "automation_id": "UpButton",
+      "rect": [
+        258,
+        388,
+        9,
+        17
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c38",
+      "name": "Refresh \"bench-sandbox\" (F5)",
+      "control_type": "Button",
+      "automation_id": "refreshButton",
+      "rect": [
+        274,
+        300,
+        32,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c39",
+      "name": "Search bench-sandbox",
+      "control_type": "Edit",
+      "automation_id": "TextBox",
+      "rect": [
+        973,
+        300,
+        261,
+        32
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c40",
+      "name": "Navigation Pane",
+      "control_type": "Tree",
+      "automation_id": "100",
+      "rect": [
+        121,
+        388,
+        154,
+        433
+      ],
+      "patterns": [
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c41",
+      "name": "Line down",
+      "control_type": "Button",
+      "automation_id": "DownButton",
+      "rect": [
+        258,
+        804,
+        9,
+        17
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c42",
+      "name": "Up to \"bench\" (Alt + Up Arrow)",
+      "control_type": "Button",
+      "automation_id": "upButton",
+      "rect": [
+        226,
+        300,
+        32,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c43",
+      "name": "Gallery",
+      "control_type": "TreeItem",
+      "automation_id": "",
+      "rect": [
+        170,
+        426,
+        39,
+        32
+      ],
+      "patterns": [
+        "expand_collapse",
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c44",
+      "name": "Home",
+      "control_type": "TreeItem",
+      "automation_id": "",
+      "rect": [
+        170,
+        394,
+        35,
+        32
+      ],
+      "patterns": [
+        "expand_collapse",
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c45",
+      "name": "bench-sandbox",
+      "control_type": "TabItem",
+      "automation_id": "",
+      "rect": [
+        123,
+        260,
+        248,
+        32
+      ],
+      "patterns": [
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "navigation",
+      "state": "selected"
+    },
+    {
+      "id": "c46",
+      "name": "Minimize",
+      "control_type": "Button",
+      "automation_id": "Minimize-Restore",
+      "rect": [
+        1105,
+        253,
+        47,
+        29
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "title_bar"
+    },
+    {
+      "id": "c47",
+      "name": "Details",
+      "control_type": "Button",
+      "automation_id": "DetailsPaneToggleButton",
+      "rect": [
+        1150,
+        341,
+        85,
+        46
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c48",
+      "name": "New",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        125,
+        341,
+        86,
+        46
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c49",
+      "name": "Maximize",
+      "control_type": "Button",
+      "automation_id": "Maximize-Restore",
+      "rect": [
+        1152,
+        253,
+        46,
+        29
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "title_bar"
+    },
+    {
+      "id": "c50",
+      "name": "Details",
+      "control_type": "RadioButton",
+      "automation_id": "ViewMode_Details",
+      "rect": [
+        1191,
+        821,
+        25,
+        25
+      ],
+      "patterns": [
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "selected"
+    },
+    {
+      "id": "c51",
+      "name": "Property Field",
+      "control_type": "Group",
+      "automation_id": "System.StatusBarViewItemCount",
+      "rect": [
+        126,
+        821,
+        53,
+        25
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c52",
+      "name": "4 items",
+      "control_type": "Text",
+      "automation_id": "PropertyValue",
+      "rect": [
+        131,
+        821,
+        43,
+        25
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c53",
+      "name": "View Modes",
+      "control_type": "Group",
+      "automation_id": "ViewButtonsGroup",
+      "rect": [
+        1191,
+        821,
+        50,
+        25
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c54",
+      "name": "Close",
+      "control_type": "Button",
+      "automation_id": "Close",
+      "rect": [
+        1198,
+        253,
+        47,
+        29
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "title_bar"
+    },
+    {
+      "id": "c55",
+      "name": "Large Icons",
+      "control_type": "RadioButton",
+      "automation_id": "ViewMode_LargeIcons",
+      "rect": [
+        1216,
+        821,
+        25,
+        25
+      ],
+      "patterns": [
+        "value",
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c56",
+      "name": "System",
+      "control_type": "MenuItem",
+      "automation_id": "",
+      "rect": [
+        119,
+        259,
+        22,
+        22
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c57",
+      "name": "bench-sandbox",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        161,
+        268,
+        86,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c58",
+      "name": "Start backup",
+      "control_type": "Text",
+      "automation_id": "CloudProviderText",
+      "rect": [
+        355,
+        306,
+        78,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c59",
+      "name": "ChevronTextBlock",
+      "control_type": "Text",
+      "automation_id": "PART_RootChevronTextBlock",
+      "rect": [
+        446,
+        305,
+        16,
+        22
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c60",
+      "name": "BreadcrumbBarEllipsisTextBlock",
+      "control_type": "Text",
+      "automation_id": "PART_EllipsisTextBlock",
+      "rect": [
+        476,
+        308,
+        14,
+        14
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c61",
+      "name": "Desktop",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        507,
+        306,
+        52,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c62",
+      "name": "VC-PC",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        600,
+        306,
+        40,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c63",
+      "name": "logs",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        680,
+        306,
+        26,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c64",
+      "name": "bench",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        747,
+        306,
+        38,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c65",
+      "name": "bench-sandbox",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        826,
+        306,
+        96,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c66",
+      "name": "Search bench-sandbox",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        1009,
+        305,
+        145,
+        19
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c67",
+      "name": "New",
+      "control_type": "Text",
+      "automation_id": "TextLabel",
+      "rect": [
+        161,
+        357,
+        25,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c68",
+      "name": "Sort",
+      "control_type": "Text",
+      "automation_id": "TextLabel",
+      "rect": [
+        548,
+        357,
+        23,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c69",
+      "name": "View",
+      "control_type": "Text",
+      "automation_id": "TextLabel",
+      "rect": [
+        636,
+        357,
+        26,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c70",
+      "name": "Details",
+      "control_type": "Text",
+      "automation_id": "TextLabel",
+      "rect": [
+        1186,
+        357,
+        37,
+        16
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    }
+  ]
+}

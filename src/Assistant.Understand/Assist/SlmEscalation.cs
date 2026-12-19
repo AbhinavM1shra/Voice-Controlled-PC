@@ -38,6 +38,7 @@ public sealed partial class SlmEscalation
     /// <summary>known_apps and the installed apps (Block 12's index), as the &lt;app&gt; slot takes them.</summary>
     private readonly IReadOnlySet<string> _appNames;
     private readonly SlmPlanner _planner;
+    private readonly V2.ShortPlanner _short;
     /// <summary>The grammar's control matcher, for vision on demand's "does the click name a control" check.</summary>
     private readonly IControlMatcher _matcher;
 
@@ -57,8 +58,10 @@ public sealed partial class SlmEscalation
         _planner = new SlmPlanner(_config, _prompt, _matcher, t, data.Config.AppAliases)
         {
             Settings = data.Settings,
+            IsKnownApp = _appNames.Contains,
             Retrieval = new Context.Retrieval(data.Settings, data.Config.KnownApps.Concat(data.Config.InstalledApps), data.Examples),
         };
+        _short = new V2.ShortPlanner(_config, data.Settings, data.ShortExamples, data.ShortApps);
     }
 
     public ILanguageAssist Assist => _assist;
@@ -487,6 +490,26 @@ public sealed partial class SlmEscalation
     {
         if (!Enabled || !_config.Enabled || !_assist.IsAvailable || state.Mode != RouterMode.Normal) return Task.CompletedTask;
         if (state.ListeningMode(screen) != Mode.Command) return Task.CompletedTask;
+        if (UsesPlanner && _config.Planner == PlannerVersion.V2)
+        {
+            // Once, so the model is loaded and compiled. A short prompt is read in half a second, and the server
+            // reuses only long ones (measured 19 Dec 2026), so a request per screen would only be in the way.
+            if (_prewarmed is not null || _assist.IsWarm) return Task.CompletedTask;
+            _prewarmed = "v2";
+            var warm = ShortRequest("hello there", screen, state) with { Prewarm = true, MaxTokens = 1 };
+            return Task.Run(async () =>
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    await _assist.CallToolsAsync(warm, cts.Token).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Only a speed-up.
+                }
+            });
+        }
         if (UsesPlanner)
         {
             // The same step tools on every screen, the screen part as the prefix.

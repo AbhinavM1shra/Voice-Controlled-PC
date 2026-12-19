@@ -185,7 +185,12 @@ slm:
   recent_commands: always       # always | when_referenced (only when the words point back: "again", "that", "undo") | never
   related_clicks: true          # goal fixes: a click on a control that shares no word with what was said is left out ("Start backup" for "get rid of the old file")
   cover_all: true               # goal fixes: a plan with fewer steps than the parts said ("open notepad then type hello and save") is asked for once more
-  goal_agent: true              # Phase 2: after a plan runs, the model looks at the screen and says done or calls the next steps
+  goal_agent: false             # Phase 2 (off again 19 Dec 2026: every plan waited for a second look, ~3 s -> ~7 s): after a plan runs, the model looks at the screen and says done or calls the next steps
+  # 19 Dec 2026: how the model is asked. v1: tool calls, about 4,500 tokens, 2.2-2.4 s a plan on Qwen3.5-4B. v2: the short
+  # planner, about 900 tokens and one line per step, about 0.7 s a plan (planner bench). Requests with a picture are v1 in both.
+  planner: v2
+  short_controls: 20            # v2: at most this many controls are sent, the ones that fit the words first, 0 to 60
+  short_examples: 10            # v2: solved requests nearest to the words (data/short-examples.yaml) sent besides the fixed ones, 0 to 20
   goal_rounds: 3                # at most this many such looks per utterance, 1 to 6
   recipes: true                 # Phase 3: calculate and files tools, expanded into Calculator's and File Explorer's own keys
   sampling:
