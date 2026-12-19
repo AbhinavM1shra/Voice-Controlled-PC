@@ -407,3 +407,10 @@ no intent carries `slm_continues` or `slm_mode: tool_calls`.
   before the one in front, 2 for the one before it. Left out when it is not known to have been used.
 - `open_apps` and `minimized_apps` now name packaged apps (Calculator, Settings) by their window
   titles; before they could all read "Application Frame Host".
+
+## Dictation into apps (20 Dec 2026)
+
+- New say key **`typed.to_clipboard`** `{chars}`: type_text was blocked (error `target_gone`) because the
+  desktop or the taskbar is in front; the words are on the clipboard. No message shape changed.
+- type_text no longer fails with `focus_changed` at once: the window the words were spoken at is
+  brought back first, and the error comes only when that does not work (understand.yaml `dictation.return_to_app`).

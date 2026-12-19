@@ -28,6 +28,11 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
     {
         var input = Platform.Input;
         var undoIt = Undo.Of(IntentAction.Undo);
+        // A dictation pasted a moment ago: the clipboard must be the user's own again first.
+        if (context.Intent.Action is IntentAction.Copy or IntentAction.Cut or IntentAction.Paste && Platform.Insertion is { } insertion)
+        {
+            await insertion.SettledAsync().ConfigureAwait(false);
+        }
         switch (context.Intent.Action)
         {
             case IntentAction.Copy:
@@ -104,7 +109,16 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
         if (!sensitive && focused is not null && text.Length > 0) context.CheckState = new TypedCheck(focused, ReadValue(focused), text);
-        if (text.Length > 0) Platform.Input.Type(text, cancel);
+        if (text.Length > 0)
+        {
+            // 20 Dec 2026: long text in one paste (a few ms) instead of 25 ms a character.
+            var front = Windows.Foreground();
+            var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
+            var pasted = !sensitive && Platform.Insertion is { } insertion && insertion.ShouldPaste(text, process)
+                && insertion.TryPaste(text, process, Platform.Input, cancel);
+            if (pasted) context.Note("pasted");
+            else Platform.Input.Type(text, cancel);
+        }
 
         var say = text.Length == 0 ? null
             : sensitive ? Say.Of(SayKeys.TypedPassword, ("chars", text.Length))

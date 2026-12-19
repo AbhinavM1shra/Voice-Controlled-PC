@@ -250,6 +250,20 @@ public sealed class FakeWindowManager : IWindowManager
 
     public uint ClipboardSequence() => Clipboard;
 
+    public string FocusedClassName { get; set; } = "";
+
+    public string ClassName(nint window)
+    {
+        lock (Windows) return Windows.FirstOrDefault(w => w.Handle == window)?.ClassName ?? "";
+    }
+
+    public string FocusedClass() => FocusedClassName;
+
+    /// <summary>A dialog's main window, by handle.</summary>
+    public Dictionary<nint, nint> Owners { get; } = [];
+
+    public nint RootOwner(nint window) => Owners.GetValueOrDefault(window, window);
+
     /// <summary>Adds a top-level window and its process.</summary>
     public TopWindow Add(nint handle, int processId, string process, string title, string className = "")
     {
@@ -358,7 +372,10 @@ public sealed class FakePlatform
     /// <summary>The focused message body.</summary>
     public FakeUiElement Body { get; }
 
-    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast);
+    /// <summary>How words go in (20 Dec 2026); null: typed, as before.</summary>
+    public TextInsertion? Insertion { get; set; }
+
+    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion };
 
     public ActContext Context(Intent intent) => new(intent, Screen, TimeProvider.System);
 

@@ -214,6 +214,10 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     // Phase 3 (10 Dec 2026).
     public string? Value => uia.Run(() => Raw.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault);
 
+    public string? ReadText(int maxChars) => uia.Run(() => Raw.Patterns.Text.PatternOrDefault is { } text
+        ? text.DocumentRange.GetText(maxChars)
+        : Raw.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault);
+
     public bool TrySetValue(string text) => uia.Run(() =>
     {
         if (Raw.Patterns.Value.PatternOrDefault is not { } value || value.IsReadOnly.ValueOrDefault) return false;
@@ -301,6 +305,9 @@ internal sealed class UiaTree(UiaThread uia) : IUiTree
             return found.FirstOrDefault(e => !e.Properties.IsOffscreen.ValueOrDefault) ?? found.FirstOrDefault();
         }));
     }
+
+    public string? PageAddress(nint window) => window == 0 ? null : uia.Run(() =>
+        uia.Automation.FromHandle(window).FindFirstDescendant(cf => cf.ByControlType(UiaControlType.Document))?.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault);
 
     public IUiElement? FindFirstScrollable(IUiElement root)
     {

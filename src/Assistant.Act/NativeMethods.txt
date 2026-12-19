@@ -24,3 +24,5 @@ IsZoomed
 WindowFromPoint
 GetAncestor
 GetWindowRect
+GetGUIThreadInfo
+MapVirtualKey

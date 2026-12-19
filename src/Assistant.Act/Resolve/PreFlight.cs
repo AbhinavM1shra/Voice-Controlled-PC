@@ -31,6 +31,28 @@ public sealed class PreFlight(ActPlatform platform)
             }, platform.Timings.ChangeWait, platform.Timings.Poll, cancel).ConfigureAwait(false);
         }
 
+        var insertion = context.Intent.Action == IntentAction.TypeText ? platform.Insertion : null;
+        // 20 Dec 2026: dictation goes where the user was when they spoke. Another window in front now
+        // (a pop-up, a notification) is left for the one they spoke at; if that fails, nothing is typed.
+        if (insertion is { ReturnToApp: true } && WindowToReturnTo(context, foreground, process) is var start && start != 0)
+        {
+            var back = windows.BringToFront(start);
+            context.Note(back ? $"brought back the window the words were for ({process} had come in front)" : "could not bring back the window the words were for");
+            if (!back) return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, Expected(context)?.Name ?? process));
+            foreground = start;
+            processId = windows.ProcessIdOf(foreground);
+            process = windows.ProcessName(processId);
+        }
+
+        // 20 Dec 2026: the desktop and the taskbar take no text; the words go on the clipboard instead.
+        if (insertion is { CheckTarget: true } && context.Arg("text") is { Length: > 0 } words
+            && TextInsertion.IsShell(foreground, process, windows.ClassName(foreground), windows.FocusedClass()))
+        {
+            var kept = context.Screen?.FocusedField?.IsPassword != true && insertion.Keep(words);
+            context.Note($"no text field: {(foreground == 0 ? "no window" : windows.ClassName(foreground))} is in front{(kept ? "; the text is on the clipboard" : "")}");
+            return ActOutcome.Blocked(ActionErrors.TargetGone, kept ? Say.Of(SayKeys.TypedToClipboard, ("chars", words.Length)) : Say.Name(SayKeys.FailedTargetGone, "a text field"));
+        }
+
         // focus_changed: the app in front must be the one the intent is for (ActContext.ExpectedApp:
         // the app an earlier step of the same utterance brought up, else the app of the intent's own
         // snapshot even after newer screen reads, else the screen Block 9 asked on). Otherwise the
@@ -61,7 +83,7 @@ public sealed class PreFlight(ActPlatform platform)
         IReadOnlyList<string> held = [];
         var released = await Waits.UntilAsync(
             () => (held = platform.Input.HeldModifiers()).Count == 0,
-            platform.Timings.KeysHeldWait, TimeSpan.FromMilliseconds(Math.Min(30, platform.Timings.Poll.TotalMilliseconds)), cancel)
+            insertion?.KeysHeldWait ?? platform.Timings.KeysHeldWait, TimeSpan.FromMilliseconds(Math.Min(30, platform.Timings.Poll.TotalMilliseconds)), cancel)
             .ConfigureAwait(false);
         if (!released)
         {
@@ -88,6 +110,28 @@ public sealed class PreFlight(ActPlatform platform)
         ?? context.Snapshot?.FocusedApp
         ?? (context.AskedOn is { FocusedApp.Process.Length: > 0 } asked ? asked.FocusedApp : null); // an empty screen model knows no app
 
+
+    /// <summary>
+    /// The window dictation must go back to, or 0 to stay: another app, or another window of the same
+    /// app that is not one of its own dialogs, is in front. A window that is gone or that the user
+    /// minimised is not brought back. With no window known, the app's only window.
+    /// </summary>
+    private nint WindowToReturnTo(ActContext context, nint foreground, string process)
+    {
+        var windows = platform.Windows;
+        var expected = Expected(context);
+        var sameApp = expected is null || SameProcess(process, expected.Process);
+        var start = context.StartWindow;
+        if (start == 0)
+        {
+            if (sameApp) return 0;
+            var own = windows.TopLevelWindows().Where(w => SameProcess(w.ProcessName, expected!.Process) && !windows.IsMinimized(w.Handle)).Take(2).ToList();
+            return own.Count == 1 ? own[0].Handle : 0;
+        }
+        if (start == foreground || !windows.Exists(start) || windows.IsMinimized(start)) return 0;
+        if (expected is not null && !SameProcess(windows.ProcessName(windows.ProcessIdOf(start)), expected.Process)) return 0; // a reused handle
+        return sameApp && windows.RootOwner(foreground) == windows.RootOwner(start) ? 0 : start;
+    }
 
     /// <summary>not_enabled: the control is disabled. Null: enabled.</summary>
     public static ActOutcome? CheckEnabled(IUiElement element, string name) =>

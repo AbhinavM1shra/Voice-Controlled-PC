@@ -135,6 +135,8 @@ public static class SayKeys
     public const string BlockedKeysHeld = "blocked.keys_held";
     /// <summary>{}</summary>
     public const string BlockedTerminalEnter = "blocked.terminal_enter";
+    /// <summary>{chars}: 20 Dec 2026. Nothing in front takes text (the desktop, the taskbar), so the dictation was put on the clipboard.</summary>
+    public const string TypedToClipboard = "typed.to_clipboard";
     /// <summary>{name}</summary>
     public const string FailedTargetGone = "failed.target_gone";
     /// <summary>{name}</summary>

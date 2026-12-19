@@ -33,6 +33,7 @@ public sealed class Executor : IDisposable, IIntentRunner
     private readonly HashSet<int> _approvedPlans = [];
     private TypedRecord? _lastTyped;
     private (int UtteranceId, FocusedApp App)? _broughtUp;
+    private int? _actedIn; // the last utterance that did something other than type
     private bool _disposed;
 
     public Executor(
@@ -442,6 +443,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             ExpectedApp = ExpectedApp(intent, screen, work.AskedOn),
             TargetControl = TargetControl(intent, screen, out var targetWindow),
             TargetWindowRect = targetWindow,
+            StartWindow = StartWindow(intent),
         };
         var start = _time.GetTimestamp();
         ActOutcome outcome;
@@ -493,6 +495,23 @@ public sealed class Executor : IDisposable, IIntentRunner
         var own = latest is not null && latest.SnapshotId == intent.SnapshotId ? latest : FindSnapshot(intent.SnapshotId);
         if (own is not null) return own.FocusedApp;
         return askedOn is { FocusedApp.Process.Length: > 0 } ? askedOn.FocusedApp : null;
+    }
+
+    private nint StartWindow(Intent intent)
+    {
+        if (intent.Action != IntentAction.TypeText || _options.WindowOf is not { } windowOf) return 0;
+        lock (_lock)
+        {
+            if (_actedIn == intent.UtteranceId) return 0; // "new window, then type hello": the new one is meant
+        }
+        try
+        {
+            return windowOf(intent.SnapshotId);
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
     }
 
     /// <summary>Week 2: the target control in the snapshot the intent was made from (same id and name), or null.</summary>
@@ -574,6 +593,10 @@ public sealed class Executor : IDisposable, IIntentRunner
     private void Track(Intent intent, ActOutcome outcome, ActContext? context)
     {
         TypedRecord? next;
+        if (intent.Action != IntentAction.TypeText && !InternalHandler.Actions.Contains(intent.Action) && outcome.Status == ActionStatus.Done)
+        {
+            lock (_lock) _actedIn = intent.UtteranceId;
+        }
         if (intent.Action == IntentAction.TypeText)
         {
             next = outcome is { Status: ActionStatus.Done, TextLength: > 0 }

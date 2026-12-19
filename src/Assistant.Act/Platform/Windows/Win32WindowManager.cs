@@ -131,6 +131,20 @@ internal sealed class Win32WindowManager : IWindowManager
 
     public uint ClipboardSequence() => PInvoke.GetClipboardSequenceNumber();
 
+    string IWindowManager.ClassName(nint window) => window == 0 ? "" : ClassName(Hwnd(window));
+
+    public unsafe string FocusedClass()
+    {
+        var info = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };
+        return PInvoke.GetGUIThreadInfo(0, ref info) && !info.hwndFocus.IsNull ? ClassName(info.hwndFocus) : "";
+    }
+
+    public nint RootOwner(nint window)
+    {
+        var root = PInvoke.GetAncestor(Hwnd(window), GET_ANCESTOR_FLAGS.GA_ROOTOWNER);
+        return root.IsNull ? window : Handle(root);
+    }
+
     private static void TapAlt()
     {
         Span<INPUT> inputs =
@@ -357,8 +371,17 @@ internal static class MarkedInput
     public static INPUT Key(VIRTUAL_KEY key, KEYBD_EVENT_FLAGS flags) => new()
     {
         type = INPUT_TYPE.INPUT_KEYBOARD,
-        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = key, dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
+        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = key, wScan = ScanOf(key), dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
     };
+
+    /// <summary>
+    /// Letters, digits, Ctrl and Shift carry their scan code, as a real key press does: Chromium apps read
+    /// the key from it, and without one VS Code's terminal does not see Ctrl+V as paste (20 Dec 2026, from Hex).
+    /// </summary>
+    private static ushort ScanOf(VIRTUAL_KEY key) =>
+        key is VIRTUAL_KEY.VK_CONTROL or VIRTUAL_KEY.VK_SHIFT || (ushort)key is (>= '0' and <= '9') or (>= 'A' and <= 'Z')
+            ? (ushort)PInvoke.MapVirtualKey((uint)key, MAP_VIRTUAL_KEY_TYPE.MAPVK_VK_TO_VSC)
+            : (ushort)0;
 
     public static INPUT Unicode(char character, KEYBD_EVENT_FLAGS flags) => new()
     {

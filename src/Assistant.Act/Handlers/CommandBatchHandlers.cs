@@ -17,7 +17,14 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
     protected override ActOutcome? Refuse(ActContext context) =>
         Keys(context) is null ? ActOutcome.NotSupported(IntentAction.PressKeys) : null;
 
-    protected override Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        // Ctrl+C or Ctrl+V right after a pasted dictation: the clipboard must be the user's own again first.
+        if (Keys(context)!.Value.Chord.Contains(Key.Ctrl) && Platform.Insertion is { } insertion) await insertion.SettledAsync().ConfigureAwait(false);
+        return await PressAsync(context, cancel).ConfigureAwait(false);
+    }
+
+    private Task<ActOutcome> PressAsync(ActContext context, CancellationToken cancel)
     {
         var (names, chord) = Keys(context)!.Value;
         // args.times (10 Dec 2026): "volume up 25 times" is one chord held, its last key tapped; 1 to 50.
