@@ -56,6 +56,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var (exe, description) = ProcessFile(processId);
         var processName = windows.ProcessName(processId);
         var top = windows.TopLevelWindows();
+        _history.Update([.. top.Where(w => !SwitchAppHandler.IsShell(w) && w.ProcessId != Environment.ProcessId).Select(w => (w.Handle, windows.IsMinimized(w.Handle)))], handle, clock.NowMs);
         var title = top.FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
         var app = new FocusedApp(exe, ScreenReading.AppName(processName, description, title), title);
 
@@ -441,8 +442,10 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         .. top.Where(w => w.Handle == front || !SwitchAppHandler.IsShell(w) && w.ProcessId != Environment.ProcessId)
             .OrderBy(w => w.Handle == front ? 0 : 1)
             .Select(w => (Window: w, App: AppOf(w))).Where(x => x.App.Length > 0).Take(MaxOpenWindows)
-            .Select(x => new OpenWindow(x.App, ScreenReading.ShortTitle(x.Window.Title, x.App)) { Minimized = platform.Platform.Windows.IsMinimized(x.Window.Handle) ? true : null }),
+            .Select(x => new OpenWindow(x.App, ScreenReading.ShortTitle(x.Window.Title, x.App)) { Minimized = platform.Platform.Windows.IsMinimized(x.Window.Handle) ? true : null, Recent = x.Window.Handle == front ? null : _history.Rank(x.Window.Handle) }),
     ];
+
+    private readonly WindowHistory _history = new();
 
     public const int MaxOpenWindows = 10;
 

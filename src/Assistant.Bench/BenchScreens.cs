@@ -79,11 +79,16 @@ public static class BenchScreens
 
     public static ScreenSnapshot WithOpen(ScreenSnapshot screen, IReadOnlyList<string> open)
     {
+        // As if the person had used them in this order, the hidden ones last; "(unused)" is a window that is only there.
+        static bool Is(string o, string mark) => o.EndsWith($" ({mark})", StringComparison.Ordinal);
+        var used = open.Skip(1).Where(o => Is(o, "hidden")).Concat(open.Skip(1).Where(o => !Is(o, "hidden") && !Is(o, "unused"))).ToList();
         var windows = open.Select(o =>
         {
+            int? recent = used.IndexOf(o) is >= 0 and var at ? at + 1 : null;
+            if (Is(o, "unused")) o = o[..^" (unused)".Length];
             var hidden = o.EndsWith(" (hidden)", StringComparison.Ordinal);
             var parts = (hidden ? o[..^" (hidden)".Length] : o).Split(" - ", 2);
-            return new OpenWindow(parts[0], parts.Length < 2 || parts[1] == parts[0] ? "" : parts[1]) { Minimized = hidden ? true : null };
+            return new OpenWindow(parts[0], parts.Length < 2 || parts[1] == parts[0] ? "" : parts[1]) { Minimized = hidden ? true : null, Recent = recent };
         }).ToList();
         return screen with
         {

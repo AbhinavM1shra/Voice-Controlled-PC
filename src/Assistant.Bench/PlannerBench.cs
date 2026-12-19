@@ -75,7 +75,7 @@ public static class PlannerBench
                 {
                     var answer = await AskAsync(data, assist, c, words, look, options);
                     runs.Add(answer);
-                    Console.WriteLine($"{(answer.Ok ? "ok  " : "MISS")} [{c.Category}] \"{words}\" #{i + 1} -> {answer.Plan} ({answer.Ms} ms)");
+                    Console.WriteLine($"{(answer.Ok ? "ok  " : "MISS")} [{c.Category}] \"{words}\" #{i + 1} -> {answer.Plan} ({answer.Ms} ms){(answer.Filtered ? " [pre-filter: never asked in the app]" : "")}");
                 }
             }
         }
@@ -84,7 +84,11 @@ public static class PlannerBench
     }
 
     /// <summary>One answer to one wording.</summary>
-    public sealed record Answer(PlannerCase Case, string Words, string Plan, bool Ok, bool Valid, long Ms, long? FirstCallMs, int? PromptTokens, int Repaired, string Raw);
+    public sealed record Answer(PlannerCase Case, string Words, string Plan, bool Ok, bool Valid, long Ms, long? FirstCallMs, int? PromptTokens, int Repaired, string Raw)
+    {
+        /// <summary>Block 6b would not ask the model about these words (its pre-filter), so in the app nothing happens.</summary>
+        public bool Filtered { get; init; }
+    }
 
     private static async Task<Answer> AskAsync(UnderstandData data, ILanguageAssist assist, PlannerCase c, string words, bool look, BenchOptions options)
     {
@@ -104,7 +108,10 @@ public static class PlannerBench
             {
                 using var cts = new CancellationTokenSource(config.PlanBudgetMs + config.MaxPlanSteps * config.StepBudgetMs);
                 if (config.Planner == PlannerVersion.V2)
-                    return await assist.CallToolsAsync(pipeline.Escalation.ShortRequest(words, screen, pipeline.State, user.Length == 0 ? null : user), cts.Token);
+                {
+                    var lines = await assist.CallToolsAsync(pipeline.Escalation.ShortRequest(words, screen, pipeline.State, user.Length == 0 ? null : user), cts.Token);
+                    return lines is null ? null : lines with { Calls = await Assistant.Understand.Assist.V2.WindowGuess.SettleAsync(assist, lines.Calls, words, screen, cts.Token) };
+                }
                 return await assist.CallToolsAsync(new SlmToolRequest(planner.SystemFor(false), user,
                     planner.Subset(planner.Tools(vision: false, look: look), screen), 480, words)
                 {
@@ -125,17 +132,29 @@ public static class PlannerBench
             problem = null;
             calls = r is null ? [] : SlmTools.Calls(r);
             return calls.Count == 0 ? [] : planner.Read(calls, out problem) is { } read
-                ? planner.AimAtApps(SlmPlanner.KeepSaid(read, words, out _, config.RelatedClicks), screen) : null;
+                ? planner.AimAtApps(SlmPlanner.KeepSaid(read, words, out _, config.RelatedClicks, screen: screen), screen) : null;
         }
         static string Raw(IReadOnlyList<SlmToolCall> calls, SlmToolReply? r) =>
             string.Join("; ", calls.Select(x => $"{x.Name}({x.RawArguments})")) + (r?.Content is { Length: > 0 } text ? $" \"{text.ReplaceLineEndings(" ")}\"" : "");
 
         var v2 = config.Planner == PlannerVersion.V2; // Ask then takes only what comes after the screen
         var user = v2 ? "" : planner.User(words, screen, pipeline.State);
+        var remark = v2 && !Assistant.Understand.Assist.V2.ShortPlanner.IsOrder(words, [.. data.Config.Routing.GoalVerbs.Select(v => v.Split(' '))]) ? Assistant.Understand.Assist.V2.RemarkCheck.AskAsync(assist, words, CancellationToken.None) : null;
         var reply = await Ask(user);
         var firstCallMs = reply?.FirstCallMs;
         var steps = Plan(reply, out var calls, out var problem);
         var raw = Raw(calls, reply);
+        if (calls.Count > 0 && remark is not null && await Assistant.Understand.Assist.V2.RemarkCheck.SettleAsync(remark))
+        {
+            SlmRepairs.Hit("short planner: a remark, so no steps");
+            (steps, calls) = ([], []);
+        }
+        // Block 6b says it did not get that: nothing runs, but it is not a "none" either.
+        if (v2 && reply is { Cut: true })
+        {
+            SlmRepairs.Hit("short planner: answer cut off, its last line dropped");
+            if (reply.Calls.Count == 0) (steps, problem) = (null, "answer cut off");
+        }
         // slm.cover_all, as Block 6b: fewer steps than parts said is asked for once more.
         if (config.CoverAll && steps is not null && SlmPlanner.Parts(words) is { Count: > 1 } parts && SlmPlanner.Asked(steps) < parts.Count && calls.Count > 0)
         {
@@ -149,7 +168,7 @@ public static class PlannerBench
             : steps.Count == 0 ? (reply is null ? "no reply" : calls.Any(x => x.Name == SlmPlanner.Look) ? "look" : "none")
             : string.Join(" > ", steps.Select(Show));
         var ok = steps is not null && c.Expect.Split(" | ").Any(e => Matches(e, steps));
-        return new Answer(c, words, plan, ok, steps is not null, watch.ElapsedMilliseconds, firstCallMs, reply?.PromptTokens, SlmRepairs.Total - before, raw);
+        return new Answer(c, words, plan, ok, steps is not null, watch.ElapsedMilliseconds, firstCallMs, reply?.PromptTokens, SlmRepairs.Total - before, raw) { Filtered = !pipeline.Escalation.PassesPreFilter(words, screen) };
     }
 
     /// <summary>The first answer compiles the model on the GPU: not part of any case's time.</summary>

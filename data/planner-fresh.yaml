@@ -68,7 +68,7 @@
 - {category: system, say: lock up the computer i'm leaving, expect: "press_keys:win+l"}
 - {category: work, say: how much is 18 times 24, expect: "open_app:calculator > press_keys:escape > type_text:18*24"}
 - {category: work, say: add up 120 and 75 and 16, expect: "open_app:calculator > press_keys:escape > type_text:120+75+16"}
-- {category: work, say: create a folder named invoices, expect: "press_keys:ctrl+shift+n > type_text:invoices > press_keys:enter"}
+- {category: work, say: create a folder named invoices, expect: "ask_user"} # nowhere to make it: no File Explorer window is open
 - {category: talk, say: no i haven't seen that film yet, expect: "none"}
 - {category: talk, say: she's going to call the bank tomorrow, expect: "none"}
 - {category: talk, say: we closed the shop early yesterday, expect: "none"}

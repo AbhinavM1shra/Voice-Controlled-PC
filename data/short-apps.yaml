@@ -12,9 +12,10 @@
   steps:
     - "calc 8*5 - a new sum"
     - "calc +5, calc -5, calc *3, calc /3 - carry on from the number it shows"
-    - "calc clear - back to 0"
+    - "calc clear - start the sum again from 0"
     - "calc standard, calc scientific, calc programmer (for binary and hex) - change its mode"
     - "keys ctrl+c - copy its answer"
+    - "keys win+d - clear the screen: every window away, this one too"
   examples:
     - {say: "take 8 off what it says", steps: "calc -8"}
     - {say: "give me the one with logs and powers", steps: "calc scientific"}
@@ -24,6 +25,7 @@
     - {say: "calculator back to its normal size", steps: "restore calculator"}
     - {say: "hide the calculator", steps: "minimize calculator"}
     - {say: "put what it says in excel", steps: "keys ctrl+c\nopen excel\nkeys ctrl+v"}
+    - {say: "clear everything off the screen", steps: "keys win+d"}
   hold_back: [num*Button, plusButton, minusButton, multiplyButton, divideButton, equalButton, percentButton, decimalSeparatorButton,
               negateButton, invertButton, xpower2Button, squareRootButton, powerButton, powerOf10Button, clearButton, clearEntryButton,
               openParenthesisButton, closeParenthesisButton, Mem*, memButton, TogglePaneButton, TextContainer]

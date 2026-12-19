@@ -146,7 +146,11 @@ public sealed record SlmImage(byte[] Jpeg, int Width, int Height, IReadOnlyList<
 }
 
 /// <summary>One function call as the server returned it. <paramref name="Arguments"/> is null when they were not a JSON object.</summary>
-public sealed record SlmToolCall(string Name, JsonObject? Arguments, string RawArguments);
+public sealed record SlmToolCall(string Name, JsonObject? Arguments, string RawArguments)
+{
+    /// <summary>The short planner's: this step goes to a window the words do not plainly name (<see cref="V2.WindowGuess"/>).</summary>
+    public V2.GuessedFrom Guess { get; init; }
+}
 
 /// <summary>
 /// What came back: the calls in order, and any text (a "none", or calls the server's parser left
@@ -161,7 +165,7 @@ public sealed record SlmToolReply(IReadOnlyList<SlmToolCall> Calls, string Conte
     /// <summary>The prompt's size as the server counted it (usage.prompt_tokens), when it says.</summary>
     public int? PromptTokens { get; init; }
 
-    /// <summary>Phase 3: a streamed answer cut off after a step's budget ran out; <see cref="Calls"/> are the complete ones.</summary>
+    /// <summary>The answer was cut off (streamed: a step's budget ran out; the short planner's: its room did); <see cref="Calls"/> are the complete ones.</summary>
     public bool Cut { get; init; }
 
     /// <summary>Phase 3: when the first call was complete (streamed answers only).</summary>
@@ -188,6 +192,10 @@ public enum SlmAsk
     /// numbers). A sure pick there is used; anything else asks <see cref="Pick"/> with the full menu.
     /// </summary>
     PickCommand,
+    /// <summary>The short planner's second question (<see cref="V2.RemarkCheck"/>): do the words ask for something? Answer: yes or no. Asked beside the plan, not after it.</summary>
+    Remark,
+    /// <summary>Do the words say what is in the window they want (<see cref="V2.WindowGuess"/>)? Answer: yes or no.</summary>
+    NamesWindow,
 }
 
 /// <param name="SystemPrompt">The fixed part: the task and the rules. Cacheable.</param>
@@ -197,7 +205,11 @@ public enum SlmAsk
 /// <param name="Reason">Why the grammar failed (no_match, not_said_alone, no_control_match).</param>
 /// <param name="Menu">The menu in the user prompt; item n is Menu[n - 1].</param>
 public sealed record SlmRequest(string SystemPrompt, string UserPrompt, int MaxTokens, string Heard, string Reason,
-    IReadOnlyList<MenuItem> Menu, SlmAsk Ask = SlmAsk.Pick);
+    IReadOnlyList<MenuItem> Menu, SlmAsk Ask = SlmAsk.Pick)
+{
+    /// <summary>Question and answer turns sent between the system part and the user part.</summary>
+    public IReadOnlyList<(string User, string Assistant)> Turns { get; init; } = [];
+}
 
 /// <summary>What the model wrote.</summary>
 /// <param name="Probability">How likely the model found exactly this answer (the product of its

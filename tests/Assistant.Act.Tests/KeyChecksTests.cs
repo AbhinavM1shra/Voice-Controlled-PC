@@ -40,6 +40,21 @@ public class KeyChecksTests
         Assert.Null(outcome.Verified);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Showing_the_desktop_is_checked_and_fails_when_the_windows_stay(bool works)
+    {
+        var fake = new FakePlatform();
+        Assert.NotEmpty(fake.Windows.Windows);
+        fake.Input.OnPress = _ =>
+        {
+            if (works) foreach (var w in fake.Windows.TopLevelWindows()) fake.Windows.Minimized.Add(w.Handle);
+        };
+        var outcome = await Run(fake, check: false, Keys("win", "d"));
+        Assert.Equal(works, outcome.Verified);
+    }
+
     [Fact]
     public async Task With_the_switch_off_nothing_is_read()
     {

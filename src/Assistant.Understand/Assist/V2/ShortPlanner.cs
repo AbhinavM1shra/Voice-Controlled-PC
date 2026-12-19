@@ -24,10 +24,17 @@ public sealed record ShortExample(string Say, string Steps, bool Core = false);
 /// The model answers one short line per step ("open notepad", "type hello"), and <see cref="Read"/> turns
 /// the lines into the same step tools as before, so checking, binding, safety and repair are shared.
 /// </summary>
-public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog settings, IReadOnlyList<ShortExample> examples, IReadOnlyList<ShortApp>? apps = null)
+public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog settings, IReadOnlyList<ShortExample> examples, IReadOnlyList<ShortApp>? apps = null, IReadOnlySet<string>? appNames = null)
 {
-    /// <summary>Room for the longest plan with some text to type; a one-step answer is about 7 tokens.</summary>
-    public const int MaxTokens = 160;
+    /// <summary>
+    /// Room for an answer: a whole plan and, since text to type is the person's own words, some for each word said.
+    /// The longest plan in the bench sets was about 20 tokens (12 words said: 60 here). It was 160 for everything, and
+    /// an answer that repeated itself ("click Night light click Night light ...") ran for 6 s (19 Dec 2026).
+    /// </summary>
+    public static int MaxTokens(string heard) => 24 + (3 * TextNorm.Parts(heard).Count);
+
+    /// <summary>The whole lines of an answer that ran out of room: the last one may say half of what was meant.</summary>
+    public static string WholeLines(string answer) => answer.LastIndexOf('\n') is >= 0 and var end ? answer[..end] : "";
 
     private readonly Bm25<ShortExample> _near = new(examples.Where(e => !e.Core).Select(e => (e, e.Say)));
     private readonly IReadOnlyList<(string, string)> _core = [.. examples.Where(e => e.Core).Select(e => (Said(e.Say), e.Steps))];
@@ -42,10 +49,11 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
         Steps:
         open NAME - an app, or a folder of theirs (documents, downloads, pictures, music folder); also goes to a window under "Also open", hidden or not, by its app
+        last_app - back to the app they had in front before this one, or the one they hid, when they do not say which
         minimize NAME (hide it), maximize NAME (fill the screen), restore NAME (restore down, back to its normal size), close NAME (shut it) - that app's window. No NAME: the window in front
         click NAME - press something listed in "On screen", by its exact name
         type TEXT - write the person's words
-        keys COMBO - ctrl+t new tab, ctrl+w close tab, ctrl+tab next tab, ctrl+shift+tab previous tab, ctrl+shift+t reopen closed tab, alt+left back, f5 refresh, ctrl+a select all, ctrl+c copy, ctrl+v paste what was copied earlier, ctrl+z undo the last change, ctrl+y redo, ctrl+s save, ctrl+p print, ctrl+f find, ctrl+home top, ctrl+end bottom, ctrl+backspace delete last word, ctrl+e center, enter new line, caps_lock, win+l lock, win+d clears the screen to the desktop, win Start, shift+win+s screenshot
+        keys COMBO - ctrl+t new tab, ctrl+w close tab, ctrl+tab next tab, ctrl+shift+tab previous tab, ctrl+shift+t reopen closed tab, alt+left back to the page before, f5 refresh, ctrl+a select all, ctrl+c copy, ctrl+v paste what was copied earlier, ctrl+z undo the last change, ctrl+y redo, ctrl+s save, ctrl+p print, ctrl+f find, ctrl+home top, ctrl+end bottom, ctrl+backspace delete last word, ctrl+e center, enter new line, caps_lock, win+l lock, win+d clears the screen to the desktop (all windows away), win Start, shift+win+s screenshot
         scroll up N, scroll down N
         style bold, style italic, style underline - the same step turns it on and turns it off
         style bigger, style smaller - the size of the letters in a document (a bigger window is maximize, bigger letters on the screen are settings text size)
@@ -57,7 +65,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         switch NAME on, switch NAME off - a Windows switch: dark mode, wifi, bluetooth, night light, battery saver, magnifier and others
         read volume, read brightness - they ask what it is
         calc SUM - work something out
-        new_folder NAME, delete NAME, copy NAME, rename NAME > NEW, move NAME > FOLDER - files in File Explorer
+        new_folder NAME, delete NAME, copy NAME, rename NAME > NEW, move NAME > FOLDER - their files and folders, whichever app is in front
         ask QUESTION - they want something done but did not say what or which
         none - a remark, not a request: a complaint, a story, what someone else said or did, how something looks, even when it names something on the screen; or not possible here (shut down, restart, uninstall, erase a disk)
 
@@ -147,9 +155,9 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
     private static readonly HashSet<string> WindowButtons = new(StringComparer.OrdinalIgnoreCase) { "Minimize", "Maximize", "Restore", "Close", "Minimise", "Maximise" };
 
     /// <summary>The lines of a plan's answer as tool calls; a line that is no step is a call the planner rejects, with its text.</summary>
-    public IReadOnlyList<SlmToolCall> Read(string answer, string heard)
+    public IReadOnlyList<SlmToolCall> Read(string answer, string heard, ScreenSnapshot? screen = null)
     {
-        var calls = Read(answer);
+        var calls = OnScreen(Read(answer), screen, heard);
         // Typing back nearly all that was said: the model took talk for dictation ("send my love to everyone at home").
         if (calls.Any(c => c.Name == SlmPlanner.TypeText && TypesItAll(c.Arguments?["text"]?.GetValue<string>() ?? "", heard)))
         {
@@ -164,6 +172,194 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
             return [];
         }
         return [.. calls.Select(c => AsSaid(c, heard, calls.Count == 1))];
+    }
+
+    /// <summary>The step word for the window before this one; <see cref="OnScreen"/> makes it that window's app.</summary>
+    private const string LastWindow = "last_app";
+
+    /// <summary>
+    /// What only the screen can tell (19 Dec 2026, goal bench). last_app is the one hidden window, or else the one
+    /// behind the window in front; with more than one hidden, the person is asked. A file moved to a folder that File
+    /// Explorer does not list gets the folder made first ("click archive: no control called archive").
+    /// </summary>
+    private List<SlmToolCall> OnScreen(IReadOnlyList<SlmToolCall> calls, ScreenSnapshot? screen, string heard)
+    {
+        var saysTab = TextNorm.Parts(TextNorm.Simplify(heard)).Any(w => w is "tab" or "tabs");
+        // "bring back what i was working on" in Calculator answered "reopen the closed tab": a window without tabs has none to reopen.
+        if (!saysTab && calls.Count == 1 && Pressed(calls[0], "ctrl+shift+t") && screen is { OpenWindows.Count: > 1 } && screen.Controls.Count > 0
+            && !screen.Controls.Any(c => c.ControlType == "TabItem"))
+        {
+            SlmRepairs.Hit("short planner: no tabs here, so the window before");
+            return [Before(heard, screen)];
+        }
+        var result = new List<SlmToolCall>();
+        var made = new List<string>();
+        var listed = screen is null || !screen.FocusedApp.Name.Equals("File Explorer", StringComparison.OrdinalIgnoreCase) ? []
+            : screen.Controls.Where(c => c.ControlType is "ListItem" or "TreeItem").Select(c => TextNorm.Simplify(c.Name)).ToList();
+        // The same words answered "open calculator" with Calculator in front: opening what is in front already, and was not named, does nothing.
+        if (calls.Count == 1 && calls[0].Name == SlmPlanner.OpenApp && screen is { OpenWindows.Count: > 1 } && LastNamed(heard) is null
+            && TextNorm.Simplify(calls[0].Arguments?["app"]?.GetValue<string>() ?? "") is { Length: > 0 } opens && opens == TextNorm.Simplify(screen.FocusedApp.Name)
+            && !TextNorm.Simplify(heard).Contains(opens, StringComparison.Ordinal))
+        {
+            SlmRepairs.Hit("short planner: already in front, so the window before");
+            return [Before(heard, screen)];
+        }
+        // An open window the model named and the words do not: WindowGuess asks whether they name one at all.
+        if (calls.Count == 1 && calls[0].Name == SlmPlanner.OpenApp && LastNamed(heard) is null && calls[0].Arguments?["app"]?.GetValue<string>() is { } model
+            && (screen?.OpenWindows ?? []).Skip(1).Any(w => Same(w.App, model)) && !NamedWindows(heard, screen).Any(a => Same(a, model)))
+            return [calls[0] with { Guess = GuessedFrom.Model }];
+        // Files are changed in a File Explorer window: the one in front, one the plan opens first, or one that is open
+        // behind. With none, where to do it is the person's to say ("create a folder named invoices" in an email).
+        if (screen is not null && calls.ToList().FindIndex(c => c.Name == SlmPlanner.Files) is >= 0 and var at && !SlmPlanner.IsExplorer(screen.FocusedApp.Name)
+            && !calls.Take(at).Any(OpensExplorer))
+        {
+            if (!(screen.OpenWindows ?? []).Any(w => SlmPlanner.IsExplorer(w.App)))
+            {
+                SlmRepairs.Hit("short planner: no folder open to work in, so ask");
+                return [Step(SlmPlanner.AskUser, ("question", "In which folder? Open it, then say that again."))];
+            }
+            SlmRepairs.Hit("short planner: the open File Explorer window first");
+            calls = [.. calls.Take(at), Step(SlmPlanner.OpenApp, ("app", "File Explorer")), .. calls.Skip(at)];
+        }
+        foreach (var call in calls)
+        {
+            if (call.Name == LastWindow)
+            {
+                result.Add(LastNamed(heard) is { } named ? Step(SlmPlanner.OpenApp, ("app", named)) : Before(heard, screen));
+                continue;
+            }
+            if (call.Name == SlmPlanner.Files && call.Arguments?["action"]?.GetValue<string>() is { } action)
+            {
+                var folder = action == "new_folder" ? call.Arguments["name"]?.GetValue<string>() : action == "move" ? call.Arguments["to"]?.GetValue<string>() : null;
+                if (folder is not null)
+                {
+                    var name = TextNorm.Simplify(folder);
+                    if (action == "move" && listed.Count > 0 && !listed.Concat(made).Any(l => LevenshteinControlMatcher.Similarity(l, name) >= SameFolder))
+                    {
+                        SlmRepairs.Hit("short planner: the folder to move to is made first");
+                        result.Add(Step(SlmPlanner.Files, ("action", "new_folder"), ("name", folder)));
+                    }
+                    made.Add(name);
+                }
+            }
+            result.Add(call);
+        }
+        return result;
+    }
+
+    /// <summary>File Explorer itself, or a folder of theirs (documents, downloads).</summary>
+    private bool OpensExplorer(SlmToolCall call) =>
+        call.Name == SlmPlanner.OpenApp && SlmPlanner.IsExplorer(call.Arguments?["app"]?.GetValue<string>())
+        || call.Name == SlmPlanner.Open && call.Arguments?["target"]?.GetValue<string>() is { } target && settings.Find(target) is null;
+
+    private static readonly string[] MediaWords = ["play", "pause", "stop"]; // before StepWords, which is made from it
+
+    /// <summary>
+    /// The words that name a step on the page (<see cref="System"/>): what each line starts with, and what its key
+    /// combinations do ("redo", "print", "screenshot"), with the words the media step is also taken by. A short
+    /// sentence that starts with one is a command worth asking the model about (Block 6b's pre-filter).
+    /// </summary>
+    public static readonly IReadOnlySet<string> StepWords = ReadStepWords(withKeys: true);
+
+    /// <summary>The steps' own words ("open", "click", "delete"), without what the key combinations do ("next", "new").</summary>
+    private static readonly HashSet<string> StepNames = ReadStepWords(withKeys: false);
+
+    /// <summary>
+    /// Starts with a step as it is written ("open the letter") or with a verb that starts a goal (routing.goal_verbs,
+    /// "make the note say goodbye"): an order, so no need to ask whether it is a remark, which slows the plan by 0.15 s.
+    /// A goal verb can be a thing too, with its own verb next ("silence makes me nervous"): then it is still asked.
+    /// </summary>
+    public static bool IsOrder(string heard, IReadOnlyList<string[]> goalVerbs)
+    {
+        var words = TextNorm.Parts(heard);
+        return words.Count > 0 && StepNames.Contains(words[0]) || goalVerbs.Any(verb => words.Count > verb.Length && words.Take(verb.Length).SequenceEqual(verb)
+            && !words[verb.Length].EndsWith('s') && !words[verb.Length].EndsWith("ed", StringComparison.Ordinal));
+    }
+
+    private static HashSet<string> ReadStepWords(bool withKeys)
+    {
+        var words = new HashSet<string>(withKeys ? MediaWords : [], StringComparer.Ordinal);
+        foreach (var line in System.Split('\n').Select(l => l.Trim()).SkipWhile(l => l != "Steps:").Skip(1).TakeWhile(l => l.Length > 0))
+        {
+            var keys = line.StartsWith("keys ", StringComparison.Ordinal);
+            if (keys && !withKeys) continue;
+            foreach (var part in (keys ? line[(line.IndexOf(" - ", StringComparison.Ordinal) + 3)..] : line.Split(" - ")[0]).Split(','))
+            {
+                var said = part.Trim().Split(' ');
+                if (keys) said = said[1..]; // the combination, then what it does
+                if (said.FirstOrDefault(w => w.Length > 2 && w.All(char.IsAsciiLetterLower)) is { } word) words.Add(word);
+            }
+        }
+        words.Remove("none");
+        return words;
+    }
+
+    /// <summary>A listed folder this close to the name said is that folder ("archives", archive), not a new one.</summary>
+    private const double SameFolder = 0.75;
+
+    /// <summary>The app the words name, the last one said ("close chrome and go back to word"): then that is the one to go back to.</summary>
+    private string? LastNamed(string heard)
+    {
+        var said = $" {TextNorm.Simplify(heard)} ";
+        return (appNames ?? new HashSet<string>()).Select(a => (App: a, At: said.LastIndexOf($" {a} ", StringComparison.Ordinal))).Where(x => x.App.Length > 0 && x.At >= 0)
+            .OrderByDescending(x => x.At + x.App.Length).ThenByDescending(x => x.App.Length).Select(x => x.App).FirstOrDefault();
+    }
+
+    /// <summary>The window the words name ("go back to my note": Notepad), or else the one used before.</summary>
+    private static SlmToolCall Before(string heard, ScreenSnapshot? screen) => NamedWindows(heard, screen) switch
+    {
+        [var one] => Step(SlmPlanner.OpenApp, ("app", one)),
+        [] => BackTo(screen) with { Guess = GuessedFrom.Before },
+        var several => AskWhich(several),
+    };
+
+    /// <summary>
+    /// The apps of the open windows behind that a word said belongs to: the start of the app's name ("note", Notepad)
+    /// or a word of its name or title ("budget", Excel - budget). Words the page uses to say "the window before" name nothing.
+    /// </summary>
+    private static List<string> NamedWindows(string heard, ScreenSnapshot? screen)
+    {
+        var words = TextNorm.Parts(TextNorm.Simplify(heard)).Where(w => w.Length >= 4 && !StepWords.Contains(w) && !BeforeWords.Contains(w))
+            .SelectMany(w => w.EndsWith('s') ? (string[])[w, w[..^1]] : [w]).ToList();
+        return [.. (screen?.OpenWindows ?? []).Skip(1).Where(w =>
+            {
+                var app = TextNorm.Simplify(w.App);
+                var parts = TextNorm.Parts($"{app} {TextNorm.Simplify(w.Title.Replace('.', ' '))}");
+                return words.Any(s => app.StartsWith(s, StringComparison.Ordinal) || parts.Contains(s));
+            }).Select(w => w.App).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The words of the page's own lines for going to a window.</summary>
+    private static readonly HashSet<string> BeforeWords = [.. System.Split('\n').Select(l => l.Trim())
+        .Where(l => l.StartsWith("open ", StringComparison.Ordinal) || l.StartsWith(LastWindow, StringComparison.Ordinal)).SelectMany(l => TextNorm.Parts(TextNorm.Simplify(l)))];
+
+    private static bool Same(string a, string b) => TextNorm.Simplify(a) == TextNorm.Simplify(b);
+
+    /// <summary>
+    /// The window used last before this one (<see cref="OpenWindow.Recent"/>). The person is asked when that is not
+    /// known and there are several, or when another one was hidden: either could be meant.
+    /// </summary>
+    public static SlmToolCall BackTo(ScreenSnapshot? screen)
+    {
+        var others = (screen?.OpenWindows ?? []).Skip(1).ToList();
+        var used = others.Where(w => w.Recent is not null).OrderBy(w => w.Recent).ToList();
+        var last = used.FirstOrDefault() ?? (others.Count == 1 ? others[0] : null);
+        if (last is null) return AskWhich(screen);
+        return used.FirstOrDefault(w => w.Minimized == true) is { } hidden && !Same(hidden.App, last.App) ? AskWhich([last.App, hidden.App]) : Step(SlmPlanner.OpenApp, ("app", last.App));
+    }
+
+    /// <summary>The question when it is not clear which window is meant.</summary>
+    public static SlmToolCall AskWhich(ScreenSnapshot? screen) =>
+        AskWhich([.. (screen?.OpenWindows ?? []).Skip(1).OrderBy(w => w.Recent ?? int.MaxValue).Select(w => w.App).Distinct(StringComparer.OrdinalIgnoreCase)]);
+
+    private static SlmToolCall AskWhich(IReadOnlyList<string> apps) =>
+        Step(SlmPlanner.AskUser, ("question", apps.Count == 0 ? "Which window should I open?" : $"Which window: {string.Join(", ", apps.Take(4))}?"));
+
+    private static SlmToolCall Step(string tool, params (string Key, string Value)[] args)
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in args) o[k] = v;
+        return new SlmToolCall(tool, o, o.ToJsonString());
     }
 
     private static bool TypesItAll(string text, string heard)
@@ -192,6 +388,14 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         {
             SlmRepairs.Hit("short planner: the Settings page that was named");
             return new SlmToolCall(SlmPlanner.Open, new JsonObject { ["target"] = named.Name }, $"{{\"target\":\"{named.Name}\"}}");
+        }
+        // "no more noise" has no word for the sound that the planner knows: as the whole plan, mute is the model's reading and is kept.
+        // Not where the words name a Windows setting ("turn on do not disturb").
+        if (only && call.Name == SlmPlanner.SystemSet && call.Arguments?["property"]?.GetValue<string>() == "mute" && call.Arguments["value"]?.GetValue<string>() == "on" && settings.Find(heard) is null)
+        {
+            var kept = (JsonObject)call.Arguments.DeepClone();
+            kept[SlmPlanner.RecipeArg] = 0;
+            return call with { Arguments = kept };
         }
         // "mute the laptop" answered "mute off".
         if (call.Name == SlmPlanner.SystemSet && call.Arguments?["property"]?.GetValue<string>() == "mute" && call.Arguments["value"]?.GetValue<string>() == "off"
@@ -259,6 +463,9 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         if (verb is "setting" or "set" && name.Split(' ')[0].ToLowerInvariant() is "volume" or "brightness" or "mute" or "media") return Line(rest);
         switch (verb)
         {
+            case LastWindow:
+            case "open" when Bare(name).Replace(' ', '_') == LastWindow:
+                return [Call(LastWindow)];
             case "open" or "go" or "launch" or "start" when name.Length > 0:
                 // "open bluetooth settings" is the page; a folder or an app is what its name says.
                 if (name.Contains("settings", StringComparison.OrdinalIgnoreCase) || name.Contains(' ') && settings.Find(name) is { } page && page.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return [Page(name)];
@@ -302,7 +509,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
             case "mute" or "unmute":
                 return [Call(SlmPlanner.SystemSet, ("property", "mute"), ("value", verb == "unmute" || Bare(rest) == "off" ? "off" : "on"))];
             case "media" when name.Length > 0:
-                return [Call(SlmPlanner.SystemSet, ("property", "media"), ("value", Bare(name) switch { "play" or "pause" or "stop" or "play pause" => "play_pause", var other => other }))];
+                return [Call(SlmPlanner.SystemSet, ("property", "media"), ("value", MediaWords.Contains(Bare(name)) || Bare(name) == "play pause" ? "play_pause" : Bare(name)))];
             case "read" when Bare(rest) is "volume" or "brightness":
                 return [Call(SlmPlanner.SystemGet, ("property", Bare(rest)))];
             case "switch" or "setting" or "turn" when Switch().Match(rest) is { Success: true } m:

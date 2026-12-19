@@ -1,0 +1,53 @@
+namespace Assistant.Understand.Assist.V2;
+
+/// <summary>
+/// "Do these words ask for something?" (19 Dec 2026). The planner answers with steps, and a page of steps and
+/// solved requests invites one more: "the room looked empty without it" became "open notepad". Asked on its own,
+/// with no steps in sight, the same model tells a remark from a request in 330 of the 334 practice sentences.
+/// It is asked at the same time as the plan, and only a sure no stops the plan; no answer, or a late one, does not.
+/// </summary>
+public static class RemarkCheck
+{
+    /// <summary>How sure a "no" must be. The surest wrong one on the practice sentences was 0.70 ("i don't need the calculator any more").</summary>
+    public const double Sure = 0.75;
+
+    /// <summary>How long a finished plan waits for the answer.</summary>
+    public const int WaitMs = 400;
+
+    public const string System = "Someone who cannot use a mouse or keyboard talks to their Windows PC, and also talks to other people near it. Answer yes when their words ask the PC to do something, ask it a question it can work out, or say something is wrong that a step on the PC would put right now. Answer no when they only tell something: a story, an opinion, a complaint about life, what someone did. One word.";
+
+    public static readonly IReadOnlyList<(string User, string Assistant)> Turns =
+    [
+        ("open the letter", "yes"), ("my sister opened a shop in town", "no"),
+        ("it's too bright in here for my eyes", "yes"), ("the garden looks so bright this time of year", "no"),
+        ("i can't hear the video", "yes"), ("the neighbours had a party last night", "no"),
+        ("something to write a list in please", "yes"), ("he wrote me a lovely letter", "no"),
+        ("where did my window go", "yes"), ("this computer is getting old", "no"),
+        ("what is 5 plus 6", "yes"), ("i want to look at my pictures", "yes"),
+        ("word is always losing my work", "no"), ("show me what i wrote", "yes"),
+    ];
+
+    // One token: with more, the server writes on into the next turn ("nouser").
+    public static SlmRequest Request(string heard) => new(System, heard, 1, heard, "", [], SlmAsk.Remark) { Turns = Turns };
+
+    /// <summary>A "no" the model is sure of. One without a probability counts: the runtime does not report any.</summary>
+    public static bool IsRemark(SlmReply? reply) =>
+        reply is not null && reply.Text.Trim().TrimEnd('.').Equals("no", StringComparison.OrdinalIgnoreCase) && (reply.Probability ?? 1) >= Sure;
+
+    /// <summary>Starts the question. It never fails: an error is no answer.</summary>
+    public static async Task<bool> AskAsync(ILanguageAssist assist, string heard, CancellationToken ct)
+    {
+        try
+        {
+            return IsRemark(await assist.CompleteAsync(Request(heard), ct).ConfigureAwait(false));
+        }
+        catch (Exception e) when (e is OperationCanceledException or TimeoutException or HttpRequestException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The answer, for a plan that is ready: false when it does not come within <see cref="WaitMs"/>.</summary>
+    public static async Task<bool> SettleAsync(Task<bool> asked) =>
+        await Task.WhenAny(asked, Task.Delay(WaitMs)).ConfigureAwait(false) == asked && await asked.ConfigureAwait(false);
+}

@@ -33,6 +33,8 @@ public sealed partial class SlmEscalation
     private readonly ActionCatalog _actions;
     private readonly SlmPrompt _prompt;
     private readonly IReadOnlySet<string> _knownApps;
+    /// <summary>routing.goal_verbs, each as its words.</summary>
+    private readonly IReadOnlyList<string[]> _goalVerbs;
     /// <summary>routing.request_openers ("can you", "please"), allowed before a fast click's verb.</summary>
     private readonly IReadOnlySet<string> _requestOpeners;
     /// <summary>known_apps and the installed apps (Block 12's index), as the &lt;app&gt; slot takes them.</summary>
@@ -49,6 +51,7 @@ public sealed partial class SlmEscalation
         _actions = new ActionCatalog(data.Commands);
         _prompt = new SlmPrompt(_actions, _config);
         _knownApps = data.Config.KnownApps;
+        _goalVerbs = [.. data.Config.Routing.GoalVerbs.Select(v => v.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(v => v.Length > 0)];
         _requestOpeners = data.Config.Routing.RequestOpeners;
         _appNames = data.Config.InstalledApps.Count == 0
             ? data.Config.KnownApps
@@ -61,7 +64,7 @@ public sealed partial class SlmEscalation
             IsKnownApp = _appNames.Contains,
             Retrieval = new Context.Retrieval(data.Settings, data.Config.KnownApps.Concat(data.Config.InstalledApps), data.Examples),
         };
-        _short = new V2.ShortPlanner(_config, data.Settings, data.ShortExamples, data.ShortApps);
+        _short = new V2.ShortPlanner(_config, data.Settings, data.ShortExamples, data.ShortApps, _appNames);
     }
 
     public ILanguageAssist Assist => _assist;
@@ -144,6 +147,10 @@ public sealed partial class SlmEscalation
     {
         var words = TextNorm.Parts(heard);
         if (words.Any(_config.ActionWords.Contains)) return true;
+        // 19 Dec 2026 (goal bench: "silence everything" never reached the model): what starts with a goal verb,
+        // which the router takes for a command even in a text field, is worth asking about too.
+        if (_goalVerbs.Any(v => words.Count > v.Length && v.SequenceEqual(words.Take(v.Length), StringComparer.Ordinal))) return true;
+        if (words.Count > 0 && V2.ShortPlanner.StepWords.Contains(words[0])) return true; // "stop playing", "screenshot please": starts with a step it can write
         if (_config.PrefilterMinWords > 0 && words.Count >= _config.PrefilterMinWords) return true; // a whole sentence: the planner decides
         if (_knownApps.Any(app => ContainsPhrase(words, app.Split(' ')))) return true;
         var controlWords = screen.Controls.Where(c => c.Enabled)
@@ -464,6 +471,8 @@ public sealed partial class SlmEscalation
         public const string NotOnScreen = "not_on_screen";
         /// <summary>More steps than slm.max_plan_steps.</summary>
         public const string TooLong = "too_long";
+        /// <summary>The answer ran out of room before one whole step.</summary>
+        public const string CutOff = "cut_off";
         /// <summary>ui_find found nothing to plan with.</summary>
         public const string FoundNothing = "found_nothing";
     }

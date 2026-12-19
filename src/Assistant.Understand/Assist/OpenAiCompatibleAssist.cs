@@ -178,7 +178,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     public async Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct)
     {
         if (!_available || BaseUrl is null) return null;
-        if (!await EnterAsync(request.Ask == SlmAsk.Prewarm, ct).ConfigureAwait(false)) return null;
+        var beside = request.Ask == SlmAsk.Remark; // one word, sent while the plan is being written: not queued behind it
+        if (!beside && !await EnterAsync(request.Ask == SlmAsk.Prewarm, ct).ConfigureAwait(false)) return null;
         var watch = Stopwatch.StartNew();
         try
         {
@@ -202,7 +203,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         }
         finally
         {
-            _one.Release();
+            if (!beside) _one.Release();
         }
     }
 
@@ -340,12 +341,16 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             if (json?["choices"]?[0]?["message"] is not { } message) return null;
             IsWarm = true;
-            var content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text.Trim() : "";
+            var content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
+            // Out of room: the line it was writing is never acted on.
+            var cut = json["choices"]![0]!["finish_reason"] is JsonValue f && f.TryGetValue<string>(out var why) && why == "length";
+            content = (cut ? V2.ShortPlanner.WholeLines(content) : content).Trim();
             var reply = new SlmToolReply(request.ReadLines!(content), content)
             {
                 Model = body["model"]!.GetValue<string>(),
                 LatencyMs = watch.ElapsedMilliseconds,
                 FirstCallMs = watch.ElapsedMilliseconds,
+                Cut = cut,
                 PromptTokens = json["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p) ? p : null,
             };
             Dump(body, reply);
@@ -499,8 +504,9 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             ["temperature"] = 0,
             ["max_tokens"] = request.MaxTokens,
             ["messages"] = new JsonArray(
-                new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
-                new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
+                [new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
+                .. request.Turns.SelectMany(t => new JsonNode[] { new JsonObject { ["role"] = "user", ["content"] = t.User }, new JsonObject { ["role"] = "assistant", ["content"] = t.Assistant } }),
+                new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }]),
         };
         ThinkingOff(body);
         if (request.MaxTokens > 1) body["stop"] = new JsonArray("\n");

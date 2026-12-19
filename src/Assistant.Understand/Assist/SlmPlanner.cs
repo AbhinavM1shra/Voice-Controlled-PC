@@ -843,7 +843,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// the person, never from the model. Numbers pass ("six" may come back as 6).
     /// </summary>
     /// <param name="relatedClicks">slm.related_clicks: also leave out clicks on controls unrelated to the words (<see cref="Unrelated"/>).</param>
-    public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false, bool whole = true)
+    /// <param name="screen">The window in front, for the one Enter that needs no words (<see cref="OpensFolderToMoveTo"/>).</param>
+    public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false, bool whole = true, ScreenSnapshot? screen = null)
     {
         var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         dropped = [];
@@ -887,7 +888,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 dropped.Add(Describe(step));
                 continue;
             }
-            else if (relatedClicks && LoneEnter(step, kept, said))
+            else if (relatedClicks && LoneEnter(step, kept, said) && !OpensFolderToMoveTo(step, kept, screen))
             {
                 // slm.related_clicks (19 Dec 2026, goal bench: "that calculation took me ages" pressed Enter):
                 // Enter on its own, not after typing in this plan, needs a word that asks for it.
@@ -896,7 +897,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 continue;
             }
             else if (step.Tool is SystemGet or SystemSet && step.Text("property")?.ToLowerInvariant() is { } property
-                && PropertyWords.TryGetValue(property, out var named) && !named.Any(c => Contains(said, c)))
+                && PropertyWords.TryGetValue(property, out var named) && !named.Any(c => Contains(said, c))
+                && !FromRecipe(step))
             {
                 SlmRepairs.Hit("system step dropped: property not said");
                 dropped.Add(Describe(step));
@@ -970,6 +972,20 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         && step.Text("keys")?.Trim().ToLowerInvariant() is "enter" or "return"
         && !before.Any(b => b.Tool is TypeText or UiSetValue)
         && !said.Any(EnterWords.Contains);
+
+    /// <summary>
+    /// The one Enter nobody has to say (19 Dec 2026): in File Explorer, inside the recipe that moves a file, right after
+    /// the cut file's folder was selected. Every other Enter still needs typing before it or a word that asks for it.
+    /// </summary>
+    public static bool OpensFolderToMoveTo(PlannedStep step, IReadOnlyList<PlannedStep> before, ScreenSnapshot? screen) =>
+        RecipeOf(step) is { } group
+        && before.Count >= 2 && before[^1].Tool == UiSelect && RecipeOf(before[^1]) == group
+        && before[^2].Tool == PressKeys && before[^2].Text("keys") == "ctrl+x" && RecipeOf(before[^2]) == group
+        && before.LastOrDefault(b => b.Tool is OpenApp or SwitchApp) is var opened
+        && (opened is null ? IsExplorer(screen?.FocusedApp.Name) : IsExplorer(opened.Text("app")));
+
+    /// <summary>The app whose files and folders the files recipe changes.</summary>
+    public static bool IsExplorer(string? app) => "File Explorer".Equals(app, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A click on a named control (click, ui_invoke, ui_toggle, ui_select, ui_expand) that shares no

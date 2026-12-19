@@ -32,6 +32,7 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
         // 18 Dec 2026 (goal bench, recipes): in File Explorer Ctrl+Shift+N makes a new folder, not a
         // window; checking for a window failed every "new folder". There it is read like any chord.
         if (chordName == "ctrl+shift+n" && InExplorer()) context.CheckState = Platform.CheckKeys ? Look() : null;
+        else if (chordName == "win+d") context.CheckState = Desktop();
         else if (Opens.Contains(chordName)) context.CheckState = Seen(chordName);
         else if (Platform.CheckKeys) context.CheckState = Look();
         Platform.Input.Press(chord);
@@ -57,6 +58,11 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
         var all = Windows.TopLevelWindows();
         return new ScreenSeen(front, all.FirstOrDefault(w => w.Handle == front)?.Title ?? "", all.Count, chord);
     }
+
+    /// <summary>19 Dec 2026: Win+D puts every window away, or brings them back: another window is in front, or a different number of them shows.</summary>
+    private sealed record DesktopSeen(nint Front, int Showing);
+
+    private DesktopSeen Desktop() => new(Windows.Foreground(), Windows.TopLevelWindows().Count(w => !Windows.IsMinimized(w.Handle)));
 
     /// <summary>Phase 1 (act.check_keys): what any chord can change that can be read back.</summary>
     private sealed record KeysSeen(nint Front, string Title, int Windows, string Focus, string? Value, uint Clipboard);
@@ -88,6 +94,11 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
             if (await WaitForAsync(() => Look() != seen, Timings.ChangeWait * 2, cancel).ConfigureAwait(false)) return PostCheck.Pass;
             context.Note("no change seen in the window, focus, value or clipboard");
             return null;
+        }
+        if (context.CheckState is DesktopSeen desk)
+        {
+            if (await WaitForAsync(() => Desktop() != desk, Timings.ChangeWait * 2, cancel).ConfigureAwait(false)) return PostCheck.Pass;
+            return desk.Showing == 0 ? null : PostCheck.Fail("the windows did not change"); // nothing was open: nothing to see
         }
         if (context.CheckState is not ScreenSeen before) return null;
         var changed = await WaitForAsync(() => Seen(before.Chord) != before, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);

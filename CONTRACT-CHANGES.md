@@ -403,5 +403,7 @@ no intent carries `slm_continues` or `slm_mode: tool_calls`.
 - **`screen.snapshot.open_windows`** (optional array of up to 10, the window in front first):
   `{app, title, minimized?}`, the title without the app's name and at most 40 characters. Left out
   when the screen model does not list them. Only Block 6b's short planner reads it.
+- **`open_windows[].recent`** (optional, 1 or more): 1 for the window that was used or hidden last
+  before the one in front, 2 for the one before it. Left out when it is not known to have been used.
 - `open_apps` and `minimized_apps` now name packaged apps (Calculator, Settings) by their window
   titles; before they could all read "Application Frame Host".

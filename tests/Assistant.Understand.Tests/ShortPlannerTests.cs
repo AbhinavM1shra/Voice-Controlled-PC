@@ -39,14 +39,22 @@ public class ShortPlannerTests
         public bool IsAvailable => true;
         public string Model => "fake-qwen3.5";
         public bool SupportsTools => true;
-        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(new SlmReply("0", 0.9));
+        public string Remark { get; init; } = "yes";
+        public bool Cut { get; init; }
+        public string? Names { get; init; } = "yes";
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult(request.Ask switch
+        {
+            SlmAsk.Remark => new SlmReply(Remark, 0.9),
+            SlmAsk.NamesWindow => Names is null ? null : new SlmReply(Names, 0.9),
+            _ => new SlmReply("0", 0.9),
+        });
 
         public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
         {
             if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
             Requests.Add(request);
             var answer = _next < answers.Length ? answers[_next++] : "none";
-            return Task.FromResult<SlmToolReply?>(new SlmToolReply(request.ReadLines?.Invoke(answer) ?? [], answer));
+            return Task.FromResult<SlmToolReply?>(new SlmToolReply(request.ReadLines?.Invoke(answer) ?? [], answer) { Cut = Cut });
         }
     }
 
@@ -232,7 +240,7 @@ public class ShortPlannerTests
 
     private static ScreenSnapshot CalculatorInFront => new FakeScreenModel(new ScriptedClock(0), FakeApp.Calculator).Current with
     {
-        OpenWindows = [new OpenWindow("Calculator", ""), new OpenWindow("Notepad", "note.txt"), new OpenWindow("Word", "Letter to landlord.docx") { Minimized = true }],
+        OpenWindows = [new OpenWindow("Calculator", ""), new OpenWindow("Notepad", "note.txt"), new OpenWindow("Word", "Letter to landlord.docx") { Minimized = true, Recent = 1 }],
     };
 
     private static string Asked(string heard, ScreenSnapshot screen) => Short().User(heard, screen, new Run(data: V2).Pipeline.State);
@@ -282,12 +290,179 @@ public class ShortPlannerTests
             Assert.True(Planner.Read(Short().Read(example.Steps), out var problem) is { Count: > 0 }, $"{example.Say}: {problem}");
     }
 
+    // ---- What only the screen can tell (19 Dec 2026, goal bench) --------------------------------
+
+    private static string OnScreen(string answer, string heard, ScreenSnapshot screen)
+    {
+        var planner = new ShortPlanner(V2.Config.Slm, V2.Settings, V2.ShortExamples, V2.ShortApps, new HashSet<string> { "word", "chrome", "calculator" });
+        var steps = Planner.Read(planner.Read(answer, heard, screen), out var problem);
+        return steps is null ? $"refused: {problem}" : string.Join(" > ", steps.Select(s =>
+            $"{s.Tool} {string.Join(' ', s.Args.Where(a => a.Key is not ("recipe" or "select_only")).Select(a => a.Value!.ToString()))}".Trim()));
+    }
+
+    private static ScreenSnapshot With(params OpenWindow[] others) => CalculatorInFront with { OpenWindows = [new OpenWindow("Calculator", ""), .. others] };
+
+    private static readonly OpenWindow Note = new("Notepad", "note.txt");
+    private static readonly OpenWindow Rota = new("Excel", "rota");
+    private static readonly OpenWindow Code = new("Visual Studio Code", "ActionCatalog.cs");
+
+    [Fact]
+    public void The_window_before_is_the_one_used_last_and_never_the_next_one_behind()
+    {
+        Assert.Equal("open_app Notepad", OnScreen("last_app", "bring it back", With(Code, Note with { Recent = 1 }, Rota with { Recent = 2 })));
+        Assert.Equal("open_app Excel", OnScreen("last_app", "bring it back", With(Note with { Recent = 2 }, Code, Rota with { Minimized = true, Recent = 1 })));
+        Assert.Equal("ask_user Which window: Visual Studio Code, Notepad?", OnScreen("last_app", "bring it back", With(Code, Note))); // nothing is known: ask
+        Assert.Equal("ask_user Which window: Notepad, Excel?", OnScreen("last_app", "bring it back", With(Note with { Recent = 1 }, Rota with { Minimized = true, Recent = 2 }))); // either could be meant
+        Assert.Equal("open_app Notepad", OnScreen("last_app", "bring it back", With(Note)));
+        Assert.Equal("ask_user Which window should I open?", OnScreen("last_app", "bring it back", With()));
+        Assert.Equal("open_app word", OnScreen("last_app", "leave chrome and go back to word", With(Note))); // the app that was named
+    }
+
+    [Theory]
+    [InlineData("turn it down and go back to my note", "Notepad")]  // the start of the app's name
+    [InlineData("go back to the rota", "Excel")]                    // in the title
+    public void A_window_the_words_name_is_the_one_to_go_back_to(string heard, string app) =>
+        Assert.EndsWith($"open_app {app}", OnScreen("last_app", heard, With(Code with { Recent = 1 }, Note, Rota)), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("open visual studio code", "bring back what i was working on", "no", "open_app Notepad")]   // the model's guess gives way
+    [InlineData("open visual studio code", "back to my programming", "yes", "open_app Visual Studio Code")] // the words say what is in it
+    [InlineData("last_app", "back to my emails", "yes", "ask_user Which window: Notepad, Visual Studio Code?")] // named, and not open
+    [InlineData("last_app", "bring back what i was working on", "no", "open_app Notepad")]
+    [InlineData("open visual studio code", "bring back what i was working on", null, "open_app Notepad")]   // no answer: as if not named
+    [InlineData("open notepad", "go back to my note", null, "open_app Notepad")]                            // plainly named: not asked
+    public async Task A_window_the_words_do_not_plainly_name_is_asked_about(string answer, string heard, string? names, string steps)
+    {
+        var screen = With(Code, Note with { Recent = 1 });
+        var read = await WindowGuess.SettleAsync(new Lines { Names = names }, Short().Read(answer, heard, screen), heard, screen, CancellationToken.None);
+        Assert.Equal(steps, string.Join(" > ", Planner.Read(read, out _)!.Select(s => $"{s.Tool} {string.Join(' ', s.Args.Select(a => a.Value!.ToString()))}")), ignoreCase: true);
+    }
+
+    [Fact]
+    public void Reopening_a_tab_where_there_are_none_or_opening_what_is_in_front_means_the_window_before()
+    {
+        Assert.Equal("open_app Notepad", OnScreen("keys ctrl+shift+t", "bring back what i had", With(Note)));
+        Assert.Equal("open_app Notepad", OnScreen("open calculator", "bring back what i had", With(Note)));
+        Assert.Equal("press_keys ctrl+shift+t", OnScreen("keys ctrl+shift+t", "bring back the tab i had", With(Note)));
+        Assert.Equal("open_app calculator", OnScreen("open calculator", "go to the calculator", With(Note)));
+    }
+
+    private static ScreenSnapshot Explorer(params string[] listed) => CalculatorInFront with
+    {
+        FocusedApp = CalculatorInFront.FocusedApp with { Name = "File Explorer" },
+        Controls = [.. listed.Select((n, i) => new ControlInfo($"c{i + 1}", n, "ListItem", "", [0, 0, 10, 10], [ControlPattern.SelectionItem], true))],
+    };
+
+    [Fact]
+    public void A_file_moved_to_a_folder_that_is_not_listed_gets_the_folder_made_first()
+    {
+        const string make = "press_keys ctrl+shift+n > type_text archive > press_keys enter";
+        const string move = "ui_select notes > press_keys ctrl+x > ui_select archive > press_keys enter > press_keys ctrl+v > press_keys alt+up";
+        Assert.Equal($"{make} > {move}", OnScreen("move notes > archive", "put the notes in archive", Explorer("notes", "old")));
+        Assert.Equal($"{make} > {move}", OnScreen("new_folder archive\nmove notes > archive", "put the notes in a new folder archive", Explorer("notes", "old"))); // once
+        Assert.Equal(move, OnScreen("move notes > archive", "put the notes in archive", Explorer("notes", "Archives")));
+    }
+
+    [Fact]
+    public void Files_are_changed_in_an_open_File_Explorer_window_and_without_one_the_person_is_asked()
+    {
+        const string make = "press_keys ctrl+shift+n > type_text invoices > press_keys enter";
+        var folder = new OpenWindow("File Explorer", "Letters");
+        Assert.Equal(make, OnScreen("new_folder invoices", "create a folder named invoices", Explorer("notes")));
+        Assert.Equal($"open_app File Explorer > {make}", OnScreen("new_folder invoices", "create a folder named invoices", With(Note, folder with { Minimized = true })));
+        Assert.Equal("ask_user In which folder? Open it, then say that again.", OnScreen("new_folder invoices", "create a folder named invoices", With(Note)));
+        Assert.StartsWith("ask_user ", OnScreen("delete old", "get rid of the old file", With(Note)), StringComparison.Ordinal);
+        Assert.Equal($"open documents > {make}", OnScreen("open documents\nnew_folder invoices", "open my documents and create a folder named invoices", With(Note))); // the plan opens one
+    }
+
+    private static List<PlannedStep> MoveSteps() => [.. Planner.Read(Short().Read("move notes > archive", "put the notes in archive"), out _)!];
+
+    private static int KeptOn(IReadOnlyList<PlannedStep> steps, string heard, ScreenSnapshot? screen) =>
+        SlmPlanner.KeepSaid(steps, heard, out _, relatedClicks: true, screen: screen).Count;
+
+    [Fact]
+    public void Enter_opens_the_folder_a_file_is_moved_to_only_in_File_Explorer()
+    {
+        const string heard = "put the notes in archive";
+        var move = MoveSteps();
+        Assert.Equal(6, KeptOn(move, heard, Explorer("notes", "archive")));
+        Assert.Equal(5, KeptOn(move, heard, CalculatorInFront)); // another app in front: Enter is left out, as it always was
+        Assert.Equal(5, KeptOn(move, heard, null));
+        PlannedStep explorer = new("open_app", new JsonObject { ["app"] = "File Explorer" }), word = new("open_app", new JsonObject { ["app"] = "word" });
+        Assert.Equal(7, KeptOn([explorer, .. move], heard, CalculatorInFront)); // the plan goes there first
+        Assert.Equal(6, KeptOn([word, .. move], heard, Explorer("notes", "archive"))); // the plan leaves it first
+    }
+
+    [Fact]
+    public void An_enter_nobody_asked_for_is_left_out_everywhere_else()
+    {
+        var explorer = Explorer("notes", "archive");
+        PlannedStep enter = new("press_keys", new JsonObject { ["keys"] = "enter" }), send = new("ui_select", new JsonObject { ["target"] = "archive" });
+        Assert.Equal(0, KeptOn([enter], "that message took me ages", CalculatorInFront)); // sending a message, submitting a form
+        Assert.Equal(0, KeptOn([enter], "that message took me ages", explorer));
+        Assert.Equal(1, KeptOn([send, enter], "look at the archive", explorer)); // selected, but nothing is being moved
+        var move = MoveSteps();
+        Assert.Equal(0, KeptOn([move[3]], "that took me ages", explorer)); // a recipe's Enter out of its place
+        Assert.Equal(1, KeptOn([move[2], move[3]], "look at the archive", explorer));
+    }
+
+    // ---- Remarks, and short sentences (19 Dec 2026) ---------------------------------------------
+
+    [Theory]
+    [InlineData("no", 0.97, true)]
+    [InlineData("No.", 0.8, true)]
+    [InlineData("no", 0.6, false)]   // not sure: the plan runs
+    [InlineData("yes", 0.99, false)]
+    [InlineData("nouser", 0.99, false)]
+    [InlineData("no", null, true)]   // a runtime that reports no probabilities
+    public void Only_a_sure_no_is_a_remark(string answer, double? probability, bool remark) =>
+        Assert.Equal(remark, RemarkCheck.IsRemark(new SlmReply(answer, probability)));
+
+    [Theory]
+    [InlineData("the room looked empty without it at the time | 0.95", "no", IntentKind.None)]
+    [InlineData("could you get notepad going for me please | 0.95", "yes", IntentKind.Command)]
+    [InlineData("open the thing i use for my notes please | 0.95", "no", IntentKind.Command)] // an order: never asked about
+    public async Task A_remark_gets_no_steps(string line, string answer, IntentKind kind)
+    {
+        var assist = new Lines("open notepad") { Remark = answer };
+        Assert.Equal(kind, (await Say(assist, line, V2)).Kind);
+    }
+
+    [Fact]
+    public void No_answer_to_the_remark_question_stops_nothing() => Assert.False(RemarkCheck.IsRemark(null));
+
+    private static readonly string[][] Verbs = [["make"], ["get", "rid", "of"], ["silence"]];
+
+    [Fact]
+    public void The_words_that_name_a_step_are_read_from_the_page()
+    {
+        foreach (var word in (string[])["open", "close", "click", "scroll", "redo", "undo", "print", "screenshot", "stop", "pause", "rename", "mute"])
+            Assert.Contains(word, ShortPlanner.StepWords);
+        foreach (var word in (string[])["none", "the", "name", "my", "thanks"]) Assert.DoesNotContain(word, ShortPlanner.StepWords);
+        Assert.True(ShortPlanner.IsOrder("Open the letter", Verbs));
+        Assert.True(ShortPlanner.IsOrder("make the note say goodbye", Verbs));
+        Assert.True(ShortPlanner.IsOrder("get rid of the old file", Verbs));
+        Assert.False(ShortPlanner.IsOrder("get well soon", Verbs));
+        Assert.True(ShortPlanner.IsOrder("silence everything", Verbs));
+        Assert.False(ShortPlanner.IsOrder("silence makes me nervous", Verbs)); // a thing with its own verb
+        Assert.False(ShortPlanner.IsOrder("new shoes always hurt", Verbs)); // what a key does, not a step's name
+    }
+
+    [Fact]
+    public void Mute_as_the_whole_plan_needs_no_word_for_sound()
+    {
+        Assert.Equal(1, Kept("mute on", "hush now"));
+        Assert.Equal(0, Kept("mute on", "turn on do not disturb")); // a Windows setting was named
+        Assert.Equal(0, Kept("mute off", "switch bluetooth off"));
+    }
+
     [Fact]
     public void A_snapshot_with_open_windows_fits_the_contract() => ContractSchema.AssertValid(CalculatorInFront);
 
     private sealed class Server : HttpMessageHandler
     {
         public List<JsonObject> Bodies { get; } = [];
+        public string Answer { get; init; } = """{"choices":[{"message":{"content":"open notepad\ntype hi"}}],"usage":{"prompt_tokens":812}}""";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -295,10 +470,48 @@ public class ShortPlannerTests
             if (request.Method == HttpMethod.Post)
             {
                 Bodies.Add((JsonObject)JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!);
-                json = """{"choices":[{"message":{"content":"open notepad\ntype hi"}}],"usage":{"prompt_tokens":812}}""";
+                json = Answer;
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
+    }
+
+    [Theory]
+    [InlineData("open notepad\ntype hi th", "length", true, 1)]      // the half line is dropped
+    [InlineData("open notepad\ntype hi\n", "length", true, 2)]       // cut between lines: both are whole
+    [InlineData("click Night light click Night light cl", "length", true, 0)]
+    [InlineData("open notepad\ntype hi", "stop", false, 2)]
+    public async Task An_answer_out_of_room_loses_the_line_it_was_writing(string answer, string finish, bool cut, int steps)
+    {
+        var server = new Server { Answer = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = finish, ["message"] = new JsonObject { ["content"] = answer } }) }.ToJsonString() };
+        using var assist = new OpenVinoAssist(V2.Config.Slm, server);
+        Assert.True(await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
+        var run = new Run(data: V2);
+        var reply = await assist.CallToolsAsync(run.Pipeline.Escalation.ShortRequest("start notepad and write hi", run.Screen.Current, run.Pipeline.State), CancellationToken.None);
+        Assert.Equal((cut, steps), (reply!.Cut, reply.Calls.Count));
+        Assert.Equal(ShortPlanner.MaxTokens("start notepad and write hi"), server.Bodies[^1]["max_tokens"]!.GetValue<int>());
+    }
+
+    [Theory]
+    [InlineData("yes", SlmEscalation.ReasonInvalid)]
+    [InlineData("no", SlmEscalation.ReasonNotACommand)] // a remark: nothing to say about it
+    public async Task Nothing_whole_in_a_cut_off_answer_is_told_to_the_person(string remark, string reason)
+    {
+        var intent = await Say(new Lines("") { Remark = remark, Cut = true }, "the screen is far too dark turn it up | 0.95", V2);
+        Assert.Equal((IntentKind.None, reason), (intent.Kind, intent.Args["reason"]!.GetValue<string>()));
+        if (reason == SlmEscalation.ReasonInvalid) Assert.Equal(SlmEscalation.RejectedKind.CutOff, intent.Args[SlmEscalation.RejectedKindArg]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_whole_steps_of_a_cut_off_answer_run() =>
+        Assert.Equal(IntentAction.OpenApp, (await Say(new Lines("open notepad") { Cut = true }, "could you get notepad going for me please | 0.95", V2)).Action);
+
+    [Fact]
+    public void There_is_room_for_every_example_and_for_all_the_words_said()
+    {
+        foreach (var e in V2.ShortExamples) Assert.True(ShortPlanner.MaxTokens(e.Say) * 2 >= e.Steps.Length, e.Say); // 2 characters a token is far more than it takes
+        Assert.True(ShortPlanner.MaxTokens(string.Join(' ', Enumerable.Repeat("word", 100))) > 300);
+        Assert.True(ShortPlanner.MaxTokens("the screen is too dark turn it up") < 60);
     }
 
     [Fact]

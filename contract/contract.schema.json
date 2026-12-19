@@ -531,7 +531,8 @@
             "properties": {
               "app": { "type": "string", "minLength": 1 },
               "title": { "type": "string", "description": "Without the app's name; empty when there is nothing else." },
-              "minimized": { "type": "boolean" }
+              "minimized": { "type": "boolean" },
+              "recent": { "type": "integer", "minimum": 1, "description": "1 for the window used or hidden last before the one in front. Left out when not known to have been used." }
             },
             "required": ["app", "title"],
             "additionalProperties": false

@@ -36,12 +36,12 @@
 - {say: "move to the next tab along", steps: "keys ctrl+tab"}
 - {say: "back to the tab before this", steps: "keys ctrl+shift+tab"}
 - {say: "restore the tab i shut", steps: "keys ctrl+shift+t"}
-- {say: "previous page", steps: "keys alt+left"}
+- {say: "back to the page i was looking at", steps: "keys alt+left"}
 - {say: "go down a page", steps: "scroll down 5"}
 - {say: "up a bit", steps: "scroll up 2"}
 - {say: "look for the word invoice", steps: "keys ctrl+f\ntype invoice"}
 - {say: "cancel what i just did", steps: "keys ctrl+z", core: true}
-- {say: "i didn't mean to do that", steps: "keys ctrl+z"}
+- {say: "oops i didn't want that", steps: "keys ctrl+z"}
 - {say: "do it again i didn't mean to undo", steps: "keys ctrl+y"}
 - {say: "rub out the last word", steps: "keys ctrl+backspace"}
 - {say: "clear everything i typed", steps: "keys ctrl+a\nkeys delete"}
@@ -158,3 +158,14 @@
 - {say: "play that earlier track", steps: "media previous"}
 - {say: "cut the part i marked", steps: "keys ctrl+x"}
 - {say: "it's too dim to see", steps: "brightness +20"}
+# The whole screen, the window before, and the sound (19 Dec 2026).
+- {say: "i want an empty screen", steps: "keys win+d"}
+- {say: "clear away all the windows", steps: "keys win+d"}
+- {say: "go back to the thing i had open", steps: "last_app"}
+- {say: "bring up what i was busy with", steps: "last_app"}
+- {say: "silence please", steps: "mute on"}
+- {say: "stop the music", steps: "media play_pause"}
+- {say: "i want no sound at all", steps: "mute on"}
+- {say: "make a folder named recipes", steps: "new_folder recipes"}
+- {say: "start a new tab then shut it", steps: "keys ctrl+t\nkeys ctrl+w"}
+- {say: "shut excel and go back to paint", steps: "close excel\nopen paint"}

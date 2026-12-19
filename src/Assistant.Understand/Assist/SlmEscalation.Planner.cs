@@ -754,6 +754,7 @@ public sealed partial class SlmEscalation
             && !(_config.Recipes && SlmPlanner.CalculatorModeAsked(heard) is not null)
             ? new TaskCompletionSource<SlmToolCall>(TaskCreationOptions.RunContinuationsAsynchronously)
             : null;
+        var remark = Short(image) && correction is null && !V2.ShortPlanner.IsOrder(heard, _goalVerbs) ? V2.RemarkCheck.AskAsync(_assist, heard, ct) : null;
         var asking = AskPlannerAsync(Short(image) ? _short.User(heard, screen, state, correction)
                 : WithMarks(_planner.User(heard, screen, state), screen, image) + (correction ?? ""), heard, watch, ct, route,
             firstCall is null ? null : c => firstCall.TrySetResult(c), image, offerLook, screen);
@@ -785,9 +786,22 @@ public sealed partial class SlmEscalation
             if (offerLook) return ([Fallback(grammar, ReasonNotACommand, latency, model, null, clock)], EyesReason.LookTool);
             calls = [.. calls.Where(c => !c.Name.Trim().Equals(SlmPlanner.Look, StringComparison.OrdinalIgnoreCase))];
         }
+        if (Short(image) && reply.Reply.Cut)
+        {
+            SlmRepairs.Hit("short planner: answer cut off, its last line dropped");
+            Log?.Invoke($"slm plan: \"{heard}\" -> the answer ran out of room after {latency} ms; {calls.Count} whole step{(calls.Count == 1 ? "" : "s")} kept");
+            if (calls.Count == 0 && !(remark is not null && await V2.RemarkCheck.SettleAsync(remark).ConfigureAwait(false)))
+                return ([Invalid(grammar, latency, model, "the answer was cut off", RejectedKind.CutOff, clock)], null);
+        }
         if (calls.Count == 0)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> not a command ({said}) in {latency} ms");
+            return ([Fallback(grammar, ReasonNotACommand, latency, model, null, clock)], null);
+        }
+        if (remark is not null && await V2.RemarkCheck.SettleAsync(remark).ConfigureAwait(false))
+        {
+            SlmRepairs.Hit("short planner: a remark, so no steps");
+            Log?.Invoke($"slm plan: \"{heard}\" -> a remark, not a request ({said}) in {watch.ElapsedMilliseconds} ms");
             return ([Fallback(grammar, ReasonNotACommand, latency, model, null, clock)], null);
         }
         var steps = _planner.Read(calls, out var problem);
@@ -823,7 +837,7 @@ public sealed partial class SlmEscalation
             Asked?.Invoke(grammar.UtteranceId, question);
             return ([none], null);
         }
-        steps = SlmPlanner.KeepSaid(steps, heard, out var unsaid, _config.RelatedClicks);
+        steps = SlmPlanner.KeepSaid(steps, heard, out var unsaid, _config.RelatedClicks, screen: screen);
         if (unsaid.Count > 0) Log?.Invoke($"slm plan: \"{heard}\" -> left out, never said: {string.Join("; ", unsaid)}");
         steps = Worded(steps, heard);
         // slm.recipes (19 Dec 2026, desktop bench all-on4: "put the calculator back in standard mode" planned
@@ -1145,7 +1159,7 @@ public sealed partial class SlmEscalation
         var reply = await AskPlannerAsync(user, heard, watch, ct, image: image, screen: screen).ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         // A second ui_find is not followed: one re-plan per plan.
-        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks), heard).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
+        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen), heard).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
         if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
         // Phase 3: a re-plan that starts over ("open display settings" again, desktop run 10 Dec) loses the steps already done.
         if (steps is not null)
@@ -1206,7 +1220,7 @@ public sealed partial class SlmEscalation
         var reply = await AskPlannerAsync(user, heard, watch, ct, image: image, screen: screen).ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read
-            ? Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks), heard).Where(s => s.Tool is not (SlmPlanner.UiFind or SlmPlanner.AskUser or SlmPlanner.Say)).ToList() : null;
+            ? Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen), heard).Where(s => s.Tool is not (SlmPlanner.UiFind or SlmPlanner.AskUser or SlmPlanner.Say)).ToList() : null;
         if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
         var room = _planner.PlanLimit * 2 - run.Steps.Count;
         if (steps is not null && room <= 0)
@@ -1395,7 +1409,7 @@ public sealed partial class SlmEscalation
         ShortRequest(heard, _short.User(heard, screen, state, after), screen);
 
     private SlmToolRequest ShortRequest(string heard, string user, ScreenSnapshot? screen) =>
-        new(V2.ShortPlanner.System, user, [], V2.ShortPlanner.MaxTokens, heard) { Turns = _short.Turns(heard, screen), ReadLines = answer => _short.Read(answer, heard), Sample = true };
+        new(V2.ShortPlanner.System, user, [], V2.ShortPlanner.MaxTokens(heard), heard) { Turns = _short.Turns(heard, screen), ReadLines = answer => _short.Read(answer, heard, screen), Sample = true };
 
     private readonly record struct PlannerReply(SlmToolReply? Reply, bool Failed, bool TimedOut = false);
 
@@ -1432,6 +1446,7 @@ public sealed partial class SlmEscalation
             };
             var reply = await _assist.CallToolsAsync(request, timeout.Token).WaitAsync(TimeSpan.FromMilliseconds(limit), ct).ConfigureAwait(false);
             Prompted?.Invoke(heard, user, reply?.PromptTokens);
+            if (Short(image) && reply is not null) reply = reply with { Calls = await V2.WindowGuess.SettleAsync(_assist, reply.Calls, heard, screen, timeout.Token).ConfigureAwait(false) };
             return new(reply, false);
         }
         catch (Exception e)
@@ -1497,7 +1512,7 @@ public sealed partial class SlmEscalation
             Log?.Invoke($"slm plan #{run.Id}: the rest of the plan was unusable; step 1 is the whole plan");
             return;
         }
-        var aimed = _planner.AimAtApps(Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks), heard), screen).Take(_planner.PlanLimit).ToList();
+        var aimed = _planner.AimAtApps(Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen), heard), screen).Take(_planner.PlanLimit).ToList();
         var rest = RestAfterEarly(run.Steps[0], aimed);
         if (rest is null)
         {

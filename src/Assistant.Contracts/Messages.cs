@@ -165,6 +165,10 @@ public sealed record OpenWindow(string App, string Title)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Minimized { get; init; }
+
+    /// <summary>1 for the window used or hidden last before the one in front, 2 for the one before it. Left out when it is not known to have been used.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Recent { get; init; }
 }
 
 /// <summary>screen.snapshot: what is on screen right now.</summary>
