@@ -20,6 +20,11 @@ namespace VoicePc.Recognition;
 /// utterance order, and no partial of an utterance follows its final. Cancelled utterances get no
 /// final. If the live worker falls behind, audio of utterances that have already ended is skipped
 /// (the final pass covers them).</para>
+/// <para>Early decode: when Layer 2 reports that an utterance has gone quiet
+/// (<see cref="UtterancePausing"/>), the final worker decodes that audio straight away. If the utterance
+/// then ends with exactly the same audio, gain and hotwords, its final reuses that result instead of
+/// decoding again, so the decode overlaps the end-of-speech pause. Otherwise the early result is
+/// dropped. <see cref="UtterancePausing"/> itself is not passed on.</para>
 /// </remarks>
 public sealed class RecognitionHost : IAsyncDisposable
 {
@@ -33,12 +38,13 @@ public sealed class RecognitionHost : IAsyncDisposable
     private readonly Channel<SpeechEvent> output = Channel.CreateUnbounded<SpeechEvent>(
         new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
     private readonly BlockingCollection<LiveWork> liveQueue = new(new ConcurrentQueue<LiveWork>());
-    private readonly BlockingCollection<AudioSegment> finalQueue = new(new ConcurrentQueue<AudioSegment>());
+    private readonly BlockingCollection<FinalWork> finalQueue = new(new ConcurrentQueue<FinalWork>());
     private readonly ConcurrentDictionary<long, LiveResult> liveResults = new();
     private readonly object publishGate = new();
     private readonly HashSet<long> finalized = [];
     private readonly TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long endedUpTo;
+    private EarlyResult? early; // final worker only
     private Task? pump;
     private Thread? liveThread;
     private Thread? finalThread;
@@ -115,6 +121,15 @@ public sealed class RecognitionHost : IAsyncDisposable
         {
             await foreach (var e in input.ReadAllAsync().ConfigureAwait(false))
             {
+                if (e is UtterancePausing pausing)
+                {
+                    // Layer 2's hint for this layer only: decode early, pass nothing on.
+                    if (final is not null)
+                    {
+                        finalQueue.Add(new FinalWork(pausing.Preview, Early: true));
+                    }
+                    continue;
+                }
                 output.Writer.TryWrite(e);
                 switch (e)
                 {
@@ -141,7 +156,7 @@ public sealed class RecognitionHost : IAsyncDisposable
                         }
                         if (!cancelled)
                         {
-                            finalQueue.Add(ended.Segment);
+                            finalQueue.Add(new FinalWork(ended.Segment, Early: false));
                         }
                         break;
                 }
@@ -285,8 +300,13 @@ public sealed class RecognitionHost : IAsyncDisposable
         }
         try
         {
-            foreach (var segment in finalQueue.GetConsumingEnumerable())
+            foreach (var (segment, isEarly) in finalQueue.GetConsumingEnumerable())
             {
+                if (isEarly)
+                {
+                    DecodeEarly(segment);
+                    continue;
+                }
                 try
                 {
                     var transcript = final is not null ? Decode(segment) : FromLive(segment);
@@ -334,7 +354,8 @@ public sealed class RecognitionHost : IAsyncDisposable
             (gainDb, audio) = GainNormalizer.Normalize(audio, segment.SpeechLevelDbfs, options.GainTargetDbfs, maxGain);
         }
         IReadOnlyList<string>? hot = final!.SupportsHotwords ? hotwords?.For(segment.Mode) : null;
-        var result = final.Recognize(audio, hot);
+        var reused = TakeEarly(segment, gainDb, hot);
+        var result = reused ?? final.Recognize(audio, hot);
         var words = TranscriptBuilder.Words(result);
         var transcript = new Transcript
         {
@@ -346,6 +367,7 @@ public sealed class RecognitionHost : IAsyncDisposable
             LiveText = liveText,
             Hotwords = hot is null ? 0 : Math.Min(hot.Count, Sherpa.Hotwords.MaxPhrases),
             GainDb = gainDb,
+            EarlyDecode = reused is not null,
         };
         if (gate?.AfterDecode(segment, transcript) is { Passed: false } late)
         {
@@ -360,6 +382,50 @@ public sealed class RecognitionHost : IAsyncDisposable
             };
         }
         return transcript;
+    }
+
+    /// <summary>
+    /// Decodes a pausing utterance ahead of its end, with the gain and hotwords its final would use
+    /// now, and keeps the result for <see cref="TakeEarly"/>. Skipped when the utterance has already
+    /// ended (its final is queued right behind) or when the voice gate would drop it unheard.
+    /// </summary>
+    private void DecodeEarly(AudioSegment preview)
+    {
+        if (preview.Id <= Volatile.Read(ref endedUpTo) || gate?.BeforeDecode(preview) is { Passed: false })
+        {
+            return;
+        }
+        try
+        {
+            float gainDb = 0;
+            float[] audio = preview.Samples;
+            if (options.NormalizeGain)
+            {
+                float maxGain = gate?.MaxGainDb(preview, GainNormalizer.DefaultMaxGainDb) ?? GainNormalizer.DefaultMaxGainDb;
+                (gainDb, audio) = GainNormalizer.Normalize(audio, preview.SpeechLevelDbfs, options.GainTargetDbfs, maxGain);
+            }
+            IReadOnlyList<string>? hot = final!.SupportsHotwords ? hotwords?.For(preview.Mode) : null;
+            early = new EarlyResult(preview.Id, preview.Samples, gainDb, hot?.ToArray(), final.Recognize(audio, hot));
+        }
+        catch
+        {
+            early = null; // the real decode will run and report any failure
+        }
+    }
+
+    /// <summary>The early result for <paramref name="segment"/> if it was decoded from the same audio, gain and hotwords; consumed either way.</summary>
+    private RecognitionResult? TakeEarly(AudioSegment segment, float gainDb, IReadOnlyList<string>? hot)
+    {
+        var e = early;
+        if (e is null || e.Id != segment.Id)
+        {
+            return null;
+        }
+        early = null;
+        bool same = gainDb == e.GainDb
+            && segment.Samples.AsSpan().SequenceEqual(e.Samples)
+            && (hot is null ? e.Hotwords is null : e.Hotwords is not null && hot.SequenceEqual(e.Hotwords));
+        return same ? e.Result : null;
     }
 
     private Transcript FromLive(AudioSegment segment)
@@ -418,6 +484,10 @@ public sealed class RecognitionHost : IAsyncDisposable
         End,
         Cancel,
     }
+
+    private readonly record struct FinalWork(AudioSegment Segment, bool Early);
+
+    private sealed record EarlyResult(long Id, float[] Samples, float GainDb, string[]? Hotwords, RecognitionResult Result);
 
     private readonly record struct LiveWork(long UtteranceId, LiveWorkKind Kind, float[]? Samples, TimeSpan StartTime);
 

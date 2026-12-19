@@ -242,6 +242,12 @@ public static class SayKeys
     public const string NumbersShown = "numbers.shown";
     /// <summary>{}</summary>
     public const string NumbersHidden = "numbers.hidden";
+    /// <summary>{} (Week 3): the mouse grid is shown over the window in front.</summary>
+    public const string GridShown = "grid.shown";
+    /// <summary>{number} (Week 3): the grid zoomed into cell number.</summary>
+    public const string GridZoomed = "grid.zoomed";
+    /// <summary>{number} (Week 3): the centre of grid cell number was clicked.</summary>
+    public const string GridClicked = "grid.clicked";
     /// <summary>{app}</summary>
     public const string WindowMaximized = "window.maximized";
     /// <summary>{app}: back to its normal size (from maximised or minimised).</summary>

@@ -36,6 +36,542 @@ public sealed partial class SlmEscalation
     /// <summary>The reason on a kind none intent when the model asked the person something instead (ask_user).</summary>
     public const string ReasonAsks = "slm_asks";
 
+    /// <summary>Vision, Week 2: the model answered a question about the screen (say): kind none, args.slm_say.</summary>
+    public const string ReasonSays = "slm_says";
+
+    /// <summary>Vision, Week 2: the model's answer to a question about the screen, for the bar (utterance id, text).</summary>
+    public event Action<int, string>? Said;
+
+    /// <summary>Vision, Week 2: an image went with a planner request (utterance id, the image), for the log (sizes and times only).</summary>
+    public event Action<int, SlmImage>? Looked;
+
+    /// <summary>
+    /// Vision, Week 2: the host's capture of the window in front for <paramref name="screen"/>, with
+    /// its controls numbered. Null: 6b plans from text, as before.
+    /// </summary>
+    public Func<ScreenSnapshot, CancellationToken, Task<SlmImage?>>? Look { get; set; }
+
+    /// <summary>Vision, Week 2: images can go with planner requests (a capture is wired, the served model reads images, slm.vision.mode is not off).</summary>
+    public bool Sees => Look is not null && _assist.SupportsVision && _config.Vision.Enabled && _config.Vision.Mode != VisionMode.Off;
+
+    /// <summary>Vision on demand: slm.vision.mode as it applies now; off when nothing can see.</summary>
+    public VisionMode VisionMode => Sees ? _config.Vision.Mode : VisionMode.Off;
+
+    /// <summary>
+    /// Vision on demand (17 Dec 2026): the host's OCR read of the snapshot's window with no picture
+    /// (an <see cref="SlmImage"/> whose Jpeg is empty and whose Text is the words, in screen pixels),
+    /// the last read when it is fresh. Null: no OCR; a click on words then needs the image.
+    /// </summary>
+    public Func<ScreenSnapshot, CancellationToken, Task<SlmImage?>>? ReadText { get; set; }
+
+    /// <summary>needs_eyes_reason values for the log.</summary>
+    public static class EyesReason
+    {
+        public const string None = "none";
+        public const string Cue = "cue";
+        public const string UnmatchedClick = "unmatched_click";
+        public const string Question = "question";
+        public const string LookTool = "look_tool";
+        public const string BindRetry = "bind_retry";
+    }
+
+    /// <summary>Whether and why one utterance's 6b requests carried the image, for the log (counts and names only).</summary>
+    public sealed record VisionDecision(VisionMode Mode, string NeedsEyesReason, bool ImageSent, int LooksRequested);
+
+    /// <summary>Vision on demand: how one utterance's planning used the image (utterance id, decision), for the log.</summary>
+    public event Action<int, VisionDecision>? VisionDecided;
+
+    /// <summary>The tools of a text-only planner request: with the look tool when slm.vision.mode is on_demand.</summary>
+    private JsonArray TextTools() => _planner.Tools(vision: false, look: VisionMode == VisionMode.OnDemand);
+
+    /// <summary>The OCR read with no picture for <paramref name="screen"/>, or null (no OCR, too slow, or it failed).</summary>
+    private async Task<SlmImage?> ReadTextAsync(ScreenSnapshot screen, CancellationToken ct)
+    {
+        if (ReadText is null) return null;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(_config.Vision.CaptureTimeoutMs);
+            return await ReadText(screen, limit.Token).WaitAsync(TimeSpan.FromMilliseconds(_config.Vision.CaptureTimeoutMs), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Vision on demand (17 Dec 2026): whether the words need the image, and why. A question about the
+    /// screen (slm.vision.screen_questions, at the start after a request opener); a visual_cues word
+    /// anywhere ("the gear icon", "the blue tick", "top right"); a single click whose object matches no
+    /// control (the grammar's matcher, at slm.vision.click_match or better) and names no OCR text in
+    /// one place. Else <see cref="EyesReason.None"/>: the planner gets text only.
+    /// </summary>
+    public string NeedsEyes(string heard, ScreenSnapshot screen, IReadOnlyList<SlmTextLine>? text = null, IReadOnlyList<int>? area = null)
+    {
+        var words = Words(heard);
+        var said = " " + string.Join(' ', words) + " ";
+        var rest = " " + string.Join(' ', words.Skip(OpenerLength(words))) + " ";
+        if (_config.Vision.ScreenQuestions.Any(q => rest.StartsWith(" " + q + " ", StringComparison.Ordinal))) return EyesReason.Question;
+        if (_config.Vision.VisualCues.Any(c => said.Contains(" " + c + " ", StringComparison.Ordinal))) return EyesReason.Cue;
+        if (SingleClickObject(heard) is { } what && !NamesControl(what, screen)
+            && !(text is { Count: > 0 } && TextAnchor.Parse(what) is { } request && TextAnchor.Resolve(request, text, area, ContentOf(screen)) is { Candidates: 1 }))
+            return EyesReason.UnmatchedClick;
+        return EyesReason.None;
+    }
+
+    /// <summary>Control types said after a name ("the Send button"), tried without when nothing matches with them.</summary>
+    private static readonly string[] TypeWords = ["button", "link", "tab", "menu", "item", "field", "box", "option", "icon", "entry"];
+
+    /// <summary>The object of a click names a control on <paramref name="screen"/>: the grammar's matcher scores it slm.vision.click_match or better.</summary>
+    private bool NamesControl(string what, ScreenSnapshot screen)
+    {
+        var words = Words(what);
+        while (words.Count > 1 && words[0] is "the" or "a" or "an" or "on" or "at") words.RemoveAt(0);
+        var tries = new List<string> { string.Join(' ', words) };
+        if (words.Count > 1 && TypeWords.Contains(words[^1])) tries.Add(string.Join(' ', words.Take(words.Count - 1)));
+        return tries.Any(t => t.Length > 0 && _matcher.Rank(t, screen.Controls).FirstOrDefault() is { } best && best.Score >= _config.Vision.ClickMatch);
+    }
+
+    /// <summary>The window as an image for the planner, or null (no vision, too slow, or the capture failed).</summary>
+    private async Task<SlmImage?> LookAsync(ScreenSnapshot screen, int utteranceId, CancellationToken ct)
+    {
+        if (!Sees) return null;
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(_config.Vision.CaptureTimeoutMs);
+            var image = await Look!(screen, limit.Token).WaitAsync(TimeSpan.FromMilliseconds(_config.Vision.CaptureTimeoutMs), ct).ConfigureAwait(false);
+            if (image is not null) Looked?.Invoke(utteranceId, image);
+            return image;
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException or InvalidOperationException)
+        {
+            Log?.Invoke($"slm vision: no image ({e.GetType().Name}: {e.Message}) after {watch.ElapsedMilliseconds} ms; planning from text");
+            return null;
+        }
+    }
+
+    /// <summary>The user part with MARKS just before HEARD, when an image goes with it.</summary>
+    private static string WithMarks(string user, ScreenSnapshot screen, SlmImage? image)
+    {
+        if (image is null) return user;
+        var marks = SlmPlanner.MarksPart(screen, image);
+        var at = user.LastIndexOf("HEARD: ", StringComparison.Ordinal);
+        return at < 0 ? user + marks : user[..at] + marks + user[at..];
+    }
+
+    /// <summary>
+    /// Vision, Week 2: click_mark and click_point pinned to the screen the image showed; without an
+    /// image they cannot be read (null, with the problem). say steps among others are dropped.
+    /// </summary>
+    private static List<PlannedStep>? Seen(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen, SlmImage? image, out string? problem)
+    {
+        problem = null;
+        var kept = steps.Where(s => s.Tool != SlmPlanner.Say).ToList();
+        if (!kept.Any(s => s.Tool is SlmPlanner.ClickMark or SlmPlanner.ClickPoint)) return kept;
+        if (image is null)
+        {
+            problem = "a click by number or point with no image";
+            return null;
+        }
+        return SlmPlanner.Pin(kept, screen, image, out problem)?.ToList();
+    }
+
+    /// <summary>
+    /// Vision aim: tokens for the one click_point call. 60 was cut short ("length") on Qwen3.5-4B even
+    /// for a good call (its Qwen3-Coder call form is wordy, and the label comes last).
+    /// </summary>
+    public const int AimTokens = 100;
+
+    /// <summary>
+    /// Vision aim: the aims made for one utterance's steps (utterance id, aims, total ms, failed), for
+    /// the log. Counts and times only: never the words or the points.
+    /// </summary>
+    public event Action<int, int, long, int>? Aimed;
+
+    /// <summary>Vision fast click: a plain single click skipped the planner (utterance id), for the log's fast_clicks count.</summary>
+    public event Action<int>? FastClicked;
+
+    /// <summary>Where the aim pointed (on the image's scale) and the aim's own label for it, if it gave one.</summary>
+    public readonly record struct AimPoint(int X, int Y, string? Label);
+
+    /// <summary>
+    /// Vision aim (17 Dec 2026): a short second request that only points. The image, what to point at
+    /// and what was said, the click_point tool forced, thinking off; no MARKS, SCREEN, CONTROLS or
+    /// catalog. Qwen3.5-4B put 2 of 4 points on target with the planner's whole prompt and 4 of 4 asked
+    /// this way. With <paramref name="label"/> null it points at what the words mean (the planner's
+    /// label is not used: it named the wrong thing more than once). Returns the point on the image's
+    /// scale (<see cref="SlmImage.PointScale"/>) with the aim's label, or null (no answer, a timeout,
+    /// or a point outside the image).
+    /// </summary>
+    public async Task<AimPoint?> AimAsync(SlmImage image, string? label, string heard, CancellationToken ct)
+    {
+        var system = image.PointScale > 0
+            ? $"You point at things on a screenshot. Answer with one click_point call. x and y run from 0 to {image.PointScale} across the image's width and height; (0,0) is the top left."
+            : $"You point at things on a screenshot. Answer with one click_point call. x and y are pixels on the {image.Width}x{image.Height} image; (0,0) is the top left.";
+        var user = label is null ? $"Point at what the user means: \"{heard}\"" : $"Point at: {label}. The user said: \"{heard}\"";
+        var request = new SlmToolRequest(system, user, [_planner.ClickPointTool()], AimTokens, heard)
+        {
+            ToolChoice = SlmPlanner.ClickPoint,
+            Image = image,
+            // Streamed, and done at the first complete call: Qwen3.5-4B writes the call twice when it
+            // has the tokens (17 Dec 2026: 5.8 s instead of 4.6 s for the same point).
+            Stream = true,
+            StepBudgetMs = 1,
+        };
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(_config.Vision.AimTimeoutMs);
+            var reply = await _assist.CallToolsAsync(request, timeout.Token)
+                .WaitAsync(TimeSpan.FromMilliseconds(_config.Vision.AimTimeoutMs), ct).ConfigureAwait(false);
+            if (reply is null) return null;
+            var call = SlmTools.Calls(reply).FirstOrDefault(c => c.Name == SlmPlanner.ClickPoint && c.Arguments is not null);
+            if (call is null) return null;
+            var point = new PlannedStep(SlmPlanner.ClickPoint, call.Arguments!);
+            if (Coordinate(point, "x") is not { } x || Coordinate(point, "y") is not { } y || image.ToScreen(x, y) is null) return null;
+            return new AimPoint(x, y, point.Text("label"));
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is TimeoutException or OperationCanceledException or HttpRequestException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// An aim's x or y: a number, or a number written as text with stray punctuation (17 Dec 2026,
+    /// Qwen3.5-4B on "open the settings gear": "x":"950,"). Null when there is no number.
+    /// </summary>
+    private static int? Coordinate(PlannedStep point, string key)
+    {
+        if (point.Number(key) is { } n) return n;
+        if (point.Args[key] is not JsonValue v || !v.TryGetValue<string>(out var s)) return null;
+        var digits = new string([.. s.Trim().TakeWhile(c => char.IsAsciiDigit(c) || c == '.')]);
+        return double.TryParse(digits, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)
+            ? (int)Math.Round(d) : null;
+    }
+
+    /// <summary>
+    /// Vision aim: with an image and slm.vision.aim on, each click_point step gets its x and y from
+    /// <see cref="AimAsync"/> (a failed aim keeps the planner's point), and a click_mark whose number
+    /// is not on the image but has a label becomes a click_point at the aim's answer, aimed at the
+    /// words heard, not the planner's label (a failed aim leaves it as it was, and
+    /// <see cref="SlmPlanner.Pin"/> refuses it as before). An aimed step's label is the aim's own, else
+    /// the object of the words heard: never a planner label the aim did not confirm. One after another.
+    /// </summary>
+    private async Task<List<PlannedStep>> AimStepsAsync(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen, SlmImage? image,
+        string heard, int utteranceId, CancellationToken ct)
+    {
+        if (image is null || !_config.Vision.Aim) return [.. steps];
+        var result = new List<PlannedStep>(steps.Count);
+        int aims = 0, failed = 0, anchors = 0, ambiguous = 0;
+        long anchorMs = 0;
+        var watch = Stopwatch.StartNew();
+        bool Aimable(PlannedStep step) => step.Tool == SlmPlanner.ClickPoint
+            || (step.Tool == SlmPlanner.ClickMark && step.Text("label") is not null && step.Number("number") is { } n
+                && !(image.Marks.Contains(n) && screen.Controls.Any(c => c.Id == $"c{n}")));
+        // The words heard name one place only when one step is aimed.
+        var single = steps.Count(Aimable) == 1;
+        foreach (var step in steps)
+        {
+            var isPoint = step.Tool == SlmPlanner.ClickPoint;
+            if (!Aimable(step))
+            {
+                result.Add(step);
+                continue;
+            }
+            // OCR text pointing: words on screen are placed from OCR, the model only breaks a tie.
+            var anchoring = Stopwatch.StartNew();
+            var anchor = Anchor(image, screen, single ? ClickObject(heard) : null, isPoint ? step.Text("label") : null);
+            anchorMs += anchoring.ElapsedMilliseconds;
+            if (anchor is { Hit.Candidates: 1 } unique)
+            {
+                anchors++;
+                result.Add(TextStep(unique.Hit, unique.Request, image, unique.Hit.X, unique.Hit.Y));
+                continue;
+            }
+            aims++;
+            var at = await AimAsync(image, isPoint ? step.Text("label") : null, heard, ct).ConfigureAwait(false);
+            if (anchor is { } several)
+            {
+                anchors++;
+                ambiguous++;
+                var snapped = Snap(several.Hit, at, image, out var note);
+                if (at is null) failed++;
+                Log?.Invoke($"slm vision: {several.Hit.Candidates} places fit the words; {note}");
+                result.Add(TextStep(several.Hit, several.Request, image, snapped.X, snapped.Y));
+                continue;
+            }
+            if (at is null)
+            {
+                failed++;
+                result.Add(step);
+                continue;
+            }
+            var args = isPoint ? (JsonObject)step.Args.DeepClone() : [];
+            args["x"] = at.Value.X;
+            args["y"] = at.Value.Y;
+            args["label"] = at.Value.Label ?? ClickObject(heard);
+            result.Add(new PlannedStep(SlmPlanner.ClickPoint, args));
+        }
+        if (aims > 0)
+        {
+            Log?.Invoke($"slm vision: {aims} aim{(aims == 1 ? "" : "s")} in {watch.ElapsedMilliseconds} ms, {failed} failed");
+            Aimed?.Invoke(utteranceId, aims, watch.ElapsedMilliseconds, failed);
+        }
+        if (anchors > 0)
+        {
+            Log?.Invoke($"slm vision: {anchors} text anchor{(anchors == 1 ? "" : "s")} ({ambiguous} ambiguous) in {anchorMs} ms");
+            TextAnchored?.Invoke(utteranceId, anchors, ambiguous, anchorMs);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// OCR text pointing: text anchors placed for one utterance (utterance id, anchors, of them
+    /// ambiguous, ms spent placing them), for the log. Counts and time only, never the words.
+    /// </summary>
+    public event Action<int, int, int, long>? TextAnchored;
+
+    /// <summary>
+    /// The OCR words on the image that <paramref name="heard"/> (the object of what was said), else
+    /// <paramref name="label"/> (a planner step's label), names; null when the image has no words or
+    /// neither names any.
+    /// </summary>
+    private static (TextAnchorHit Hit, TextAnchor.Request Request)? Anchor(SlmImage image, ScreenSnapshot screen, string? heard, string? label)
+    {
+        if (image.Text.Count == 0) return null;
+        foreach (var words in new[] { heard, label })
+        {
+            if (words is null || TextAnchor.Parse(words) is not { } request) continue;
+            if (TextAnchor.Resolve(request, image.Text, image.Area, ContentOf(screen)) is { } hit) return (hit, request);
+        }
+        return null;
+    }
+
+    /// <summary>The focused text field's rect, which "X on line N" counts lines in; null when there is none.</summary>
+    private static IReadOnlyList<int>? ContentOf(ScreenSnapshot screen) => TextAnchor.ContentOf(screen);
+
+    /// <summary>
+    /// Several places fit the words: the one nearest the aim's point, or, when the aim failed, the
+    /// first in reading order.
+    /// </summary>
+    private static (int X, int Y) Snap(TextAnchorHit hit, AimPoint? at, SlmImage image, out string note)
+    {
+        if (at is { } a && image.ToScreen(a.X, a.Y) is { } aimed)
+        {
+            note = "snapped to the one nearest the aim";
+            return hit.Nearest(aimed.X, aimed.Y);
+        }
+        note = "the aim failed: took the first in reading order";
+        return (hit.X, hit.Y);
+    }
+
+    /// <summary>
+    /// A click_point placed from OCR (args.vision "text"): the screen point is kept as is (Pin
+    /// does not re-read it from x and y) and it is always a click at the point, never a click on
+    /// the control that holds it (a document is one big control). Its label is the words spoken,
+    /// never the OCR text.
+    /// </summary>
+    private static PlannedStep TextStep(TextAnchorHit hit, TextAnchor.Request request, SlmImage image, int screenX, int screenY)
+    {
+        var target = string.Join(' ', request.Target);
+        var label = hit.Relation switch
+        {
+            TextRelation.After => request.LineEdge ? $"the end of the line with {target}" : $"just after {target}",
+            TextRelation.Before => request.LineEdge ? $"the start of the line with {target}" : $"just before {target}",
+            TextRelation.Below => $"the line below {target}",
+            TextRelation.Above => $"the line above {target}",
+            _ => target,
+        };
+        // x and y on the image's scale too, as a click_point has them (the read-back, the tool's schema).
+        double ix = (screenX - image.Area[0]) * image.Scale, iy = (screenY - image.Area[1]) * image.Scale;
+        if (image.PointScale > 0)
+        {
+            ix = ix / image.Width * image.PointScale;
+            iy = iy / image.Height * image.PointScale;
+        }
+        return new PlannedStep(SlmPlanner.ClickPoint, new JsonObject
+        {
+            ["x"] = (int)Math.Round(ix),
+            ["y"] = (int)Math.Round(iy),
+            ["label"] = label,
+            ["screen_x"] = screenX,
+            ["screen_y"] = screenY,
+            ["vision"] = SlmPlanner.TextVision,
+        });
+    }
+
+    /// <summary>
+    /// Vision fast click: the object of a plain single click ("the blue tick" in "can you click the
+    /// blue tick"), or null when <paramref name="heard"/> is not one. A single click is an optional
+    /// routing.request_openers, then one slm.vision.click_verbs verb, then at least one word, with no
+    /// comma and no "and" or "then" joining another action.
+    /// </summary>
+    public string? SingleClickObject(string heard)
+    {
+        if (heard.Contains(',') || heard.Contains(';')) return null;
+        var words = Words(heard);
+        var at = OpenerLength(words);
+        var verb = _config.Vision.ClickVerbs
+            .Select(v => v.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .OrderByDescending(v => v.Length)
+            .FirstOrDefault(v => at + v.Length < words.Count && v.Select((p, i) => words[at + i] == p).All(x => x));
+        if (verb is null) return null;
+        var rest = words.Skip(at + verb.Length).ToList();
+        if (rest.Any(w => w is "and" or "then")) return null;
+        return string.Join(' ', rest);
+    }
+
+    /// <summary>How many of <paramref name="words"/> are a routing.request_openers at the start ("can you"), else 0.</summary>
+    private int OpenerLength(IReadOnlyList<string> words)
+    {
+        foreach (var opener in _requestOpeners.OrderByDescending(o => o.Length))
+        {
+            var parts = opener.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length <= words.Count && parts.Select((p, i) => words[i] == p).All(x => x)) return parts.Length;
+        }
+        return 0;
+    }
+
+    /// <summary>The words heard, lower case, "double-click" as "double click", without end punctuation.</summary>
+    private static List<string> Words(string heard) =>
+        [.. heard.ToLowerInvariant().Replace('-', ' ')
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => w.Trim('.', '!', '?', '"', '\'', ':'))
+            .Where(w => w.Length > 0)];
+
+    /// <summary>The id of a control numbered on the image whose whole name is among <paramref name="what"/>'s words, or null.</summary>
+    private static string? NamedMark(string what, ScreenSnapshot screen, SlmImage image)
+    {
+        var words = Words(what).ToHashSet(StringComparer.Ordinal);
+        foreach (var number in image.Marks)
+        {
+            if (screen.Controls.FirstOrDefault(c => c.Id == $"c{number}") is not { } control) continue;
+            var name = Words(control.Name);
+            if (name.Count > 0 && name.All(words.Contains)) return control.Id;
+        }
+        return null;
+    }
+
+    /// <summary>A label from the words heard: the object of a single click, else the words themselves.</summary>
+    private string ClickObject(string heard) => SingleClickObject(heard) ?? heard;
+
+    /// <summary>
+    /// Vision fast click: a plain single click skips the planner. The aim points at what the words
+    /// mean, and that one click_point is pinned and bound as any planned step (a point on a control
+    /// is a click on that control). Null when it is not a single click, the aim fails, or the step
+    /// does not pin or bind: the planner is asked as before.
+    /// </summary>
+    private async Task<Intent?> FastClickAsync(Intent grammar, double heardConfidence, string heard, ScreenSnapshot screen, SlmImage? image,
+        Stopwatch watch, IClock clock, CancellationToken ct)
+    {
+        if (image is null || !_config.Vision.Aim || !_config.Vision.FastClick || SingleClickObject(heard) is not { } what) return null;
+        // OCR text pointing (17 Dec 2026): words that say they mean text ("the word Accuracy", "after
+        // Costs") are placed from OCR before anything else; a bare name ("click Accuracy") only when
+        // no numbered control has that name.
+        var anchoring = Stopwatch.StartNew();
+        var request = image.Text.Count > 0 ? TextAnchor.Parse(what) : null;
+        var hit = request is { Explicit: true } ? TextAnchor.Resolve(request, image.Text, image.Area, ContentOf(screen)) : null;
+        // A numbered control named in the words ("click the Edit menu" with Edit numbered): the planner
+        // picks the number, which binds to the control itself; a point can land beside it (17 Dec
+        // 2026: (163, 162), left of Edit at [178, 128, 80, 70]).
+        if (hit is null && NamedMark(what, screen, image) is { } named)
+        {
+            Log?.Invoke($"slm vision: no fast click, a numbered control is named ({named}); asking the planner");
+            return null;
+        }
+        if (hit is null && request is { Explicit: false }) hit = TextAnchor.Resolve(request, image.Text, image.Area, ContentOf(screen));
+        var anchorMs = anchoring.ElapsedMilliseconds;
+        PlannedStep step;
+        var aiming = Stopwatch.StartNew();
+        var aimed = hit is not { Candidates: 1 };
+        if (hit is { Candidates: 1 })
+        {
+            // One place fits: no model call at all.
+            step = TextStep(hit, request!, image, hit.X, hit.Y);
+            TextAnchored?.Invoke(grammar.UtteranceId, 1, 0, anchorMs);
+            Log?.Invoke($"slm vision: text anchor ({hit.Relation.ToString().ToLowerInvariant()}) in {anchorMs} ms, no aim");
+        }
+        else
+        {
+            var at = await AimAsync(image, null, heard, ct).ConfigureAwait(false);
+            Aimed?.Invoke(grammar.UtteranceId, 1, aiming.ElapsedMilliseconds, at is null ? 1 : 0);
+            if (hit is not null)
+            {
+                // Several places fit: the aim only says which.
+                var snapped = Snap(hit, at, image, out var note);
+                TextAnchored?.Invoke(grammar.UtteranceId, 1, 1, anchorMs);
+                Log?.Invoke($"slm vision: {hit.Candidates} places fit the words; {note}");
+                step = TextStep(hit, request!, image, snapped.X, snapped.Y);
+            }
+            else if (at is null)
+            {
+                Log?.Invoke($"slm vision: fast click aim failed in {aiming.ElapsedMilliseconds} ms; asking the planner");
+                return null;
+            }
+            else
+            {
+                step = new PlannedStep(SlmPlanner.ClickPoint, new JsonObject { ["x"] = at.Value.X, ["y"] = at.Value.Y, ["label"] = at.Value.Label ?? what });
+            }
+        }
+        var how = aimed ? $"aim {aiming.ElapsedMilliseconds} ms" : $"text anchor {anchorMs} ms";
+        return ClickIntent(grammar, heardConfidence, step, screen, image, watch, clock, how);
+    }
+
+    /// <summary>One click step pinned and bound as a plan of one (a fast click); null when it does not pin or bind.</summary>
+    private Intent? ClickIntent(Intent grammar, double heardConfidence, PlannedStep step, ScreenSnapshot screen, SlmImage image,
+        Stopwatch watch, IClock clock, string how)
+    {
+        if (SlmPlanner.Pin([step], screen, image, out var problem) is not [var pinned] || _planner.Bind(pinned, screen, out problem) is not { } bound)
+        {
+            Log?.Invoke($"slm vision: fast click did not bind ({problem}); asking the planner");
+            return null;
+        }
+        var latency = watch.ElapsedMilliseconds;
+        var readBack = SlmPlanner.ReadBack([pinned]);
+        Log?.Invoke($"slm vision: fast click in {latency} ms ({how}): {readBack}");
+        FastClicked?.Invoke(grammar.UtteranceId);
+        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, [pinned]) { Out = grammar.IntentId, Saw = image.HasPicture };
+        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, image.HasPicture ? _assist.VisionModel ?? _assist.Model : "ocr", clock);
+        intent.Args[ReadBackArg] = readBack;
+        intent.Args["slm_fast_click"] = true;
+        lock (_runs) _runs[intent.IntentId] = run;
+        return intent;
+    }
+
+    /// <summary>
+    /// Vision on demand (17 Dec 2026): a single click on words the OCR read places in one place
+    /// ("click the word Accuracy", "click Costs", "click the second results", "click after Costs"),
+    /// built with no image and no model. A bare name a control has ("click Edit") is left to the
+    /// planner, as the fast click leaves it. Null when it is not such a click.
+    /// </summary>
+    private Intent? TextClick(Intent grammar, double heardConfidence, string heard, ScreenSnapshot screen, SlmImage? text,
+        Stopwatch watch, IClock clock)
+    {
+        if (text is not { Text.Count: > 0 } || SingleClickObject(heard) is not { } what || TextAnchor.Parse(what) is not { } request) return null;
+        var anchoring = Stopwatch.StartNew();
+        if (!request.Explicit && NamedControl(what, screen) is not null) return null;
+        if (TextAnchor.Resolve(request, text.Text, text.Area, ContentOf(screen)) is not { Candidates: 1 } hit) return null;
+        var anchorMs = anchoring.ElapsedMilliseconds + text.TextMs;
+        TextAnchored?.Invoke(grammar.UtteranceId, 1, 0, anchorMs);
+        return ClickIntent(grammar, heardConfidence, TextStep(hit, request, text, hit.X, hit.Y), screen, text, watch, clock, $"text anchor {anchorMs} ms, no image");
+    }
+
+    /// <summary>The id of a control on screen whose whole name is among <paramref name="what"/>'s words, or null.</summary>
+    private static string? NamedControl(string what, ScreenSnapshot screen)
+    {
+        var words = Words(what).ToHashSet(StringComparer.Ordinal);
+        foreach (var control in screen.Controls)
+        {
+            var name = Words(control.Name);
+            if (name.Count > 0 && name.All(words.Contains)) return control.Id;
+        }
+        return null;
+    }
+
     /// <summary>The model asked the person something (ask_user): the utterance and the question.</summary>
     public event Action<int, string>? Asked;
 
@@ -65,6 +601,51 @@ public sealed partial class SlmEscalation
         /// <summary>Phase 4: the rest of the plan, still decoding after step 1 started early; NextAsync waits for it.</summary>
         public Task? Rest { get; set; }
         public List<string> Done { get; } = [];
+        /// <summary>Vision on demand: the plan was made with the image, so a repair is shown it too.</summary>
+        public bool Saw { get; set; }
+        /// <summary>Phase 1 (slm.plan_cache): the cache key of the words and screen, set when the cache is on.</summary>
+        public string? CacheKey { get; set; }
+        /// <summary>Phase 1: the plan came from the cache, not the model.</summary>
+        public bool FromCache { get; set; }
+        /// <summary>slm.goal_agent: how many times the model was asked, after the plan ran, whether the goal is reached.</summary>
+        public int GoalRounds { get; set; }
+        /// <summary>slm.goal_agent: the goal check was asked again once after it said done too early (a half-done step, a part left).</summary>
+        public bool PushedOnce { get; set; }
+        /// <summary>The state ("on", "off") the step now out sets its control to, or null.</summary>
+        public string? Sets { get; set; }
+    }
+
+    /// <summary>Phase 1 (slm.plan_cache): plans that ran to the end, used again for the same words on the same kind of screen.</summary>
+    public PlanCache Plans { get; set; } = new();
+
+    /// <summary>Phase 1: the cached plan for these words on this screen, its first step bound and sent; null when there is none or it no longer binds.</summary>
+    private Intent? FromCache(Intent grammar, double heardConfidence, string heard, ScreenSnapshot screen, Stopwatch watch, IClock clock)
+    {
+        if (!_config.PlanCache) return null;
+        var key = PlanCache.Key(heard, screen);
+        if (Plans.Find(key) is not { Count: > 0 } steps) return null;
+        var aimed = _planner.AimAtApps(steps, screen).ToList();
+        if (_planner.Bind(aimed[0], screen, out var problem) is not { } first)
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> cached plan does not fit this screen ({problem}); forgotten");
+            Plans.Forget(key);
+            return null;
+        }
+        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, CacheKey = key, FromCache = true };
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, watch.ElapsedMilliseconds, "plan_cache", clock);
+        intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
+        intent.Args["slm_cached"] = true;
+        lock (_runs) _runs[intent.IntentId] = run;
+        Log?.Invoke($"slm plan: \"{heard}\" -> {aimed.Count} step{(aimed.Count == 1 ? "" : "s")} from the plan cache in {watch.ElapsedMilliseconds} ms: {intent.Args[ReadBackArg]}");
+        return intent;
+    }
+
+    /// <summary>Phase 1: a cached plan that failed is not used again.</summary>
+    private void ForgetCached(PlanRun run)
+    {
+        if (!run.FromCache || run.CacheKey is null) return;
+        Plans.Forget(run.CacheKey);
+        Log?.Invoke($"slm plan #{run.Id}: cached plan failed; forgotten");
     }
 
     private readonly Dictionary<int, PlanRun> _runs = [];
@@ -111,41 +692,126 @@ public sealed partial class SlmEscalation
     {
         var heard = Heard(grammar);
         var watch = Stopwatch.StartNew();
+        var mode = VisionMode;
+        var why = EyesReason.None;
+        var looks = 0;
+        SlmImage? image = null;
+        try
+        {
+            if (FromCache(grammar, heardConfidence, heard, screen, watch, clock) is { } cached) return [cached];
+            if (mode == VisionMode.Always) image = await LookAsync(screen, grammar.UtteranceId, ct).ConfigureAwait(false);
+            else if (mode == VisionMode.OnDemand)
+            {
+                // Vision on demand: words OCR read in one place are clicked with no image and no model;
+                // the image goes only when the words need eyes.
+                var text = await ReadTextAsync(screen, ct).ConfigureAwait(false);
+                if (TextClick(grammar, heardConfidence, heard, screen, text, watch, clock) is { } anchored) return [anchored];
+                why = NeedsEyes(heard, screen, text?.Text, text?.Area);
+                if (why != EyesReason.None)
+                {
+                    Log?.Invoke($"slm vision: \"{heard}\" needs eyes ({why})");
+                    image = await LookAsync(screen, grammar.UtteranceId, ct).ConfigureAwait(false);
+                }
+            }
+            // Vision fast click: "click the blue tick" needs no plan, only a point.
+            if (await FastClickAsync(grammar, heardConfidence, heard, screen, image, watch, clock, ct).ConfigureAwait(false) is { } fast) return [fast];
+            var offerLook = mode == VisionMode.OnDemand && image is null;
+            var (planned, retry) = await PlanWithAsync(grammar, heardConfidence, heard, screen, state, clock, image, offerLook, watch, ct).ConfigureAwait(false);
+            if (retry is null || !offerLook) return planned;
+            // Vision on demand: the model asked to see (look), or its control is not on screen: once more with the image.
+            if (retry == EyesReason.LookTool) looks++;
+            why = retry;
+            image = await LookAsync(screen, grammar.UtteranceId, ct).ConfigureAwait(false);
+            if (image is null) return planned;
+            Log?.Invoke($"slm vision: \"{heard}\" asked again with the image ({retry})");
+            if (await FastClickAsync(grammar, heardConfidence, heard, screen, image, watch, clock, ct).ConfigureAwait(false) is { } again) return [again];
+            return (await PlanWithAsync(grammar, heardConfidence, heard, screen, state, clock, image, offerLook: false, watch, ct).ConfigureAwait(false)).Intents;
+        }
+        finally
+        {
+            VisionDecided?.Invoke(grammar.UtteranceId, new VisionDecision(mode, why, image is not null, looks));
+        }
+    }
+
+    /// <summary>
+    /// One planner request and its plan. Retry, with vision on demand and no image: the model called
+    /// look (<see cref="EyesReason.LookTool"/>), or the plan names a control that is not on screen
+    /// (<see cref="EyesReason.BindRetry"/>); Intents is then what to send if the image cannot be had.
+    /// </summary>
+    private async Task<(IReadOnlyList<Intent>? Intents, string? Retry)> PlanWithAsync(Intent grammar, double heardConfidence, string heard,
+        ScreenSnapshot screen, PipelineState state, IClock clock, SlmImage? image, bool offerLook, Stopwatch watch, CancellationToken ct,
+        string? correction = null)
+    {
         var model = _assist.Model;
         // Phase 4: words that strongly name one property or page go with that tool named.
         var route = _planner.Retrieval.Route(heard);
-        if (route is not null) Log?.Invoke($"slm plan: \"{heard}\" -> routed to {route}");
-        // Phase 4 (streamed): a safe first step starts while the rest decodes.
-        var firstCall = heardConfidence >= EarlyStartConfidence
+        if (route is not null && correction is null) Log?.Invoke($"slm plan: \"{heard}\" -> routed to {route}");
+        // Phase 4 (streamed): a safe first step starts while the rest decodes (not on a corrected answer).
+        // slm.cover_all: a request in several parts waits for the whole plan, which may be asked for again.
+        // slm.recipes (19 Dec 2026, goal bench all-on5: "back to the normal calculator please" restored the window
+        // early, so the calculator-mode rule never ran): words naming a Calculator mode wait for the whole plan.
+        var firstCall = heardConfidence >= EarlyStartConfidence && correction is null && !(_config.CoverAll && SlmPlanner.Parts(heard).Count > 1)
+            && !(_config.Recipes && SlmPlanner.CalculatorModeAsked(heard) is not null)
             ? new TaskCompletionSource<SlmToolCall>(TaskCreationOptions.RunContinuationsAsynchronously)
             : null;
-        var asking = AskPlannerAsync(_planner.User(heard, screen, state), heard, watch, ct, route, firstCall is null ? null : c => firstCall.TrySetResult(c));
+        var asking = AskPlannerAsync(WithMarks(_planner.User(heard, screen, state), screen, image) + (correction ?? ""), heard, watch, ct, route,
+            firstCall is null ? null : c => firstCall.TrySetResult(c), image, offerLook, screen);
         if (firstCall is not null && await Task.WhenAny(asking, firstCall.Task).ConfigureAwait(false) == firstCall.Task
-            && EarlyStart(grammar, heardConfidence, heard, firstCall.Task.Result, asking, screen, watch.ElapsedMilliseconds, model, clock) is { } started)
+            && EarlyStart(grammar, heardConfidence, heard, firstCall.Task.Result, asking, screen, watch.ElapsedMilliseconds, model, clock, image) is { } started)
         {
-            return [started];
+            return ([started], null);
         }
         var reply = await asking.ConfigureAwait(false);
-        if (reply.Failed) return [Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock)];
+        if (reply.Failed)
+        {
+            var failed = Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, model, null, clock);
+            failed.Args[RejectedKindArg] = reply.TimedOut ? RejectedKind.Timeout : RejectedKind.Error;
+            return ([failed], null);
+        }
         if (reply.Reply is null)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> no answer after {watch.ElapsedMilliseconds} ms; trying the menu");
-            return null;
+            return (null, null);
         }
         if (reply.Reply.Model.Length > 0) model = reply.Reply.Model;
         var latency = watch.ElapsedMilliseconds;
         var calls = SlmTools.Calls(reply.Reply);
         var said = calls.Count == 0 ? $"\"{Short(reply.Reply.Content)}\"" : string.Join("; ", calls.Select(c => $"{c.Name}({c.RawArguments})"));
+        // Vision on demand: look is a request for the image, never a step.
+        if (calls.Any(c => c.Name.Trim().Equals(SlmPlanner.Look, StringComparison.OrdinalIgnoreCase)))
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> asks to see the screen in {latency} ms: {said}");
+            if (offerLook) return ([Fallback(grammar, ReasonNotACommand, latency, model, null, clock)], EyesReason.LookTool);
+            calls = [.. calls.Where(c => !c.Name.Trim().Equals(SlmPlanner.Look, StringComparison.OrdinalIgnoreCase))];
+        }
         if (calls.Count == 0)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> not a command ({said}) in {latency} ms");
-            return [Fallback(grammar, ReasonNotACommand, latency, model, null, clock)];
+            return ([Fallback(grammar, ReasonNotACommand, latency, model, null, clock)], null);
         }
         var steps = _planner.Read(calls, out var problem);
         if (steps is null)
         {
+            // 17 Dec 2026 (field log: 20 plans in 4 days came to nothing, the whole plan thrown away
+            // for one unreadable call): the model is told what was wrong and asked once more.
+            if (correction is null && CanCorrect(watch, ct))
+            {
+                Log?.Invoke($"slm plan: \"{heard}\" -> unreadable ({problem}): {said}; asking once more");
+                return await PlanWithAsync(grammar, heardConfidence, heard, screen, state, clock, image, offerLook, watch, ct,
+                    Correction(said, problem!)).ConfigureAwait(false);
+            }
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock)];
+            return ([Invalid(grammar, latency, model, problem, RejectedKind.BadCall, clock)], null);
+        }
+        if (steps.Count > 0 && steps.All(s => s.Tool == SlmPlanner.Say))
+        {
+            // Vision, Week 2: an answer about the screen, shown on the bar; nothing runs.
+            var answer = string.Join(" ", steps.Select(s => s.Text("text")));
+            Log?.Invoke($"slm plan: \"{heard}\" -> says \"{Short(answer)}\" in {latency} ms");
+            var told = Fallback(grammar, ReasonSays, latency, model, null, clock);
+            told.Args["slm_say"] = answer;
+            Said?.Invoke(grammar.UtteranceId, answer);
+            return ([told], null);
         }
         if (steps.FirstOrDefault(s => s.Tool == SlmPlanner.AskUser) is { } ask)
         {
@@ -154,21 +820,57 @@ public sealed partial class SlmEscalation
             var none = Fallback(grammar, ReasonAsks, latency, model, null, clock);
             none.Args["slm_question"] = question;
             Asked?.Invoke(grammar.UtteranceId, question);
-            return [none];
+            return ([none], null);
         }
-        steps = SlmPlanner.KeepSaid(steps, heard, out var unsaid);
+        steps = SlmPlanner.KeepSaid(steps, heard, out var unsaid, _config.RelatedClicks);
         if (unsaid.Count > 0) Log?.Invoke($"slm plan: \"{heard}\" -> left out, never said: {string.Join("; ", unsaid)}");
+        steps = Worded(steps, heard);
+        // slm.recipes (19 Dec 2026, desktop bench all-on4: "put the calculator back in standard mode" planned
+        // system_set media 3 of 3): words that name the calculator and one of its modes are that mode's keys.
+        if (_config.Recipes && SlmPlanner.CalculatorModeAsked(heard) is { } calculatorMode && SlmPlanner.Parts(heard).Count <= 1
+            && !steps.Any(s => s.Tool == SlmPlanner.PressKeys && s.Text("keys")?.ToLowerInvariant() is "alt+1" or "alt+2" or "alt+4"))
+        {
+            SlmRepairs.Hit("calculator mode from the words");
+            Log?.Invoke($"slm plan: \"{heard}\" -> Calculator {calculatorMode} mode from the words, in place of: {said}");
+            steps = SlmPlanner.CalculatorModeSteps(calculatorMode);
+        }
+        // slm.cover_all (17 Dec 2026, planner bench: every multi-step miss stopped after step 1): fewer
+        // steps than parts said is asked for once more, naming the parts.
+        if (_config.CoverAll && correction is null && SlmPlanner.Parts(heard) is { Count: > 1 } parts && SlmPlanner.Asked(steps) < parts.Count && CanCorrect(watch, ct))
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> {steps.Count} step{(steps.Count == 1 ? "" : "s")} for {parts.Count} parts: {said}; asking once more");
+            return await PlanWithAsync(grammar, heardConfidence, heard, screen, state, clock, image, offerLook, watch, ct,
+                SlmPlanner.Missing(said, parts)).ConfigureAwait(false);
+        }
         if (steps.Count == 0)
         {
-            Log?.Invoke($"slm plan: \"{heard}\" -> rejected (only text that was never said): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, "type_text of words never said", clock)];
+            Log?.Invoke($"slm plan: \"{heard}\" -> rejected (only steps that were never asked for): {said}");
+            return ([Invalid(grammar, latency, model, "only steps that were never asked for", RejectedKind.NotSaid, clock)], null);
         }
-        var aimed = _planner.AimAtApps(steps, screen).ToList();
-        if (aimed.Count > _config.MaxPlanSteps)
+        var aimedAt = await AimStepsAsync(steps, screen, image, heard, grammar.UtteranceId, ct).ConfigureAwait(false);
+        if (Seen(aimedAt, screen, image, out problem) is not { } seen)
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
+            return ([Invalid(grammar, latency, model, problem, RejectedKind.NotSeen, clock)], null);
+        }
+        if (seen.Count == 0)
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> nothing left to run: {said}");
+            return ([Fallback(grammar, ReasonNotACommand, latency, model, null, clock)], null);
+        }
+        var aimed = _planner.AimAtApps(seen, screen).ToList();
+        if (aimed.Count > _planner.PlanLimit)
         {
             problem = $"{aimed.Count} steps, more than slm.max_plan_steps {_config.MaxPlanSteps}";
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected ({problem}): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, problem, clock)];
+            return ([Invalid(grammar, latency, model, problem, RejectedKind.TooLong, clock)], null);
+        }
+        // Vision on demand: a text-only plan whose first ui_* step names a control that is not on screen
+        // is planned once more with the image (the control may have no name the tree gives).
+        if (offerLook && aimed[0].Tool != SlmPlanner.UiFind && SlmPlanner.ContextToolNames.Contains(aimed[0].Tool) && _planner.Bind(aimed[0], screen, out var unbound) is null)
+        {
+            Log?.Invoke($"slm plan: \"{heard}\" -> step 1 not on screen ({unbound}); asking with the image: {said}");
+            return ([Invalid(grammar, latency, model, $"step 1: {unbound}", RejectedKind.NotOnScreen, clock)], EyesReason.BindRetry);
         }
         // Phase 3: a plan that starts by looking (ui_find), or whose first ui_* step names a control that
         // is not on screen (a header the model took for a control; desktop run, 10 Dec): search the
@@ -179,16 +881,16 @@ public sealed partial class SlmEscalation
             : null;
         if (lookFor is { } query)
         {
-            var looking = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
+            var looking = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, Saw = image is not null };
             var next = await RepairAsync(looking, $"ui_find(\"{query}\") ran; plan the request with what it found", screen, state, clock, () => grammar.IntentId, ct,
                 replan: true, found: await FoundAsync(query, ct).ConfigureAwait(false)).ConfigureAwait(false);
             if (next.Intents.Count == 0)
             {
                 Log?.Invoke($"slm plan: \"{heard}\" -> ui_find(\"{query}\") led nowhere: {said}");
-                return [Fallback(grammar, ReasonInvalid, latency, model, $"ui_find \"{query}\" led nowhere", clock)];
+                return ([Invalid(grammar, latency, model, $"ui_find \"{query}\" led nowhere", RejectedKind.FoundNothing, clock)], offerLook ? EyesReason.BindRetry : null);
             }
             next.Intents[0].Args[ReadBackArg] = SlmPlanner.ReadBack(looking.Steps);
-            return [next.Intents[0]];
+            return ([next.Intents[0]], null);
         }
         var readBack = SlmPlanner.ReadBack(aimed);
         // The first step is bound now, on the screen it was heard on; the rest when their turn comes.
@@ -196,17 +898,40 @@ public sealed partial class SlmEscalation
         if (first is null)
         {
             Log?.Invoke($"slm plan: \"{heard}\" -> rejected (step 1: {problem}): {said}");
-            return [Fallback(grammar, ReasonInvalid, latency, model, $"step 1: {problem}", clock)];
+            return ([Invalid(grammar, latency, model, $"step 1: {problem}", RejectedKind.NotOnScreen, clock)], offerLook && NamesAControl(aimed[0]) ? EyesReason.BindRetry : null);
         }
         Log?.Invoke($"slm plan: \"{heard}\" -> {aimed.Count} step{(aimed.Count == 1 ? "" : "s")} in {latency} ms: {readBack}");
 
         // The intent carries how sure the words were.
-        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
+        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed)
+        {
+            Out = grammar.IntentId,
+            Saw = image is not null,
+            CacheKey = _config.PlanCache && correction is null ? PlanCache.Key(heard, screen) : null,
+        };
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
         intent.Args[ReadBackArg] = readBack;
         lock (_runs) _runs[intent.IntentId] = run;
-        return [intent];
+        return ([intent], null);
     }
+
+    /// <summary>A plan that cannot run: kind none, slm_invalid, with why in a word for the log (<see cref="RejectedKindArg"/>).</summary>
+    private Intent Invalid(Intent grammar, long latency, string model, string? problem, string kind, IClock clock)
+    {
+        var none = Fallback(grammar, ReasonInvalid, latency, model, problem, clock);
+        none.Args[RejectedKindArg] = kind;
+        return none;
+    }
+
+    /// <summary>A corrected answer is asked for only with time for one more request left in the utterance's budget.</summary>
+    private bool CanCorrect(Stopwatch watch, CancellationToken ct) =>
+        !ct.IsCancellationRequested && _assist.IsAvailable && watch.ElapsedMilliseconds + _config.FirstCallTimeoutMs <= _config.PlanBudgetMs;
+
+    /// <summary>What goes after the user part when the model is asked once more because its answer could not be read.</summary>
+    public static string Correction(string said, string problem) =>
+        $"YOUR LAST ANSWER: {said}\n"
+        + $"IT COULD NOT BE USED: {problem}\n"
+        + "Answer again: call only the functions you were given, each with all of its required arguments. If it is not a command, answer: none\n";
 
     /// <summary>
     /// After a step of a queued plan has a result: the next step bound to <paramref name="screen"/>
@@ -214,6 +939,27 @@ public sealed partial class SlmEscalation
     /// </summary>
     public async Task<PlanNext> NextAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
         Func<int> nextIntentId, CancellationToken ct = default)
+    {
+        // 17 Dec 2026: a plan's next step (a repair, a re-plan with the image) gets the same overall
+        // limit as an utterance, and an exception ends the plan with a reason instead of silently.
+        var watch = Stopwatch.StartNew();
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(_config.PlanBudgetMs);
+        try
+        {
+            return await NextCoreAsync(result, screen, state, clock, nextIntentId, budget.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            var why = e is OperationCanceledException or TimeoutException ? "the language model took too long" : $"an error ({e.GetType().Name})";
+            Log?.Invoke($"slm plan: next step after intent {result.IntentId} gave up after {watch.ElapsedMilliseconds} ms: {why} {e.Message}");
+            var stopped = $"Stopped: {why}.";
+            return new PlanNext([], stopped);
+        }
+    }
+
+    private async Task<PlanNext> NextCoreAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
+        Func<int> nextIntentId, CancellationToken ct)
     {
         PlanRun? run;
         lock (_runs)
@@ -235,7 +981,12 @@ public sealed partial class SlmEscalation
             case ActionStatus.Done or ActionStatus.Already:
                 run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current]));
                 run.Current++;
-                if (run.Current >= run.Steps.Count && SettingLeftUnchanged(run))
+                // slm.related_clicks (19 Dec 2026, desktop bench all-on6: after "Turn on now" worked, the goal check
+                // pressed it again): the one thing asked for is on or off as the words say, and was read back.
+                var stateReached = _config.RelatedClicks && run.Current >= run.Steps.Count && run.Sets is { } set && result.Verified != false
+                    && SlmPlanner.StateInWords(Heard(run.Grammar)) == set && SlmPlanner.Parts(Heard(run.Grammar)).Count <= 1;
+                if (stateReached) Log?.Invoke($"slm plan #{run.Id}: {(result.Status == ActionStatus.Already ? "already" : "now")} {run.Sets}, as asked; no more steps");
+                if (!stateReached && run.Current >= run.Steps.Count && SettingLeftUnchanged(run))
                 {
                     // Phase 4 (desktop run, 10 Dec 22:09: "turn on night light" opened the page and said done):
                     // the words asked for a state, the plan only opened the page. Plan the rest on the page now open.
@@ -244,9 +995,24 @@ public sealed partial class SlmEscalation
                     return await RepairAsync(run, left, screen, state, clock,
                         nextIntentId, ct, replan: true).ConfigureAwait(false);
                 }
+                if (!stateReached && run.Current >= run.Steps.Count && _config.GoalAgent && run.GoalRounds < _config.GoalRounds && !run.FromCache && UsesPlanner && _assist.IsAvailable
+                    && !EndsByLeaving(run.Steps[^1]) && !(SlmPlanner.FromRecipe(run.Steps[^1]) && SlmPlanner.Parts(Heard(run.Grammar)).Count <= SlmPlanner.Asked(run.Steps)))
+                {
+                    // Phase 2 (slm.goal_agent): the plan ran; the model looks at the screen now and says
+                    // whether the goal is reached, or what to do next.
+                    run.GoalRounds++;
+                    if (await GoalNextAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false) is { } next) return next;
+                    total = run.Steps.Count;
+                }
                 if (run.Current >= run.Steps.Count)
                 {
                     Log?.Invoke($"slm plan #{run.Id}: all {total} steps done");
+                    // Phase 1 (slm.plan_cache): a plan the model made that ran as planned is kept.
+                    if (run.CacheKey is { } key && !run.FromCache && !run.Repaired && !run.Replanned && !run.Saw && PlanCache.Keepable(run.Steps))
+                    {
+                        Plans.Keep(key, run.Steps);
+                        Log?.Invoke($"slm plan #{run.Id}: kept in the plan cache");
+                    }
                     return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = total }) };
                 }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
@@ -258,6 +1024,7 @@ public sealed partial class SlmEscalation
                 var reason = result.StateAfter is { Length: > 0 } after ? after : result.Error ?? "it did not take effect";
                 var stopped = $"Stopped at step {step} of {total}: {what}: {reason}.";
                 Log?.Invoke($"slm plan #{run.Id}: {stopped}");
+                ForgetCached(run);
                 return new PlanNext([], stopped) { Say = Stopped(step, total, what, reason) };
             }
             case ActionStatus.Failed or ActionStatus.NotSupported or ActionStatus.Blocked:
@@ -336,6 +1103,7 @@ public sealed partial class SlmEscalation
     {
         var at = Math.Min(run.Current + 1, run.Steps.Count); // all steps ran: the last one
         var stopped = $"Stopped at step {at} of {run.Steps.Count}: {what}.";
+        ForgetCached(run);
         if ((replan ? run.Replanned : run.Repaired) || !UsesPlanner || !_assist.IsAvailable)
         {
             Log?.Invoke($"slm plan #{run.Id}: {stopped}");
@@ -349,12 +1117,22 @@ public sealed partial class SlmEscalation
     private Task<PlanNext> RepairAsync(PlanRun run, string what, ScreenSnapshot screen, PipelineState state, IClock clock,
         Func<int> nextIntentId, CancellationToken ct) => RepairAsync(run, what, screen, state, clock, nextIntentId, ct, replan: false);
 
+    /// <summary>
+    /// slm.related_clicks: the on/off the words say and the control they name, on every path that reads steps
+    /// (19 Dec 2026, desktop bench: "Schedule night light" came from the repair, which had neither rule; and a
+    /// repaired "Click View" without the plan's state was not seen as done already, so View was clicked again).
+    /// </summary>
+    private IReadOnlyList<PlannedStep> Worded(IReadOnlyList<PlannedStep> steps, string heard) =>
+        _config.RelatedClicks ? SlmPlanner.WithoutUnsaidQualifiers(SlmPlanner.WithStateFromWords(steps, heard), heard) : steps;
+
     /// <summary>The model asked again for what is left, on the screen now; its first step bound and sent.</summary>
     private async Task<PlanNext> AskAgainAsync(PlanRun run, string what, string stopped, string? found, ScreenSnapshot screen, PipelineState state, IClock clock,
         Func<int> nextIntentId, CancellationToken ct)
     {
         var heard = Heard(run.Grammar);
-        var user = _planner.User(heard, screen, state)
+        // Vision on demand: a repair sees the window when the plan did (or with slm.vision.mode always).
+        var image = run.Saw || VisionMode == VisionMode.Always ? await LookAsync(screen, run.Grammar.UtteranceId, ct).ConfigureAwait(false) : null;
+        var user = WithMarks(_planner.User(heard, screen, state), screen, image)
             + $"PLANNED: {SlmPlanner.ReadBack(run.Steps)}\n"
             + $"DONE: {(run.Done.Count == 0 ? "nothing yet" : string.Join(", ", run.Done))}\n"
             + $"FAILED: {what}\n"
@@ -362,20 +1140,27 @@ public sealed partial class SlmEscalation
             + "Call functions only for what is left of the request, on the screen as it is now. If it cannot be done, answer: none\n"
             + "Do not call again what DONE lists: it has run.\n";
         var watch = Stopwatch.StartNew();
-        var reply = await AskPlannerAsync(user, heard, watch, ct).ConfigureAwait(false);
+        var reply = await AskPlannerAsync(user, heard, watch, ct, image: image, screen: screen).ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         // A second ui_find is not followed: one re-plan per plan.
-        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? SlmPlanner.KeepSaid(read, heard, out _).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
+        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks), heard).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
+        if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
         // Phase 3: a re-plan that starts over ("open display settings" again, desktop run 10 Dec) loses the steps already done.
         if (steps is not null)
             steps = [.. steps.SkipWhile(s => run.Steps.Take(run.Current).Any(d => d.Tool == s.Tool && JsonNode.DeepEquals(d.Args, s.Args)))];
+        if ((steps is null || steps.Count == 0 || steps.Any(s => s.Tool == SlmPlanner.AskUser))
+            && _planner.MenuItemLeft([.. run.Steps.Take(run.Current)], heard, screen) is { } item)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: repair found nothing; the open menu has what the words name: {SlmPlanner.Describe(item)}");
+            steps = [item];
+        }
         if (steps is null || steps.Count == 0 || steps.Any(s => s.Tool == SlmPlanner.AskUser))
         {
             Log?.Invoke($"slm plan #{run.Id}: repair found nothing in {watch.ElapsedMilliseconds} ms; {stopped}");
             return new PlanNext([], stopped) { Say = Stopped(Math.Min(run.Current + 1, run.Steps.Count), run.Steps.Count, SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what) };
         }
         var aimed = _planner.AimAtApps(steps, screen).ToList();
-        run.Steps = [.. run.Steps.Take(run.Current), .. aimed.Take(_config.MaxPlanSteps)];
+        run.Steps = [.. run.Steps.Take(run.Current), .. aimed.Take(_planner.PlanLimit)];
         Log?.Invoke($"slm plan #{run.Id}: repaired in {watch.ElapsedMilliseconds} ms after \"{what}\": {SlmPlanner.ReadBack(aimed)}");
         var planned = run.Steps[run.Current];
         if (_planner.Bind(planned, screen, out var problem) is not { } bound)
@@ -385,17 +1170,160 @@ public sealed partial class SlmEscalation
             return new PlanNext([], end) { Say = Stopped(run.Current + 1, run.Steps.Count, SlmPlanner.Describe(planned), problem ?? "") };
         }
         var id = nextIntentId();
-        var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply!.Model, clock);
+        var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply?.Model ?? _assist.Model, clock);
         intent.Args["slm_repair"] = true;
         run.Out = id;
         lock (_runs) _runs[id] = run;
         return new PlanNext([intent]);
     }
 
+    /// <summary>
+    /// Phase 2 of "Reliable planning with Qwen3.5-4B" (slm.goal_agent, 18 Dec 2026; goal bench: most
+    /// misses stopped after opening the app, "work out 250 divided by 5 on the calculator" opened
+    /// Calculator and said done): after the plan has run, the model is shown the screen as it is now
+    /// and what has run, and either answers none (the goal is reached) or calls the next steps, which
+    /// run like the rest of the plan. Null when the goal is reached or nothing more can be done.
+    /// </summary>
+    private async Task<PlanNext?> GoalNextAsync(PlanRun run, ScreenSnapshot screen, PipelineState state, IClock clock,
+        Func<int> nextIntentId, CancellationToken ct, string? push = null, bool partLeft = false)
+    {
+        var heard = Heard(run.Grammar);
+        var image = run.Saw || VisionMode == VisionMode.Always ? await LookAsync(screen, run.Grammar.UtteranceId, ct).ConfigureAwait(false) : null;
+        var user = WithMarks(_planner.User(heard, screen, state), screen, image)
+            + $"GOAL: the person's words above (HEARD). DONE SO FAR, in order: {string.Join(", ", run.Done)}\n"
+            + "The screen above is the screen NOW, after those steps.\n"
+            + "Reached means the end is on the screen now: a folder or file with the name asked for, the words asked for in the text, "
+            + "the text to remove gone, the number asked for shown. Opening an app or a menu, clicking New, or selecting text is not the end.\n"
+            + (run.Current > 0 && SlmPlanner.HalfDone(run.Steps[run.Current - 1])
+                ? "The last step only selected, moved the cursor or opened a menu: the step that does the work comes next.\n" : "")
+            + "If the goal is reached, or nothing more can be done, answer: none\n"
+            + "Otherwise call the functions for the NEXT steps toward the goal, on the screen as it is now. Do not call again what DONE lists.\n"
+            + (push ?? "");
+        var watch = Stopwatch.StartNew();
+        var reply = await AskPlannerAsync(user, heard, watch, ct, image: image, screen: screen).ConfigureAwait(false);
+        var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
+        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read
+            ? Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks), heard).Where(s => s.Tool is not (SlmPlanner.UiFind or SlmPlanner.AskUser or SlmPlanner.Say)).ToList() : null;
+        if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
+        var room = _planner.PlanLimit * 2 - run.Steps.Count;
+        if (steps is not null && room <= 0)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: goal check {run.GoalRounds}: more steps, but the plan is at its limit");
+            return null;
+        }
+        var aimed = steps is null ? [] : _planner.AimAtApps(steps, screen).ToList();
+        // A step that has already run is not run again (the model often starts over with open_app, or
+        // maximizes the same window again; bench 18 Dec), compared after aiming, as the plan's steps are.
+        var done = run.Steps.Take(run.Current).ToList();
+        aimed = [.. aimed.Where(s => !done.Any(d => d.Tool == s.Tool && JsonNode.DeepEquals(d.Args, s.Args)) && !TypedAlready(s, done))];
+        // 18 Dec 2026 (goal bench: after closing Calculator the agent closed the Claude window, then VS
+        // Code): a goal check may close, minimize or press a window-closing key only in an app the
+        // person named or the plan has opened or switched to.
+        aimed = [.. aimed.Where(s => !LeavesUnnamedWindow(s, aimed, heard, done, screen))];
+        // Nothing but a switch_app left over: nothing to do.
+        // (For a part left over it is the way to the part's app; the next goal check goes on from there.)
+        if (!partLeft && aimed.All(s => s.Tool == SlmPlanner.SwitchApp)) aimed = [];
+        if (aimed.Count == 0 && _planner.MenuItemLeft(done, heard, screen) is { } item)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: goal check {run.GoalRounds}: nothing next; the open menu has what the words name: {SlmPlanner.Describe(item)}");
+            aimed = [item];
+        }
+        if (aimed.Count == 0 && !run.PushedOnce && run.Current > 0 && SlmPlanner.HalfDone(run.Steps[run.Current - 1]))
+        {
+            // 19 Dec 2026 (goal bench all-on5: "make a new folder called reports" said done after Click New,
+            // "add thanks at the end" after Ctrl+End, though the prompt says neither is the end): asked once more.
+            run.PushedOnce = true;
+            Log?.Invoke($"slm plan #{run.Id}: goal check {run.GoalRounds}: done after a step that only gets ready ({SlmPlanner.Describe(run.Steps[run.Current - 1])}); asking once more");
+            return await GoalNextAsync(run, screen, state, clock, nextIntentId, ct,
+                $"NOT DONE: the last step ({SlmPlanner.Describe(run.Steps[run.Current - 1])}) only got ready. Call the step that does what the words ask now (type the name or the words, delete, press the key that finishes it).\n").ConfigureAwait(false);
+        }
+        if (aimed.Count == 0 && !run.PushedOnce && SlmPlanner.PartsLeft(heard, done, screen.FocusedApp.Name) is { Count: > 0 } left)
+        {
+            // 19 Dec 2026 (goal bench all-on6: "work out 19 times 3 and write the answer in my note" said done
+            // with the note empty, 2 of 3): asked once more, naming the part left.
+            run.PushedOnce = true;
+            SlmRepairs.Hit("goal check: asked again for a part left");
+            Log?.Invoke($"slm plan #{run.Id}: goal check {run.GoalRounds}: done with a part left ({string.Join("; ", left)}); asking once more");
+            return await GoalNextAsync(run, screen, state, clock, nextIntentId, ct,
+                SlmPlanner.MissingAfter(SlmPlanner.Parts(heard), left), partLeft: true).ConfigureAwait(false);
+        }
+        if (aimed.Count == 0)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: goal check {run.GoalRounds}: reached, or nothing more ({watch.ElapsedMilliseconds} ms)");
+            return null;
+        }
+        aimed = [.. aimed.Take(room)];
+        run.Steps = [.. run.Steps, .. aimed];
+        Log?.Invoke($"slm plan #{run.Id}: goal check {run.GoalRounds} in {watch.ElapsedMilliseconds} ms: next {SlmPlanner.ReadBack(aimed)}");
+        var planned = run.Steps[run.Current];
+        if (_planner.Bind(planned, screen, out var problem) is not { } bound)
+        {
+            var end = $"Stopped at step {run.Current + 1}: {SlmPlanner.Describe(planned)}: {problem}.";
+            Log?.Invoke($"slm plan #{run.Id}: {end}");
+            return new PlanNext([], end) { Say = Stopped(run.Current + 1, run.Steps.Count, SlmPlanner.Describe(planned), problem ?? "") };
+        }
+        var id = nextIntentId();
+        var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply?.Model ?? _assist.Model, clock);
+        intent.Args["slm_goal_round"] = run.GoalRounds;
+        run.Out = id;
+        lock (_runs) _runs[id] = run;
+        return new PlanNext([intent]);
+    }
+
+    /// <summary>The plan ended by closing or minimizing a window: the goal check would only find another window in front.</summary>
+    private static bool EndsByLeaving(PlannedStep last) =>
+        last.Tool == SlmPlanner.Window && last.Text("action")?.ToLowerInvariant() is "close" or "minimize"
+        || last.Tool == SlmPlanner.PressKeys && WindowKeys.Contains(NormalKeys(last.Text("keys")));
+
+    private static readonly HashSet<string> WindowKeys = new(StringComparer.Ordinal) { "alt+f4", "ctrl+w", "ctrl+f4", "win+d", "win+m", "win+down" };
+
+    private static string NormalKeys(string? keys) => SlmPlanner.Keys(keys) is { } k ? string.Join('+', k) : "";
+
+    /// <summary>type_text whose words mostly were typed by an earlier step already.</summary>
+    private static bool TypedAlready(PlannedStep step, IReadOnlyList<PlannedStep> done)
+    {
+        if (step.Tool != SlmPlanner.TypeText) return false;
+        var words = TextNorm.Simplify(step.Text("text") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return false;
+        var typed = done.Where(d => d.Tool == SlmPlanner.TypeText)
+            .SelectMany(d => TextNorm.Simplify(d.Text("text") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
+        return words.Count(typed.Contains) >= Math.Ceiling(words.Length * 0.6);
+    }
+
+    /// <summary>
+    /// A goal check's close, minimize or window-closing key on an app the person did not name and the
+    /// plan did not open or switch to (the app in front when the step's own app is not given).
+    /// </summary>
+    private bool LeavesUnnamedWindow(PlannedStep step, IReadOnlyList<PlannedStep> aimed, string heard, IReadOnlyList<PlannedStep> done, ScreenSnapshot screen)
+    {
+        var leaves = step.Tool == SlmPlanner.Window && step.Text("action")?.ToLowerInvariant() is "close" or "minimize"
+            || step.Tool == SlmPlanner.PressKeys && WindowKeys.Contains(NormalKeys(step.Text("keys")));
+        if (!leaves) return false;
+        // The app it acts on: the switch_app just before it in this round, else the app in front.
+        var at = aimed.ToList().IndexOf(step);
+        var app = aimed.Take(at < 0 ? 0 : at).LastOrDefault(s => s.Tool == SlmPlanner.SwitchApp)?.Text("app") ?? screen.FocusedApp.Name;
+        if (string.IsNullOrWhiteSpace(app)) return true;
+        var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var named = TextNorm.Simplify(app).Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(w => w.Length > 2 && said.Contains(w));
+        var touched = done.Any(d => d.Tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp && d.Text("app") is { } a && LooseSameApp(a, app));
+        if (named || touched) return false;
+        SlmRepairs.Hit("goal check: left out a step on a window nobody named");
+        Log?.Invoke($"slm goal check: left out {SlmPlanner.Describe(step)} on \"{app}\": not named, not opened by the plan");
+        return true;
+    }
+
+    private static bool LooseSameApp(string a, string b)
+    {
+        var x = TextNorm.Simplify(a);
+        var y = TextNorm.Simplify(b);
+        return x.Length > 0 && y.Length > 0 && (x == y || x.Contains(y, StringComparison.Ordinal) || y.Contains(x, StringComparison.Ordinal));
+    }
+
     /// <summary>A plan step as an intent: always with the plan's args, so a later step runs under the plan's one yes.</summary>
     private Intent StepIntent(PlanRun run, BoundStep bound, int intentId, int snapshotId, long latency, string model, IClock clock)
     {
         var args = (JsonObject)bound.Args.DeepClone();
+        run.Sets = bound.Action == IntentAction.Toggle && args["state"] is JsonValue sets && sets.TryGetValue<string>(out var onOff) ? onOff : null;
         args["heard"] = Heard(run.Grammar);
         args["source"] = "slm";
         args["slm_mode"] = "planner";
@@ -431,6 +1359,9 @@ public sealed partial class SlmEscalation
     /// <summary>Steps after which the window in front may be another one.</summary>
     private static bool ChangesWindow(string tool) => tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp or SlmPlanner.Window or SlmPlanner.Open;
 
+    /// <summary>Vision on demand: a step that names a control on screen (click, ui_*): when it does not bind, the image may show it.</summary>
+    private static bool NamesAControl(PlannedStep step) => step.Tool == SlmPlanner.Click || SlmPlanner.ContextToolNames.Contains(step.Tool);
+
     /// <summary>What ui_find found, as lines for the model.</summary>
     private async Task<string> FoundAsync(string query, CancellationToken ct)
     {
@@ -452,25 +1383,38 @@ public sealed partial class SlmEscalation
             : $"FOUND for \"{query}\" (use these names):\n" + string.Concat(hits.Select(h => Context.ScreenTree.Line(h) + (h.Landmark is { } l ? $" [{l}]" : "") + "\n"));
     }
 
-    private readonly record struct PlannerReply(SlmToolReply? Reply, bool Failed);
+    /// <param name="TimedOut">17 Dec 2026: Failed because no answer came in time (else an error), for the log's slm_rejected_kind.</param>
+    private readonly record struct PlannerReply(SlmToolReply? Reply, bool Failed, bool TimedOut = false);
 
     /// <summary>One planner request. Failed: a timeout or error (slm_unavailable); a null reply alone: the server refused tools.</summary>
     private async Task<PlannerReply> AskPlannerAsync(string user, string heard, Stopwatch watch, CancellationToken ct,
-        string? toolChoice = null, Action<SlmToolCall>? onCall = null)
+        string? toolChoice = null, Action<SlmToolCall>? onCall = null, SlmImage? image = null, bool offerLook = false, ScreenSnapshot? screen = null)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var limit = _assist.IsWarm ? _config.ToolTimeoutMs : _config.ColdToolTimeoutMs; // the first answer compiles the model
+            // 17 Dec 2026: the first call must come within first_call_timeout_ms (cold: the cold timeout);
+            // only then do the step budgets below let the rest of the plan stream in.
+            var firstCall = _assist.IsWarm ? _config.FirstCallTimeoutMs : Math.Max(_config.FirstCallTimeoutMs, _config.ColdToolTimeoutMs);
             // Streamed, with a budget per step instead of one for the whole plan.
             limit += _config.MaxPlanSteps * _config.StepBudgetMs;
+            if (image is not null)
+            {
+                limit += _config.Vision.ExtraTimeoutMs; // reading the image takes longer
+                firstCall += _config.Vision.ExtraTimeoutMs;
+            }
             timeout.CancelAfter(limit);
-            var request = new SlmToolRequest(_planner.System, user, _planner.Tools(), PlannerTokens, heard)
+            var tools = _planner.Subset(image is not null ? _planner.Tools(vision: true) : offerLook ? TextTools() : _planner.Tools(), screen);
+            var request = new SlmToolRequest(_planner.SystemFor(image is not null), user, tools, PlannerTokens, heard)
             {
                 Stream = true,
                 StepBudgetMs = _config.StepBudgetMs,
+                FirstCallMs = firstCall,
                 ToolChoice = toolChoice,
                 OnCall = onCall,
+                Image = image,
+                Sample = true,
             };
             var reply = await _assist.CallToolsAsync(request, timeout.Token).WaitAsync(TimeSpan.FromMilliseconds(limit), ct).ConfigureAwait(false);
             Prompted?.Invoke(heard, user, reply?.PromptTokens);
@@ -482,7 +1426,7 @@ public sealed partial class SlmEscalation
                 ? $"no answer ({e.GetType().Name})"
                 : $"runtime error {e.GetType().Name}: {e.Message}";
             Log?.Invoke($"slm plan: \"{heard}\" -> {what} after {watch.ElapsedMilliseconds} ms");
-            return new(null, true);
+            return new(null, true, e is TimeoutException or OperationCanceledException);
         }
     }
 
@@ -503,17 +1447,22 @@ public sealed partial class SlmEscalation
     /// ends (<see cref="PlanRun.Rest"/>). Null: wait for the whole plan as before.
     /// </summary>
     private Intent? EarlyStart(Intent grammar, double heardConfidence, string heard, SlmToolCall call, Task<PlannerReply> asking,
-        ScreenSnapshot screen, long latency, string model, IClock clock)
+        ScreenSnapshot screen, long latency, string model, IClock clock, SlmImage? image = null)
     {
         var read = _planner.Read([call], out _);
         if (read is not [var step]) return null;
         var safe = EarlySafe.Contains(step.Tool)
             || (step.Tool == SlmPlanner.Window && step.Text("action")?.ToLowerInvariant() is "minimize" or "maximize" or "restore");
-        if (!safe || SlmPlanner.KeepSaid([step], heard, out _).Count == 0) return null;
+        if (!safe || SlmPlanner.KeepSaid([step], heard, out _, _config.RelatedClicks).Count == 0) return null;
         var aimed = _planner.AimAtApps([step], screen).ToList();
         if (aimed.Count != 1 || _planner.Bind(aimed[0], screen, out _) is not { } bound) return null;
-        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId };
-        run.Rest = RestOfPlanAsync(run, asking, heard, screen);
+        var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed)
+        {
+            Out = grammar.IntentId,
+            Saw = image is not null,
+            CacheKey = _config.PlanCache ? PlanCache.Key(heard, screen) : null,
+        };
+        run.Rest = RestOfPlanAsync(run, asking, heard, screen, image);
         var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
         intent.Args["slm_early_start"] = true;
@@ -523,20 +1472,44 @@ public sealed partial class SlmEscalation
     }
 
     /// <summary>Phase 4: when the stream ends, the whole plan replaces the early step (or it stays the only one if the rest is unusable).</summary>
-    private async Task RestOfPlanAsync(PlanRun run, Task<PlannerReply> asking, string heard, ScreenSnapshot screen)
+    private async Task RestOfPlanAsync(PlanRun run, Task<PlannerReply> asking, string heard, ScreenSnapshot screen, SlmImage? image)
     {
         var reply = await asking.ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         var read = calls.Count == 0 ? null : _planner.Read(calls, out _);
+        if (read is not null) read = Seen(await AimStepsAsync(read, screen, image, heard, run.Grammar.UtteranceId, CancellationToken.None).ConfigureAwait(false), screen, image, out _);
         if (read is null || read.Any(s => s.Tool is SlmPlanner.AskUser or SlmPlanner.UiFind))
         {
             Log?.Invoke($"slm plan #{run.Id}: the rest of the plan was unusable; step 1 is the whole plan");
             return;
         }
-        var aimed = _planner.AimAtApps(SlmPlanner.KeepSaid(read, heard, out _), screen).Take(_config.MaxPlanSteps).ToList();
-        if (aimed.Count == 0 || aimed[0].Tool != run.Steps[0].Tool || !JsonNode.DeepEquals(aimed[0].Args, run.Steps[0].Args)) return;
-        run.Steps = aimed;
-        Log?.Invoke($"slm plan #{run.Id}: the rest decoded: {SlmPlanner.ReadBack(aimed)}");
+        var aimed = _planner.AimAtApps(Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks), heard), screen).Take(_planner.PlanLimit).ToList();
+        var rest = RestAfterEarly(run.Steps[0], aimed);
+        if (rest is null)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: the rest decoded with nothing after step 1");
+            return;
+        }
+        run.Steps = [run.Steps[0], .. rest];
+        Log?.Invoke($"slm plan #{run.Id}: the rest decoded: {SlmPlanner.ReadBack(run.Steps)}");
+    }
+
+    /// <summary>
+    /// 17 Dec 2026: the steps of the whole plan that come after the step that started early. The plan
+    /// used to be kept only when its first step was the early one exactly; otherwise everything after
+    /// step 1 was dropped without a word ("open notepad and type hello" opened Notepad and stopped
+    /// when the decoded plan's open_app differed in the app's spelling, or when the whole plan skipped
+    /// a focus_field that the early step ran). Now: the steps after the early step where the plan has
+    /// it; after its first step when that is the same tool; else the whole plan (the early step was
+    /// one the whole plan did without). Null when nothing is left.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep>? RestAfterEarly(PlannedStep early, IReadOnlyList<PlannedStep> plan)
+    {
+        if (plan.Count == 0) return null;
+        var at = plan.ToList().FindIndex(s => s.Tool == early.Tool && JsonNode.DeepEquals(s.Args, early.Args));
+        if (at < 0 && plan[0].Tool == early.Tool) at = 0;
+        var rest = at >= 0 ? plan.Skip(at + 1).ToList() : plan.ToList();
+        return rest.Count == 0 ? null : rest;
     }
 
     private static SayMessage Stopped(int step, int of, string what, string why) =>

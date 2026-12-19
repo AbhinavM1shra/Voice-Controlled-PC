@@ -74,7 +74,7 @@ public class SlmPlannerTests
     [Fact]
     public void Understand_yaml_plans_by_default()
     {
-        Assert.Equal("qwen3-4b", Run.Data.Config.Slm.ToolModel);
+        Assert.Equal(["qwen3.5-4b", "qwen3-4b"], Run.Data.Config.Slm.ToolModels); // one model by default (17 Dec 2026: two models measured mixed)
         Assert.True(Run.Data.Config.Slm.MaxPlanSteps >= 8);
     }
 
@@ -160,18 +160,21 @@ public class SlmPlannerTests
     [InlineData("type_text", "{}")]
     public async Task A_bad_step_rejects_the_whole_plan(string name, string arguments)
     {
-        var assist = new Answers([Call("open_app", """{"app":"notepad"}"""), Call(name, arguments)]);
+        // 17 Dec 2026: the model is told what was wrong and asked once more; the same answer again rejects it.
+        SlmToolCall[] bad = [Call("open_app", """{"app":"notepad"}"""), Call(name, arguments)];
+        var assist = new Answers(bad, bad);
         var (_, intent) = await Say(assist, "open notepad and do the thing | 0.95");
 
         Assert.Equal(IntentKind.None, intent.Kind);
         Assert.Equal(SlmEscalation.ReasonInvalid, Text(intent, "reason"));
+        Assert.Equal(2, assist.Prompts.Count);
     }
 
     [Fact]
     public async Task A_plan_longer_than_max_plan_steps_is_rejected()
     {
         var calls = Enumerable.Range(0, 9).Select(_ => Call("scroll", """{"direction":"down"}""")).ToArray();
-        var (_, intent) = await Say(new Answers(calls), "scroll down nine times | 0.95");
+        var (_, intent) = await Say(new Answers(calls, calls), "scroll down nine times | 0.95");
 
         Assert.Equal(IntentKind.None, intent.Kind);
         Assert.Equal(SlmEscalation.ReasonInvalid, Text(intent, "reason"));
@@ -320,7 +323,7 @@ public class SlmPlannerTests
         var assist = new Answers(
             [Call("switch_app", """{"app":"word"}"""), Call("click", """{"name":"Italic"}""")],
             [Call("click", """{"name":"Bold"}""")]);
-        var (run, first) = await Say(assist, "over in word i want the italic one | 0.95");
+        var (run, first) = await Say(assist, "over in word i want the italic one | 0.95", data: Run.PlannerOnly);
 
         // Word has no Italic control: step 2 cannot bind, and the model is asked again on Word.
         var repaired = Assert.Single((await Next(run, first, now: FakeApp.Word)).Intents);
@@ -355,7 +358,7 @@ public class SlmPlannerTests
     public async Task A_repair_that_finds_nothing_stops_the_plan()
     {
         var assist = new Answers([Call("switch_app", """{"app":"word"}"""), Call("click", """{"name":"Italic"}""")]);
-        var (run, first) = await Say(assist, "over in word i want the italic one | 0.95");
+        var (run, first) = await Say(assist, "over in word i want the italic one | 0.95", data: Run.PlannerOnly);
 
         var next = await Next(run, first, now: FakeApp.Word);
         Assert.Empty(next.Intents);

@@ -197,6 +197,35 @@ public sealed class Endpointer
         }
     }
 
+    /// <summary>
+    /// What <see cref="OnFrame"/> would emit if the open utterance ended on its pause right now, without
+    /// changing any state; null unless an utterance is open and the silence already covers the trailing
+    /// padding. From that point the audio of a pause-ended utterance cannot change unless speech
+    /// resumes, which is what lets Layer 3 decode it before the pause is over.
+    /// </summary>
+    /// <param name="now">End of the last processed frame.</param>
+    public UtteranceClosed? PreviewPauseClose(long now)
+    {
+        if (State != Phase.Speaking || runOpen || gap == 0 || SilenceSamples < trailingPad)
+        {
+            return null;
+        }
+        long speechEnd = CorrectedSpeechEnd();
+        long end = Math.Max(Math.Min(speechEnd + trailingPad, now), utteranceStart + 1);
+        var voiced = new List<(long Start, long End)>(runs.Count);
+        foreach (var (start, stop) in runs)
+        {
+            long s = Math.Max(start, utteranceStart);
+            long e = Math.Min(stop, end);
+            if (e > s)
+            {
+                voiced.Add((s, e));
+            }
+        }
+        return new UtteranceClosed(utteranceStart, end, speechStart, Math.Min(speechEnd, end),
+            Math.Max(0, now - speechEnd), SegmentEndReason.Pause, voiced, continuesPrevious);
+    }
+
     private void StartCandidate(long frameStart, long frameEnd)
     {
         runs.Clear();

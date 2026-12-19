@@ -10,7 +10,8 @@
 #   id, group, note       for the report
 #   say                   what was heard; " / " is a pause (see the pause rule)
 #   mode                  command (no text field focused) | dictation (cursor in the text field)
-#   app                   outlook (Send, Attach File, Sent Items, Message body) | word (Bold, Page 1 content)
+#   app                   outlook (Send, Attach File, Sent Items, Message body) | word (Bold, Page 1 content) |
+#                         calculator (Programmer mode with OCR names, group R)
 #   list                  the screen's list_state: none | bullet | numbered
 #   confidence            speech confidence (default 0.95)
 #   before                utterances said first, on the same screen, not scored
@@ -964,3 +965,83 @@
   expect: dictation
   args: { text: "I have one cat and two dogs and three fish." }
   note: counting in prose is not a list
+
+# ==== R. Screen perception: names read off the screen (Week 4) ================================
+# Calculator in Programmer mode after OCR was folded in (FakeScreenModel.Calculator): the window,
+# Open Navigation, Equals and Clear come from UI Automation; "Programmer" is a UI Automation button
+# OCR named (uia_ocr); HEX 1F, DEC 31, QWORD and History are text OCR read (ocr). A fuzzy match on
+# a read name is scaled down (perception.ocr_factor 0.85, uia_ocr_factor 0.95); an exact one is not.
+- id: R01
+  group: R names read off the screen
+  say: click programmer
+  app: calculator
+  mode: command
+  expect: command
+  action: invoke
+  control: Programmer
+  escalated: false
+  note: a button UI Automation named with a glyph only; OCR gave it its name
+- id: R02
+  group: R names read off the screen
+  say: click history
+  app: calculator
+  mode: command
+  expect: command
+  action: invoke
+  control: History
+  escalated: false
+  note: text OCR read; an exact name is not scaled down
+- id: R03
+  group: R names read off the screen
+  say: click qword
+  app: calculator
+  mode: command
+  expect: command
+  action: invoke
+  control: QWORD
+  escalated: false
+- id: R04
+  group: R names read off the screen
+  say: click equals
+  app: calculator
+  mode: command
+  expect: command
+  action: invoke
+  control: Equals
+  escalated: false
+  note: UI Automation's own name, next to the OCR text
+- id: R05
+  group: R names read off the screen
+  say: click programmers
+  app: calculator
+  mode: command
+  expect: command
+  action: invoke
+  control: Programmer
+  note: fuzzy on a uia_ocr name, x0.95, still above control_accept
+- id: R06
+  group: R names read off the screen
+  say: click 6
+  app: calculator
+  mode: command
+  expect: command
+  action: click_number
+  control: HEX 1F
+  escalated: false
+  note: numbers reach OCR text too
+- id: R07
+  group: R names read off the screen
+  say: show numbers
+  app: calculator
+  mode: command
+  expect: command
+  action: show_numbers
+  escalated: false
+- id: R08
+  group: R names read off the screen
+  say: click history's
+  app: calculator
+  mode: command
+  expect: none
+  args: { reason: no_control_match }
+  note: grammar only (with 6b on it may be asked); 0.88 on text OCR read, x0.85 = 0.74, below control_accept; the same name from UI Automation would run

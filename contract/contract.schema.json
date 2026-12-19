@@ -529,6 +529,10 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "Optional (Phase 3): which of open_apps are minimised."
         },
+        "grid_shown": {
+          "type": "boolean",
+          "description": "Optional (screen perception, Week 3): the mouse grid is on screen, so a spoken number means a grid cell (1-9), not control c<number>. Left out when it is not."
+        },
         "open_apps": {
           "type": "array",
           "maxItems": 12,

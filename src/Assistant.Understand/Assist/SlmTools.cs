@@ -25,6 +25,11 @@ public static partial class SlmTools
             SlmRepairs.Hit("calls read from the text (<tool_call> tags)");
             return [.. tagged.Select(ParseOne).OfType<SlmToolCall>()];
         }
+        if (text.Contains("<function=", StringComparison.Ordinal))
+        {
+            SlmRepairs.Hit("calls read from the text (<function=...> form)");
+            return [.. XmlFunction().Matches(text).Select(m => QwenXml(m.Value)).OfType<SlmToolCall>()];
+        }
         text = text.Trim('`').Trim();
         if (text.StartsWith("json", StringComparison.OrdinalIgnoreCase)) text = text[4..].Trim();
         if (!(text.StartsWith('{') || text.StartsWith('['))) return [];
@@ -47,6 +52,7 @@ public static partial class SlmTools
 
     private static SlmToolCall? ParseOne(string json)
     {
+        if (QwenXml(json) is { } xml) return xml;
         try
         {
             return JsonNode.Parse(json) is JsonObject o ? FromObject(o) : new SlmToolCall("", null, json);
@@ -115,6 +121,36 @@ public static partial class SlmTools
         }
         return call;
     }
+
+    /// <summary>
+    /// Vision, Week 2 (17 Dec 2026): Qwen3.5 writes calls in the Qwen3-Coder form,
+    /// &lt;function=name&gt;&lt;parameter=key&gt;value&lt;/parameter&gt;&lt;/function&gt;, when the
+    /// server's parser leaves them in the text. Values that read as JSON numbers or booleans are kept
+    /// as such. Null when the text is not in that form.
+    /// </summary>
+    public static SlmToolCall? QwenXml(string text)
+    {
+        var fn = XmlFunction().Match(text);
+        if (!fn.Success) return null;
+        var args = new JsonObject();
+        foreach (Match p in XmlParameter().Matches(fn.Groups[2].Value))
+        {
+            var value = p.Groups[2].Value.Trim();
+            JsonNode? node;
+            if (long.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var i)) node = JsonValue.Create(i);
+            else if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)) node = JsonValue.Create(d);
+            else if (value is "true" or "false") node = JsonValue.Create(value == "true");
+            else node = JsonValue.Create(value);
+            args[p.Groups[1].Value.Trim()] = node;
+        }
+        return new SlmToolCall(fn.Groups[1].Value.Trim(), args, args.ToJsonString());
+    }
+
+    [GeneratedRegex(@"<function=([^>\s]+)>(.*?)(</function>|$)", RegexOptions.Singleline)]
+    private static partial Regex XmlFunction();
+
+    [GeneratedRegex(@"<parameter=([^>\s]+)>(.*?)</parameter>", RegexOptions.Singleline)]
+    private static partial Regex XmlParameter();
 
     [GeneratedRegex(@"<think>.*?(</think>|$)", RegexOptions.Singleline)]
     private static partial Regex ThinkBlock();

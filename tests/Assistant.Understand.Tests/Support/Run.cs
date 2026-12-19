@@ -12,6 +12,19 @@ public sealed class Run
 {
     public static readonly UnderstandData Data = UnderstandData.Load();
 
+    /// <summary>
+    /// The planner on its own: the five goal switches off (on in understand.yaml since 19 Dec 2026), for
+    /// tests of the plan, repair and queue without the goal check, the extra asks and the recipes.
+    /// </summary>
+    public static readonly UnderstandData PlannerOnly = Data with
+    {
+        Config = Data.Config with
+        {
+            Slm = Data.Config.Slm with { RelatedClicks = false, CoverAll = false, GoalAgent = false, Recipes = false },
+            Routing = Data.Config.Routing with { GoalsInTextFields = false },
+        },
+    };
+
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 
     public Run(FakeApp app = FakeApp.Outlook, ListState list = ListState.None, Understand.Assist.ILanguageAssist? assist = null,

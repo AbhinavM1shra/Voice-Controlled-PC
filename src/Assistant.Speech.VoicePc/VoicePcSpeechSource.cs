@@ -63,6 +63,12 @@ public sealed record VoicePcOptions
     /// Voice" usually run), Default or Raw.
     /// </summary>
     public CaptureCategory MicMode { get; init; } = CaptureCategory.Speech;
+
+    /// <summary>
+    /// Decode during the end-of-speech pause (Layer 2's UtterancePausing): the text is ready up to
+    /// about 150 ms sooner after a command. --no-early-decode turns it off.
+    /// </summary>
+    public bool EarlyDecode { get; init; } = true;
 }
 
 /// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
@@ -140,6 +146,12 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// The audio itself (<see cref="UtteranceAudio"/>) is not passed on.
     /// </summary>
     public event Action<SpeechEvent> OnEvent = delegate { };
+
+    /// <summary>
+    /// A key other than the talk key went down on the physical keyboard (not this app's typing).
+    /// Raised on the keyboard hook's thread: keep handlers short. Never raised when a WAV file is replayed.
+    /// </summary>
+    public event Action OnUserKey = delegate { };
 
     /// <summary>Block 3's decode time and hotword count, just before each final.</summary>
     public event Action<DecodeInfo> OnDecoded = delegate { };
@@ -235,7 +247,8 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 ? new WavFileSource(options.WavPath!, realTime: true)
                 : new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
-            listening = new ListeningHost(source, vad, activation, new ListeningOptions());
+            listening = new ListeningHost(source, vad, activation, new ListeningOptions { EarlyDecode = options.EarlyDecode });
+            if (options.EarlyDecode) notes.Add("Block 3: decodes during the end-of-speech pause (the text is kept only if no more speech follows)");
             var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
             notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
             return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate);
@@ -259,6 +272,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         {
             _talkKey = new TalkKeyHook(Activation, new PushToTalkOptions { VirtualKey = TalkKeyCode(_options) });
             if (_talkKey.ShortcutWarning is { } warning) OnNotice(warning);
+            _talkKey.UserKeyDown += _ => OnUserKey();
             _talkKey.KeyUpLost += _ => OnNotice($"{TalkKeyName}'s release never reached voice control (a Windows prompt or an admin window had the keyboard), so listening stopped.");
         }
     }

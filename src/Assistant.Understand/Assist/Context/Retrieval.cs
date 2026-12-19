@@ -183,10 +183,10 @@ public sealed class Retrieval
         [.. Bm25<Item>.Tokens(text).Where(w => w.Length > 2 && !Common.Contains(w))];
 
     /// <summary>The CATALOG and EXAMPLES lines of the user part; empty when nothing fits.</summary>
-    public string Part(string heard)
+    public string Part(string heard, int examplesWanted = ExampleCount)
     {
         var catalog = Catalog(heard);
-        var examples = Nearest(heard);
+        var examples = examplesWanted > 0 ? Nearest(heard, examplesWanted) : [];
         var text = "";
         if (catalog.Count > 0) text += "CATALOG (things that may fit):\n" + string.Concat(catalog.Select(c => $"- {c}\n"));
         if (examples.Count > 0) text += "EXAMPLES (similar requests, solved):\n" + string.Concat(examples.Select(e => $"\"{e.Say}\" -> {e.Plan}\n"));

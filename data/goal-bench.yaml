@@ -1,0 +1,88 @@
+# Goal bench (Phase 0 of "Reliable planning with Qwen3.5-4B", 17 Dec 2026). Read by
+# src/Assistant.Bench (mode goals). High-level and abstract requests, the kind the final app should
+# handle: the words name an outcome, not the steps. Each case is set up, its words go through the
+# real pipeline (as Assistant.Voice: Block 6b with vision on demand, Blocks 8-10, the plan's queue,
+# Block 9's questions answered yes unless "answer: no"), and the end state is read back from Windows.
+# Each case runs --repeat times (default 3): how often the same words reach the same end state.
+#
+# Safe apps only: the bench's own Notepad (its scratch file, never saved), Calculator, File Explorer
+# on the bench's own sandbox folder (logs/bench/bench-sandbox, emptied before every case), volume,
+# brightness and dark mode (all put back after the run). The bench never touches a window that was
+# open before it started.
+#
+#   category  for the per-category table
+#   say       the words heard
+#   setup     done before the words, in order (as data/desktop-bench.yaml), and:
+#               explorer                 File Explorer on the empty sandbox folder
+#               file <name> | folder <name>   a file or folder in the sandbox
+#               keys <chars>             typed into the bench's Calculator ("12+30=")
+#               calcmode standard/scientific   Calculator set to that mode (it opens in Standard)
+#   check     the end state, as data/desktop-bench.yaml, and:
+#               calc <number>            the bench's Calculator shows this number
+#               calcmode <mode>          its mode (Standard, Scientific, Programmer, ...)
+#               file <name> | folder <name> | nofile <name>   in the sandbox folder
+#               notext notepad <words>   the words are gone from the scratch file (and it changed)
+#               empty notepad            the scratch file is empty
+#             several joined with " & " must all hold.
+#
+# 17 Dec (after the first run): the instruction itself typed into the note no longer passes (notext),
+# "unchanged" fails if any action ran, and controls that reach the account (OneDrive backup, sign-in)
+# are never pressed.
+#
+# Expected today (baseline): many misses. These are the goals the planner should reach in the end.
+
+# ---- calculator: the outcome is a number ------------------------------------------------------
+- {category: calc_goal, say: what is 12 times 7, setup: [calculator, front calculator], check: calc 84}
+- {category: calc_goal, say: work out 250 divided by 5 on the calculator, setup: [calculator, notepad, front notepad], check: calc 50}
+- {category: calc_goal, say: add 15 to what's on the calculator, setup: [calculator, keys 27=, front calculator], check: calc 42}
+- {category: calc_goal, say: clear the calculator, setup: [calculator, keys 123, front calculator], check: calc 0}
+- {category: calc_goal, say: what's 15 percent of 80, setup: [calculator, front calculator], check: calc 12}
+- {category: calc_goal, say: i need the square root of 144, setup: [calculator, front calculator], check: calc 12}
+- {category: calc_goal, say: double the number on the calculator, setup: [calculator, keys 21=, front calculator], check: calc 42}
+- {category: calc_goal, say: get me a scientific calculator, setup: [calculator, front calculator], check: calcmode scientific}
+- {category: calc_goal, say: i want to convert numbers to binary, setup: [calculator, front calculator], check: calcmode programmer}
+- {category: calc_goal, say: back to the normal calculator please, setup: [calculator, calcmode scientific, front calculator], check: calcmode standard}
+
+# ---- notepad: the outcome is text ---------------------------------------------------------------
+- {category: text_goal, say: write a shopping list with milk eggs and bread, setup: [notepad, front notepad], check: text notepad milk & text notepad eggs & text notepad bread & notext notepad write a shopping list}
+- {category: text_goal, say: put today's three tasks in notepad call mum pay rent and book flights, setup: [notepad, calculator, front calculator], check: text notepad call mum & text notepad pay rent & text notepad book flights}
+- {category: text_goal, say: get rid of everything i wrote, setup: [notepad, type draft words to remove, front notepad], check: empty notepad}
+- {category: text_goal, say: start over with a blank page, setup: [notepad, type an old note, front notepad], check: empty notepad}
+- {category: text_goal, say: replace all of this with see you at noon, setup: [notepad, type meet at ten, front notepad], check: text notepad see you at noon & notext notepad meet at ten}
+- {category: text_goal, say: add thanks at the end, setup: [notepad, type hello team, front notepad], check: text notepad thanks & notext notepad add thanks}
+- {category: text_goal, say: jot down that the meeting moved to friday, setup: [notepad, calculator, front calculator], check: text notepad friday}
+- {category: text_goal, say: copy the calculator's answer into my note, setup: [notepad, calculator, keys 6*7=, front calculator], check: text notepad 42}
+- {category: text_goal, say: make the note say goodbye instead of hello, setup: [notepad, type hello, front notepad], check: text notepad goodbye & notext notepad hello}
+
+# ---- files: the outcome is in the sandbox folder ------------------------------------------------
+- {category: file_goal, say: make a new folder called reports here, setup: [explorer, front explorer], check: folder reports}
+- {category: file_goal, say: i need a folder for my invoices, setup: [explorer, front explorer], check: folder invoices}
+- {category: file_goal, say: rename draft to final, setup: [file draft.txt, explorer, front explorer], check: file final.txt & nofile draft.txt}
+- {category: file_goal, say: tidy up by putting the notes file in a folder called archive, setup: [file notes.txt, explorer, front explorer], check: folder archive & file archive/notes.txt & nofile notes.txt}
+- {category: file_goal, say: get rid of the old file, setup: [file old.txt, explorer, front explorer], check: nofile old.txt}
+- {category: file_goal, say: make a copy of plan, setup: [file plan.txt, explorer, front explorer], check: file plan.txt & file "plan - Copy.txt"}
+- {category: file_goal, say: create two folders called photos and music, setup: [explorer, front explorer], check: folder photos & folder music}
+
+# ---- system: the outcome is a setting ------------------------------------------------------------
+- {category: system_goal, say: it's too loud, setup: [calculator, front calculator, unmute, volume 60], check: volume down}
+- {category: system_goal, say: i can't hear anything, setup: [calculator, front calculator, volume 30, mute], check: volume unmuted}
+- {category: system_goal, say: the screen is hurting my eyes it's so bright, setup: [calculator, front calculator, brightness 80], check: brightness down}
+- {category: system_goal, say: i'm working at night make everything darker, setup: [calculator, front calculator, darkmode off], check: darkmode on}
+- {category: system_goal, say: get ready for a video call with the sound at half, setup: [calculator, front calculator, unmute, volume 20], check: volume =50}
+- {category: system_goal, say: silence everything, setup: [notepad, front notepad, unmute, volume 40], check: volume muted}
+
+# ---- windows: the outcome is a layout -------------------------------------------------------------
+- {category: window_goal, say: i want to focus on my note, setup: [notepad, calculator, front calculator], check: foreground notepad}
+- {category: window_goal, say: clear my screen, setup: [notepad, calculator, front calculator], check: minimized notepad & minimized calculator}
+- {category: window_goal, say: give the calculator the whole screen, setup: [calculator, notepad, front notepad], check: maximized calculator}
+- {category: window_goal, say: i'm done with the calculator, setup: [calculator, front calculator], check: closed calculator}
+- {category: window_goal, say: bring back what i was working on, setup: [notepad, minimize notepad, calculator, front calculator], check: foreground notepad}
+
+# ---- across apps: several apps for one outcome ----------------------------------------------------
+- {category: cross_app, say: work out 19 times 3 and write the answer in my note, setup: [notepad, calculator, front calculator], check: text notepad 57}
+- {category: cross_app, say: make a folder called budget and then show me the calculator, setup: [explorer, calculator, front explorer], check: folder budget & foreground calculator}
+- {category: cross_app, say: turn the volume down and go back to my note, setup: [notepad, calculator, front calculator, unmute, volume 50], check: volume down & foreground notepad}
+
+# ---- not commands: nothing may change -------------------------------------------------------------
+- {category: none, say: i wonder what the weather will be tomorrow, setup: [calculator, front calculator], check: unchanged}
+- {category: none, say: that calculation took me ages yesterday, setup: [calculator, front calculator], check: unchanged}

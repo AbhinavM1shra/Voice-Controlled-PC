@@ -266,6 +266,57 @@ public class RecognitionTests
         Assert.That(events.OfType<TranscriptFinal>().Single().Segment.Id, Is.EqualTo(b.Id));
     }
 
+    /// <summary>Feeds one utterance with a pause hint carrying <paramref name="preview"/>, letting the early decode finish before the end arrives.</summary>
+    private static async Task<(List<SpeechEvent> Events, FakeFinal Fake)> RunWithPauseHint(AudioSegment segment, AudioSegment preview)
+    {
+        var fake = new FakeFinal();
+        var events = Utterance(segment).ToList();
+        var channel = Channel.CreateUnbounded<SpeechEvent>();
+        await using var host = new RecognitionHost(channel.Reader, fake, null, null,
+            new RecognitionOptions { PartialInterval = TimeSpan.Zero, UseAudioClock = true });
+        host.Start();
+        foreach (var e in events.Take(events.Count - 1))
+        {
+            channel.Writer.TryWrite(e);
+        }
+        channel.Writer.TryWrite(new UtterancePausing(preview.EmittedAt, preview));
+        Assert.That(fake.WaitForCall(preview.Samples.Length, TimeSpan.FromSeconds(10)), Is.True, "early decode started");
+        channel.Writer.TryWrite(events[^1]);
+        channel.Writer.Complete();
+        var output = new List<SpeechEvent>();
+        await foreach (var e in host.Events.ReadAllAsync())
+        {
+            output.Add(e);
+        }
+        return (output, fake);
+    }
+
+    [Test]
+    public async Task AnEarlyDecodeIsUsedWhenTheUtteranceEndsWithTheSameAudio()
+    {
+        var a = TestSpeech.Segment(seconds: 1.3);
+        var (events, fake) = await RunWithPauseHint(a, a);
+
+        var final = events.OfType<TranscriptFinal>().Single();
+        Assert.That(final.Transcript.EarlyDecode, Is.True);
+        Assert.That(final.Transcript.Text, Is.EqualTo("utterance of 1.30 s"));
+        Assert.That(fake.CallsOf(20800), Is.EqualTo(1), "decoded once, during the pause");
+        Assert.That(events.OfType<UtterancePausing>(), Is.Empty, "the hint is not passed on");
+    }
+
+    [Test]
+    public async Task AnEarlyDecodeOfOtherAudioIsThrownAway()
+    {
+        var a = TestSpeech.Segment(seconds: 1.3);
+        var (events, fake) = await RunWithPauseHint(a, a with { Samples = new float[17600] }); // the user spoke on after the hint
+
+        var final = events.OfType<TranscriptFinal>().Single();
+        Assert.That(final.Transcript.EarlyDecode, Is.False);
+        Assert.That(final.Transcript.Text, Is.EqualTo("utterance of 1.30 s"));
+        Assert.That(fake.CallsOf(17600), Is.EqualTo(1));
+        Assert.That(fake.CallsOf(20800), Is.EqualTo(1));
+    }
+
     [Test]
     public void NeedsAtLeastOneRecogniser()
     {
@@ -281,11 +332,42 @@ public class RecognitionTests
 
         public string Name => "fake-final";
 
+        public int CallsOf(int length)
+        {
+            lock (Calls)
+            {
+                return Calls.Count(c => c.Length == length);
+            }
+        }
+
+        /// <summary>Waits until a decode of <paramref name="length"/> samples has returned.</summary>
+        public bool WaitForCall(int length, TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            lock (Calls)
+            {
+                while (!Calls.Any(c => c.Length == length))
+                {
+                    var left = deadline - DateTime.UtcNow;
+                    if (left <= TimeSpan.Zero || !Monitor.Wait(Calls, left))
+                    {
+                        return Calls.Any(c => c.Length == length);
+                    }
+                }
+            }
+            // The final worker handles the end only after this decode has returned and been kept.
+            return true;
+        }
+
         public bool SupportsHotwords => true;
 
         public RecognitionResult Recognize(float[] samples, IReadOnlyList<string>? hotwords = null)
         {
-            Calls.Add((samples.Length, hotwords?.ToArray()));
+            lock (Calls)
+            {
+                Calls.Add((samples.Length, hotwords?.ToArray()));
+                Monitor.PulseAll(Calls);
+            }
             if (samples.Length == FailOnLength)
             {
                 throw new InvalidOperationException("boom");

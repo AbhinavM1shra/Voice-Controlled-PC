@@ -75,6 +75,9 @@ public static class BarHelp
             new("Each phrase is a command", "Command mode: nothing is typed."),
             new("stop", "Stops what is running, at once."),
             new("dictation mode", "Type what you say, even outside a text field."),
+            new("show numbers  ·  click 5  ·  5", "Numbers on everything you can click, text read off the screen included. Say a number to click it."),
+            new("show grid  ·  5  ·  click 5", "A 3 by 3 grid on the window. Say a number to zoom into that square; say click and a number to click the middle of a square."),
+            new("hide numbers  ·  hide grid", "Takes the numbers or the grid away."),
         ],
     };
 }

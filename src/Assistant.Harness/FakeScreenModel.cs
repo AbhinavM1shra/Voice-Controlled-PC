@@ -2,7 +2,7 @@ using Assistant.Contracts;
 
 namespace Assistant.Harness;
 
-public enum FakeApp { Outlook, Word }
+public enum FakeApp { Outlook, Word, Calculator }
 
 /// <summary>
 /// Stands in for Part 3. Hard-coded snapshots of the Outlook and Word screens used in
@@ -55,9 +55,10 @@ public sealed class FakeScreenModel : IScreenModel
         var snapshot = _app switch
         {
             FakeApp.Outlook => Outlook(_nextSnapshotId++, _clock.NowMs, _listState),
+            FakeApp.Calculator => Calculator(_nextSnapshotId++, _clock.NowMs),
             _ => Word(_nextSnapshotId++, _clock.NowMs, _listState),
         };
-        return _fieldFocused ? snapshot : snapshot with { FocusedField = null };
+        return _fieldFocused || snapshot.FocusedField is null ? snapshot : snapshot with { FocusedField = null };
     }
 
     public static ScreenSnapshot Outlook(int snapshotId, long tMs, ListState listState = ListState.None) => new()
@@ -88,6 +89,33 @@ public sealed class FakeScreenModel : IScreenModel
             new ControlInfo("c1", "Report.docx - Word", "Window", "WordMainWindow", [0, 0, 1920, 1080], [ControlPattern.Window], true),
             new ControlInfo("c2", "Bold", "Button", "Bold", [300, 90, 28, 28], [ControlPattern.Toggle], true),
             new ControlInfo("c3", "Page 1 content", "Document", "Body", [400, 200, 1100, 800], [ControlPattern.Value, ControlPattern.Scroll], true),
+        ],
+    };
+    /// <summary>
+    /// Screen perception, Week 4: Calculator in Programmer mode after OCR was folded in, as
+    /// LiveScreenModel.Fuse leaves it. UI Automation names the window, the navigation button and
+    /// the keys; the mode title it names with an icon glyph only, so OCR named it (uia_ocr); the
+    /// HEX/DEC rows, the word size and History are text OCR read off the screen (ocr). No text field.
+    /// </summary>
+    public static ScreenSnapshot Calculator(int snapshotId, long tMs) => new()
+    {
+        TMs = tMs,
+        SnapshotId = snapshotId,
+        FocusedApp = new FocusedApp("CalculatorApp.exe", "Calculator", "Calculator"),
+        FocusedField = null,
+        ListState = ListState.None,
+        Controls =
+        [
+            new ControlInfo("c1", "Calculator", "Window", "", [0, 0, 400, 640], [ControlPattern.Window], true),
+            new ControlInfo("c2", "Open Navigation", "Button", "TogglePaneButton", [4, 36, 40, 40], [ControlPattern.Invoke], true),
+            new ControlInfo("c3", "Equals", "Button", "equalButton", [300, 580, 96, 56], [ControlPattern.Invoke], true),
+            new ControlInfo("c4", "Clear", "Button", "clearButton", [200, 340, 96, 56], [ControlPattern.Invoke], true),
+            new ControlInfo("c5", "Programmer", "Button", "Header", [48, 36, 160, 40], [ControlPattern.Invoke], true)
+                { Source = "uia_ocr", SourceConfidence = 0.93 },
+            new ControlInfo("c6", "HEX 1F", "Text", "", [12, 180, 120, 24], [], true) { Source = "ocr", SourceConfidence = 0.88 },
+            new ControlInfo("c7", "DEC 31", "Text", "", [12, 208, 120, 24], [], true) { Source = "ocr", SourceConfidence = 0.9 },
+            new ControlInfo("c8", "QWORD", "Text", "", [150, 290, 80, 24], [], true) { Source = "ocr", SourceConfidence = 0.86 },
+            new ControlInfo("c9", "History", "Text", "", [320, 40, 70, 24], [], true) { Source = "ocr", SourceConfidence = 0.95 },
         ],
     };
 }

@@ -441,6 +441,24 @@ internal sealed class Win32Pointer : IPointer
         }
     }
 
+    /// <summary>DWM's extended frame bounds (no invisible borders), clipped to the monitor the window is mostly on.</summary>
+    public unsafe IReadOnlyList<int>? VisibleRect(nint window)
+    {
+        RECT frame;
+        var hr = PInvoke.DwmGetWindowAttribute(new HWND((void*)window), DWMWINDOWATTRIBUTE.DWMWA_EXTENDED_FRAME_BOUNDS, &frame, (uint)sizeof(RECT));
+        int[] rect = hr.Succeeded ? [frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top] : WindowRect(window) is { } r ? [.. r] : [];
+        if (!ScreenRect.IsUsable(rect)) return null;
+        var monitors = Displays.All();
+        var index = ScreenRect.MonitorOf(rect, monitors);
+        if (index < 0) return rect;
+        var m = monitors[index].Bounds;
+        var x0 = Math.Max(rect[0], m[0]);
+        var y0 = Math.Max(rect[1], m[1]);
+        var x1 = Math.Min(rect[0] + rect[2], m[0] + m[2]);
+        var y1 = Math.Min(rect[1] + rect[3], m[1] + m[3]);
+        return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : rect;
+    }
+
     public unsafe IReadOnlyList<int>? WindowRect(nint window) =>
         PInvoke.GetWindowRect(new HWND((void*)window), out var r) ? [r.left, r.top, r.right - r.left, r.bottom - r.top] : null;
 }

@@ -71,6 +71,17 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly IControlMatcher _matcher;
     private readonly InlineCommands _inline;
 
+    /// <summary>
+    /// OCR text pointing (17 Dec 2026): the words OCR last read in the window a snapshot shows, or
+    /// null when there is none, so "click the second results" in a text field is judged a command
+    /// only when results is on screen. Set by the host; memory only.
+    /// </summary>
+    public Func<ScreenSnapshot, IReadOnlyList<SlmTextLine>?>? ScreenText
+    {
+        get => _router.ScreenText;
+        set => _router.ScreenText = value;
+    }
+
     /// <param name="assist">The SLM for block 6b; null means grammar only.</param>
     /// <param name="phrases">Where wordings the user said yes to are kept (<see cref="Learn"/>); null: in memory only.</param>
     public UnderstandPipeline(UnderstandData data, IClock clock, Sequence? intentIds = null, IControlMatcher? matcher = null,
@@ -78,7 +89,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     {
         _phrases = phrases ?? new PersonalPhrases(null);
         var t0 = data.Config.Thresholds;
-        matcher ??= new LevenshteinControlMatcher(t0.PartialNameFactor, t0.PhoneticScore);
+        matcher ??= new LevenshteinControlMatcher(t0.PartialNameFactor, t0.PhoneticScore, data.Config.Perception.FactorFor);
         _matcher = matcher;
         Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance, matcher);
         _clock = clock;
@@ -88,7 +99,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         var t = data.Config.Thresholds;
         _commands = new CommandEngine(
             data.Config,
-            matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore),
+            matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore, data.Config.Perception.FactorFor),
             new ListStateMachine(data.Config));
         _inline = new InlineCommands(data.Commands, data.Config);
         _dictation = new DictationEngine(data.Config, data.Formatting, _inline);

@@ -183,6 +183,13 @@ public sealed record ScreenSnapshot : IContractMessage
     /// <summary>Optional (Phase 3, 10 Dec 2026): which of <see cref="OpenApps"/> are minimised.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? MinimizedApps { get; init; }
+
+    /// <summary>
+    /// Optional (screen perception, Week 3, 16 Dec 2026): true while the mouse grid is on screen: a
+    /// spoken number then means grid cell 1-9, not control c&lt;number&gt;. Left out otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? GridShown { get; init; }
 }
 
 // ---- Inside Part 2 (logs only, but tests assert on it) -------------------------------------

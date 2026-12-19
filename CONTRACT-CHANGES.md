@@ -11,6 +11,7 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 
 | Addition | Where | Why |
 | --- | --- | --- |
+| `grid_shown` (boolean) | `screen.snapshot` | Added 16 Dec (screen perception, Week 3): the mouse grid is on screen. While it is, `click_number` means a grid cell: no target, `args.grid: true`, `args.number` 1-9, and `args.zoom: true` for a bare number (zoom into the cell) or false for "click N" (click its centre). Left out when the grid is not shown. |
 | `controls[].source` (`ocr` / `uia_ocr`), `controls[].source_confidence` (0-1) | `screen.snapshot` | Added 16 Dec (screen perception, Week 2): controls that came from OCR. `ocr` is text read off the screen with no UI Automation element: Block 10 clicks the centre of its rect (only if the window has not moved and nothing covers the spot). `uia_ocr` is an unnamed clickable element named from the text inside it. They come after UI Automation's controls, so the ids the numbers overlay shows do not move. Left out for UI Automation's own controls. Windows.Media.Ocr gives no confidence, so `source_confidence` is left out for now. |
 | `focused_field.text_before` (string) | `screen.snapshot` | Added 12 Dec (dictation formatting): up to 120 characters before the caret, from UI Automation's text pattern, so dictated numbers follow the document's style. Never read for password fields. Optional: left out when unreadable. |
 
@@ -18,6 +19,9 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 
 | Addition | Where | Why |
 | --- | --- | --- |
+| `args.vision` (`mark` / `point`), `args.point` [x, y], `args.window_rect` [x, y, w, h], `args.name` | a step the vision model planned (6b) | Added 17 Dec (vision, Week 2): `mark` is a step on a control the model picked by the number drawn on the screenshot (click_mark); `point` is a step from a point it picked (click_point). A point on a control becomes a normal targeted step. A point on no control is `click_number` with **no target**, `args.point` in physical screen pixels, `args.window_rect` (the window's visible frame when the image was taken) and `args.name` (what the model said is there): Block 10 clicks it only if the window in front is still in the same place, the point is inside it and no other window covers it (otherwise `target_gone`). Left out for steps planned without an image. |
+| intent kind `none`, `reason: "slm_says"`, `args.slm_say` | a question about the screen | Added 17 Dec (vision, Week 2): the model answered instead of acting (say tool), for example "what's the subject of this email". The bar shows the answer; nothing runs. |
+| `args.control_source` (`ocr` / `uia_ocr`) | a command whose `<control>` matched a control OCR found | Added 16 Dec (screen perception, Week 4): copies the matched control's `source`, so the utterance log can tell OCR targets from UI Automation ones when the source factors are tuned. Left out for UI Automation's own controls. |
 | `args.formatted[]` (`rule`, `from`, `to`) | dictation `type_text` | Added 12 Dec (dictation formatting): each rewrite the formatter made ("five hundred dollars" -> "$500", rule `currency`). Left out when nothing was rewritten. `verbatim` keeps what was said. |
 | `args.implicit_list: true` | `list_start`, `list_next`, `list_end` made from a spoken list | Added 12 Dec: "I need three things one milk two eggs" was heard as a list, with no "start list" said. Same actions and args as the spoken commands. |
 | `reason: "no_control_match"` | kind none from a `<control>` phrase | Every command kind none now says why; block 6b branches on it. |

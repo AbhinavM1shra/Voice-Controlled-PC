@@ -18,6 +18,18 @@ public sealed class PreFlight(ActPlatform platform)
         var foreground = windows.Foreground();
         var processId = foreground == 0 ? 0 : windows.ProcessIdOf(foreground);
         var process = processId == 0 ? "" : windows.ProcessName(processId);
+        // 16 Dec 2026 (log, "minimize window" right after "open chrome"): mid-switch, Windows names
+        // no window in front for a moment, and the step was blocked as "  is in front". Wait for one.
+        if (process.Length == 0)
+        {
+            await Waits.UntilAsync(() =>
+            {
+                foreground = windows.Foreground();
+                processId = foreground == 0 ? 0 : windows.ProcessIdOf(foreground);
+                process = processId == 0 ? "" : windows.ProcessName(processId);
+                return process.Length > 0;
+            }, platform.Timings.ChangeWait, platform.Timings.Poll, cancel).ConfigureAwait(false);
+        }
 
         // focus_changed: the app in front must be the one the intent is for (ActContext.ExpectedApp:
         // the app an earlier step of the same utterance brought up, else the app of the intent's own

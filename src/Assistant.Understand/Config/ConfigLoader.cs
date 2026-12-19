@@ -76,6 +76,8 @@ public static class ConfigLoader
             Slm = Slm(dto.Slm),
             Routing = Routing(dto.Routing),
             Matching = Matching(dto.Matching),
+            Perception = Perception(dto.Perception),
+            Act = new ActConfig { CheckKeys = dto.Act?.CheckKeys ?? false },
             CapitalizeClasses = dto.Capitalize.Classes,
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
@@ -96,6 +98,29 @@ public static class ConfigLoader
             ObjectWords = r.ObjectWords is null ? defaults.ObjectWords : Words(r.ObjectWords, "routing.object_words"),
             RequestOpeners = r.RequestOpeners is null ? defaults.RequestOpeners : Words(r.RequestOpeners, "routing.request_openers"),
             RequestClosers = r.RequestClosers is null ? defaults.RequestClosers : Words(r.RequestClosers, "routing.request_closers"),
+            GoalsInTextFields = r.GoalsInTextFields ?? true,
+            GoalVerbs = r.GoalVerbs is null ? defaults.GoalVerbs : Words(r.GoalVerbs, "routing.goal_verbs"),
+            GoalObjects = r.GoalObjects is null ? defaults.GoalObjects : Words(r.GoalObjects, "routing.goal_objects"),
+        };
+    }
+
+    private static PerceptionConfig Perception(PerceptionYaml? p)
+    {
+        var d = new PerceptionConfig();
+        if (p is null) return d;
+        int Range(int? value, int fallback, int min, int max, string name) =>
+            value is null ? fallback : value >= min && value <= max ? value.Value : throw new InvalidDataException($"perception.{name} must be {min} to {max}.");
+        return new PerceptionConfig
+        {
+            Enabled = p.Enabled ?? d.Enabled,
+            SecondChance = p.SecondChance ?? d.SecondChance,
+            SparseBelow = Range(p.SparseBelow, d.SparseBelow, 0, 100, "sparse_below"),
+            UnnamedAtLeast = Range(p.UnnamedAtLeast, d.UnnamedAtLeast, 1, 1000, "unnamed_at_least"),
+            AlwaysFor = p.AlwaysFor is null ? d.AlwaysFor : p.AlwaysFor.Select(s => s.Trim()).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            OcrFactor = p.OcrFactor is null ? d.OcrFactor : Unit(p.OcrFactor, "perception.ocr_factor"),
+            UiaOcrFactor = p.UiaOcrFactor is null ? d.UiaOcrFactor : Unit(p.UiaOcrFactor, "perception.uia_ocr_factor"),
+            TimeoutMs = Range(p.TimeoutMs, d.TimeoutMs, 100, 10_000, "timeout_ms"),
+            CacheMs = Range(p.CacheMs, d.CacheMs, 0, 60_000, "cache_ms"),
         };
     }
 
@@ -161,8 +186,96 @@ public static class ConfigLoader
             IgnoreWeakestWords = s.IgnoreWeakestWords is >= 0 and <= 3 ? s.IgnoreWeakestWords
                 : throw new InvalidDataException("slm.ignore_weakest_words must be 0 to 3."),
             StepBudgetMs = s.StepBudgetMs is >= 200 and <= 20000 ? s.StepBudgetMs : throw new InvalidDataException("slm.step_budget_ms must be 200 to 20000."),
+            FirstCallTimeoutMs = s.FirstCallTimeoutMs is >= 500 and <= 60000 ? s.FirstCallTimeoutMs : throw new InvalidDataException("slm.first_call_timeout_ms must be 500 to 60000."),
+            PlanBudgetMs = s.PlanBudgetMs is >= 1000 and <= 120000 ? s.PlanBudgetMs : throw new InvalidDataException("slm.plan_budget_ms must be 1000 to 120000."),
+            Vision = Vision(s.Vision),
+            PlanCache = s.PlanCache ?? false,
+            ExampleCount = s.ExampleCount switch
+            {
+                null => 3,
+                >= 0 and <= 8 => s.ExampleCount.Value,
+                _ => throw new InvalidDataException("slm.example_count must be 0 to 8."),
+            },
+            ToolSubset = s.ToolSubset ?? false,
+            RecentCommands = s.RecentCommands?.Trim().ToLowerInvariant().Replace('-', '_') switch
+            {
+                null or "" or "always" => RecentCommandsMode.Always,
+                "when_referenced" => RecentCommandsMode.WhenReferenced,
+                "never" => RecentCommandsMode.Never,
+                _ => throw new InvalidDataException($"slm.recent_commands must be always, when_referenced or never, not \"{s.RecentCommands}\"."),
+            },
+            Sampling = Sampling(s.Sampling),
+            RelatedClicks = s.RelatedClicks ?? true,
+            CoverAll = s.CoverAll ?? true,
+            GoalAgent = s.GoalAgent ?? true,
+            Recipes = s.Recipes ?? true,
+            GoalRounds = s.GoalRounds switch
+            {
+                null => 3,
+                >= 1 and <= 6 => s.GoalRounds.Value,
+                _ => throw new InvalidDataException("slm.goal_rounds must be 1 to 6."),
+            },
         };
     }
+
+    private static SamplingConfig Sampling(SamplingYaml? y)
+    {
+        if (y is null) return new SamplingConfig();
+        return new SamplingConfig
+        {
+            Temperature = y.Temperature is null ? 0 : y.Temperature is >= 0 and <= 2 ? y.Temperature.Value : throw new InvalidDataException("slm.sampling.temperature must be 0 to 2."),
+            TopP = y.TopP is null or (> 0 and <= 1) ? y.TopP : throw new InvalidDataException("slm.sampling.top_p must be above 0, up to 1."),
+            TopK = y.TopK is null or (>= 1 and <= 1000) ? y.TopK : throw new InvalidDataException("slm.sampling.top_k must be 1 to 1000."),
+            PresencePenalty = y.PresencePenalty is null or (>= -2 and <= 2) ? y.PresencePenalty : throw new InvalidDataException("slm.sampling.presence_penalty must be -2 to 2."),
+            Seed = y.Seed,
+        };
+    }
+
+    private static VisionConfig Vision(VisionYaml? v)
+    {
+        var d = new VisionConfig();
+        if (v is null) return d;
+        int Range(int? value, int fallback, int min, int max, string name) =>
+            value is null ? fallback : value >= min && value <= max ? value.Value : throw new InvalidDataException($"slm.vision.{name} must be {min} to {max}.");
+        return new VisionConfig
+        {
+            Enabled = v.Enabled ?? d.Enabled,
+            Models = v.Models is null ? d.Models : [.. v.Models.Select(m => m.Trim()).Where(m => m.Length > 0)],
+            MaxImageWidth = Range(v.MaxImageWidth, d.MaxImageWidth, 320, 3840, "max_image_width"),
+            JpegQuality = Range(v.JpegQuality, d.JpegQuality, 30, 95, "jpeg_quality"),
+            MaxMarks = Range(v.MaxMarks, d.MaxMarks, 1, 300, "max_marks"),
+            CaptureTimeoutMs = Range(v.CaptureTimeoutMs, d.CaptureTimeoutMs, 50, 5000, "capture_timeout_ms"),
+            ExtraTimeoutMs = Range(v.ExtraTimeoutMs, d.ExtraTimeoutMs, 0, 60000, "extra_timeout_ms"),
+            PointScale = v.PointScale switch
+            {
+                null => d.PointScale,
+                0 or (>= 100 and <= 10000) => v.PointScale.Value,
+                _ => throw new InvalidDataException("slm.vision.point_scale must be 0 (image pixels) or 100 to 10000."),
+            },
+            Aim = v.Aim ?? d.Aim,
+            FastClick = v.FastClick ?? d.FastClick,
+            ClickVerbs = v.ClickVerbs is null ? d.ClickVerbs
+                : v.ClickVerbs.Select(w => string.Join(' ', w.ToLowerInvariant().Replace('-', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries))).Where(w => w.Length > 0).ToList() is { Count: > 0 } verbs
+                    ? verbs : throw new InvalidDataException("slm.vision.click_verbs must not be empty."),
+            AimTimeoutMs = Range(v.AimTimeoutMs, d.AimTimeoutMs, 500, 30000, "aim_timeout_ms"),
+            Mode = v.Mode?.Trim().ToLowerInvariant().Replace('-', '_') switch
+            {
+                null or "" => d.Mode,
+                "on_demand" => VisionMode.OnDemand,
+                "always" => VisionMode.Always,
+                "off" => VisionMode.Off,
+                _ => throw new InvalidDataException($"slm.vision.mode must be on_demand, always or off, not \"{v.Mode}\"."),
+            },
+            Model = v.Model is null ? d.Model : v.Model.Trim(),
+            VisualCues = v.VisualCues is null ? d.VisualCues : Phrases(v.VisualCues),
+            ScreenQuestions = v.ScreenQuestions is null ? d.ScreenQuestions : Phrases(v.ScreenQuestions),
+            ClickMatch = v.ClickMatch is null ? d.ClickMatch : Unit(v.ClickMatch, "slm.vision.click_match"),
+        };
+    }
+
+    /// <summary>Lower case, single spaces, "double-click" as "double click"; empty ones dropped.</summary>
+    private static List<string> Phrases(IEnumerable<string> phrases) =>
+        [.. phrases.Select(w => string.Join(' ', w.ToLowerInvariant().Replace('-', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries))).Where(w => w.Length > 0)];
 
     private static double Unit(double? value, string name) =>
         value is >= 0 and <= 1 ? value.Value : throw new InvalidDataException($"{name} must be a number from 0 to 1.");
@@ -210,7 +323,23 @@ public sealed class UnderstandYaml
     public SlmYaml Slm { get; set; } = new();
     public RoutingYaml? Routing { get; set; }
     public MatchingYaml? Matching { get; set; }
+    public PerceptionYaml? Perception { get; set; }
+    public ActYaml? Act { get; set; }
     public ListsYaml Lists { get; set; } = new();
+}
+
+/// <summary>understand.yaml perception (screen perception, Week 4, 16 Dec 2026).</summary>
+public sealed class PerceptionYaml
+{
+    public bool? Enabled { get; set; }
+    public bool? SecondChance { get; set; }
+    public int? SparseBelow { get; set; }
+    public int? UnnamedAtLeast { get; set; }
+    public List<string>? AlwaysFor { get; set; }
+    public double? OcrFactor { get; set; }
+    public double? UiaOcrFactor { get; set; }
+    public int? TimeoutMs { get; set; }
+    public int? CacheMs { get; set; }
 }
 
 /// <summary>understand.yaml matching: optional (off when absent).</summary>
@@ -278,6 +407,57 @@ public sealed class SlmYaml
     public int MaxPlanSteps { get; set; } = 5;
     public int IgnoreWeakestWords { get; set; } = 1;
     public int StepBudgetMs { get; set; } = 2000;
+    public int FirstCallTimeoutMs { get; set; } = 6000;
+    public int PlanBudgetMs { get; set; } = 15000;
+    public VisionYaml? Vision { get; set; }
+    public bool? PlanCache { get; set; }
+    public int? ExampleCount { get; set; }
+    public bool? ToolSubset { get; set; }
+    public string? RecentCommands { get; set; }
+    public SamplingYaml? Sampling { get; set; }
+    public bool? RelatedClicks { get; set; }
+    public bool? CoverAll { get; set; }
+    public bool? GoalAgent { get; set; }
+    public bool? Recipes { get; set; }
+    public int? GoalRounds { get; set; }
+}
+
+/// <summary>understand.yaml slm.sampling (Phase 1, 17 Dec 2026).</summary>
+public sealed class SamplingYaml
+{
+    public double? Temperature { get; set; }
+    public double? TopP { get; set; }
+    public int? TopK { get; set; }
+    public double? PresencePenalty { get; set; }
+    public int? Seed { get; set; }
+}
+
+/// <summary>understand.yaml act (Phase 1, 17 Dec 2026): switches read by Blocks 9 + 10.</summary>
+public sealed class ActYaml
+{
+    public bool? CheckKeys { get; set; }
+}
+
+/// <summary>understand.yaml slm.vision (vision plan, Week 2, 17 Dec 2026).</summary>
+public sealed class VisionYaml
+{
+    public bool? Enabled { get; set; }
+    public List<string>? Models { get; set; }
+    public int? MaxImageWidth { get; set; }
+    public int? JpegQuality { get; set; }
+    public int? MaxMarks { get; set; }
+    public int? CaptureTimeoutMs { get; set; }
+    public int? ExtraTimeoutMs { get; set; }
+    public int? PointScale { get; set; }
+    public bool? Aim { get; set; }
+    public bool? FastClick { get; set; }
+    public List<string>? ClickVerbs { get; set; }
+    public int? AimTimeoutMs { get; set; }
+    public string? Mode { get; set; }
+    public string? Model { get; set; }
+    public List<string>? VisualCues { get; set; }
+    public List<string>? ScreenQuestions { get; set; }
+    public double? ClickMatch { get; set; }
 }
 
 public sealed class CapitalizeYaml
@@ -347,4 +527,7 @@ public sealed class RoutingYaml
     public List<string>? ObjectWords { get; set; }
     public List<string>? RequestOpeners { get; set; }
     public List<string>? RequestClosers { get; set; }
+    public bool? GoalsInTextFields { get; set; }
+    public List<string>? GoalVerbs { get; set; }
+    public List<string>? GoalObjects { get; set; }
 }

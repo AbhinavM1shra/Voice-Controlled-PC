@@ -216,6 +216,16 @@ public interface INumberOverlay
 
     /// <summary>The numbers a "which one?" question showed, or null when all are shown (or none).</summary>
     IReadOnlyCollection<int>? Subset => null;
+
+    /// <summary>
+    /// Week 3: draws the mouse grid, each cell's outline with its number in the middle, replacing
+    /// what is shown. <see cref="Show(IReadOnlyList{ValueTuple{int, IReadOnlyList{int}}})"/> and
+    /// <see cref="Hide"/> end grid mode.
+    /// </summary>
+    void ShowGrid(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells) => Show(cells);
+
+    /// <summary>The overlay shows the mouse grid (not control numbers).</summary>
+    bool GridShown => false;
 }
 
 /// <summary>
@@ -232,6 +242,9 @@ public interface IPointer
 
     /// <summary>The window's rect [x, y, width, height] as GetWindowRect gives it (as UI Automation reports a window), or null.</summary>
     IReadOnlyList<int>? WindowRect(nint window);
+
+    /// <summary>Week 3: the part of the window that can be seen (its frame without the invisible resize borders, inside its monitor), or null.</summary>
+    IReadOnlyList<int>? VisibleRect(nint window) => WindowRect(window);
 }
 
 /// <summary>Everything a handler may touch.</summary>
@@ -242,6 +255,16 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
 
     /// <summary>Clicks by position (Week 2); null: text OCR read cannot be clicked (not_supported).</summary>
     public IPointer? Pointer { get; init; }
+
+    /// <summary>The mouse grid's state (Week 3); null: "show grid" is not_supported.</summary>
+    public MouseGrid? Grid { get; init; }
+
+    /// <summary>
+    /// Phase 1 of "Reliable planning with Qwen3.5-4B" (17 Dec 2026; understand.yaml act.check_keys,
+    /// off by default): press_keys reads the window in front, its title, the window count, the
+    /// focused control and its value, and the clipboard before and after; a change marks it checked.
+    /// </summary>
+    public bool CheckKeys { get; init; }
 
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()

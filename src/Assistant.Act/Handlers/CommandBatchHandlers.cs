@@ -28,29 +28,84 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
             return Task.FromResult(ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.KeysPressed, ("keys", $"{KeyWireNames.Display(names)} x{pressed}"))));
         }
         // Phase 4: a chord that opens a tab or a window can be checked: the window in front, its title or the windows change.
-        if (Opens.Contains(string.Join('+', names))) context.CheckState = Seen();
+        var chordName = string.Join('+', names);
+        // 18 Dec 2026 (goal bench, recipes): in File Explorer Ctrl+Shift+N makes a new folder, not a
+        // window; checking for a window failed every "new folder". There it is read like any chord.
+        if (chordName == "ctrl+shift+n" && InExplorer()) context.CheckState = Platform.CheckKeys ? Look() : null;
+        else if (Opens.Contains(chordName)) context.CheckState = Seen(chordName);
+        else if (Platform.CheckKeys) context.CheckState = Look();
         Platform.Input.Press(chord);
         return Task.FromResult(ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.KeysPressed, ("keys", KeyWireNames.Display(names)))));
+    }
+
+    private bool InExplorer()
+    {
+        var front = Windows.Foreground();
+        var window = Windows.TopLevelWindows().FirstOrDefault(w => w.Handle == front);
+        return window is not null && (window.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase)
+            || window.ClassName is "CabinetWClass" or "ExploreWClass");
     }
 
     /// <summary>Chords that open a tab or a window: their result shows on screen. Other keys cannot be checked here.</summary>
     public static IReadOnlySet<string> Opens { get; } = new HashSet<string>(StringComparer.Ordinal) { "ctrl+t", "ctrl+n", "ctrl+shift+t", "ctrl+shift+n" };
 
-    private sealed record ScreenSeen(nint Front, string Title, int Windows);
+    private sealed record ScreenSeen(nint Front, string Title, int Windows, string Chord = "");
 
-    private ScreenSeen Seen()
+    private ScreenSeen Seen(string chord = "")
     {
         var front = Windows.Foreground();
         var all = Windows.TopLevelWindows();
-        return new ScreenSeen(front, all.FirstOrDefault(w => w.Handle == front)?.Title ?? "", all.Count);
+        return new ScreenSeen(front, all.FirstOrDefault(w => w.Handle == front)?.Title ?? "", all.Count, chord);
+    }
+
+    /// <summary>Phase 1 (act.check_keys): what any chord can change that can be read back.</summary>
+    private sealed record KeysSeen(nint Front, string Title, int Windows, string Focus, string? Value, uint Clipboard);
+
+    private KeysSeen Look()
+    {
+        var front = Windows.Foreground();
+        var all = Windows.TopLevelWindows();
+        var focused = FocusedOrNull();
+        string focus;
+        string? value = null;
+        try
+        {
+            focus = focused is null ? "" : $"{focused.ControlType}:{focused.Name}";
+            if (focused is not null && !focused.IsPassword) value = TypeTextHandler.ReadValue(focused);
+        }
+        catch (ActException)
+        {
+            focus = "";
+        }
+        return new KeysSeen(front, all.FirstOrDefault(w => w.Handle == front)?.Title ?? "", all.Count, focus, value, Windows.ClipboardSequence());
     }
 
     protected override async Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel)
     {
+        if (context.CheckState is KeysSeen seen)
+        {
+            // Never a failure: many chords change nothing that can be read (Ctrl+S on a saved file).
+            if (await WaitForAsync(() => Look() != seen, Timings.ChangeWait * 2, cancel).ConfigureAwait(false)) return PostCheck.Pass;
+            context.Note("no change seen in the window, focus, value or clipboard");
+            return null;
+        }
         if (context.CheckState is not ScreenSeen before) return null;
-        var changed = await WaitForAsync(() => Seen() != before, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);
-        return changed ? PostCheck.Pass : PostCheck.Fail("no new tab or window appeared");
+        var changed = await WaitForAsync(() => Seen(before.Chord) != before, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);
+        if (changed) return PostCheck.Pass;
+        // 16 Dec 2026 (log: Ctrl+T on Chrome's "New Tab" failed the check three times): a new tab
+        // opened from a new tab has the same title and window, so nothing here can tell. Unchecked.
+        if (before.Chord == "ctrl+t" && LooksLikeNewTab(before.Title))
+        {
+            context.Note("a new tab looks just like this one: not checked");
+            return null;
+        }
+        return PostCheck.Fail("no new tab or window appeared");
     }
+
+    /// <summary>The title of a browser's empty new tab (Chrome "New Tab", Edge "New tab", private and incognito ones).</summary>
+    public static bool LooksLikeNewTab(string title) =>
+        title.StartsWith("New Tab", StringComparison.OrdinalIgnoreCase) || title.StartsWith("New Incognito Tab", StringComparison.OrdinalIgnoreCase)
+        || title.StartsWith("New InPrivate tab", StringComparison.OrdinalIgnoreCase) || title.StartsWith("InPrivate", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The most taps of one press_keys (args.times).</summary>
     public const int MaxTimes = 50;
@@ -124,10 +179,13 @@ public sealed class ShowNumbersHandler(ActPlatform platform) : OsHandler(platfor
         context.KeepTyped(context.LastTyped); // drawing numbers types nothing
         if (context.Arg("state") == "off")
         {
+            Platform.Grid?.Stop();
             if (!overlay.IsShown) return Task.FromResult(ActOutcome.Already(ExecMethod.Internal, Say.Of(SayKeys.NumbersHidden), "off"));
             overlay.Hide();
             return Task.FromResult(ActOutcome.Done(ExecMethod.Internal, Say.Of(SayKeys.NumbersHidden)) with { StateBefore = "on", StateAfter = "off" });
         }
+        if (context.Arg("style") == "grid") return Task.FromResult(ShowGrid(context, overlay));
+        Platform.Grid?.Stop();
         var numbers = Numbered(context.Screen);
         overlay.Show(numbers);
         return Task.FromResult(ActOutcome.Done(ExecMethod.Internal, Say.Of(SayKeys.NumbersShown, ("count", numbers.Count))) with
@@ -135,6 +193,23 @@ public sealed class ShowNumbersHandler(ActPlatform platform) : OsHandler(platfor
             StateAfter = "on",
             Undo = Undo.Of(IntentAction.ShowNumbers, ("state", "off")),
         });
+    }
+
+    /// <summary>Week 3: the mouse grid over the visible part of the window in front.</summary>
+    private ActOutcome ShowGrid(ActContext context, INumberOverlay overlay)
+    {
+        if (Platform.Grid is not { } grid || Platform.Pointer is not { } pointer) return ActOutcome.NotSupported(IntentAction.ShowNumbers);
+        var window = Windows.Foreground();
+        if (window == 0 || pointer.VisibleRect(window) is not { } area || !ScreenRect.IsUsable(area))
+        {
+            return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, context.TargetName));
+        }
+        overlay.ShowGrid(grid.Start(window, area));
+        return ActOutcome.Done(ExecMethod.Internal, Say.Of(SayKeys.GridShown)) with
+        {
+            StateAfter = "grid",
+            Undo = Undo.Of(IntentAction.ShowNumbers, ("state", "off")),
+        };
     }
 
     /// <summary>Each control "cN" of the snapshot with its number N and rect.</summary>

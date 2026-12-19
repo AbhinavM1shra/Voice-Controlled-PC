@@ -1,3 +1,4 @@
+using Assistant.Contracts.Examples;
 using Assistant.Contracts;
 using Assistant.Harness;
 using Assistant.Understand.Commands;
@@ -130,6 +131,47 @@ public class CommandBatchTests
 
         Assert.Equal(IntentAction.ClickNumber, intent!.Action);
         Assert.True(intent.Args[CommandEngine.ExactPhraseArg]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("five", 5, true)]          // a bare number zooms into the cell
+    [InlineData("click five", 5, false)]   // "click N" clicks its centre
+    [InlineData("click 9", 9, false)]
+    public void While_the_grid_is_shown_a_number_is_a_grid_cell(string said, int number, bool zoom)
+    {
+        var run = CommandMode();
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{said} | 0.6");
+        var (_, intent) = run.Process(speech, run.Screen.Current with { GridShown = true });
+
+        Assert.Equal(IntentAction.ClickNumber, intent!.Action);
+        Assert.Null(intent.Target); // no control: the risky-name check has nothing to read, the grid has no names
+        Assert.True(intent.Args["grid"]!.GetValue<bool>());
+        Assert.Equal(zoom, intent.Args["zoom"]!.GetValue<bool>());
+        Assert.Equal(number, intent.Args["number"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void A_grid_has_no_cell_twelve()
+    {
+        var run = CommandMode();
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click 12 | 0.95");
+        var (_, intent) = run.Process(speech, run.Screen.Current with { GridShown = true });
+
+        Assert.Equal(IntentKind.None, intent!.Kind);
+        Assert.Equal(CommandEngine.ReasonNoSuchNumber, intent.Args["reason"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("show grid", "on")]
+    [InlineData("mouse grid", "on")]
+    [InlineData("hide grid", "off")]
+    public void Grid_commands_are_show_numbers_with_style_grid(string said, string state)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal(IntentAction.ShowNumbers, intent!.Action);
+        Assert.Equal(state, intent.Args["state"]!.GetValue<string>());
+        if (state == "on") Assert.Equal("grid", intent.Args["style"]!.GetValue<string>());
     }
 
     [Fact]

@@ -79,6 +79,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             Controls = controls,
             OpenApps = withControls ? OpenApps(top) : null,
             MinimizedApps = withControls ? MinimizedApps(top) : null,
+            GridShown = platform.Platform.Overlay is { GridShown: true } ? true : null,
         });
     }
 
@@ -143,7 +144,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var overlay = platform.Platform.Overlay;
         lock (_numbersGate)
         {
-            if (overlay is null || !overlay.IsShown)
+            if (overlay is null || !overlay.IsShown || overlay.GridShown)
             {
                 _shownNumbers = null;
                 _lastRead = (window, fresh);

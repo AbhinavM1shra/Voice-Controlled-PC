@@ -105,7 +105,7 @@ public static class HandlerSet
         // Priority commands for the V1 gate (2026-12-09, review issue 5). click_number is an invoke
         // of control "cN", which Part 2 resolved into the target.
         set[IntentAction.PressKeys] = new PressKeysHandler(platform);
-        set[IntentAction.ClickNumber] = set[IntentAction.Invoke];
+        set[IntentAction.ClickNumber] = new ClickNumberHandler(set[IntentAction.Invoke], new GridHandler(platform), new PointHandler(platform));
         set[IntentAction.ShowNumbers] = new ShowNumbersHandler(platform);
         set[IntentAction.MaximizeWindow] = new MaximizeHandler(platform);
         set[IntentAction.RestoreWindow] = new RestoreWindowHandler(platform);

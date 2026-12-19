@@ -201,13 +201,20 @@ public sealed class BarFeed(AppClock clock)
             // Priority commands (2026-12-09, review issue 5)
             case IntentAction.PressKeys when intent.Args["keys"] is System.Text.Json.Nodes.JsonArray keys:
                 return $"Press {KeyWireNames.Display(keys.Select(k => k?.GetValue<string>() ?? ""))}";
+            case IntentAction.ClickNumber when intent.Args["grid"] is not null:
+            {
+                var cell = intent.Args["number"]?.ToJsonString() ?? "";
+                return intent.Args["zoom"]?.GetValueKind() == System.Text.Json.JsonValueKind.True ? $"Grid {cell}" : $"Click grid {cell}";
+            }
+            case IntentAction.ClickNumber when intent.Args["point"] is not null:
+                return $"Click {Arg(intent, "name") ?? "that spot"}"; // vision, Week 2: a point the model chose
             case IntentAction.ClickNumber:
             {
                 var number = intent.Args["number"]?.ToJsonString() ?? "";
                 return intent.Target?.Name is { Length: > 0 } clicked ? $"Click {number} ({clicked})" : $"Click {number}";
             }
             case IntentAction.ShowNumbers:
-                return Arg(intent, "state") == "off" ? "Hide numbers" : "Show numbers";
+                return Arg(intent, "state") == "off" ? "Hide numbers" : Arg(intent, "style") == "grid" ? "Show grid" : "Show numbers";
             default:
                 return null;
         }
@@ -286,8 +293,24 @@ public sealed class BarFeed(AppClock clock)
             {
                 Emit(new UserNotice(now, NoticeKind.Hint, dialogHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
             }
+            if (OverlayHint(result) is { } overlayHint)
+            {
+                Emit(new UserNotice(now, NoticeKind.Hint, overlayHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
+            }
         }
     }
+
+    /// <summary>
+    /// Week 4: what to say next once numbers or the grid are on the screen, or the grid has zoomed.
+    /// Null for any other result.
+    /// </summary>
+    public static string? OverlayHint(ActionResult result) => result.Status != ActionStatus.Done ? null : result.Say?.Key switch
+    {
+        SayKeys.NumbersShown => "Say a number to click it. Say “hide numbers” to take them away.",
+        SayKeys.GridShown => "Say a number to zoom into that square, or “click” and a number to click it.",
+        SayKeys.GridZoomed => "Say a number to zoom again, or “click” and a number to click there. “Hide grid” to cancel.",
+        _ => null,
+    };
 
     /// <summary>
     /// close_window opened a dialog instead of closing ("Save changes?"), or was asked to close

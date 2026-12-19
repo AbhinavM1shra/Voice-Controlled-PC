@@ -146,9 +146,12 @@ capitalize:
 # words or phrases always asks first, at any confidence ("click send" -> "Send?"). Whole words
 # only: "Sent Items" and "PayPal" do not match. close_window and risky keys always ask too.
 # "don't save": the "Save changes?" prompt's button that throws the work away (Word, Notepad, Excel).
+# 18 Dec 2026 (desktop bench: "could you shut this notepad tab for me" clicked a tab's Close without a
+# question; goal bench: OneDrive's "Start backup" was planned): close and backup ask first too.
 risk_words: [send, delete, remove, discard, erase, wipe, pay, buy, purchase, order, checkout,
              check out, submit, sign out, log out, logout, sign off, uninstall, reset, publish,
-             post, transfer, unsubscribe, empty trash, empty recycle bin, "don't save", do not save]
+             post, transfer, unsubscribe, empty trash, empty recycle bin, "don't save", do not save,
+             close, start backup, back up, backup]
 
 # Block 6b: in command mode, when the grammar gives kind none, ask a small on-device language
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
@@ -159,10 +162,73 @@ slm:
   # steps run one at a time, each on a fresh screen, with one repair if a step fails. When the server
   # has no tool_model (Phi-4-mini is served), 6b picks one command from a numbered menu with model instead.
   model: phi-4-mini             # the menu model: an alias, looked up in /models
-  tool_model: qwen3-4b          # looked up in /models: OVMS's name for OpenVINO/Qwen3-4B-int4-ov
+  # Looked up in /models, best first: the first one served plans from text. Two models instead
+  # (17 Dec 2026, measured mixed: Qwen3-4B missed "make the text bigger"): tool_model: qwen3-4b, qwen3.5-4b
+  # with ovms-gpu.ps1 -Model Both; text then goes to Qwen3-4B and pictures to slm.vision.model.
+  tool_model: qwen3.5-4b, qwen3-4b
   tool_timeout_ms: 4000         # a tool-call answer is JSON, not one token (field runs: 0.6-2 s warm)
   cold_tool_timeout_ms: 15000   # until the server has answered once: the first request compiles the model on the GPU (third run, 10 Dec: 4 s timed out)
   max_plan_steps: 8             # more steps than this reject the whole plan
+  # 17 Dec 2026 (log: 6b waited 20-50 s for a server that had stopped answering, and every command
+  # said meanwhile queued behind it): a warm planner request with no first call by this time fails
+  # (an image adds vision.extra_timeout_ms; a cold server gets cold_tool_timeout_ms instead) ...
+  first_call_timeout_ms: 6000
+  # ... and one utterance (or one plan step) never spends more than this in block 6b in all: OCR,
+  # the plan, a second plan with the image, aims, one corrected answer. Then nothing is done and
+  # the bar says the model took too long.
+  plan_budget_ms: 15000
+  # Phase 1 of "Reliable planning with Qwen3.5-4B" (17 Dec 2026). plan_cache and tool_subset are off until the
+  # benches show they help; related_clicks, cover_all, goal_agent and recipes are on since 19 Dec 2026 (goal bench all-on7: 98 of 126): dotnet run --project src/Assistant.Bench -c Release -- planner|goals --set <key>=<value>
+  plan_cache: false             # a plan that ran to the end is used again for the same words on the same kind of screen, with no model call
+  example_count: 3              # plan examples (data/plan-examples.yaml, nearest by BM25) sent with each request, 0 to 8
+  tool_subset: false            # the ui_* tools only when the screen has named controls they can use
+  recent_commands: always       # always | when_referenced (only when the words point back: "again", "that", "undo") | never
+  related_clicks: true          # goal fixes: a click on a control that shares no word with what was said is left out ("Start backup" for "get rid of the old file")
+  cover_all: true               # goal fixes: a plan with fewer steps than the parts said ("open notepad then type hello and save") is asked for once more
+  goal_agent: true              # Phase 2: after a plan runs, the model looks at the screen and says done or calls the next steps
+  goal_rounds: 3                # at most this many such looks per utterance, 1 to 6
+  recipes: true                 # Phase 3: calculate and files tools, expanded into Calculator's and File Explorer's own keys
+  sampling:
+    # Greedy (temperature 0) until 17 Dec. Qwen3.5's model card for non-thinking use: temperature 0.7,
+    # top_p 0.8, top_k 20, presence_penalty 1.5. Unset ones are not sent (the server's own).
+    temperature: 0
+  vision:
+    # Vision plan, Week 2 (17 Dec 2026): with a model that reads images, 6b is shown the window in
+    # front with a number on every control (as "show numbers" draws them), and may click by number
+    # (click_mark), at a point with no control (click_point), or answer a question in words (say).
+    # The image stays in memory: it is never written to disk or logged.
+    enabled: true
+    # Vision on demand (17 Dec 2026): an image costs 2-4 s more per request on Qwen3.5-4B and loses
+    # the server's cached prompt, so it goes only when it is needed:
+    #   on_demand: a click on words OCR read is placed with no model; the image goes when the words
+    #              need eyes (a visual_cues word, a click on something that is no control and no OCR
+    #              text, a screen_questions question), when the model calls look, or once to retry a
+    #              plan whose control is not on screen. Everything else is planned from text.
+    #   always:    every 6b request carries the image (before 17 Dec).   off: never (--no-vision).
+    mode: on_demand
+    model: qwen3.5-4b           # requests with a picture go to this served model; not served: no vision, 6b plans from text
+    visual_cues: [icon, gear, logo, picture, image, photo, thumbnail,
+                  red, green, blue, yellow, orange, purple, grey, gray, black, white, colour, color,
+                  arrow, tick, checkmark, checkbox, toggle, avatar,
+                  top left, top right, bottom left, bottom right, corner, on the left, on the right,
+                  the one, that one, this one, looks like, shaped]
+    screen_questions: ["what's on the screen", what is on the screen, "what's on screen", what is on screen,
+                       "what's on my screen", what is on my screen, what does it say, what does this say,
+                       what does that say, read the, read me the, read out, read what, what is this,
+                       "what's this", what is that, "what's that", what do you see, what can you see,
+                       describe the screen]
+    click_match: 0.6            # on_demand: a single click whose object matches a control this well (0-1) is planned from text
+    models: [qwen3.5, qwen3-vl, gui-owl]   # served model ids containing one of these read images
+    max_image_width: 1280       # scaled down to this (never up): fewer image tokens, faster
+    jpeg_quality: 75
+    max_marks: 80               # controls numbered on the image, nearest the focus first
+    capture_timeout_ms: 500     # capture and marking slower than this: plan from text instead
+    extra_timeout_ms: 4000      # added to tool_timeout_ms when an image goes with the request
+    aim: true                   # each click_point (and a click_mark of a number not on the image, with a label) is re-aimed by a short image-only request
+    aim_timeout_ms: 6000        # an aim slower than this keeps the planner's own point
+    fast_click: true            # a plain single click ("click the blue tick") skips the planner: the aim alone points; a failed aim falls back to the planner
+    click_verbs: [click, tap, press, hit, select, choose, double-click, put the cursor, place the cursor, move the cursor, put the caret]   # a single click starts with one of these (after an optional routing.request_openers); multi-word verbs work
+    point_scale: 1000           # click_point x and y run 0-1000 across the image (Qwen3.5/Qwen3-VL answer so even when asked for pixels); 0 = image pixels
   openvino_endpoint: http://127.0.0.1:8000/v1   # OpenVINO Model Server (ovms.exe --rest_port 8000), OpenAI API under /v1.
                                 # 127.0.0.1, not localhost: .NET tries IPv6 first and loses ~2 s per connection
                                 # (the code rewrites localhost anyway).
@@ -232,10 +298,25 @@ routing:
   # stays text). A request form with a verb but no such object asks "Do that, or type it?".
   command_verbs: [open, close, shut, minimise, minimize, maximise, maximize, restore, switch, launch, quit, exit, go, hide, show, toggle, turn, collapse, expand]
   object_words: [window, tab, tabs, app, application, program, status bar, toolbar, menu, menu bar, ribbon, sidebar, side bar, panel, pane, title bar, address bar, search bar]
+  # Goal fixes (17 Dec 2026): with Notepad in front, "get rid of everything i wrote" and "silence everything" were typed. On since 19 Dec 2026.
+  goals_in_text_fields: true    # a goal verb first, then a goal object or an app anywhere: a command for the planner
   request_openers: [could you, can you, would you, will you, could you please, can you please, would you please, please, kindly]
   request_closers: [for me, please, for me please, again, now, for me again]
   window_words: [window, app, this, it]
   max_command_words: 8
+
+perception:
+  # Screen perception (Week 4, 16 Dec 2026): when the window is also read with OCR, and how much
+  # its text counts. Tune these from the field test (scripts/field_report.py on voice-log.jsonl).
+  enabled: true                 # false = never add OCR text to the targets (as --no-ocr)
+  second_chance: true           # "click X" that fits nothing: OCR the window and try once more
+  sparse_below: 8               # fewer named clickable controls than this: OCR while you speak
+  unnamed_at_least: 3           # this many clickable controls with no name: OCR, to name them
+  always_for: []                # processes always read with OCR, e.g. [mspaint.exe]
+  ocr_factor: 0.85              # a fuzzy match on OCR text is worth this much of a UIA one (exact: full)
+  uia_ocr_factor: 0.95          # the same for an unnamed control OCR named
+  timeout_ms: 800               # an OCR read slower than this is dropped; the command goes on without it
+  cache_ms: 2000                # the same window, same controls, read again within this: reuse the last read
 
 matching:
   # Tolerant command matching (15 Dec 2026). "Start a numbered list." was typed, not run: the
@@ -270,3 +351,7 @@ matching:
   # the wording in %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv, so it runs without asking next time.
   near_miss_extra_words: 2
   near_miss_words_over: 2       # at most routing.max_command_words + this many words
+
+# Blocks 9 + 10 (Phase 1 of "Reliable planning with Qwen3.5-4B", 17 Dec 2026): off until a bench shows it helps.
+act:
+  check_keys: false             # press_keys reads the window, focus, value and clipboard before and after; a change marks it checked

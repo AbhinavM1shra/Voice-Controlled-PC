@@ -235,6 +235,24 @@ public class BarFeedTests
     }
 
     [Fact]
+    public void Numbers_and_the_grid_say_what_to_say_next()
+    {
+        var shown = new ActionResult
+        {
+            TMs = 2000, IntentId = 1, UtteranceId = 1, SnapshotId = 900, Action = IntentAction.ShowNumbers, Target = null,
+            Status = ActionStatus.Done, Verified = true, Method = ExecMethod.Internal, StateBefore = null, StateAfter = null,
+            Error = null, Sensitive = false, Say = new SayMessage(SayKeys.GridShown, new JsonObject()),
+            Undo = null, ExecMs = 1, VerifyMs = 0,
+        };
+
+        Assert.Contains("zoom", BarFeed.OverlayHint(shown));
+        Assert.Contains("hide numbers", BarFeed.OverlayHint(shown with { Say = new SayMessage(SayKeys.NumbersShown, new JsonObject { ["count"] = 9 }) }));
+        Assert.Contains("Hide grid", BarFeed.OverlayHint(shown with { Action = IntentAction.ClickNumber, Say = new SayMessage(SayKeys.GridZoomed, new JsonObject { ["number"] = 5 }) }));
+        Assert.Null(BarFeed.OverlayHint(shown with { Status = ActionStatus.Failed }));
+        Assert.Null(BarFeed.OverlayHint(shown with { Say = null }));
+    }
+
+    [Fact]
     public async Task A_6b_plan_asks_once_and_says_how_many_steps_follow()
     {
         // Issue 7: the plan's question is on step 1; step 2 only waits for it (confirm.plan_step) and asks nothing.

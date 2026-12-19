@@ -31,6 +31,14 @@ public sealed record UtteranceAudio(TimeSpan Time, long UtteranceId, long StartS
 /// <summary>An utterance closed. Discard it when <see cref="AudioSegment.EndReason"/> is <see cref="SegmentEndReason.Cancelled"/>.</summary>
 public sealed record UtteranceEnded(TimeSpan Time, AudioSegment Segment) : SpeechEvent(Time);
 
+/// <summary>
+/// The open utterance has gone quiet: <see cref="Preview"/> is the segment <see cref="UtteranceEnded"/>
+/// will carry if the pause runs out with no more speech. Layer 3 may decode it early and keep the
+/// text only if the real segment has the same audio. Not an end: the utterance may still go on, and
+/// several of these can come for one utterance (one per pause). Layer 3 does not pass it on.
+/// </summary>
+public sealed record UtterancePausing(TimeSpan Time, AudioSegment Preview) : SpeechEvent(Time);
+
 /// <summary>The gate inputs changed (talk key, hands-free, half-duplex mute, mode).</summary>
 public sealed record ActivationChanged(
     TimeSpan Time,

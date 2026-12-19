@@ -55,6 +55,7 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
     public void Show(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers, IReadOnlyCollection<int>? subset)
     {
         _subset = subset is null ? null : [.. subset];
+        _grid = false;
         _shown = true;
         var copy = numbers.ToList();
         Post(() => Draw(copy));
@@ -64,7 +65,81 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
     {
         _shown = false;
         _subset = null;
+        _grid = false;
         Post(HideAll);
+    }
+
+    public bool GridShown => _shown && _grid;
+
+    private volatile bool _grid;
+
+    /// <summary>Week 3: the mouse grid, cell outlines with the number in the middle of each.</summary>
+    public void ShowGrid(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells)
+    {
+        _subset = null;
+        _grid = true;
+        _shown = true;
+        var copy = cells.ToList();
+        Post(() => DrawGrid(copy));
+    }
+
+    private void DrawGrid(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells)
+    {
+        if (!_shown || !_grid) return;
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var monitors = Displays.All();
+        var area = ScreenRect.Union(cells.Select(c => c.Rect));
+        if (area is null) return;
+        var index = ScreenRect.MonitorOf(area, monitors);
+        if (index < 0) return;
+        var monitor = monitors[index];
+        var key = string.Join(',', monitor.Bounds);
+        if (!_windows.TryGetValue(key, out var hwnd))
+        {
+            hwnd = CreateOverlayWindow();
+            if (hwnd == 0) return;
+            _windows[key] = hwnd;
+        }
+        PaintGrid(hwnd, cells, area, monitor.Scale);
+        foreach (var (other, window) in _windows)
+        {
+            if (other != key) ShowWindow(window, SwHide);
+        }
+        LastDrawn = cells.Count;
+        LastDrawMs = started.ElapsedMilliseconds;
+    }
+
+    private static void PaintGrid(nint hwnd, IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells, IReadOnlyList<int> area, double scale)
+    {
+        using var bitmap = new Bitmap(area[2], area[3], PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            using var tint = new SolidBrush(Color.FromArgb(28, 0, 84, 166));
+            using var dark = new Pen(Color.FromArgb(200, 0, 40, 90), (float)Math.Max(2, 2 * scale));
+            using var light = new Pen(Color.FromArgb(230, 255, 255, 255), (float)Math.Max(1, scale));
+            using var fill = new SolidBrush(Color.FromArgb(235, 0, 84, 166));
+            using var text = new SolidBrush(Color.White);
+            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.FillRectangle(tint, 0, 0, area[2], area[3]);
+            foreach (var (number, rect) in cells)
+            {
+                var box = new RectangleF(rect[0] - area[0] + 1, rect[1] - area[1] + 1, rect[2] - 2, rect[3] - 2);
+                g.DrawRectangle(dark, box.X, box.Y, box.Width, box.Height);
+                g.DrawRectangle(light, box.X, box.Y, box.Width, box.Height);
+                var size = (float)Math.Clamp(Math.Min(rect[2], rect[3]) * 0.22, 11.5 * scale, 28 * scale);
+                using var font = new Font("Segoe UI Semibold", size, FontStyle.Regular, GraphicsUnit.Pixel);
+                var side = size * 1.8f;
+                var badge = new RectangleF(box.X + (box.Width - side) / 2, box.Y + (box.Height - side) / 2, side, side);
+                using var path = Rounded(badge, (float)(6 * scale));
+                g.FillPath(fill, path);
+                g.DrawPath(light, path);
+                g.DrawString(number.ToString(System.Globalization.CultureInfo.InvariantCulture), font, text, badge, format);
+            }
+        }
+        Present(hwnd, bitmap, area);
     }
 
     public void Dispose()
@@ -123,7 +198,7 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
 
     private void Draw(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers)
     {
-        if (!_shown) return;
+        if (!_shown || _grid) return;
         var started = System.Diagnostics.Stopwatch.StartNew();
         var monitors = Displays.All();
         var badges = NumberBadges.Place(numbers, monitors);
@@ -189,7 +264,12 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
                 g.DrawString(b.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), font, text, box, format);
             }
         }
+        Present(hwnd, bitmap, area);
+    }
 
+    /// <summary>Puts the bitmap on screen at <paramref name="area"/> with per-pixel alpha, topmost, without activating.</summary>
+    private static void Present(nint hwnd, Bitmap bitmap, IReadOnlyList<int> area)
+    {
         var screenDc = GetDC(0);
         var memDc = CreateCompatibleDC(screenDc);
         var hBitmap = bitmap.GetHbitmap(Color.FromArgb(0));

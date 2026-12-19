@@ -52,6 +52,31 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     public bool SupportsTools => _available && ToolModelId is not null;
 
     /// <summary>
+    /// Two models (17 Dec 2026): the runtime's id for slm.vision.model when the server serves it and it
+    /// reads images (slm.vision.models); with vision.model empty, the tool model when it reads images.
+    /// Null: no request carries a picture.
+    /// </summary>
+    public string? VisionModelId { get; private set; }
+
+    /// <summary>Vision, Week 2: a served model reads images (slm.vision.model), so requests may carry the window.</summary>
+    public bool SupportsVision => SupportsTools && VisionModelId is not null;
+
+    /// <summary>The served vision model, for the log (null when none).</summary>
+    public string? VisionModel => SupportsVision ? VisionModelId : null;
+
+    /// <summary>The served model one tool request goes to: the vision model when it carries a picture, else the tool model.</summary>
+    public string? ModelFor(SlmToolRequest request) =>
+        request.Image is { HasPicture: true } && SupportsVision ? VisionModelId : ToolModelId;
+
+    /// <summary>The user message: text, or text and the image (OpenAI content parts) when one is sent and the model reads it.</summary>
+    private JsonNode UserContent(SlmToolRequest request) =>
+        request.Image is { HasPicture: true } image && SupportsVision
+            ? new JsonArray(
+                new JsonObject { ["type"] = "text", ["text"] = request.UserPrompt },
+                new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = image.DataUrl } })
+            : JsonValue.Create(request.UserPrompt)!;
+
+    /// <summary>
     /// True while requests ask for token probabilities (the confidence of a pick). A refusal (400 or
     /// 422) retries that one request without them; only <see cref="LogprobsRefusalsToGiveUp"/>
     /// refusals in a row turn them off for the session.
@@ -115,7 +140,11 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             // OVMS answers /models at once but lists the model only once it is loaded (a few
             // seconds on the GPU); until then a question gets 404. An empty list is not "up".
             if (ids.Count == 0) { MarkDown("the server lists no model yet (still loading)"); return; }
-            ToolModelId = _config.ToolModel.Length > 0 ? PickModel(ids, _config.ToolModel) : null;
+            ToolModelId = _config.ToolModels.Select(alias => PickModel(ids, alias)).FirstOrDefault(id => id is not null);
+            // Two models (17 Dec 2026): pictures go to slm.vision.model when it is served and reads images.
+            VisionModelId = _config.Vision.Model.Length > 0
+                ? PickModel(ids, _config.Vision.Model) is { } seeing && _config.Vision.Reads(seeing) ? seeing : null
+                : _config.Vision.Reads(ToolModelId) ? ToolModelId : null;
             // Only the tool model served (OVMS runs one model at a time here): the menu asks it too.
             ModelId = PickModel(ids, _config.Model) ?? ToolModelId ?? _config.Model;
             _available = true;
@@ -214,17 +243,18 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         var watch = Stopwatch.StartNew();
         var body = new JsonObject
         {
-            ["model"] = ToolModelId,
+            ["model"] = ModelFor(request),
             ["temperature"] = 0,
             ["max_tokens"] = request.MaxTokens,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
-                new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
+                new JsonObject { ["role"] = "user", ["content"] = UserContent(request) }),
             ["tools"] = request.Tools.DeepClone(),
             // Phase 4: a named tool, which the server enforces.
             ["tool_choice"] = request.ToolChoice is { Length: > 0 } named ? new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = named } } : "auto",
         };
-        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+        ThinkingOff(body);
+        if (request.Sample) Sampling(body, _config.Sampling);
         if (request.Stream)
         {
             try
@@ -256,7 +286,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             var content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
             return new SlmToolReply(calls, content)
             {
-                Model = ToolModelId,
+                Model = ModelFor(request)!,
                 LatencyMs = watch.ElapsedMilliseconds,
                 PromptTokens = json?["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p) ? p : null,
             };
@@ -300,7 +330,22 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             while (!reader.Finished)
             {
                 var read = lines.ReadLineAsync(ct).AsTask();
-                // The budget counts from the last complete call (before the first: the caller's timeout).
+                if (request.FirstCallMs > 0 && reader.Completed.Count == 0)
+                {
+                    // Before the first call: a server that sends nothing usable in time has failed, so
+                    // the utterance (and every one queued behind it) is not held for the whole limit.
+                    var left = request.FirstCallMs - watch.ElapsedMilliseconds;
+                    if (left <= 0 || await Task.WhenAny(read, Task.Delay((int)left, ct)).ConfigureAwait(false) != read)
+                    {
+                        if (reader.Content.Trim().Length > 0)
+                        {
+                            cut = true; // the model is answering in words, not calls: what it said so far
+                            break;
+                        }
+                        throw new TimeoutException($"no tool call within {request.FirstCallMs} ms");
+                    }
+                }
+                // The budget counts from the last complete call (before the first: FirstCallMs, else the caller's timeout).
                 if (request.StepBudgetMs > 0 && reader.Completed.Count > 0)
                 {
                     var left = request.StepBudgetMs - (watch.ElapsedMilliseconds - lastProgress);
@@ -326,7 +371,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             IsWarm = true;
             return new SlmToolReply([.. reader.Completed], reader.Content)
             {
-                Model = ToolModelId!,
+                Model = body["model"]!.GetValue<string>(),
                 LatencyMs = watch.ElapsedMilliseconds,
                 PromptTokens = reader.PromptTokens,
                 Cut = cut,
@@ -339,6 +384,28 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             return null;
         }
     }
+    /// <summary>
+    /// Thinking off, on every request (tool calls, menu picks, the start-up test question): Qwen3 and
+    /// Qwen3.5 think by default, and a short answer then comes back empty (17 Dec 2026, Qwen3.5-4B:
+    /// "What is 2 + 3?" answered "" until this went on the menu path too). A template that has no
+    /// thinking (Phi-4-mini) ignores it.
+    /// </summary>
+    /// <summary>
+    /// Phase 1 (17 Dec 2026), slm.sampling: the planner's temperature, and top_p, top_k and
+    /// presence_penalty when set (OVMS takes all four on chat completions). Unset: as before.
+    /// </summary>
+    internal static void Sampling(JsonObject body, SamplingConfig sampling)
+    {
+        body["temperature"] = sampling.Temperature;
+        if (sampling.TopP is { } topP) body["top_p"] = topP;
+        if (sampling.TopK is { } topK) body["top_k"] = topK;
+        if (sampling.PresencePenalty is { } presence) body["presence_penalty"] = presence;
+        if (sampling.Seed is { } seed) body["seed"] = seed;
+    }
+
+    internal static void ThinkingOff(JsonObject body) =>
+        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+
     /// <summary>The server's JSON, and whether it was asked for (and accepted) logprobs.</summary>
     private async Task<(JsonObject? Json, bool WithLogprobs)> ChatAsync(SlmRequest request, CancellationToken ct)
     {
@@ -351,6 +418,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
                 new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
         };
+        ThinkingOff(body);
         if (request.MaxTokens > 1) body["stop"] = new JsonArray("\n");
         if (LogprobsSupported)
         {
@@ -380,7 +448,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         $"{(_available ? "available" : "not available")}, endpoint {BaseUrl ?? "(not found)"}, " +
         $"{(LogprobsSupported ? "token probabilities on (or not yet tried)" : "no token probabilities (picks have unknown confidence)")}" +
         (LogprobsSupported && LogprobsRefusalsInARow > 0 ? $", {LogprobsRefusalsInARow} logprobs refusal(s) in a row" : "") +
-        (ToolModelId is { } tool ? $", planning with {tool}"
+        (ToolModelId is { } tool ? $", planning with {tool}" + (VisionModelId is { } seeing && seeing != tool ? $", seeing with {seeing}" : "")
             : $", but {_config.ToolModel} is not served: the menu is used") +
         (LastError.Length > 0 ? $", last error: {LastError}" : "");
 

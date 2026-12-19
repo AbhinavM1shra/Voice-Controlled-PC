@@ -58,8 +58,12 @@ const string Usage = """
                          timings and counts (no words); for measuring the screen perception layer
       --no-ocr           never add OCR text to what the commands can click (sparse windows and the
                          second try after "click X" finds nothing are off)
+      --no-vision        never show the window to the language model, even one that reads images
       --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
                          OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
+      --takeover-px <n>  while what you said is being done, moving the mouse more than n pixels,
+                         clicking or typing stops it (default 10; 0: off)
+      --no-early-decode  decode only after the end-of-speech pause (by default decoding starts during it)
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -104,8 +108,9 @@ using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
 var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
 var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
+// Phase 1 (17 Dec 2026, act.check_keys, off by default): press_keys reads the screen before and after.
 using var executor = new Executor(new SafetyGate(safety),
-    HandlerSet.Create(windows.Platform, apps.Apps, capabilities), screen, clock);
+    HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys }, apps.Apps, capabilities), screen, clock);
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
 // Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
@@ -115,6 +120,8 @@ var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
 status.Refresh();
 pipeline.Escalation.SystemStatus = status.Line;
 pipeline.Escalation.Search = screen;
+// Phase 1 (17 Dec 2026, slm.plan_cache, off by default): plans that ran to the end, on this PC only.
+if (data.Config.Slm.PlanCache) pipeline.Escalation.Plans = new PlanCache(PlanCache.DefaultPath);
 
 // Screen perception (16 Dec 2026): the OCR engine, NPU TextRecognizer when Windows serves it to this app, else Windows OCR.
 var (ocr, ocrNotes) = await Assistant.Perception.ScreenTextReaders.BestAsync(CancellationToken.None);
@@ -130,6 +137,7 @@ try
         WavPath = options.WavPath,
         TalkKey = options.TalkKey,
         LiveCaptions = options.LiveCaptions,
+        EarlyDecode = options.EarlyDecode,
         FixedHotwords = apps.DisplayNames,
         // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
@@ -159,7 +167,8 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 // Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
 // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
 var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, ocr);
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, ocr,
+    new Assistant.Perception.MarkedCapture());
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 FeedbackBar? bar = null;
@@ -203,6 +212,15 @@ slm.Changed += session.ModelChanged;
 slm.Start(TimeSpan.FromSeconds(5));
 Console.WriteLine($"  Screen: {(perMonitorDpi ? "per-monitor DPI aware" : "NOT per-monitor DPI aware: numbers and clicks may be off on scaled screens")}; numbers overlay ready (say \"show numbers\")");
 foreach (var note in ocrNotes) Console.WriteLine($"  OCR: {note}");
+// Two models (17 Dec 2026): "Planner: qwen3-4b; Vision: qwen3.5-4b on demand".
+static string Short(string? id) => id is null ? "?" : id.Split('/')[^1].Replace("-int4-ov", "", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();
+var planner = (assist as OpenAiCompatibleAssist)?.ToolModelId;
+var seeing = ((ILanguageAssist)assist).VisionModel;
+var visionMode = data.Config.Slm.Vision.Mode == VisionMode.Always ? "always" : "on demand";
+Console.WriteLine($"  Planner: {(planner is null ? "not served yet" : Short(planner))}; " + (options.NoVision || !data.Config.Slm.Vision.Enabled || data.Config.Slm.Vision.Mode == VisionMode.Off
+    ? "Vision: off (block 6b plans from text)"
+    : seeing is not null ? $"Vision: {Short(seeing)} {visionMode}"
+    : $"Vision: {visionMode}, but {data.Config.Slm.Vision.Model} is not served yet (6b plans from text)"));
 if (options.OcrMeasure) Console.WriteLine("  --ocr-measure: each utterance also OCRs the window in front; timings go to the log as \"ocr\" lines");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");

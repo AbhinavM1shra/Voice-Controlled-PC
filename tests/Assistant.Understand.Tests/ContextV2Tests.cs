@@ -70,7 +70,7 @@ public class ContextV2Tests
     public void The_ui_tools_come_after_the_native_ones_and_keeps_click()
     {
         var names = Names(Planner().Tools()).ToList();
-        Assert.Equal(["ui_invoke", "ui_toggle", "ui_set_value", "ui_select", "ui_expand", "ui_scroll_to", "ui_find"], names.TakeLast(7));
+        Assert.Equal(["ui_invoke", "ui_toggle", "ui_set_value", "ui_select", "ui_expand", "ui_scroll_to", "ui_find", "calculate", "files"], names.TakeLast(9));
         Assert.Contains("click", names);
         Assert.Contains("focus_field", names);
         Assert.True(names.IndexOf("open") < names.IndexOf("ui_invoke"));
@@ -380,9 +380,9 @@ public class ContextV2Tests
         }
     }
 
-    private static async Task<(Run Run, IReadOnlyList<Intent> Intents)> Say(Answers assist, string line, IControlSearch? search = null)
+    private static async Task<(Run Run, IReadOnlyList<Intent> Intents)> Say(Answers assist, string line, IControlSearch? search = null, UnderstandData? data = null)
     {
-        var run = new Run(app: FakeApp.Word, assist: assist);
+        var run = new Run(app: FakeApp.Word, assist: assist, data: data);
         run.Pipeline.Escalation.Search = search;
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line);
@@ -497,7 +497,7 @@ public class ContextV2Tests
             [Call("ui_expand", """{"target":"Standard Calculator mode"}""")],
             [Call("ui_select", """{"target":"Scientific Calculator"}""")]);
 
-        var (_, intents) = await Say(assist, "switch the calculator to scientific mode | 0.9", finder);
+        var (_, intents) = await Say(assist, "switch the calculator to scientific mode | 0.9", finder, Run.PlannerOnly); // slm.recipes has its own keys for this
 
         Assert.Equal(["switch calculator scientific mode"], finder.Queries);
         Assert.Contains("FOUND for", assist.Requests[1].UserPrompt);

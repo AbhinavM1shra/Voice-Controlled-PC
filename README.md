@@ -41,6 +41,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--log-words` | Also log the words heard. Development only. |
 | `--json`, `--pretty` | Also print the contract messages. |
 | `--no-ocr` | Never add OCR text to the controls commands can click (see "OCR (screen text)"). |
+| `--no-vision` | Do not send the model a picture of the screen (see "Seeing the screen"). |
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
@@ -52,7 +53,16 @@ Say **show numbers** and every control it can act on in the window in front gets
 number ("5", or "click 5") to click it. The numbers go away after a click, when another app comes to
 the front, or with **hide numbers**. While they are shown, the numbers stay on the same controls even
 as the window is read again. They are drawn in a click-through window that never takes the focus and
-is left out of screenshots.
+is left out of screenshots. The bar says what to say next while numbers or the grid are up, and
+"what can I say" lists both under "Numbers and keys".
+
+### Mouse grid
+
+"show grid" lays a 3 x 3 grid, numbered 1-9, over the window in front, for things nothing can name
+(a spot in a picture, a canvas, an icon with no label). Say a number to zoom into that cell (a new
+3 x 3 inside it), and "click <number>" to click the middle of a cell; a cell too small to split is
+clicked when you say its number. "hide grid" takes it down. The click is refused if another window
+has come over the spot.
 
 ### OCR (screen text)
 
@@ -68,27 +78,87 @@ the rest can be clicked by name or number ("show numbers" numbers it after UI Au
 with no UI Automation element is clicked at its centre, and only if the window has not moved and no
 other window covers the spot. `--no-ocr` turns this off.
 
+How often OCR runs and how much its text counts are set in `data/understand.yaml` under
+`perception:` (Week 4): `sparse_below` and `unnamed_at_least` are the two triggers above,
+`always_for` lists apps always read, and `second_chance` turns the retry on or off. A near match on
+OCR text counts for `ocr_factor` (0.85) of the same match on a UI Automation name, since OCR can
+misread; an exact match counts in full. A read slower than `timeout_ms` (800) is dropped and the
+command goes on without it, and the same window with the same controls reuses its last read for
+`cache_ms` (2000). `enabled: false` is the same as `--no-ocr`.
+
 When two controls fit "click <name>" equally ("Send, or Send?"), only those two controls get numbers
 on screen; say the name or the number. Images stay in memory and the log keeps
 counts and timings only, never the words. The NPU text recognizer (Windows AI) needs the app to be packaged, so for now
 Windows OCR is used; the start-up lines say which.
 
+### Field test and tuning
+
+`docs/field-test.md` is a 100-command script across Notepad, Calculator, Word, PowerPoint,
+Settings, File Explorer and Edge (numbers and grid included). After a run,
+
+```
+python scripts/field_report.py logs --last
+```
+
+prints how commands ended by where the clicked control's name came from (UI Automation, OCR, or a
+control OCR named) and by match score, when and why OCR ran and how long it took, the questions asked
+and the commonest failures. The script ends with what to change in `perception:`. Like the logs, it
+holds counts and scores only, never words.
+
+### Several commands in one breath
+
+"click Delete and open Notepad": when one part asks first ("Delete?"), the parts after it wait for
+your answer. Yes runs them in order; no, a new command, or the question timing out drops them. They
+no longer run before the part that asked.
+
 ### The language model (optional)
 
-A command the grammar does not know goes to Qwen3-4B, which plans it as steps. It runs on the Intel
-GPU in OpenVINO Model Server (2026.0 or newer, expected at `%USERPROFILE%\ovms\ovms.exe`). The app
-starts `scripts\ovms-gpu.ps1` by itself and stops it when it ends. With no model everything else
-still works.
+A command the grammar does not know goes to the planning model, which plans it as steps. The app
+prefers **Qwen3.5-4B**, which can also see the screen, and falls back to Qwen3-4B (text only) when
+that is all the server has (`slm.tool_model` in `data/understand.yaml`). Either runs on the Intel
+GPU in OpenVINO Model Server, expected at `%USERPROFILE%\ovms\ovms.exe` (2026.0 or newer for
+Qwen3-4B; **2026.4 or newer for Qwen3.5-4B**). The app starts `scripts\ovms-gpu.ps1` by itself and
+stops it when it ends. With no model everything else still works.
 
-If the model is not downloaded yet, run the script once; it prints the one command that gets it
-(about 2.3 GB, into `models\OpenVINO\Qwen3-4B-int4-ov`):
+The script serves Qwen3.5-4B when `models\OpenVINO\Qwen3.5-4B-int4-ov` is there, else Qwen3-4B.
+Run it once by hand to see which one it picks; when a model is missing it prints the one command
+that downloads it. To get Qwen3.5-4B (a few GB):
 
 ```powershell
+& "$env:USERPROFILE\ovms\ovms.exe" --pull --source_model OpenVINO/Qwen3.5-4B-int4-ov `
+  --model_repository_path models --task text_generation --pipeline_type VLM_CB --target_device GPU `
+  --tool_parser qwen3coder --reasoning_parser qwen3 --enable_prefix_caching true
 powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1
 ```
 
-If the server has no Qwen3-4B (`-Model Phi4` or `-Model Phi4Menu` serves Phi-4-mini), the model picks
-one command from a numbered menu instead of planning.
+`-Model Qwen35` or `-Model Qwen3` forces one; `-Model Phi4` or `-Model Phi4Menu` serves Phi-4-mini,
+which picks one command from a numbered menu instead of planning.
+
+Two models (optional): `-Model Both` serves Qwen3-4B and Qwen3.5-4B from one port (about 5.8 GB of GPU
+memory). With `slm.tool_model: qwen3-4b, qwen3.5-4b` the app plans from text on Qwen3-4B and sends
+requests with a picture to `slm.vision.model` (Qwen3.5-4B). It is not the default: measured on
+17 Dec 2026 it was mixed (faster for some commands, but Qwen3-4B planned "make the text bigger" wrongly).
+
+### Seeing the screen (vision)
+
+With Qwen3.5-4B, a command the grammar does not know can be sent with a picture of the window in front.
+By default (`slm.vision.mode: on_demand`) the picture goes only when it is needed: words that point at
+how something looks ("the gear icon", "the blue tick", "top right"), a click on something that is no
+control and no text on screen, or a question about the screen. Everything else ("open notepad and type
+hello", "turn the volume up") is planned from text, 2-4 s faster; a click on words on screen is placed
+from OCR with no model at all. The model can still ask to see (`look`), and a plan whose control is not
+on screen is tried once more with the picture. `mode: always` sends it every time; `off` never.
+Each control the numbers overlay would show has its number drawn on the picture, so the model can
+say "click 14" for the paper-clip icon instead of guessing a name. It can also point at a spot with
+no control (a canvas, a web page drawn without UI Automation), or answer a question about the
+screen ("what's the subject of this email?"), which the bar shows. You can talk more naturally:
+"reply to the one from Priya", "click the blue tick next to the file name".
+
+- The picture stays in memory: it is never saved or logged. The log has its size and how long it took.
+- A point is clicked only if the window has not moved and nothing covers the spot.
+- When the picture cannot be taken in time (`vision.capture_timeout_ms`), the model plans from text as before.
+- `--no-vision` turns it off for one run (as `mode: off`); `slm.vision.enabled: false` turns it off for good.
+  The start-up line `Vision:` says whether it is on.
 
 ## How it works
 

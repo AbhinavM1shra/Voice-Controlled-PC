@@ -160,6 +160,10 @@ public sealed class JsonlTrace : IDisposable
                     w.WriteNumber("hotwords", t.Hotwords);
                     w.WriteNumber("gain_db", Math.Round(t.GainDb, 1));
                     w.WriteNumber("decode", Seconds(t.DecodeTime));
+                    if (t.EarlyDecode)
+                    {
+                        w.WriteBoolean("early_decode", true);
+                    }
                     // From the end of speech to the final transcript: endpoint pause + decode + queueing.
                     w.WriteNumber("final_latency", Seconds(f.Time - f.Segment.SpeechEnd));
                     if (t.LiveText is not null)

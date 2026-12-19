@@ -31,6 +31,12 @@ public interface ILanguageAssist
     /// <summary>False until the runtime has answered once: its first answer can take much longer (the GPU compiles the model).</summary>
     bool IsWarm => true;
 
+    /// <summary>Vision, Week 2: the tool-calling model reads images (slm.vision.models), so 6b may send the window with its requests.</summary>
+    bool SupportsVision => false;
+
+    /// <summary>Two models (17 Dec 2026): the served model requests with a picture go to; null when none.</summary>
+    string? VisionModel => null;
+
     /// <summary>One chat request with <c>tools</c>; null when there is no answer (unreachable, refused, timed out).</summary>
     Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct) => Task.FromResult<SlmToolReply?>(null);
 }
@@ -48,10 +54,89 @@ public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, Syst
     /// <summary>Phase 3: with <see cref="Stream"/>, the most time between one complete call and the next; past it the calls so far are the answer (<see cref="SlmToolReply.Cut"/>). 0: no limit.</summary>
     public int StepBudgetMs { get; init; }
 
+    /// <summary>
+    /// 17 Dec 2026 (log: 6b requests waited 20-50 s for a server that never answered while every later
+    /// utterance queued behind them): with <see cref="Stream"/>, the most time until the first complete
+    /// call. Past it with no call and no text the request fails (TimeoutException). 0: no limit.
+    /// </summary>
+    public int FirstCallMs { get; init; }
+
     public Action<SlmToolCall>? OnCall { get; init; }
 
     /// <summary>The one tool the model must call (tool_choice by name); null: the model chooses.</summary>
     public string? ToolChoice { get; init; }
+
+    /// <summary>Vision, Week 2: the window in front, sent with the user part when the model reads images.</summary>
+    public SlmImage? Image { get; init; }
+
+    /// <summary>Phase 1 (17 Dec 2026): a planner request, sent with slm.sampling (others stay greedy).</summary>
+    public bool Sample { get; init; }
+}
+
+/// <summary>
+/// Vision, Week 2 (17 Dec 2026): the window in front as the model sees it, a JPEG with a number drawn
+/// on each control (<see cref="Marks"/>: number -> its rect on screen). Memory only, never logged.
+/// </summary>
+/// <param name="Jpeg">The encoded image.</param>
+/// <param name="Width">Image width in pixels.</param>
+/// <param name="Height">Image height in pixels.</param>
+/// <param name="Area">The screen area shown, [x, y, width, height] in physical pixels.</param>
+/// <param name="Scale">Image pixels per screen pixel (1 or less).</param>
+/// <param name="SnapshotId">The snapshot whose controls are numbered (the number is control c&lt;number&gt;).</param>
+public sealed record SlmImage(byte[] Jpeg, int Width, int Height, IReadOnlyList<int> Area, double Scale, int SnapshotId)
+{
+    /// <summary>The numbers drawn, as control numbers (c14 -> 14).</summary>
+    public IReadOnlyList<int> Marks { get; init; } = [];
+
+    public long CaptureMs { get; init; }
+
+    /// <summary>
+    /// OCR text pointing (17 Dec 2026): the words OCR read in the same window, rects in physical
+    /// screen pixels, for <see cref="TextAnchor"/>. Empty when OCR is off, unavailable or too slow.
+    /// Memory only, never logged.
+    /// </summary>
+    public IReadOnlyList<SlmTextLine> Text { get; init; } = [];
+
+    /// <summary>The OCR read's time for <see cref="Text"/> (0 when it came from the cache or there is none), for the log.</summary>
+    public long TextMs { get; init; }
+
+    public string DataUrl => "data:image/jpeg;base64," + Convert.ToBase64String(Jpeg);
+
+    /// <summary>
+    /// Vision on demand (17 Dec 2026): false for an OCR read with no picture (no JPEG), which places
+    /// text anchors but never goes to the model.
+    /// </summary>
+    public bool HasPicture => Jpeg.Length > 0;
+
+    /// <summary>
+    /// The scale click_point's x and y are on (slm.vision.point_scale): above 0, they run 0 to
+    /// PointScale across the image's width and height, always (Qwen3.5 and Qwen3-VL answer 0-1000
+    /// even when asked for pixels); 0, image pixels.
+    /// </summary>
+    public int PointScale { get; init; }
+
+    /// <summary>
+    /// A point the model gave, on screen; null when it is outside the image. With <see cref="PointScale"/>
+    /// above 0 the point is always read on that scale. With 0 it is read as image pixels, and a point
+    /// that does not fit the image's pixels but fits 0-1000 is read as 0-1000.
+    /// </summary>
+    public (int X, int Y)? ToScreen(double x, double y)
+    {
+        if (x < 0 || y < 0) return null;
+        if (PointScale > 0)
+        {
+            if (x > PointScale || y > PointScale) return null;
+            x = x / PointScale * Width;
+            y = y / PointScale * Height;
+        }
+        else if (x > Width || y > Height)
+        {
+            if (x > 1000 || y > 1000) return null;
+            x = x / 1000 * Width;
+            y = y / 1000 * Height;
+        }
+        return ((int)Math.Round(Area[0] + (x / Scale)), (int)Math.Round(Area[1] + (y / Scale)));
+    }
 }
 
 /// <summary>One function call as the server returned it. <paramref name="Arguments"/> is null when they were not a JSON object.</summary>

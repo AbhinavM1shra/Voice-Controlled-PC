@@ -1,10 +1,25 @@
 <#
 .SYNOPSIS
-    Block 6b: OpenVINO Model Server on the Arc GPU, at http://127.0.0.1:8000/v1. Qwen3-4B with
-    tool calls (default, issue 7), Phi-4-mini for the menu (-Model Phi4), or the fine-tuned
-    Phi-4-mini menu model (-Model Phi4Menu).
+    Block 6b: OpenVINO Model Server on the Arc GPU, at http://127.0.0.1:8000/v1. Qwen3.5-4B, which
+    plans with tool calls and also reads images (vision, 17 Dec 2026), when it is downloaded, else
+    Qwen3-4B (text only); Phi-4-mini for the menu (-Model Phi4), or the fine-tuned Phi-4-mini menu
+    model (-Model Phi4Menu).
 
 .DESCRIPTION
+    -Model Auto (default): Qwen35 when Qwen3.5-4B is in models\OpenVINO, else Qwen3 (and it prints the
+    command that downloads Qwen3.5-4B). Both is only served when asked for.
+
+    -Model Both (17 Dec 2026): Qwen3-4B (plans from text) and Qwen3.5-4B (reads the window) on one
+    port, from a generated OVMS config (<CacheDir>\ovms-both.json). The app sends text requests to
+    slm.tool_model's first served model and requests with a picture to slm.vision.model.
+    Measured 17 Dec 2026 as mixed (Qwen3-4B planned "make the text bigger" wrongly), so not the default;
+    to use it, also set slm.tool_model: qwen3-4b, qwen3.5-4b in data\understand.yaml.
+
+    -Model Qwen35 (plans with tool calls and sees the window): OpenVINO/Qwen3.5-4B-int4-ov (INT4
+    asymmetric, group size 128; about 3 GB; needs OVMS 2026.4 or newer, 2026.5 recommended). Served as
+    a vision-language pipeline (VLM_CB) with the qwen3coder tool parser (Qwen3.5 writes its calls in the
+    Qwen3-Coder form) and the qwen3 reasoning parser; Part 2 turns thinking off per request.
+
     -Model Qwen3 (plans with tool calls): OpenVINO/Qwen3-4B-int4-ov (INT4 symmetric, group size 128,
     AWQ; about 2.3 GB; needs OpenVINO / OVMS 2026.0 or newer). OVMS parses the model's calls
     into OpenAI tool_calls with its hermes3 tool parser (the parser its docs give for Qwen3) and
@@ -33,12 +48,14 @@
 .EXAMPLE
     .\scripts\ovms-gpu.ps1
 .EXAMPLE
+    .\scripts\ovms-gpu.ps1 -Model Qwen3
+.EXAMPLE
     .\scripts\ovms-gpu.ps1 -Model Phi4
 .EXAMPLE
     .\scripts\ovms-gpu.ps1 -Model Phi4Menu
 #>
 param(
-    [ValidateSet('Qwen3', 'Phi4', 'Phi4Menu')][string]$Model = 'Qwen3',
+    [ValidateSet('Auto', 'Both', 'Qwen35', 'Qwen3', 'Phi4', 'Phi4Menu')][string]$Model = 'Auto',
     [string]$Ovms = "$env:USERPROFILE\ovms\ovms.exe",
     [string]$Repository,
     [string]$CacheDir,
@@ -59,6 +76,57 @@ if (-not $CacheDir) { $CacheDir = Join-Path $Repository '.ov_cache' }
 if (-not (Test-Path $Ovms)) { throw "No OVMS at $Ovms (pass -Ovms)." }
 $setup = Join-Path (Split-Path $Ovms) 'setupvars.ps1'
 if (Test-Path $setup) { . $setup | Out-Null }
+
+$qwen35 = 'OpenVINO/Qwen3.5-4B-int4-ov'
+$qwen35Path = Join-Path $Repository $qwen35
+$qwen35Pull = "& `"$Ovms`" --pull --source_model $qwen35 --model_repository_path `"$Repository`" " +
+        '--task text_generation --pipeline_type VLM_CB --target_device GPU --tool_parser qwen3coder --reasoning_parser qwen3 --enable_prefix_caching true'
+if ($Model -eq 'Auto') {
+    if (Test-Path "$qwen35Path\graph.pbtxt") { $Model = 'Qwen35' }
+    else {
+        Write-Host "Qwen3.5-4B (reads images, so block 6b can see the window) is not downloaded; serving Qwen3-4B (text only)."
+        Write-Host "To get Qwen3.5-4B once (about 3 GB, needs OVMS 2026.4 or newer):`n  $qwen35Pull"
+        $Model = 'Qwen3'
+    }
+}
+
+$qwen3 = 'OpenVINO/Qwen3-4B-int4-ov'
+$qwen3Path = Join-Path $Repository $qwen3
+$qwen3Pull = "& `"$Ovms`" --pull --source_model $qwen3 --model_repository_path `"$Repository`" " +
+        '--task text_generation --target_device GPU --tool_parser hermes3 --reasoning_parser qwen3 --enable_prefix_caching true'
+
+if ($Model -eq 'Both') {
+    # Two models on one port (17 Dec 2026): Qwen3-4B plans from text (LLM pipeline, hermes3), Qwen3.5-4B
+    # reads the window when a request carries a picture (VLM_CB, qwen3coder). The app picks per request
+    # (slm.tool_model for text, slm.vision.model for pictures). OVMS serves several from a config file.
+    foreach ($m in @(@{ Name = $qwen3; Path = $qwen3Path; Pull = $qwen3Pull }, @{ Name = $qwen35; Path = $qwen35Path; Pull = $qwen35Pull })) {
+        if (-not (Test-Path "$($m.Path)\graph.pbtxt")) { throw "No $($m.Name) in $Repository. Download it once:`n  $($m.Pull)" }
+        if (-not (Select-String -Path "$($m.Path)\graph.pbtxt" -Pattern 'tool_parser' -Quiet)) {
+            throw "$($m.Path)\graph.pbtxt has no tool parser, so tool calls would come back as text. Rewrite the graph (no new download):`n  $($m.Pull) --overwrite_models"
+        }
+    }
+    New-Item -ItemType Directory -Force $CacheDir | Out-Null
+    $config = Join-Path $CacheDir 'ovms-both.json'
+    @{ model_config_list = @(); mediapipe_config_list = @(
+            @{ name = $qwen3; base_path = $qwen3Path },
+            @{ name = $qwen35; base_path = $qwen35Path }) } | ConvertTo-Json -Depth 5 | Set-Content -Encoding ascii $config
+    Write-Host "Block 6b: $qwen3 (plans from text) and $qwen35 (sees the window) on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
+    & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --config_path $config --cache_dir $CacheDir
+    return
+}
+
+if ($Model -eq 'Qwen35') {
+    if (-not (Test-Path "$qwen35Path\graph.pbtxt")) {
+        throw "No $qwen35 in $Repository. Download it once (about 3 GB from Hugging Face; OVMS 2026.4 or newer):`n  $qwen35Pull"
+    }
+    if (-not (Select-String -Path "$qwen35Path\graph.pbtxt" -Pattern 'tool_parser' -Quiet)) {
+        throw "$qwen35Path\graph.pbtxt has no tool parser, so tool calls would come back as text. Rewrite the graph (no new download):`n  $qwen35Pull --overwrite_models"
+    }
+    New-Item -ItemType Directory -Force $CacheDir | Out-Null
+    Write-Host "Block 6b (tool calls, sees the window): $qwen35 on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
+    & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $qwen35Path --model_name $qwen35 --cache_dir $CacheDir
+    return
+}
 
 if ($Model -eq 'Phi4Menu') {
     $name = 'phi4mini-menu'

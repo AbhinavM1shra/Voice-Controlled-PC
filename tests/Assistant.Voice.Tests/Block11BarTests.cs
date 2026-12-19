@@ -122,6 +122,19 @@ public class Block11BarTests
     }
 
     [Fact]
+    public void Help_lists_the_grid_and_says_how_numbers_and_the_grid_work()
+    {
+        var sections = BarHelp.Sections(Data.Commands, Mode.Command);
+        var numbers = sections.Single(s => s.Title == "Numbers and keys").Items.Select(i => i.Phrase).ToList();
+
+        Assert.Contains(numbers, p => p.StartsWith("show grid", StringComparison.Ordinal));
+        Assert.Contains(numbers, p => p.StartsWith("hide grid", StringComparison.Ordinal));
+        var tips = sections[^1].Items.Select(i => i.Phrase).ToList();
+        Assert.Contains(tips, p => p.StartsWith("show numbers", StringComparison.Ordinal));
+        Assert.Contains(tips, p => p.StartsWith("show grid", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Help_lists_each_runnable_command_once()
     {
         var phrases = BarHelp.Sections(Data.Commands, Mode.Command).SkipLast(1).SelectMany(s => s.Items).Select(i => i.Phrase).ToList();

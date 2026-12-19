@@ -155,7 +155,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         }
     }
 
-    private static string? ReadValue(IUiElement element)
+    internal static string? ReadValue(IUiElement element)
     {
         try
         {

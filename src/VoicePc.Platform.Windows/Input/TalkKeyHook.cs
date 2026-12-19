@@ -37,7 +37,15 @@ public sealed class TalkKeyHook : IDisposable
         shortcuts = new ShiftShortcutGuard(key.Options.VirtualKey);
         try
         {
-            hook = new LowLevelKeyboardHook(e => key.OnKey(e));
+            hook = new LowLevelKeyboardHook(e =>
+            {
+                bool swallow = key.OnKey(e);
+                if (!e.IsUp && !e.Injected && e.VirtualKey != key.Options.VirtualKey)
+                {
+                    UserKeyDown?.Invoke(e);
+                }
+                return swallow;
+            });
         }
         catch
         {
@@ -46,6 +54,12 @@ public sealed class TalkKeyHook : IDisposable
         }
         watchdog = new Timer(_ => key.CheckStuck(MonoClock.Now), null, TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500));
     }
+
+    /// <summary>
+    /// A key other than the talk key went down on a physical keyboard (not SendInput, so neither this
+    /// app's typing nor another tool's): the user is typing. Raised on the hook thread; keep it short.
+    /// </summary>
+    public event Action<KeyEvent>? UserKeyDown;
 
     /// <summary>The watchdog released the talk key because its key-up never arrived (for the console; raised on a timer thread).</summary>
     public event Action<TimeSpan>? KeyUpLost;

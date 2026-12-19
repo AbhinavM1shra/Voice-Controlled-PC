@@ -33,9 +33,13 @@ public sealed partial class SlmEscalation
     private readonly ActionCatalog _actions;
     private readonly SlmPrompt _prompt;
     private readonly IReadOnlySet<string> _knownApps;
+    /// <summary>routing.request_openers ("can you", "please"), allowed before a fast click's verb.</summary>
+    private readonly IReadOnlySet<string> _requestOpeners;
     /// <summary>known_apps and the installed apps (Block 12's index), as the &lt;app&gt; slot takes them.</summary>
     private readonly IReadOnlySet<string> _appNames;
     private readonly SlmPlanner _planner;
+    /// <summary>The grammar's control matcher, for vision on demand's "does the click name a control" check.</summary>
+    private readonly IControlMatcher _matcher;
 
     public SlmEscalation(UnderstandData data, ILanguageAssist assist, IControlMatcher? matcher = null)
     {
@@ -44,11 +48,13 @@ public sealed partial class SlmEscalation
         _actions = new ActionCatalog(data.Commands);
         _prompt = new SlmPrompt(_actions, _config);
         _knownApps = data.Config.KnownApps;
+        _requestOpeners = data.Config.Routing.RequestOpeners;
         _appNames = data.Config.InstalledApps.Count == 0
             ? data.Config.KnownApps
             : data.Config.KnownApps.Union(data.Config.InstalledApps).ToHashSet(StringComparer.Ordinal);
         var t = data.Config.Thresholds;
-        _planner = new SlmPlanner(_config, _prompt, matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore), t, data.Config.AppAliases)
+        _matcher = matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore, data.Config.Perception.FactorFor);
+        _planner = new SlmPlanner(_config, _prompt, _matcher, t, data.Config.AppAliases)
         {
             Settings = data.Settings,
             Retrieval = new Context.Retrieval(data.Settings, data.Config.KnownApps.Concat(data.Config.InstalledApps), data.Examples),
@@ -56,6 +62,9 @@ public sealed partial class SlmEscalation
     }
 
     public ILanguageAssist Assist => _assist;
+
+    /// <summary>The planner itself, for tests that call Pin/Bind directly.</summary>
+    public SlmPlanner PlannerForTests => _planner;
 
     /// <summary>Phase 3: the state line's "volume 20%, not muted, brightness 100%" (the host's capability registry, cached).</summary>
     public Func<string?>? SystemStatus
@@ -402,9 +411,58 @@ public sealed partial class SlmEscalation
     public async Task<IReadOnlyList<Intent>> EscalateAllAsync(Intent grammar, ModeDecision decision, SpeechResult speech, ScreenSnapshot screen,
         PipelineState state, IClock clock, CancellationToken ct = default)
     {
-        if (UsesPlanner && await PlanAsync(grammar, SpeechConfidence(speech), screen, state, clock, ct).ConfigureAwait(false) is { } planned)
-            return planned;
+        if (UsesPlanner)
+        {
+            // 17 Dec 2026 (field log): planning had no overall limit (28 s seen: OCR, a plan, a second
+            // plan with the image, an aim), and an exception anywhere in it left the utterance with
+            // nothing done, no log line and nothing on the bar. Now both end in a kind none with
+            // slm_unavailable, which the session logs and shows.
+            var watch = Stopwatch.StartNew();
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(_config.PlanBudgetMs);
+            try
+            {
+                if (await PlanAsync(grammar, SpeechConfidence(speech), screen, state, clock, budget.Token).ConfigureAwait(false) is { } planned)
+                    return planned;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                var timedOut = e is OperationCanceledException or TimeoutException;
+                var why = timedOut ? $"over slm.plan_budget_ms {_config.PlanBudgetMs}" : $"runtime error {e.GetType().Name}: {e.Message}";
+                Log?.Invoke($"slm plan: \"{Heard(grammar)}\" -> gave up after {watch.ElapsedMilliseconds} ms ({why})");
+                var none = Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, _assist.Model, why, clock);
+                none.Args[RejectedKindArg] = timedOut ? RejectedKind.Timeout : RejectedKind.Error;
+                return [none];
+            }
+        }
         return [await EscalateAsync(grammar, decision, speech, screen, state, clock, ct).ConfigureAwait(false)];
+    }
+
+    /// <summary>
+    /// 17 Dec 2026: why block 6b gave nothing to run, as one word for the voice log (no words heard,
+    /// no model text): the log had only slm_invalid or slm_unavailable, never which check failed.
+    /// </summary>
+    public const string RejectedKindArg = "slm_rejected_kind";
+
+    /// <summary>The values of <see cref="RejectedKindArg"/>.</summary>
+    public static class RejectedKind
+    {
+        /// <summary>No answer in time (first call, or the utterance's plan budget).</summary>
+        public const string Timeout = "timeout";
+        /// <summary>An exception while planning.</summary>
+        public const string Error = "error";
+        /// <summary>A call the planner cannot read (unknown tool, missing or bad arguments).</summary>
+        public const string BadCall = "bad_call";
+        /// <summary>Every step was taken out as never asked for (text never said, a window step with no cue).</summary>
+        public const string NotSaid = "not_said";
+        /// <summary>A numbered mark or point the image does not have.</summary>
+        public const string NotSeen = "not_seen";
+        /// <summary>Step 1 names a control that is not on screen.</summary>
+        public const string NotOnScreen = "not_on_screen";
+        /// <summary>More steps than slm.max_plan_steps.</summary>
+        public const string TooLong = "too_long";
+        /// <summary>ui_find found nothing to plan with.</summary>
+        public const string FoundNothing = "found_nothing";
     }
 
     private static string Short(string text)
@@ -435,7 +493,8 @@ public sealed partial class SlmEscalation
             var planPart = _planner.ScreenPart(screen);
             if (planPart == _prewarmed) return Task.CompletedTask;
             _prewarmed = planPart;
-            var planRequest = new SlmToolRequest(_planner.System, planPart, _planner.Tools(), 1, "", Prewarm: true);
+            // Vision on demand: the tools a text-only request sends (with look), so the prefix fits it.
+            var planRequest = new SlmToolRequest(_planner.System, planPart, TextTools(), 1, "", Prewarm: true);
             return Task.Run(async () =>
             {
                 try
