@@ -144,5 +144,17 @@
 - {say: "i'd like it totally quiet", steps: "mute on"}
 - {say: "there's no sound i can't hear the video", steps: "mute off"}
 - {say: "my ears hurt it's much too loud", steps: "volume -20"}
-- {say: "put my jobs in notepad phone the bank and water the plants", steps: "open notepad\ntype phone the bank and water the plants"}
-- {say: "note these two things in excel ring dad and buy stamps", steps: "open excel\ntype ring dad and buy stamps"}
+- {say: "put my jobs in notepad call the bank water the plants and post the letter", steps: "open notepad\ntype call the bank water the plants and post the letter"}
+- {say: "note these two things in excel open a savings account and buy stamps", steps: "open excel\ntype open a savings account and buy stamps"}
+- {say: "jot in notepad pay the gardener and clean the car", steps: "open notepad\ntype pay the gardener and clean the car"}
+# Remarks get no steps; beside them, requests that look like them (19 Dec 2026).
+- {say: "it all looks very busy", steps: "none", core: true}
+- {say: "the tickets cost us sixty pounds", steps: "none"}
+- {say: "what do sixty and twenty make", steps: "calc 60+20"}
+- {say: "these keys are too small for my fingers", steps: "none"}
+- {say: "i read half the book last night", steps: "none"}
+- {say: "this website is no use to anyone", steps: "none"}
+- {say: "he played that track at his party", steps: "none"}
+- {say: "play that earlier track", steps: "media previous"}
+- {say: "cut the part i marked", steps: "keys ctrl+x"}
+- {say: "it's too dim to see", steps: "brightness +20"}

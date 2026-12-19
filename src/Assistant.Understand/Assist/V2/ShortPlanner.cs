@@ -59,7 +59,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         calc SUM - work something out
         new_folder NAME, delete NAME, copy NAME, rename NAME > NEW, move NAME > FOLDER - files in File Explorer
         ask QUESTION - they want something done but did not say what or which
-        none - not a request to the computer (talking to someone, telling a story, thanking), or not possible here (shut down, restart, uninstall, erase a disk)
+        none - a remark, not a request: a complaint, a story, what someone else said or did, how something looks, even when it names something on the screen; or not possible here (shut down, restart, uninstall, erase a disk)
 
         If what they want is in "On screen", click it. Never add a step they did not ask for: to go to another app just open it, and leave the window in front alone.
         """;

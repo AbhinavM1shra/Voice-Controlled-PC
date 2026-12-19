@@ -1,0 +1,43 @@
+# Held out: 20 remarks that must do nothing and 20 commands that look like them, on the real apps' screens with the
+# windows of an ordinary desktop, written on 19 Dec 2026 before the remarks work was started (form: planner-screens.yaml).
+# Never tune on these and keep them out of short-examples.yaml; report their score on its own.
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Claude, Excel - rota (hidden)], say: this program is driving me mad today, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: my brother always adds up the bill wrong, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: she lost all her files when the laptop died, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Claude], say: there are far too many buttons on this page, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Google Chrome - News, Notepad - note.txt], say: the brightness in that shop gave me a headache, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Word - Letter.docx, Claude], say: he told me to write it all down but i never did, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Spotify, Notepad - note.txt], say: the volume on their telly is always turned right up, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Excel - rota, Claude], say: we paid about two hundred for the cooker, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Claude], say: i can see four files in here, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - rota], say: the window cleaner is coming on thursday, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Word - Letter.docx, Claude], say: did you go back to that restaurant, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Claude], say: it was so dark outside when we left, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Spotify, Google Chrome - News], say: my daughter plays the same song over and over, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Word - Letter.docx], say: that can't be the right answer, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Excel - rota, Claude], say: they closed the post office last year, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News, Spotify], say: this old thing takes forever to do anything, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Claude, Word - Letter.docx (hidden)], say: i typed for hours and my hands still ache, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Spotify], say: you should have seen the size of that screen, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Excel - rota, Google Chrome - News], say: our internet was off all weekend, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Claude, Notepad - note.txt], say: nobody ever opens the door for me, expect: "none"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Claude, Excel - rota (hidden)], say: this program is finished with close it, expect: "window:close"}
+- {category: command, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: add up 18 and 26, expect: "press_keys:escape > type_text:=18+26="}
+- {category: command, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: i don't need the old file remove it, expect: "ui_select:old > press_keys:delete"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Claude], say: this page looks wrong load it again, expect: "press_keys:f5 | click:reload"}
+- {category: command, on: settings-display, open: [Settings - Settings, Google Chrome - News, Notepad - note.txt], say: it's too bright for my eyes, expect: "system_set:brightness=- | system_set:brightness"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Word - Letter.docx, Claude], say: write it was lovely to see you, expect: "type_text:=it was lovely to see you"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Spotify, Notepad - note.txt], say: the volume needs to go up a bit, expect: "system_set:volume=+"}
+- {category: command, on: calculator, open: [Calculator - Calculator, Excel - rota, Claude], say: work out two hundred minus 45, expect: "press_keys:escape > type_text:=200-45="}
+- {category: command, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Claude], say: i need a folder in here called garden, expect: "press_keys:ctrl+shift+n > type_text:=garden > press_keys:enter"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - rota], say: this window should be as big as it goes, expect: "window:maximize"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Word - Letter.docx, Claude], say: i want to go back to my letter, expect: "open_app:word"}
+- {category: command, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Claude], say: make everything dark please, expect: "system_set:dark_mode=on"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Spotify, Google Chrome - News], say: i'm sick of this song play another one, expect: "system_set:media=next"}
+- {category: command, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Word - Letter.docx], say: that's not right start the sum again, expect: "press_keys:escape | click:clear"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Excel - rota, Claude], say: i'm done with this tab, expect: "press_keys:ctrl+w | click:close"}
+- {category: command, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News, Spotify], say: the plan file should be called holiday plan, expect: "ui_select:plan > press_keys:f2 > type_text:holiday plan > press_keys:enter"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Claude, Word - Letter.docx (hidden)], say: i didn't want that last bit undo it, expect: "press_keys:ctrl+z"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Spotify], say: i want to see the desktop, expect: "press_keys:win+d"}
+- {category: command, on: settings-display, open: [Settings - Settings, Excel - rota, Google Chrome - News], say: the wifi needs to be on, expect: "ui_toggle:wifi | open:wifi > ui_toggle:wifi"}
+- {category: command, on: calculator, open: [Calculator - Calculator, Claude, Notepad - note.txt], say: i need to look something up open chrome, expect: "open_app:chrome"}
