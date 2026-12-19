@@ -25,6 +25,7 @@ public sealed class ListeningPipeline : IDisposable
     private readonly List<ActivationInput> pendingInputs = [];
     private readonly long lookbackSamples;
     private readonly long trailingPadSamples;
+    private readonly long releasePadSamples;
     private readonly long earlyDecodeLeadSamples;
 
     // Gate inputs as applied on the audio timeline.
@@ -78,6 +79,7 @@ public sealed class ListeningPipeline : IDisposable
             vad.OnsetLagFrames * SpeechAudio.FrameSize, vad.HangoverFrames * SpeechAudio.FrameSize);
         lookbackSamples = SpeechAudio.TimeToSamples(this.options.TalkKeyLookback);
         trailingPadSamples = SpeechAudio.TimeToSamples(this.options.Endpointer.TrailingPadding);
+        releasePadSamples = SpeechAudio.TimeToSamples(this.options.ReleasePad);
         earlyDecodeLeadSamples = SpeechAudio.TimeToSamples(this.options.EarlyDecodeLead);
         mode = activation.Mode;
     }
@@ -334,6 +336,7 @@ public sealed class ListeningPipeline : IDisposable
             if (current is not null)
             {
                 StreamUpTo((index + 1) * SpeechAudio.FrameSize);
+                MaybePublishChunk((index + 1) * SpeechAudio.FrameSize, pause);
                 MaybePublishPausing((index + 1) * SpeechAudio.FrameSize, pause);
             }
             nextVadFrame = index + 1;
@@ -363,6 +366,25 @@ public sealed class ListeningPipeline : IDisposable
             pausingPublished = true;
             publish(new UtterancePausing(Now, BuildSegment(preview, Now)));
         }
+    }
+
+    /// <summary>At a pause inside a long utterance, hands what is new in it to Layer 3 (<see cref="UtteranceChunk"/>).</summary>
+    private void MaybePublishChunk(long now, long pause)
+    {
+        long silence = endpointer.SilenceSamples;
+        if (!options.DecodeWhileSpeaking || current is null || silence < SpeechAudio.TimeToSamples(options.ChunkPause) || silence >= pause
+            || endpointer.PreviewPauseClose(now) is not { } preview)
+        {
+            return;
+        }
+        int from = current.ChunkedTo;
+        if (preview.EndSample - current.StartSample - from < SpeechAudio.TimeToSamples(options.ChunkMin))
+        {
+            return;
+        }
+        var segment = BuildSegment(preview, Now);
+        current.ChunkedTo = segment.Samples.Length;
+        publish(new UtteranceChunk(Now, segment, from));
     }
 
     private void CountFrame(ReadOnlySpan<float> samples, bool speech)
@@ -395,7 +417,7 @@ public sealed class ListeningPipeline : IDisposable
         bool userFinished = endpointer.State switch
         {
             Endpointer.Phase.Idle => true,
-            Endpointer.Phase.Speaking => endpointer.SilenceSamples >= trailingPadSamples,
+            Endpointer.Phase.Speaking => endpointer.SilenceSamples > 0 && endpointer.SilenceSamples >= releasePadSamples,
             _ => false, // a candidate may still become an utterance before the deadline
         };
         if (userFinished || frame.EndTime >= deadline)
@@ -565,5 +587,6 @@ public sealed class ListeningPipeline : IDisposable
         public float NoiseFloorDbfs { get; } = noiseFloorDbfs;
         public List<float> Audio { get; } = new(SpeechAudio.SampleRate * 4);
         public long CoveredEnd { get; set; } = startSample;
+        public int ChunkedTo { get; set; }
     }
 }

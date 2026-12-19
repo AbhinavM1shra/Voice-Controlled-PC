@@ -23,6 +23,15 @@ public sealed record ListeningOptions
     /// </summary>
     public TimeSpan ReleaseTail { get; init; } = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>
+    /// After the talk key is released, this much silence (silence from before the release counts) means
+    /// the user has finished, so listening ends before <see cref="ReleaseTail"/> runs out. Shorter than
+    /// the endpointer's trailing padding because the release itself already says "done"; longer than the
+    /// gap inside a word ("ap-ple"). Idea from Hex (MIT), which ends its tail on quiet frames.
+    /// The trailing padding (150 ms) here gives the behaviour before 20 Dec 2026.
+    /// </summary>
+    public TimeSpan ReleasePad { get; init; } = TimeSpan.FromMilliseconds(100);
+
     /// <summary>After the assistant stops speaking, stay deaf this much longer so the room echo dies away.</summary>
     public TimeSpan PlaybackGuard { get; init; } = TimeSpan.FromMilliseconds(150);
 
@@ -50,4 +59,16 @@ public sealed record ListeningOptions
     /// shorter breaths inside a sentence do not each cost a decode.
     /// </summary>
     public TimeSpan EarlyDecodeLead { get; init; } = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
+    /// 20 Dec 2026: publish <see cref="Speech.UtteranceChunk"/> at a pause of <see cref="ChunkPause"/> once
+    /// <see cref="ChunkMin"/> of audio is new, so that a long utterance is decoded piece by piece while the
+    /// user still speaks. Off by default.
+    /// </summary>
+    public bool DecodeWhileSpeaking { get; init; }
+
+    public TimeSpan ChunkPause { get; init; } = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>Shorter pieces would give the recogniser too little context.</summary>
+    public TimeSpan ChunkMin { get; init; } = TimeSpan.FromSeconds(5);
 }

@@ -28,6 +28,14 @@ public sealed record VoicePcOptions
     /// <summary>The talk key, as the partner's KeyNames reads it ("RightShift", "F9"); null: Right Shift.</summary>
     public string? TalkKey { get; init; }
 
+    /// <summary>20 Dec 2026: from this length on, another key must come twice to throw away what was said; null: once is enough.</summary>
+    public TimeSpan? ConfirmDiscardAfter { get; init; }
+
+    public TimeSpan ConfirmDiscardWithin { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>20 Dec 2026: the global shortcut that types the last dictation again ("ctrl+alt+v"); null or empty: none.</summary>
+    public string? TypeLastKey { get; init; }
+
     /// <summary>
     /// Block 3's live captions (FastConformer, speech.partial). Off by default: the model's licence
     /// (NVIDIA NGC terms) is unresolved, and Part 2 never acts on partial text.
@@ -69,6 +77,12 @@ public sealed record VoicePcOptions
     /// about 150 ms sooner after a command. --no-early-decode turns it off.
     /// </summary>
     public bool EarlyDecode { get; init; } = true;
+
+    /// <summary>Decode a long utterance piece by piece at its pauses (Layer 2's UtteranceChunk; understand.yaml dictation.decode_while_speaking).</summary>
+    public bool DecodeWhileSpeaking { get; init; }
+
+    /// <summary>How much silence after (or around) the talk key's release ends listening (understand.yaml dictation.release_pad_ms).</summary>
+    public TimeSpan ReleasePad { get; init; } = new ListeningOptions().ReleasePad;
 }
 
 /// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
@@ -152,6 +166,12 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// Raised on the keyboard hook's thread: keep handlers short. Never raised when a WAV file is replayed.
     /// </summary>
     public event Action OnUserKey = delegate { };
+
+    /// <summary>A key asked to discard a long dictation, and a second one will. On the keyboard hook's thread, like <see cref="OnUserKey"/>.</summary>
+    public event Action OnDiscardAsked = delegate { };
+
+    /// <summary>The type-last shortcut was pressed. On the keyboard hook's thread, like <see cref="OnUserKey"/>.</summary>
+    public event Action OnTypeLast = delegate { };
 
     /// <summary>Block 3's decode time and hotword count, just before each final.</summary>
     public event Action<DecodeInfo> OnDecoded = delegate { };
@@ -247,7 +267,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 ? new WavFileSource(options.WavPath!, realTime: true)
                 : new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
-            listening = new ListeningHost(source, vad, activation, new ListeningOptions { EarlyDecode = options.EarlyDecode });
+            listening = new ListeningHost(source, vad, activation, new ListeningOptions { EarlyDecode = options.EarlyDecode, ReleasePad = options.ReleasePad, DecodeWhileSpeaking = options.DecodeWhileSpeaking });
             if (options.EarlyDecode) notes.Add("Block 3: decodes during the end-of-speech pause (the text is kept only if no more speech follows)");
             var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
             notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
@@ -270,7 +290,14 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         _listening.Start();
         if (_options.WavPath is null)
         {
-            _talkKey = new TalkKeyHook(Activation, new PushToTalkOptions { VirtualKey = TalkKeyCode(_options) });
+            _talkKey = new TalkKeyHook(Activation, new PushToTalkOptions
+            {
+                VirtualKey = TalkKeyCode(_options),
+                ConfirmDiscardAfter = _options.ConfirmDiscardAfter,
+                ConfirmDiscardWithin = _options.ConfirmDiscardWithin,
+            }, _options.TypeLastKey is { Length: > 0 } shortcut ? KeyShortcut.Parse(shortcut) : null);
+            _talkKey.DiscardAsked += _ => OnDiscardAsked();
+            _talkKey.ShortcutPressed += () => OnTypeLast();
             if (_talkKey.ShortcutWarning is { } warning) OnNotice(warning);
             _talkKey.UserKeyDown += _ => OnUserKey();
             _talkKey.KeyUpLost += _ => OnNotice($"{TalkKeyName}'s release never reached voice control (a Windows prompt or an admin window had the keyboard), so listening stopped.");

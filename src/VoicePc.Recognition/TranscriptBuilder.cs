@@ -99,6 +99,35 @@ public static class TranscriptBuilder
         return words;
     }
 
+    /// <summary>One result from decodes of consecutive stretches of an utterance, each with the sample it starts at.</summary>
+    public static RecognitionResult Join(IReadOnlyList<(int Start, RecognitionResult Result)> parts)
+    {
+        var tokens = new List<RecognizedToken>();
+        string joined = "";
+        foreach (var (start, result) in parts)
+        {
+            bool first = true;
+            string next = result.Text.Trim();
+            // "... into the water." + "while my brother ...": the sentence went on, so that full stop was only the pause.
+            if (next.Length > 0 && char.IsLower(next[0]) && joined.EndsWith('.') && !joined.EndsWith("..", StringComparison.Ordinal)
+                && tokens.Count > 0 && tokens[^1].Text.Trim() == ".")
+            {
+                joined = joined[..^1];
+                tokens.RemoveAt(tokens.Count - 1);
+            }
+            joined = joined.Length == 0 ? next : joined + " " + next;
+            foreach (var t in result.Tokens)
+            {
+                // A part starts a word, also when its first token does not say so.
+                string text = first && tokens.Count > 0 && t.Text.Length > 0 && t.Text[0] is not (' ' or '▁') ? " " + t.Text : t.Text;
+                tokens.Add(t with { Text = text, Start = t.Start + start / 16000f });
+                first = false;
+            }
+        }
+        return new RecognitionResult(joined, tokens,
+            parts.Aggregate(TimeSpan.Zero, (sum, p) => sum + p.Result.DecodeTime));
+    }
+
     /// <summary>Lowest word confidence, or null when no word has one.</summary>
     public static float? Confidence(IReadOnlyList<TranscriptWord> words)
     {

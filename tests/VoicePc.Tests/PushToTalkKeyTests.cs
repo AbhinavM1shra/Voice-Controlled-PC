@@ -45,6 +45,48 @@ public class PushToTalkKeyTests
         Assert.That(KeyNames.Describe(key.Options.VirtualKey), Is.EqualTo("RightShift"));
     }
 
+    private void Confirming()
+    {
+        key = new PushToTalkKey(new PushToTalkOptions { ConfirmDiscardAfter = TimeSpan.FromSeconds(15) });
+        log = [];
+        Attach(key, log);
+        key.DiscardAsked += t => log.Add($"asked {t.TotalMilliseconds:F0}");
+        key.OnKey(Down(Talk, 0));
+    }
+
+    [Test]
+    public void AKeyDuringALongPressAsksAndASecondOneDiscards()
+    {
+        Confirming();
+        key.OnKey(Down(LetterA, 20000));
+        key.OnKey(Down(LetterA, 20500)); // its auto-repeat is not a second press
+        key.OnKey(Up(LetterA, 20600));
+        Assert.That(log, Is.EqualTo(new[] { "down 0", "asked 20000" }));
+
+        key.OnKey(Down(LetterA, 21000));
+        key.OnKey(Up(Talk, 22000));
+        Assert.That(log, Is.EqualTo(new[] { "down 0", "asked 20000", "interrupted 21000" }));
+    }
+
+    [Test]
+    public void OneStrayKeyInALongPressLosesNothing()
+    {
+        Confirming();
+        key.OnKey(Down(LetterA, 20000));
+        key.OnKey(Up(LetterA, 20100));
+        key.OnKey(Down(LetterI, 24000)); // too late to confirm: it asks again
+        key.OnKey(Up(Talk, 25000));
+        Assert.That(log, Is.EqualTo(new[] { "down 0", "asked 20000", "asked 24000", "up 25000" }));
+    }
+
+    [Test]
+    public void AShortPressIsDiscardedAtOnceAsBefore()
+    {
+        Confirming();
+        key.OnKey(Down(LetterA, 3000));
+        Assert.That(log, Is.EqualTo(new[] { "down 0", "interrupted 3000" }));
+    }
+
     [Test]
     public void PressAndReleaseWithAutoRepeatIgnored()
     {

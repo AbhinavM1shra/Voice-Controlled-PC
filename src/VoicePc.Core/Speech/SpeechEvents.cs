@@ -39,6 +39,14 @@ public sealed record UtteranceEnded(TimeSpan Time, AudioSegment Segment) : Speec
 /// </summary>
 public sealed record UtterancePausing(TimeSpan Time, AudioSegment Preview) : SpeechEvent(Time);
 
+/// <summary>
+/// 20 Dec 2026 (decode while speaking; idea from Hex, MIT): the user paused in a long utterance that goes
+/// on. <see cref="Preview"/> is the utterance up to this pause; its samples from <paramref name="Start"/>
+/// are new since the last of these. Layer 3 decodes them now, so that at the end only the rest is
+/// left. Layer 3 does not pass it on.
+/// </summary>
+public sealed record UtteranceChunk(TimeSpan Time, AudioSegment Preview, int Start) : SpeechEvent(Time);
+
 /// <summary>The gate inputs changed (talk key, hands-free, half-duplex mute, mode).</summary>
 public sealed record ActivationChanged(
     TimeSpan Time,

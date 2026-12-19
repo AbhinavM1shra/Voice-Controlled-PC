@@ -317,6 +317,90 @@ public class RecognitionTests
         Assert.That(fake.CallsOf(20800), Is.EqualTo(1));
     }
 
+    /// <summary>One utterance of 3 s with a piece decoded after 2.1 s (the warm-up decodes 1 and 2 s), before its end arrives.</summary>
+    private static async Task<(Transcript Final, FakeFinal Fake)> RunWithPiece(AudioSegment segment, AudioSegment preview, FakeFinal? recogniser = null)
+    {
+        var fake = recogniser ?? new FakeFinal();
+        var events = Utterance(segment).ToList();
+        var channel = Channel.CreateUnbounded<SpeechEvent>();
+        await using var host = new RecognitionHost(channel.Reader, fake, null, null, new RecognitionOptions { UseAudioClock = true, NormalizeGain = false });
+        host.Start();
+        channel.Writer.TryWrite(new UtteranceChunk(preview.EmittedAt, preview, 0));
+        Assert.That(fake.WaitForCall(preview.Samples.Length, TimeSpan.FromSeconds(10)), Is.True, "the piece is decoded at once");
+        foreach (var e in events)
+        {
+            channel.Writer.TryWrite(e);
+        }
+        channel.Writer.Complete();
+        var output = new List<SpeechEvent>();
+        await foreach (var e in host.Events.ReadAllAsync())
+        {
+            output.Add(e);
+        }
+        Assert.That(output.OfType<UtteranceChunk>(), Is.Empty, "the piece is not passed on");
+        return (output.OfType<TranscriptFinal>().Single().Transcript, fake);
+    }
+
+    private static AudioSegment ThreeSeconds() => TestSpeech.Segment(seconds: 3.0, voiced: [(0.3, 1.8), (2.3, 2.8)]);
+
+    private static AudioSegment FirstPiece(AudioSegment s) => s with { Samples = s.Samples[..33600], VoicedSpans = [s.VoicedSpans[0]] };
+
+    [Test]
+    public async Task OnlyWhatCameAfterTheDecodedPieceIsDecodedAtTheEnd()
+    {
+        var a = ThreeSeconds();
+        var (final, fake) = await RunWithPiece(a, FirstPiece(a));
+        Assert.That(final.Text, Is.EqualTo("utterance of 2.10 s utterance of 0.90 s"));
+        Assert.That(fake.CallsOf(48000), Is.Zero);
+    }
+
+    [Test]
+    public async Task SilenceAfterThePieceIsNotDecoded()
+    {
+        var a = ThreeSeconds();
+        a = a with { VoicedSpans = [a.VoicedSpans[0]] };
+        var (final, fake) = await RunWithPiece(a, FirstPiece(a));
+        Assert.That(final.Text, Is.EqualTo("utterance of 2.10 s"));
+        Assert.That(fake.CallsOf(48000), Is.Zero);
+        Assert.That(fake.CallsOf(14400), Is.Zero);
+    }
+
+    [Test]
+    public async Task AFailedOrDifferentPieceMeansTheWholeUtteranceIsDecoded()
+    {
+        var a = ThreeSeconds();
+        var (failed, _) = await RunWithPiece(a, FirstPiece(a), new FakeFinal { FailOnLength = 33600 });
+        Assert.That(failed.Text, Is.EqualTo("utterance of 3.00 s"));
+
+        var other = FirstPiece(a);
+        other = other with { Samples = [.. other.Samples.Select(_ => 0.1f)] };
+        var (different, _) = await RunWithPiece(a, other);
+        Assert.That(different.Text, Is.EqualTo("utterance of 3.00 s"));
+    }
+
+    [Test]
+    public void JoinedPiecesKeepTheirWordsAndTimes()
+    {
+        var joined = TranscriptBuilder.Join([
+            (0, new RecognitionResult("One two", [new(" One", 0.1f, 0.1f, 0f), new(" two", 0.3f, 0.1f, 0f)], TimeSpan.Zero)),
+            (32000, new RecognitionResult("three.", [new("three", 0.2f, 0.1f, 0f), new(".", 0.4f, 0.1f, 0f)], TimeSpan.Zero))]);
+        var words = TranscriptBuilder.Words(joined);
+        Assert.That(joined.Text, Is.EqualTo("One two three."));
+        Assert.That(words.Select(w => w.Text), Is.EqualTo(new[] { "One", "two", "three." }));
+        Assert.That(words[2].Start.TotalSeconds, Is.EqualTo(2.2).Within(1e-3));
+    }
+
+    [TestCase("while", "water while")]
+    [TestCase("While", "water. While")]
+    public void AFullStopAtAJoinGoesWhenTheSentenceWentOn(string next, string expected)
+    {
+        var joined = TranscriptBuilder.Join([
+            (0, new RecognitionResult("water.", [new(" water", 0.1f, 0.1f, 0f), new(".", 0.3f, 0.1f, 0f)], TimeSpan.Zero)),
+            (16000, new RecognitionResult(next, [new(" " + next, 0.2f, 0.1f, 0f)], TimeSpan.Zero))]);
+        Assert.That(joined.Text, Is.EqualTo(expected));
+        Assert.That(string.Join(' ', TranscriptBuilder.Words(joined).Select(w => w.Text)), Is.EqualTo(expected));
+    }
+
     [Test]
     public void NeedsAtLeastOneRecogniser()
     {
