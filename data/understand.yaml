@@ -157,6 +157,7 @@ gesture:
     swipe_distance: 0.8        # a swipe: this many palm sizes in one direction ...
     swipe_ms: 600              # ... within this long
     camera_mirrored: false     # the camera's image is mirrored (most are not)
+    face_grace_ms: 3000        # --gesture=hands: a face seen this recently counts (the raised hand often hides it)
     hold_ms:
       open_palm: 400           # stop
       thumbs_up: 500           # yes to Block 9's question (a risky one wants a spoken yes)

@@ -11,6 +11,8 @@ namespace Assistant.Vision;
 /// </summary>
 public sealed partial class VisionLane
 {
+    private long _faceSeenTMs = long.MinValue / 4;
+
     private FaceGestures? _faces;
     private GestureCalibration? _gestureCalibration;
     private volatile bool _speaking;
@@ -70,7 +72,10 @@ public sealed partial class VisionLane
         if (_hands is { } hands && !calibrating)
         {
             // A face in view (with --gesture=hands, the face detector's last check): someone is at the PC, facing it.
-            var whyNot = HandGestures.WhyNot(gesturesOn, result.FacePresent, _config.Hands, _input.Since(_clock.NowMs));
+            // With --gesture=hands a face seen in the last hands.face_grace_ms counts: the raised hand often hides it.
+            if (result.FacePresent) _faceSeenTMs = result.FrameTMs;
+            var face = result.FacePresent || (!Flag.Head && result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs);
+            var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
             foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e);
             // --gesture=hands: the touchpad gestures, and what the camera sees, on the console when it changes.
             if (_touchpad is { } pad)

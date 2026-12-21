@@ -647,3 +647,10 @@ sent at most every `hands.scroll_every_ms`); a three-finger swipe makes a `press
 moved, in palm sizes. With `--gesture=hands` the pinch is off (`hands.pinch_with_mouse`, false). New settings
 under `gesture.hands`: `pinch_with_mouse`, `seen_hold_ms`, `finger_up_ratio`, `engage_ms`, `scroll_step`,
 `scroll_every_ms`, `scroll_natural`, `swipe_distance`, `swipe_ms`, `camera_mirrored`.
+
+**21 Dec 2026, the first touchpad test**: `vision.frame.hand` gets two optional fields, `fingers` (four
+numbers: for index, middle, ring and little finger, the tip's distance from the wrist over the middle
+joint's; straight about 1.35, bent under 1.1) and `palm` ([x, y, size] in image pixels), so a recorded
+run shows why a pose was or was not read. Still no image, no landmarks. New setting
+`hands.face_grace_ms` (3000): with `--gesture=hands` a face seen that recently counts, as the raised hand
+often hides the face from the face detector (two thumbs-ups were held back as `no_face` in the test).

@@ -107,7 +107,11 @@ public static class VisionStream
         Face = face is null ? null : new VisionFrameFace(R(face.Presence), face.Faces, R(face.Pose.Yaw), R(face.Pose.Pitch), R(face.Pose.Roll), R(face.Pose.Turned),
             [.. face.Blendshapes.Select(b => R(b))]),
         Hand = hand is null ? null : new VisionFrameHand(R(hand.Presence), R(hand.RightHand), Math.Max(0, Array.IndexOf(HandModel.GestureLabels, hand.Gesture)),
-            R(hand.GestureScore), [.. hand.Scores.Select(x => R(x))], R(hand.Pinch)),
+            R(hand.GestureScore), [.. hand.Scores.Select(x => R(x))], R(hand.Pinch))
+        {
+            Fingers = hand.World.Length >= 63 ? [.. Fingers.Ratios(hand.World).Select(R)] : null,
+            Palm = hand.Landmarks.Length >= 63 && Fingers.Palm(hand.Landmarks) is var (x, y, size) ? [Math.Round(x, 1), Math.Round(y, 1), Math.Round(size, 1)] : null,
+        },
         Speaking = speaking,
         GesturesOn = gesturesOn,
         PointerOn = pointerOn,

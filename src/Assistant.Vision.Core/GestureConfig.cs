@@ -459,6 +459,9 @@ public sealed record HandsConfig
     /// <summary>The camera's image is mirrored (left and right as in a mirror); most are not.</summary>
     public bool CameraMirrored { get; init; }
 
+    /// <summary>--gesture=hands: a face seen this recently still counts (the raised hand often hides the face from the detector).</summary>
+    public int FaceGraceMs { get; init; } = 3000;
+
     /// <summary>How long each classifier gesture is held before it fires.</summary>
     public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
     {
@@ -490,6 +493,7 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(ScrollEveryMs, "hands.scroll_every_ms");
         GestureConfig.Positive(SwipeDistance, "hands.swipe_distance");
         GestureConfig.Positive(SwipeMs, "hands.swipe_ms");
+        GestureConfig.NotNegative(FaceGraceMs, "hands.face_grace_ms");
     }
 }
 

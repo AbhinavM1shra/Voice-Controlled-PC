@@ -232,6 +232,17 @@ public class TouchpadTests
     }
 
     [Fact]
+    public void The_stream_records_the_finger_ratios_and_the_palm()
+    {
+        var frame = VisionStream.Frame("s1", 1, 1000, null, Hand(TwoUp, 300, 200), false, true, false, false, (1, 2), null, facesSeen: 1);
+        Schema.AssertValid(frame);
+        var fingers = frame.Hand!.Fingers!;
+        Assert.True(fingers[0] > 1.3 && fingers[1] > 1.3 && fingers[2] < 1.0 && fingers[3] < 1.0, string.Join(", ", fingers));
+        Assert.Equal(new[] { 300.0, 200.0 }, frame.Hand.Palm!.Take(2));
+        Assert.Equal(3000, GestureConfig.Load().Hands.FaceGraceMs);
+    }
+
+    [Fact]
     public void Understand_yaml_has_the_touchpad_settings()
     {
         var hands = GestureConfig.Load().Hands;

@@ -2293,6 +2293,25 @@
                 "pinch": {
                   "type": "number",
                   "minimum": 0
+                },
+                "fingers": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "description": "21 Dec 2026: index, middle, ring, little finger: the tip's distance from the wrist over the middle joint's (straight about 1.35, bent under 1.1)."
+                },
+                "palm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "21 Dec 2026: the palm's centre in the image and its size, pixels: [x, y, size]."
                 }
               },
               "required": [

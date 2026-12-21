@@ -26,15 +26,25 @@ public static class Fingers
     /// </summary>
     public static bool[] Up(ReadOnlySpan<float> world, double ratio)
     {
-        var up = new bool[4];
-        if (world.Length < 63) return up;
+        var ratios = Ratios(world);
+        return [.. ratios.Select(r => r >= ratio)];
+    }
+
+    /// <summary>
+    /// For index, middle, ring and little finger: the tip's distance from the wrist over the middle joint's (straight
+    /// about 1.35, bent under 1.1); all 0 without the 21 world points. The gesture stream records them.
+    /// </summary>
+    public static double[] Ratios(ReadOnlySpan<float> world)
+    {
+        var ratios = new double[4];
+        if (world.Length < 63) return ratios;
         for (var i = 0; i < 4; i++)
         {
             var (pip, tip) = Long[i];
             var toPip = Distance(world, Wrist, pip);
-            up[i] = toPip > 1e-6 && Distance(world, Wrist, tip) >= ratio * toPip;
+            ratios[i] = toPip > 1e-6 ? Distance(world, Wrist, tip) / toPip : 0;
         }
-        return up;
+        return ratios;
     }
 
     public static FingerPose Pose(HandObservation? hand, double ratio)

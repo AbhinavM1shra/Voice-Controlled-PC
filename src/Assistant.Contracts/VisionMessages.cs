@@ -220,4 +220,16 @@ public sealed record VisionFrameFace(double Presence, int Faces, double Yaw, dou
 
 /// <summary>A frame's hand: numbers only.</summary>
 /// <param name="Gesture">The classifier's best class, 0-7 in MediaPipe's order (None, Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou).</param>
-public sealed record VisionFrameHand(double Presence, double Right, int Gesture, double Score, IReadOnlyList<double> Scores, double Pinch);
+public sealed record VisionFrameHand(double Presence, double Right, int Gesture, double Score, IReadOnlyList<double> Scores, double Pinch)
+{
+    /// <summary>
+    /// 21 Dec 2026: for index, middle, ring and little finger, the tip's distance from the wrist over the middle
+    /// joint's (straight about 1.35, bent under 1.1): which fingers are up. Not a shape: four numbers.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<double>? Fingers { get; init; }
+
+    /// <summary>21 Dec 2026: the palm's centre in the image and its size (wrist to middle finger base), pixels: [x, y, size].</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<double>? Palm { get; init; }
+}
