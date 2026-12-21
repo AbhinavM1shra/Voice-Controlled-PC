@@ -39,7 +39,8 @@ public sealed partial class VisionLane
 
     private void FaceSeen(FrameResult result)
     {
-        if (result.FacePresent) Volatile.Write(ref _lastFaceMs, _clock.NowMs);
+        // With --gesture=hands a hand in view says someone is there too (sitting back, the face detector may not see the face).
+        if (result.FacePresent || (!Flag.Head && result.Hand is not null)) Volatile.Write(ref _lastFaceMs, _clock.NowMs);
     }
 
     /// <summary>One stats period: the step-down level and the idle camera.</summary>

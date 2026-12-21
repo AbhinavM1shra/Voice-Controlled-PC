@@ -191,7 +191,7 @@ public static class VisionReplay
         foreach (var frame in frames)
         {
             if (frame.Face is not null || frame.FacesSeen > 0) faceSeen = frame.TMs;
-            var whyNot = HandGestures.WhyNot(frame.GesturesOn, frame.TMs - faceSeen <= config.Hands.FaceGraceMs);
+            var whyNot = HandGestures.WhyNot(frame.GesturesOn, !config.Hands.NeedFace || frame.TMs - faceSeen <= config.Hands.FaceGraceMs);
             var h = frame.Hand;
             (double, double, double)? palm = h?.Palm is { Count: 3 } p ? (p[0], p[1], p[2]) : null;
             events.AddRange(pad.Update(h?.Fingers, palm, whyNot, frame.TMs).Select(e => (frame.TMs, e)));

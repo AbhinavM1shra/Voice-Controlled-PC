@@ -255,6 +255,19 @@ public class TouchpadTests
         Assert.Equal(liveEvents.Select(e => (e.Action, e.Outcome)), replayed.Select(r => (r.Event.Action, r.Event.Outcome)));
     }
 
+    [Fact]
+    public void With_gesture_hands_no_face_is_needed_unless_need_face_is_set()
+    {
+        HandObservation? At(long t) => t < 400 ? Hand(ThreeUp, 300, 200) : t < 800 ? Hand(ThreeUp, 300 - (t - 400) * 0.25, 200) : null;
+        var frames = new List<VisionFrame>();
+        for (var t = 0L; t < 1200; t += 33)
+            frames.Add(VisionStream.Frame("s1", frames.Count + 1, t, null, At(t), false, true, false, false, null, null, facesSeen: 0));
+        Assert.False(GestureConfig.Load().Hands.NeedFace); // 21 Dec: sitting back, the face detector lost the face for 60 s of 65
+        Assert.Equal(GestureOutcome.Fired, Assert.Single(VisionReplay.Touchpad(frames, GestureConfig.Default)).Event.Outcome);
+        var strict = GestureConfig.Default with { Hands = GestureConfig.Default.Hands with { NeedFace = true } };
+        Assert.Equal(GestureSuppressed.NoFace, Assert.Single(VisionReplay.Touchpad(frames, strict)).Event.Reason);
+    }
+
     // ---- What they do ---------------------------------------------------------------------------------------
 
     [Fact]

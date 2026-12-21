@@ -471,6 +471,13 @@ public sealed record HandsConfig
     /// <summary>--gesture=hands: a face seen this recently still counts (the raised hand often hides the face from the detector).</summary>
     public int FaceGraceMs { get; init; } = 3000;
 
+    /// <summary>
+    /// --gesture=hands: hand gestures need a face in view. Off by default (21 Dec 2026): sitting back to make room for
+    /// the hand, the user's face was too small for the short-range face detector for 60 s of a 65 s run, and 8 of 12
+    /// gestures were held back. The poses are deliberate, and the user's own keyboard and mouse still hold them back.
+    /// </summary>
+    public bool NeedFace { get; init; }
+
     /// <summary>How long each classifier gesture is held before it fires.</summary>
     public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
     {

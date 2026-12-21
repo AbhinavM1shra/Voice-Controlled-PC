@@ -663,3 +663,9 @@ longer need the little finger down. Moves are measured in pixels over a slowly f
 blur or a hand coming closer had looked like a move). New defaults: `engage_ms` 120,
 `scroll_step` 0.05, `swipe_distance` 0.5, `swipe_ms` 400. `VisionReplay.Touchpad` replays a
 recorded stream through the touchpad gestures.
+
+**21 Dec 2026, no face needed with `--gesture=hands`** (no schema change): in the second recorded run
+the user sat back to make room for the hand, and the short-range face detector found no face for 60 s
+of 65; 8 of 12 hand gestures were held back as `no_face`. With `--gesture=hands` gestures no longer
+need a face unless `hands.need_face: true` (then `hands.face_grace_ms` applies as before). A hand in
+view also keeps the camera from idling.

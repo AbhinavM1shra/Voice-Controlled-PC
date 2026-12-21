@@ -74,7 +74,7 @@ public sealed partial class VisionLane
             // A face in view (with --gesture=hands, the face detector's last check): someone is at the PC, facing it.
             // With --gesture=hands a face seen in the last hands.face_grace_ms counts: the raised hand often hides it.
             if (result.FacePresent) _faceSeenTMs = result.FrameTMs;
-            var face = result.FacePresent || (!Flag.Head && result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs);
+            var face = result.FacePresent || (!Flag.Head && (!_config.Hands.NeedFace || result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs));
             var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
             foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e);
             // --gesture=hands: the touchpad gestures, and what the camera sees, on the console when it changes.

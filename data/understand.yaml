@@ -162,6 +162,7 @@ gesture:
     flick_speed: 1.2           # ... ending at this many palm sizes a second or more (21 Dec recording: 1.4-2.0)
     camera_mirrored: false     # the camera's image is mirrored (most are not)
     face_grace_ms: 3000        # --gesture=hands: a face seen this recently counts (the raised hand often hides it)
+    need_face: false           # --gesture=hands: hand gestures need a face in view (sitting back, the face detector loses the face)
     hold_ms:
       open_palm: 400           # stop
       thumbs_up: 500           # yes to Block 9's question (a risky one wants a spoken yes)
