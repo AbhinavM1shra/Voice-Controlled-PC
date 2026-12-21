@@ -14,7 +14,7 @@ public class PinchZoomTests
             .Select(t => zoom.Update(IndexOnly, thumbOut, pinch(t), t)).OfType<TouchpadAction>().ToList();
 
     [Fact]
-    public void Held_then_opened_zooms_in_a_notch_a_step_and_closed_zooms_out()
+    public void Held_then_opened_zooms_in_a_notch_a_step()
     {
         var zoom = new PinchZoom(Config);
         Assert.Empty(Run(zoom, 1.2, _ => 0.8, 0, 800));
@@ -22,8 +22,33 @@ public class PinchZoomTests
         // Opened from 0.8 to 1.3: 3 steps of 0.15.
         var opened = Run(zoom, 1.2, t => 0.8 + 0.5 * (t - 800) / 600.0, 800, 600);
         Assert.Equal([TouchpadAction.ZoomIn, TouchpadAction.ZoomIn, TouchpadAction.ZoomIn], opened);
-        // Closed to 0.3, the thumb no longer out: still zooming, out.
-        var closed = Run(zoom, 0.6, t => 1.3 - 1.0 * (t - 1400) / 600.0, 1400, 600);
+    }
+
+    [Fact]
+    public void Opening_and_closing_again_and_again_zooms_one_way_only()
+    {
+        // The user's live run: 1.5 to 0.6 and back, every 1.5 s. Opened first: in, the closing strokes nothing.
+        var zoom = new PinchZoom(Config);
+        Run(zoom, 1.2, _ => 0.6, 0, 800);
+        var pinches = Run(zoom, 1.0, t => 1.05 - 0.45 * Math.Cos(2 * Math.PI * (t - 800) / 1500.0), 800, 6000);
+        Assert.True(pinches.Count >= 10);
+        Assert.All(pinches, a => Assert.Equal(TouchpadAction.ZoomIn, a));
+        // Closed first: out all the way.
+        var other = new PinchZoom(Config);
+        Run(other, 1.2, _ => 1.5, 0, 800);
+        var closing = Run(other, 1.0, t => 1.05 + 0.45 * Math.Cos(2 * Math.PI * (t - 800) / 1500.0), 800, 6000);
+        Assert.True(closing.Count >= 10);
+        Assert.All(closing, a => Assert.Equal(TouchpadAction.ZoomOut, a));
+    }
+
+    [Fact]
+    public void Held_still_a_moment_then_closed_zooms_out()
+    {
+        var zoom = new PinchZoom(Config);
+        Run(zoom, 1.2, _ => 0.8, 0, 800);
+        Run(zoom, 1.2, t => 0.8 + 0.5 * (t - 800) / 600.0, 800, 600);
+        Assert.Empty(Run(zoom, 1.2, _ => 1.3, 1400, 700));
+        var closed = Run(zoom, 0.6, t => 1.3 - 1.0 * (t - 2100) / 600.0, 2100, 600);
         Assert.True(closed.Count >= 5);
         Assert.All(closed, a => Assert.Equal(TouchpadAction.ZoomOut, a));
     }
@@ -85,7 +110,7 @@ public class PinchZoomTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(dir!.FullName, "Assistant.slnx"))) dir = dir.Parent;
         var yaml = GestureConfig.FromUnderstandYaml(File.ReadAllText(Path.Combine(dir.FullName, "data", "understand.yaml"))).Hands;
-        Assert.Equal((Config.Zoom, Config.ZoomThumbOut, Config.ZoomArmMs, Config.ZoomStep), (yaml.Zoom, yaml.ZoomThumbOut, yaml.ZoomArmMs, yaml.ZoomStep));
+        Assert.Equal((Config.Zoom, Config.ZoomThumbOut, Config.ZoomArmMs, Config.ZoomStep, Config.ZoomPauseMs), (yaml.Zoom, yaml.ZoomThumbOut, yaml.ZoomArmMs, yaml.ZoomStep, yaml.ZoomPauseMs));
         Assert.Equal(Config.ZoomApps, yaml.ZoomApps);
         Assert.Equal((Config.CopyPaste, Config.CopyHoldMs, Config.PasteHoldMs), (yaml.CopyPaste, yaml.CopyHoldMs, yaml.PasteHoldMs));
     }

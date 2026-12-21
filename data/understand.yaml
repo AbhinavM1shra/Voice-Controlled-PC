@@ -177,7 +177,8 @@ gesture:
     zoom: true                 # index finger up, thumb out (an L) held zoom_arm_ms, then open / close the gap: zoom in / out (Ctrl+wheel)
     zoom_thumb_out: 1.0        # the thumb counts as out for the L at this (scrolling with one finger, under 4% of frames reach it)
     zoom_arm_ms: 700           # the L held this long starts the zoom
-    zoom_step: 0.15            # thumb and index tips this much further apart (over palm length): a notch in; closer: out (turning back: 1.5 times)
+    zoom_step: 0.15            # thumb and index tips this much further apart (over palm length): a notch in; closer: out
+    zoom_pause_ms: 500         # one way per zoom (the first step sets it, going back does nothing); the gap held still this long frees it
     zoom_apps: [Maps, Photos]  # only where the window in front's process name or title contains one of these (a browser page would zoom whole)
     thumb_angle: 45            # the thumb points left / right at this many degrees or more from up or down (thumbs up: 17-39)
     four_angle: 40             # four fingers held up / down: within this many degrees of straight (wider: Task View mid-swipe)

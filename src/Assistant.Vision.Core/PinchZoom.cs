@@ -6,7 +6,10 @@ namespace Assistant.Vision;
 /// in under 4% of frames), held hands.zoom_arm_ms: zoom starts. Then the thumb tip moving away from the index tip by
 /// hands.zoom_step (pinch distance over palm length) zooms in a notch, closer zooms out a notch. It ends when the index
 /// finger folds or another finger comes up (the thumb may close: that is zooming out). Where it may zoom is the lane's
-/// (hands.zoom_apps). Pure: frames in, actions out.
+/// (hands.zoom_apps). One way per zoom (the user's live run: opening and closing again and again, as pinches on a phone,
+/// zoomed in and straight back out): the first step sets the way, strokes the other way are the hand going back and
+/// do nothing; the gap held still hands.zoom_pause_ms (or the L made again) lets the next step set the way afresh.
+/// Pure: frames in, actions out.
 /// </summary>
 public sealed class PinchZoom(HandsConfig config)
 {
@@ -17,10 +20,12 @@ public sealed class PinchZoom(HandsConfig config)
     private long? _armSinceMs;
     private long _lastGoodMs = long.MinValue / 4;
     private double _reference;
-    private int _last;          // the last notch's way: +1 in, -1 out, 0 none yet
+    private int _way;           // this zoom's way: +1 in, -1 out, 0 not set yet
+    private double _stillAt;
+    private long _stillSinceMs;
 
-    /// <summary>Turning back (in after out, out after in) takes this many steps: the pinch jitters by about one.</summary>
-    private const double ReverseSteps = 1.5;
+    /// <summary>The gap counts as held still while it stays within this of where it settled (it jitters by about 0.05).</summary>
+    private const double StillRange = 0.07;
 
     /// <summary>Zooming: the hand was held in the L and has not left the index-only pose.</summary>
     public bool Armed { get; private set; }
@@ -63,22 +68,38 @@ public sealed class PinchZoom(HandsConfig config)
             if (tMs - _armSinceMs < config.ZoomArmMs) return null;
             Armed = true;
             _reference = p;
-            _last = 0;
+            _way = 0;
+            _stillAt = p;
+            _stillSinceMs = tMs;
             return null;
         }
-        var step = config.ZoomStep;
-        if (p - _reference >= step * (_last < 0 ? ReverseSteps : 1))
+        // Held still a moment: the next step may go either way.
+        if (Math.Abs(p - _stillAt) > StillRange)
         {
-            _reference = _last < 0 ? p : _reference + step;
-            _last = 1;
+            _stillAt = p;
+            _stillSinceMs = tMs;
+        }
+        else if (_way != 0 && tMs - _stillSinceMs >= config.ZoomPauseMs)
+        {
+            _way = 0;
+            _reference = p;
+        }
+        var step = config.ZoomStep;
+        if (_way >= 0 && p - _reference >= step)
+        {
+            _reference += step;
+            _way = 1;
             return TouchpadAction.ZoomIn;
         }
-        if (_reference - p >= step * (_last > 0 ? ReverseSteps : 1))
+        if (_way <= 0 && _reference - p >= step)
         {
-            _reference = _last > 0 ? p : _reference - step;
-            _last = -1;
+            _reference -= step;
+            _way = -1;
             return TouchpadAction.ZoomOut;
         }
+        // The other way: the hand going back; the next step counts from where it turns.
+        if (_way > 0 && p < _reference) _reference = p;
+        if (_way < 0 && p > _reference) _reference = p;
         return null;
     }
 
