@@ -9,7 +9,10 @@ public enum GestureMode
     Mouse,
     /// <summary>--gesture: camera, head pointer, face gestures, point and speak.</summary>
     Face,
-    /// <summary>--gesture=all: all of the above plus hand gestures.</summary>
+    /// <summary>
+    /// --gesture=all: all of the above plus hand gestures. Since 21 Dec 2026 the hand gestures are --gesture=hands' touchpad
+    /// ones, at the pointer the head moves, and two quick blinks click.
+    /// </summary>
     All,
     /// <summary>
     /// --gesture=hands (21 Dec 2026): the camera and hand gestures only, at the mouse pointer. No head pointer, no

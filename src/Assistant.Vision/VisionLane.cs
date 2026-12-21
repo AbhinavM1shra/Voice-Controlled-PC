@@ -121,7 +121,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         GestureMode.Mouse => "point with the mouse and say \"click this\"; no camera",
         GestureMode.Face => "camera, head pointer, face gestures, point and speak",
         GestureMode.Hands => "camera and hand gestures at the mouse pointer (no head pointer, no calibration, no face gestures); point with the mouse and speak",
-        _ => "camera, head pointer, face and hand gestures, point and speak",
+        _ => "camera, head pointer, face gestures and a double blink to click, the hand gestures of --gesture=hands at the pointer, point and speak",
     };
 
     public void Start()

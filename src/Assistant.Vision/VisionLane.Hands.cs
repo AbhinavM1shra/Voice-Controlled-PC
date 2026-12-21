@@ -3,12 +3,13 @@ using Assistant.Contracts;
 namespace Assistant.Vision;
 
 /// <summary>
-/// Step 6 (--gesture=all, and --gesture=hands since 21 Dec 2026): hand gestures. Open palm is stop, straight onto
-/// Block 8; thumbs up and down answer Block 9's question through the voice session (a risky one wants a spoken yes);
-/// a short pinch clicks; a long pinch holds the left button down while the pointer moves, and opening it lets go.
-/// The pointer is the head pointer with --gesture=all, the mouse with --gesture=hands (the control under it is the
-/// target, so Block 9 still asks about a Send button). Not held back by speech; they need a hand in the frame and a
-/// face. Every gesture held long enough is a vision.gesture line.
+/// Step 6 (--gesture=all, and --gesture=hands since 21 Dec 2026): hand gestures. Thumbs up and down answer Block 9's
+/// question through the voice session (a risky one wants a spoken yes); the touchpad gestures scroll, change tabs and
+/// apps, show Task View or the desktop, and go back or forward. With hands.pinch_with_mouse a short pinch clicks and a
+/// long pinch drags (off by default: hands at the keyboard read as pinches). The pointer is the head pointer with
+/// --gesture=all, the mouse with --gesture=hands. Not held back by speech. Every gesture held long enough is a
+/// vision.gesture line. Until 21 Dec --gesture=all had the pinch and the open palm's stop instead of the touchpad
+/// gestures; an open hand is now the four-finger hold.
 /// </summary>
 public sealed partial class VisionLane
 {
@@ -28,12 +29,13 @@ public sealed partial class VisionLane
     private void StartHandGestures()
     {
         if (_engine is null || !Flag.Hands) return;
-        // --gesture=hands: the pinch would click wherever the mouse is; off until the engage guards are in.
-        // --gesture=hands: an open hand is the four-finger swipe pose, so the open palm is no stop there.
-        _hands = new HandGestures(_config.Hands) { PinchOn = Flag.Head || _config.Hands.PinchWithMouse, StopOn = Flag.Head };
-        if (!Flag.Head && _config.Hands.SeenHoldMs > 0) _seen = new HandSeen(_config.Hands.MinScore, _config.Hands.SeenHoldMs);
-        // --gesture=hands: the touchpad gestures (scroll, tabs, apps, Task View, the desktop, back, forward).
-        if (!Flag.Head) _touchpad = new TouchpadGestures(_config.Hands);
+        // The pinch would click wherever the pointer is when the hands rest at the keyboard: off unless asked for.
+        // An open hand is the four-finger hold, so the open palm is no stop.
+        _hands = new HandGestures(_config.Hands) { PinchOn = _config.Hands.PinchWithMouse, StopOn = false };
+        if (_config.Hands.SeenHoldMs > 0) _seen = new HandSeen(_config.Hands.MinScore, _config.Hands.SeenHoldMs);
+        // The touchpad gestures (scroll, tabs, apps, Task View, the desktop, back, forward), at the pointer: with
+        // --gesture=all the head moves it (21 Dec 2026, the user's ask: the head pointer and hand gestures together).
+        _touchpad = new TouchpadGestures(_config.Hands);
     }
 
     private void HandleHand(HandGestureEvent e)

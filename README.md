@@ -188,7 +188,7 @@ gestures wait a moment after you type or use the mouse yourself.
 | (none) | Nothing new. |
 | `--gesture=mouse` | "click this", "open this", "what is this", "click here", "drag this here"... said while pointing with the mouse. No camera. |
 | `--gesture` | The camera, the head pointer, face gestures, and pointing with the head. |
-| `--gesture=all` | All of that, and hand gestures. |
+| `--gesture=all` | All of that, and the hand gestures of `--gesture=hands`, at the pointer the head moves. Two quick blinks click. |
 | `--gesture=hands` | The camera and hand gestures only, at the mouse pointer. No head pointer, no calibration, no face gestures: the mouse stays yours, and gestures work a few seconds after start. |
 | `--gesture-record` | With one of those: also write the numbers-only gesture stream to `demo/output/vision/` (for tests). |
 | `--gesture-window` | With `--gesture`, `--gesture=all` or `--gesture=hands`: a small window, bottom right, with the camera's picture (mirrored), the hand's 21 points (fingers green when read as up), each finger's number, what the gestures make of the hand and the last gesture. For testing. The picture stays in memory, is never saved and the window is left out of screenshots and screen sharing. It never takes the focus, so gestures act on the apps under it; close it to hide it. |
@@ -218,14 +218,15 @@ of the screen says. Say "calibrate" to do it again. Until then the pointer uses 
 | Gesture | Hold | Does |
 | --- | --- | --- |
 | Raise eyebrows | 400 ms | click the outlined control (or the spot, if the pointer is still) |
+| Blink twice, quickly (`--gesture`, `--gesture=all`) | two blinks within 0.6 s | the same click. One blink, a slow pair or eyes closed for longer do nothing. Ordinary blinking clicked nothing in 157 s of recording (`face.double_blink`) |
 | Mouth to your left | 500 ms | right click |
 | Mouth to your right | 500 ms | double click |
 | Open mouth, silently | 600 ms | pause or resume the head pointer |
 | Smile | 700 ms | listen for one sentence without the talk key |
 | Tilt head right / left | 500 ms | scroll down / up at the pointer, again every 0.4 s while tilted |
-| Open palm (`--gesture=all`) | 400 ms | stop, as saying "stop" (not with `--gesture=hands`: an open hand is the four-finger hold there) |
+| Open palm | | nothing on its own since 21 Dec 2026: an open hand is the four-finger hold |
 | Thumbs up / down (`--gesture=all`, `--gesture=hands`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
-| Pinch (`--gesture=all`) | 150 ms | click at the head pointer; held 600 ms: mouse down, move the head, open the hand: mouse up (drag). Off with `--gesture=hands` (`hands.pinch_with_mouse`): hands at the keyboard read as pinches. |
+| Pinch (`hands.pinch_with_mouse: true` only) | 150 ms | click at the pointer; held 600 ms: mouse down, move the pointer, open the hand: mouse up (drag). Off by default: hands at the keyboard read as pinches. |
 | One or two fingers (index, or index and middle) pointing up / down (`--gesture=hands`) | 370 ms | scroll up / down at the mouse pointer, a notch every 180 ms while they point that way, every 70 ms after 1.5 s. Within 35° of straight. Fold them to stop. One finger sideways does nothing (`one_finger: false` turns one finger off) |
 | Two fingers pointing right / left (`--gesture=hands`) | 920 ms | the next tab (Ctrl+Tab) / the tab before (Ctrl+Shift+Tab), again every second while they point. Two fingers only |
 | Three fingers (index, middle, ring; little finger down): rest, then swipe right / left (`--gesture=hands`) | 120 ms + 200 ms still | the next app (Alt+Tab) / the app before (Alt+Shift+Tab). 0.35 palm-widths from where the hand rested, within 0.8 s. Three fingers only (four held up and drifting is no swipe). The way back does not count: the opposite swipe waits 2 s. No swipe with the fingers pointing down (a hand turning over) |

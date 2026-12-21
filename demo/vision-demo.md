@@ -62,10 +62,10 @@ dotnet run --project src/Assistant.Voice -- --gesture=all
 
 | # | App | Do or say | Expected | Log line to check |
 | --- | --- | --- | --- | --- |
-| 21 | Notepad | Dictate a long passage; while it is being typed, show an open palm to the camera | The typing stops | `vision.gesture` `"gesture":"open_palm"`, `"action":"stop"`, `"fired"`; `intent` `"action":"stop"` |
+| 21 | Edge | Turn the head to a long page, then point one finger up and down | The page under the pointer scrolls up and down; folding the finger stops it | `vision.gesture` `"gesture":"two_finger_scroll"`, `"action":"scroll_up"`, `"fired"`; `intent` `"action":"scroll_point"` |
 | 22 | Notepad | "close window"; when Block 9 asks, thumbs up | It closes | `vision.gesture` `"gesture":"thumbs_up"`, `"action":"yes"`, `"fired"`; the `close_window` result `"done"` |
 | 23 | Mail app or web page | Rest on Send, "click this"; when Block 9 asks, thumbs up | `Say yes for this one.` Nothing is sent; a spoken yes sends it | `vision.gesture` `"gesture":"thumbs_up"`, `"outcome":"suppressed"`, `"reason":"risky_question"` |
-| 24 | Explorer | Pinch on a button; then pinch and hold on a file, turn the head to a folder, open the hand | The button is clicked; the file moves into the folder | `vision.gesture` `"gesture":"pinch"`, `"action":"click"`, then `"drag_start"` and `"drag_end"`; `intent` `"click_point"`, `"pointer_down"`, `"pointer_up"` |
+| 24 | Notepad | Turn the head to the Edit menu, then blink twice quickly | The menu opens; one ordinary blink does nothing | `vision.gesture` `"gesture":"double_blink"`, `"action":"click"`, `"fired"`; `intent` `"action":"click_point"` |
 
 ## Notes
 

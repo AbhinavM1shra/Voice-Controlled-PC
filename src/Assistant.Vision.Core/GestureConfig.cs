@@ -371,12 +371,16 @@ public sealed record FaceConfig
     /// <summary>Smile: the microphone stays open this long for speech to start, then closes again.</summary>
     public int ListenWaitMs { get; init; } = 8000;
 
+    /// <summary>21 Dec 2026: two quick blinks click at the pointer.</summary>
+    public DoubleBlinkConfig DoubleBlink { get; init; } = new();
+
     internal void Check()
     {
         foreach (var (id, ms) in HoldMs) GestureConfig.Positive(ms, $"face.hold_ms.{id}");
         GestureConfig.Positive(ScrollEveryMs, "face.scroll_every_ms");
         GestureConfig.Positive(ScrollNotches, "face.scroll_notches");
         GestureConfig.Positive(ListenWaitMs, "face.listen_wait_ms");
+        DoubleBlink.Check();
         GestureConfig.Unit(Enter, "face.enter");
         GestureConfig.Unit(Exit, "face.exit");
         if (Exit >= Enter) throw new InvalidDataException("understand.yaml gesture.face.exit must be below face.enter.");
@@ -393,7 +397,7 @@ public sealed record FaceConfig
     }
 }
 
-/// <summary>gesture.hands (Step 6, --gesture=all only).</summary>
+/// <summary>gesture.hands (Step 6: --gesture=all and --gesture=hands).</summary>
 public sealed record HandsConfig
 {
     /// <summary>The gesture recognizer's score a hand gesture needs.</summary>

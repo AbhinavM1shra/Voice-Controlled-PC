@@ -737,3 +737,11 @@ drifted or dropped away switched apps); `hands.swipe_distance` 0.35 (strokes of 
 swipe ends where the three fingers were first lost (a hand closing flickers through poses while it
 moves). Replayed on the 14:13, 14:48 and 15:00 runs. The 15:09 run had no hand gestures: it ran
 with a bare `--gesture` (face mode).
+
+**21 Dec 2026, the head pointer and hand gestures together** (no schema change). `--gesture=all` now has the
+touchpad gestures of `--gesture=hands` (vision.gesture `two_finger_scroll`, `two_finger_point`, `three_finger_swipe`,
+`four_finger_point`, `thumb_point`), at the pointer the head moves, in place of the pinch and the open palm's stop
+(the pinch only with `hands.pinch_with_mouse`). A new face gesture outside gestures.yaml, not calibrated:
+vision.gesture `double_blink`, action `click`, as `raise_eyebrows` (an intent `click_point` on the snapped control,
+or at a still pointer; confidence 0.95), held back for the same reasons. Settings in `gesture.face.double_blink`
+(`enabled`, `rise`, `min`, `open_rise`, `max_closed_ms`, `max_gap_ms`, `baseline_ms`). Replay gives it too.

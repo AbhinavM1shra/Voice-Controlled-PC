@@ -60,7 +60,7 @@ public partial class Step10Tests
     public void The_log_lines_the_demo_quotes_name_real_gestures_reasons_and_choices()
     {
         var faceIds = FaceGestureSet.Load(GestureConfig.Default.Face, Path.Combine(AppContext.BaseDirectory, "data", "gestures.yaml")).Select(g => g.Id);
-        var gestures = faceIds.Concat(["open_palm", "thumbs_up", "thumbs_down", "pinch"]).ToHashSet();
+        var gestures = faceIds.Concat(["open_palm", "thumbs_up", "thumbs_down", "pinch", DoubleBlink.Id, "two_finger_scroll"]).ToHashSet();
         var reasons = Enum.GetValues<GestureSuppressed>().Select(Wire).ToHashSet();
         var choices = Enum.GetValues<DeixisChoice>().Select(Wire).ToHashSet();
         var sources = Enum.GetValues<PointerSource>().Select(Wire).ToHashSet();

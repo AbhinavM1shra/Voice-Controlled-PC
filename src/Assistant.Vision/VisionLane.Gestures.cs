@@ -14,6 +14,7 @@ public sealed partial class VisionLane
     private long _faceSeenTMs = long.MinValue / 4;
 
     private FaceGestures? _faces;
+    private DoubleBlink? _blink;
     private GestureCalibration? _gestureCalibration;
     private volatile bool _speaking;
     private long _speechEndedMs = long.MinValue / 4;
@@ -43,6 +44,7 @@ public sealed partial class VisionLane
     private void StartFaceGestures()
     {
         if (_engine is null || !Flag.Head) return;
+        if (_config.Face.DoubleBlink.Enabled) _blink = new DoubleBlink(_config.Face.DoubleBlink, _config.Face);
         try
         {
             var gestures = FaceGestureSet.Load(_config.Face, Path.Combine(_root, "data", "gestures.yaml") is var p && File.Exists(p) ? p : null);
@@ -68,13 +70,13 @@ public sealed partial class VisionLane
         var gesturesOn = State.GesturesOn;
         var calibrating = _gestureCalibration is not null || _head?.Calibrating == true;
         Record(result, speaking, gesturesOn, calibrating);
-        if (_faces is { } faces && _head is { } head) OnFaceFrame(result, faces, head, speaking, gesturesOn);
+        if (_head is { } head && (_faces is not null || _blink is not null)) OnFaceFrame(result, _faces, head, speaking, gesturesOn);
         if (_hands is { } hands && !calibrating)
         {
             // A face in view (with --gesture=hands, the face detector's last check): someone is at the PC, facing it.
             // With --gesture=hands a face seen in the last hands.face_grace_ms counts: the raised hand often hides it.
             if (result.FacePresent) _faceSeenTMs = result.FrameTMs;
-            var face = result.FacePresent || (!Flag.Head && (!_config.Hands.NeedFace || result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs));
+            var face = result.FacePresent || !_config.Hands.NeedFace || result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs;
             var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
             foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs))
             {
@@ -170,22 +172,29 @@ public sealed partial class VisionLane
     }
 
     /// <summary>One frame's face: calibration's step, or the gesture machines (reset while anything calibrates).</summary>
-    private void OnFaceFrame(FrameResult result, FaceGestures faces, HeadPointerDriver head, bool speaking, bool gesturesOn)
+    private void OnFaceFrame(FrameResult result, FaceGestures? faces, HeadPointerDriver head, bool speaking, bool gesturesOn)
     {
         if (_gestureCalibration is { } calibration)
         {
-            faces.Reset();
+            faces?.Reset();
+            _blink?.Reset();
             if (calibration.Add(result.Face, result.DoneTMs)) GestureCalibrationStep(calibration);
             head.ShowPrompt(calibration.Done ? null : calibration.Prompt, calibration.Progress);
             return;
         }
         if (head.Calibrating)
         {
-            faces.Reset();
+            faces?.Reset();
+            _blink?.Reset();
             return;
         }
         var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, speaking, _input.Since(_clock.NowMs));
-        foreach (var e in faces.Update(result.Face, whyNot, result.FrameTMs)) Handle(e, head);
+        if (faces is not null)
+        {
+            foreach (var e in faces.Update(result.Face, whyNot, result.FrameTMs)) Handle(e, head);
+        }
+        // 21 Dec 2026: two quick blinks click, as raised eyebrows do.
+        if (_blink?.Update(result.Face, whyNot, result.FrameTMs) is { } blink) Handle(blink, head);
     }
 
     private void GestureCalibrationStep(GestureCalibration calibration)
@@ -290,12 +299,13 @@ public sealed partial class VisionLane
     /// <summary>The console's face gesture line: on or off, ranges, the values now, the last fired.</summary>
     private string? FaceStatusLine()
     {
-        if (_faces is not { } faces) return null;
+        var blink = _blink is { } b ? $"; eyes {b.Value:0.00} (at rest {b.Rest:0.00}; blink twice to click)" : "";
+        if (_faces is not { } faces) return blink.Length > 0 ? $"  Face gestures: {(State.GesturesOn ? "on" : "off")}{blink}." : null;
         var ranges = faces.Ranges is { Count: > 0 } r
             ? "calibrated" + (faces.Gestures.Where(g => r.TryGetValue(g.Id, out var range) && !g.Usable(range, _config.Calibration.MinGestureRange)).Select(g => g.Id).ToList() is { Count: > 0 } left
                 ? $" ({string.Join(", ", left)} left out)" : "")
             : "default ranges (say \"calibrate\")";
         var values = string.Join(", ", faces.Gestures.Select((g, i) => $"{g.Id} {Math.Max(0, faces.Values[i]):0.00}"));
-        return $"  Face gestures: {(State.GesturesOn ? "on" : "off")}, {ranges}; now {values}" + (_lastFired is { } last ? $"; last fired: {last}." : ".");
+        return $"  Face gestures: {(State.GesturesOn ? "on" : "off")}, {ranges}; now {values}{blink}" + (_lastFired is { } last ? $"; last fired: {last}." : ".");
     }
 }

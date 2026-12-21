@@ -229,6 +229,7 @@ public static class VisionReplay
     public static List<ReplayEvent> Run(IEnumerable<VisionFrame> frames, GestureConfig config, IReadOnlyList<FaceGestureDef> faceGestures)
     {
         var faces = new FaceGestures(faceGestures, config.Face, config.Calibration);
+        var blink = config.Face.DoubleBlink.Enabled ? new DoubleBlink(config.Face.DoubleBlink, config.Face) : null;
         var hands = new HandGestures(config.Hands);
         var events = new List<ReplayEvent>();
         foreach (var frame in frames)
@@ -238,12 +239,15 @@ public static class VisionReplay
             if (frame.Calibrating)
             {
                 faces.Reset();
+                blink?.Reset();
                 continue;
             }
             var face = VisionStream.Face(frame);
             var whyNot = FaceGestures.WhyNot(face, config.Face, frame.GesturesOn, frame.Speaking);
             foreach (var e in faces.Update(face, whyNot, frame.TMs))
                 events.Add(new ReplayEvent(frame.TMs, e.Gesture.Id, e.Outcome, e.Reason, FaceGestureDef.Wire(e.Gesture.Action)));
+            if (blink?.Update(face, whyNot, frame.TMs) is { } b)
+                events.Add(new ReplayEvent(frame.TMs, b.Gesture.Id, b.Outcome, b.Reason, FaceGestureDef.Wire(b.Gesture.Action)));
             foreach (var e in hands.Update(VisionStream.Hand(frame), HandGestures.WhyNot(frame.GesturesOn, face is not null || frame.FacesSeen > 0), frame.TMs))
                 events.Add(new ReplayEvent(frame.TMs, e.Gesture, e.Outcome, e.Reason, e.ActionWire));
         }

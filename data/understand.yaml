@@ -135,7 +135,15 @@ gesture:
     scroll_every_ms: 400       # a tilt held on scrolls again this often ...
     scroll_notches: 2          # ... this many wheel notches
     listen_wait_ms: 8000       # smile: the microphone open this long for speech to start
-  hands:                       # --gesture=all only
+    double_blink:              # two quick blinks: a click at the pointer, as raised eyebrows (with --gesture and --gesture=all)
+      enabled: true
+      rise: 0.3                # eyes closed: eyeBlinkLeft/Right this much above the eyes at rest ...
+      min: 0.4                 # ... and at least this (ordinary blinks peak at 0.2-0.6)
+      open_rise: 0.15          # open again below this much above rest
+      max_closed_ms: 500       # a blink is closed at most this long (longer: eyes resting)
+      max_gap_ms: 600          # the second blink starts at most this long after the first ends
+      baseline_ms: 2000        # the eyes at rest: the median of this long
+  hands:                       # --gesture=all (at the head pointer) and --gesture=hands (at the mouse)
     min_score: 0.6             # the gesture recognizer's score
     min_presence: 0.5
     pinch_enter: 0.25          # thumb tip to index tip / hand size
@@ -145,9 +153,9 @@ gesture:
     refractory_ms: 800
     quiet_after_input_ms: 1500 # not this soon after the user's own key, mouse button or mouse move (hands on them look like pinches)
     face_check_ms: 500         # --gesture=hands: the face detector alone looks for a face this often
-    pinch_with_mouse: false    # --gesture=hands: pinch clicks / drags at the mouse (off: hands at the keyboard read as pinches)
-    seen_hold_ms: 300          # --gesture=hands: the console says what the camera sees of the hand once it holds this long (0: never)
-    # Touchpad gestures (--gesture=hands): one or two fingers (index, middle) pointing up / down scroll, two pointing right / left
+    pinch_with_mouse: false    # pinch clicks / drags at the pointer (off: hands at the keyboard read as pinches)
+    seen_hold_ms: 300          # the console says what the camera sees of the hand once it holds this long (0: never)
+    # Touchpad gestures (--gesture=hands, and --gesture=all since 21 Dec 2026): one or two fingers (index, middle) pointing up / down scroll, two pointing right / left
     # change tab (Ctrl+Tab / Ctrl+Shift+Tab); three fingers swiped right / left change app (Alt+Tab / Alt+Shift+Tab); four
     # held straight up: Task View (Win+Tab), pointing down: the desktop (Win+D); the thumb out pointing left: back
     # (Alt+Left), right: forward (Alt+Right). With them the open palm is no stop.
