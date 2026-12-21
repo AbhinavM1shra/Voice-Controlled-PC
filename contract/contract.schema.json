@@ -1715,9 +1715,10 @@
           "enum": [
             "mouse",
             "face",
-            "all"
+            "all",
+            "hands"
           ],
-          "description": "--gesture=mouse, --gesture, --gesture=all."
+          "description": "--gesture=mouse, --gesture, --gesture=all, --gesture=hands (21 Dec 2026: the camera and hand gestures only, at the mouse pointer)."
         },
         "record": {
           "type": "boolean",
@@ -2350,6 +2351,11 @@
               }
             }
           ]
+        },
+        "faces_seen": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "--gesture=hands (21 Dec 2026): faces the face detector saw at its last check (face is null there: no face mesh runs). Left out in the other modes."
         }
       },
       "required": [

@@ -165,13 +165,15 @@ public sealed class DecodeWatch(PerformanceConfig config)
 /// every other frame; 3, hand gestures off (with --gesture=all only). Back up one level after
 /// performance.step_up_after_s with neither.
 /// </summary>
-public sealed class StepDowns(PerformanceConfig config, double statsEveryS, bool hands)
+/// <param name="head">The face mesh and blendshapes run (--gesture, --gesture=all). With --gesture=hands there are no
+/// blendshapes to thin and the hands are the whole point, so only step-down 1 applies.</param>
+public sealed class StepDowns(PerformanceConfig config, double statsEveryS, bool hands, bool head = true)
 {
     private int _good;
 
     public int Level { get; private set; }
 
-    public int Max => hands ? 3 : 2;
+    public int Max => !head ? 1 : hands ? 3 : 2;
 
     /// <summary>One stats period. The new level and why when it changed; null when it did not.</summary>
     /// <param name="fps">Frames handled plus frames left out on purpose, a second.</param>

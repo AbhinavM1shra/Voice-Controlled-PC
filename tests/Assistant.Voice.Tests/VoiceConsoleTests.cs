@@ -330,6 +330,7 @@ public class VoiceOptionsTests
     [InlineData(new[] { "--gesture=mouse" }, Assistant.Vision.GestureMode.Mouse, false)]
     [InlineData(new[] { "--gesture=all", "--gesture-record" }, Assistant.Vision.GestureMode.All, true)]
     [InlineData(new[] { "--gesture-record", "--hands-free", "--gesture" }, Assistant.Vision.GestureMode.Face, true)]
+    [InlineData(new[] { "--gesture=hands" }, Assistant.Vision.GestureMode.Hands, false)]
     public void Gesture_flags(string[] args, Assistant.Vision.GestureMode mode, bool record)
     {
         var options = VoiceOptions.Parse(args);

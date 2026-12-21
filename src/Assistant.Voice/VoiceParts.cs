@@ -98,7 +98,7 @@ public sealed record VoiceOptions
     /// <summary>--mic-mode: Windows capture processing (speech, communications, default, raw); null: speech.</summary>
     public string? MicMode { get; init; }
     /// <summary>
-    /// Vision lane (18 Dec 2026): --gesture, --gesture=mouse, --gesture=all, --gesture-record. Off by default: then
+    /// Vision lane (18 Dec 2026): --gesture, --gesture=mouse, --gesture=all, --gesture=hands (21 Dec), --gesture-record. Off by default: then
     /// nothing vision-related loads (no camera, no models, no threads, no commands).
     /// </summary>
     public Assistant.Vision.GestureFlag Gesture { get; init; } = Assistant.Vision.GestureFlag.None;

@@ -98,8 +98,9 @@ public static class VisionStream
 {
     /// <summary>A frame's numbers (rounded to 4 places).</summary>
     public static VisionFrame Frame(string session, int number, long tMs, FaceObservation? face, HandObservation? hand, bool speaking, bool gesturesOn,
-        bool pointerOn, bool calibrating, (int X, int Y)? cursor, IReadOnlyDictionary<string, GestureRange>? ranges) => new()
+        bool pointerOn, bool calibrating, (int X, int Y)? cursor, IReadOnlyDictionary<string, GestureRange>? ranges, int? facesSeen = null) => new()
     {
+        FacesSeen = facesSeen,
         TMs = tMs,
         Session = session,
         Frame = number,
@@ -191,7 +192,7 @@ public static class VisionReplay
             var whyNot = FaceGestures.WhyNot(face, config.Face, frame.GesturesOn, frame.Speaking);
             foreach (var e in faces.Update(face, whyNot, frame.TMs))
                 events.Add(new ReplayEvent(frame.TMs, e.Gesture.Id, e.Outcome, e.Reason, FaceGestureDef.Wire(e.Gesture.Action)));
-            foreach (var e in hands.Update(VisionStream.Hand(frame), HandGestures.WhyNot(frame.GesturesOn, face is not null), frame.TMs))
+            foreach (var e in hands.Update(VisionStream.Hand(frame), HandGestures.WhyNot(frame.GesturesOn, face is not null || frame.FacesSeen > 0), frame.TMs))
                 events.Add(new ReplayEvent(frame.TMs, e.Gesture, e.Outcome, e.Reason, e.ActionWire));
         }
         return events;

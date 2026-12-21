@@ -85,7 +85,9 @@ public sealed partial class VisionLane : IAsyncDisposable
         };
         if (Flag.Camera) lines.Add($"  {VisionState.CameraNotice}");
         if (Flag.Record) lines.Add($"  --gesture-record: the gesture stream (head angles, face and hand scores; numbers only, no images, no landmarks) goes to {VisionStreamWriter.DefaultPath(_root, _log.Session)}.");
-        lines.Add($"  Vision commands: camera on/off, gestures on/off, pointer on/off, recenter, calibrate, dwell on/off; {_config.Hotkey}: the camera on and off.");
+        lines.Add(Flag.Head
+            ? $"  Vision commands: camera on/off, gestures on/off, pointer on/off, recenter, calibrate, dwell on/off; {_config.Hotkey}: the camera on and off."
+            : $"  Vision commands: camera on/off, gestures on/off; {_config.Hotkey}: the camera on and off.");
         return lines;
     }
 
@@ -93,6 +95,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     {
         GestureMode.Mouse => "point with the mouse and say \"click this\"; no camera",
         GestureMode.Face => "camera, head pointer, face gestures, point and speak",
+        GestureMode.Hands => "camera and hand gestures at the mouse pointer (no head pointer, no calibration, no face gestures); point with the mouse and speak",
         _ => "camera, head pointer, face and hand gestures, point and speak",
     };
 
@@ -107,14 +110,17 @@ public sealed partial class VisionLane : IAsyncDisposable
         _mouse = new Ticker("Vision mouse samples", _config.Deixis.SampleHz, SampleMouse);
         // Step 3: the camera and the models (not with --gesture=mouse).
         if (!Flag.Camera) return;
-        _engine = new VisionEngine(_config, Flag.Mode == GestureMode.All, _clock, _root);
+        _engine = new VisionEngine(_config, Flag.Hands, _clock, _root, faceMesh: Flag.Head);
         _engine.Failed += message => _say(message, true);
-        // Step 4: the head pointer, the overlay and dwell clicks.
-        _head = new HeadPointerDriver(_config, _clock, new ProfileStore(), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
-        _head.CalibrationEnded += HeadCalibrated;
-        _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
-        // Step 9: the head pointer moves as soon as the face is done, before the hand models.
-        _engine.FaceObserved += _head.OnFrame;
+        // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
+        if (Flag.Head)
+        {
+            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
+            _head.CalibrationEnded += HeadCalibrated;
+            _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
+            // Step 9: the head pointer moves as soon as the face is done, before the hand models.
+            _engine.FaceObserved += _head.OnFrame;
+        }
         // Step 5: face gestures, after the head pointer on each frame; Step 6: hand gestures with --gesture=all.
         StartFaceGestures();
         StartHandGestures();
@@ -389,11 +395,16 @@ public sealed partial class VisionLane : IAsyncDisposable
             lines.Add($"  Face: presence {face.Presence:0.00}, {face.Faces} in view; yaw {face.Pose.Yaw:0}, pitch {face.Pose.Pitch:0}, roll {face.Pose.Roll:0} " +
                 $"(turned {face.Pose.Turned:0}); " + string.Join(", ", shapes.Select(n => $"{n} {face.Blendshape(n):0.00}")));
         }
+        else if (last?.FacesSeen is { } seen && State.CameraOn)
+        {
+            // --gesture=hands: the face detector alone, every hands.face_check_ms.
+            lines.Add(seen > 0 ? $"  Face: {seen} in view (face detector only: no head pointer, no face gestures)." : "  Face: none in view: hand gestures wait for one.");
+        }
         else if (State.CameraOn)
         {
             lines.Add("  Face: none in view.");
         }
-        if (Flag.Mode == GestureMode.All)
+        if (Flag.Hands)
         {
             lines.Add(last?.Hand is { } hand
                 ? $"  Hand: presence {hand.Presence:0.00}, {hand.Gesture} {hand.GestureScore:0.00}, pinch {hand.Pinch:0.00}."

@@ -179,11 +179,14 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
     }
 
     /// <summary>The faces BlazeFace finds, best first.</summary>
-    public List<Detection> Detect(VideoFrame frame)
+    public List<Detection> Detect(VideoFrame frame) => DetectFaces(detector, frame, _detectorInput);
+
+    /// <summary>BlazeFace on one frame (<paramref name="input"/>: its 128 x 128 x 3 buffer): the faces, best first.</summary>
+    internal static List<Detection> DetectFaces(IVisionModel detector, VideoFrame frame, float[] input)
     {
         var letterbox = Letterbox.For(frame.Width, frame.Height, SsdOptions.Face.InputSize);
-        ImageSampler.Crop(frame, letterbox.Roi(frame.Width, frame.Height), SsdOptions.Face.InputSize, SsdOptions.Face.InputSize, _detectorInput, -1f, 1f, zeroBorder: true);
-        var outputs = detector.Run(_detectorInput);
+        ImageSampler.Crop(frame, letterbox.Roi(frame.Width, frame.Height), SsdOptions.Face.InputSize, SsdOptions.Face.InputSize, input, -1f, 1f, zeroBorder: true);
+        var outputs = detector.Run(input);
         var found = Ssd.Decode(outputs[0], outputs[1], Anchors, SsdOptions.Face, letterbox, MinDetection);
         return Ssd.WeightedNms(found, NmsThreshold);
     }
@@ -207,5 +210,35 @@ public sealed class FaceTracker(IVisionModel detector, IVisionModel mesh, IVisio
             landmarks[i * 3 + 2] = raw[i * 3 + 2] / inputSize / normalizeZ * rect.W;
         }
         return landmarks;
+    }
+}
+
+/// <summary>
+/// --gesture=hands (21 Dec 2026): is anyone there? The face detector alone, every <paramref name="everyMs"/> (no face
+/// mesh, no blendshapes): how many faces at <paramref name="countMinScore"/> or more. Hand gestures need one; none
+/// for camera.idle_off_minutes turns the camera off.
+/// </summary>
+public sealed class FacePresence(IVisionModel detector, double countMinScore, int everyMs)
+{
+    private readonly float[] _input = new float[SsdOptions.Face.InputSize * SsdOptions.Face.InputSize * 3];
+    private long _checkedTMs = long.MinValue / 4;
+
+    /// <summary>Faces seen at the last check (0 before the first).</summary>
+    public int Faces { get; private set; }
+
+    /// <summary>Checks this frame when the last check is <paramref name="everyMs"/> old; the count either way.</summary>
+    public int Update(VideoFrame frame)
+    {
+        if (frame.TMs - _checkedTMs < everyMs) return Faces;
+        _checkedTMs = frame.TMs;
+        Faces = FaceTracker.DetectFaces(detector, frame, _input).Count(f => f.Score >= countMinScore);
+        return Faces;
+    }
+
+    /// <summary>The camera went off: the next frame is checked.</summary>
+    public void Reset()
+    {
+        _checkedTMs = long.MinValue / 4;
+        Faces = 0;
     }
 }

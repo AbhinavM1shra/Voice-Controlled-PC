@@ -20,7 +20,7 @@ public sealed class VisionCheck : IDisposable
     public VisionCheck(string modelsFolder, string devices, string cacheFolder, bool hands)
     {
         _models = VisionModels.Load(modelsFolder, devices.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), cacheFolder, hands);
-        _face = new FaceTracker(_models.FaceDetector, _models.FaceMesh, _models.Blendshapes, new ModelsConfig());
+        _face = new FaceTracker(_models.FaceDetector, _models.FaceMesh!, _models.Blendshapes, new ModelsConfig());
         if (hands) _hand = new HandTracker(_models.PalmDetector!, _models.HandLandmarks!, _models.Embedder, _models.Classifier, new HandsConfig());
     }
 

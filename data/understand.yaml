@@ -144,6 +144,7 @@ gesture:
     pinch_drag_ms: 600         # held this long: mouse down; the head moves the pointer; open: mouse up
     refractory_ms: 800
     quiet_after_input_ms: 1500 # not this soon after the user's own key, mouse button or mouse move (hands on them look like pinches)
+    face_check_ms: 500         # --gesture=hands: the face detector alone looks for a face this often
     hold_ms:
       open_palm: 400           # stop
       thumbs_up: 500           # yes to Block 9's question (a risky one wants a spoken yes)

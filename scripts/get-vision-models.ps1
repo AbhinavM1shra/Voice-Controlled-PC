@@ -1,8 +1,8 @@
 # Downloads the vision lane's models (gesture control, --gesture) into ..\models\vision and checks every file
 # against pinned SHA-256 hashes. Not needed without --gesture. Licences: docs\models.md.
 #   face_landmarker.task     BlazeFace short range, Face Mesh v2 (478 landmarks), blendshapes v2 (52 scores)
-#   hand_landmarker.task     palm detector, hand landmarks (21) (--gesture=all)
-#   gesture_recognizer.task  gesture embedder and canned classifier (--gesture=all)
+#   hand_landmarker.task     palm detector, hand landmarks (21) (--gesture=all, --gesture=hands)
+#   gesture_recognizer.task  gesture embedder and canned classifier (--gesture=all, --gesture=hands)
 # All three from Google's MediaPipe model bucket, float16, version 1. The .task files are zip archives; the
 # .tflite files inside are what the lane loads (OpenVINO reads TensorFlow Lite directly); the .task files are kept
 # too, for tools\vision-check (MediaPipe's own Python package loads them).

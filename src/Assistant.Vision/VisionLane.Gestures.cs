@@ -40,7 +40,7 @@ public sealed partial class VisionLane
 
     private void StartFaceGestures()
     {
-        if (_engine is null) return;
+        if (_engine is null || !Flag.Head) return;
         try
         {
             var gestures = FaceGestureSet.Load(_config.Face, Path.Combine(_root, "data", "gestures.yaml") is var p && File.Exists(p) ? p : null);
@@ -59,19 +59,19 @@ public sealed partial class VisionLane
     /// </summary>
     private void OnGestureFrame(FrameResult result)
     {
-        if (_head is not { } head) return;
         FaceSeen(result);
         // Step 9: the user's own keyboard and mouse (gestures give way to them).
-        _input.Poll(_clock.NowMs, head.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true);
+        _input.Poll(_clock.NowMs, _head?.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true);
         var speaking = Speaking(_clock.NowMs);
         var gesturesOn = State.GesturesOn;
-        var calibrating = _gestureCalibration is not null || head.Calibrating;
+        var calibrating = _gestureCalibration is not null || _head?.Calibrating == true;
         Record(result, speaking, gesturesOn, calibrating);
-        if (_faces is { } faces) OnFaceFrame(result, faces, head, speaking, gesturesOn);
+        if (_faces is { } faces && _head is { } head) OnFaceFrame(result, faces, head, speaking, gesturesOn);
         if (_hands is { } hands && !calibrating)
         {
-            var whyNot = HandGestures.WhyNot(gesturesOn, result.Face is not null, _config.Hands, _input.Since(_clock.NowMs));
-            foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e, head);
+            // A face in view (with --gesture=hands, the face detector's last check): someone is at the PC, facing it.
+            var whyNot = HandGestures.WhyNot(gesturesOn, result.FacePresent, _config.Hands, _input.Since(_clock.NowMs));
+            foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e);
         }
     }
 

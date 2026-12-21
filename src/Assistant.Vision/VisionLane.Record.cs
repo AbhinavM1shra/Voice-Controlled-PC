@@ -38,7 +38,7 @@ public sealed partial class VisionLane
         _recordedRanges = ranges;
         _rangesWritten = true;
         stream.Write(VisionStream.Frame(_log.Session, stream.Next(), result.FrameTMs, result.Face, result.Hand, speaking, gesturesOn, State.PointerOn,
-            calibrating, Cursor.Position(), changed ? ranges ?? new Dictionary<string, GestureRange>() : null));
+            calibrating, Cursor.Position(), changed ? ranges ?? new Dictionary<string, GestureRange>() : null, result.FacesSeen));
     }
 
     /// <summary>--gesture=mouse: a frame per pointer sample, no face, no hand.</summary>

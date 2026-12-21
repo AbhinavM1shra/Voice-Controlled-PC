@@ -209,6 +209,9 @@ public sealed record VisionFrame : IContractMessage
     public required IReadOnlyList<int>? Cursor { get; init; }
     /// <summary>The user's calibrated gesture ranges, id to [neutral, max]: on the first frame and when they change; null otherwise.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<double>>? Ranges { get; init; }
+    /// <summary>--gesture=hands (21 Dec 2026): faces the face detector saw at its last check (face is null there: no face mesh runs).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FacesSeen { get; init; }
 }
 
 /// <summary>A frame's face: numbers only.</summary>

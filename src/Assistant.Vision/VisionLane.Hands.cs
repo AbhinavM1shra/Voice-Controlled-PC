@@ -3,10 +3,12 @@ using Assistant.Contracts;
 namespace Assistant.Vision;
 
 /// <summary>
-/// Step 6 (--gesture=all): hand gestures. Open palm is stop, straight onto Block 8; thumbs up and down answer Block
-/// 9's question through the voice session (a risky one wants a spoken yes); a short pinch clicks; a long pinch
-/// holds the left button down while the head moves the pointer, and opening it lets go. Not held back by speech;
-/// they need a hand in the frame and a face. Every gesture held long enough is a vision.gesture line.
+/// Step 6 (--gesture=all, and --gesture=hands since 21 Dec 2026): hand gestures. Open palm is stop, straight onto
+/// Block 8; thumbs up and down answer Block 9's question through the voice session (a risky one wants a spoken yes);
+/// a short pinch clicks; a long pinch holds the left button down while the pointer moves, and opening it lets go.
+/// The pointer is the head pointer with --gesture=all, the mouse with --gesture=hands (the control under it is the
+/// target, so Block 9 still asks about a Send button). Not held back by speech; they need a hand in the frame and a
+/// face. Every gesture held long enough is a vision.gesture line.
 /// </summary>
 public sealed partial class VisionLane
 {
@@ -23,11 +25,11 @@ public sealed partial class VisionLane
 
     private void StartHandGestures()
     {
-        if (_engine is null || Flag.Mode != GestureMode.All) return;
+        if (_engine is null || !Flag.Hands) return;
         _hands = new HandGestures(_config.Hands);
     }
 
-    private void HandleHand(HandGestureEvent e, HeadPointerDriver head)
+    private void HandleHand(HandGestureEvent e)
     {
         if (e.Outcome == GestureOutcome.Suppressed)
         {
@@ -39,22 +41,31 @@ public sealed partial class VisionLane
         switch (e.Action)
         {
             case HandAction.Yes or HandAction.No:
-                head.ShowLabel(e.Action == HandAction.Yes ? "Yes" : "No");
+                _head?.ShowLabel(e.Action == HandAction.Yes ? "Yes" : "No");
                 _ = AnswerAsync(e);
                 return;
             case HandAction.Stop:
-                head.ShowLabel("Stop");
-                if (PublishNow is { } now2 && GestureIntents.ForHand(e, Pointer(head), null, now) is { } stop)
+                _head?.ShowLabel("Stop");
+                if (PublishNow is { } now2 && GestureIntents.ForHand(e, Pointer(), null, now) is { } stop)
                     _ = PublishHandAsync(e, stop, "open palm: stop", now2);
                 return;
         }
-        var target = State.PointerOn ? head.Target : null;
-        if (e.Action == HandAction.Click && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)
+        var pointer = Pointer();
+        ControlRef? target;
+        if (_head is { } head)
         {
-            LogHand(e, null, blocked);
-            return;
+            target = State.PointerOn ? head.Target : null;
+            if (e.Action == HandAction.Click && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)
+            {
+                LogHand(e, null, blocked);
+                return;
+            }
         }
-        var pointer = Pointer(head);
+        else
+        {
+            // --gesture=hands: the mouse points where the user put it; the control under it, if one is known.
+            target = _live?.At(pointer.X, pointer.Y);
+        }
         // The drop is where the pointer is, not the control it snapped to.
         var on = e.Action == HandAction.DragEnd ? null : target;
         if (Publish is not { } publish || GestureIntents.ForHand(e, pointer, on, now) is not { } intent)
@@ -63,18 +74,19 @@ public sealed partial class VisionLane
             LogHand(e, null, null);
             return;
         }
-        head.ShowLabel(e.Action switch { HandAction.Click => "Click", HandAction.DragStart => "Drag", _ => "Drop" });
+        _head?.ShowLabel(e.Action switch { HandAction.Click => "Click", HandAction.DragStart => "Drag", _ => "Drop" });
         var where = on is null ? $"at {pointer.X},{pointer.Y}" : $"on {ControlKinds.Describe(on)}";
         var line = e.Action switch
         {
             HandAction.Click => $"pinch: click {where}",
-            HandAction.DragStart => $"pinch held: button down {where}; move the head to drag, open the pinch to drop",
+            HandAction.DragStart => $"pinch held: button down {where}; move the {(_head is null ? "mouse" : "head")} to drag, open the pinch to drop",
             _ => $"pinch opened: button up {where}",
         };
         _ = PublishHandAsync(e, intent, line, publish);
     }
 
-    private (int X, int Y) Pointer(HeadPointerDriver head) => (State.PointerOn ? head.Point : null) ?? Cursor.Position() ?? (0, 0);
+    /// <summary>Where a hand gesture acts: the head pointer's point when it runs and is on, else the mouse cursor.</summary>
+    private (int X, int Y) Pointer() => (_head is { } head && State.PointerOn ? head.Point : null) ?? Cursor.Position() ?? (0, 0);
 
     private async Task PublishHandAsync(HandGestureEvent e, Intent intent, string line, Func<Intent, string, Task<ActionResult?>> publish)
     {
@@ -118,9 +130,9 @@ public sealed partial class VisionLane
     /// </summary>
     public async Task ReleaseHeldButtonAsync()
     {
-        if (_hands is not { Dragging: true } hands || Publish is not { } publish || _head is not { } head) return;
+        if (_hands is not { Dragging: true } hands || Publish is not { } publish) return;
         hands.DragEnded();
-        var up = GestureIntents.ForHand(new HandGestureEvent("pinch", HandAction.DragEnd, GestureOutcome.Fired, null, 0, 0, 0.95), Pointer(head), null, _clock.NowMs)!;
+        var up = GestureIntents.ForHand(new HandGestureEvent("pinch", HandAction.DragEnd, GestureOutcome.Fired, null, 0, 0, 0.95), Pointer(), null, _clock.NowMs)!;
         try
         {
             await publish(up, "ending: button up").WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);

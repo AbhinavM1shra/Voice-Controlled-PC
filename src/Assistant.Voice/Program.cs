@@ -77,6 +77,8 @@ const string Usage = """
                          while looking; settings in data/understand.yaml gesture:, gestures in data/gestures.yaml
       --gesture=mouse    only "click this" / "scroll here" said while pointing with the mouse (no camera)
       --gesture=all      --gesture plus hand gestures (open palm stops, thumbs up / down answer, pinch clicks)
+      --gesture=hands    the camera and hand gestures only, at the mouse pointer: no head pointer, no
+                         calibration, no face gestures
       --gesture-record   with one of those: also write the gesture stream (numbers only, never images)
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive

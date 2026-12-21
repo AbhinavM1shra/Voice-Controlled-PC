@@ -57,7 +57,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--feedback` | Feedback mode for testing dictation: see [Feedback mode](#feedback-mode). Writes the dictated words to `demo/output/feedback/`. |
 | `--no-ocr` | Never add OCR text to the controls commands can click (see "OCR (screen text)"). |
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
-| `--gesture`, `--gesture=mouse`, `--gesture=all` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
+| `--gesture`, `--gesture=mouse`, `--gesture=all`, `--gesture=hands` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
 | `--gesture-record` | With one of those: also write the gesture stream (numbers only, never images). |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
@@ -188,6 +188,7 @@ gestures wait a moment after you type or use the mouse yourself.
 | `--gesture=mouse` | "click this", "open this", "what is this", "click here", "drag this here"... said while pointing with the mouse. No camera. |
 | `--gesture` | The camera, the head pointer, face gestures, and pointing with the head. |
 | `--gesture=all` | All of that, and hand gestures. |
+| `--gesture=hands` | The camera and hand gestures only, at the mouse pointer. No head pointer, no calibration, no face gestures: the mouse stays yours, and gestures work a few seconds after start. |
 | `--gesture-record` | With one of those: also write the numbers-only gesture stream to `demo/output/vision/` (for tests). |
 
 **Privacy.** Camera frames stay in memory, are never written to disk and never leave the process. No face
@@ -220,9 +221,9 @@ of the screen says. Say "calibrate" to do it again. Until then the pointer uses 
 | Open mouth, silently | 600 ms | pause or resume the head pointer |
 | Smile | 700 ms | listen for one sentence without the talk key |
 | Tilt head right / left | 500 ms | scroll down / up at the pointer, again every 0.4 s while tilted |
-| Open palm (`--gesture=all`) | 400 ms | stop, as saying "stop" |
-| Thumbs up / down (`--gesture=all`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
-| Pinch (`--gesture=all`) | 150 ms | click; held 600 ms: mouse down, move the head, open the hand: mouse up (drag) |
+| Open palm (`--gesture=all`, `--gesture=hands`) | 400 ms | stop, as saying "stop" |
+| Thumbs up / down (`--gesture=all`, `--gesture=hands`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
+| Pinch (`--gesture=all`, `--gesture=hands`) | 150 ms | click at the pointer (the head pointer, or with `--gesture=hands` the mouse); held 600 ms: mouse down, move the pointer, open the hand: mouse up (drag) |
 
 **Voice commands** (said alone): "camera on" / "camera off" (also **Ctrl+Alt+X**),
 "gestures on" / "gestures off", "pointer on" / "pointer off", "recenter", "calibrate",

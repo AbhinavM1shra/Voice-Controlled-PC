@@ -3,11 +3,6 @@ using Assistant.Contracts;
 
 namespace Assistant.Vision;
 
-/// <summary>What the frame thread made of one frame: numbers only (the frame itself is already reused).</summary>
-/// <param name="FrameTMs">When the camera took it (app clock).</param>
-/// <param name="DoneTMs">When the models were done with it (app clock).</param>
-public sealed record FrameResult(long FrameTMs, long DoneTMs, FaceObservation? Face, HandObservation? Hand);
-
 /// <summary>The frame thread's numbers since the last <see cref="VisionEngine.TakeStats"/>.</summary>
 /// <param name="Skipped">Frames left out on purpose (Step 9's step-down 1, while someone speaks); Fps does not count them.</param>
 /// <param name="CameraDelayP50Ms">Step 9: from the camera taking a frame to the frame reaching the lane (the camera's and Windows' share).</param>
@@ -32,6 +27,8 @@ public sealed class VisionEngine : IAsyncDisposable
     private readonly List<double> _delays = [];
     private VisionModels? _models;
     private FaceTracker? _face;
+    private FacePresence? _presence;
+    private readonly bool _faceMesh;
     private HandTracker? _hand;
     private Camera? _camera;
     private Thread? _thread;
@@ -48,10 +45,12 @@ public sealed class VisionEngine : IAsyncDisposable
     private int _handlerErrors;
 
     /// <param name="root">The repository's top folder: gesture.models.folder and cache_folder are under it unless absolute.</param>
-    public VisionEngine(GestureConfig config, bool hands, IClock clock, string root)
+    /// <param name="faceMesh">The face mesh and blendshapes run (head pointer, face gestures); without (--gesture=hands) only the face detector, every hands.face_check_ms.</param>
+    public VisionEngine(GestureConfig config, bool hands, IClock clock, string root, bool faceMesh = true)
     {
         _config = config;
         _hands = hands;
+        _faceMesh = faceMesh;
         _clock = clock;
         _root = root;
     }
@@ -108,15 +107,23 @@ public sealed class VisionEngine : IAsyncDisposable
             if (_running) return;
             if (_models is null)
             {
-                var models = await Task.Run(() => VisionModels.Load(Under(_config.Models.Folder), _config.Models.Devices, Under(_config.Models.CacheFolder), _hands), cancel)
+                var models = await Task.Run(() => VisionModels.Load(Under(_config.Models.Folder), _config.Models.Devices, Under(_config.Models.CacheFolder), _hands, _faceMesh), cancel)
                     .ConfigureAwait(false);
                 _models = models;
-                _face = new FaceTracker(models.FaceDetector, models.FaceMesh, models.Blendshapes, _config.Models, _config.Face.MinPresence);
-                _face.BlendshapesEvery = _stepDown >= 2 ? 2 : 1;
+                if (models.FaceMesh is { } mesh)
+                {
+                    _face = new FaceTracker(models.FaceDetector, mesh, models.Blendshapes, _config.Models, _config.Face.MinPresence);
+                    _face.BlendshapesEvery = _stepDown >= 2 ? 2 : 1;
+                }
+                else
+                {
+                    _presence = new FacePresence(models.FaceDetector, _config.Face.MinPresence, _config.Hands.FaceCheckMs);
+                }
                 if (_hands) _hand = new HandTracker(models.PalmDetector!, models.HandLandmarks!, models.Embedder, models.Classifier, _config.Hands);
             }
             _camera = await Vision.Camera.OpenAsync(_config.Camera, _clock, cancel).ConfigureAwait(false);
-            _face!.Reset();
+            _face?.Reset();
+            _presence?.Reset();
             _hand?.Reset();
             _running = true;
             lock (_statsGate)
@@ -177,15 +184,17 @@ public sealed class VisionEngine : IAsyncDisposable
             var arrivedTMs = frame.ArrivedTMs;
             FaceObservation? face = null;
             HandObservation? hand = null;
+            int? facesSeen = null;
             try
             {
-                face = _face!.Process(frame);
+                if (_face is not null) face = _face.Process(frame);
+                else if (_presence is not null) facesSeen = _presence.Update(frame);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 if (_errors++ % 100 == 0) Failed?.Invoke($"a frame failed in the models: {e.Message.Split('\n')[0].Trim()}");
             }
-            Notify(FaceObserved, new FrameResult(frame.TMs, _clock.NowMs, face, null));
+            Notify(FaceObserved, new FrameResult(frame.TMs, _clock.NowMs, face, null) { FacesSeen = facesSeen });
             try
             {
                 if (_hand is not null && _stepDown < 3) hand = _hand.Process(frame);
@@ -198,7 +207,7 @@ public sealed class VisionEngine : IAsyncDisposable
             {
                 camera.Return(frame);
             }
-            var result = new FrameResult(frame.TMs, _clock.NowMs, face, hand);
+            var result = new FrameResult(frame.TMs, _clock.NowMs, face, hand) { FacesSeen = facesSeen };
             Last = result;
             Interlocked.Increment(ref _frames);
             lock (_statsGate)

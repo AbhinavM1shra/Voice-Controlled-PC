@@ -20,8 +20,9 @@ public sealed class VisionModels : IDisposable
     private VisionModels(Core core) => _core = core;
 
     public required IVisionModel FaceDetector { get; init; }
-    public required IVisionModel FaceMesh { get; init; }
-    public required IVisionModel Blendshapes { get; init; }
+    /// <summary>Null with --gesture=hands (the face detector alone runs there).</summary>
+    public IVisionModel? FaceMesh { get; init; }
+    public IVisionModel? Blendshapes { get; init; }
     public IVisionModel? PalmDetector { get; init; }
     public IVisionModel? HandLandmarks { get; init; }
     public IVisionModel? Embedder { get; init; }
@@ -37,11 +38,12 @@ public sealed class VisionModels : IDisposable
     public long LoadMs { get; private init; }
 
     /// <param name="folder">Where scripts/get-vision-models.ps1 put the .tflite files.</param>
-    /// <param name="hands">Load the hand models too (--gesture=all).</param>
-    public static VisionModels Load(string folder, IReadOnlyList<string> devices, string cacheFolder, bool hands)
+    /// <param name="hands">Load the hand models too (--gesture=all, --gesture=hands).</param>
+    /// <param name="faceMesh">Load the face mesh and blendshapes (--gesture, --gesture=all); without, the face detector only.</param>
+    public static VisionModels Load(string folder, IReadOnlyList<string> devices, string cacheFolder, bool hands, bool faceMesh = true)
     {
         var started = Stopwatch.GetTimestamp();
-        foreach (var name in Names(hands))
+        foreach (var name in Names(hands, faceMesh))
         {
             if (!File.Exists(Path.Combine(folder, name + ".tflite")))
                 throw new VisionModelException($"The vision models are not in {folder}: run powershell -ExecutionPolicy Bypass -File scripts\\get-vision-models.ps1");
@@ -61,8 +63,8 @@ public sealed class VisionModels : IDisposable
             var models = new VisionModels(core)
             {
                 FaceDetector = Make("face_detector"),
-                FaceMesh = Make("face_landmarks_detector"),
-                Blendshapes = Make("face_blendshapes"),
+                FaceMesh = faceMesh ? Make("face_landmarks_detector") : null,
+                Blendshapes = faceMesh ? Make("face_blendshapes") : null,
                 PalmDetector = hands ? Make("hand_detector") : null,
                 HandLandmarks = hands ? Make("hand_landmarks_detector") : null,
                 Embedder = hands ? Make("gesture_embedder") : null,
@@ -126,9 +128,11 @@ public sealed class VisionModels : IDisposable
         return results;
     }
 
-    public static IEnumerable<string> Names(bool hands) => hands
-        ? ["face_detector", "face_landmarks_detector", "face_blendshapes", "hand_detector", "hand_landmarks_detector", "gesture_embedder", "canned_gesture_classifier"]
-        : ["face_detector", "face_landmarks_detector", "face_blendshapes"];
+    /// <summary>The models a mode loads: the face detector always; the face mesh and blendshapes with the head; the hand models with hands.</summary>
+    public static IEnumerable<string> Names(bool hands, bool faceMesh = true) =>
+        new[] { "face_detector" }
+            .Concat(faceMesh ? ["face_landmarks_detector", "face_blendshapes"] : [])
+            .Concat(hands ? ["hand_detector", "hand_landmarks_detector", "gesture_embedder", "canned_gesture_classifier"] : []);
 
     /// <summary>Each model's mean inference time since the last call, ms (models not run since are left out).</summary>
     public Dictionary<string, double> TakeMsPerModel() =>

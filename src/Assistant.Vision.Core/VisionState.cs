@@ -12,14 +12,14 @@ public sealed record VisionReply(string Say, bool Changed, bool Warning = false)
 /// </summary>
 public sealed class VisionState(GestureFlag flag, GestureConfig config)
 {
-    /// <summary>The camera runs (it starts on with --gesture and --gesture=all; never with --gesture=mouse).</summary>
+    /// <summary>The camera runs (it starts on with --gesture, --gesture=all and --gesture=hands; never with --gesture=mouse).</summary>
     public bool CameraOn { get; private set; } = flag.Camera;
 
     /// <summary>Face and hand gestures may fire ("gestures off": the pointer keeps working).</summary>
     public bool GesturesOn { get; private set; } = true;
 
-    /// <summary>The head pointer moves the cursor ("pointer off" or the silent open mouth pause it).</summary>
-    public bool PointerOn { get; private set; } = true;
+    /// <summary>The head pointer moves the cursor ("pointer off" or the silent open mouth pause it). Always false with --gesture=hands: there is none.</summary>
+    public bool PointerOn { get; private set; } = flag.Mode != GestureMode.Hands;
 
     /// <summary>Dwell clicks (off by default: "dwell on").</summary>
     public bool DwellOn { get; private set; } = config.Dwell.Enabled;
@@ -56,25 +56,25 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
                 GesturesOn = false;
                 return new("Gestures off. The pointer keeps working.", true);
             case VisionCommand.PointerOn:
-                if (!Flag.Camera) return new("With --gesture=mouse the pointer is the mouse.", false, true);
+                if (!Flag.Head) return NoHead();
                 if (PointerOn) return new("The pointer is already on.", false);
                 PointerOn = true;
                 return new("Pointer on, from where you look now.", true);
             case VisionCommand.PointerOff:
-                if (!Flag.Camera) return new("With --gesture=mouse the pointer is the mouse.", false, true);
+                if (!Flag.Head) return NoHead();
                 if (!PointerOn) return new("The pointer is already paused.", false);
                 PointerOn = false;
                 return new("Pointer paused.", true);
             case VisionCommand.Recenter:
-                if (!Flag.Camera) return new("Nothing to recenter with --gesture=mouse.", false, true);
+                if (!Flag.Head) return Flag.Camera ? NoHead() : new("Nothing to recenter with --gesture=mouse.", false, true);
                 if (!CameraOn) return new("The camera is off: say \"camera on\" first.", false, true);
                 return new("Recentred: where you look now is the middle.", false);
             case VisionCommand.Calibrate:
-                if (!Flag.Camera) return new("Nothing to calibrate with --gesture=mouse.", false, true);
+                if (!Flag.Head) return Flag.Camera ? NoHead() : new("Nothing to calibrate with --gesture=mouse.", false, true);
                 if (!CameraOn) return new("The camera is off: say \"camera on\" first.", false, true);
                 return new("Calibration: look at each blue dot until its ring is full: the centre, then the four corners.", false);
             case VisionCommand.DwellOn:
-                if (!Flag.Camera) return new("No dwell clicks with --gesture=mouse.", false, true);
+                if (!Flag.Head) return new($"No dwell clicks with {Flag.Text}.", false, true);
                 if (DwellOn) return new("Dwell clicks are already on.", false);
                 DwellOn = true;
                 return new("Dwell clicks on: rest the pointer on a control for a second to click it.", true);
@@ -86,6 +86,9 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
                 throw new ArgumentOutOfRangeException(nameof(command), command, null);
         }
     }
+
+    /// <summary>Pointer, recenter and calibrate without a head pointer: the mouse is the pointer.</summary>
+    private VisionReply NoHead() => new($"With {Flag.Text} the pointer is the mouse: there is no head pointer.", false, true);
 
     /// <summary>The camera goes off by itself (no face for camera.idle_off_minutes, Step 9).</summary>
     public VisionReply IdleOff()

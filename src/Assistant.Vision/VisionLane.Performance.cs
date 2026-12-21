@@ -24,7 +24,7 @@ public sealed partial class VisionLane
     {
         _decodes = new DecodeWatch(_config.Performance);
         if (_engine is null) return;
-        _steps = new StepDowns(_config.Performance, _config.StatsEveryS, Flag.Mode == GestureMode.All);
+        _steps = new StepDowns(_config.Performance, _config.StatsEveryS, Flag.Hands, Flag.Head);
         _engine.Speaking = () => Speaking(_clock.NowMs);
         _lastFaceMs = _clock.NowMs;
     }
@@ -39,7 +39,7 @@ public sealed partial class VisionLane
 
     private void FaceSeen(FrameResult result)
     {
-        if (result.Face is not null) Volatile.Write(ref _lastFaceMs, _clock.NowMs);
+        if (result.FacePresent) Volatile.Write(ref _lastFaceMs, _clock.NowMs);
     }
 
     /// <summary>One stats period: the step-down level and the idle camera.</summary>
@@ -83,8 +83,9 @@ public sealed partial class VisionLane
             ? $"Parakeet {d:+0;-0;0} ms with the camera (median of {_config.Performance.DecodeWindow}; a 1 s utterance takes {_decodes.Baseline(1000):0} ms without, " +
               (_decodes.Measured ? "measured in this run)" : "from the stored line: shown, not acted on until utterances decoded with the camera off measure it)")
             : $"fewer than {_config.Performance.DecodeWindow} utterances decoded with the camera yet";
-        var jitter = _lastJitter is { } j ? $"jitter at rest {j:0.0} px" : "no still second yet for the jitter";
-        return $"  Step-down {_steps.Level} ({StepDowns.Name(_steps.Level)}); {jitter}; {slowdown}.";
+        // The jitter is the head pointer's: none with --gesture=hands.
+        var jitter = _head is null ? "" : (_lastJitter is { } j ? $"jitter at rest {j:0.0} px" : "no still second yet for the jitter") + "; ";
+        return $"  Step-down {_steps.Level} of {_steps.Max} ({StepDowns.Name(_steps.Level)}); {jitter}{slowdown}.";
     }
 
     private double? _lastJitter;

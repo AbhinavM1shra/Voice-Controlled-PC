@@ -420,6 +420,9 @@ public sealed record HandsConfig
     /// <summary>Step 9: no hand gesture fires this long after the user's own key, mouse button or mouse move (hands on the keyboard look like pinches).</summary>
     public int QuietAfterInputMs { get; init; } = 1500;
 
+    /// <summary>--gesture=hands: the face detector looks for a face this often (hand gestures need one; no face for camera.idle_off_minutes turns the camera off).</summary>
+    public int FaceCheckMs { get; init; } = 500;
+
     /// <summary>How long each classifier gesture is held before it fires.</summary>
     public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
     {
@@ -443,6 +446,7 @@ public sealed record HandsConfig
         if (PinchDragMs <= PinchClickMs) throw new InvalidDataException("understand.yaml gesture.hands.pinch_drag_ms must be above pinch_click_ms.");
         GestureConfig.NotNegative(RefractoryMs, "hands.refractory_ms");
         GestureConfig.NotNegative(QuietAfterInputMs, "hands.quiet_after_input_ms");
+        GestureConfig.Positive(FaceCheckMs, "hands.face_check_ms");
     }
 }
 

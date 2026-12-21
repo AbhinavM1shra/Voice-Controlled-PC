@@ -626,3 +626,13 @@ brief's rule; Step 6 refused it), and calibration starts by itself on the first 
 (no saved profile; `vision.session` change `first run: calibrate`), as the brief's Step 4 says. A
 head calibration that does not work still goes on to the face gestures, and the profile saved then
 does not count as calibrated (`HeadProfile.HeadCalibrated`: only one with a date).
+
+**21 Dec 2026, `--gesture=hands`** (hand gestures first, the head pointer off): `vision.session.flag`
+gets a fourth value, `hands`, and `vision.frame` an optional `faces_seen` (integer, 0 or more:
+faces the face detector saw at its last check; left out in the other modes). With `--gesture=hands`
+the camera runs the face detector (every `hands.face_check_ms`, 500) and the hand models only: no
+face mesh, no blendshapes, no head pointer, no calibration, no face gestures, no dwell. `face` is
+then null in `vision.frame` and `faces_seen` says whether someone is there (hand gestures need a
+face; none for `camera.idle_off_minutes` turns the camera off). Hand gestures act at the mouse
+cursor, on the control under it when one is known. No new intent action. New setting:
+`hands.face_check_ms` (500).

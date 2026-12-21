@@ -11,6 +11,11 @@ public enum GestureMode
     Face,
     /// <summary>--gesture=all: all of the above plus hand gestures.</summary>
     All,
+    /// <summary>
+    /// --gesture=hands (21 Dec 2026): the camera and hand gestures only, at the mouse pointer. No head pointer, no
+    /// calibration, no face gestures: of the face models only the face detector runs, to see that someone is there.
+    /// </summary>
+    Hands,
 }
 
 /// <summary>The --gesture flags as given on the command line.</summary>
@@ -23,27 +28,32 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     /// <summary>Any vision at all.</summary>
     public bool On => Mode != GestureMode.Off;
 
-    /// <summary>The camera runs (head pointer, face gestures); not with --gesture=mouse.</summary>
-    public bool Camera => Mode is GestureMode.Face or GestureMode.All;
+    /// <summary>The camera runs; not with --gesture=mouse.</summary>
+    public bool Camera => Mode is GestureMode.Face or GestureMode.All or GestureMode.Hands;
 
-    /// <summary>Hand gestures run (--gesture=all).</summary>
-    public bool Hands => Mode == GestureMode.All;
+    /// <summary>The head pointer, its calibration, the face mesh and face gestures run (--gesture, --gesture=all).</summary>
+    public bool Head => Mode is GestureMode.Face or GestureMode.All;
 
-    /// <summary>The flag as it was written: "--gesture", "--gesture=mouse", "--gesture=all", or "" when off.</summary>
+    /// <summary>Hand gestures run (--gesture=all, --gesture=hands).</summary>
+    public bool Hands => Mode is GestureMode.All or GestureMode.Hands;
+
+    /// <summary>The flag as it was written: "--gesture", "--gesture=mouse", "--gesture=all", "--gesture=hands", or "" when off.</summary>
     public string Text => Mode switch
     {
         GestureMode.Mouse => "--gesture=mouse",
         GestureMode.Face => "--gesture",
         GestureMode.All => "--gesture=all",
+        GestureMode.Hands => "--gesture=hands",
         _ => "",
     };
 
-    /// <summary>The flag's value as the vision log writes it: mouse, face or all (off without the flag).</summary>
+    /// <summary>The flag's value as the vision log writes it: mouse, face, all or hands (off without the flag).</summary>
     public string Wire => Mode switch
     {
         GestureMode.Mouse => "mouse",
         GestureMode.Face => "face",
         GestureMode.All => "all",
+        GestureMode.Hands => "hands",
         _ => "off",
     };
 
@@ -64,11 +74,12 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
         {
             "mouse" => GestureMode.Mouse,
             "all" => GestureMode.All,
+            "hands" => GestureMode.Hands,
             "face" or "on" => GestureMode.Face,
-            var other => throw new ArgumentException($"--gesture is --gesture, --gesture=mouse or --gesture=all, not --gesture={other}."),
+            var other => throw new ArgumentException($"--gesture is --gesture, --gesture=mouse, --gesture=all or --gesture=hands, not --gesture={other}."),
         };
         if (flag.Mode != GestureMode.Off && flag.Mode != mode)
-            throw new ArgumentException($"Give one of --gesture, --gesture=mouse and --gesture=all, not two.");
+            throw new ArgumentException($"Give one of --gesture, --gesture=mouse, --gesture=all and --gesture=hands, not two.");
         applied = flag with { Mode = mode };
         return true;
     }
@@ -77,6 +88,6 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     public void Check()
     {
         if (Record && Mode == GestureMode.Off)
-            throw new ArgumentException("--gesture-record writes the gesture stream: use it with --gesture, --gesture=mouse or --gesture=all.");
+            throw new ArgumentException("--gesture-record writes the gesture stream: use it with --gesture, --gesture=mouse, --gesture=all or --gesture=hands.");
     }
 }
