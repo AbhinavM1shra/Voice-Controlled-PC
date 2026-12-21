@@ -187,8 +187,9 @@ gesture:
     wag_turns: 4               # it scrolls once this many strokes came within wag_window_ms (3: stray moves scrolled)
     wag_window_ms: 1200
     wag_min_ratio: 1.0         # the index finger counts at this straightness or more (bent forward it reads 1.1-1.2)
-    wag_up_max_deg: 115        # the finger points on average within this of straight up: scroll up (the user's wag: 40-110) ...
-    wag_down_min_deg: 130      # ... this or more from up (the hand turned over): scroll down; in between: nothing
+    wag_min_swing: 0.12        # ... and a stroke counts when its straightness comes back this much (fingertip down the angle hardly moves)
+    wag_up_max_deg: 85         # the finger, at its straightest, points within this of straight up: scroll up (the user's: 20-80) ...
+    wag_down_min_deg: 97       # ... this or more from up (fingertip down or sideways-down): scroll down (the user's: 100-170); between: nothing
     thumb_out_ratio: 0.8       # the thumb is out at this many palm lengths from the middle finger's base (fist 0.3-0.6, out 1.1)
     hold_again_ms: 500         # a hold (four fingers, the thumb) fires again only after the hand has left it this long
     four_down_min_ratio: 1.05  # four fingers pointing down: every finger at least this (they read lower than pointing up) ...

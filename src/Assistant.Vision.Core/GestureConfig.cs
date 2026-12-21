@@ -537,11 +537,14 @@ public sealed record HandsConfig
     /// <summary>The index finger counts for a wag at this straightness or more (bent forward it reads 1.1-1.2).</summary>
     public double WagMinRatio { get; init; } = 1.0;
 
-    /// <summary>A wag whose finger points on average within this many degrees of up scrolls up (the user's: up to 110).</summary>
-    public double WagUpMaxDeg { get; init; } = 115;
+    /// <summary>A stroke counts too when the finger's straightness comes back this much (fingertip down: 1.2-1.45 a stroke).</summary>
+    public double WagMinSwing { get; init; } = 0.12;
 
-    /// <summary>... and this many or more from up (the hand turned over) scrolls down; in between, nothing.</summary>
-    public double WagDownMinDeg { get; init; } = 130;
+    /// <summary>A wag whose finger, at its straightest, points within this many degrees of up scrolls up (the user's: 20-80).</summary>
+    public double WagUpMaxDeg { get; init; } = 85;
+
+    /// <summary>... and this many or more from up (fingertip down, sideways-down) scrolls down (the user's: 100-170); between, nothing.</summary>
+    public double WagDownMinDeg { get; init; } = 97;
 
     /// <summary>
     /// A hold (four fingers, the thumb) fires again only after the hand has left it this long (the user's fourth run:
@@ -669,6 +672,7 @@ public sealed record HandsConfig
         if (WagTurns < 2) throw new InvalidDataException("understand.yaml gesture.hands.wag_turns is 2 or more.");
         GestureConfig.Positive(WagWindowMs, "hands.wag_window_ms");
         GestureConfig.Positive(WagMinRatio, "hands.wag_min_ratio");
+        GestureConfig.Positive(WagMinSwing, "hands.wag_min_swing");
         if (WagUpMaxDeg <= 0 || WagDownMinDeg <= WagUpMaxDeg || WagDownMinDeg > 180)
             throw new InvalidDataException("understand.yaml gesture.hands.wag_up_max_deg is above 0 and below wag_down_min_deg, at most 180.");
     }
