@@ -95,7 +95,7 @@ public class Step8Tests : IDisposable
         var strings = System.Text.RegularExpressions.Regex.Matches(json, "\"([^\"]*)\"").Select(m => m.Groups[1].Value).ToHashSet();
         Assert.Subset(new HashSet<string> { "type", "vision.frame", "v", "t_ms", "session", "20261218-120000-test", "frame", "face", "presence", "faces", "yaw",
             "pitch", "roll", "turned", "blendshapes", "hand", "right", "gesture", "score", "scores", "pinch", "speaking", "gestures_on", "pointer_on",
-            "calibrating", "cursor", "ranges", "smile", "fingers", "palm", "angle" }, strings); // fingers, palm, angle: numbers (21 Dec 2026)
+            "calibrating", "cursor", "ranges", "smile", "fingers", "palm", "angle", "thumb" }, strings); // fingers, palm, angle, thumb: numbers (21 Dec 2026)
     }
 
     [Fact]

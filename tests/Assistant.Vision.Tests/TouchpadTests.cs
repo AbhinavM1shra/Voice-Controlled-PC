@@ -5,10 +5,10 @@ using Assistant.Vision;
 namespace Assistant.Vision.Tests;
 
 /// <summary>
-/// 21 Dec 2026, --gesture=hands: touchpad gestures with the hand in the air, on synthetic hands (no images). Second
-/// version, after the user's two recorded runs: two fingers pointing up or down scroll while held; three fingers swiped
-/// sideways switch tabs; four fingers swiped up or down are Task View and the desktop; a swipe starts where the hand
-/// rested, so its return stroke never counts.
+/// 21 Dec 2026, --gesture=hands: touchpad gestures with the hand in the air, on synthetic hands (no images). Third
+/// version, the user's layout: two fingers pointing up / down scroll, right / left change tab; three fingers swiped
+/// sideways change app (from where the hand rested, so the way back never counts); four fingers held straight up are
+/// Task View, pointing down the desktop; the thumb pointing left is back, right forward.
 /// </summary>
 public class TouchpadTests
 {
@@ -17,14 +17,26 @@ public class TouchpadTests
     /// <summary>
     /// A hand with these fingers up (index, middle, ring, little), its palm centred at (cx, cy) image pixels, the palm
     /// (wrist to middle finger base) about <paramref name="palm"/> pixels, index and middle finger pointing
-    /// <paramref name="pointing"/> degrees (0 up, 90 the user's right, 180 down; the camera does not mirror).
+    /// <paramref name="pointing"/> degrees (0 up, 90 the user's right, 180 down; the camera does not mirror). The thumb
+    /// tucked in, or out pointing <paramref name="thumb"/> degrees.
     /// </summary>
-    private static HandObservation Hand(bool[] up, double cx, double cy, double palm = 100, double pointing = 0, string gesture = "None")
+    private static HandObservation Hand(bool[] up, double cx, double cy, double palm = 100, double pointing = 0, string gesture = "None", double? thumb = null)
     {
         var world = new float[63];
         void W(int i, double x, double y, double z) { world[i * 3] = (float)x; world[i * 3 + 1] = (float)y; world[i * 3 + 2] = (float)z; }
         W(0, 0, 0, 0);
-        for (var t = 1; t <= 4; t++) W(t, 0.03 + 0.01 * t, -0.03 - 0.01 * t, 0); // thumb, out of the way
+        W(1, 0.03, -0.03, 0);
+        W(2, 0.045, -0.045, 0);
+        if (thumb is null)
+        {
+            W(3, 0.025, -0.065, 0.02);
+            W(4, 0.0, -0.07, 0.02); // tucked: the tip by the middle finger's base (0.3 palm lengths)
+        }
+        else
+        {
+            W(3, 0.07, -0.05, 0);
+            W(4, 0.095, -0.055, 0); // out to the side (1.2 palm lengths)
+        }
         double[] across = [-0.03, -0.01, 0.01, 0.03];
         for (var f = 0; f < 4; f++)
         {
@@ -54,6 +66,10 @@ public class TouchpadTests
         for (var f = 0; f < 4; f++) I(5 + f * 4, cx + offsets[f], cy - b);
         var (dx, dy) = (-Math.Sin(pointing * Math.PI / 180), -Math.Cos(pointing * Math.PI / 180));
         foreach (var (mcp, tip) in new[] { (5, 8), (9, 12) }) I(tip, image[mcp * 3] + dx * palm * 0.8, image[mcp * 3 + 1] + dy * palm * 0.8);
+        var thumbWay = thumb ?? -45;
+        var (tx, ty) = (-Math.Sin(thumbWay * Math.PI / 180), -Math.Cos(thumbWay * Math.PI / 180));
+        I(2, cx + 20, cy + 2 * b);
+        I(4, cx + 20 + tx * palm * 0.6, cy + 2 * b + ty * palm * 0.6);
         return new HandObservation(0.95f, 0.9f, image, world, gesture, 0.9f, new float[8], 0.9f, new RotatedRect((float)cx, (float)cy, 100, 100, 0), false);
     }
 
@@ -61,6 +77,9 @@ public class TouchpadTests
     private static readonly bool[] ThreeUp = [true, true, true, false];
     private static readonly bool[] FourUp = [true, true, true, true];
     private static readonly bool[] Fist = [false, false, false, false];
+
+    /// <summary>The thumb out, the four fingers folded, pointing <paramref name="way"/> degrees.</summary>
+    private static HandObservation ThumbOut(double way, double cx = 300, double cy = 200) => Hand(Fist, cx, cy, thumb: way);
 
     /// <summary>Runs frames every 33 ms from <paramref name="from"/> for <paramref name="ms"/>; the hand at each time.</summary>
     private static List<TouchpadEvent> Run(TouchpadGestures pad, Func<long, HandObservation?> hand, long from, long ms, GestureSuppressed? whyNot = null)
@@ -101,7 +120,11 @@ public class TouchpadTests
         Assert.Equal(FingerPose.Three, Fingers.Pose(Hand(ThreeUp, 0, 0), Config.FingerUpRatio));
         Assert.Equal(FingerPose.Four, Fingers.Pose(Hand(FourUp, 0, 0), Config.FingerUpRatio));
         Assert.Equal(FingerPose.None, Fingers.Pose(Hand([true, false, false, false], 0, 0), Config.FingerUpRatio)); // one finger
-        Assert.Equal(FingerPose.None, Fingers.Pose(Hand(Fist, 0, 0), Config.FingerUpRatio));
+        Assert.Equal(FingerPose.None, Fingers.Pose(Hand(Fist, 0, 0), Config.FingerUpRatio)); // the thumb tucked in
+        Assert.Equal(FingerPose.Thumb, Fingers.Pose(ThumbOut(-90), Config.FingerUpRatio, Config.ThumbOutRatio));
+        Assert.Equal(FingerPose.Two, Fingers.Pose(Hand(TwoUp, 0, 0, thumb: -90), Config.FingerUpRatio)); // the thumb only counts with a fist
+        Assert.InRange(Fingers.ThumbOut(Hand(Fist, 0, 0).World), 0.2, 0.5);
+        Assert.InRange(Fingers.ThumbOut(ThumbOut(-90).World), 1.0, 1.4);
         Assert.Equal(FingerPose.None, Fingers.Pose(null, Config.FingerUpRatio));
         // The 21 Dec recording: three fingers held, the little finger at 0.9-1.05; all four up, at 1.25-1.36.
         Assert.Equal(FingerPose.Three, Fingers.PoseOf([1.33, 1.45, 1.48, 1.02], Config.FingerUpRatio));
@@ -122,6 +145,9 @@ public class TouchpadTests
         Assert.True(difference < 1, $"{angle} for {pointing}");
         // A mirroring camera: the image's left is the user's left.
         if (pointing is not (0 or 180)) Assert.Equal(-angle, Fingers.Pointing(Hand(TwoUp, 300, 200, pointing: pointing).Landmarks, mirrored: true)!.Value, 1);
+        // The thumb the same way round.
+        var thumb = Fingers.ThumbPointing(ThumbOut(pointing).Landmarks, mirrored: false)!.Value;
+        Assert.True(Math.Abs(((thumb - pointing) % 360 + 540) % 360 - 180) < 1, $"thumb {thumb} for {pointing}");
     }
 
     // ---- Two-finger scroll: pointing up or down ----------------------------------------------------------------
@@ -152,12 +178,31 @@ public class TouchpadTests
     }
 
     [Theory]
-    [InlineData(90)]
-    [InlineData(-90)]
-    [InlineData(60)]
-    [InlineData(-125)]
-    public void Two_fingers_pointing_sideways_do_not_scroll(double pointing) =>
-        Assert.Empty(Run(new TouchpadGestures(Config), _ => Hand(TwoUp, 300, 200, pointing: pointing), 0, 2000));
+    [InlineData(45)]
+    [InlineData(-45)]
+    [InlineData(135)]
+    [InlineData(-140)]
+    public void Two_fingers_pointing_at_an_angle_do_nothing(double pointing) =>
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => Hand(TwoUp, 300, 200, pointing: pointing), 0, 2500));
+
+    [Theory]
+    [InlineData(90, TouchpadAction.NextTab)]
+    [InlineData(70, TouchpadAction.NextTab)]
+    [InlineData(-90, TouchpadAction.PreviousTab)]
+    [InlineData(-110, TouchpadAction.PreviousTab)]
+    public void Two_fingers_pointing_right_or_left_change_tab_and_again_while_held(double pointing, TouchpadAction expected)
+    {
+        var events = Timed(new TouchpadGestures(Config), _ => Hand(TwoUp, 300, 200, pointing: pointing), 0, 3200);
+        Assert.All(events, e => Assert.Equal((expected, GestureOutcome.Fired, "two_finger_point"), (e.E.Action, e.E.Outcome, e.E.Gesture)));
+        Assert.InRange(events[0].T, Config.EngageMs + Config.TabHoldMs, Config.EngageMs + Config.TabHoldMs + 70);
+        Assert.InRange(events[1].T - events[0].T, Config.TabRepeatMs - 5, Config.TabRepeatMs + 33);
+        Assert.Equal(3, events.Count); // at 0.9, 1.9 and 2.9 s
+        // tab_repeat_ms 0: once a point.
+        Assert.Single(Run(new TouchpadGestures(Config with { TabRepeatMs = 0 }), _ => Hand(TwoUp, 300, 200, pointing: pointing), 0, 3200));
+        // Turned through sideways on the way from up to down (under tab_hold_ms): no tab.
+        var turned = Run(new TouchpadGestures(Config), t => Hand(TwoUp, 300, 200, pointing: t < 1000 ? 0 : t < 1300 ? 90 : 180), 0, 2500);
+        Assert.DoesNotContain(turned, e => e.Action is TouchpadAction.NextTab or TouchpadAction.PreviousTab);
+    }
 
     [Fact]
     public void Folding_the_fingers_stops_the_scroll_at_once_and_turning_them_turns_it()
@@ -169,7 +214,7 @@ public class TouchpadTests
         var down = Timed(pad, _ => Hand(TwoUp, 300, 200, pointing: 180), 2500, 1500);
         Assert.NotEmpty(down);
         Assert.All(down, e => Assert.Equal(TouchpadAction.ScrollDown, e.E.Action));
-        // Turned straight from up to down: down after scroll_start_ms, none up in between.
+        // Turned from up to down: down after scroll_start_ms, none up in between.
         var turned = new TouchpadGestures(Config);
         var both = Timed(turned, t => Hand(TwoUp, 300, 200, pointing: t < 1500 ? 0 : 180), 0, 2500);
         Assert.DoesNotContain(both, e => e.T >= 1500 && e.E.Action == TouchpadAction.ScrollUp);
@@ -193,44 +238,91 @@ public class TouchpadTests
         Assert.Equal((GestureOutcome.Suppressed, GestureSuppressed.UserInput), (held.Outcome, held.Reason));
     }
 
-    // ---- Three- and four-finger swipes ------------------------------------------------------------------------
+    // ---- Three-finger swipes: apps ------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(-60, 0, TouchpadAction.NextTab)]      // the image's left is the user's right
-    [InlineData(60, 0, TouchpadAction.PreviousTab)]
-    [InlineData(-45, 15, TouchpadAction.NextTab)]     // mostly sideways
-    public void Three_fingers_rested_then_swiped_sideways_switch_tabs(double dx, double dy, TouchpadAction expected)
+    [InlineData(-60, 0, TouchpadAction.NextApp)]      // the image's left is the user's right
+    [InlineData(60, 0, TouchpadAction.PreviousApp)]
+    [InlineData(-45, 15, TouchpadAction.NextApp)]     // mostly sideways
+    public void Three_fingers_rested_then_swiped_sideways_change_app(double dx, double dy, TouchpadAction expected)
     {
         var swipe = Assert.Single(Swipe(ThreeUp, dx, dy));
         Assert.Equal((expected, GestureOutcome.Fired, "three_finger_swipe"), (swipe.Action, swipe.Outcome, swipe.Gesture));
         Assert.True(swipe.Distance >= Config.SwipeDistance);
+        // Four fingers swiped sideways: the same (a little finger read as up mid-swipe changes nothing).
+        Assert.Equal(expected, Assert.Single(Swipe(FourUp, dx, dy)).Action);
     }
 
     [Theory]
-    [InlineData(0, -60, TouchpadAction.TaskView)]
-    [InlineData(0, 60, TouchpadAction.ShowDesktop)]
-    [InlineData(-60, 0, TouchpadAction.NextTab)]      // four fingers sideways: the tabs too
-    public void Four_fingers_swiped_up_or_down_are_task_view_and_the_desktop(double dx, double dy, TouchpadAction expected)
-    {
-        var swipe = Assert.Single(Swipe(FourUp, dx, dy));
-        Assert.Equal(expected, swipe.Action);
-        Assert.Equal(expected is TouchpadAction.NextTab ? "three_finger_swipe" : "four_finger_swipe", swipe.Gesture);
-    }
-
-    [Theory]
+    [InlineData(0, -60)]   // up or down: nothing
+    [InlineData(0, 60)]
     [InlineData(-40, -40)] // diagonal
-    [InlineData(-25, 0)]  // 0.25 palm: short
-    public void A_diagonal_or_short_move_does_nothing(double dx, double dy) => Assert.Empty(Swipe(ThreeUp, dx, dy));
+    [InlineData(-25, 0)]   // 0.25 palm: short
+    public void Three_fingers_up_down_diagonal_or_short_do_nothing(double dx, double dy) => Assert.Empty(Swipe(ThreeUp, dx, dy));
+
+    // ---- Four fingers held: Task View, the desktop -----------------------------------------------------------------
+
+    [Theory]
+    [InlineData(0, TouchpadAction.TaskView)]
+    [InlineData(20, TouchpadAction.TaskView)]
+    [InlineData(180, TouchpadAction.ShowDesktop)]
+    [InlineData(-160, TouchpadAction.ShowDesktop)]
+    public void Four_fingers_held_straight_up_or_pointing_down_fire_once(double pointing, TouchpadAction expected)
+    {
+        var events = Timed(new TouchpadGestures(Config), _ => Hand(FourUp, 300, 200, pointing: pointing), 0, 3000);
+        var held = Assert.Single(events);
+        Assert.Equal((expected, GestureOutcome.Fired, "four_finger_point"), (held.E.Action, held.E.Outcome, held.E.Gesture));
+        Assert.InRange(held.T, Config.EngageMs + Config.FourHoldMs, Config.EngageMs + Config.FourHoldMs + 70);
+    }
 
     [Fact]
-    public void Up_and_down_take_three_fingers_too_unless_four_are_set()
+    public void Four_fingers_need_the_little_finger_up_and_the_hand_still()
     {
-        // The user's third run: a raised little finger read 1.10-1.25, so four fingers mostly read as three.
-        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Swipe(ThreeUp, 0, -60)).Action);
-        Assert.Equal(TouchpadAction.ShowDesktop, Assert.Single(Swipe(ThreeUp, 0, 60)).Action);
-        var four = new TouchpadGestures(Config with { SwipeUpDownFingers = 4 });
-        Assert.Empty(Swipe(ThreeUp, 0, -60, four));
-        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Swipe(FourUp, 0, -60, new TouchpadGestures(Config with { SwipeUpDownFingers = 4 }))).Action);
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => Hand(ThreeUp, 300, 200, pointing: 0), 0, 3000));   // three: nothing
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => Hand(FourUp, 300, 200, pointing: 90), 0, 3000));   // sideways: nothing
+        // Moving all along (an app swipe with four fingers, a hand drifting): no Task View.
+        Assert.DoesNotContain(Run(new TouchpadGestures(Config), t => Hand(FourUp, 300 + 60 * Math.Sin(t / 300.0), 200, pointing: 0), 0, 3000),
+            e => e.Action == TouchpadAction.TaskView);
+        // The little finger read as down in 1 frame of 5: still four.
+        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Run(new TouchpadGestures(Config), t => Hand(t / 33 % 5 == 0 ? ThreeUp : FourUp, 300, 200), 0, 2000)).Action);
+        // Lowered and raised again: again.
+        var pad = new TouchpadGestures(Config);
+        Run(pad, _ => Hand(FourUp, 300, 200), 0, 1500);
+        Run(pad, _ => null, 1500, 500);
+        Assert.Single(Run(pad, _ => Hand(FourUp, 300, 200), 2000, 1500));
+    }
+
+    // ---- The thumb: back, forward -------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(-90, TouchpadAction.Back)]
+    [InlineData(-70, TouchpadAction.Back)]
+    [InlineData(90, TouchpadAction.Forward)]
+    [InlineData(110, TouchpadAction.Forward)]
+    public void The_thumb_pointing_left_or_right_for_its_hold_goes_back_or_forward_once(double way, TouchpadAction expected)
+    {
+        var events = Timed(new TouchpadGestures(Config), _ => ThumbOut(way), 0, 3000);
+        var held = Assert.Single(events);
+        Assert.Equal((expected, GestureOutcome.Fired, "thumb_point"), (held.E.Action, held.E.Outcome, held.E.Gesture));
+        Assert.InRange(held.T, Config.EngageMs + Config.ThumbHoldMs, Config.EngageMs + Config.ThumbHoldMs + 70);
+    }
+
+    [Fact]
+    public void A_thumb_up_down_short_or_tucked_does_nothing()
+    {
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => ThumbOut(0), 0, 3000));      // up: the classifier's thumbs up (yes)
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => ThumbOut(180), 0, 3000));    // down: no
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => ThumbOut(-90), 0, Config.EngageMs + Config.ThumbHoldMs - 100)); // not long enough
+        Assert.Empty(Run(new TouchpadGestures(Config), _ => Hand(Fist, 300, 200), 0, 3000)); // a fist
+        // Pointing sideways, the classifier's thumbs up / down (yes / no) do not count; up, they do.
+        var pad = new TouchpadGestures(Config);
+        Run(pad, _ => ThumbOut(-90), 0, 400);
+        Assert.True(pad.ThumbSideways);
+        Run(pad, _ => ThumbOut(0), 400, 400);
+        Assert.False(pad.ThumbSideways);
+        // Left, then right after the first fired: each once.
+        var both = Run(new TouchpadGestures(Config), t => ThumbOut(t < 1500 ? -90 : 90), 0, 3000);
+        Assert.Equal(new[] { TouchpadAction.Back, TouchpadAction.Forward }, both.Select(e => e.Action));
     }
 
     [Fact]
@@ -243,7 +335,7 @@ public class TouchpadTests
             : t < 1000 ? Hand(ThreeUp, 240 + (t - 700) * 0.2, 200)
             : Hand(ThreeUp, 300, 200);
         var events = Run(pad, OutAndBack, 0, 1600);
-        Assert.Equal(TouchpadAction.NextTab, Assert.Single(events).Action);
+        Assert.Equal(TouchpadAction.NextApp, Assert.Single(events).Action);
         // Resting at the far end before coming back (rests are 200 ms): the return is held back, said as refractory.
         var rested = new TouchpadGestures(Config);
         HandObservation OutRestBack(long t) => t < 400 ? Hand(ThreeUp, 300, 200)
@@ -253,11 +345,11 @@ public class TouchpadTests
             : Hand(ThreeUp, 300, 200);
         var two = Run(rested, OutRestBack, 0, 1600);
         Assert.Equal(2, two.Count);
-        Assert.Equal((TouchpadAction.NextTab, GestureOutcome.Fired), (two[0].Action, two[0].Outcome));
-        Assert.Equal((TouchpadAction.PreviousTab, GestureOutcome.Suppressed, GestureSuppressed.Refractory), (two[1].Action, two[1].Outcome, two[1].Reason));
+        Assert.Equal((TouchpadAction.NextApp, GestureOutcome.Fired), (two[0].Action, two[0].Outcome));
+        Assert.Equal((TouchpadAction.PreviousApp, GestureOutcome.Suppressed, GestureSuppressed.Refractory), (two[1].Action, two[1].Outcome, two[1].Reason));
         // swipe_reverse_ms for the opposite: after it, back is back.
         var later = Run(rested, t => SwipeAt(t, ThreeUp, 60, 0, start: 2400), 2400, 1100);
-        Assert.Equal((TouchpadAction.PreviousTab, GestureOutcome.Fired), (Assert.Single(later).Action, later[0].Outcome));
+        Assert.Equal((TouchpadAction.PreviousApp, GestureOutcome.Fired), (Assert.Single(later).Action, later[0].Outcome));
     }
 
     [Fact]
@@ -267,8 +359,8 @@ public class TouchpadTests
         var first = Run(pad, t => SwipeAt(t, ThreeUp, -60, 0), 0, 1100);
         // From where the first ended (240), rested, then on to the right again.
         var second = Run(pad, t => Hand(ThreeUp, 240 - 60 * Math.Clamp((t - 1100 - 400) / 300.0, 0, 1), 200), 1100, 1100);
-        Assert.Equal(TouchpadAction.NextTab, Assert.Single(first).Action);
-        Assert.Equal((TouchpadAction.NextTab, GestureOutcome.Fired), (Assert.Single(second).Action, second[0].Outcome));
+        Assert.Equal(TouchpadAction.NextApp, Assert.Single(first).Action);
+        Assert.Equal((TouchpadAction.NextApp, GestureOutcome.Fired), (Assert.Single(second).Action, second[0].Outcome));
     }
 
     [Fact]
@@ -276,7 +368,7 @@ public class TouchpadTests
     {
         // The 21 Dec recording: in a fast move the ring finger read as bent for one or two frames.
         HandObservation Glitchy(long t) => SwipeAt(t, ThreeUp, -60, 0) is var h && t is >= 500 and < 566 ? Hand(TwoUp, h.Rect.Cx, h.Rect.Cy) : h;
-        Assert.Equal(TouchpadAction.NextTab, Assert.Single(Run(new TouchpadGestures(Config), Glitchy, 0, 1100)).Action);
+        Assert.Equal(TouchpadAction.NextApp, Assert.Single(Run(new TouchpadGestures(Config), Glitchy, 0, 1100)).Action);
     }
 
     [Fact]
@@ -303,10 +395,10 @@ public class TouchpadTests
     [Fact]
     public void A_swipe_too_quick_for_the_camera_counts_from_the_rest_point()
     {
-        Assert.Equal(TouchpadAction.NextTab, Assert.Single(Vanish(-30, 0, ThreeUp)).Action);    // 0.3 palm in 66 ms, then gone
-        Assert.Equal(TouchpadAction.PreviousTab, Assert.Single(Vanish(30, 0, ThreeUp)).Action);
-        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Vanish(0, -30, FourUp)).Action);
-        Assert.Empty(Vanish(0, 30, FourUp));   // vanishing going down: a hand put down, not the desktop
+        Assert.Equal(TouchpadAction.NextApp, Assert.Single(Vanish(-30, 0, ThreeUp)).Action);    // 0.3 palm in 66 ms, then gone
+        Assert.Equal(TouchpadAction.PreviousApp, Assert.Single(Vanish(30, 0, ThreeUp)).Action);
+        Assert.Empty(Vanish(0, 30, ThreeUp));  // vanishing going down: a hand put down
+        Assert.Empty(Vanish(0, -30, FourUp));  // up: no swipe
         Assert.Empty(Vanish(-6, 0, ThreeUp));  // 0.06 palm: not a move
     }
 
@@ -314,7 +406,7 @@ public class TouchpadTests
     public void A_mirrored_camera_swaps_left_and_right()
     {
         var mirrored = Config with { CameraMirrored = true };
-        Assert.Equal(TouchpadAction.PreviousTab, Assert.Single(Swipe(ThreeUp, -60, 0, new TouchpadGestures(mirrored))).Action);
+        Assert.Equal(TouchpadAction.PreviousApp, Assert.Single(Swipe(ThreeUp, -60, 0, new TouchpadGestures(mirrored))).Action);
     }
 
     [Fact]
@@ -343,19 +435,20 @@ public class TouchpadTests
     [Fact]
     public void A_recorded_stream_replays_as_it_ran()
     {
-        HandObservation? At(long t) => t < 1100 ? SwipeAt(t, ThreeUp, -60, 0) : t < 1300 ? null : Hand(TwoUp, 300, 200, pointing: t < 2500 ? 0 : 180);
+        HandObservation? At(long t) => t < 1100 ? SwipeAt(t, ThreeUp, -60, 0) : t < 1300 ? null
+            : t < 4500 ? Hand(TwoUp, 300, 200, pointing: t < 2500 ? 0 : t < 3200 ? 180 : 90)
+            : t < 4800 ? null : ThumbOut(-90);
         var live = new TouchpadGestures(Config);
         var frames = new List<VisionFrame>();
         var liveEvents = new List<TouchpadEvent>();
-        for (var t = 0L; t < 4000; t += 33)
+        for (var t = 0L; t < 6300; t += 33)
         {
             liveEvents.AddRange(live.Update(At(t), null, t));
             frames.Add(VisionStream.Frame("s1", frames.Count + 1, t, null, At(t), false, true, false, false, null, null, facesSeen: 1));
         }
         var replayed = VisionReplay.Touchpad(frames, GestureConfig.Default);
-        Assert.Contains(liveEvents, e => e.Action == TouchpadAction.NextTab);
-        Assert.Contains(liveEvents, e => e.Action == TouchpadAction.ScrollUp);
-        Assert.Contains(liveEvents, e => e.Action == TouchpadAction.ScrollDown);
+        foreach (var action in new[] { TouchpadAction.NextApp, TouchpadAction.ScrollUp, TouchpadAction.ScrollDown, TouchpadAction.NextTab, TouchpadAction.Back })
+            Assert.Contains(liveEvents, e => e.Action == action);
         Assert.Equal(liveEvents.Select(e => (e.Action, e.Outcome)), replayed.Select(r => (r.Event.Action, r.Event.Outcome)));
     }
 
@@ -400,8 +493,10 @@ public class TouchpadTests
         Assert.Equal("{\"x\":640,\"y\":400,\"direction\":\"down\",\"amount\":3,\"gesture\":\"two_finger_scroll\"}", scroll.Args.ToJsonString());
         foreach (var (action, keys, gesture) in new[]
         {
-            (TouchpadAction.NextTab, "ctrl,tab", "three_finger_swipe"), (TouchpadAction.PreviousTab, "ctrl,shift,tab", "three_finger_swipe"),
-            (TouchpadAction.TaskView, "win,tab", "four_finger_swipe"), (TouchpadAction.ShowDesktop, "win,d", "four_finger_swipe"),
+            (TouchpadAction.NextTab, "ctrl,tab", "two_finger_point"), (TouchpadAction.PreviousTab, "ctrl,shift,tab", "two_finger_point"),
+            (TouchpadAction.NextApp, "alt,tab", "three_finger_swipe"), (TouchpadAction.PreviousApp, "alt,shift,tab", "three_finger_swipe"),
+            (TouchpadAction.TaskView, "win,tab", "four_finger_point"), (TouchpadAction.ShowDesktop, "win,d", "four_finger_point"),
+            (TouchpadAction.Back, "alt,left", "thumb_point"), (TouchpadAction.Forward, "alt,right", "thumb_point"),
         })
         {
             Assert.Equal(gesture, TouchpadEvent.GestureOf(action));
@@ -419,11 +514,12 @@ public class TouchpadTests
     [InlineData(new[] { true, true, false, false }, FingerPose.Two, HandSeen.TwoFingers)]
     [InlineData(new[] { true, true, true, false }, FingerPose.Three, HandSeen.ThreeFingers)]
     [InlineData(new[] { true, true, true, true }, FingerPose.Four, HandSeen.FourFingers)]
+    [InlineData(new[] { false, false, false, false }, FingerPose.Thumb, HandSeen.ThumbOut)]
     public void The_console_names_the_finger_pose(bool[] fingers, FingerPose pose, string expected)
     {
         var seen = new HandSeen(0.6, 300);
         string? said = null;
-        for (var t = 0L; t < 400; t += 33) said = seen.Update(Hand(fingers, 0, 0), t, pose) ?? said;
+        for (var t = 0L; t < 400; t += 33) said = seen.Update(Hand(fingers, 0, 0, thumb: pose == FingerPose.Thumb ? -90 : null), t, pose) ?? said;
         Assert.Equal(expected, said);
     }
 
@@ -436,6 +532,9 @@ public class TouchpadTests
         Assert.True(fingers[0] > 1.3 && fingers[1] > 1.3 && fingers[2] < 1.0 && fingers[3] < 1.0, string.Join(", ", fingers));
         Assert.Equal(new[] { 300.0, 200.0 }, frame.Hand.Palm!.Take(2));
         Assert.Equal(180, Math.Abs(frame.Hand.Angle!.Value), 1);
+        var thumb = VisionStream.Frame("s1", 2, 1033, null, ThumbOut(-90), false, true, false, false, null, null, facesSeen: 1).Hand!.Thumb!;
+        Assert.InRange(thumb[0], 1.0, 1.4);
+        Assert.Equal(-90, thumb[1], 1);
         Assert.Equal(3000, GestureConfig.Load().Hands.FaceGraceMs);
     }
 
@@ -444,8 +543,9 @@ public class TouchpadTests
     {
         var hands = GestureConfig.Load().Hands;
         Assert.Equal((1.2, 100, 120, false), (hands.FingerUpRatio, hands.PoseConfirmMs, hands.EngageMs, hands.CameraMirrored));
-        Assert.Equal((35.0, 250, 180, 70, 1500), (hands.ScrollAngle, hands.ScrollStartMs, hands.ScrollEveryMs, hands.ScrollFastEveryMs, hands.ScrollFastAfterMs));
-        Assert.Equal((0.1, 200, 0.4, 800, 1.5, 2000, 3), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs, hands.SwipeUpDownFingers));
+        Assert.Equal((35.0, 250, 180, 70, 1500), (hands.PointAngle, hands.ScrollStartMs, hands.ScrollEveryMs, hands.ScrollFastEveryMs, hands.ScrollFastAfterMs));
+        Assert.Equal((800, 1000, 800, 800, 0.8), (hands.TabHoldMs, hands.TabRepeatMs, hands.FourHoldMs, hands.ThumbHoldMs, hands.ThumbOutRatio));
+        Assert.Equal((0.1, 200, 0.4, 800, 1.5, 2000), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs));
         Assert.Equal((0.2, 1.2), (hands.FlickMin, hands.FlickSpeed));
     }
 }

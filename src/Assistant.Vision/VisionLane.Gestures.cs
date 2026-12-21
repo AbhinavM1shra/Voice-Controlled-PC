@@ -76,7 +76,12 @@ public sealed partial class VisionLane
             if (result.FacePresent) _faceSeenTMs = result.FrameTMs;
             var face = result.FacePresent || (!Flag.Head && (!_config.Hands.NeedFace || result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs));
             var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
-            foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs)) HandleHand(e);
+            foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs))
+            {
+                // The thumb pointing sideways is back or forward, not a thumbs up or down (yes, no).
+                if (e.Action is HandAction.Yes or HandAction.No && _touchpad?.ThumbSideways == true) continue;
+                HandleHand(e);
+            }
             // --gesture=hands: the touchpad gestures, and what the camera sees, on the console when it changes.
             if (_touchpad is { } pad)
             {
@@ -93,14 +98,32 @@ public sealed partial class VisionLane
         if (_window is not { } window) return;
         var pose = _touchpad?.Seen ?? FingerPose.None;
         var pad = _touchpad;
+        var zone = pad?.Zone ?? PointZone.None;
+        var heldFor = pad is null ? "" : $" {pad.ZoneHeldMs / 1000.0:0.0} s";
+        var angle = pad?.Angle is { } a ? $" ({a:0}°)" : "";
         var seen = pose switch
         {
-            FingerPose.Two => pad?.Angle is { } a
-                ? $"Two fingers pointing {(Math.Abs(a) <= _config.Hands.ScrollAngle ? "up" : Math.Abs(a) >= 180 - _config.Hands.ScrollAngle ? "down" : "sideways")} ({a:0}°)"
-                  + (pad.ScrollZone > 0 ? ": scrolling up" : pad.ScrollZone < 0 ? ": scrolling down" : "")
-                : "Two fingers",
-            FingerPose.Three => "Three fingers" + (pad?.Resting == true ? ": resting, now swipe left or right" : ""),
-            FingerPose.Four => "Four fingers" + (pad?.Resting == true ? ": resting, now swipe up or down" : ""),
+            FingerPose.Two => $"Two fingers pointing {Way(zone)}{angle}" + zone switch
+            {
+                PointZone.Up => pad!.ScrollZone > 0 ? ": scrolling up" : "",
+                PointZone.Down => pad!.ScrollZone < 0 ? ": scrolling down" : "",
+                PointZone.Right => $": next tab at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Left => $": tab before at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                _ => "",
+            },
+            FingerPose.Three => "Three fingers" + (pad?.Resting == true ? ": resting, now swipe right or left (app)" : ""),
+            FingerPose.Four => $"Four fingers pointing {Way(zone)}{angle}" + zone switch
+            {
+                PointZone.Up => $": Task View at {_config.Hands.FourHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Down => $": the desktop at {_config.Hands.FourHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                _ => "",
+            },
+            FingerPose.Thumb => $"Thumb pointing {Way(zone)}{angle}" + zone switch
+            {
+                PointZone.Left => $": back at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Right => $": forward at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                _ => "",
+            },
             _ => HandSeen.Describe(hand, _config.Hands.MinScore) is var d ? char.ToUpperInvariant(d[0]) + d[1..] : "",
         };
         var heldBack = whyNot switch
@@ -113,8 +136,18 @@ public sealed partial class VisionLane
         };
         var ratios = hand is null ? null : Fingers.Ratios(hand.World);
         var (last, lastAt) = _liveLast;
-        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.Two or FingerPose.Three or FingerPose.Four, ratios, _config.Hands.FingerUpRatio, heldBack, last, lastAt));
+        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.Two or FingerPose.Three or FingerPose.Four or FingerPose.Thumb, ratios,
+            _config.Hands.FingerUpRatio, heldBack, last, lastAt));
     }
+
+    private static string Way(PointZone zone) => zone switch
+    {
+        PointZone.Up => "up",
+        PointZone.Down => "down",
+        PointZone.Right => "right",
+        PointZone.Left => "left",
+        _ => "at an angle",
+    };
 
     /// <summary>
     /// The head's calibration ended: go on to the gestures unless no face was seen. A head that did not calibrate

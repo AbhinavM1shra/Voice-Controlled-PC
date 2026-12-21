@@ -2333,6 +2333,15 @@
                   "minimum": -180,
                   "maximum": 180,
                   "description": "21 Dec 2026: which way the index and middle finger point, degrees: 0 up, 90 to the user's right, 180 down (as for a camera that does not mirror)."
+                },
+                "thumb": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "21 Dec 2026: the thumb, [out, angle]: its tip's distance from the middle finger's base over the palm's length (tucked about 0.3-0.6, out about 1.1), and which way it points, degrees as angle."
                 }
               },
               "required": [

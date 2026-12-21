@@ -703,3 +703,15 @@ swipe and fired the other way), and new `hands.swipe_up_down_fingers` 3: up / do
 or four fingers (a raised little finger read 1.10-1.25, under `finger_up_ratio`, so four fingers
 mostly read as three and Task View never fired). The run itself had no lag: 28-30 frames a second,
 longest wait between frames 103 ms, gestures done 79 ms after they were made (p50).
+
+**21 Dec 2026, touchpad gestures, third version (the user's layout).** vision.frame `hand.thumb`
+(optional, [out, angle]: how far the thumb is out, palm lengths, and which way it points, degrees;
+numbers only). Two fingers pointing right / left: the next tab / the tab before (gesture
+`two_finger_point`, press_keys ctrl+tab / ctrl+shift+tab, after `hands.tab_hold_ms` 800, again every
+`hands.tab_repeat_ms` 1000). Three fingers swiped right / left: the next app / the app before
+(`three_finger_swipe`, alt+tab / alt+shift+tab). Four fingers held still straight up: Task View;
+pointing down: the desktop (`four_finger_point`, win+tab / win+d, after `hands.four_hold_ms` 800,
+once a hold). The thumb out, the four fingers folded, pointing left / right: back / forward
+(`thumb_point`, alt+left / alt+right, after `hands.thumb_hold_ms` 800, once a hold;
+`hands.thumb_out_ratio` 0.8). `hands.scroll_angle` is now `hands.point_angle` (35, every pointing);
+`hands.swipe_up_down_fingers` is gone (no swipes up or down any more). None of the chords is risky.

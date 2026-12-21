@@ -8,7 +8,7 @@ namespace Assistant.Vision;
 
 /// <summary>What the live window writes over the picture (--gesture-window).</summary>
 /// <param name="Seen">What the camera makes of the hand ("two fingers up", "open palm", "no hand in view").</param>
-/// <param name="Engaged">A two- or three-finger pose held long enough that its movement counts.</param>
+/// <param name="Engaged">A touchpad pose (two, three or four fingers, the thumb) held long enough that it counts.</param>
 /// <param name="Ratios">Index, middle, ring, little finger: tip-to-wrist over middle-joint-to-wrist (up at <paramref name="UpAt"/> or more).</param>
 /// <param name="HeldBack">Why gestures are held back now (gestures off, the user's own keys or mouse), or null.</param>
 /// <param name="Last">The last gesture that fired or was held back, and when (Environment.TickCount64).</param>

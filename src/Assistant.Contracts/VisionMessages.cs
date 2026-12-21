@@ -249,4 +249,11 @@ public sealed record VisionFrameHand(double Presence, double Right, int Gesture,
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Angle { get; init; }
+
+    /// <summary>
+    /// 21 Dec 2026: the thumb, [out, angle]: its tip's distance from the middle finger's base over the palm's length
+    /// (tucked about 0.3-0.6, out about 1.1), and which way it points in degrees as <see cref="Angle"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<double>? Thumb { get; init; }
 }

@@ -447,8 +447,8 @@ public sealed record HandsConfig
     /// <summary>A pose held this long before it does anything (as fingers landing on the pad).</summary>
     public int EngageMs { get; init; } = 120;
 
-    /// <summary>Two-finger scroll: the fingers point up (or down) within this many degrees of straight.</summary>
-    public double ScrollAngle { get; init; } = 35;
+    /// <summary>Fingers (or the thumb) point up, down, right or left when within this many degrees of straight.</summary>
+    public double PointAngle { get; init; } = 35;
 
     /// <summary>Two-finger scroll: pointing up or down this long before the first notch.</summary>
     public int ScrollStartMs { get; init; } = 250;
@@ -460,6 +460,24 @@ public sealed record HandsConfig
     public int ScrollFastEveryMs { get; init; } = 70;
 
     public int ScrollFastAfterMs { get; init; } = 1500;
+
+    /// <summary>Two fingers pointing right / left: the next tab / the tab before after pointing this long ...</summary>
+    public int TabHoldMs { get; init; } = 800;
+
+    /// <summary>... and again this often while they point (0: once).</summary>
+    public int TabRepeatMs { get; init; } = 1000;
+
+    /// <summary>Four fingers held straight up (Task View) or pointing down (the desktop) this long; once a hold.</summary>
+    public int FourHoldMs { get; init; } = 800;
+
+    /// <summary>The thumb pointing left (back) or right (forward) this long; once a hold.</summary>
+    public int ThumbHoldMs { get; init; } = 800;
+
+    /// <summary>
+    /// The thumb is out (with the four fingers folded, the thumb pose) when its tip is this many palm lengths from the
+    /// middle finger's base (tucked into a fist about 0.3-0.6, out to the side about 1.1).
+    /// </summary>
+    public double ThumbOutRatio { get; init; } = 0.8;
 
     /// <summary>Swipes: the hand rests (where a swipe starts) when it stays within this many palm sizes ...</summary>
     public double SwipeStillRange { get; init; } = 0.1;
@@ -481,12 +499,6 @@ public sealed record HandsConfig
     /// (2000 since the user's third run, where the way back often came 1.4-1.7 s after the swipe).
     /// </summary>
     public int SwipeReverseMs { get; init; } = 2000;
-
-    /// <summary>
-    /// Fingers up for a swipe up or down (Task View, the desktop): 4, or 3 (three or four). 3 since the user's third
-    /// run: a raised little finger read 1.10-1.25, under finger_up_ratio, so four fingers mostly read as three.
-    /// </summary>
-    public int SwipeUpDownFingers { get; init; } = 3;
 
     /// <summary>A swipe the camera loses (the hand vanished, too fast to follow): this many palm sizes from where it rested ...</summary>
     public double FlickMin { get; init; } = 0.2;
@@ -535,7 +547,12 @@ public sealed record HandsConfig
         GestureConfig.Positive(FingerUpRatio, "hands.finger_up_ratio");
         GestureConfig.NotNegative(PoseConfirmMs, "hands.pose_confirm_ms");
         GestureConfig.NotNegative(EngageMs, "hands.engage_ms");
-        if (ScrollAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.scroll_angle is between 0 and 90 degrees.");
+        if (PointAngle is <= 0 or >= 45) throw new InvalidDataException("understand.yaml gesture.hands.point_angle is between 0 and 45 degrees.");
+        GestureConfig.Positive(TabHoldMs, "hands.tab_hold_ms");
+        GestureConfig.NotNegative(TabRepeatMs, "hands.tab_repeat_ms");
+        GestureConfig.Positive(FourHoldMs, "hands.four_hold_ms");
+        GestureConfig.Positive(ThumbHoldMs, "hands.thumb_hold_ms");
+        GestureConfig.Positive(ThumbOutRatio, "hands.thumb_out_ratio");
         GestureConfig.NotNegative(ScrollStartMs, "hands.scroll_start_ms");
         GestureConfig.Positive(ScrollEveryMs, "hands.scroll_every_ms");
         GestureConfig.Positive(ScrollFastEveryMs, "hands.scroll_fast_every_ms");
@@ -546,7 +563,6 @@ public sealed record HandsConfig
         GestureConfig.Positive(SwipeMs, "hands.swipe_ms");
         if (SwipeDominance < 1) throw new InvalidDataException("understand.yaml gesture.hands.swipe_dominance is 1 or more.");
         GestureConfig.NotNegative(SwipeReverseMs, "hands.swipe_reverse_ms");
-        if (SwipeUpDownFingers is not (3 or 4)) throw new InvalidDataException("understand.yaml gesture.hands.swipe_up_down_fingers is 3 or 4.");
         GestureConfig.Positive(FlickMin, "hands.flick_min");
         GestureConfig.Positive(FlickSpeed, "hands.flick_speed");
         GestureConfig.NotNegative(FaceGraceMs, "hands.face_grace_ms");

@@ -2,17 +2,19 @@ using Assistant.Contracts;
 
 namespace Assistant.Vision;
 
-/// <summary>Which fingers a hand holds up (21 Dec 2026): the pose the touchpad gestures go by. The thumb does not count.</summary>
+/// <summary>Which fingers a hand holds up (21 Dec 2026): the pose the touchpad gestures go by.</summary>
 public enum FingerPose
 {
     /// <summary>No hand, or fingers in no pose below.</summary>
     None,
-    /// <summary>Index and middle up, ring and little finger down: two-finger scroll (point them up or down).</summary>
+    /// <summary>Index and middle up, ring and little finger down: point up / down to scroll, right / left to change tab.</summary>
     Two,
-    /// <summary>Index, middle and ring up, the little finger down: three-finger swipe left or right (tabs).</summary>
+    /// <summary>Index, middle and ring up, the little finger down: swipe right / left to change app.</summary>
     Three,
-    /// <summary>All four up (an open hand): four-finger swipe up or down (Task View, the desktop).</summary>
+    /// <summary>All four up (an open hand): held straight up, Task View; pointing down, the desktop.</summary>
     Four,
+    /// <summary>The four fingers folded, the thumb out: pointing left, back; right, forward.</summary>
+    Thumb,
 }
 
 /// <summary>Reads the fingers from the hand's 21 world points (metres, centred on the hand). Pure.</summary>
@@ -49,10 +51,14 @@ public static class Fingers
         return ratios;
     }
 
-    public static FingerPose Pose(HandObservation? hand, double ratio) => hand is null ? FingerPose.None : PoseOf(Ratios(hand.World), ratio);
+    public static FingerPose Pose(HandObservation? hand, double ratio, double thumbOut = 0.8) =>
+        hand is null ? FingerPose.None : PoseOf(Ratios(hand.World), ratio, ThumbOut(hand.World), thumbOut);
 
-    /// <summary>The pose from the four finger ratios (<see cref="Ratios"/>).</summary>
-    public static FingerPose PoseOf(IReadOnlyList<double> ratios, double ratio)
+    /// <summary>
+    /// The pose from the four finger ratios (<see cref="Ratios"/>) and, for <see cref="FingerPose.Thumb"/>, how far the
+    /// thumb is out (<see cref="ThumbOut"/>, at least <paramref name="thumbOutRatio"/> with all four fingers down).
+    /// </summary>
+    public static FingerPose PoseOf(IReadOnlyList<double> ratios, double ratio, double? thumbOut = null, double thumbOutRatio = 0.8)
     {
         if (ratios.Count < 4) return FingerPose.None;
         var up = ratios.Select(r => r >= ratio).ToArray();
@@ -61,8 +67,32 @@ public static class Fingers
             (true, true, false, false) => FingerPose.Two,
             (true, true, true, false) => FingerPose.Three,
             (true, true, true, true) => FingerPose.Four,
+            (false, false, false, false) when thumbOut >= thumbOutRatio => FingerPose.Thumb,
             _ => FingerPose.None,
         };
+    }
+
+    /// <summary>
+    /// How far the thumb is out: its tip's distance from the middle finger's base over the palm's length (wrist to
+    /// middle finger base), from the world points. Tucked into a fist about 0.3-0.6; out to the side (hitchhiking)
+    /// about 1.1; 0 without the 21 points.
+    /// </summary>
+    public static double ThumbOut(ReadOnlySpan<float> world)
+    {
+        if (world.Length < 63) return 0;
+        var palm = Distance(world, Wrist, 9);
+        return palm > 1e-6 ? Distance(world, 4, 9) / palm : 0;
+    }
+
+    /// <summary>Which way the thumb points, from its base (MCP) to its tip in the image: degrees as <see cref="Pointing"/>.</summary>
+    public static double? ThumbPointing(ReadOnlySpan<float> image, bool mirrored)
+    {
+        if (image.Length < 63) return null;
+        double vx = image[4 * 3] - image[2 * 3];
+        double vy = image[4 * 3 + 1] - image[2 * 3 + 1];
+        if (Math.Abs(vx) + Math.Abs(vy) < 1e-3) return null;
+        var right = mirrored ? vx : -vx;
+        return Math.Round(Math.Atan2(right, -vy) * 180 / Math.PI, 1);
     }
 
     /// <summary>
@@ -109,20 +139,28 @@ public enum TouchpadAction
 {
     ScrollUp,
     ScrollDown,
-    /// <summary>Ctrl+Tab: the next tab (three fingers to the right).</summary>
+    /// <summary>Ctrl+Tab (two fingers pointing right).</summary>
     NextTab,
-    /// <summary>Ctrl+Shift+Tab: the tab before (three fingers to the left).</summary>
+    /// <summary>Ctrl+Shift+Tab (two fingers pointing left).</summary>
     PreviousTab,
-    /// <summary>Win+Tab (four fingers up).</summary>
+    /// <summary>Alt+Tab (three fingers swiped right).</summary>
+    NextApp,
+    /// <summary>Alt+Shift+Tab (three fingers swiped left).</summary>
+    PreviousApp,
+    /// <summary>Win+Tab (four fingers held straight up).</summary>
     TaskView,
-    /// <summary>Win+D (four fingers down).</summary>
+    /// <summary>Win+D (four fingers held pointing down).</summary>
     ShowDesktop,
+    /// <summary>Alt+Left, the page before (the thumb pointing left).</summary>
+    Back,
+    /// <summary>Alt+Right (the thumb pointing right).</summary>
+    Forward,
 }
 
 /// <summary>A touchpad gesture that fired or was held back.</summary>
-/// <param name="Gesture">two_finger_scroll, three_finger_swipe, four_finger_swipe.</param>
-/// <param name="Amount">Scroll: wheel notches; a swipe: 1.</param>
-/// <param name="Distance">A swipe: how far the hand moved from where it rested, in palm sizes; a scroll: 0.</param>
+/// <param name="Gesture">two_finger_scroll, two_finger_point, three_finger_swipe, four_finger_point, thumb_point.</param>
+/// <param name="Amount">Scroll: wheel notches; others: 1.</param>
+/// <param name="Distance">A swipe: how far the hand moved from where it rested, in palm sizes; others: 0.</param>
 public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Amount, GestureOutcome Outcome, GestureSuppressed? Reason, int HeldMs, double Distance)
 {
     public string ActionWire => Wire(Action);
@@ -133,92 +171,134 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.ScrollDown => "scroll_down",
         TouchpadAction.NextTab => "next_tab",
         TouchpadAction.PreviousTab => "previous_tab",
+        TouchpadAction.NextApp => "next_app",
+        TouchpadAction.PreviousApp => "previous_app",
         TouchpadAction.TaskView => "task_view",
-        _ => "show_desktop",
+        TouchpadAction.ShowDesktop => "show_desktop",
+        TouchpadAction.Back => "back",
+        _ => "forward",
     };
 
     /// <summary>The gesture's name in the vision log and the intent: by the action.</summary>
     public static string GestureOf(TouchpadAction action) => action switch
     {
         TouchpadAction.ScrollUp or TouchpadAction.ScrollDown => "two_finger_scroll",
-        TouchpadAction.NextTab or TouchpadAction.PreviousTab => "three_finger_swipe",
-        _ => "four_finger_swipe",
+        TouchpadAction.NextTab or TouchpadAction.PreviousTab => "two_finger_point",
+        TouchpadAction.NextApp or TouchpadAction.PreviousApp => "three_finger_swipe",
+        TouchpadAction.TaskView or TouchpadAction.ShowDesktop => "four_finger_point",
+        _ => "thumb_point",
     };
 
-    /// <summary>The keys a swipe presses (Block 10 wire names), empty for a scroll.</summary>
+    /// <summary>The keys it presses (Block 10 wire names), empty for a scroll.</summary>
     public static string[] Keys(TouchpadAction action) => action switch
     {
         TouchpadAction.NextTab => ["ctrl", "tab"],
         TouchpadAction.PreviousTab => ["ctrl", "shift", "tab"],
+        TouchpadAction.NextApp => ["alt", "tab"],
+        TouchpadAction.PreviousApp => ["alt", "shift", "tab"],
         TouchpadAction.TaskView => ["win", "tab"],
         TouchpadAction.ShowDesktop => ["win", "d"],
+        TouchpadAction.Back => ["alt", "left"],
+        TouchpadAction.Forward => ["alt", "right"],
         _ => [],
     };
 
-    /// <summary>The opposite swipe (a return stroke would make it).</summary>
+    /// <summary>The opposite action (a return stroke would make it).</summary>
     public static TouchpadAction Opposite(TouchpadAction action) => action switch
     {
+        TouchpadAction.ScrollUp => TouchpadAction.ScrollDown,
+        TouchpadAction.ScrollDown => TouchpadAction.ScrollUp,
         TouchpadAction.NextTab => TouchpadAction.PreviousTab,
         TouchpadAction.PreviousTab => TouchpadAction.NextTab,
+        TouchpadAction.NextApp => TouchpadAction.PreviousApp,
+        TouchpadAction.PreviousApp => TouchpadAction.NextApp,
         TouchpadAction.TaskView => TouchpadAction.ShowDesktop,
         TouchpadAction.ShowDesktop => TouchpadAction.TaskView,
-        TouchpadAction.ScrollUp => TouchpadAction.ScrollDown,
-        _ => TouchpadAction.ScrollUp,
+        TouchpadAction.Back => TouchpadAction.Forward,
+        _ => TouchpadAction.Back,
     };
 }
 
+/// <summary>Which way fingers point, by hands.point_angle: within it of straight up, down, right or left, else none.</summary>
+public enum PointZone
+{
+    None,
+    Up,
+    Down,
+    Right,
+    Left,
+}
+
 /// <summary>
-/// --gesture=hands (21 Dec 2026, second version after the user's runs): Windows touchpad gestures with the hand in the
-/// air. A pose counts once it has held hands.pose_confirm_ms (one finger misread for a frame or two during a move no
-/// longer ends it) and hands.engage_ms.
+/// --gesture=hands (21 Dec 2026, third version, the user's layout): Windows touchpad gestures with the hand in the air.
+/// A pose counts once it has held hands.pose_confirm_ms (a finger misread for a frame or two in a move does not end it)
+/// and hands.engage_ms. Pointing is within hands.point_angle degrees of straight up, down, right or left.
 /// <list type="bullet">
-/// <item>Two fingers (index, middle) pointing up: the wheel up, again and again while they point up; pointing down:
-/// down. Within hands.scroll_angle degrees of straight; sideways: nothing. The first notch after hands.scroll_start_ms,
-/// then one every hands.scroll_every_ms, every hands.scroll_fast_every_ms after hands.scroll_fast_after_ms.</item>
-/// <item>Three fingers (index, middle, ring) or four, held still (hands.swipe_still_ms within hands.swipe_still_range
-/// palm sizes): where the hand rests. Moved hands.swipe_distance palm sizes from there within hands.swipe_ms, mostly
-/// sideways: the next tab (to the user's right) or the tab before (left). Moved up: Task View; down: the desktop (with
-/// hands.swipe_up_down_fingers 4, only with all four fingers up for most of the move). Only a move away from the rest point counts, so a return stroke never does; and for hands.swipe_reverse_ms
-/// after a swipe the opposite one is held back (refractory). A quick move the camera loses (the hand blurs and the
-/// model drops it) counts from the rest point too (a flick: hands.flick_min palm sizes, ending at hands.flick_speed
-/// palm sizes a second), except down: a hand put down vanishes going down.</item>
+/// <item>Two fingers (index, middle) pointing up / down: the wheel up / down while they point (the first notch after
+/// hands.scroll_start_ms, then every hands.scroll_every_ms, every hands.scroll_fast_every_ms after
+/// hands.scroll_fast_after_ms). Pointing right / left: the next tab / the tab before after hands.tab_hold_ms, again every
+/// hands.tab_repeat_ms while they point (0: once).</item>
+/// <item>Three fingers (index, middle, ring; four count too), held still (hands.swipe_still_ms within
+/// hands.swipe_still_range palm sizes): where the hand rests. Moved hands.swipe_distance palm sizes from there within
+/// hands.swipe_ms, mostly sideways: the next app (to the user's right) or the one before (left). The opposite swipe
+/// waits hands.swipe_reverse_ms (the way back; held back as refractory). A quick swipe the camera loses (the hand
+/// blurs and vanishes) counts from the rest point too (hands.flick_min palm sizes, ending at hands.flick_speed).</item>
+/// <item>Four fingers held straight up and still (within <see cref="HoldRange"/> palm sizes) for hands.four_hold_ms: Task
+/// View; pointing down: the desktop. Once a hold.</item>
+/// <item>The thumb out (hands.thumb_out_ratio), the four fingers folded, pointing left for hands.thumb_hold_ms: back;
+/// right: forward. Once a hold. (Thumbs up and down stay the classifier's yes and no.)</item>
 /// </list>
 /// Moves are in pixels over a slowly followed palm size. Directions are the user's: the camera's image is not mirrored.
 /// Pure: frames in, events out.
 /// </summary>
 public sealed class TouchpadGestures(HandsConfig config)
 {
-    private FingerPose _pose;          // the pose that counts (Three stands for Three and Four: one swipe pose)
+    private FingerPose _pose;          // the pose that counts (Three stands for Three and Four: they share the swipe)
     private long _poseSinceMs;
     private FingerPose? _candidate;    // a different pose seen, not yet held hands.pose_confirm_ms
     private long _candidateSinceMs;
     private bool _engaged;
-    private bool _suppressedSaid;
+
+    // Pointing (two fingers, four fingers, the thumb).
+    private PointZone _zone;
+    private long _zoneSinceMs;
+    private long _nextMs;
+    private bool _zoneSaid;            // the zone fired once (four fingers, the thumb) or was said held back
+    private int _zoneFrames, _zoneFours;
+    private (double X, double Y)? _holdAt; // four fingers: where the hold started (a hand that moves starts it again)
+
+    /// <summary>Four fingers: a hold starts again when the palm moves this many palm sizes from where it started.</summary>
+    public const double HoldRange = 0.3;
 
     // Swipes.
     private readonly List<(long T, double X, double Y, double Size)> _track = [];
     private double _refSize;           // the palm's size, slowly followed: a blur or a hand coming closer changes it at once
     private (double X, double Y)? _rest;
-    private long _restMs;              // the last frame the hand was still
-    private int _restFrames, _restFours;
+    private long _restMs;
     private (long T, TouchpadAction Action)? _lastSwipe;
 
-    // The scroll.
-    private int _zone;                 // +1 pointing up, -1 down, 0 neither
-    private long _zoneSinceMs;
-    private long _nextNotchMs;
-
     /// <summary>The pose that counts now, engaged (None: none), for the console and the live window.</summary>
-    public FingerPose Engaged => _engaged ? _pose == FingerPose.Three ? Seen is FingerPose.Four ? FingerPose.Four : FingerPose.Three : _pose : FingerPose.None;
+    public FingerPose Engaged => !_engaged ? FingerPose.None : _pose == FingerPose.Three && Seen == FingerPose.Four ? FingerPose.Four : _pose;
 
     /// <summary>The pose seen last frame, for the console.</summary>
     public FingerPose Seen { get; private set; }
 
-    /// <summary>Two fingers: which way they pointed last frame (degrees, 0 up, 180 down), else null.</summary>
+    /// <summary>Which way the fingers (or the thumb) pointed last frame, degrees (0 up, 90 the user's right), else null.</summary>
     public double? Angle { get; private set; }
 
+    /// <summary>The pointing zone of the engaged pose, and how long it has held (ms), for the live window.</summary>
+    public PointZone Zone => _engaged ? _zone : PointZone.None;
+
+    public long ZoneHeldMs { get; private set; }
+
     /// <summary>Two fingers: +1 scrolling up, -1 down, 0 neither.</summary>
-    public int ScrollZone => _engaged && _pose == FingerPose.Two ? _zone : 0;
+    public int ScrollZone => _engaged && _pose == FingerPose.Two ? _zone switch { PointZone.Up => 1, PointZone.Down => -1, _ => 0 } : 0;
+
+    /// <summary>
+    /// The thumb points left or right (back, forward): the classifier's thumbs up and down (yes, no) do not count then,
+    /// a sideways thumb is easily read as one of them.
+    /// </summary>
+    public bool ThumbSideways => _engaged && _pose == FingerPose.Thumb && _zone is PointZone.Left or PointZone.Right;
 
     /// <summary>Three or four fingers: the hand rests (a swipe may start from here).</summary>
     public bool Resting => _engaged && _pose == FingerPose.Three && _rest is not null;
@@ -226,18 +306,25 @@ public sealed class TouchpadGestures(HandsConfig config)
     public List<TouchpadEvent> Update(HandObservation? hand, GestureSuppressed? whyNot, long tMs) =>
         hand is null || hand.World.Length < 63 || hand.Landmarks.Length < 63
             ? Update(null, null, null, whyNot, tMs)
-            : Update(Fingers.Ratios(hand.World), Fingers.Palm(hand.Landmarks), Fingers.Pointing(hand.Landmarks, config.CameraMirrored), whyNot, tMs);
+            : Update(Fingers.Ratios(hand.World), Fingers.Palm(hand.Landmarks), Fingers.Pointing(hand.Landmarks, config.CameraMirrored), whyNot, tMs,
+                (Fingers.ThumbOut(hand.World), Fingers.ThumbPointing(hand.Landmarks, config.CameraMirrored)));
 
     /// <summary>
-    /// One frame from its numbers (a recorded stream's vision.frame hand.fingers, hand.palm and hand.angle); nulls: no
-    /// hand (angle null: not known, the scroll keeps its direction).
+    /// One frame from its numbers (a recorded stream's vision.frame hand.fingers, hand.palm, hand.angle and hand.thumb);
+    /// nulls: no hand (an angle null: not known, the pointing keeps its zone).
     /// </summary>
-    public List<TouchpadEvent> Update(IReadOnlyList<double>? ratios, (double X, double Y, double Size)? palm, double? angle, GestureSuppressed? whyNot, long tMs)
+    public List<TouchpadEvent> Update(IReadOnlyList<double>? ratios, (double X, double Y, double Size)? palm, double? angle, GestureSuppressed? whyNot, long tMs,
+        (double Out, double? Angle)? thumb = null)
     {
         var events = new List<TouchpadEvent>();
-        var seen = ratios is null || palm is null ? FingerPose.None : Fingers.PoseOf(ratios, config.FingerUpRatio);
+        var seen = ratios is null || palm is null ? FingerPose.None : Fingers.PoseOf(ratios, config.FingerUpRatio, thumb?.Out, config.ThumbOutRatio);
         Seen = seen;
-        Angle = seen == FingerPose.Two ? angle : null;
+        Angle = seen switch
+        {
+            FingerPose.Two or FingerPose.Four => angle,
+            FingerPose.Thumb => thumb?.Angle,
+            _ => null,
+        };
         var family = seen == FingerPose.Four ? FingerPose.Three : seen;
         if (family != _pose)
         {
@@ -254,58 +341,120 @@ public sealed class TouchpadGestures(HandsConfig config)
                 _poseSinceMs = _pose == FingerPose.None ? tMs : _candidateSinceMs;
                 _candidate = null;
                 _engaged = false;
-                _suppressedSaid = false;
                 _track.Clear();
                 _rest = null;
-                _zone = 0;
+                SetZone(PointZone.None, tMs);
             }
         }
         else
         {
             _candidate = null;
         }
+        ZoneHeldMs = 0;
         if (_pose == FingerPose.None || palm is not { } p || p.Size < 1) return events;
         if (!_engaged && tMs - _poseSinceMs >= config.EngageMs) _engaged = true;
-        if (_pose == FingerPose.Two)
+        if (_pose == FingerPose.Three) Track(p, tMs);
+        // Judged only while the pose holds (a finger misread for a frame or two is tracked, not judged).
+        if (!_engaged || _candidate is not null) return events;
+        switch (_pose)
         {
-            if (_engaged && _candidate is null) Scroll(events, whyNot, angle, tMs);
+            case FingerPose.Two:
+                SetZone(ZoneOf(angle), tMs);
+                if (_zone is PointZone.Up or PointZone.Down) Scroll(events, whyNot, tMs);
+                else if (_zone is PointZone.Right or PointZone.Left) Tab(events, whyNot, tMs);
+                break;
+            case FingerPose.Three:
+                // Four fingers held straight up or down (the zone counts which frames had all four up).
+                SetZone(ZoneOf(angle) is PointZone.Up or PointZone.Down ? ZoneOf(angle) : PointZone.None, tMs);
+                // Held still: a hand on the move (an app swipe with four fingers) starts the hold again.
+                var at = (_track[^1].X, _track[^1].Y);
+                if (_holdAt is not { } from || Math.Abs(at.X - from.X) > HoldRange * _refSize || Math.Abs(at.Y - from.Y) > HoldRange * _refSize)
+                {
+                    _holdAt = at;
+                    if (_nextMs != long.MaxValue)
+                    {
+                        _zoneSinceMs = tMs;
+                        _zoneFrames = 0;
+                        _zoneFours = 0;
+                    }
+                }
+                _zoneFrames++;
+                if (seen == FingerPose.Four) _zoneFours++;
+                if (_zone != PointZone.None) Hold(events, whyNot, tMs, config.FourHoldMs, _zone == PointZone.Up ? TouchpadAction.TaskView : TouchpadAction.ShowDesktop,
+                    (double)_zoneFours / _zoneFrames >= 0.7);
+                Swipe(events, whyNot, tMs);
+                break;
+            case FingerPose.Thumb:
+                var thumbZone = ZoneOf(thumb?.Angle);
+                SetZone(thumbZone is PointZone.Left or PointZone.Right ? thumbZone : PointZone.None, tMs);
+                if (_zone != PointZone.None) Hold(events, whyNot, tMs, config.ThumbHoldMs, _zone == PointZone.Left ? TouchpadAction.Back : TouchpadAction.Forward, true);
+                break;
         }
-        else
-        {
-            // Followed through a finger misread for a frame or two (the hand still moves); judged only while the pose holds.
-            Track(p, seen == FingerPose.Four, tMs);
-            if (_engaged && _candidate is null) Swipe(events, whyNot, seen == FingerPose.Four, tMs);
-        }
+        if (_zone != PointZone.None) ZoneHeldMs = tMs - _zoneSinceMs;
         return events;
     }
 
-    private void Scroll(List<TouchpadEvent> events, GestureSuppressed? whyNot, double? angle, long tMs)
+    /// <summary>The zone of a pointing (null: not known, the zone kept).</summary>
+    private PointZone ZoneOf(double? angle)
     {
-        var zone = angle is not { } a ? _zone
-            : Math.Abs(a) <= config.ScrollAngle ? 1
-            : Math.Abs(a) >= 180 - config.ScrollAngle ? -1
-            : 0;
-        if (zone != _zone)
-        {
-            _zone = zone;
-            _zoneSinceMs = tMs;
-            _nextNotchMs = 0;
-            _suppressedSaid = false;
-        }
-        if (_zone == 0 || tMs - _zoneSinceMs < config.ScrollStartMs || tMs < _nextNotchMs) return;
-        var scrolling = tMs - _zoneSinceMs - config.ScrollStartMs;
-        _nextNotchMs = tMs + (scrolling >= config.ScrollFastAfterMs ? config.ScrollFastEveryMs : config.ScrollEveryMs) - 5;
-        var action = _zone > 0 ? TouchpadAction.ScrollUp : TouchpadAction.ScrollDown;
-        if (whyNot is not null)
-        {
-            if (!_suppressedSaid) events.Add(new(TouchpadEvent.GestureOf(action), action, 1, GestureOutcome.Suppressed, whyNot, (int)(tMs - _zoneSinceMs), 0));
-            _suppressedSaid = true;
-            return;
-        }
-        events.Add(new(TouchpadEvent.GestureOf(action), action, 1, GestureOutcome.Fired, null, (int)(tMs - _zoneSinceMs), 0));
+        if (angle is not { } a) return _zone;
+        var w = config.PointAngle;
+        return Math.Abs(a) <= w ? PointZone.Up
+            : Math.Abs(a) >= 180 - w ? PointZone.Down
+            : Math.Abs(a - 90) <= w ? PointZone.Right
+            : Math.Abs(a + 90) <= w ? PointZone.Left
+            : PointZone.None;
     }
 
-    private void Track((double X, double Y, double Size) palm, bool four, long tMs)
+    private void SetZone(PointZone zone, long tMs)
+    {
+        if (zone == _zone) return;
+        _zone = zone;
+        _zoneSinceMs = tMs;
+        _nextMs = 0;
+        _zoneSaid = false;
+        _zoneFrames = 0;
+        _zoneFours = 0;
+        _holdAt = null;
+    }
+
+    private void Scroll(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs)
+    {
+        if (tMs - _zoneSinceMs < config.ScrollStartMs || tMs < _nextMs) return;
+        var scrolling = tMs - _zoneSinceMs - config.ScrollStartMs;
+        _nextMs = tMs + (scrolling >= config.ScrollFastAfterMs ? config.ScrollFastEveryMs : config.ScrollEveryMs) - 5;
+        Emit(events, whyNot, tMs, _zone == PointZone.Up ? TouchpadAction.ScrollUp : TouchpadAction.ScrollDown);
+    }
+
+    private void Tab(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs)
+    {
+        if (tMs - _zoneSinceMs < config.TabHoldMs || tMs < _nextMs) return;
+        _nextMs = config.TabRepeatMs > 0 ? tMs + config.TabRepeatMs - 5 : long.MaxValue;
+        Emit(events, whyNot, tMs, _zone == PointZone.Right ? TouchpadAction.NextTab : TouchpadAction.PreviousTab);
+    }
+
+    /// <summary>A pose held pointing one way for <paramref name="holdMs"/>: once a hold (<paramref name="ok"/>: its fingers are right).</summary>
+    private void Hold(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs, int holdMs, TouchpadAction action, bool ok)
+    {
+        if (_nextMs == long.MaxValue || !ok || tMs - _zoneSinceMs < holdMs) return;
+        _nextMs = long.MaxValue;
+        Emit(events, whyNot, tMs, action, said: false);
+    }
+
+    /// <summary>An action from pointing: fired, or held back (said once a zone).</summary>
+    private void Emit(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs, TouchpadAction action, bool said = true)
+    {
+        var held = (int)(tMs - _zoneSinceMs);
+        if (whyNot is not null)
+        {
+            if (!said || !_zoneSaid) events.Add(new(TouchpadEvent.GestureOf(action), action, 1, GestureOutcome.Suppressed, whyNot, held, 0));
+            _zoneSaid = true;
+            return;
+        }
+        events.Add(new(TouchpadEvent.GestureOf(action), action, 1, GestureOutcome.Fired, null, held, 0));
+    }
+
+    private void Track((double X, double Y, double Size) palm, long tMs)
     {
         // Pixels, the user's way round: the user's right is the image's left (unless hands.camera_mirrored); up positive.
         var ux = config.CameraMirrored ? palm.X : -palm.X;
@@ -313,14 +462,9 @@ public sealed class TouchpadGestures(HandsConfig config)
         _refSize = _track.Count == 0 ? palm.Size : _refSize + 0.1 * (palm.Size - _refSize);
         _track.Add((tMs, ux, uy, palm.Size));
         _track.RemoveAll(q => tMs - q.T > 1000);
-        if (_rest is not null && _candidate is null)
-        {
-            _restFrames++;
-            if (four) _restFours++;
-        }
     }
 
-    private void Swipe(List<TouchpadEvent> events, GestureSuppressed? whyNot, bool four, long tMs)
+    private void Swipe(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs)
     {
         // Still for swipe_still_ms: the hand rests here (and a swipe from here may start).
         var still = _track.Where(q => tMs - q.T <= config.SwipeStillMs).ToList();
@@ -329,8 +473,6 @@ public sealed class TouchpadGestures(HandsConfig config)
         {
             _rest = (still.Average(q => q.X), still.Average(q => q.Y));
             _restMs = tMs;
-            _restFrames = 1;
-            _restFours = four ? 1 : 0;
             return;
         }
         if (_rest is not { } rest) return;
@@ -340,7 +482,7 @@ public sealed class TouchpadGestures(HandsConfig config)
             return;
         }
         var last = _track[^1];
-        if (Direction((last.X - rest.X) / _refSize, (last.Y - rest.Y) / _refSize, Fours()) is { } move && move.Along >= config.SwipeDistance)
+        if (Sideways((last.X - rest.X) / _refSize, (last.Y - rest.Y) / _refSize) is { } move && move.Along >= config.SwipeDistance)
             Fire(events, whyNot, tMs, move.Action, move.Along);
     }
 
@@ -354,39 +496,26 @@ public sealed class TouchpadGestures(HandsConfig config)
         var before = _track.Where(q => q.T < brokeMs).ToList();
         if (before.Count < 2) return;
         var last = before[^1];
-        if (Direction((last.X - rest.X) / _refSize, (last.Y - rest.Y) / _refSize, Fours()) is not { } move || move.Along < config.FlickMin) return;
-        // A hand that vanishes going down is mostly a hand put down: the desktop only for a swipe followed all the way.
-        if (move.Action == TouchpadAction.ShowDesktop) return;
+        if (Sideways((last.X - rest.X) / _refSize, (last.Y - rest.Y) / _refSize) is not { } move || move.Along < config.FlickMin) return;
         // Fast at the end (its last 100 ms), the same way.
         var end = before.Where(q => last.T - q.T <= 100).ToList();
         if (end.Count < 2) return;
-        if (Direction((end[^1].X - end[0].X) / _refSize, (end[^1].Y - end[0].Y) / _refSize, Fours(), any: true) is not { } fast || fast.Action != move.Action) return;
+        if (Sideways((end[^1].X - end[0].X) / _refSize, (end[^1].Y - end[0].Y) / _refSize) is not { } fast || fast.Action != move.Action) return;
         var seconds = Math.Max((end[^1].T - end[0].T) / 1000.0, 0.033);
         if (fast.Along / seconds >= config.FlickSpeed) Fire(events, whyNot, brokeMs, move.Action, move.Along);
     }
 
-    /// <summary>The share of frames since the rest point with all four fingers up.</summary>
-    private double Fours() => _restFrames == 0 ? 0 : (double)_restFours / _restFrames;
-
-    /// <summary>
-    /// A move (palm sizes, the user's way round) as a swipe: mostly sideways (hands.swipe_dominance times the other
-    /// way) the tabs; mostly up or down with four fingers up for most of it, Task View or the desktop. Null otherwise
-    /// (<paramref name="any"/>: up or down counts without four fingers, for a flick's last frames).
-    /// </summary>
-    private (TouchpadAction Action, double Along)? Direction(double dx, double dy, double fours, bool any = false)
-    {
-        if (Math.Abs(dx) >= config.SwipeDominance * Math.Abs(dy) && Math.Abs(dx) > 0)
-            return (dx > 0 ? TouchpadAction.NextTab : TouchpadAction.PreviousTab, Math.Abs(dx));
-        if (Math.Abs(dy) >= config.SwipeDominance * Math.Abs(dx) && Math.Abs(dy) > 0 && (any || config.SwipeUpDownFingers == 3 || fours >= 0.5))
-            return (dy > 0 ? TouchpadAction.TaskView : TouchpadAction.ShowDesktop, Math.Abs(dy));
-        return null;
-    }
+    /// <summary>A move (palm sizes, the user's way round) as a swipe: mostly sideways (hands.swipe_dominance times up or down), else null.</summary>
+    private (TouchpadAction Action, double Along)? Sideways(double dx, double dy) =>
+        Math.Abs(dx) > 0 && Math.Abs(dx) >= config.SwipeDominance * Math.Abs(dy)
+            ? (dx > 0 ? TouchpadAction.NextApp : TouchpadAction.PreviousApp, Math.Abs(dx))
+            : null;
 
     private void Fire(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs, TouchpadAction action, double along)
     {
         _rest = null;
         var held = (int)(tMs - _poseSinceMs);
-        // The return stroke of the swipe just made (a hand that rested at the far end): held back.
+        // The way back of the swipe just made (a hand that rested at the far end): held back.
         var reason = whyNot ?? (_lastSwipe is { } before && before.Action == TouchpadEvent.Opposite(action) && tMs - before.T < config.SwipeReverseMs
             ? GestureSuppressed.Refractory : null);
         if (reason is null) _lastSwipe = (tMs, action);

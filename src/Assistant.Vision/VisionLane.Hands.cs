@@ -32,7 +32,7 @@ public sealed partial class VisionLane
         // --gesture=hands: an open hand is the four-finger swipe pose, so the open palm is no stop there.
         _hands = new HandGestures(_config.Hands) { PinchOn = Flag.Head || _config.Hands.PinchWithMouse, StopOn = Flag.Head };
         if (!Flag.Head && _config.Hands.SeenHoldMs > 0) _seen = new HandSeen(_config.Hands.MinScore, _config.Hands.SeenHoldMs);
-        // --gesture=hands: two-finger scroll and three- and four-finger swipes, at the mouse pointer.
+        // --gesture=hands: the touchpad gestures (scroll, tabs, apps, Task View, the desktop, back, forward).
         if (!Flag.Head) _touchpad = new TouchpadGestures(_config.Hands);
     }
 
@@ -114,8 +114,12 @@ public sealed partial class VisionLane
             TouchpadAction.ScrollDown => $"Scroll down {e.Amount}",
             TouchpadAction.NextTab => "Next tab (Ctrl+Tab)",
             TouchpadAction.PreviousTab => "Tab before (Ctrl+Shift+Tab)",
+            TouchpadAction.NextApp => "Next app (Alt+Tab)",
+            TouchpadAction.PreviousApp => "App before (Alt+Shift+Tab)",
             TouchpadAction.TaskView => "Task View (Win+Tab)",
-            _ => "The desktop (Win+D)",
+            TouchpadAction.ShowDesktop => "The desktop (Win+D)",
+            TouchpadAction.Back => "Back (Alt+Left)",
+            _ => "Forward (Alt+Right)",
         };
         // Scroll notches in a row add up ("Scroll down 7"), as one stroke.
         var now = Environment.TickCount64;
@@ -166,10 +170,14 @@ public sealed partial class VisionLane
         {
             TouchpadAction.ScrollUp => $"two fingers pointing up: scroll up {e.Amount} at {at.X},{at.Y}",
             TouchpadAction.ScrollDown => $"two fingers pointing down: scroll down {e.Amount} at {at.X},{at.Y}",
-            TouchpadAction.NextTab => "three fingers right: next tab (Ctrl+Tab)",
-            TouchpadAction.PreviousTab => "three fingers left: the tab before (Ctrl+Shift+Tab)",
-            TouchpadAction.TaskView => "four fingers up: Task View (Win+Tab)",
-            _ => "four fingers down: the desktop (Win+D)",
+            TouchpadAction.NextTab => "two fingers pointing right: next tab (Ctrl+Tab)",
+            TouchpadAction.PreviousTab => "two fingers pointing left: the tab before (Ctrl+Shift+Tab)",
+            TouchpadAction.NextApp => "three fingers right: next app (Alt+Tab)",
+            TouchpadAction.PreviousApp => "three fingers left: the app before (Alt+Shift+Tab)",
+            TouchpadAction.TaskView => "four fingers held up: Task View (Win+Tab)",
+            TouchpadAction.ShowDesktop => "four fingers pointing down: the desktop (Win+D)",
+            TouchpadAction.Back => "thumb pointing left: back (Alt+Left)",
+            _ => "thumb pointing right: forward (Alt+Right)",
         };
         _ = PublishTouchpadAsync(e, intent, line, publish);
     }
