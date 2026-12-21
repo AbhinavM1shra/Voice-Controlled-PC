@@ -76,6 +76,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <summary>The Settings pages open knows (data/settings-catalog.yaml); set by the pipeline.</summary>
     public SettingsCatalog Settings { get; set; } = SettingsCatalog.Empty;
 
+    /// <summary>
+    /// 21 Dec 2026: the endings a spoken web address may have ("in" in "amazon dot in"): formatting.yaml
+    /// email.tlds. Empty: spoken addresses are left as words (<see cref="Text.SpokenAddress"/>).
+    /// </summary>
+    public IReadOnlySet<string> WebEndings { get; init; } = new HashSet<string>();
+
     private static readonly string[] NativeToolNames = [SystemGet, SystemSet, Open];
 
     // Pattern-typed control tools and ui_find.
@@ -469,6 +475,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     dropped.Add(Describe(step));
                     continue;
                 }
+                if (!address.Trim().Any(char.IsWhiteSpace) && AsSaid(address, heard) is { } own)
+                {
+                    SlmRepairs.Hit($"{step.Tool}: the address as said, not the model's ending");
+                    var args = (JsonObject)step.Args.DeepClone();
+                    args[step.Tool == GoToWebsite ? "address" : "text"] = own;
+                    step = step with { Args = args };
+                }
             }
             else if (step.Tool == SearchPage)
             {
@@ -635,6 +648,49 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         return [.. labels.Select(l => l.Replace("-", "", StringComparison.Ordinal)).Where(l => l.Length > 0)];
     }
 
+    /// <summary>
+    /// 21 Dec 2026: <paramref name="address"/> with the site the person said in its place, when they said the same site
+    /// with another ending or none of the model's: "amazon.in" said, "amazon.com/s?k=shoes" written: "amazon.in/s?k=shoes".
+    /// Null when no address was said, it is already the one said, or the one said is another site. The words reach here
+    /// with spoken addresses joined (<see cref="Text.SpokenAddress.Join"/>).
+    /// </summary>
+    public static string? AsSaid(string address, string heard)
+    {
+        var (prefix, host, rest) = HostParts(address);
+        var names = SiteNames(host);
+        if (names.Count == 0) return null;
+        foreach (var token in heard.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var said = token.Trim().TrimEnd('.', ',', '!', '?', ';', ':').TrimStart('"', '\'', '(');
+            if (!IsWebAddress(said)) continue;
+            var saidHost = HostParts(said).Host;
+            if (!SiteNames(saidHost).SequenceEqual(names, StringComparer.Ordinal)) continue;
+            if (Bare(saidHost) == Bare(host)) return null;
+            return prefix + saidHost.ToLowerInvariant() + rest;
+        }
+        return null;
+
+        static string Bare(string h) => (h.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? h[4..] : h).ToLowerInvariant();
+    }
+
+    /// <summary>"https://www.amazon.com/s?k=x" -> ("https://", "www.amazon.com", "/s?k=x").</summary>
+    private static (string Prefix, string Host, string After) HostParts(string address)
+    {
+        var t = address.Trim();
+        var start = 0;
+        foreach (var scheme in new[] { "https://", "http://" })
+        {
+            if (t.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+            {
+                start = scheme.Length;
+                break;
+            }
+        }
+        var end = t.IndexOfAny(['/', '?', '#'], start);
+        if (end < 0) end = t.Length;
+        return (t[..start], t[start..end], t[end..]);
+    }
+
     /// <summary>One of the site's names was said, as one word or run together ("you tube": youtube).</summary>
     private static bool SiteSaid(string address, IReadOnlyList<string> heardWords)
     {
@@ -648,13 +704,14 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     }
 
     /// <summary>
-    /// go_to_website as the steps Block 10 runs: Ctrl+L (the address bar), the address typed, Enter. A bare name
-    /// gets ".com" ("youtube"); a search ("weather in bangalore") is typed as it is, and the browser searches.
+    /// go_to_website as the steps Block 10 runs: Ctrl+L (the address bar), the address typed, Enter. The address is
+    /// typed as it is: a bare name ("amazon") too, and the browser finds it (its own history first, else a search),
+    /// as a search ("weather in bangalore") is. 21 Dec 2026: a bare name used to get ".com", so "amazon" went to
+    /// amazon.com for a person who uses amazon.in; no ending is added now.
     /// </summary>
     public static IReadOnlyList<PlannedStep> WebsiteSteps(PlannedStep step)
     {
         var address = step.Text("address")!.Trim();
-        if (!IsWebAddress(address) && !address.Any(char.IsWhiteSpace) && address.All(c => char.IsLetterOrDigit(c) || c == '-')) address += ".com";
         return
         [
             new(PressKeys, new JsonObject { ["keys"] = "ctrl+l" }),

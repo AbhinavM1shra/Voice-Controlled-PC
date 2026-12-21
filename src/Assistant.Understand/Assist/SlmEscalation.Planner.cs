@@ -162,13 +162,19 @@ public sealed partial class SlmEscalation
     }
 
     /// <summary>
+    /// 21 Dec 2026: the words the planner reads, with spoken web addresses joined ("go to amazon dot in" -> "go to
+    /// amazon.in"), so the model, and the checks after it, have the address as said (<see cref="SpokenAddress"/>).
+    /// </summary>
+    private string PlanWords(Intent grammar) => SpokenAddress.Join(Heard(grammar), _planner.WebEndings);
+
+    /// <summary>
     /// Ask the planner. Null when the server gave no answer at all (refused tools): the menu is
     /// tried. Otherwise one intent: the plan's first step (the rest are queued), or kind none.
     /// </summary>
     private async Task<IReadOnlyList<Intent>?> PlanAsync(Intent grammar, double heardConfidence, ScreenSnapshot screen, PipelineState state,
         IClock clock, CancellationToken ct)
     {
-        var heard = Heard(grammar);
+        var heard = PlanWords(grammar);
         var watch = Stopwatch.StartNew();
         var model = _assist.Model;
         // Phase 4: words that strongly name one property or page go with that tool named.
@@ -507,7 +513,7 @@ public sealed partial class SlmEscalation
     private async Task<PlanNext> AskAgainAsync(PlanRun run, string what, string stopped, string? found, ScreenSnapshot screen, PipelineState state, IClock clock,
         Func<int> nextIntentId, CancellationToken ct)
     {
-        var heard = Heard(run.Grammar);
+        var heard = PlanWords(run.Grammar);
         var user = _planner.User(heard, screen, state)
             + $"PLANNED: {SlmPlanner.ReadBack(run.Steps)}\n"
             + $"DONE: {(run.Done.Count == 0 ? "nothing yet" : string.Join(", ", run.Done))}\n"
@@ -875,6 +881,7 @@ public sealed partial class SlmEscalation
     /// </summary>
     public async Task<PlanCheck> CheckPlanAsync(string heard, ScreenSnapshot screen, PipelineState state, CancellationToken ct = default)
     {
+        heard = SpokenAddress.Join(heard, _planner.WebEndings);
         var user = _planner.User(heard, screen, state);
         var route = _planner.Retrieval.Route(heard);
         var watch = Stopwatch.StartNew();

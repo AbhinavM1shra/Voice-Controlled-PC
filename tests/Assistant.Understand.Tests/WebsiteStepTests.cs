@@ -74,7 +74,8 @@ public class WebsiteStepTests
 
     [Theory]
     [InlineData("go to youtube", "youtube.com", "press Ctrl+L; type “youtube.com”; press Enter")]
-    [InlineData("go to youtube", "youtube", "press Ctrl+L; type “youtube.com”; press Enter")]
+    // 21 Dec 2026: no ".com" added to a bare name; the browser finds it (its history, else a search).
+    [InlineData("go to youtube", "youtube", "press Ctrl+L; type “youtube”; press Enter")]
     [InlineData("open the bbc news site", "https://www.bbc.co.uk/news", "press Ctrl+L; type “https://www.bbc.co.uk/news”; press Enter")]
     [InlineData("search for weather in bangalore", "weather in bangalore", "press Ctrl+L; type “weather in bangalore”; press Enter")]
     [InlineData("go to youtube", "facebook.com", "")]

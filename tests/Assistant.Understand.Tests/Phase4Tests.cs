@@ -233,7 +233,8 @@ public class Phase4Tests
         var (run, first) = await saying;
 
         Assert.Null(first.Args["slm_early_start"]);
-        Assert.Equal(["press_keys ctrl+t", "press_keys ctrl+l", "type_text youtube.com", "press_keys enter"], await Walk(run, first));
+        // 21 Dec 2026: the bare name is typed as written (no ".com" added); the browser finds the site.
+        Assert.Equal(["press_keys ctrl+t", "press_keys ctrl+l", "type_text youtube", "press_keys enter"], await Walk(run, first));
     }
 
     [Fact]

@@ -52,6 +52,7 @@ public sealed partial class SlmEscalation
         {
             Settings = data.Settings,
             Retrieval = new Context.Retrieval(data.Settings, data.Config.KnownApps.Concat(data.Config.InstalledApps), data.Examples),
+            WebEndings = data.Formatting.EmailTlds,
         };
     }
 
