@@ -498,8 +498,6 @@ public sealed record HandsConfig
     /// <summary>The thumb and index tips this much further apart (pinch over palm length): a notch in; closer: out.</summary>
     public double ZoomStep { get; init; } = 0.15;
 
-    /// <summary>One way per zoom: the gap held still this long lets the next step go the other way.</summary>
-    public int ZoomPauseMs { get; init; } = 500;
 
     /// <summary>
     /// Where zoom works: the window in front's process name or title contains one of these (case ignored). Elsewhere
@@ -651,7 +649,6 @@ public sealed record HandsConfig
         GestureConfig.Positive(ZoomThumbOut, "hands.zoom_thumb_out");
         GestureConfig.Positive(ZoomArmMs, "hands.zoom_arm_ms");
         GestureConfig.Positive(ZoomStep, "hands.zoom_step");
-        GestureConfig.Positive(ZoomPauseMs, "hands.zoom_pause_ms");
         if (ThumbAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.thumb_angle is between 0 and 90 degrees.");
         if (FourAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.four_angle is between 0 and 90 degrees.");
         GestureConfig.NotNegative(HoldAgainMs, "hands.hold_again_ms");
