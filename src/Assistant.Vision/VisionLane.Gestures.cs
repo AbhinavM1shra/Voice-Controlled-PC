@@ -63,6 +63,8 @@ public sealed partial class VisionLane
     /// </summary>
     private void OnGestureFrame(FrameResult result)
     {
+        // An intent that never got a result frees the cursor after 5 s, not at the next intent (21 Dec 2026).
+        Freeze();
         FaceSeen(result);
         // Step 9: the user's own keyboard and mouse (gestures give way to them).
         _input.Poll(_clock.NowMs, _head?.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true);

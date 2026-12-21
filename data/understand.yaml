@@ -96,7 +96,7 @@ gesture:
     rate_hz: 60                # cursor moves a second at most
     joystick_dead_zone_deg: 3
     joystick_speed: 60         # pixels a second per degree outside the dead zone
-    mouse_yield_ms: 1000       # the mouse moved by hand: the head leaves the cursor alone this long
+    mouse_yield_ms: 1000       # the mouse (or Block 10) moved the cursor: the head waits until it has been still this long
     label_ms: 600              # the overlay shows a fired gesture's name this long
   dwell:
     enabled: false             # "dwell on"

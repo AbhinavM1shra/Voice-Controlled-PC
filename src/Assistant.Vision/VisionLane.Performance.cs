@@ -5,7 +5,8 @@ namespace Assistant.Vision;
 /// <summary>
 /// Step 9: how the lane keeps out of speech's way. Each stats period: the frames a second (counting the ones left
 /// out on purpose), Parakeet's slowdown with the camera on, and the step-down level from them (each change logged and
-/// printed); the head pointer's jitter at rest; and the camera off after camera.idle_off_minutes with no face.
+/// printed); the head pointer's jitter at rest; the camera off after camera.idle_off_minutes with no face; and the
+/// camera opened again when it stops sending frames (21 Dec 2026: after the PC slept it never came back).
 /// </summary>
 public sealed partial class VisionLane
 {
@@ -13,6 +14,10 @@ public sealed partial class VisionLane
     private DecodeWatch? _decodes;
     private long _lastFaceMs;
     private long _openedMs;
+    private long _reopenedMs = long.MinValue / 4;
+
+    /// <summary>The camera must have been open this long, and reopened no sooner than this, before no frames reopen it.</summary>
+    private const long StallReopenMs = 20_000;
 
     /// <summary>A line for the console only (step-downs). Set by Assistant.Voice.</summary>
     public Action<string>? Note { get; set; }
@@ -58,6 +63,17 @@ public sealed partial class VisionLane
                 _log.Write(Session(VisionEvent.Change, change.Why));
                 Note?.Invoke($"  Vision: {change.Why}.");
             }
+        }
+        // A whole period with no frame while the camera is on: the PC slept, or the driver reset the camera. Open it again.
+        var now = _clock.NowMs;
+        if (CameraRunning && engine is { Frames: 0, Seconds: > 0 } && now - Volatile.Read(ref _openedMs) > StallReopenMs && now - _reopenedMs > StallReopenMs)
+        {
+            _reopenedMs = now;
+            _log.Write(Session(VisionEvent.Change, $"no frames for {engine.Seconds:0} s: camera opened again"));
+            Note?.Invoke($"  Vision: no frames from the camera for {engine.Seconds:0} s (did the PC sleep?): opening it again.");
+            SwitchCamera(on: false, "no frames");
+            SwitchCamera(on: true, "no frames");
+            return;
         }
         var idleMs = (long)(_config.Camera.IdleOffMinutes * 60_000);
         if (CameraRunning && _clock.NowMs - Volatile.Read(ref _lastFaceMs) > idleMs)

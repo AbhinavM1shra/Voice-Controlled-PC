@@ -29,7 +29,7 @@ public sealed class HeadPointerDriver : IDisposable
     private HeadCalibration? _calibration;
     private (double X, double Y)? _point;
     private long _lastFrameMs;
-    private long _yieldUntilMs;
+    private readonly MouseYield _yield;
     private bool _recenter;
     private string? _label;
     private long _labelUntil;
@@ -50,6 +50,7 @@ public sealed class HeadPointerDriver : IDisposable
         _snapper = new Snapper(config.Pointer);
         _dwell = new Dwell(config.Dwell);
         _cursor = new CursorMover(config.Pointer.RateHz);
+        _yield = new MouseYield(config.Pointer.MouseYieldMs);
         _jitter = new JitterMeter(config.Performance);
         _profile = store.Load();
         FirstRun = _profile is null;
@@ -181,15 +182,12 @@ public sealed class HeadPointerDriver : IDisposable
         var dt = _lastFrameMs == 0 ? 0 : result.FrameTMs - _lastFrameMs;
         _lastFrameMs = result.FrameTMs;
         var now = _clock.NowMs;
-        // The mouse moved by hand since the head last put the cursor: the head waits.
-        if (_cursor.Last is { } mine && Cursor.Position() is { } at && (Math.Abs(at.X - mine.X) > 2 || Math.Abs(at.Y - mine.Y) > 2) && !Frozen)
+        // The mouse moved by hand (or Block 10 moved the cursor): the head waits until it has been still mouse_yield_ms.
+        var at = Cursor.Position();
+        var waiting = _yield.Waiting(now, at, Frozen);
+        if (!PointerOn || Frozen || waiting)
         {
-            _yieldUntilMs = now + _config.Pointer.MouseYieldMs;
-            _point = (at.X, at.Y);
-        }
-        if (!PointerOn || Frozen || now < _yieldUntilMs)
-        {
-            if (now < _yieldUntilMs && Cursor.Position() is { } held) _point = (held.X, held.Y);
+            if (waiting && at is { } held) _point = (held.X, held.Y);
             _dwell.Reset();
             Show(screen, cameraFace: true);
             return;
@@ -206,7 +204,9 @@ public sealed class HeadPointerDriver : IDisposable
         }
         _jitter.Add(now, x, y);
         var target = _snapper.Update(x, y, _controls());
-        if (_cursor.MoveTo(x, y))
+        var moved = _cursor.MoveTo(x, y);
+        _yield.Put(_cursor.Last);
+        if (moved)
         {
             lock (_latencyGate)
             {
