@@ -65,6 +65,20 @@ public class PinchZoomTests
     }
 
     [Fact]
+    public void Closing_on_the_index_finger_bends_it_and_the_zoom_goes_on()
+    {
+        // The user's second live run: the gap closed, the index reads 1.11-1.18, the hand blurs for a moment.
+        var zoom = new PinchZoom(Config);
+        Run(zoom, 1.2, _ => 1.35, 0, 800);
+        var closing = Enumerable.Range(0, 20).Select(i => 800 + i * 33L)
+            .Select(t => zoom.Update([1.13, 0.65, 0.57, 0.72], 0.8, 1.35 - 0.7 * Math.Min(1, (t - 800) / 300.0), t)).OfType<TouchpadAction>().ToList();
+        Assert.NotEmpty(closing);
+        Assert.All(closing, a => Assert.Equal(TouchpadAction.ZoomOut, a));
+        Assert.Null(zoom.Update(null, null, null, 1700));
+        Assert.True(zoom.Armed);
+    }
+
+    [Fact]
     public void Another_finger_up_ends_it()
     {
         var zoom = new PinchZoom(Config);

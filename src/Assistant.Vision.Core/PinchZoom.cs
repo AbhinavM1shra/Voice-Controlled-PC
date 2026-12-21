@@ -17,6 +17,15 @@ public sealed class PinchZoom(HandsConfig config)
     public const string Id = "pinch_zoom";
 
     private const int GapMs = 250;
+
+    /// <summary>Zooming, the hand may be misread this long (a thumb meeting the index blurs both).</summary>
+    private const int ArmedGapMs = 700;
+
+    /// <summary>
+    /// Zooming, the index finger still counts at this straightness: the thumb closing on it bends it (the user's second
+    /// live run: 1.11-1.18 with the gap closed, under finger_up_ratio 1.2, so each close ended the zoom).
+    /// </summary>
+    public const double ArmedIndexRatio = 1.0;
     private long? _armSinceMs;
     private long _lastGoodMs = long.MinValue / 4;
     private double _reference;
@@ -46,10 +55,11 @@ public sealed class PinchZoom(HandsConfig config)
     public TouchpadAction? Update(IReadOnlyList<double>? ratios, double? thumbOut, double? pinch, long tMs)
     {
         if (!config.Zoom) return null;
-        var indexOnly = ratios is { Count: >= 4 } r && r[0] >= config.FingerUpRatio && Math.Max(r[1], Math.Max(r[2], r[3])) < config.FingerUpRatio;
+        var indexOnly = ratios is { Count: >= 4 } r && r[0] >= (Armed ? ArmedIndexRatio : config.FingerUpRatio)
+            && Math.Max(r[1], Math.Max(r[2], r[3])) < config.FingerUpRatio;
         if (!indexOnly || pinch is not { } p)
         {
-            if (tMs - _lastGoodMs > GapMs) Reset();
+            if (tMs - _lastGoodMs > (Armed ? ArmedGapMs : GapMs)) Reset();
             return null;
         }
         _lastGoodMs = tMs;
