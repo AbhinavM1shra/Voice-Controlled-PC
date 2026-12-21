@@ -59,7 +59,9 @@ public sealed class PinchZoom(HandsConfig config)
             && Math.Max(r[1], Math.Max(r[2], r[3])) < config.FingerUpRatio;
         if (!indexOnly || pinch is not { } p)
         {
-            if (tMs - _lastGoodMs > (Armed ? ArmedGapMs : GapMs)) Reset();
+            // A misread hand gets ArmedGapMs; another finger clearly up (a new pose) ends it as soon as before.
+            var otherUp = ratios is { Count: >= 4 } o && Math.Max(o[1], Math.Max(o[2], o[3])) >= config.FingerUpRatio;
+            if (tMs - _lastGoodMs > (Armed && !otherUp ? ArmedGapMs : GapMs)) Reset();
             return null;
         }
         _lastGoodMs = tMs;
