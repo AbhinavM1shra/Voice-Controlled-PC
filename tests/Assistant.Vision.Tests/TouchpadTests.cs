@@ -218,11 +218,20 @@ public class TouchpadTests
     }
 
     [Theory]
-    [InlineData(0, -60)]  // three fingers up or down: nothing (four are needed)
-    [InlineData(0, 60)]
     [InlineData(-40, -40)] // diagonal
     [InlineData(-25, 0)]  // 0.25 palm: short
-    public void Three_fingers_up_down_diagonal_or_short_do_nothing(double dx, double dy) => Assert.Empty(Swipe(ThreeUp, dx, dy));
+    public void A_diagonal_or_short_move_does_nothing(double dx, double dy) => Assert.Empty(Swipe(ThreeUp, dx, dy));
+
+    [Fact]
+    public void Up_and_down_take_three_fingers_too_unless_four_are_set()
+    {
+        // The user's third run: a raised little finger read 1.10-1.25, so four fingers mostly read as three.
+        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Swipe(ThreeUp, 0, -60)).Action);
+        Assert.Equal(TouchpadAction.ShowDesktop, Assert.Single(Swipe(ThreeUp, 0, 60)).Action);
+        var four = new TouchpadGestures(Config with { SwipeUpDownFingers = 4 });
+        Assert.Empty(Swipe(ThreeUp, 0, -60, four));
+        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Swipe(FourUp, 0, -60, new TouchpadGestures(Config with { SwipeUpDownFingers = 4 }))).Action);
+    }
 
     [Fact]
     public void The_return_stroke_never_swipes_back()
@@ -246,8 +255,8 @@ public class TouchpadTests
         Assert.Equal(2, two.Count);
         Assert.Equal((TouchpadAction.NextTab, GestureOutcome.Fired), (two[0].Action, two[0].Outcome));
         Assert.Equal((TouchpadAction.PreviousTab, GestureOutcome.Suppressed, GestureSuppressed.Refractory), (two[1].Action, two[1].Outcome, two[1].Reason));
-        // A second for the opposite: after it, back is back.
-        var later = Run(rested, t => SwipeAt(t, ThreeUp, 60, 0, start: 1600), 1600, 1100);
+        // swipe_reverse_ms for the opposite: after it, back is back.
+        var later = Run(rested, t => SwipeAt(t, ThreeUp, 60, 0, start: 2400), 2400, 1100);
         Assert.Equal((TouchpadAction.PreviousTab, GestureOutcome.Fired), (Assert.Single(later).Action, later[0].Outcome));
     }
 
@@ -436,7 +445,7 @@ public class TouchpadTests
         var hands = GestureConfig.Load().Hands;
         Assert.Equal((1.2, 100, 120, false), (hands.FingerUpRatio, hands.PoseConfirmMs, hands.EngageMs, hands.CameraMirrored));
         Assert.Equal((35.0, 250, 180, 70, 1500), (hands.ScrollAngle, hands.ScrollStartMs, hands.ScrollEveryMs, hands.ScrollFastEveryMs, hands.ScrollFastAfterMs));
-        Assert.Equal((0.1, 200, 0.4, 800, 1.5, 1000), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs));
+        Assert.Equal((0.1, 200, 0.4, 800, 1.5, 2000, 3), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs, hands.SwipeUpDownFingers));
         Assert.Equal((0.2, 1.2), (hands.FlickMin, hands.FlickSpeed));
     }
 }

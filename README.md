@@ -227,8 +227,8 @@ of the screen says. Say "calibrate" to do it again. Until then the pointer uses 
 | Thumbs up / down (`--gesture=all`, `--gesture=hands`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
 | Pinch (`--gesture=all`) | 150 ms | click at the head pointer; held 600 ms: mouse down, move the head, open the hand: mouse up (drag). Off with `--gesture=hands` (`hands.pinch_with_mouse`): hands at the keyboard read as pinches. |
 | Two fingers (index, middle) pointing up / down (`--gesture=hands`) | 370 ms | scroll up / down at the mouse pointer, a notch every 180 ms while they point that way, every 70 ms after 1.5 s. Within 35° of straight; sideways: nothing. Fold them to stop |
-| Three fingers (index, middle, ring; little finger down): rest, then swipe right / left (`--gesture=hands`) | 120 ms + 200 ms still | the next tab (Ctrl+Tab) / the tab before (Ctrl+Shift+Tab). 0.4 palm-widths from where the hand rested, within 0.8 s. The way back never counts; the opposite swipe waits 1 s |
-| Four fingers (an open hand): rest, then swipe up / down (`--gesture=hands`) | 120 ms + 200 ms still | Task View (Win+Tab) / the desktop (Win+D; only when the camera follows the whole swipe) |
+| Three fingers (index, middle, ring; little finger down): rest, then swipe right / left (`--gesture=hands`) | 120 ms + 200 ms still | the next tab (Ctrl+Tab) / the tab before (Ctrl+Shift+Tab). 0.4 palm-widths from where the hand rested, within 0.8 s. The way back does not count: the opposite swipe waits 2 s |
+| Three or four fingers: rest, then swipe up / down (`--gesture=hands`) | 120 ms + 200 ms still | Task View (Win+Tab) / the desktop (Win+D; only when the camera follows the whole swipe). `swipe_up_down_fingers: 4` asks for all four |
 
 With `--gesture=hands` the console says what the camera sees of your hand as it changes ("Hand: two fingers up",
 "Hand: open palm (0.93)", "Hand: no hand in view"), so you can see at once whether a pose is recognised.

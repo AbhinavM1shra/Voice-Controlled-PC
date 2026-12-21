@@ -177,8 +177,8 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
 /// then one every hands.scroll_every_ms, every hands.scroll_fast_every_ms after hands.scroll_fast_after_ms.</item>
 /// <item>Three fingers (index, middle, ring) or four, held still (hands.swipe_still_ms within hands.swipe_still_range
 /// palm sizes): where the hand rests. Moved hands.swipe_distance palm sizes from there within hands.swipe_ms, mostly
-/// sideways: the next tab (to the user's right) or the tab before (left). Four fingers moved up: Task View; down: the
-/// desktop. Only a move away from the rest point counts, so a return stroke never does; and for hands.swipe_reverse_ms
+/// sideways: the next tab (to the user's right) or the tab before (left). Moved up: Task View; down: the desktop (with
+/// hands.swipe_up_down_fingers 4, only with all four fingers up for most of the move). Only a move away from the rest point counts, so a return stroke never does; and for hands.swipe_reverse_ms
 /// after a swipe the opposite one is held back (refractory). A quick move the camera loses (the hand blurs and the
 /// model drops it) counts from the rest point too (a flick: hands.flick_min palm sizes, ending at hands.flick_speed
 /// palm sizes a second), except down: a hand put down vanishes going down.</item>
@@ -377,7 +377,7 @@ public sealed class TouchpadGestures(HandsConfig config)
     {
         if (Math.Abs(dx) >= config.SwipeDominance * Math.Abs(dy) && Math.Abs(dx) > 0)
             return (dx > 0 ? TouchpadAction.NextTab : TouchpadAction.PreviousTab, Math.Abs(dx));
-        if (Math.Abs(dy) >= config.SwipeDominance * Math.Abs(dx) && Math.Abs(dy) > 0 && (any || fours >= 0.5))
+        if (Math.Abs(dy) >= config.SwipeDominance * Math.Abs(dx) && Math.Abs(dy) > 0 && (any || config.SwipeUpDownFingers == 3 || fours >= 0.5))
             return (dy > 0 ? TouchpadAction.TaskView : TouchpadAction.ShowDesktop, Math.Abs(dy));
         return null;
     }

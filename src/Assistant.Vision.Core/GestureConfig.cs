@@ -476,8 +476,17 @@ public sealed record HandsConfig
     /// <summary>... and this many times as far one way (sideways, or up and down) as the other.</summary>
     public double SwipeDominance { get; init; } = 1.5;
 
-    /// <summary>After a swipe, the opposite swipe is held back this long (a return stroke from a hand that rested at the far end).</summary>
-    public int SwipeReverseMs { get; init; } = 1000;
+    /// <summary>
+    /// After a swipe, the opposite swipe is held back this long: the way back of a hand that rested at the far end
+    /// (2000 since the user's third run, where the way back often came 1.4-1.7 s after the swipe).
+    /// </summary>
+    public int SwipeReverseMs { get; init; } = 2000;
+
+    /// <summary>
+    /// Fingers up for a swipe up or down (Task View, the desktop): 4, or 3 (three or four). 3 since the user's third
+    /// run: a raised little finger read 1.10-1.25, under finger_up_ratio, so four fingers mostly read as three.
+    /// </summary>
+    public int SwipeUpDownFingers { get; init; } = 3;
 
     /// <summary>A swipe the camera loses (the hand vanished, too fast to follow): this many palm sizes from where it rested ...</summary>
     public double FlickMin { get; init; } = 0.2;
@@ -537,6 +546,7 @@ public sealed record HandsConfig
         GestureConfig.Positive(SwipeMs, "hands.swipe_ms");
         if (SwipeDominance < 1) throw new InvalidDataException("understand.yaml gesture.hands.swipe_dominance is 1 or more.");
         GestureConfig.NotNegative(SwipeReverseMs, "hands.swipe_reverse_ms");
+        if (SwipeUpDownFingers is not (3 or 4)) throw new InvalidDataException("understand.yaml gesture.hands.swipe_up_down_fingers is 3 or 4.");
         GestureConfig.Positive(FlickMin, "hands.flick_min");
         GestureConfig.Positive(FlickSpeed, "hands.flick_speed");
         GestureConfig.NotNegative(FaceGraceMs, "hands.face_grace_ms");

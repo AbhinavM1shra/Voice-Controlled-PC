@@ -696,3 +696,10 @@ and screen reads kept the CPU busy; it now runs at normal priority. The lane's c
 through a queue (the frame thread never waits on the console), scroll intents go one at a time
 (notches that come meanwhile are sent together), and the live window redraws by window message (a
 thread message is lost while the window is moved). `VisionStream.Read` leaves out a cut-off last line.
+
+**21 Dec 2026, after the user's third run** (no schema change): `hands.swipe_reverse_ms` 2000 (was
+1000; holding three fingers for 34 s and moving back and forth, the way back came 1.4-1.7 s after a
+swipe and fired the other way), and new `hands.swipe_up_down_fingers` 3: up / down swipes take three
+or four fingers (a raised little finger read 1.10-1.25, under `finger_up_ratio`, so four fingers
+mostly read as three and Task View never fired). The run itself had no lag: 28-30 frames a second,
+longest wait between frames 103 ms, gestures done 79 ms after they were made (p50).
