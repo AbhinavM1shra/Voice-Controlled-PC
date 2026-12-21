@@ -474,6 +474,21 @@ public sealed record HandsConfig
     public int ThumbHoldMs { get; init; } = 800;
 
     /// <summary>
+    /// The thumb points left or right at this many degrees or more from straight up or down (the user's fifth run:
+    /// sideways at 45-72 degrees, thumbs up at 17-39).
+    /// </summary>
+    public double ThumbAngle { get; init; } = 45;
+
+    /// <summary>
+    /// Four fingers held up (down): within this many degrees of straight up (down). A left hand leant 30-55, but a right
+    /// hand rests at -51 at the end of a pivoting swipe, its little finger up: wider makes Task View mid-swipe.
+    /// </summary>
+    public double FourAngle { get; init; } = 40;
+
+    /// <summary>The index finger alone scrolls as two fingers do (pointing up / down); sideways it does nothing.</summary>
+    public bool OneFinger { get; init; } = true;
+
+    /// <summary>
     /// A hold (four fingers, the thumb) fires again only after the hand has left it this long (the user's fourth run:
     /// the thumb read out of its zone for 0.25-0.3 s and back went twice).
     /// </summary>
@@ -503,8 +518,8 @@ public sealed record HandsConfig
     /// <summary>... for this long.</summary>
     public int SwipeStillMs { get; init; } = 200;
 
-    /// <summary>A swipe: the hand this many palm sizes from where it rested ...</summary>
-    public double SwipeDistance { get; init; } = 0.4;
+    /// <summary>A swipe: the hand this many palm sizes from where it rested (0.35 since the user's fifth run: strokes of 0.35-0.45) ...</summary>
+    public double SwipeDistance { get; init; } = 0.35;
 
     /// <summary>... within this long of leaving it ...</summary>
     public int SwipeMs { get; init; } = 800;
@@ -570,6 +585,8 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(TabRepeatMs, "hands.tab_repeat_ms");
         GestureConfig.Positive(FourHoldMs, "hands.four_hold_ms");
         GestureConfig.Positive(ThumbHoldMs, "hands.thumb_hold_ms");
+        if (ThumbAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.thumb_angle is between 0 and 90 degrees.");
+        if (FourAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.four_angle is between 0 and 90 degrees.");
         GestureConfig.NotNegative(HoldAgainMs, "hands.hold_again_ms");
         GestureConfig.Positive(FourDownMinRatio, "hands.four_down_min_ratio");
         GestureConfig.Positive(FourDownMeanRatio, "hands.four_down_mean_ratio");

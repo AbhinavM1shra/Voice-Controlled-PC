@@ -17,6 +17,7 @@ public sealed class HandSeen(double minScore, int holdMs)
     {
         var now = pose switch
         {
+            FingerPose.One => OneFinger,
             FingerPose.Two => TwoFingers,
             FingerPose.Three => ThreeFingers,
             FingerPose.Four => FourFingers,
@@ -33,11 +34,12 @@ public sealed class HandSeen(double minScore, int holdMs)
         _peak = Math.Max(_peak, hand?.GestureScore ?? 0);
         if (now == _said || tMs - _sinceMs < holdMs) return null;
         _said = now;
-        return hand is null || now is NoPose or TwoFingers or ThreeFingers or FourFingers or ThumbOut ? now : $"{now} ({_peak:0.00})";
+        return hand is null || now is NoPose or OneFinger or TwoFingers or ThreeFingers or FourFingers or ThumbOut ? now : $"{now} ({_peak:0.00})";
     }
 
     public const string NoHand = "no hand in view";
     public const string NoPose = "a hand, in no pose it knows";
+    public const string OneFinger = "one finger: point up / down to scroll";
     public const string TwoFingers = "two fingers: point up / down to scroll, right / left to change tab";
     public const string ThreeFingers = "three fingers: rest, then swipe right / left to change app";
     public const string FourFingers = "four fingers: hold straight up for Task View, point down for the desktop";

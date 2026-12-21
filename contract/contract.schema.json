@@ -2334,6 +2334,12 @@
                   "maximum": 180,
                   "description": "21 Dec 2026: which way the index and middle finger point, degrees: 0 up, 90 to the user's right, 180 down (as for a camera that does not mirror)."
                 },
+                "index_angle": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "description": "21 Dec 2026: which way the index finger alone points, degrees as angle (one-finger scroll)."
+                },
                 "thumb": {
                   "type": "array",
                   "items": {

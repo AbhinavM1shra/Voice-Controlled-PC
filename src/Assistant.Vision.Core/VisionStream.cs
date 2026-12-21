@@ -112,6 +112,7 @@ public static class VisionStream
             Fingers = hand.World.Length >= 63 ? [.. Fingers.Ratios(hand.World).Select(R)] : null,
             Palm = hand.Landmarks.Length >= 63 && Fingers.Palm(hand.Landmarks) is var (x, y, size) ? [Math.Round(x, 1), Math.Round(y, 1), Math.Round(size, 1)] : null,
             Angle = Fingers.Pointing(hand.Landmarks, mirrored: false),
+            IndexAngle = Fingers.IndexPointing(hand.Landmarks, mirrored: false),
             Thumb = hand.World.Length >= 63 && Fingers.ThumbPointing(hand.Landmarks, mirrored: false) is { } thumbAngle
                 ? [R(Fingers.ThumbOut(hand.World)), thumbAngle] : null,
         },
@@ -219,7 +220,8 @@ public static class VisionReplay
             // Recorded as for a camera that does not mirror; with a mirroring one, left and right swap.
             var angle = h?.Angle is { } a && config.Hands.CameraMirrored ? -a : h?.Angle;
             (double, double?)? thumb = h?.Thumb is { Count: 2 } th ? (th[0], config.Hands.CameraMirrored ? -th[1] : th[1]) : null;
-            events.AddRange(pad.Update(h?.Fingers, palm, angle, whyNot, frame.TMs, thumb).Select(e => (frame.TMs, e)));
+            var index = h?.IndexAngle is { } ia && config.Hands.CameraMirrored ? -ia : h?.IndexAngle;
+            events.AddRange(pad.Update(h?.Fingers, palm, angle, whyNot, frame.TMs, thumb, index).Select(e => (frame.TMs, e)));
         }
         return events;
     }

@@ -103,12 +103,12 @@ public sealed partial class VisionLane
         var angle = pad?.Angle is { } a ? $" ({a:0}°)" : "";
         var seen = pose switch
         {
-            FingerPose.Two => $"Two fingers pointing {Way(zone)}{angle}" + zone switch
+            FingerPose.One or FingerPose.Two => $"{(pose == FingerPose.One ? "One finger" : "Two fingers")} pointing {Way(zone)}{angle}" + zone switch
             {
                 PointZone.Up => pad!.ScrollZone > 0 ? ": scrolling up" : "",
                 PointZone.Down => pad!.ScrollZone < 0 ? ": scrolling down" : "",
-                PointZone.Right => $": next tab at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                PointZone.Left => $": tab before at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Right when pose == FingerPose.Two => $": next tab at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Left when pose == FingerPose.Two => $": tab before at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
                 _ => "",
             },
             FingerPose.Three => "Three fingers" + (pad?.Resting == true ? ": resting, now swipe right or left (app)" : ""),
@@ -136,7 +136,7 @@ public sealed partial class VisionLane
         };
         var ratios = hand is null ? null : Fingers.Ratios(hand.World);
         var (last, lastAt) = _liveLast;
-        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.Two or FingerPose.Three or FingerPose.Four or FingerPose.Thumb, ratios,
+        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.One or FingerPose.Two or FingerPose.Three or FingerPose.Four or FingerPose.Thumb, ratios,
             _config.Hands.FingerUpRatio, heldBack, last, lastAt));
     }
 

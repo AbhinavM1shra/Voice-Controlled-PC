@@ -147,7 +147,7 @@ gesture:
     face_check_ms: 500         # --gesture=hands: the face detector alone looks for a face this often
     pinch_with_mouse: false    # --gesture=hands: pinch clicks / drags at the mouse (off: hands at the keyboard read as pinches)
     seen_hold_ms: 300          # --gesture=hands: the console says what the camera sees of the hand once it holds this long (0: never)
-    # Touchpad gestures (--gesture=hands): two fingers (index, middle) pointing up / down scroll, pointing right / left
+    # Touchpad gestures (--gesture=hands): one or two fingers (index, middle) pointing up / down scroll, two pointing right / left
     # change tab (Ctrl+Tab / Ctrl+Shift+Tab); three fingers swiped right / left change app (Alt+Tab / Alt+Shift+Tab); four
     # held straight up: Task View (Win+Tab), pointing down: the desktop (Win+D); the thumb out pointing left: back
     # (Alt+Left), right: forward (Alt+Right). With them the open palm is no stop.
@@ -163,13 +163,16 @@ gesture:
     tab_repeat_ms: 1000        # ... and again this often while they point (0: once)
     four_hold_ms: 800          # four fingers held straight up (Task View) or pointing down (the desktop) this long
     thumb_hold_ms: 800         # the thumb pointing left (back) or right (forward) this long
+    thumb_angle: 45            # the thumb points left / right at this many degrees or more from up or down (thumbs up: 17-39)
+    four_angle: 40             # four fingers held up / down: within this many degrees of straight (wider: Task View mid-swipe)
+    one_finger: true           # the index finger alone scrolls as two fingers do (up / down; sideways: nothing)
     thumb_out_ratio: 0.8       # the thumb is out at this many palm lengths from the middle finger's base (fist 0.3-0.6, out 1.1)
     hold_again_ms: 500         # a hold (four fingers, the thumb) fires again only after the hand has left it this long
     four_down_min_ratio: 1.05  # four fingers pointing down: every finger at least this (they read lower than pointing up) ...
     four_down_mean_ratio: 1.15 # ... and on average this (two fingers pointing down keep the other two at 0.95 or less)
     swipe_still_range: 0.1     # three fingers: the hand rests when it stays within this many palm sizes ...
     swipe_still_ms: 200        # ... this long; a swipe starts from there
-    swipe_distance: 0.4        # a swipe: this many palm sizes from where the hand rested ...
+    swipe_distance: 0.35       # a swipe: this many palm sizes from where the hand rested ...
     swipe_ms: 800              # ... within this long of leaving it ...
     swipe_dominance: 1.5       # ... this many times as far one way as the other
     swipe_max_angle: 110       # no swipe while the fingers point more than this from straight up (a hand turning over)

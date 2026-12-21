@@ -724,3 +724,16 @@ fingers pointing down count when every finger reads `hands.four_down_min_ratio` 
 average `hands.four_down_mean_ratio` 1.15 (they read 1.05-1.25: the desktop took 10 s). No swipe
 while the fingers point more than `hands.swipe_max_angle` 110 degrees from up (a hand turning over
 moved its palm sideways: the app before).
+
+**21 Dec 2026, after the user's fifth run** (15:00). vision.frame `hand.index_angle` (optional,
+degrees: which way the index finger alone points; numbers only). One finger (the index alone)
+pointing up / down scrolls as two fingers do (`two_finger_scroll`, `hands.one_finger` true); one
+finger sideways does nothing, and tabs need two fingers. The thumb points left / right from
+`hands.thumb_angle` 45 degrees off up or down (was 55: sideways thumbs read 45-72, thumbs up 17-39).
+Four-finger holds within `hands.four_angle` 40 degrees (a right hand rests at -51 at the end of a
+pivoting swipe, its little finger up). A hold fires only when made in 70% of its last frames (a thumb
+half out went forward). App swipes take three fingers, not four held up (a Task View hold that
+drifted or dropped away switched apps); `hands.swipe_distance` 0.35 (strokes of 0.35-0.45). A quick
+swipe ends where the three fingers were first lost (a hand closing flickers through poses while it
+moves). Replayed on the 14:13, 14:48 and 15:00 runs. The 15:09 run had no hand gestures: it ran
+with a bare `--gesture` (face mode).
