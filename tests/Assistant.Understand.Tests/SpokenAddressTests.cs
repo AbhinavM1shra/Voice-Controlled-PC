@@ -48,10 +48,47 @@ public class SpokenAddressTests
     [InlineData("bbc.com", "open bbc.co.uk", "bbc.co.uk")]
     [InlineData("amazon.in", "go to amazon.in", null)]              // already as said
     [InlineData("www.amazon.in", "go to amazon.in", null)]
-    [InlineData("amazon.com", "go to amazon", null)]                // no ending said: the model's address stands
     [InlineData("mail.google.com", "open google.co.in", null)]      // another site
+    // No ending said (the user chose, 21 Dec 2026): the name alone, and the browser picks the site.
+    [InlineData("amazon.com", "go to amazon", "amazon")]
+    [InlineData("https://www.youtube.com/", "open you tube", "youtube")]
+    [InlineData("amazon.co.in", "open amazon", "amazon")]
+    [InlineData("amazon.in", "go to amazon india", "amazon")]
+    [InlineData("youtube.com/results?search_query=virat+kohli", "search youtube for virat kohli", null)] // a search on the site: kept
+    [InlineData("mail.google.com", "open google mail", null)]       // more than one name: kept
+    [InlineData("amazon", "go to amazon", null)]                    // already a name
     public void The_ending_said_replaces_the_models(string written, string heard, string? expected) =>
         Assert.Equal(expected, SlmPlanner.AsSaid(written, heard));
+
+    [Theory]
+    [InlineData("go to amazon | 0.95", "amazon.com", "amazon")]
+    [InlineData("go to amazon dot in | 0.95", "amazon.com", "amazon.in")]
+    public async Task What_is_typed_is_what_was_said(string line, string written, string typed)
+    {
+        var assist = new Answers(Call("go_to_website", $$"""{"address":"{{written}}"}"""));
+        var run = new Run(app: FakeApp.Chrome, assist: assist);
+        run.Screen.SetFieldFocused(false);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
+        var first = Assert.Single(results).intent!;
+        var next = await run.Pipeline.NextStepAsync(Done(first), run.Screen.Current, default);
+        var step = Assert.Single(next.Intents);
+        ContractSchema.AssertValid(step); // the website marker stays on the planned step, not the intent
+        Assert.Equal(typed, step.Args["text"]!.GetValue<string>());
+        Assert.Null(step.Args[SlmPlanner.WebsiteArg]);
+    }
+
+    [Fact]
+    public void A_name_typed_in_the_address_bar_still_goes_to_a_website()
+    {
+        // The checks that need a browser in front, and wait for the page, find the steps by this.
+        var steps = SlmPlanner.WebsiteSteps(new PlannedStep(SlmPlanner.GoToWebsite, new JsonObject { ["address"] = "amazon" }));
+        Assert.True(SlmPlanner.GoesToWebsite(steps, 0));
+        var typed = SlmPlanner.KeepSaid(
+            [new PlannedStep(SlmPlanner.PressKeys, new JsonObject { ["keys"] = "ctrl+l" }), new PlannedStep(SlmPlanner.TypeText, new JsonObject { ["text"] = "amazon.com" })],
+            "go to amazon", out _);
+        Assert.Equal("amazon", typed[1].Text("text"));
+        Assert.True(SlmPlanner.GoesToWebsite(typed, 0));
+    }
 
     [Fact]
     public void A_bare_name_is_typed_as_it_is()

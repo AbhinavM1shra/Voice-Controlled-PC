@@ -418,7 +418,7 @@ public class SlmPlannerTests
         var stopped = await Next(run, first, ActionStatus.Failed, now: FakeApp.Outlook, error: ActionErrors.AppNotFound);
 
         Assert.Empty(stopped.Intents);
-        Assert.Equal("Stopped at step 1 of 3: go to instagram.com: no browser in front.", stopped.Notice);
+        Assert.Equal("Stopped at step 1 of 3: go to instagram: no browser in front.", stopped.Notice);
         Assert.Equal("no_address_bar", stopped.Stop!.Why);
     }
 

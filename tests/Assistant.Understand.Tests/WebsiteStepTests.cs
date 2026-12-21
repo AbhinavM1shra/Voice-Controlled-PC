@@ -39,7 +39,8 @@ public class WebsiteStepTests
             S("open_app", """{"app":"chrome"}"""), S("press_keys", """{"keys":"ctrl+t"}"""), S("press_keys", """{"keys":"ctrl+l"}"""),
             S("type_text", """{"text":"https://www.youtube.com"}"""), S("press_keys", """{"keys":"enter"}"""));
 
-        Assert.Equal("press Ctrl+T; press Ctrl+L; type “https://www.youtube.com”; press Enter", plan);
+        // 21 Dec 2026 (the user chose): "YouTube" was said with no ending, so the name alone is typed and the browser picks.
+        Assert.Equal("press Ctrl+T; press Ctrl+L; type “youtube”; press Enter", plan);
     }
 
     [Theory]
@@ -73,7 +74,9 @@ public class WebsiteStepTests
     }
 
     [Theory]
-    [InlineData("go to youtube", "youtube.com", "press Ctrl+L; type “youtube.com”; press Enter")]
+    // 21 Dec 2026 (the user chose): no ending said, so the name alone; the browser picks the site.
+    [InlineData("go to youtube", "youtube.com", "press Ctrl+L; type “youtube”; press Enter")]
+    [InlineData("go to youtube.com", "youtube.com", "press Ctrl+L; type “youtube.com”; press Enter")]
     // 21 Dec 2026: no ".com" added to a bare name; the browser finds it (its history, else a search).
     [InlineData("go to youtube", "youtube", "press Ctrl+L; type “youtube”; press Enter")]
     [InlineData("open the bbc news site", "https://www.bbc.co.uk/news", "press Ctrl+L; type “https://www.bbc.co.uk/news”; press Enter")]
@@ -154,7 +157,7 @@ public class WebsiteStepTests
         var check = await run.Pipeline.Escalation.CheckPlanAsync("Open a new tab and open YouTube in it.", run.Screen.Current, run.Pipeline.State);
 
         Assert.Equal(PlanCheck.Plan, check.Verdict);
-        Assert.Equal("press Ctrl+T; press Ctrl+L; type “youtube.com”; press Enter", Steps(check.Steps));
+        Assert.Equal("press Ctrl+T; press Ctrl+L; type “youtube”; press Enter", Steps(check.Steps));
         Assert.Equal(IntentAction.PressKeys, check.FirstStep!.Action);
     }
 }

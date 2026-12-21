@@ -172,7 +172,7 @@ public class Phase4Tests
         Assert.Equal(IntentAction.MaximizeWindow, second.Action);
     }
 
-    /// <summary>Runs a whole plan, every step done: what each step did ("press_keys ctrl+t", "type_text youtube.com").</summary>
+    /// <summary>Runs a whole plan, every step done: what each step did ("press_keys ctrl+t", "type_text youtube").</summary>
     private static async Task<List<string>> Walk(Run run, Intent first)
     {
         var did = new List<string>();

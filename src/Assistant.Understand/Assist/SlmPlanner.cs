@@ -477,9 +477,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 }
                 if (!address.Trim().Any(char.IsWhiteSpace) && AsSaid(address, heard) is { } own)
                 {
-                    SlmRepairs.Hit($"{step.Tool}: the address as said, not the model's ending");
+                    SlmRepairs.Hit(IsWebAddress(own) ? $"{step.Tool}: the ending said, not the model's" : $"{step.Tool}: no ending said, the browser picks");
                     var args = (JsonObject)step.Args.DeepClone();
                     args[step.Tool == GoToWebsite ? "address" : "text"] = own;
+                    if (step.Tool == TypeText) args[WebsiteArg] = true; // "amazon" no longer looks like an address
                     step = step with { Args = args };
                 }
             }
@@ -621,7 +622,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <summary>17 Dec 2026: the steps from <paramref name="index"/> go to a website: Ctrl+L, then a web address typed.</summary>
     public static bool GoesToWebsite(IReadOnlyList<PlannedStep> steps, int index) =>
         index >= 0 && index + 1 < steps.Count && steps[index].Tool == PressKeys && KeyText(steps[index].Text("keys")) == "ctrl+l"
-        && steps[index + 1].Tool == TypeText && IsWebAddress(steps[index + 1].Text("text"));
+        && IsWebsiteText(steps[index + 1]);
 
     public static bool IsWebAddress(string? text)
     {
@@ -649,14 +650,21 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     }
 
     /// <summary>
-    /// 21 Dec 2026: <paramref name="address"/> with the site the person said in its place, when they said the same site
-    /// with another ending or none of the model's: "amazon.in" said, "amazon.com/s?k=shoes" written: "amazon.in/s?k=shoes".
-    /// Null when no address was said, it is already the one said, or the one said is another site. The words reach here
-    /// with spoken addresses joined (<see cref="Text.SpokenAddress.Join"/>).
+    /// 21 Dec 2026: <paramref name="address"/> as the person said it, or null to keep it as the model wrote it.
+    /// <list type="bullet">
+    /// <item>They said the same site with an ending: that ending. "amazon.in" said, "amazon.com/s?k=shoes" written:
+    /// "amazon.in/s?k=shoes".</item>
+    /// <item>They said the site's name with no ending ("open amazon"): the name alone, "amazon", when the model wrote
+    /// just that site ("amazon.com", "https://www.youtube.com/"). The ending was the model's guess; the browser picks
+    /// the site (its history, else a search). The user chose this on 21 Dec 2026: "amazon" went to amazon.com for a
+    /// person who uses amazon.in. An address with a page or a search in it, or with more than one name
+    /// ("mail.google.com"), is kept.</item>
+    /// </list>
+    /// The words reach here with spoken addresses joined (<see cref="Text.SpokenAddress.Join"/>).
     /// </summary>
     public static string? AsSaid(string address, string heard)
     {
-        var (prefix, host, rest) = HostParts(address);
+        var (prefix, host, after) = HostParts(address);
         var names = SiteNames(host);
         if (names.Count == 0) return null;
         foreach (var token in heard.Split(' ', StringSplitOptions.RemoveEmptyEntries))
@@ -666,12 +674,23 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             var saidHost = HostParts(said).Host;
             if (!SiteNames(saidHost).SequenceEqual(names, StringComparer.Ordinal)) continue;
             if (Bare(saidHost) == Bare(host)) return null;
-            return prefix + saidHost.ToLowerInvariant() + rest;
+            return prefix + saidHost.ToLowerInvariant() + after;
         }
-        return null;
+        if (names.Count != 1 || after.Trim('/').Length > 0 || !IsWebAddress(host)) return null;
+        var labels = host.ToLowerInvariant().Split('.').SkipWhile(l => l is "www" or "m").ToList();
+        return labels.Count >= 2 ? labels[0] : null;
 
         static string Bare(string h) => (h.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? h[4..] : h).ToLowerInvariant();
     }
+
+    /// <summary>
+    /// 21 Dec 2026: on the type_text step of a website's steps (<see cref="WebsiteSteps"/>): what is typed goes in the
+    /// address bar, whether or not it looks like an address ("amazon"). Never sent: the intent takes only the text.
+    /// </summary>
+    public const string WebsiteArg = "website";
+
+    private static bool IsWebsiteText(PlannedStep step) =>
+        step.Tool == TypeText && (step.Args[WebsiteArg] is JsonValue v && v.TryGetValue<bool>(out var website) && website || IsWebAddress(step.Text("text")));
 
     /// <summary>"https://www.amazon.com/s?k=x" -> ("https://", "www.amazon.com", "/s?k=x").</summary>
     private static (string Prefix, string Host, string After) HostParts(string address)
@@ -715,7 +734,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         return
         [
             new(PressKeys, new JsonObject { ["keys"] = "ctrl+l" }),
-            new(TypeText, new JsonObject { ["text"] = address }),
+            new(TypeText, new JsonObject { ["text"] = address, [WebsiteArg] = true }),
             new(PressKeys, new JsonObject { ["keys"] = "enter" }),
         ];
     }

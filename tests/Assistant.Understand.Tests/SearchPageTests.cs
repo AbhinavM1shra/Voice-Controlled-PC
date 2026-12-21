@@ -112,7 +112,7 @@ public class SearchPageTests
     {
         Assert.Equal("press_keys ctrl+t", Did(first));
         var intent = first;
-        foreach (var expected in new[] { "press_keys ctrl+l", "type_text youtube.com", "press_keys enter" })
+        foreach (var expected in new[] { "press_keys ctrl+l", "type_text youtube", "press_keys enter" })
         {
             intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
             Assert.Equal(expected, Did(intent));
@@ -177,7 +177,7 @@ public class SearchPageTests
             Call("type_text", """{"text":"running shoes"}""")]);
         var (run, first) = await Say(assist, "open a new tab go to flipkart and type running shoes | 0.95");
         var intent = first;
-        foreach (var expected in new[] { "press_keys ctrl+l", "type_text flipkart.com", "press_keys enter" })
+        foreach (var expected in new[] { "press_keys ctrl+l", "type_text flipkart", "press_keys enter" })
         {
             intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
             Assert.Equal(expected, Did(intent));
