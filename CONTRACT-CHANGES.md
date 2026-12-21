@@ -636,3 +636,14 @@ then null in `vision.frame` and `faces_seen` says whether someone is there (hand
 face; none for `camera.idle_off_minutes` turns the camera off). Hand gestures act at the mouse
 cursor, on the control under it when one is known. No new intent action. New setting:
 `hands.face_check_ms` (500).
+
+**21 Dec 2026, touchpad gestures (`--gesture=hands`)**: no schema change. Two fingers up and moved make
+`scroll_point` intents at the mouse pointer (`args.gesture`: `two_finger_scroll`, `amount` in wheel notches,
+sent at most every `hands.scroll_every_ms`); a three-finger swipe makes a `press_keys` intent (`keys`
+`["alt","tab"]`, `["alt","shift","tab"]`, `["win","tab"]` or `["win","d"]`, `args.gesture`:
+`three_finger_swipe`), both `source: vision.gesture`, confidence 0.95; none of the chords is a risky one.
+`vision.gesture` lines name them `two_finger_scroll` (action `scroll_up` / `scroll_down`) and
+`three_finger_swipe` (`next_app`, `previous_app`, `task_view`, `show_desktop`); `peak` is how far the hand
+moved, in palm sizes. With `--gesture=hands` the pinch is off (`hands.pinch_with_mouse`, false). New settings
+under `gesture.hands`: `pinch_with_mouse`, `seen_hold_ms`, `finger_up_ratio`, `engage_ms`, `scroll_step`,
+`scroll_every_ms`, `scroll_natural`, `swipe_distance`, `swipe_ms`, `camera_mirrored`.

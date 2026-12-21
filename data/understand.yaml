@@ -145,6 +145,18 @@ gesture:
     refractory_ms: 800
     quiet_after_input_ms: 1500 # not this soon after the user's own key, mouse button or mouse move (hands on them look like pinches)
     face_check_ms: 500         # --gesture=hands: the face detector alone looks for a face this often
+    pinch_with_mouse: false    # --gesture=hands: pinch clicks / drags at the mouse (off: hands at the keyboard read as pinches)
+    seen_hold_ms: 300          # --gesture=hands: the console says what the camera sees of the hand once it holds this long (0: never)
+    # Touchpad gestures (--gesture=hands): two fingers up (index, middle) and move = scroll; three (index, middle, ring) and swipe =
+    # right/left switch apps (Alt+Tab / Alt+Shift+Tab), up Task View (Win+Tab), down the desktop (Win+D).
+    finger_up_ratio: 1.2       # a finger is up when its tip is this much further from the wrist than its middle joint
+    engage_ms: 200             # the pose held this long before its movement counts
+    scroll_step: 0.15          # a wheel notch per this many palm sizes of movement
+    scroll_every_ms: 120       # notches sent at most this often
+    scroll_natural: true       # the page follows the hand (Windows' touchpad default)
+    swipe_distance: 0.8        # a swipe: this many palm sizes in one direction ...
+    swipe_ms: 600              # ... within this long
+    camera_mirrored: false     # the camera's image is mirrored (most are not)
     hold_ms:
       open_palm: 400           # stop
       thumbs_up: 500           # yes to Block 9's question (a risky one wants a spoken yes)

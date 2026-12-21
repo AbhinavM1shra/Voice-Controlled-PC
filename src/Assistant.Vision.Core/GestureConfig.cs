@@ -423,6 +423,42 @@ public sealed record HandsConfig
     /// <summary>--gesture=hands: the face detector looks for a face this often (hand gestures need one; no face for camera.idle_off_minutes turns the camera off).</summary>
     public int FaceCheckMs { get; init; } = 500;
 
+    /// <summary>
+    /// --gesture=hands: the pinch clicks and drags at the mouse pointer. Off by default (21 Dec 2026): the first live
+    /// run read hands at the keyboard as a pinch, and there it would click wherever the mouse is. On again once the
+    /// engage guards (hand raised, palm to the camera, pose held) are in.
+    /// </summary>
+    public bool PinchWithMouse { get; init; }
+
+    /// <summary>--gesture=hands: the console says what the camera sees of the hand once it holds this long (0: never).</summary>
+    public int SeenHoldMs { get; init; } = 300;
+
+    // ---- Touchpad gestures (--gesture=hands, 21 Dec 2026) ----
+
+    /// <summary>A finger is up when its tip is this many times as far from the wrist as its middle joint (straight about 1.35, bent under 1.1).</summary>
+    public double FingerUpRatio { get; init; } = 1.2;
+
+    /// <summary>Two or three fingers held up this long before their movement counts (as fingers landing on the pad).</summary>
+    public int EngageMs { get; init; } = 200;
+
+    /// <summary>Two-finger scroll: a wheel notch for every this many palm sizes the hand moves.</summary>
+    public double ScrollStep { get; init; } = 0.15;
+
+    /// <summary>Two-finger scroll: the notches gathered are sent at most this often.</summary>
+    public int ScrollEveryMs { get; init; } = 120;
+
+    /// <summary>Two-finger scroll: the page follows the hand (Windows' touchpad default, "down motion scrolls up"); false: the other way.</summary>
+    public bool ScrollNatural { get; init; } = true;
+
+    /// <summary>Three-finger swipe: the hand moves this many palm sizes in one direction ...</summary>
+    public double SwipeDistance { get; init; } = 0.8;
+
+    /// <summary>... within this long.</summary>
+    public int SwipeMs { get; init; } = 600;
+
+    /// <summary>The camera's image is mirrored (left and right as in a mirror); most are not.</summary>
+    public bool CameraMirrored { get; init; }
+
     /// <summary>How long each classifier gesture is held before it fires.</summary>
     public Dictionary<string, int> HoldMs { get; init; } = new(StringComparer.Ordinal)
     {
@@ -447,6 +483,13 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(RefractoryMs, "hands.refractory_ms");
         GestureConfig.NotNegative(QuietAfterInputMs, "hands.quiet_after_input_ms");
         GestureConfig.Positive(FaceCheckMs, "hands.face_check_ms");
+        GestureConfig.NotNegative(SeenHoldMs, "hands.seen_hold_ms");
+        GestureConfig.Positive(FingerUpRatio, "hands.finger_up_ratio");
+        GestureConfig.NotNegative(EngageMs, "hands.engage_ms");
+        GestureConfig.Positive(ScrollStep, "hands.scroll_step");
+        GestureConfig.NotNegative(ScrollEveryMs, "hands.scroll_every_ms");
+        GestureConfig.Positive(SwipeDistance, "hands.swipe_distance");
+        GestureConfig.Positive(SwipeMs, "hands.swipe_ms");
     }
 }
 

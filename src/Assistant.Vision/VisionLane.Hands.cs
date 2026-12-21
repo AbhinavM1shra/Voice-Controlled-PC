@@ -13,6 +13,8 @@ namespace Assistant.Vision;
 public sealed partial class VisionLane
 {
     private HandGestures? _hands;
+    private HandSeen? _seen;
+    private TouchpadGestures? _touchpad;
     private string? _lastHand;
 
     /// <summary>Puts an intent on Block 8 at once, not behind speech (the open palm's stop). Set by Assistant.Voice.</summary>
@@ -26,7 +28,11 @@ public sealed partial class VisionLane
     private void StartHandGestures()
     {
         if (_engine is null || !Flag.Hands) return;
-        _hands = new HandGestures(_config.Hands);
+        // --gesture=hands: the pinch would click wherever the mouse is; off until the engage guards are in.
+        _hands = new HandGestures(_config.Hands) { PinchOn = Flag.Head || _config.Hands.PinchWithMouse };
+        if (!Flag.Head && _config.Hands.SeenHoldMs > 0) _seen = new HandSeen(_config.Hands.MinScore, _config.Hands.SeenHoldMs);
+        // --gesture=hands: two-finger scroll and three-finger swipes, at the mouse pointer.
+        if (!Flag.Head) _touchpad = new TouchpadGestures(_config.Hands);
     }
 
     private void HandleHand(HandGestureEvent e)
@@ -84,6 +90,62 @@ public sealed partial class VisionLane
         };
         _ = PublishHandAsync(e, intent, line, publish);
     }
+
+    /// <summary>--gesture=hands: a touchpad gesture onto Block 8 through the voice session (in order with speech), at the mouse pointer.</summary>
+    private void HandleTouchpad(TouchpadEvent e)
+    {
+        if (e.Outcome == GestureOutcome.Suppressed)
+        {
+            LogTouchpad(e, null, e.Reason);
+            return;
+        }
+        var at = Cursor.Position() ?? (0, 0);
+        var intent = GestureIntents.ForTouchpad(e, at, _clock.NowMs);
+        var line = e.Action switch
+        {
+            TouchpadAction.ScrollUp or TouchpadAction.ScrollDown =>
+                $"two fingers: scroll {(e.Action == TouchpadAction.ScrollUp ? "up" : "down")} {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.NextApp => "three fingers right: next app (Alt+Tab)",
+            TouchpadAction.PreviousApp => "three fingers left: previous app (Alt+Shift+Tab)",
+            TouchpadAction.TaskView => "three fingers up: Task View (Win+Tab)",
+            _ => "three fingers down: the desktop (Win+D)",
+        };
+        _lastHand = $"{e.Gesture} ({e.ActionWire})";
+        if (Publish is not { } publish)
+        {
+            LogTouchpad(e, null, null);
+            return;
+        }
+        _ = PublishTouchpadAsync(e, intent, line, publish);
+    }
+
+    private async Task PublishTouchpadAsync(TouchpadEvent e, Intent intent, string line, Func<Intent, string, Task<ActionResult?>> publish)
+    {
+        ActionResult? result = null;
+        try
+        {
+            result = await publish(intent, line).ConfigureAwait(false);
+        }
+        catch (Exception x) when (x is not OutOfMemoryException)
+        {
+            _say($"The {e.Gesture.Replace('_', ' ')} gesture did not go through: {x.Message}", true);
+        }
+        LogTouchpad(e, result?.IntentId, null);
+    }
+
+    private void LogTouchpad(TouchpadEvent e, int? intentId, GestureSuppressed? reason) =>
+        _log.Write(new VisionGesture
+        {
+            TMs = _clock.NowMs,
+            Session = _log.Session,
+            Gesture = e.Gesture,
+            Peak = e.Distance,
+            HeldMs = e.HeldMs,
+            Outcome = reason is null ? GestureOutcome.Fired : GestureOutcome.Suppressed,
+            Reason = reason,
+            Action = e.ActionWire,
+            IntentId = intentId,
+        });
 
     /// <summary>Where a hand gesture acts: the head pointer's point when it runs and is on, else the mouse cursor.</summary>
     private (int X, int Y) Pointer() => (_head is { } head && State.PointerOn ? head.Point : null) ?? Cursor.Position() ?? (0, 0);
@@ -162,7 +224,8 @@ public sealed partial class VisionLane
     {
         if (_hands is not { } hands) return null;
         var now = hands.Pinch is { } pinch ? $"; now {(hands.Label.Length > 0 ? hands.Label : "no gesture")}, pinch {pinch:0.00}" : "";
-        return $"  Hand gestures: {(State.GesturesOn ? "on" : "off")}{now}{(hands.Dragging ? ", dragging" : "")}" +
+        var pad = _touchpad is { } t ? $"; fingers: {t.Seen.ToString().ToLowerInvariant()}{(t.Engaged != FingerPose.None ? " (engaged)" : "")}" : "";
+        return $"  Hand gestures: {(State.GesturesOn ? "on" : "off")}{now}{pad}{(hands.Dragging ? ", dragging" : "")}" +
             (_lastHand is { } last ? $"; last fired: {last}." : ".");
     }
 }

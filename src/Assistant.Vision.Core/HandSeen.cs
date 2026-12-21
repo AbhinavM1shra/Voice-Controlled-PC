@@ -1,0 +1,57 @@
+namespace Assistant.Vision;
+
+/// <summary>
+/// --gesture=hands (21 Dec 2026): what the camera makes of the hand, for the console, so the user sees at once whether
+/// a pose is recognised: said when it changes and has held hands.seen_hold_ms (no hand, a hand in no known pose, open
+/// palm, thumbs up, two fingers...). Numbers and names only.
+/// </summary>
+public sealed class HandSeen(double minScore, int holdMs)
+{
+    private string? _candidate;
+    private long _sinceMs;
+    private string? _said;
+    private double _peak;
+
+    /// <summary>One frame. The line to say ("open palm (0.93)"), or null when nothing new has held long enough.</summary>
+    public string? Update(HandObservation? hand, long tMs, FingerPose pose = FingerPose.None)
+    {
+        var now = pose switch
+        {
+            FingerPose.Two => TwoFingers,
+            FingerPose.Three => ThreeFingers,
+            _ => Describe(hand, minScore),
+        };
+        if (now != _candidate)
+        {
+            _candidate = now;
+            _sinceMs = tMs;
+            _peak = hand?.GestureScore ?? 0;
+            return null;
+        }
+        _peak = Math.Max(_peak, hand?.GestureScore ?? 0);
+        if (now == _said || tMs - _sinceMs < holdMs) return null;
+        _said = now;
+        return hand is null || now is NoPose or TwoFingers or ThreeFingers ? now : $"{now} ({_peak:0.00})";
+    }
+
+    public const string NoHand = "no hand in view";
+    public const string NoPose = "a hand, in no pose it knows";
+    public const string TwoFingers = "two fingers up: move up or down to scroll";
+    public const string ThreeFingers = "three fingers up: swipe left, right, up or down";
+
+    /// <summary>The classifier's label in words (below <paramref name="minScore"/>: no pose).</summary>
+    public static string Describe(HandObservation? hand, double minScore) =>
+        hand is null ? NoHand
+        : hand.GestureScore < minScore ? NoPose
+        : hand.Gesture switch
+        {
+            "Open_Palm" => "open palm",
+            "Thumb_Up" => "thumbs up",
+            "Thumb_Down" => "thumbs down",
+            "Victory" => "two fingers up (victory)",
+            "Pointing_Up" => "one finger up",
+            "Closed_Fist" => "fist",
+            "ILoveYou" => "I-love-you sign",
+            _ => NoPose,
+        };
+}

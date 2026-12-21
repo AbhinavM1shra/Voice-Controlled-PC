@@ -223,7 +223,12 @@ of the screen says. Say "calibrate" to do it again. Until then the pointer uses 
 | Tilt head right / left | 500 ms | scroll down / up at the pointer, again every 0.4 s while tilted |
 | Open palm (`--gesture=all`, `--gesture=hands`) | 400 ms | stop, as saying "stop" |
 | Thumbs up / down (`--gesture=all`, `--gesture=hands`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
-| Pinch (`--gesture=all`, `--gesture=hands`) | 150 ms | click at the pointer (the head pointer, or with `--gesture=hands` the mouse); held 600 ms: mouse down, move the pointer, open the hand: mouse up (drag) |
+| Pinch (`--gesture=all`) | 150 ms | click at the head pointer; held 600 ms: mouse down, move the head, open the hand: mouse up (drag). Off with `--gesture=hands` (`hands.pinch_with_mouse`): hands at the keyboard read as pinches. |
+| Two fingers up (index, middle), moved up / down (`--gesture=hands`) | 200 ms | scroll at the mouse pointer; the page follows the hand, as on a touchpad |
+| Three fingers up (index, middle, ring), quick swipe (`--gesture=hands`) | 200 ms | right: next app (Alt+Tab); left: Alt+Shift+Tab; up: Task View (Win+Tab); down: the desktop (Win+D). One swipe per pose: lower the hand for the next |
+
+With `--gesture=hands` the console says what the camera sees of your hand as it changes ("Hand: two fingers up",
+"Hand: open palm (0.93)", "Hand: no hand in view"), so you can see at once whether a pose is recognised.
 
 **Voice commands** (said alone): "camera on" / "camera off" (also **Ctrl+Alt+X**),
 "gestures on" / "gestures off", "pointer on" / "pointer off", "recenter", "calibrate",

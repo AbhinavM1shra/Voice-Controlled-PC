@@ -84,7 +84,11 @@ public sealed partial class VisionLane : IAsyncDisposable
             $"  Vision lane ({Flag.Text}): {Describe()}; log {_log.Path} (numbers only).",
         };
         if (Flag.Camera) lines.Add($"  {VisionState.CameraNotice}");
-        if (Flag.Record) lines.Add($"  --gesture-record: the gesture stream (head angles, face and hand scores; numbers only, no images, no landmarks) goes to {VisionStreamWriter.DefaultPath(_root, _log.Session)}.");
+        if (Flag.Record)
+        {
+            var what = Flag.Head ? "head angles, face and hand scores" : "hand scores and how many faces the face detector sees";
+            lines.Add($"  --gesture-record: the gesture stream ({what}; numbers only, no images, no landmarks) goes to {VisionStreamWriter.DefaultPath(_root, _log.Session)}.");
+        }
         lines.Add(Flag.Head
             ? $"  Vision commands: camera on/off, gestures on/off, pointer on/off, recenter, calibrate, dwell on/off; {_config.Hotkey}: the camera on and off."
             : $"  Vision commands: camera on/off, gestures on/off; {_config.Hotkey}: the camera on and off.");
@@ -358,7 +362,7 @@ public sealed partial class VisionLane : IAsyncDisposable
             lines.Add($"  Vision ({Flag.Text}): no camera; the mouse points ({History.Count} samples kept). CPU {_lastCpu:0.0}% ({period}).");
             return lines;
         }
-        var camera = _engine.Camera is { } c ? $"{c.Name}, {c.Mode} {c.Width}x{c.Height} at {c.Fps:0.#} fps" : "off";
+        var camera = _engine.Camera is { } c ? $"{c.Name}, {c.Mode} {c.Width}x{c.Height} at {c.Fps:0.#} fps" : State.CameraOn ? "opening" : "off";
         var stats = _lastStats;
         lines.Add($"  Vision ({Flag.Text}): camera {(State.CameraOn ? "on" : "off")} ({camera}); " +
             (stats is null ? "no numbers yet" : $"{stats.Fps:0.0} frames a second, {stats.Dropped} dropped") + $"; CPU {_lastCpu:0.0}% ({period}).");

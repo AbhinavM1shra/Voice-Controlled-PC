@@ -75,6 +75,9 @@ public sealed class HandGestures(HandsConfig config)
     /// <summary>The mouse button is down for a pinch drag.</summary>
     public bool Dragging { get; private set; }
 
+    /// <summary>The pinch clicks and drags (false: --gesture=hands without hands.pinch_with_mouse; a pinch is then nothing).</summary>
+    public bool PinchOn { get; init; } = true;
+
     /// <summary>The pinch ratio last frame (null: no hand), for the console.</summary>
     public double? Pinch { get; private set; }
 
@@ -149,7 +152,7 @@ public sealed class HandGestures(HandsConfig config)
         // The pinch.
         if (_pinchSinceMs < 0)
         {
-            if (hand.Pinch < config.PinchEnter && current is null)
+            if (PinchOn && hand.Pinch < config.PinchEnter && current is null)
             {
                 _pinchSinceMs = tMs;
                 _pinchLeast = hand.Pinch;

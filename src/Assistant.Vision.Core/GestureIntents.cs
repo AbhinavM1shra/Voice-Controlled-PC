@@ -69,6 +69,27 @@ public static class GestureIntents
     }
 
     /// <summary>
+    /// A touchpad gesture's intent (--gesture=hands, 21 Dec 2026): two-finger scroll is the wheel at the mouse pointer;
+    /// a three-finger swipe presses its keys (Alt+Tab, Alt+Shift+Tab, Win+Tab, Win+D; none is a risky chord).
+    /// </summary>
+    public static Intent ForTouchpad(TouchpadEvent fired, (int X, int Y) pointer, long nowMs)
+    {
+        var start = nowMs - fired.HeldMs;
+        if (fired.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown)
+            return Make(fired.Gesture, IntentAction.ScrollPoint, null, 0.95, start, nowMs, new JsonObject
+            {
+                ["x"] = pointer.X,
+                ["y"] = pointer.Y,
+                ["direction"] = fired.Action == TouchpadAction.ScrollDown ? "down" : "up",
+                ["amount"] = fired.Amount,
+            });
+        return Make(fired.Gesture, IntentAction.PressKeys, null, 0.95, start, nowMs, new JsonObject
+        {
+            ["keys"] = new JsonArray([.. TouchpadEvent.Keys(fired.Action).Select(k => (JsonNode)k)]),
+        });
+    }
+
+    /// <summary>
     /// Why a face click may not go (null: it may): the pointer paused, or no snapped control and a pointer that
     /// was not still for face.click_still_ms.
     /// </summary>

@@ -177,6 +177,45 @@ public class HandsModeTests
         Assert.Equal(2, new StepDowns(GestureConfig.Default.Performance, 5, hands: false).Max);
     }
 
+    // ---- The first live run: no pinch, and what the camera sees -------------------------------------------------
+
+    private static HandObservation Pose(string gesture, double score, double pinch = 0.9) =>
+        new(0.95f, 0.9f, new float[63], new float[63], gesture, (float)score, new float[8], (float)pinch, new RotatedRect(0, 0, 1, 1, 0), false);
+
+    [Fact]
+    public void With_the_pinch_off_a_pinch_does_nothing_but_the_palm_still_stops()
+    {
+        var hands = new HandGestures(GestureConfig.Default.Hands) { PinchOn = false };
+        var events = new List<HandGestureEvent>();
+        for (var t = 0L; t < 2000; t += 33) events.AddRange(hands.Update(Pose("None", 0.9, pinch: 0.1), null, t)); // held: would be a drag
+        for (var t = 2000L; t < 2300; t += 33) events.AddRange(hands.Update(Pose("None", 0.9, pinch: 0.9), null, t));
+        Assert.Empty(events);
+        Assert.False(hands.Dragging);
+        for (var t = 3000L; t < 3600; t += 33) events.AddRange(hands.Update(Pose("Open_Palm", 0.9), null, t));
+        Assert.Equal("open_palm", Assert.Single(events).Gesture);
+        Assert.False(GestureConfig.Load().Hands.PinchWithMouse);
+    }
+
+    [Fact]
+    public void The_console_says_what_the_camera_sees_once_it_holds()
+    {
+        var seen = new HandSeen(0.6, holdMs: 300);
+        var said = new List<string>();
+        void Run(HandObservation? hand, long from, long ms)
+        {
+            for (var t = from; t < from + ms; t += 33)
+                if (seen.Update(hand, t) is { } line) said.Add(line);
+        }
+        Run(null, 0, 500);
+        Run(Pose("Open_Palm", 0.93), 500, 200);    // too short
+        Run(Pose("None", 0.9), 700, 500);
+        Run(Pose("Open_Palm", 0.93), 1200, 500);
+        Run(Pose("Thumb_Up", 0.5), 1700, 500);     // under min_score: no pose
+        Run(Pose("Victory", 0.88), 2200, 500);
+        Assert.Equal(new[] { HandSeen.NoHand, HandSeen.NoPose, "open palm (0.93)", HandSeen.NoPose, "two fingers up (victory) (0.88)" }, said);
+        Assert.Equal(300, GestureConfig.Load().Hands.SeenHoldMs);
+    }
+
     // ---- The contract ---------------------------------------------------------------------------------------
 
     [Fact]
