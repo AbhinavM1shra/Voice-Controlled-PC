@@ -326,10 +326,11 @@ public class VoiceOptionsTests
     }
 
     [Theory]
-    [InlineData(new[] { "--gesture" }, Assistant.Vision.GestureMode.Face, false)]
+    [InlineData(new[] { "--gesture" }, Assistant.Vision.GestureMode.All, false)]
+    [InlineData(new[] { "--gesture=face" }, Assistant.Vision.GestureMode.Face, false)]
     [InlineData(new[] { "--gesture=mouse" }, Assistant.Vision.GestureMode.Mouse, false)]
     [InlineData(new[] { "--gesture=all", "--gesture-record" }, Assistant.Vision.GestureMode.All, true)]
-    [InlineData(new[] { "--gesture-record", "--hands-free", "--gesture" }, Assistant.Vision.GestureMode.Face, true)]
+    [InlineData(new[] { "--gesture-record", "--hands-free", "--gesture" }, Assistant.Vision.GestureMode.All, true)]
     [InlineData(new[] { "--gesture=hands" }, Assistant.Vision.GestureMode.Hands, false)]
     public void Gesture_flags(string[] args, Assistant.Vision.GestureMode mode, bool record)
     {

@@ -57,7 +57,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--feedback` | Feedback mode for testing dictation: see [Feedback mode](#feedback-mode). Writes the dictated words to `demo/output/feedback/`. |
 | `--no-ocr` | Never add OCR text to the controls commands can click (see "OCR (screen text)"). |
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
-| `--gesture`, `--gesture=mouse`, `--gesture=all`, `--gesture=hands` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
+| `--gesture`, `--gesture=face`, `--gesture=mouse`, `--gesture=hands` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
 | `--gesture-record` | With one of those: also write the gesture stream (numbers only, never images). |
 | `--gesture-window` | With a camera mode: a live view of the camera, the hand's points and the gesture read, for testing (in memory only, hidden from screenshots). |
 
@@ -187,11 +187,11 @@ gestures wait a moment after you type or use the mouse yourself.
 | --- | --- |
 | (none) | Nothing new. |
 | `--gesture=mouse` | "click this", "open this", "what is this", "click here", "drag this here"... said while pointing with the mouse. No camera. |
-| `--gesture` | The camera, the head pointer, face gestures, and pointing with the head. |
-| `--gesture=all` | All of that, and the hand gestures of `--gesture=hands`, at the pointer the head moves. Two quick blinks click. |
+| `--gesture` (or `--gesture=all`) | The camera, the head pointer, face gestures, two quick blinks to click, pointing with the head, and the hand gestures of `--gesture=hands` at the pointer the head moves. Plain `--gesture` has the hands since 21 Dec 2026. |
+| `--gesture=face` | `--gesture` without the hand gestures (what plain `--gesture` was until 21 Dec 2026). |
 | `--gesture=hands` | The camera and hand gestures only, at the mouse pointer. No head pointer, no calibration, no face gestures: the mouse stays yours, and gestures work a few seconds after start. |
 | `--gesture-record` | With one of those: also write the numbers-only gesture stream to `demo/output/vision/` (for tests). |
-| `--gesture-window` | With `--gesture`, `--gesture=all` or `--gesture=hands`: a small window, bottom right, with the camera's picture (mirrored), the hand's 21 points (fingers green when read as up), each finger's number, what the gestures make of the hand and the last gesture. For testing. The picture stays in memory, is never saved and the window is left out of screenshots and screen sharing. It never takes the focus, so gestures act on the apps under it; close it to hide it. |
+| `--gesture-window` | With `--gesture`, `--gesture=face` or `--gesture=hands`: a small window, bottom right, with the camera's picture (mirrored), the hand's 21 points (fingers green when read as up), each finger's number, what the gestures make of the hand and the last gesture. For testing. The picture stays in memory, is never saved and the window is left out of screenshots and screen sharing. It never takes the focus, so gestures act on the apps under it; close it to hide it. |
 
 **Privacy.** Camera frames stay in memory, are never written to disk and never leave the process. No face
 images or face embeddings are kept anywhere; the logs hold numbers only. The start line says
@@ -218,22 +218,22 @@ of the screen says. Say "calibrate" to do it again. Until then the pointer uses 
 | Gesture | Hold | Does |
 | --- | --- | --- |
 | Raise eyebrows | 400 ms | click the outlined control (or the spot, if the pointer is still) |
-| Blink twice, quickly (`--gesture`, `--gesture=all`) | two blinks within 0.6 s | the same click. One blink, a slow pair or eyes closed for longer do nothing. Ordinary blinking clicked nothing in 157 s of recording (`face.double_blink`) |
+| Blink twice, quickly (`--gesture`, `--gesture=face`) | two blinks within 0.6 s | the same click. One blink, a slow pair or eyes closed for longer do nothing. Ordinary blinking clicked nothing in 157 s of recording (`face.double_blink`) |
 | Mouth to your left | 500 ms | right click |
 | Mouth to your right | 500 ms | double click |
 | Open mouth, silently | 600 ms | pause or resume the head pointer |
 | Smile | 700 ms | listen for one sentence without the talk key |
 | Tilt head right / left | 500 ms | scroll down / up at the pointer, again every 0.4 s while tilted |
 | Open palm | | nothing on its own since 21 Dec 2026: an open hand is the four-finger hold |
-| Thumbs up / down (`--gesture=all`, `--gesture=hands`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
+| Thumbs up / down (`--gesture`, `--gesture=hands`) | 500 ms | yes / no to Block 9's question. A question about a risky control (Send, Delete, Pay...) or risky keys wants a spoken yes: a thumbs up gets "Say yes for this one." |
 | Pinch (`hands.pinch_with_mouse: true` only) | 150 ms | click at the pointer; held 600 ms: mouse down, move the pointer, open the hand: mouse up (drag). Off by default: hands at the keyboard read as pinches. |
-| One or two fingers (index, or index and middle) pointing up / down (`--gesture=hands`) | 370 ms | scroll up / down at the mouse pointer, a notch every 180 ms while they point that way, every 70 ms after 1.5 s. Within 35° of straight. Fold them to stop. One finger sideways does nothing (`one_finger: false` turns one finger off) |
-| Two fingers pointing right / left (`--gesture=hands`) | 920 ms | the next tab (Ctrl+Tab) / the tab before (Ctrl+Shift+Tab), again every second while they point. Two fingers only |
-| Three fingers (index, middle, ring; little finger down): rest, then swipe right / left (`--gesture=hands`) | 120 ms + 200 ms still | the next app (Alt+Tab) / the app before (Alt+Shift+Tab). 0.35 palm-widths from where the hand rested, within 0.8 s. Three fingers only (four held up and drifting is no swipe). The way back does not count: the opposite swipe waits 2 s. No swipe with the fingers pointing down (a hand turning over) |
-| Four fingers (little finger straight too) held straight up / pointing down (within 40°), still (`--gesture=hands`) | 920 ms | Task View (Win+Tab) / the desktop (Win+D). Once a hold; again after 0.5 s out of it (three fingers, the hand down). Pointing down they count at a lower line (they read lower) |
-| Thumb out, the other four folded, pointing left / right (45° or more from up or down) (`--gesture=hands`) | 920 ms | back (Alt+Left) / forward (Alt+Right), as in a browser. Once a hold; again after folding the thumb 0.5 s. Thumb up / down stay yes / no |
+| One or two fingers (index, or index and middle) pointing up / down (`--gesture`, `--gesture=hands`) | 370 ms | scroll up / down at the pointer, a notch every 180 ms while they point that way, every 70 ms after 1.5 s. Within 35° of straight. Fold them to stop. One finger sideways does nothing (`one_finger: false` turns one finger off) |
+| Two fingers pointing right / left (`--gesture`, `--gesture=hands`) | 920 ms | the next tab (Ctrl+Tab) / the tab before (Ctrl+Shift+Tab), again every second while they point. Two fingers only |
+| Three fingers (index, middle, ring; little finger down): rest, then swipe right / left (`--gesture`, `--gesture=hands`) | 120 ms + 200 ms still | the next app (Alt+Tab) / the app before (Alt+Shift+Tab). 0.35 palm-widths from where the hand rested, within 0.8 s. Three fingers only (four held up and drifting is no swipe). The way back does not count: the opposite swipe waits 2 s. No swipe with the fingers pointing down (a hand turning over) |
+| Four fingers (little finger straight too) held straight up / pointing down (within 40°), still (`--gesture`, `--gesture=hands`) | 920 ms | Task View (Win+Tab) / the desktop (Win+D). Once a hold; again after 0.5 s out of it (three fingers, the hand down). Pointing down they count at a lower line (they read lower) |
+| Thumb out, the other four folded, pointing left / right (45° or more from up or down) (`--gesture`, `--gesture=hands`) | 920 ms | back (Alt+Left) / forward (Alt+Right), as in a browser. Once a hold; again after folding the thumb 0.5 s. Thumb up / down stay yes / no |
 
-With `--gesture=hands` the console says what the camera sees of your hand as it changes ("Hand: two fingers up",
+With the hand gestures on the console says what the camera sees of your hand as it changes ("Hand: two fingers up",
 "Hand: open palm (0.93)", "Hand: no hand in view"), so you can see at once whether a pose is recognised.
 
 **Voice commands** (said alone): "camera on" / "camera off" (also **Ctrl+Alt+X**),

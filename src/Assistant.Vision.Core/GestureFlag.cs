@@ -7,11 +7,15 @@ public enum GestureMode
     Off,
     /// <summary>--gesture=mouse: point and speak with the ordinary mouse. No camera.</summary>
     Mouse,
-    /// <summary>--gesture: camera, head pointer, face gestures, point and speak.</summary>
+    /// <summary>
+    /// --gesture=face: camera, head pointer, face gestures and the double blink, point and speak; no hand gestures.
+    /// Until 21 Dec 2026 this was plain --gesture.
+    /// </summary>
     Face,
     /// <summary>
-    /// --gesture=all: all of the above plus hand gestures. Since 21 Dec 2026 the hand gestures are --gesture=hands' touchpad
-    /// ones, at the pointer the head moves, and two quick blinks click.
+    /// --gesture (and --gesture=all): all of the above plus hand gestures. Since 21 Dec 2026 the hand gestures are
+    /// --gesture=hands' touchpad ones, at the pointer the head moves, and two quick blinks click; and plain --gesture
+    /// is this mode (the user's ask: the head pointer and the hand gestures together by default).
     /// </summary>
     All,
     /// <summary>
@@ -40,18 +44,18 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     /// <summary>The camera runs; not with --gesture=mouse.</summary>
     public bool Camera => Mode is GestureMode.Face or GestureMode.All or GestureMode.Hands;
 
-    /// <summary>The head pointer, its calibration, the face mesh and face gestures run (--gesture, --gesture=all).</summary>
+    /// <summary>The head pointer, its calibration, the face mesh and face gestures run (--gesture, --gesture=face).</summary>
     public bool Head => Mode is GestureMode.Face or GestureMode.All;
 
-    /// <summary>Hand gestures run (--gesture=all, --gesture=hands).</summary>
+    /// <summary>Hand gestures run (--gesture, --gesture=hands).</summary>
     public bool Hands => Mode is GestureMode.All or GestureMode.Hands;
 
-    /// <summary>The flag as it was written: "--gesture", "--gesture=mouse", "--gesture=all", "--gesture=hands", or "" when off.</summary>
+    /// <summary>The flag: "--gesture" (also for --gesture=all), "--gesture=face", "--gesture=mouse", "--gesture=hands", or "" when off.</summary>
     public string Text => Mode switch
     {
         GestureMode.Mouse => "--gesture=mouse",
-        GestureMode.Face => "--gesture",
-        GestureMode.All => "--gesture=all",
+        GestureMode.Face => "--gesture=face",
+        GestureMode.All => "--gesture",
         GestureMode.Hands => "--gesture=hands",
         _ => "",
     };
@@ -84,16 +88,16 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
             return true;
         }
         if (arg != "--gesture" && !arg.StartsWith("--gesture=", StringComparison.Ordinal)) return false;
-        var mode = arg == "--gesture" ? GestureMode.Face : arg["--gesture=".Length..].ToLowerInvariant() switch
+        var mode = arg == "--gesture" ? GestureMode.All : arg["--gesture=".Length..].ToLowerInvariant() switch
         {
             "mouse" => GestureMode.Mouse,
             "all" => GestureMode.All,
             "hands" => GestureMode.Hands,
             "face" or "on" => GestureMode.Face,
-            var other => throw new ArgumentException($"--gesture is --gesture, --gesture=mouse, --gesture=all or --gesture=hands, not --gesture={other}."),
+            var other => throw new ArgumentException($"--gesture is --gesture, --gesture=face, --gesture=mouse or --gesture=hands, not --gesture={other}."),
         };
         if (flag.Mode != GestureMode.Off && flag.Mode != mode)
-            throw new ArgumentException($"Give one of --gesture, --gesture=mouse, --gesture=all and --gesture=hands, not two.");
+            throw new ArgumentException($"Give one of --gesture, --gesture=face, --gesture=mouse and --gesture=hands, not two.");
         applied = flag with { Mode = mode };
         return true;
     }
@@ -102,8 +106,8 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     public void Check()
     {
         if (Record && Mode == GestureMode.Off)
-            throw new ArgumentException("--gesture-record writes the gesture stream: use it with --gesture, --gesture=mouse, --gesture=all or --gesture=hands.");
+            throw new ArgumentException("--gesture-record writes the gesture stream: use it with --gesture, --gesture=face, --gesture=mouse or --gesture=hands.");
         if (Window && !Camera)
-            throw new ArgumentException("--gesture-window shows the camera: use it with --gesture, --gesture=all or --gesture=hands.");
+            throw new ArgumentException("--gesture-window shows the camera: use it with --gesture, --gesture=face or --gesture=hands.");
     }
 }

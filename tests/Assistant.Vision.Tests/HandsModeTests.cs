@@ -42,7 +42,8 @@ public class HandsModeTests
     }
 
     [Theory]
-    [InlineData("--gesture", true, false)]
+    [InlineData("--gesture", true, true)]
+    [InlineData("--gesture=face", true, false)]
     [InlineData("--gesture=all", true, true)]
     [InlineData("--gesture=mouse", false, false)]
     public void The_other_modes_are_as_before(string arg, bool head, bool hands)
@@ -55,6 +56,7 @@ public class HandsModeTests
 
     [Theory]
     [InlineData("--gesture")]
+    [InlineData("--gesture=face")]
     [InlineData("--gesture=all")]
     [InlineData("--gesture=mouse")]
     public void Hands_and_another_mode_together_throw(string other)

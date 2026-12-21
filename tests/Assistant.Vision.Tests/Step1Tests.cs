@@ -11,7 +11,8 @@ public class Step1Tests
     // ---- The flag -------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData("--gesture", GestureMode.Face)]
+    [InlineData("--gesture", GestureMode.All)]
+    [InlineData("--gesture=face", GestureMode.Face)]
     [InlineData("--gesture=mouse", GestureMode.Mouse)]
     [InlineData("--gesture=all", GestureMode.All)]
     [InlineData("--gesture=MOUSE", GestureMode.Mouse)]
@@ -52,8 +53,13 @@ public class Step1Tests
     [Fact]
     public void Two_different_modes_throw()
     {
-        GestureFlag.TryApply("--gesture", GestureFlag.None, out var face);
+        GestureFlag.TryApply("--gesture=face", GestureFlag.None, out var face);
         Assert.Throws<ArgumentException>(() => GestureFlag.TryApply("--gesture=all", face, out _));
+        Assert.Throws<ArgumentException>(() => GestureFlag.TryApply("--gesture", face, out _));
+        // 21 Dec 2026: plain --gesture is --gesture=all, so the two together are one mode.
+        GestureFlag.TryApply("--gesture", GestureFlag.None, out var all);
+        Assert.True(GestureFlag.TryApply("--gesture=all", all, out var both));
+        Assert.Equal(GestureMode.All, both.Mode);
     }
 
     [Fact]

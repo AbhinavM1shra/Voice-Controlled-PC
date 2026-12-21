@@ -112,7 +112,7 @@ public sealed partial class VisionLane
     /// one line per model with the median (and p95) ms on each device. Off the frame thread; the camera keeps running.
     /// </summary>
     public Task<IReadOnlyList<string>> BenchAsync() => !Flag.Camera
-        ? Task.FromResult<IReadOnlyList<string>>(["  vision bench needs the models: start with --gesture or --gesture=all (--gesture=mouse loads none)."])
+        ? Task.FromResult<IReadOnlyList<string>>(["  vision bench needs the models: start with --gesture (--gesture=mouse loads none)."])
         : Task.Run<IReadOnlyList<string>>(() =>
     {
         string Under(string path) => Path.IsPathRooted(path) ? path : Path.Combine(_root, path);

@@ -1,7 +1,8 @@
 # Gesture control demo (vision lane)
 
 Twenty-four cases, in the brief's order: the mouse first (`--gesture=mouse`), then head and face
-(`--gesture`), then hands (`--gesture=all`). Each has the app, what to do or say, what should happen, and the
+(`--gesture`), then hands (`--gesture=all`, the same as `--gesture` since 21 Dec 2026; `--gesture=face` leaves the
+hands out). Each has the app, what to do or say, what should happen, and the
 log line to check.
 
 **Start** (from the top of the repository; add `--hands-free` to talk without holding Right Shift):

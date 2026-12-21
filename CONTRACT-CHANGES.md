@@ -745,3 +745,5 @@ touchpad gestures of `--gesture=hands` (vision.gesture `two_finger_scroll`, `two
 vision.gesture `double_blink`, action `click`, as `raise_eyebrows` (an intent `click_point` on the snapped control,
 or at a still pointer; confidence 0.95), held back for the same reasons. Settings in `gesture.face.double_blink`
 (`enabled`, `rise`, `min`, `open_rise`, `max_closed_ms`, `max_gap_ms`, `baseline_ms`). Replay gives it too.
+The same day plain `--gesture` became `--gesture=all` (vision.session `flag` `"all"`); face-only is now
+`--gesture=face` (`flag` `"face"`, as before).
