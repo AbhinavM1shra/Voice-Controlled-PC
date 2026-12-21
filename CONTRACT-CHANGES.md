@@ -715,3 +715,12 @@ once a hold). The thumb out, the four fingers folded, pointing left / right: bac
 (`thumb_point`, alt+left / alt+right, after `hands.thumb_hold_ms` 800, once a hold;
 `hands.thumb_out_ratio` 0.8). `hands.scroll_angle` is now `hands.point_angle` (35, every pointing);
 `hands.swipe_up_down_fingers` is gone (no swipes up or down any more). None of the chords is risky.
+
+**21 Dec 2026, after the user's fourth run** (no schema change; new `gesture.hands` settings). Four
+fingers and the thumb fire once a hold, and again only after the hand has left the hold
+`hands.hold_again_ms` 500 (the thumb read out of its zone for 0.3 s went back twice; after Task
+View, 26 s of three-finger swipes never ended the hold, so four fingers again did nothing). Four
+fingers pointing down count when every finger reads `hands.four_down_min_ratio` 1.05 and on
+average `hands.four_down_mean_ratio` 1.15 (they read 1.05-1.25: the desktop took 10 s). No swipe
+while the fingers point more than `hands.swipe_max_angle` 110 degrees from up (a hand turning over
+moved its palm sideways: the app before).

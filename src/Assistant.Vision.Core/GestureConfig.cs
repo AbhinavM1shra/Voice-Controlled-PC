@@ -474,6 +474,24 @@ public sealed record HandsConfig
     public int ThumbHoldMs { get; init; } = 800;
 
     /// <summary>
+    /// A hold (four fingers, the thumb) fires again only after the hand has left it this long (the user's fourth run:
+    /// the thumb read out of its zone for 0.25-0.3 s and back went twice).
+    /// </summary>
+    public int HoldAgainMs { get; init; } = 500;
+
+    /// <summary>Four fingers pointing down: every finger at least this ratio ... (they read lower than pointing up)</summary>
+    public double FourDownMinRatio { get; init; } = 1.05;
+
+    /// <summary>... and on average this.</summary>
+    public double FourDownMeanRatio { get; init; } = 1.15;
+
+    /// <summary>
+    /// No swipe while the fingers point more than this many degrees from straight up: a hand turning over (fingers up to
+    /// down) moves its palm sideways. A swipe pivots at the wrist, the fingers swinging up to about 70 degrees.
+    /// </summary>
+    public double SwipeMaxAngle { get; init; } = 110;
+
+    /// <summary>
     /// The thumb is out (with the four fingers folded, the thumb pose) when its tip is this many palm lengths from the
     /// middle finger's base (tucked into a fist about 0.3-0.6, out to the side about 1.1).
     /// </summary>
@@ -552,6 +570,10 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(TabRepeatMs, "hands.tab_repeat_ms");
         GestureConfig.Positive(FourHoldMs, "hands.four_hold_ms");
         GestureConfig.Positive(ThumbHoldMs, "hands.thumb_hold_ms");
+        GestureConfig.NotNegative(HoldAgainMs, "hands.hold_again_ms");
+        GestureConfig.Positive(FourDownMinRatio, "hands.four_down_min_ratio");
+        GestureConfig.Positive(FourDownMeanRatio, "hands.four_down_mean_ratio");
+        if (SwipeMaxAngle is <= 0 or > 180) throw new InvalidDataException("understand.yaml gesture.hands.swipe_max_angle is between 0 and 180 degrees.");
         GestureConfig.Positive(ThumbOutRatio, "hands.thumb_out_ratio");
         GestureConfig.NotNegative(ScrollStartMs, "hands.scroll_start_ms");
         GestureConfig.Positive(ScrollEveryMs, "hands.scroll_every_ms");

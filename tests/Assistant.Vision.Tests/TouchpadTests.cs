@@ -292,6 +292,60 @@ public class TouchpadTests
         Assert.Single(Run(pad, _ => Hand(FourUp, 300, 200), 2000, 1500));
     }
 
+    [Fact]
+    public void After_task_view_three_fingers_for_a_while_then_four_again_is_task_view_again()
+    {
+        // The user's fourth run: Task View, 26 s of three-finger swipes (the fingers still up), four again: nothing,
+        // the hold had never ended.
+        var pad = new TouchpadGestures(Config);
+        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Run(pad, _ => Hand(FourUp, 300, 200), 0, 1500)).Action);
+        Assert.Empty(Run(pad, _ => Hand(ThreeUp, 300, 200), 1500, 3000));
+        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Run(pad, _ => Hand(FourUp, 300, 200), 4500, 1500)).Action);
+        // A long hold with the little finger read down for under hold_again_ms now and then: once (twice would close it).
+        var held = new TouchpadGestures(Config);
+        Assert.Single(Run(held, t => Hand(t % 1500 < 300 ? ThreeUp : FourUp, 300, 200), 0, 6000));
+    }
+
+    [Fact]
+    public void Four_fingers_pointing_down_count_at_the_lower_line()
+    {
+        // The user's fourth run: four fingers pointing down read 1.05-1.25 a finger (10 s before all four crossed 1.2).
+        var pad = new TouchpadGestures(Config);
+        var events = new List<TouchpadEvent>();
+        for (var t = 0L; t < 1500; t += 33) events.AddRange(pad.Update([1.13, 1.22, 1.24, 1.26], (300, 200, 65), 174, null, t));
+        Assert.Equal(TouchpadAction.ShowDesktop, Assert.Single(events).Action);
+        Assert.True(TouchpadGestures.FourDown([1.13, 1.22, 1.24, 1.26], -172, Config));
+        Assert.False(TouchpadGestures.FourDown([1.13, 1.22, 1.24, 1.26], 0, Config));      // pointing up: the usual line
+        Assert.False(TouchpadGestures.FourDown([1.35, 1.38, 0.85, 0.80], 178, Config));    // two fingers pointing down: scroll
+        Assert.False(TouchpadGestures.FourDown([1.0, 1.02, 0.98, 1.04], 178, Config));     // a loose hand hanging down
+        // Two fingers pointing down still scroll down.
+        var scroll = new TouchpadGestures(Config);
+        var down = new List<TouchpadEvent>();
+        for (var t = 0L; t < 1500; t += 33) down.AddRange(scroll.Update([1.35, 1.38, 0.85, 0.80], (300, 200, 65), 178, null, t));
+        Assert.NotEmpty(down);
+        Assert.All(down, e => Assert.Equal(TouchpadAction.ScrollDown, e.Action));
+    }
+
+    [Fact]
+    public void A_hand_turning_over_is_no_swipe_but_a_wrist_swing_is()
+    {
+        // The user's fourth run: three-four fingers up turned to pointing down; the palm moved 0.46 palm sideways
+        // (the app before). A swipe pivots at the wrist instead: the fingers swing up to 70 degrees either way.
+        List<TouchpadEvent> Move(Func<double, double> angle)
+        {
+            var pad = new TouchpadGestures(Config);
+            var events = new List<TouchpadEvent>();
+            for (var t = 0L; t < 1100; t += 33)
+            {
+                var f = Math.Clamp((t - 400) / 300.0, 0, 1);
+                events.AddRange(pad.Update([1.3, 1.35, 1.35, 0.9], (300 + 50 * f, 200, 100), angle(f), null, t));
+            }
+            return events;
+        }
+        Assert.Empty(Move(f => f < 0.5 ? -30 : 170));                                       // over: down
+        Assert.Equal(TouchpadAction.PreviousApp, Assert.Single(Move(f => 60 - 130 * f)).Action); // a swing, +60 to -70
+    }
+
     // ---- The thumb: back, forward -------------------------------------------------------------------------------
 
     [Theory]
@@ -320,6 +374,9 @@ public class TouchpadTests
         Assert.True(pad.ThumbSideways);
         Run(pad, _ => ThumbOut(0), 400, 400);
         Assert.False(pad.ThumbSideways);
+        // Read out of its zone for 0.3 s (the user's fourth run, a thumb at -55 to -62): once. Folded for 0.6 s: again.
+        Assert.Single(Run(new TouchpadGestures(Config), t => ThumbOut(t is >= 1500 and < 1800 ? -45 : -60), 0, 3500));
+        Assert.Equal(2, Run(new TouchpadGestures(Config), t => t is >= 1500 and < 2100 ? Hand(Fist, 300, 200) : ThumbOut(-90), 0, 3500).Count);
         // Left, then right after the first fired: each once.
         var both = Run(new TouchpadGestures(Config), t => ThumbOut(t < 1500 ? -90 : 90), 0, 3000);
         Assert.Equal(new[] { TouchpadAction.Back, TouchpadAction.Forward }, both.Select(e => e.Action));
@@ -545,6 +602,7 @@ public class TouchpadTests
         Assert.Equal((1.2, 100, 120, false), (hands.FingerUpRatio, hands.PoseConfirmMs, hands.EngageMs, hands.CameraMirrored));
         Assert.Equal((35.0, 250, 180, 70, 1500), (hands.PointAngle, hands.ScrollStartMs, hands.ScrollEveryMs, hands.ScrollFastEveryMs, hands.ScrollFastAfterMs));
         Assert.Equal((800, 1000, 800, 800, 0.8), (hands.TabHoldMs, hands.TabRepeatMs, hands.FourHoldMs, hands.ThumbHoldMs, hands.ThumbOutRatio));
+        Assert.Equal((500, 1.05, 1.15, 110.0), (hands.HoldAgainMs, hands.FourDownMinRatio, hands.FourDownMeanRatio, hands.SwipeMaxAngle));
         Assert.Equal((0.1, 200, 0.4, 800, 1.5, 2000), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs));
         Assert.Equal((0.2, 1.2), (hands.FlickMin, hands.FlickSpeed));
     }
