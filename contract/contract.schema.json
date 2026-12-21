@@ -1931,6 +1931,21 @@
             "null"
           ],
           "minimum": 0
+        },
+        "frame_work_p95_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "21 Dec 2026: the frame thread's time per frame (models, gestures, the live window), ms, p95."
+        },
+        "frame_work_max_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "21 Dec 2026: the same, the longest."
+        },
+        "longest_gap_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "21 Dec 2026: the longest wait between two frames the frame thread took (far above 33 ms with short frames: the thread was starved)."
         }
       },
       "required": [
@@ -2312,6 +2327,12 @@
                   "minItems": 3,
                   "maxItems": 3,
                   "description": "21 Dec 2026: the palm's centre in the image and its size, pixels: [x, y, size]."
+                },
+                "angle": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "description": "21 Dec 2026: which way the index and middle finger point, degrees: 0 up, 90 to the user's right, 180 down (as for a camera that does not mirror)."
                 }
               },
               "required": [

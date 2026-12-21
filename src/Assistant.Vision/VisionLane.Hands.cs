@@ -29,9 +29,10 @@ public sealed partial class VisionLane
     {
         if (_engine is null || !Flag.Hands) return;
         // --gesture=hands: the pinch would click wherever the mouse is; off until the engage guards are in.
-        _hands = new HandGestures(_config.Hands) { PinchOn = Flag.Head || _config.Hands.PinchWithMouse };
+        // --gesture=hands: an open hand is the four-finger swipe pose, so the open palm is no stop there.
+        _hands = new HandGestures(_config.Hands) { PinchOn = Flag.Head || _config.Hands.PinchWithMouse, StopOn = Flag.Head };
         if (!Flag.Head && _config.Hands.SeenHoldMs > 0) _seen = new HandSeen(_config.Hands.MinScore, _config.Hands.SeenHoldMs);
-        // --gesture=hands: two-finger scroll and three-finger swipes, at the mouse pointer.
+        // --gesture=hands: two-finger scroll and three- and four-finger swipes, at the mouse pointer.
         if (!Flag.Head) _touchpad = new TouchpadGestures(_config.Hands);
     }
 
@@ -96,46 +97,80 @@ public sealed partial class VisionLane
     private (string? Text, long AtMs) _liveLast;
     private (TouchpadAction Action, int Total) _liveScroll;
 
+    // Scroll notches go one intent at a time: those that come while one is on its way are sent together after it, so a
+    // busy PC never queues up scrolls that go on after the fingers have stopped (21 Dec 2026: 1-6 s behind in a slow run).
+    private readonly Lock _scrollGate = new();
+    private bool _scrollBusy;
+    private (TouchpadEvent Event, long AtMs)? _scrollWaiting;
+
+    /// <summary>Notches gathered while a scroll is on its way are sent only if the last came this recently.</summary>
+    private const int ScrollStaleMs = 400;
+
     private void HandleTouchpad(TouchpadEvent e)
     {
         var name = e.Action switch
         {
             TouchpadAction.ScrollUp => $"Scroll up {e.Amount}",
             TouchpadAction.ScrollDown => $"Scroll down {e.Amount}",
-            TouchpadAction.NextApp => "Next app (Alt+Tab)",
-            TouchpadAction.PreviousApp => "Previous app (Alt+Shift+Tab)",
+            TouchpadAction.NextTab => "Next tab (Ctrl+Tab)",
+            TouchpadAction.PreviousTab => "Tab before (Ctrl+Shift+Tab)",
             TouchpadAction.TaskView => "Task View (Win+Tab)",
             _ => "The desktop (Win+D)",
         };
         // Scroll notches in a row add up ("Scroll down 7"), as one stroke.
         var now = Environment.TickCount64;
-        var amount = e.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown && _liveScroll.Action == e.Action && now - _liveLast.AtMs < 700
-            ? _liveScroll.Total + e.Amount : e.Amount;
+        var scroll = e.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown;
+        var amount = scroll && _liveScroll.Action == e.Action && now - _liveLast.AtMs < 700 ? _liveScroll.Total + e.Amount : e.Amount;
         _liveScroll = (e.Action, amount);
-        if (e.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown) name = $"Scroll {(e.Action == TouchpadAction.ScrollUp ? "up" : "down")} {amount}";
-        _liveLast = (e.Outcome == GestureOutcome.Suppressed ? $"{name}: held back" : name, now);
+        if (scroll) name = $"Scroll {(e.Action == TouchpadAction.ScrollUp ? "up" : "down")} {amount}";
+        var held = e.Reason switch
+        {
+            GestureSuppressed.Refractory => "a return stroke, not done",
+            GestureSuppressed.UserInput => "held back: keyboard or mouse just used",
+            GestureSuppressed.GesturesOff => "held back: gestures are off",
+            _ => "held back",
+        };
+        _liveLast = (e.Outcome == GestureOutcome.Suppressed ? $"{name}: {held}" : name, now);
         if (e.Outcome == GestureOutcome.Suppressed)
         {
             LogTouchpad(e, null, e.Reason);
             return;
         }
-        var at = Cursor.Position() ?? (0, 0);
-        var intent = GestureIntents.ForTouchpad(e, at, _clock.NowMs);
-        var line = e.Action switch
-        {
-            TouchpadAction.ScrollUp or TouchpadAction.ScrollDown =>
-                $"two fingers: scroll {(e.Action == TouchpadAction.ScrollUp ? "up" : "down")} {e.Amount} at {at.X},{at.Y}",
-            TouchpadAction.NextApp => "three fingers right: next app (Alt+Tab)",
-            TouchpadAction.PreviousApp => "three fingers left: previous app (Alt+Shift+Tab)",
-            TouchpadAction.TaskView => "three fingers up: Task View (Win+Tab)",
-            _ => "three fingers down: the desktop (Win+D)",
-        };
         _lastHand = $"{e.Gesture} ({e.ActionWire})";
         if (Publish is not { } publish)
         {
             LogTouchpad(e, null, null);
             return;
         }
+        if (scroll)
+        {
+            lock (_scrollGate)
+            {
+                if (_scrollBusy)
+                {
+                    var gathered = _scrollWaiting is { } w && w.Event.Action == e.Action ? Math.Min(w.Event.Amount + e.Amount, 10) : e.Amount;
+                    _scrollWaiting = (e with { Amount = gathered }, _clock.NowMs);
+                    return;
+                }
+                _scrollBusy = true;
+            }
+        }
+        SendTouchpad(e, publish);
+    }
+
+    private void SendTouchpad(TouchpadEvent e, Func<Intent, string, Task<ActionResult?>> publish)
+    {
+        var at = Cursor.Position() ?? (0, 0);
+        var intent = GestureIntents.ForTouchpad(e, at, _clock.NowMs);
+        var line = e.Action switch
+        {
+            TouchpadAction.ScrollUp => $"two fingers pointing up: scroll up {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.ScrollDown => $"two fingers pointing down: scroll down {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.NextTab => "three fingers right: next tab (Ctrl+Tab)",
+            TouchpadAction.PreviousTab => "three fingers left: the tab before (Ctrl+Shift+Tab)",
+            TouchpadAction.TaskView => "four fingers up: Task View (Win+Tab)",
+            _ => "four fingers down: the desktop (Win+D)",
+        };
         _ = PublishTouchpadAsync(e, intent, line, publish);
     }
 
@@ -151,6 +186,15 @@ public sealed partial class VisionLane
             _say($"The {e.Gesture.Replace('_', ' ')} gesture did not go through: {x.Message}", true);
         }
         LogTouchpad(e, result?.IntentId, null);
+        if (e.Action is not (TouchpadAction.ScrollUp or TouchpadAction.ScrollDown)) return;
+        TouchpadEvent? next = null;
+        lock (_scrollGate)
+        {
+            if (_scrollWaiting is { } w && _clock.NowMs - w.AtMs <= ScrollStaleMs) next = w.Event;
+            _scrollWaiting = null;
+            _scrollBusy = next is not null;
+        }
+        if (next is not null) SendTouchpad(next, publish);
     }
 
     private void LogTouchpad(TouchpadEvent e, int? intentId, GestureSuppressed? reason) =>

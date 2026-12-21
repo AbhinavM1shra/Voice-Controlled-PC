@@ -111,6 +111,7 @@ public static class VisionStream
         {
             Fingers = hand.World.Length >= 63 ? [.. Fingers.Ratios(hand.World).Select(R)] : null,
             Palm = hand.Landmarks.Length >= 63 && Fingers.Palm(hand.Landmarks) is var (x, y, size) ? [Math.Round(x, 1), Math.Round(y, 1), Math.Round(size, 1)] : null,
+            Angle = Fingers.Pointing(hand.Landmarks, mirrored: false),
         },
         Speaking = speaking,
         GesturesOn = gesturesOn,
@@ -120,8 +121,27 @@ public static class VisionStream
         Ranges = ranges?.ToDictionary(r => r.Key, r => (IReadOnlyList<double>)[r.Value.Neutral, r.Value.Max], StringComparer.Ordinal),
     };
 
-    public static IReadOnlyList<VisionFrame> Read(string path) =>
-        [.. File.ReadLines(path).Where(l => l.Length > 0).Select(l => ContractJson.Deserialize(l)).OfType<VisionFrame>()];
+    /// <summary>
+    /// A stream's frames. Its last line may be cut off (the app closed while writing it, 21 Dec 2026): left out; a
+    /// broken line anywhere else throws.
+    /// </summary>
+    public static IReadOnlyList<VisionFrame> Read(string path)
+    {
+        var lines = File.ReadLines(path).Where(l => l.Length > 0).ToList();
+        var frames = new List<VisionFrame>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            try
+            {
+                if (ContractJson.Deserialize(lines[i]) is VisionFrame frame) frames.Add(frame);
+            }
+            catch (System.Text.Json.JsonException) when (i == lines.Count - 1)
+            {
+                // Cut off at the end.
+            }
+        }
+        return frames;
+    }
 
     public static FaceObservation? Face(VisionFrame frame) => frame.Face is not { } f ? null : new FaceObservation((float)f.Presence, [],
         [.. f.Blendshapes.Select(b => (float)b)], new HeadPose((float)f.Yaw, (float)f.Pitch, (float)f.Roll) { Turned = (float)f.Turned },
@@ -194,7 +214,9 @@ public static class VisionReplay
             var whyNot = HandGestures.WhyNot(frame.GesturesOn, !config.Hands.NeedFace || frame.TMs - faceSeen <= config.Hands.FaceGraceMs);
             var h = frame.Hand;
             (double, double, double)? palm = h?.Palm is { Count: 3 } p ? (p[0], p[1], p[2]) : null;
-            events.AddRange(pad.Update(h?.Fingers, palm, whyNot, frame.TMs).Select(e => (frame.TMs, e)));
+            // Recorded as for a camera that does not mirror; with a mirroring one, left and right swap.
+            var angle = h?.Angle is { } a && config.Hands.CameraMirrored ? -a : h?.Angle;
+            events.AddRange(pad.Update(h?.Fingers, palm, angle, whyNot, frame.TMs).Select(e => (frame.TMs, e)));
         }
         return events;
     }

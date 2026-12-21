@@ -92,10 +92,15 @@ public sealed partial class VisionLane
     {
         if (_window is not { } window) return;
         var pose = _touchpad?.Seen ?? FingerPose.None;
+        var pad = _touchpad;
         var seen = pose switch
         {
-            FingerPose.Two => "Two fingers up",
-            FingerPose.Three => "Three fingers up",
+            FingerPose.Two => pad?.Angle is { } a
+                ? $"Two fingers pointing {(Math.Abs(a) <= _config.Hands.ScrollAngle ? "up" : Math.Abs(a) >= 180 - _config.Hands.ScrollAngle ? "down" : "sideways")} ({a:0}°)"
+                  + (pad.ScrollZone > 0 ? ": scrolling up" : pad.ScrollZone < 0 ? ": scrolling down" : "")
+                : "Two fingers",
+            FingerPose.Three => "Three fingers" + (pad?.Resting == true ? ": resting, now swipe left or right" : ""),
+            FingerPose.Four => "Four fingers" + (pad?.Resting == true ? ": resting, now swipe up or down" : ""),
             _ => HandSeen.Describe(hand, _config.Hands.MinScore) is var d ? char.ToUpperInvariant(d[0]) + d[1..] : "",
         };
         var heldBack = whyNot switch
@@ -108,7 +113,7 @@ public sealed partial class VisionLane
         };
         var ratios = hand is null ? null : Fingers.Ratios(hand.World);
         var (last, lastAt) = _liveLast;
-        window.PushInfo(hand, new LiveInfo(seen, _touchpad?.Engaged is FingerPose.Two or FingerPose.Three, ratios, _config.Hands.FingerUpRatio, heldBack, last, lastAt));
+        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.Two or FingerPose.Three or FingerPose.Four, ratios, _config.Hands.FingerUpRatio, heldBack, last, lastAt));
     }
 
     /// <summary>

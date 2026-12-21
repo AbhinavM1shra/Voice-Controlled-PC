@@ -147,18 +147,24 @@ gesture:
     face_check_ms: 500         # --gesture=hands: the face detector alone looks for a face this often
     pinch_with_mouse: false    # --gesture=hands: pinch clicks / drags at the mouse (off: hands at the keyboard read as pinches)
     seen_hold_ms: 300          # --gesture=hands: the console says what the camera sees of the hand once it holds this long (0: never)
-    # Touchpad gestures (--gesture=hands): two fingers up (index, middle) and move = scroll; three (index, middle, ring; the little
-    # finger either way) and swipe =
-    # right/left switch apps (Alt+Tab / Alt+Shift+Tab), up Task View (Win+Tab), down the desktop (Win+D).
+    # Touchpad gestures (--gesture=hands): two fingers (index, middle) pointing up scroll up, pointing down scroll down;
+    # three (index, middle, ring) swiped right / left: the next tab / the tab before (Ctrl+Tab / Ctrl+Shift+Tab); four (an
+    # open hand) swiped up: Task View (Win+Tab), down: the desktop (Win+D). With them the open palm is no stop.
     finger_up_ratio: 1.2       # a finger is up when its tip is this much further from the wrist than its middle joint
-    engage_ms: 120             # the pose held this long before its movement counts
-    scroll_step: 0.05          # a wheel notch per this many palm sizes of movement (21 Dec recording: strokes of 0.15-0.35)
-    scroll_every_ms: 120       # notches sent at most this often
-    scroll_natural: true       # the page follows the hand (Windows' touchpad default)
-    swipe_distance: 0.5        # a swipe: this many palm sizes in one direction ...
-    swipe_ms: 400              # ... within this long
-    flick_min: 0.15            # or a flick: the hand vanishes (too fast for the camera) after this many palm sizes ...
-    flick_ms: 250              # ... in its last this many ms ...
+    pose_confirm_ms: 100       # a new pose counts once seen this long (a finger misread for a frame in a fast move does not end a pose)
+    engage_ms: 120             # a pose held this long before it does anything
+    scroll_angle: 35           # two fingers: pointing up (or down) within this many degrees of straight scrolls up (down)
+    scroll_start_ms: 250       # ... after pointing that way this long ...
+    scroll_every_ms: 180       # ... then a wheel notch this often ...
+    scroll_fast_every_ms: 70   # ... and this often ...
+    scroll_fast_after_ms: 1500 # ... once it has scrolled this long
+    swipe_still_range: 0.1     # three or four fingers: the hand rests when it stays within this many palm sizes ...
+    swipe_still_ms: 200        # ... this long; a swipe starts from there
+    swipe_distance: 0.4        # a swipe: this many palm sizes from where the hand rested ...
+    swipe_ms: 800              # ... within this long of leaving it ...
+    swipe_dominance: 1.5       # ... this many times as far one way as the other
+    swipe_reverse_ms: 1000     # after a swipe, the opposite one is held back this long (a return stroke)
+    flick_min: 0.2             # a swipe too quick for the camera (the hand vanishes): this many palm sizes from where it rested ...
     flick_speed: 1.2           # ... ending at this many palm sizes a second or more (21 Dec recording: 1.4-2.0)
     camera_mirrored: false     # the camera's image is mirrored (most are not)
     face_grace_ms: 3000        # --gesture=hands: a face seen this recently counts (the raised hand often hides it)

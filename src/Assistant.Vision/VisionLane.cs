@@ -16,6 +16,11 @@ public sealed partial class VisionLane : IAsyncDisposable
     private readonly IClock _clock;
     private readonly Func<double?> _clockOffset;
     private readonly Action<string, bool> _say;
+    // The lane's lines go to the console from a task of their own: the frame thread never waits on the console (a
+    // paused or slow console window would stall the camera).
+    private readonly System.Threading.Channels.Channel<(string Line, bool Warning)> _sayQueue =
+        System.Threading.Channels.Channel.CreateUnbounded<(string, bool)>(new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
+    private readonly Task _sayer;
     private readonly Lock _gate = new();
     private readonly CpuMeter _cpu = new();
     private readonly CancellationTokenSource _stop = new();
@@ -42,7 +47,21 @@ public sealed partial class VisionLane : IAsyncDisposable
         _log = log;
         _clock = clock;
         _clockOffset = clockOffset;
-        _say = say;
+        _say = (line, warning) => _sayQueue.Writer.TryWrite((line, warning));
+        _sayer = Task.Run(async () =>
+        {
+            await foreach (var (line, warning) in _sayQueue.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    say(line, warning);
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException)
+                {
+                    // The console is gone (closing).
+                }
+            }
+        });
         State = new VisionState(flag, config);
         Grammar = DeixisGrammar.Load();
         History = new PointerHistory(config.Deixis.HistoryS, config.Deixis.SampleHz);
@@ -391,6 +410,8 @@ public sealed partial class VisionLane : IAsyncDisposable
                 (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms" : "") +
                 (stats.CameraDelayP50Ms is { } d50 ? $"; of which the camera's own delay p50 {d50:0} ms, p95 {stats.CameraDelayP95Ms:0} ms." : "."));
         }
+        if (stats?.WorkP95Ms is { } work)
+            lines.Add($"  Frame thread: {work:0.0} ms a frame (p95), longest {stats.WorkMaxMs:0} ms; longest wait between frames {stats.LongestGapMs:0} ms (33 ms at 30 fps).");
         if (FaceStatusLine() is { } faceLine) lines.Add(faceLine);
         if (PerformanceStatusLine() is { } performanceLine) lines.Add(performanceLine);
         if (HandStatusLine() is { } handLine) lines.Add(handLine);
@@ -410,7 +431,8 @@ public sealed partial class VisionLane : IAsyncDisposable
         else if (last?.FacesSeen is { } seen && State.CameraOn)
         {
             // --gesture=hands: the face detector alone, every hands.face_check_ms.
-            lines.Add(seen > 0 ? $"  Face: {seen} in view (face detector only: no head pointer, no face gestures)." : "  Face: none in view: hand gestures wait for one.");
+            lines.Add(seen > 0 ? $"  Face: {seen} in view (face detector only: no head pointer, no face gestures)."
+                : _config.Hands.NeedFace ? "  Face: none in view: hand gestures wait for one." : "  Face: none in view (hand gestures do not need one).");
         }
         else if (State.CameraOn)
         {
@@ -476,6 +498,9 @@ public sealed partial class VisionLane : IAsyncDisposable
                     Skipped = engine is null ? null : (int)engine.Skipped,
                     CameraDelayP50Ms = engine?.CameraDelayP50Ms,
                     CameraDelayP95Ms = engine?.CameraDelayP95Ms,
+                    FrameWorkP95Ms = engine?.WorkP95Ms,
+                    FrameWorkMaxMs = engine?.WorkMaxMs,
+                    LongestGapMs = engine?.LongestGapMs,
                 });
             }
         }
@@ -504,6 +529,15 @@ public sealed partial class VisionLane : IAsyncDisposable
         _stream?.Dispose();
         _log.Write(Session(VisionEvent.End, null));
         _log.Dispose();
+        _sayQueue.Writer.TryComplete();
+        try
+        {
+            await _sayer.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // A console that does not take the last lines does not hold up the exit.
+        }
         _stop.Dispose();
     }
 }

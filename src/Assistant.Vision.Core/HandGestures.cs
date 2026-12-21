@@ -78,6 +78,12 @@ public sealed class HandGestures(HandsConfig config)
     /// <summary>The pinch clicks and drags (false: --gesture=hands without hands.pinch_with_mouse; a pinch is then nothing).</summary>
     public bool PinchOn { get; init; } = true;
 
+    /// <summary>
+    /// The open palm stops (false: --gesture=hands, where an open hand is the four-finger swipe pose; held still before
+    /// a swipe it would stop whatever runs).
+    /// </summary>
+    public bool StopOn { get; init; } = true;
+
     /// <summary>The pinch ratio last frame (null: no hand), for the console.</summary>
     public double? Pinch { get; private set; }
 
@@ -127,7 +133,7 @@ public sealed class HandGestures(HandsConfig config)
         _missing = 0;
 
         // The classifier's gestures.
-        var current = Labels.ContainsKey(Label) ? Label : null;
+        var current = Labels.ContainsKey(Label) && (StopOn || Label != "Open_Palm") ? Label : null;
         if (current != _holding)
         {
             _holding = current;

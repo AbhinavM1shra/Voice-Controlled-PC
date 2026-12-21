@@ -676,3 +676,23 @@ green), the four finger numbers, what the gestures make of the hand and the last
 is copied in memory from the frame before it goes back to the camera and drawn on screen only: never
 written to disk, never sent anywhere, and the window is left out of screenshots and screen sharing
 (`WDA_EXCLUDEFROMCAPTURE`). Off unless the flag is given; needs a camera mode.
+
+**21 Dec 2026, touchpad gestures, second version** (after the user's two recorded runs). Two fingers
+now scroll by where they point: up (within `hands.scroll_angle` 35 degrees) scrolls up, down scrolls
+down, again and again while held (`scroll_start_ms` 250, `scroll_every_ms` 180, `scroll_fast_every_ms`
+70 after `scroll_fast_after_ms` 1500); the stroke-based scroll and `scroll_step` / `scroll_natural` are
+gone. Three fingers swiped right / left: `next_tab` / `previous_tab` (Ctrl+Tab / Ctrl+Shift+Tab; were
+`next_app` / `previous_app`, Alt+Tab). Four fingers (new `FingerPose.Four`) swiped up / down:
+`task_view` / `show_desktop`, gesture `four_finger_swipe` (new name). A swipe is measured from where
+the hand rested (`swipe_still_range` 0.1 palm for `swipe_still_ms` 200), `swipe_distance` 0.4 within
+`swipe_ms` 800, `swipe_dominance` 1.5; the opposite swipe within `swipe_reverse_ms` 1000 is logged as
+suppressed `refractory` (a return stroke). A new pose counts after `pose_confirm_ms` 100 (in fast
+moves the ring finger was misread for 1-2 frames, which had ended the pose). `flick_ms` is gone;
+`flick_min` 0.2 from the rest point. With `--gesture=hands` the open palm is no longer a stop.
+`vision.frame.hand` gets an optional `angle` (degrees, where index and middle point). `vision.stats`
+gets optional `frame_work_p95_ms`, `frame_work_max_ms` and `longest_gap_ms`: in the second run the
+frame thread, below normal priority, was starved for 4-12 s at a time while hands-free speech, OCR
+and screen reads kept the CPU busy; it now runs at normal priority. The lane's console lines go
+through a queue (the frame thread never waits on the console), scroll intents go one at a time
+(notches that come meanwhile are sent together), and the live window redraws by window message (a
+thread message is lost while the window is moved). `VisionStream.Read` leaves out a cut-off last line.

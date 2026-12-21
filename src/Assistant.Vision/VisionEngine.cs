@@ -7,7 +7,13 @@ namespace Assistant.Vision;
 /// <param name="Skipped">Frames left out on purpose (Step 9's step-down 1, while someone speaks); Fps does not count them.</param>
 /// <param name="CameraDelayP50Ms">Step 9: from the camera taking a frame to the frame reaching the lane (the camera's and Windows' share).</param>
 public sealed record EngineStats(double Fps, long Frames, long Dropped, Dictionary<string, double> MsPerModel, double? FrameToResultP50Ms, double? FrameToResultP95Ms,
-    long Skipped = 0, double Seconds = 0, double? CameraDelayP50Ms = null, double? CameraDelayP95Ms = null);
+    long Skipped = 0, double Seconds = 0, double? CameraDelayP50Ms = null, double? CameraDelayP95Ms = null)
+{
+    /// <summary>21 Dec 2026: the frame thread's ms per frame (p95, longest) and the longest wait between two frames.</summary>
+    public double? WorkP95Ms { get; init; }
+    public double? WorkMaxMs { get; init; }
+    public double? LongestGapMs { get; init; }
+}
 
 /// <summary>
 /// The camera, the models and the frame thread (Step 3). The models load the first time the camera goes on and stay
@@ -25,6 +31,9 @@ public sealed class VisionEngine : IAsyncDisposable
     private readonly Lock _statsGate = new();
     private readonly List<double> _latencies = [];
     private readonly List<double> _delays = [];
+    private readonly List<double> _work = [];
+    private double _longestGap;
+    private long _lastPickTicks;
     private VisionModels? _models;
     private FaceTracker? _face;
     private FacePresence? _presence;
@@ -138,8 +147,14 @@ public sealed class VisionEngine : IAsyncDisposable
                 _statsDropped = 0;
                 _statsTicks = Stopwatch.GetTimestamp();
                 _latencies.Clear();
+                _work.Clear();
+                _longestGap = 0;
+                _lastPickTicks = 0;
             }
-            _thread = new Thread(Loop) { IsBackground = true, Name = "Vision frames", Priority = ThreadPriority.BelowNormal };
+            // Normal priority (21 Dec 2026; was below normal): with hands-free speech, OCR and screen reads busy, Windows
+            // starved the frame thread for 4-12 s at a time. Its share of the CPU is small (the models run on the NPU),
+            // and while someone speaks step-down 1 still leaves frames out (performance.speech_fps).
+            _thread = new Thread(Loop) { IsBackground = true, Name = "Vision frames", Priority = ThreadPriority.Normal };
             _thread.Start(_camera);
         }
         finally
@@ -158,6 +173,7 @@ public sealed class VisionEngine : IAsyncDisposable
             _running = false;
             _thread?.Join();
             _thread = null;
+            lock (_statsGate) _lastPickTicks = 0; // the camera off is no gap
             if (_camera is { } camera)
             {
                 lock (_statsGate) _statsDropped += camera.Dropped;
@@ -179,6 +195,13 @@ public sealed class VisionEngine : IAsyncDisposable
         {
             var frame = camera.Next(TimeSpan.FromMilliseconds(200));
             if (frame is null) continue;
+            var picked = Stopwatch.GetTimestamp();
+            if (_lastPickTicks != 0)
+            {
+                var gap = Stopwatch.GetElapsedTime(_lastPickTicks, picked).TotalMilliseconds;
+                lock (_statsGate) _longestGap = Math.Max(_longestGap, gap);
+            }
+            _lastPickTicks = picked;
             // Step-down 1 and up: while someone speaks, frames at performance.speech_fps (the rest left out).
             if (_stepDown >= 1 && frame.TMs - _lastProcessedTMs < 1000.0 / _config.Performance.SpeechFps - 5 && (Speaking?.Invoke() ?? false))
             {
@@ -230,6 +253,11 @@ public sealed class VisionEngine : IAsyncDisposable
                 if (_delays.Count < 10_000) _delays.Add(arrivedTMs - result.FrameTMs);
             }
             Notify(Observed, result);
+            var work = Stopwatch.GetElapsedTime(picked).TotalMilliseconds;
+            lock (_statsGate)
+            {
+                if (_work.Count < 10_000) _work.Add(work);
+            }
         }
     }
 
@@ -258,9 +286,18 @@ public sealed class VisionEngine : IAsyncDisposable
             var dropped = _statsDropped + (_camera?.Dropped ?? 0);
             var sorted = _latencies.Order().ToList();
             var delays = _delays.Order().ToList();
+            var work = _work.Order().ToList();
             var stats = new EngineStats(seconds <= 0 ? 0 : Math.Round(frames / seconds, 1), frames, dropped,
                 _models?.TakeMsPerModel() ?? [], Percentile(sorted, 0.5), Percentile(sorted, 0.95), skipped, seconds,
-                Percentile(delays, 0.5), Percentile(delays, 0.95));
+                Percentile(delays, 0.5), Percentile(delays, 0.95))
+            {
+                WorkP95Ms = Percentile(work, 0.95) is { } w95 ? Math.Round(w95, 1) : null,
+                WorkMaxMs = work.Count > 0 ? Math.Round(work[^1], 1) : null,
+                // A gap still running counts too (a thread starved right now).
+                LongestGapMs = _lastPickTicks == 0 ? null : Math.Round(Math.Max(_longestGap, Stopwatch.GetElapsedTime(_lastPickTicks, now).TotalMilliseconds), 0),
+            };
+            _work.Clear();
+            _longestGap = 0;
             _statsFrames = Frames;
             _statsSkipped += skipped;
             _statsDropped = -(_camera?.Dropped ?? 0);

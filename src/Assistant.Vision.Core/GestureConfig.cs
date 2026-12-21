@@ -438,31 +438,51 @@ public sealed record HandsConfig
     /// <summary>A finger is up when its tip is this many times as far from the wrist as its middle joint (straight about 1.35, bent under 1.1).</summary>
     public double FingerUpRatio { get; init; } = 1.2;
 
-    /// <summary>Two or three fingers held up this long before their movement counts (as fingers landing on the pad).</summary>
+    /// <summary>
+    /// A new pose counts once seen this long (21 Dec 2026: in fast moves the ring finger was misread as bent for one or
+    /// two frames, which ended the three-finger pose and let a return stroke swipe the other way).
+    /// </summary>
+    public int PoseConfirmMs { get; init; } = 100;
+
+    /// <summary>A pose held this long before it does anything (as fingers landing on the pad).</summary>
     public int EngageMs { get; init; } = 120;
 
-    /// <summary>Two-finger scroll: a wheel notch for every this many palm sizes the hand moves.</summary>
-    public double ScrollStep { get; init; } = 0.05;
+    /// <summary>Two-finger scroll: the fingers point up (or down) within this many degrees of straight.</summary>
+    public double ScrollAngle { get; init; } = 35;
 
-    /// <summary>Two-finger scroll: the notches gathered are sent at most this often.</summary>
-    public int ScrollEveryMs { get; init; } = 120;
+    /// <summary>Two-finger scroll: pointing up or down this long before the first notch.</summary>
+    public int ScrollStartMs { get; init; } = 250;
 
-    /// <summary>Two-finger scroll: the page follows the hand (Windows' touchpad default, "down motion scrolls up"); false: the other way.</summary>
-    public bool ScrollNatural { get; init; } = true;
+    /// <summary>Two-finger scroll: then a wheel notch this often while they point that way ...</summary>
+    public int ScrollEveryMs { get; init; } = 180;
 
-    /// <summary>Three-finger swipe: the hand moves this many palm sizes in one direction ...</summary>
-    public double SwipeDistance { get; init; } = 0.5;
+    /// <summary>... and this often once they have scrolled for <see cref="ScrollFastAfterMs"/>.</summary>
+    public int ScrollFastEveryMs { get; init; } = 70;
 
-    /// <summary>... within this long.</summary>
-    public int SwipeMs { get; init; } = 400;
+    public int ScrollFastAfterMs { get; init; } = 1500;
 
-    /// <summary>Three-finger flick: the hand vanished (too fast for the camera) or the pose ended after moving this many palm sizes ...</summary>
-    public double FlickMin { get; init; } = 0.15;
+    /// <summary>Swipes: the hand rests (where a swipe starts) when it stays within this many palm sizes ...</summary>
+    public double SwipeStillRange { get; init; } = 0.1;
 
-    /// <summary>... in its last this many ms ...</summary>
-    public int FlickMs { get; init; } = 250;
+    /// <summary>... for this long.</summary>
+    public int SwipeStillMs { get; init; } = 200;
 
-    /// <summary>... at this many palm sizes a second or more.</summary>
+    /// <summary>A swipe: the hand this many palm sizes from where it rested ...</summary>
+    public double SwipeDistance { get; init; } = 0.4;
+
+    /// <summary>... within this long of leaving it ...</summary>
+    public int SwipeMs { get; init; } = 800;
+
+    /// <summary>... and this many times as far one way (sideways, or up and down) as the other.</summary>
+    public double SwipeDominance { get; init; } = 1.5;
+
+    /// <summary>After a swipe, the opposite swipe is held back this long (a return stroke from a hand that rested at the far end).</summary>
+    public int SwipeReverseMs { get; init; } = 1000;
+
+    /// <summary>A swipe the camera loses (the hand vanished, too fast to follow): this many palm sizes from where it rested ...</summary>
+    public double FlickMin { get; init; } = 0.2;
+
+    /// <summary>... ending at this many palm sizes a second or more.</summary>
     public double FlickSpeed { get; init; } = 1.2;
 
     /// <summary>The camera's image is mirrored (left and right as in a mirror); most are not.</summary>
@@ -504,13 +524,20 @@ public sealed record HandsConfig
         GestureConfig.Positive(FaceCheckMs, "hands.face_check_ms");
         GestureConfig.NotNegative(SeenHoldMs, "hands.seen_hold_ms");
         GestureConfig.Positive(FingerUpRatio, "hands.finger_up_ratio");
+        GestureConfig.NotNegative(PoseConfirmMs, "hands.pose_confirm_ms");
         GestureConfig.NotNegative(EngageMs, "hands.engage_ms");
-        GestureConfig.Positive(ScrollStep, "hands.scroll_step");
-        GestureConfig.NotNegative(ScrollEveryMs, "hands.scroll_every_ms");
+        if (ScrollAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.scroll_angle is between 0 and 90 degrees.");
+        GestureConfig.NotNegative(ScrollStartMs, "hands.scroll_start_ms");
+        GestureConfig.Positive(ScrollEveryMs, "hands.scroll_every_ms");
+        GestureConfig.Positive(ScrollFastEveryMs, "hands.scroll_fast_every_ms");
+        GestureConfig.NotNegative(ScrollFastAfterMs, "hands.scroll_fast_after_ms");
+        GestureConfig.Positive(SwipeStillRange, "hands.swipe_still_range");
+        GestureConfig.Positive(SwipeStillMs, "hands.swipe_still_ms");
         GestureConfig.Positive(SwipeDistance, "hands.swipe_distance");
         GestureConfig.Positive(SwipeMs, "hands.swipe_ms");
+        if (SwipeDominance < 1) throw new InvalidDataException("understand.yaml gesture.hands.swipe_dominance is 1 or more.");
+        GestureConfig.NotNegative(SwipeReverseMs, "hands.swipe_reverse_ms");
         GestureConfig.Positive(FlickMin, "hands.flick_min");
-        GestureConfig.Positive(FlickMs, "hands.flick_ms");
         GestureConfig.Positive(FlickSpeed, "hands.flick_speed");
         GestureConfig.NotNegative(FaceGraceMs, "hands.face_grace_ms");
     }

@@ -96,10 +96,31 @@ public sealed class LiveWindow : IDisposable
     {
         lock (_gate)
         {
-            if (_posted || _threadId == 0 || _disposed) return;
+            if (_posted || _hwnd == 0 || _disposed) return;
             _posted = true;
         }
-        PostThreadMessageW(_threadId, WmApp, 0, 0);
+        // To the window, not the thread: a window message still arrives while the window is being moved (Windows'
+        // own move loop drops thread messages, which froze the picture until the next start).
+        if (!PostMessageW(_hwnd, WmApp, 0, 0))
+        {
+            lock (_gate) _posted = false;
+        }
+    }
+
+    /// <summary>The window thread: the latest frame drawn and shown.</summary>
+    private void Redraw()
+    {
+        lock (_gate) _posted = false;
+        try
+        {
+            Render();
+            using var g = Graphics.FromHwnd(_hwnd);
+            if (_back is not null) Blit(g, _hwnd, _back);
+        }
+        catch (Exception e) when (e is ExternalException or ArgumentException or InvalidOperationException)
+        {
+            // A failed drawing keeps the last one; the next frame draws again.
+        }
     }
 
     public void Dispose()
@@ -148,21 +169,6 @@ public sealed class LiveWindow : IDisposable
         ready.Set();
         while (GetMessageW(out var msg, 0, 0, 0) > 0)
         {
-            if (msg.Hwnd == 0 && msg.Message == WmApp)
-            {
-                lock (_gate) _posted = false;
-                try
-                {
-                    Render();
-                    using var g = Graphics.FromHwnd(_hwnd);
-                    if (_back is not null) Blit(g, _hwnd, _back);
-                }
-                catch (Exception e) when (e is ExternalException or ArgumentException or InvalidOperationException)
-                {
-                    // A failed drawing keeps the last one; the next frame draws again.
-                }
-                continue;
-            }
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }
@@ -307,6 +313,9 @@ public sealed class LiveWindow : IDisposable
                 return 0;
             case WmEraseBkgnd:
                 return 1;
+            case WmApp:
+                _current?.Redraw();
+                return 0;
             case WmPaint:
             {
                 var dc = BeginPaint(hwnd, out var ps);
@@ -444,6 +453,10 @@ public sealed class LiveWindow : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostThreadMessageW(uint threadId, uint msg, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessageW(nint hwnd, uint msg, nint wParam, nint lParam);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

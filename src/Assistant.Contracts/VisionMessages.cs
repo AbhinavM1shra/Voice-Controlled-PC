@@ -121,6 +121,16 @@ public sealed record VisionStats : IContractMessage
     /// <summary>Step 9: from the camera taking a frame to the frame reaching the lane, ms (the camera's and Windows' share of frame-to-cursor).</summary>
     public double? CameraDelayP50Ms { get; init; }
     public double? CameraDelayP95Ms { get; init; }
+    /// <summary>
+    /// 21 Dec 2026: the frame thread's time per frame (models, gestures, the live window), ms, p95 and the longest; and
+    /// the longest wait between two frames it took. A gap far above 33 ms with short frames: the thread was starved.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? FrameWorkP95Ms { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? FrameWorkMaxMs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LongestGapMs { get; init; }
 }
 
 /// <summary>vision.gesture: a gesture held long enough, fired or suppressed.</summary>
@@ -232,4 +242,11 @@ public sealed record VisionFrameHand(double Presence, double Right, int Gesture,
     /// <summary>21 Dec 2026: the palm's centre in the image and its size (wrist to middle finger base), pixels: [x, y, size].</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? Palm { get; init; }
+
+    /// <summary>
+    /// 21 Dec 2026: which way the index and middle finger point, in degrees: 0 up, 90 to the user's right, 180 down
+    /// (as for a camera that does not mirror). Two-finger scroll goes by it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Angle { get; init; }
 }
