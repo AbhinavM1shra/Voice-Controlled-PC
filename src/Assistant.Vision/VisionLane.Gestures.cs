@@ -77,7 +77,7 @@ public sealed partial class VisionLane
             {
                 foreach (var e in pad.Update(result.Hand, whyNot, result.FrameTMs)) HandleTouchpad(e);
             }
-            if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen) _say($"  Hand: {seen}", false);
+            if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen) _say($"Hand: {seen}", false);
         }
     }
 
