@@ -37,7 +37,7 @@ public sealed class HandSeen(double minScore, int holdMs)
     public const string NoHand = "no hand in view";
     public const string NoPose = "a hand, in no pose it knows";
     public const string TwoFingers = "two fingers up: move up or down to scroll";
-    public const string ThreeFingers = "three fingers up: swipe left, right, up or down";
+    public const string ThreeFingers = "three or four fingers up: swipe left, right, up or down";
 
     /// <summary>The classifier's label in words (below <paramref name="minScore"/>: no pose).</summary>
     public static string Describe(HandObservation? hand, double minScore) =>

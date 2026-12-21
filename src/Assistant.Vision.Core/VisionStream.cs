@@ -178,6 +178,27 @@ public static class VisionReplay
         return (meter.Take(), stillSeconds, seconds);
     }
 
+    /// <summary>
+    /// --gesture=hands (21 Dec 2026): a recorded stream through the touchpad gestures, from each frame's finger ratios
+    /// and palm (frames recorded before them have none: no pose). Held back as the lane does: gestures off, or no face
+    /// seen in the last hands.face_grace_ms.
+    /// </summary>
+    public static List<(long TMs, TouchpadEvent Event)> Touchpad(IEnumerable<VisionFrame> frames, GestureConfig config)
+    {
+        var pad = new TouchpadGestures(config.Hands);
+        var events = new List<(long, TouchpadEvent)>();
+        var faceSeen = long.MinValue / 4;
+        foreach (var frame in frames)
+        {
+            if (frame.Face is not null || frame.FacesSeen > 0) faceSeen = frame.TMs;
+            var whyNot = HandGestures.WhyNot(frame.GesturesOn, frame.TMs - faceSeen <= config.Hands.FaceGraceMs);
+            var h = frame.Hand;
+            (double, double, double)? palm = h?.Palm is { Count: 3 } p ? (p[0], p[1], p[2]) : null;
+            events.AddRange(pad.Update(h?.Fingers, palm, whyNot, frame.TMs).Select(e => (frame.TMs, e)));
+        }
+        return events;
+    }
+
     public static List<ReplayEvent> Run(IEnumerable<VisionFrame> frames, GestureConfig config, IReadOnlyList<FaceGestureDef> faceGestures)
     {
         var faces = new FaceGestures(faceGestures, config.Face, config.Calibration);

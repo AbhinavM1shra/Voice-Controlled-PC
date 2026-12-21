@@ -67,7 +67,7 @@ public class TouchpadTests
         Assert.Equal(TwoUp, Fingers.Up(Hand(TwoUp, 0, 0).World, Config.FingerUpRatio));
         Assert.Equal(FingerPose.Two, Fingers.Pose(Hand(TwoUp, 0, 0), Config.FingerUpRatio));
         Assert.Equal(FingerPose.Three, Fingers.Pose(Hand(ThreeUp, 0, 0), Config.FingerUpRatio));
-        Assert.Equal(FingerPose.None, Fingers.Pose(Hand([true, true, true, true], 0, 0), Config.FingerUpRatio)); // open hand
+        Assert.Equal(FingerPose.Three, Fingers.Pose(Hand([true, true, true, true], 0, 0), Config.FingerUpRatio)); // the little finger either way
         Assert.Equal(FingerPose.None, Fingers.Pose(Hand([true, false, false, false], 0, 0), Config.FingerUpRatio));
         Assert.Equal(FingerPose.None, Fingers.Pose(Hand([false, false, false, false], 0, 0), Config.FingerUpRatio)); // fist
         Assert.Equal(FingerPose.None, Fingers.Pose(null, Config.FingerUpRatio));
@@ -89,12 +89,13 @@ public class TouchpadTests
         var events = Run(pad, t => Hand(TwoUp, 300, 250 - Math.Min(90, (t - 400) * 90.0 / 600)), 400, 1200);
         Assert.NotEmpty(events);
         Assert.All(events, e => Assert.Equal(("two_finger_scroll", TouchpadAction.ScrollDown, GestureOutcome.Fired), (e.Gesture, e.Action, e.Outcome)));
-        Assert.InRange(events.Sum(e => e.Amount), 9, 10); // 1.5 / 0.15
+        var expected = (int)(1.5 / Config.ScrollStep);
+        Assert.InRange(events.Sum(e => e.Amount), expected - 3, expected); // the smoothing a little behind
         Assert.True(events.Count >= 3, "sent in several goes, not at the end");
         // And down again: the page the other way.
         var back = Run(pad, t => Hand(TwoUp, 300, 160 + Math.Min(60, (t - 1600) * 60.0 / 400)), 1600, 900);
         Assert.All(back, e => Assert.Equal(TouchpadAction.ScrollUp, e.Action));
-        Assert.InRange(back.Sum(e => e.Amount), 5, 7); // 1 palm: 6.7, less what is left of the last part-notch the other way
+        Assert.InRange(back.Sum(e => e.Amount), (int)(1 / Config.ScrollStep) - 3, (int)(1 / Config.ScrollStep));
     }
 
     [Fact]
@@ -111,10 +112,12 @@ public class TouchpadTests
     public void A_shaking_hand_and_a_short_hold_do_not_scroll()
     {
         var pad = new TouchpadGestures(Config);
-        Assert.Empty(Run(pad, t => Hand(TwoUp, 300, 250 + (t / 33 % 2 == 0 ? 3 : -3)), 0, 3000)); // +-0.05 palm every frame
+        // +-1 px every frame at a 60 px palm: about twice the noise of a hand held still in the 21 Dec recording
+        // (+-1 px at a 110 px palm).
+        Assert.Empty(Run(pad, t => Hand(TwoUp, 300, 250 + (t / 33 % 2 == 0 ? 1 : -1)), 0, 3000));
         var brief = new TouchpadGestures(Config);
-        // Moved at once, before engage_ms: nothing, and no jump when it engages.
-        Assert.Empty(Run(brief, t => Hand(TwoUp, 300, 250 - (t - 5000) * 0.5), 5000, 150));
+        // Moved at once, before engage_ms: nothing.
+        Assert.Empty(Run(brief, t => Hand(TwoUp, 300, 250 - (t - 5000) * 0.5), 5000, 100));
         Assert.Equal(FingerPose.None, brief.Engaged);
     }
 
@@ -129,7 +132,7 @@ public class TouchpadTests
             var blink = t is >= 700 and < 760; // two frames without a hand
             events.AddRange(pad.Update(blink ? null : Hand(TwoUp, 300, 250 - (t - 400) * 0.1), null, t));
         }
-        Assert.InRange(events.Sum(e => e.Amount), 11, 14); // 120 px = 2 palms, the smoothing a little behind
+        Assert.InRange(events.Sum(e => e.Amount), (int)(2 / Config.ScrollStep) - 4, (int)(2 / Config.ScrollStep)); // 120 px = 2 palms
         Assert.Equal(FingerPose.Two, pad.Engaged);
         Run(pad, _ => Hand([false, false, false, false], 300, 130), 1600, 200);
         Assert.Equal(FingerPose.None, pad.Engaged);
@@ -198,6 +201,60 @@ public class TouchpadTests
         Assert.Equal(GestureSuppressed.NoFace, Assert.Single(scrolls).Reason);
     }
 
+    // ---- What the first recording showed (21 Dec 2026) -----------------------------------------------------------
+
+    /// <summary>Three fingers held, then a few frames of a quick move, then no hand: the camera lost the blurred hand.</summary>
+    private static List<TouchpadEvent> Vanish(TouchpadGestures pad, double dx, double dy, bool[]? fingers = null)
+    {
+        var up = fingers ?? ThreeUp;
+        var events = Run(pad, _ => Hand(up, 300, 200, palm: 100), 0, 200);
+        events.AddRange(Run(pad, t => Hand(up, 300 + dx * (t - 200) / 66.0, 200 + dy * (t - 200) / 66.0, palm: 100), 200, 99)); // 3 frames
+        events.AddRange(Run(pad, _ => null, 300, 300));
+        return events;
+    }
+
+    [Fact]
+    public void A_swipe_too_quick_for_the_camera_counts_from_its_start()
+    {
+        var swipe = Assert.Single(Vanish(new TouchpadGestures(Config), -30, 0)); // 0.3 palm in 66 ms, then gone
+        Assert.Equal((TouchpadAction.NextApp, GestureOutcome.Fired), (swipe.Action, swipe.Outcome));
+        Assert.Equal(TouchpadAction.TaskView, Assert.Single(Vanish(new TouchpadGestures(Config), 0, -30)).Action);
+        Assert.Equal(TouchpadAction.PreviousApp, Assert.Single(Vanish(new TouchpadGestures(Config), 30, 0, [true, true, true, true])).Action);
+    }
+
+    [Fact]
+    public void A_hand_put_down_or_slowly_gone_is_no_swipe()
+    {
+        Assert.Empty(Vanish(new TouchpadGestures(Config), 0, 30));  // vanishes going down: put down, not the desktop
+        Assert.Empty(Vanish(new TouchpadGestures(Config), -3, 0));  // 0.03 palm: not a move
+    }
+
+    [Fact]
+    public void A_hand_coming_closer_does_not_scroll()
+    {
+        var pad = new TouchpadGestures(Config);
+        Run(pad, _ => Hand(TwoUp, 300, 250, palm: 60), 0, 300);
+        // The palm grows from 60 to 120 px at the same place (the hand nearer the camera, or a blur).
+        Assert.Empty(Run(pad, t => Hand(TwoUp, 300, 250, palm: 60 + (t - 300) * 0.2), 300, 300));
+    }
+
+    [Fact]
+    public void A_recorded_stream_replays_as_it_ran()
+    {
+        HandObservation? At(long t) => t < 400 ? Hand(ThreeUp, 300, 200) : t < 800 ? Hand(ThreeUp, 300 - (t - 400) * 0.25, 200) : null;
+        var live = new TouchpadGestures(Config);
+        var frames = new List<VisionFrame>();
+        var liveEvents = new List<TouchpadEvent>();
+        for (var t = 0L; t < 1200; t += 33)
+        {
+            liveEvents.AddRange(live.Update(At(t), null, t));
+            frames.Add(VisionStream.Frame("s1", frames.Count + 1, t, null, At(t), false, true, false, false, null, null, facesSeen: 1));
+        }
+        var replayed = VisionReplay.Touchpad(frames, GestureConfig.Default);
+        Assert.Equal(TouchpadAction.NextApp, Assert.Single(liveEvents).Action);
+        Assert.Equal(liveEvents.Select(e => (e.Action, e.Outcome)), replayed.Select(r => (r.Event.Action, r.Event.Outcome)));
+    }
+
     // ---- What they do ---------------------------------------------------------------------------------------
 
     [Fact]
@@ -246,7 +303,8 @@ public class TouchpadTests
     public void Understand_yaml_has_the_touchpad_settings()
     {
         var hands = GestureConfig.Load().Hands;
-        Assert.Equal((1.2, 200, 0.15, 120, true, 0.8, 600, false),
+        Assert.Equal((1.2, 120, 0.05, 120, true, 0.5, 400, false),
             (hands.FingerUpRatio, hands.EngageMs, hands.ScrollStep, hands.ScrollEveryMs, hands.ScrollNatural, hands.SwipeDistance, hands.SwipeMs, hands.CameraMirrored));
+        Assert.Equal((0.15, 250, 1.2), (hands.FlickMin, hands.FlickMs, hands.FlickSpeed));
     }
 }

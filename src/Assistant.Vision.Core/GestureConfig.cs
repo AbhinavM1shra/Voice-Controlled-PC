@@ -439,10 +439,10 @@ public sealed record HandsConfig
     public double FingerUpRatio { get; init; } = 1.2;
 
     /// <summary>Two or three fingers held up this long before their movement counts (as fingers landing on the pad).</summary>
-    public int EngageMs { get; init; } = 200;
+    public int EngageMs { get; init; } = 120;
 
     /// <summary>Two-finger scroll: a wheel notch for every this many palm sizes the hand moves.</summary>
-    public double ScrollStep { get; init; } = 0.15;
+    public double ScrollStep { get; init; } = 0.05;
 
     /// <summary>Two-finger scroll: the notches gathered are sent at most this often.</summary>
     public int ScrollEveryMs { get; init; } = 120;
@@ -451,10 +451,19 @@ public sealed record HandsConfig
     public bool ScrollNatural { get; init; } = true;
 
     /// <summary>Three-finger swipe: the hand moves this many palm sizes in one direction ...</summary>
-    public double SwipeDistance { get; init; } = 0.8;
+    public double SwipeDistance { get; init; } = 0.5;
 
     /// <summary>... within this long.</summary>
-    public int SwipeMs { get; init; } = 600;
+    public int SwipeMs { get; init; } = 400;
+
+    /// <summary>Three-finger flick: the hand vanished (too fast for the camera) or the pose ended after moving this many palm sizes ...</summary>
+    public double FlickMin { get; init; } = 0.15;
+
+    /// <summary>... in its last this many ms ...</summary>
+    public int FlickMs { get; init; } = 250;
+
+    /// <summary>... at this many palm sizes a second or more.</summary>
+    public double FlickSpeed { get; init; } = 1.2;
 
     /// <summary>The camera's image is mirrored (left and right as in a mirror); most are not.</summary>
     public bool CameraMirrored { get; init; }
@@ -493,6 +502,9 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(ScrollEveryMs, "hands.scroll_every_ms");
         GestureConfig.Positive(SwipeDistance, "hands.swipe_distance");
         GestureConfig.Positive(SwipeMs, "hands.swipe_ms");
+        GestureConfig.Positive(FlickMin, "hands.flick_min");
+        GestureConfig.Positive(FlickMs, "hands.flick_ms");
+        GestureConfig.Positive(FlickSpeed, "hands.flick_speed");
         GestureConfig.NotNegative(FaceGraceMs, "hands.face_grace_ms");
     }
 }

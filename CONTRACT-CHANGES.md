@@ -654,3 +654,12 @@ joint's; straight about 1.35, bent under 1.1) and `palm` ([x, y, size] in image 
 run shows why a pose was or was not read. Still no image, no landmarks. New setting
 `hands.face_grace_ms` (3000): with `--gesture=hands` a face seen that recently counts, as the raised hand
 often hides the face from the face detector (two thumbs-ups were held back as `no_face` in the test).
+
+**21 Dec 2026, tuned on the first recording** (no schema change): at 30 frames a second a quick swipe
+blurs and the hand model loses the hand, so a three-finger pose that vanishes right after a fast move
+is a swipe ("flick": `hands.flick_min` 0.15 palm sizes in the last `hands.flick_ms` 250, ending at
+`hands.flick_speed` 1.2 palm sizes a second; never down, which is a hand put down). Three fingers no
+longer need the little finger down. Moves are measured in pixels over a slowly followed palm size (a
+blur or a hand coming closer had looked like a move). New defaults: `engage_ms` 120,
+`scroll_step` 0.05, `swipe_distance` 0.5, `swipe_ms` 400. `VisionReplay.Touchpad` replays a
+recorded stream through the touchpad gestures.
