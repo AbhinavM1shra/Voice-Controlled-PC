@@ -221,7 +221,7 @@ public static class VisionReplay
             var angle = h?.Angle is { } a && config.Hands.CameraMirrored ? -a : h?.Angle;
             (double, double?)? thumb = h?.Thumb is { Count: 2 } th ? (th[0], config.Hands.CameraMirrored ? -th[1] : th[1]) : null;
             var index = h?.IndexAngle is { } ia && config.Hands.CameraMirrored ? -ia : h?.IndexAngle;
-            events.AddRange(pad.Update(h?.Fingers, palm, angle, whyNot, frame.TMs, thumb, index).Select(e => (frame.TMs, e)));
+            events.AddRange(pad.Update(h?.Fingers, palm, angle, whyNot, frame.TMs, thumb, index, h?.Pinch).Select(e => (frame.TMs, e)));
         }
         return events;
     }

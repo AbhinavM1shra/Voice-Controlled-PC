@@ -17,6 +17,10 @@ public enum FingerPose
     Four,
     /// <summary>The four fingers folded, the thumb out: pointing left, back; right, forward.</summary>
     Thumb,
+    /// <summary>Index and little finger up, middle and ring down (the "rock" sign), held: copy (21 Dec 2026).</summary>
+    Rock,
+    /// <summary>The thumb and little finger out, the other three folded (the "call me" sign), held: paste (21 Dec 2026).</summary>
+    Call,
 }
 
 /// <summary>Reads the fingers from the hand's 21 world points (metres, centred on the hand). Pure.</summary>
@@ -70,7 +74,9 @@ public static class Fingers
             (true, true, false, false) => FingerPose.Two,
             (true, true, true, false) => FingerPose.Three,
             (true, true, true, true) => FingerPose.Four,
+            (true, false, false, true) => FingerPose.Rock,
             (false, false, false, false) when thumbOut >= thumbOutRatio => FingerPose.Thumb,
+            (false, false, false, true) when thumbOut >= thumbOutRatio => FingerPose.Call,
             _ => FingerPose.None,
         };
     }
@@ -169,6 +175,14 @@ public enum TouchpadAction
     Back,
     /// <summary>Alt+Right (the thumb pointing right).</summary>
     Forward,
+    /// <summary>Ctrl+C (the rock sign held, 21 Dec 2026).</summary>
+    Copy,
+    /// <summary>Ctrl+V (the "call me" sign held, 21 Dec 2026).</summary>
+    Paste,
+    /// <summary>Ctrl+wheel up at the pointer (the L opened, 21 Dec 2026).</summary>
+    ZoomIn,
+    /// <summary>Ctrl+wheel down at the pointer (the L closed).</summary>
+    ZoomOut,
 }
 
 /// <summary>A touchpad gesture that fired or was held back.</summary>
@@ -190,6 +204,10 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.TaskView => "task_view",
         TouchpadAction.ShowDesktop => "show_desktop",
         TouchpadAction.Back => "back",
+        TouchpadAction.Copy => "copy",
+        TouchpadAction.Paste => "paste",
+        TouchpadAction.ZoomIn => "zoom_in",
+        TouchpadAction.ZoomOut => "zoom_out",
         _ => "forward",
     };
 
@@ -200,6 +218,9 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.NextTab or TouchpadAction.PreviousTab => "two_finger_point",
         TouchpadAction.NextApp or TouchpadAction.PreviousApp => "three_finger_swipe",
         TouchpadAction.TaskView or TouchpadAction.ShowDesktop => "four_finger_point",
+        TouchpadAction.Copy => "rock_sign",
+        TouchpadAction.Paste => "call_sign",
+        TouchpadAction.ZoomIn or TouchpadAction.ZoomOut => PinchZoom.Id,
         _ => "thumb_point",
     };
 
@@ -214,6 +235,8 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.ShowDesktop => ["win", "d"],
         TouchpadAction.Back => ["alt", "left"],
         TouchpadAction.Forward => ["alt", "right"],
+        TouchpadAction.Copy => ["ctrl", "c"],
+        TouchpadAction.Paste => ["ctrl", "v"],
         _ => [],
     };
 
@@ -229,6 +252,10 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.TaskView => TouchpadAction.ShowDesktop,
         TouchpadAction.ShowDesktop => TouchpadAction.TaskView,
         TouchpadAction.Back => TouchpadAction.Forward,
+        TouchpadAction.Copy => TouchpadAction.Paste,
+        TouchpadAction.Paste => TouchpadAction.Copy,
+        TouchpadAction.ZoomIn => TouchpadAction.ZoomOut,
+        TouchpadAction.ZoomOut => TouchpadAction.ZoomIn,
         _ => TouchpadAction.Back,
     };
 }
@@ -261,6 +288,9 @@ public enum PointZone
 /// View; pointing down (with <see cref="FourDown"/>'s lower line): the desktop.</item>
 /// <item>The thumb out (hands.thumb_out_ratio), the four fingers folded, pointing left for hands.thumb_hold_ms: back;
 /// right: forward. (Thumbs up and down stay the classifier's yes and no.)</item>
+/// <item>21 Dec 2026: the rock sign (index and little finger up) held hands.copy_hold_ms: copy (Ctrl+C); the "call me"
+/// sign (thumb and little finger out) held hands.paste_hold_ms: paste (Ctrl+V). Once a hold (hands.copy_paste).</item>
+/// <item>21 Dec 2026: the index finger wagged scrolls (<see cref="FingerWag"/>).</item>
 /// </list>
 /// A hold (four fingers, the thumb) fires once, and again only after the hand has left it hands.hold_again_ms. No swipe
 /// while the fingers point more than hands.swipe_max_angle degrees from straight up (a hand turning over).
@@ -312,6 +342,12 @@ public sealed class TouchpadGestures(HandsConfig config)
     private readonly FingerWag _wag = new(config);
     private bool _wagSaid;
 
+    // 21 Dec 2026: the L opened and closed zooms (PinchZoom).
+    private readonly PinchZoom _zoom = new(config);
+
+    /// <summary>The L: zooming (true) or being held to start it.</summary>
+    public bool Zooming => _zoom.Armed;
+
     /// <summary>The pose that counts now, engaged (None: none), for the console and the live window.</summary>
     public FingerPose Engaged => !_engaged ? FingerPose.None : _pose == FingerPose.Three && Seen == FingerPose.Four ? FingerPose.Four : _pose;
 
@@ -330,10 +366,10 @@ public sealed class TouchpadGestures(HandsConfig config)
     public int ScrollZone => _engaged && _pose == FingerPose.Two ? _zone switch { PointZone.Up => 1, PointZone.Down => -1, _ => 0 } : 0;
 
     /// <summary>
-    /// The thumb points left or right (back, forward): the classifier's thumbs up and down (yes, no) do not count then,
-    /// a sideways thumb is easily read as one of them.
+    /// The thumb points left or right (back, forward), or makes the "call me" sign (paste): the classifier's thumbs up
+    /// and down (yes, no) do not count then, a sideways thumb is easily read as one of them.
     /// </summary>
-    public bool ThumbSideways => _engaged && _pose == FingerPose.Thumb && _zone is PointZone.Left or PointZone.Right;
+    public bool ThumbSideways => _engaged && ((_pose == FingerPose.Thumb && _zone is PointZone.Left or PointZone.Right) || _pose == FingerPose.Call);
 
     /// <summary>Three or four fingers: the hand rests (a swipe may start from here).</summary>
     public bool Resting => _engaged && _pose == FingerPose.Three && _rest is not null;
@@ -342,7 +378,7 @@ public sealed class TouchpadGestures(HandsConfig config)
         hand is null || hand.World.Length < 63 || hand.Landmarks.Length < 63
             ? Update(null, null, null, whyNot, tMs)
             : Update(Fingers.Ratios(hand.World), Fingers.Palm(hand.Landmarks), Fingers.Pointing(hand.Landmarks, config.CameraMirrored), whyNot, tMs,
-                (Fingers.ThumbOut(hand.World), Fingers.ThumbPointing(hand.Landmarks, config.CameraMirrored)), Fingers.IndexPointing(hand.Landmarks, config.CameraMirrored));
+                (Fingers.ThumbOut(hand.World), Fingers.ThumbPointing(hand.Landmarks, config.CameraMirrored)), Fingers.IndexPointing(hand.Landmarks, config.CameraMirrored), hand.Pinch);
 
     /// <summary>
     /// One frame from its numbers (a recorded stream's vision.frame hand.fingers, hand.palm, hand.angle, hand.thumb and
@@ -350,11 +386,13 @@ public sealed class TouchpadGestures(HandsConfig config)
     /// two-finger angle).
     /// </summary>
     public List<TouchpadEvent> Update(IReadOnlyList<double>? ratios, (double X, double Y, double Size)? palm, double? angle, GestureSuppressed? whyNot, long tMs,
-        (double Out, double? Angle)? thumb = null, double? indexAngle = null)
+        (double Out, double? Angle)? thumb = null, double? indexAngle = null, double? pinch = null)
     {
         _holdWants = null;
         _holdReady = false;
-        var events = Step(ratios, palm, angle, whyNot, tMs, thumb, indexAngle ?? angle);
+        var events = new List<TouchpadEvent>();
+        Zoom(events, ratios, thumb?.Out, pinch, whyNot, tMs);
+        events.AddRange(Step(ratios, palm, angle, whyNot, tMs, thumb, indexAngle ?? angle));
         Hold(events, whyNot, tMs);
         return events;
     }
@@ -417,8 +455,11 @@ public sealed class TouchpadGestures(HandsConfig config)
         var seen = ratios is null || palm is null ? FingerPose.None : Fingers.PoseOf(ratios, config.FingerUpRatio, thumb?.Out, config.ThumbOutRatio);
         if (seen != FingerPose.Four && ratios is not null && palm is not null && FourDown(ratios, angle, config)) seen = FingerPose.Four;
         if (seen == FingerPose.One && !config.OneFinger) seen = FingerPose.None;
+        if (seen is FingerPose.Rock or FingerPose.Call && !config.CopyPaste) seen = FingerPose.None;
         Seen = seen;
-        Wag(events, ratios, indexAngle, whyNot, tMs);
+        // The L (zoom) takes the index finger: no wag, no pointing scroll while it is held.
+        if (!_zoom.Busy) Wag(events, ratios, indexAngle, whyNot, tMs);
+        else _wag.Reset();
         // One finger points by the index alone; two (and three, four) by index and middle.
         var pointing = seen == FingerPose.One ? indexAngle : angle;
         Angle = seen switch
@@ -475,7 +516,7 @@ public sealed class TouchpadGestures(HandsConfig config)
             case FingerPose.Two:
                 SetZone(ZoneOf(pointing), tMs);
                 // A wag scrolls by its strokes: its finger passing straight up or down is no pointing.
-                if (_zone is PointZone.Up or PointZone.Down) { if (!_wag.Wagging) Scroll(events, whyNot, tMs); }
+                if (_zone is PointZone.Up or PointZone.Down) { if (!_wag.Wagging && !_zoom.Busy) Scroll(events, whyNot, tMs); }
                 else if (_zone is PointZone.Right or PointZone.Left) TabOrNot(events, whyNot, tMs, seen); // one finger sideways: nothing
                 break;
             case FingerPose.Three:
@@ -505,6 +546,12 @@ public sealed class TouchpadGestures(HandsConfig config)
                     _holdReady = tMs - _zoneSinceMs >= config.FourHoldMs && _fourWindow.Count(f => f.Four) >= 0.7 * _fourWindow.Count;
                 }
                 Swipe(events, whyNot, tMs, angle);
+                break;
+            case FingerPose.Rock or FingerPose.Call:
+                // Held still (no zone): copy / paste once a hold, like the thumb's back and forward.
+                _holdWants = _pose == FingerPose.Rock ? TouchpadAction.Copy : TouchpadAction.Paste;
+                _holdMs = _pose == FingerPose.Rock ? config.CopyHoldMs : config.PasteHoldMs;
+                _holdReady = true;
                 break;
             case FingerPose.Thumb:
                 // Left or right: hands.thumb_angle or more from straight up or down (thumbs up and down are yes and no).
@@ -597,6 +644,16 @@ public sealed class TouchpadGestures(HandsConfig config)
             return;
         }
         events.Add(new(TouchpadEvent.GestureOf(action), action, 1, GestureOutcome.Fired, null, held, 0));
+    }
+
+    /// <summary>The pinch zoom: a notch at a time, fired or held back (each: the lane checks where it may zoom).</summary>
+    private void Zoom(List<TouchpadEvent> events, IReadOnlyList<double>? ratios, double? thumbOut, double? pinch, GestureSuppressed? whyNot, long tMs)
+    {
+        if (_zoom.Update(ratios, thumbOut, pinch, tMs) is not { } action) return;
+        var held = (int)(tMs - _zoom.SinceMs);
+        events.Add(whyNot is null
+            ? new(PinchZoom.Id, action, 1, GestureOutcome.Fired, null, held, 0)
+            : new(PinchZoom.Id, action, 1, GestureOutcome.Suppressed, whyNot, held, 0));
     }
 
     /// <summary>The finger wag: a notch a stroke, fired or held back (said once a wag).</summary>

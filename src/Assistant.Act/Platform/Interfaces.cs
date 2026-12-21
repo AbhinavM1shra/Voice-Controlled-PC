@@ -282,6 +282,9 @@ public interface IPointer
     /// <summary>Moves the pointer there and turns the wheel <paramref name="notches"/> (positive: away from the user, up).</summary>
     bool Wheel(int x, int y, int notches) => false;
 
+    /// <summary>The same with Ctrl held (zoom in maps, photos, documents; 21 Dec 2026, the pinch zoom gesture).</summary>
+    bool CtrlWheel(int x, int y, int notches) => false;
+
     /// <summary>Moves the pointer there and presses <paramref name="button"/>, leaving it down.</summary>
     bool Down(int x, int y, string button) => false;
 

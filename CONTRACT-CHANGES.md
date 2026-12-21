@@ -749,3 +749,8 @@ The same day plain `--gesture` became `--gesture=all` (vision.session `flag` `"a
 `--gesture=face` (`flag` `"face"`, as before). Also a new hand gesture: vision.gesture `finger_wag`, action
 `scroll_up` / `scroll_down` (the index finger wagged; an intent `scroll_point` of one notch a stroke), settings
 `gesture.hands.wag`, `wag_min_deg`, `wag_turns`, `wag_window_ms`, `wag_min_ratio`, `wag_up_max_deg`, `wag_down_min_deg`.
+Copy and paste: vision.gesture `rock_sign` (action `copy`) and `call_sign` (action `paste`), each a `press_keys` intent
+(`["ctrl","c"]`, `["ctrl","v"]`). Zoom: vision.gesture `pinch_zoom` (actions `zoom_in`, `zoom_out`), a `scroll_point`
+intent with a new optional arg `modifier: "ctrl"` (Block 10 holds Ctrl for the wheel; direction up: in); held back as
+`no_target` where the window in front is not in `gesture.hands.zoom_apps`. Settings `copy_paste`, `copy_hold_ms`,
+`paste_hold_ms`, `zoom`, `zoom_thumb_out`, `zoom_arm_ms`, `zoom_step`, `zoom_apps`.

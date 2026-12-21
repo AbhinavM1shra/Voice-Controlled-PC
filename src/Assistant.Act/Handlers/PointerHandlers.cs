@@ -54,8 +54,10 @@ public sealed class PointerHandler(ActPlatform platform) : OsHandler(platform)
             {
                 var down = context.Arg("direction") != "up";
                 var amount = Math.Clamp(context.IntArg("amount") ?? 3, 1, 50);
-                if (!pointer.Wheel(x, y, down ? -amount : amount)) return Refused(context);
-                context.Note($"wheel {(down ? "down" : "up")} {amount} at {x},{y}");
+                // args.modifier "ctrl" (21 Dec 2026, the pinch zoom gesture): Ctrl+wheel, zoom (up: in, down: out).
+                var ctrl = context.Arg("modifier") == "ctrl";
+                if (!(ctrl ? pointer.CtrlWheel(x, y, down ? -amount : amount) : pointer.Wheel(x, y, down ? -amount : amount))) return Refused(context);
+                context.Note($"{(ctrl ? "ctrl+" : "")}wheel {(down ? "down" : "up")} {amount} at {x},{y}");
                 return ActOutcome.Done(ExecMethod.Mouse, Say.Of(SayKeys.ScrollDone, ("direction", down ? "down" : "up"), ("amount", amount)));
             }
             case IntentAction.PointerDown:

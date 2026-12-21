@@ -498,6 +498,10 @@ internal sealed class Win32Pointer : IPointer
     public bool Wheel(int x, int y, int notches) =>
         Send(x, y, () => [MarkedInput.Mouse(MOUSE_EVENT_FLAGS.MOUSEEVENTF_WHEEL, notches * 120)]);
 
+    public bool CtrlWheel(int x, int y, int notches) =>
+        Send(x, y, () => [MarkedInput.Key(VIRTUAL_KEY.VK_CONTROL, 0), MarkedInput.Mouse(MOUSE_EVENT_FLAGS.MOUSEEVENTF_WHEEL, notches * 120),
+            MarkedInput.Key(VIRTUAL_KEY.VK_CONTROL, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP)]);
+
     public bool Down(int x, int y, string button) => Send(x, y, () => [MarkedInput.Mouse(MarkedInput.DownFlag(button))]);
 
     public bool MoveTo(int x, int y) => Send(x, y, () => [MarkedInput.Move()]);

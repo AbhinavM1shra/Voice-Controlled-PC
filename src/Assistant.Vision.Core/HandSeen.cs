@@ -22,6 +22,8 @@ public sealed class HandSeen(double minScore, int holdMs)
             FingerPose.Three => ThreeFingers,
             FingerPose.Four => FourFingers,
             FingerPose.Thumb => ThumbOut,
+            FingerPose.Rock => RockSign,
+            FingerPose.Call => CallSign,
             _ => Describe(hand, minScore),
         };
         if (now != _candidate)
@@ -34,7 +36,7 @@ public sealed class HandSeen(double minScore, int holdMs)
         _peak = Math.Max(_peak, hand?.GestureScore ?? 0);
         if (now == _said || tMs - _sinceMs < holdMs) return null;
         _said = now;
-        return hand is null || now is NoPose or OneFinger or TwoFingers or ThreeFingers or FourFingers or ThumbOut ? now : $"{now} ({_peak:0.00})";
+        return hand is null || now is NoPose or OneFinger or TwoFingers or ThreeFingers or FourFingers or ThumbOut or RockSign or CallSign ? now : $"{now} ({_peak:0.00})";
     }
 
     public const string NoHand = "no hand in view";
@@ -44,6 +46,8 @@ public sealed class HandSeen(double minScore, int holdMs)
     public const string ThreeFingers = "three fingers: rest, then swipe right / left to change app";
     public const string FourFingers = "four fingers: hold straight up for Task View, point down for the desktop";
     public const string ThumbOut = "thumb out: point it left for back, right for forward";
+    public const string RockSign = "rock sign (index and little finger): hold to copy";
+    public const string CallSign = "\"call me\" sign (thumb and little finger): hold to paste";
 
     /// <summary>The classifier's label in words (below <paramref name="minScore"/>: no pose).</summary>
     public static string Describe(HandObservation? hand, double minScore) =>

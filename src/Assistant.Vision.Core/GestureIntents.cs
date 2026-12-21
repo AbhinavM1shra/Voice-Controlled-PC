@@ -75,6 +75,16 @@ public static class GestureIntents
     public static Intent ForTouchpad(TouchpadEvent fired, (int X, int Y) pointer, long nowMs)
     {
         var start = nowMs - fired.HeldMs;
+        // The pinch zoom: Ctrl+wheel at the pointer (args.modifier ctrl), a notch, up: in.
+        if (fired.Action is TouchpadAction.ZoomIn or TouchpadAction.ZoomOut)
+            return Make(fired.Gesture, IntentAction.ScrollPoint, null, 0.95, start, nowMs, new JsonObject
+            {
+                ["x"] = pointer.X,
+                ["y"] = pointer.Y,
+                ["direction"] = fired.Action == TouchpadAction.ZoomOut ? "down" : "up",
+                ["amount"] = fired.Amount,
+                ["modifier"] = "ctrl",
+            });
         if (fired.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown)
             return Make(fired.Gesture, IntentAction.ScrollPoint, null, 0.95, start, nowMs, new JsonObject
             {

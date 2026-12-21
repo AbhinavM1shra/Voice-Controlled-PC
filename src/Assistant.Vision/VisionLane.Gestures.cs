@@ -82,7 +82,7 @@ public sealed partial class VisionLane
             var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
             foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs))
             {
-                // The thumb pointing sideways is back or forward, not a thumbs up or down (yes, no).
+                // The thumb pointing sideways is back or forward, and the "call me" sign paste, not a thumbs up or down (yes, no).
                 if (e.Action is HandAction.Yes or HandAction.No && _touchpad?.ThumbSideways == true) continue;
                 HandleHand(e);
             }
@@ -105,7 +105,7 @@ public sealed partial class VisionLane
         var zone = pad?.Zone ?? PointZone.None;
         var heldFor = pad is null ? "" : $" {pad.ZoneHeldMs / 1000.0:0.0} s";
         var angle = pad?.Angle is { } a ? $" ({a:0}°)" : "";
-        var seen = pose switch
+        var seen = pad?.Zooming == true ? "Thumb and index (L): zooming: open them to zoom in, close to zoom out" : pose switch
         {
             FingerPose.One or FingerPose.Two => $"{(pose == FingerPose.One ? "One finger" : "Two fingers")} pointing {Way(zone)}{angle}" + zone switch
             {
@@ -128,6 +128,8 @@ public sealed partial class VisionLane
                 PointZone.Right => $": forward at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
                 _ => "",
             },
+            FingerPose.Rock => $"Rock sign: copy at {_config.Hands.CopyHoldMs / 1000.0:0.0} s",
+            FingerPose.Call => $"\"Call me\" sign: paste at {_config.Hands.PasteHoldMs / 1000.0:0.0} s",
             _ => HandSeen.Describe(hand, _config.Hands.MinScore) is var d ? char.ToUpperInvariant(d[0]) + d[1..] : "",
         };
         var heldBack = whyNot switch
@@ -140,7 +142,7 @@ public sealed partial class VisionLane
         };
         var ratios = hand is null ? null : Fingers.Ratios(hand.World);
         var (last, lastAt) = _liveLast;
-        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.One or FingerPose.Two or FingerPose.Three or FingerPose.Four or FingerPose.Thumb, ratios,
+        window.PushInfo(hand, new LiveInfo(seen, pad?.Engaged is FingerPose.One or FingerPose.Two or FingerPose.Three or FingerPose.Four or FingerPose.Thumb or FingerPose.Rock or FingerPose.Call, ratios,
             _config.Hands.FingerUpRatio, heldBack, last, lastAt));
     }
 

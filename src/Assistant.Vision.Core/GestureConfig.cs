@@ -477,6 +477,33 @@ public sealed record HandsConfig
     /// <summary>The thumb pointing left (back) or right (forward) this long; once a hold.</summary>
     public int ThumbHoldMs { get; init; } = 800;
 
+    /// <summary>21 Dec 2026: the rock sign held copies (Ctrl+C), the "call me" sign held pastes (Ctrl+V).</summary>
+    public bool CopyPaste { get; init; } = true;
+
+    /// <summary>The rock sign held this long: copy.</summary>
+    public int CopyHoldMs { get; init; } = 1000;
+
+    /// <summary>The "call me" sign held this long: paste (it changes the document: as long as copy, and once a hold).</summary>
+    public int PasteHoldMs { get; init; } = 1000;
+
+    /// <summary>21 Dec 2026: the index finger up and the thumb out (an L), held, then opened / closed: zoom (see <see cref="PinchZoom"/>).</summary>
+    public bool Zoom { get; init; } = true;
+
+    /// <summary>The thumb counts as out for the L at this (thumb tip to middle finger base over palm length).</summary>
+    public double ZoomThumbOut { get; init; } = 1.0;
+
+    /// <summary>The L held this long starts the zoom.</summary>
+    public int ZoomArmMs { get; init; } = 700;
+
+    /// <summary>The thumb and index tips this much further apart (pinch over palm length): a notch in; closer: out.</summary>
+    public double ZoomStep { get; init; } = 0.15;
+
+    /// <summary>
+    /// Where zoom works: the window in front's process name or title contains one of these (case ignored). Elsewhere
+    /// (a browser page) Ctrl+wheel would zoom the whole page, so the gesture is held back. The user's list to edit.
+    /// </summary>
+    public List<string> ZoomApps { get; init; } = ["Maps", "Photos"];
+
     /// <summary>
     /// The thumb points left or right at this many degrees or more from straight up or down (the user's fifth run:
     /// sideways at 45-72 degrees, thumbs up at 17-39).
@@ -613,6 +640,11 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(TabRepeatMs, "hands.tab_repeat_ms");
         GestureConfig.Positive(FourHoldMs, "hands.four_hold_ms");
         GestureConfig.Positive(ThumbHoldMs, "hands.thumb_hold_ms");
+        GestureConfig.Positive(CopyHoldMs, "hands.copy_hold_ms");
+        GestureConfig.Positive(PasteHoldMs, "hands.paste_hold_ms");
+        GestureConfig.Positive(ZoomThumbOut, "hands.zoom_thumb_out");
+        GestureConfig.Positive(ZoomArmMs, "hands.zoom_arm_ms");
+        GestureConfig.Positive(ZoomStep, "hands.zoom_step");
         if (ThumbAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.thumb_angle is between 0 and 90 degrees.");
         if (FourAngle is <= 0 or >= 90) throw new InvalidDataException("understand.yaml gesture.hands.four_angle is between 0 and 90 degrees.");
         GestureConfig.NotNegative(HoldAgainMs, "hands.hold_again_ms");

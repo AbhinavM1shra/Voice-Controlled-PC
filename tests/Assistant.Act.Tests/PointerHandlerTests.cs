@@ -35,6 +35,12 @@ public class PointerHandlerTests
             return true;
         }
 
+        public bool CtrlWheel(int x, int y, int notches)
+        {
+            Events.Add($"ctrl+wheel {notches} {x},{y}");
+            return true;
+        }
+
         public bool Down(int x, int y, string button)
         {
             Events.Add($"down {button} {x},{y}");
@@ -98,6 +104,20 @@ public class PointerHandlerTests
 
         Assert.Equal(ActionStatus.Done, result.Status);
         Assert.Equal(["wheel -3 640,480"], pointer.Events);
+        ContractSchema.AssertValid(result);
+    }
+
+    [Fact]
+    public async Task A_zoom_is_the_wheel_with_ctrl_held()
+    {
+        var (_, pointer, run) = Desktop();
+        using var _ = run;
+
+        var result = await run.Executor.Run(Pointed(IntentAction.ScrollPoint, null, 0.95, ("x", 640), ("y", 480), ("direction", "up"), ("amount", 1), ("modifier", "ctrl")))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ActionStatus.Done, result.Status);
+        Assert.Equal(["ctrl+wheel 1 640,480"], pointer.Events);
         ContractSchema.AssertValid(result);
     }
 

@@ -121,8 +121,22 @@ public sealed partial class VisionLane
             TouchpadAction.TaskView => "Task View (Win+Tab)",
             TouchpadAction.ShowDesktop => "The desktop (Win+D)",
             TouchpadAction.Back => "Back (Alt+Left)",
+            TouchpadAction.Copy => "Copy (Ctrl+C)",
+            TouchpadAction.Paste => "Paste (Ctrl+V)",
+            TouchpadAction.ZoomIn => "Zoom in",
+            TouchpadAction.ZoomOut => "Zoom out",
             _ => "Forward (Alt+Right)",
         };
+        // The pinch zoom only where hands.zoom_apps allows (Ctrl+wheel on a browser page zooms the whole page).
+        if (e.Action is TouchpadAction.ZoomIn or TouchpadAction.ZoomOut && e.Outcome == GestureOutcome.Fired && !ZoomAllowedHere())
+        {
+            e = e with { Outcome = GestureOutcome.Suppressed, Reason = GestureSuppressed.NoTarget };
+            if (!_zoomRefusedSaid)
+            {
+                _zoomRefusedSaid = true;
+                _say($"Zoom works only in windows named in hands.zoom_apps ({string.Join(", ", _config.Hands.ZoomApps)}); this one is not.", false);
+            }
+        }
         // Scroll notches in a row add up ("Scroll down 7"), as one stroke.
         var now = Environment.TickCount64;
         var scroll = e.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown;
@@ -134,6 +148,7 @@ public sealed partial class VisionLane
             GestureSuppressed.Refractory => "a return stroke, not done",
             GestureSuppressed.UserInput => "held back: keyboard or mouse just used",
             GestureSuppressed.GesturesOff => "held back: gestures are off",
+            GestureSuppressed.NoTarget when e.Action is TouchpadAction.ZoomIn or TouchpadAction.ZoomOut => "not here: this window is not in hands.zoom_apps",
             _ => "held back",
         };
         _liveLast = (e.Outcome == GestureOutcome.Suppressed ? $"{name}: {held}" : name, now);
@@ -164,6 +179,39 @@ public sealed partial class VisionLane
         SendTouchpad(e, publish);
     }
 
+    private bool _zoomRefusedSaid;
+
+    /// <summary>The window in front: its process name or title contains one of hands.zoom_apps.</summary>
+    private bool ZoomAllowedHere()
+    {
+        var hwnd = GetForegroundWindow();
+        if (hwnd == 0) return false;
+        var title = new System.Text.StringBuilder(512);
+        _ = GetWindowTextW(hwnd, title, title.Capacity);
+        string? process = null;
+        try
+        {
+            _ = GetWindowThreadProcessId(hwnd, out var pid);
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            process = p.ProcessName;
+        }
+        catch (Exception x) when (x is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+        var allowed = PinchZoom.Allowed(_config.Hands.ZoomApps, process, title.ToString());
+        if (allowed) _zoomRefusedSaid = false;
+        return allowed;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetWindowTextW(nint hwnd, System.Text.StringBuilder text, int max);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+
     private void SendTouchpad(TouchpadEvent e, Func<Intent, string, Task<ActionResult?>> publish)
     {
         var at = Cursor.Position() ?? (0, 0);
@@ -179,6 +227,10 @@ public sealed partial class VisionLane
             TouchpadAction.TaskView => "four fingers held up: Task View (Win+Tab)",
             TouchpadAction.ShowDesktop => "four fingers pointing down: the desktop (Win+D)",
             TouchpadAction.Back => "thumb pointing left: back (Alt+Left)",
+            TouchpadAction.Copy => "rock sign held: copy (Ctrl+C)",
+            TouchpadAction.Paste => "\"call me\" sign held: paste (Ctrl+V)",
+            TouchpadAction.ZoomIn => $"thumb and index opened: zoom in (Ctrl+wheel) at {at.X},{at.Y}",
+            TouchpadAction.ZoomOut => $"thumb and index closed: zoom out (Ctrl+wheel) at {at.X},{at.Y}",
             _ => "thumb pointing right: forward (Alt+Right)",
         };
         _ = PublishTouchpadAsync(e, intent, line, publish);
