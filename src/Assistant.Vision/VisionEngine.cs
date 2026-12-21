@@ -64,6 +64,12 @@ public sealed class VisionEngine : IAsyncDisposable
     /// </summary>
     public event Action<FrameResult>? FaceObserved;
 
+    /// <summary>
+    /// --gesture-window: each processed frame, on the frame thread, before it goes back to the camera. The handler
+    /// copies what it needs at once (the frame's buffer is reused) and keeps it in memory.
+    /// </summary>
+    public Action<VideoFrame>? FrameShown { get; set; }
+
     /// <summary>A frame failed in a model (first time and every 100th): the message.</summary>
     public event Action<string>? Failed;
 
@@ -205,6 +211,14 @@ public sealed class VisionEngine : IAsyncDisposable
             }
             finally
             {
+                try
+                {
+                    FrameShown?.Invoke(frame);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    // The live window is for testing: it never stops the frames.
+                }
                 camera.Return(frame);
             }
             var result = new FrameResult(frame.TMs, _clock.NowMs, face, hand) { FacesSeen = facesSeen };

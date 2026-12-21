@@ -27,6 +27,20 @@ public class HandsModeTests
         Assert.True(recorded.Record);
     }
 
+    [Fact]
+    public void Gesture_window_needs_the_camera()
+    {
+        Assert.True(GestureFlag.TryApply("--gesture-window", GestureFlag.None, out var window));
+        Assert.True(window.Window);
+        Assert.Throws<ArgumentException>(window.Check); // no camera mode
+        Assert.True(GestureFlag.TryApply("--gesture=hands", window, out var hands));
+        hands.Check();
+        Assert.True(hands.Window);
+        Assert.True(GestureFlag.TryApply("--gesture=mouse", window, out var mouse));
+        Assert.Throws<ArgumentException>(mouse.Check); // --gesture=mouse has no camera
+        Assert.False(GestureFlag.None.Window);
+    }
+
     [Theory]
     [InlineData("--gesture", true, false)]
     [InlineData("--gesture=all", true, true)]

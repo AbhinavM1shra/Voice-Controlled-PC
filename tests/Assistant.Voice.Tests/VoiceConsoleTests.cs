@@ -336,10 +336,13 @@ public class VoiceOptionsTests
         var options = VoiceOptions.Parse(args);
         Assert.Equal(mode, options.Gesture.Mode);
         Assert.Equal(record, options.Gesture.Record);
+        Assert.False(options.Gesture.Window);
+        Assert.True(VoiceOptions.Parse(["--gesture=hands", "--gesture-window"]).Gesture.Window);
     }
 
     [Theory]
     [InlineData("--gesture-record")]
+    [InlineData("--gesture-window")]
     [InlineData("--gesture=nose")]
     public void Bad_gesture_flags_throw(string arg) => Assert.Throws<ArgumentException>(() => VoiceOptions.Parse([arg]));
 

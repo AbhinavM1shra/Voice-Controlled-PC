@@ -24,6 +24,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     private LiveControls? _live;
     private Ticker? _mouse;
     private VisionEngine? _engine;
+    private LiveWindow? _window;
     private HeadPointerDriver? _head;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _acting = new();
     private readonly UserInputWatch _input = new();
@@ -84,6 +85,7 @@ public sealed partial class VisionLane : IAsyncDisposable
             $"  Vision lane ({Flag.Text}): {Describe()}; log {_log.Path} (numbers only).",
         };
         if (Flag.Camera) lines.Add($"  {VisionState.CameraNotice}");
+        if (Flag.Window) lines.Add("  --gesture-window: a live view of the camera, bottom right (in memory only, hidden from screenshots; close it to hide it).");
         if (Flag.Record)
         {
             var what = Flag.Head ? "head angles, face and hand scores" : "hand scores and how many faces the face detector sees";
@@ -129,6 +131,12 @@ public sealed partial class VisionLane : IAsyncDisposable
         StartFaceGestures();
         StartHandGestures();
         _engine.Observed += OnGestureFrame;
+        // --gesture-window: the live view for testing.
+        if (Flag.Window)
+        {
+            _window = new LiveWindow();
+            _engine.FrameShown = _window.PushFrame;
+        }
         // Step 9: step-downs, Parakeet's slowdown, the idle camera.
         StartPerformance();
         if (State.CameraOn) SwitchCamera(on: true, "start");
@@ -489,6 +497,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         lock (_gate) pending = _cameraSwitch;
         await pending.ConfigureAwait(false);
         if (_engine is not null) await _engine.DisposeAsync().ConfigureAwait(false);
+        _window?.Dispose();
         _mouse?.Dispose();
         _live?.Dispose();
         _head?.Dispose();

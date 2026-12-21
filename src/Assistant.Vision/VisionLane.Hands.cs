@@ -92,8 +92,28 @@ public sealed partial class VisionLane
     }
 
     /// <summary>--gesture=hands: a touchpad gesture onto Block 8 through the voice session (in order with speech), at the mouse pointer.</summary>
+    /// <summary>--gesture-window: the last touchpad gesture, as the live view shows it, and when (Environment.TickCount64).</summary>
+    private (string? Text, long AtMs) _liveLast;
+    private (TouchpadAction Action, int Total) _liveScroll;
+
     private void HandleTouchpad(TouchpadEvent e)
     {
+        var name = e.Action switch
+        {
+            TouchpadAction.ScrollUp => $"Scroll up {e.Amount}",
+            TouchpadAction.ScrollDown => $"Scroll down {e.Amount}",
+            TouchpadAction.NextApp => "Next app (Alt+Tab)",
+            TouchpadAction.PreviousApp => "Previous app (Alt+Shift+Tab)",
+            TouchpadAction.TaskView => "Task View (Win+Tab)",
+            _ => "The desktop (Win+D)",
+        };
+        // Scroll notches in a row add up ("Scroll down 7"), as one stroke.
+        var now = Environment.TickCount64;
+        var amount = e.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown && _liveScroll.Action == e.Action && now - _liveLast.AtMs < 700
+            ? _liveScroll.Total + e.Amount : e.Amount;
+        _liveScroll = (e.Action, amount);
+        if (e.Action is TouchpadAction.ScrollUp or TouchpadAction.ScrollDown) name = $"Scroll {(e.Action == TouchpadAction.ScrollUp ? "up" : "down")} {amount}";
+        _liveLast = (e.Outcome == GestureOutcome.Suppressed ? $"{name}: held back" : name, now);
         if (e.Outcome == GestureOutcome.Suppressed)
         {
             LogTouchpad(e, null, e.Reason);

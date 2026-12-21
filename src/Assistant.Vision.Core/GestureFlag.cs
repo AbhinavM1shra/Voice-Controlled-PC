@@ -23,6 +23,12 @@ public enum GestureMode
 /// <param name="Record">--gesture-record: also write the numbers-only stream (Step 8).</param>
 public sealed record GestureFlag(GestureMode Mode, bool Record)
 {
+    /// <summary>
+    /// --gesture-window (21 Dec 2026, for testing): a small live window with the camera's picture, the hand's points
+    /// and what the gestures make of it. In memory only; hidden from screenshots.
+    /// </summary>
+    public bool Window { get; init; }
+
     public static GestureFlag None { get; } = new(GestureMode.Off, false);
 
     /// <summary>Any vision at all.</summary>
@@ -69,6 +75,11 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
             applied = flag with { Record = true };
             return true;
         }
+        if (arg == "--gesture-window")
+        {
+            applied = flag with { Window = true };
+            return true;
+        }
         if (arg != "--gesture" && !arg.StartsWith("--gesture=", StringComparison.Ordinal)) return false;
         var mode = arg == "--gesture" ? GestureMode.Face : arg["--gesture=".Length..].ToLowerInvariant() switch
         {
@@ -89,5 +100,7 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     {
         if (Record && Mode == GestureMode.Off)
             throw new ArgumentException("--gesture-record writes the gesture stream: use it with --gesture, --gesture=mouse, --gesture=all or --gesture=hands.");
+        if (Window && !Camera)
+            throw new ArgumentException("--gesture-window shows the camera: use it with --gesture, --gesture=all or --gesture=hands.");
     }
 }

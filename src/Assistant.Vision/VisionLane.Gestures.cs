@@ -83,7 +83,32 @@ public sealed partial class VisionLane
                 foreach (var e in pad.Update(result.Hand, whyNot, result.FrameTMs)) HandleTouchpad(e);
             }
             if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen) _say($"Hand: {seen}", false);
+            ShowLive(result.Hand, whyNot);
         }
+    }
+
+    /// <summary>--gesture-window: what the gestures make of this frame's hand.</summary>
+    private void ShowLive(HandObservation? hand, GestureSuppressed? whyNot)
+    {
+        if (_window is not { } window) return;
+        var pose = _touchpad?.Seen ?? FingerPose.None;
+        var seen = pose switch
+        {
+            FingerPose.Two => "Two fingers up",
+            FingerPose.Three => "Three fingers up",
+            _ => HandSeen.Describe(hand, _config.Hands.MinScore) is var d ? char.ToUpperInvariant(d[0]) + d[1..] : "",
+        };
+        var heldBack = whyNot switch
+        {
+            null => null,
+            GestureSuppressed.GesturesOff => "gestures are off (say \"gestures on\")",
+            GestureSuppressed.UserInput => "you used the keyboard or mouse just now",
+            GestureSuppressed.NoFace => "no face in view",
+            var other => other.ToString(),
+        };
+        var ratios = hand is null ? null : Fingers.Ratios(hand.World);
+        var (last, lastAt) = _liveLast;
+        window.PushInfo(hand, new LiveInfo(seen, _touchpad?.Engaged is FingerPose.Two or FingerPose.Three, ratios, _config.Hands.FingerUpRatio, heldBack, last, lastAt));
     }
 
     /// <summary>

@@ -669,3 +669,10 @@ the user sat back to make room for the hand, and the short-range face detector f
 of 65; 8 of 12 hand gestures were held back as `no_face`. With `--gesture=hands` gestures no longer
 need a face unless `hands.need_face: true` (then `hands.face_grace_ms` applies as before). A hand in
 view also keeps the camera from idling.
+
+**21 Dec 2026, `--gesture-window`** (no schema change, nothing logged): a live view for testing, at the
+user's request: the camera's picture (mirrored), the hand's 21 points drawn on it (fingers read as up in
+green), the four finger numbers, what the gestures make of the hand and the last gesture. The picture
+is copied in memory from the frame before it goes back to the camera and drawn on screen only: never
+written to disk, never sent anywhere, and the window is left out of screenshots and screen sharing
+(`WDA_EXCLUDEFROMCAPTURE`). Off unless the flag is given; needs a camera mode.

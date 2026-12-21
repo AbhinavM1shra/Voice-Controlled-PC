@@ -80,6 +80,8 @@ const string Usage = """
       --gesture=hands    the camera and hand gestures only, at the mouse pointer: no head pointer, no
                          calibration, no face gestures
       --gesture-record   with one of those: also write the gesture stream (numbers only, never images)
+      --gesture-window   with a camera mode: a live view of the camera with the hand's points and the
+                         gesture read, for testing (in memory only, hidden from screenshots)
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):

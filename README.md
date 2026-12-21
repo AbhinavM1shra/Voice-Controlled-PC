@@ -59,6 +59,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
 | `--gesture`, `--gesture=mouse`, `--gesture=all`, `--gesture=hands` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
 | `--gesture-record` | With one of those: also write the gesture stream (numbers only, never images). |
+| `--gesture-window` | With a camera mode: a live view of the camera, the hand's points and the gesture read, for testing (in memory only, hidden from screenshots). |
 
 While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
 `ocr [x2]`, `json on|off`, `hands-free on|off`, `report`, `help`, `quit`, and with `--gesture`
@@ -190,6 +191,7 @@ gestures wait a moment after you type or use the mouse yourself.
 | `--gesture=all` | All of that, and hand gestures. |
 | `--gesture=hands` | The camera and hand gestures only, at the mouse pointer. No head pointer, no calibration, no face gestures: the mouse stays yours, and gestures work a few seconds after start. |
 | `--gesture-record` | With one of those: also write the numbers-only gesture stream to `demo/output/vision/` (for tests). |
+| `--gesture-window` | With `--gesture`, `--gesture=all` or `--gesture=hands`: a small window, bottom right, with the camera's picture (mirrored), the hand's 21 points (fingers green when read as up), each finger's number, what the gestures make of the hand and the last gesture. For testing. The picture stays in memory, is never saved and the window is left out of screenshots and screen sharing. It never takes the focus, so gestures act on the apps under it; close it to hide it. |
 
 **Privacy.** Camera frames stay in memory, are never written to disk and never leave the process. No face
 images or face embeddings are kept anywhere; the logs hold numbers only. The start line says
