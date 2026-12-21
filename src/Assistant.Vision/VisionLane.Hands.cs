@@ -170,8 +170,8 @@ public sealed partial class VisionLane
         var intent = GestureIntents.ForTouchpad(e, at, _clock.NowMs);
         var line = e.Action switch
         {
-            TouchpadAction.ScrollUp => $"two fingers pointing up: scroll up {e.Amount} at {at.X},{at.Y}",
-            TouchpadAction.ScrollDown => $"two fingers pointing down: scroll down {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.ScrollUp => $"{(e.Gesture == FingerWag.Id ? "finger wagging, fingertip up" : "two fingers pointing up")}: scroll up {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.ScrollDown => $"{(e.Gesture == FingerWag.Id ? "finger wagging, fingertip down" : "two fingers pointing down")}: scroll down {e.Amount} at {at.X},{at.Y}",
             TouchpadAction.NextTab => "two fingers pointing right: next tab (Ctrl+Tab)",
             TouchpadAction.PreviousTab => "two fingers pointing left: the tab before (Ctrl+Shift+Tab)",
             TouchpadAction.NextApp => "three fingers right: next app (Alt+Tab)",

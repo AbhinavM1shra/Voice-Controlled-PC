@@ -174,6 +174,13 @@ gesture:
     thumb_angle: 45            # the thumb points left / right at this many degrees or more from up or down (thumbs up: 17-39)
     four_angle: 40             # four fingers held up / down: within this many degrees of straight (wider: Task View mid-swipe)
     one_finger: true           # the index finger alone scrolls as two fingers do (up / down; sideways: nothing)
+    wag: true                  # the index finger wagged (bent and straightened) scrolls, a notch a stroke: fingertip up: up; hand turned over: down
+    wag_min_deg: 25            # a stroke turns back after at least this many degrees (the user's: about 50)
+    wag_turns: 4               # it scrolls once this many strokes came within wag_window_ms (3: stray moves scrolled)
+    wag_window_ms: 1200
+    wag_min_ratio: 1.0         # the index finger counts at this straightness or more (bent forward it reads 1.1-1.2)
+    wag_up_max_deg: 115        # the finger points on average within this of straight up: scroll up (the user's wag: 40-110) ...
+    wag_down_min_deg: 130      # ... this or more from up (the hand turned over): scroll down; in between: nothing
     thumb_out_ratio: 0.8       # the thumb is out at this many palm lengths from the middle finger's base (fist 0.3-0.6, out 1.1)
     hold_again_ms: 500         # a hold (four fingers, the thumb) fires again only after the hand has left it this long
     four_down_min_ratio: 1.05  # four fingers pointing down: every finger at least this (they read lower than pointing up) ...

@@ -492,6 +492,30 @@ public sealed record HandsConfig
     /// <summary>The index finger alone scrolls as two fingers do (pointing up / down); sideways it does nothing.</summary>
     public bool OneFinger { get; init; } = true;
 
+    /// <summary>21 Dec 2026: the index finger wagged scrolls, a notch a stroke (see <see cref="FingerWag"/>).</summary>
+    public bool Wag { get; init; } = true;
+
+    /// <summary>A wag's stroke: the finger turns back after moving at least this many degrees (the user's: about 50).</summary>
+    public double WagMinDeg { get; init; } = 25;
+
+    /// <summary>
+    /// A wag scrolls once this many strokes came within wag_window_ms (then a notch a stroke). 3 let stray finger moves
+    /// in earlier runs scroll (7 the wrong way in one); 4 kept 89% of the user's wag notches and none the wrong way.
+    /// </summary>
+    public int WagTurns { get; init; } = 4;
+
+    /// <summary>The window for the strokes, and for where the finger points on average.</summary>
+    public int WagWindowMs { get; init; } = 1200;
+
+    /// <summary>The index finger counts for a wag at this straightness or more (bent forward it reads 1.1-1.2).</summary>
+    public double WagMinRatio { get; init; } = 1.0;
+
+    /// <summary>A wag whose finger points on average within this many degrees of up scrolls up (the user's: up to 110).</summary>
+    public double WagUpMaxDeg { get; init; } = 115;
+
+    /// <summary>... and this many or more from up (the hand turned over) scrolls down; in between, nothing.</summary>
+    public double WagDownMinDeg { get; init; } = 130;
+
     /// <summary>
     /// A hold (four fingers, the thumb) fires again only after the hand has left it this long (the user's fourth run:
     /// the thumb read out of its zone for 0.25-0.3 s and back went twice).
@@ -609,6 +633,12 @@ public sealed record HandsConfig
         GestureConfig.Positive(FlickMin, "hands.flick_min");
         GestureConfig.Positive(FlickSpeed, "hands.flick_speed");
         GestureConfig.NotNegative(FaceGraceMs, "hands.face_grace_ms");
+        GestureConfig.Positive(WagMinDeg, "hands.wag_min_deg");
+        if (WagTurns < 2) throw new InvalidDataException("understand.yaml gesture.hands.wag_turns is 2 or more.");
+        GestureConfig.Positive(WagWindowMs, "hands.wag_window_ms");
+        GestureConfig.Positive(WagMinRatio, "hands.wag_min_ratio");
+        if (WagUpMaxDeg <= 0 || WagDownMinDeg <= WagUpMaxDeg || WagDownMinDeg > 180)
+            throw new InvalidDataException("understand.yaml gesture.hands.wag_up_max_deg is above 0 and below wag_down_min_deg, at most 180.");
     }
 }
 

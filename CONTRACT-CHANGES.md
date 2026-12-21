@@ -746,4 +746,6 @@ vision.gesture `double_blink`, action `click`, as `raise_eyebrows` (an intent `c
 or at a still pointer; confidence 0.95), held back for the same reasons. Settings in `gesture.face.double_blink`
 (`enabled`, `rise`, `min`, `open_rise`, `max_closed_ms`, `max_gap_ms`, `baseline_ms`). Replay gives it too.
 The same day plain `--gesture` became `--gesture=all` (vision.session `flag` `"all"`); face-only is now
-`--gesture=face` (`flag` `"face"`, as before).
+`--gesture=face` (`flag` `"face"`, as before). Also a new hand gesture: vision.gesture `finger_wag`, action
+`scroll_up` / `scroll_down` (the index finger wagged; an intent `scroll_point` of one notch a stroke), settings
+`gesture.hands.wag`, `wag_min_deg`, `wag_turns`, `wag_window_ms`, `wag_min_ratio`, `wag_up_max_deg`, `wag_down_min_deg`.

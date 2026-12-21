@@ -308,6 +308,10 @@ public sealed class TouchpadGestures(HandsConfig config)
     private long _restMs;
     private (long T, TouchpadAction Action)? _lastSwipe;
 
+    // 21 Dec 2026: the index finger wagged scrolls (FingerWag); said once a wag when held back.
+    private readonly FingerWag _wag = new(config);
+    private bool _wagSaid;
+
     /// <summary>The pose that counts now, engaged (None: none), for the console and the live window.</summary>
     public FingerPose Engaged => !_engaged ? FingerPose.None : _pose == FingerPose.Three && Seen == FingerPose.Four ? FingerPose.Four : _pose;
 
@@ -414,6 +418,7 @@ public sealed class TouchpadGestures(HandsConfig config)
         if (seen != FingerPose.Four && ratios is not null && palm is not null && FourDown(ratios, angle, config)) seen = FingerPose.Four;
         if (seen == FingerPose.One && !config.OneFinger) seen = FingerPose.None;
         Seen = seen;
+        Wag(events, ratios, indexAngle, whyNot, tMs);
         // One finger points by the index alone; two (and three, four) by index and middle.
         var pointing = seen == FingerPose.One ? indexAngle : angle;
         Angle = seen switch
@@ -469,7 +474,8 @@ public sealed class TouchpadGestures(HandsConfig config)
         {
             case FingerPose.Two:
                 SetZone(ZoneOf(pointing), tMs);
-                if (_zone is PointZone.Up or PointZone.Down) Scroll(events, whyNot, tMs);
+                // A wag scrolls by its strokes: its finger passing straight up or down is no pointing.
+                if (_zone is PointZone.Up or PointZone.Down) { if (!_wag.Wagging) Scroll(events, whyNot, tMs); }
                 else if (_zone is PointZone.Right or PointZone.Left) TabOrNot(events, whyNot, tMs, seen); // one finger sideways: nothing
                 break;
             case FingerPose.Three:
@@ -591,6 +597,21 @@ public sealed class TouchpadGestures(HandsConfig config)
             return;
         }
         events.Add(new(TouchpadEvent.GestureOf(action), action, 1, GestureOutcome.Fired, null, held, 0));
+    }
+
+    /// <summary>The finger wag: a notch a stroke, fired or held back (said once a wag).</summary>
+    private void Wag(List<TouchpadEvent> events, IReadOnlyList<double>? ratios, double? indexAngle, GestureSuppressed? whyNot, long tMs)
+    {
+        if (!_wag.Wagging) _wagSaid = false;
+        if (_wag.Update(ratios, indexAngle, tMs) is not { } action) return;
+        var held = (int)(tMs - _wag.SinceMs);
+        if (whyNot is not null)
+        {
+            if (!_wagSaid) events.Add(new(FingerWag.Id, action, 1, GestureOutcome.Suppressed, whyNot, held, 0));
+            _wagSaid = true;
+            return;
+        }
+        events.Add(new(FingerWag.Id, action, 1, GestureOutcome.Fired, null, held, 0));
     }
 
     private void Track((double X, double Y, double Size) palm, long tMs, bool four)
