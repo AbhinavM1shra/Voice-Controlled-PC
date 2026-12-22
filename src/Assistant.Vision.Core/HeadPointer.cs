@@ -52,6 +52,64 @@ public sealed class OneEuroFilter(double minCutoffHz, double beta, double dCutof
 }
 
 /// <summary>
+/// A Kalman filter that tracks a position only (22 Dec 2026). It takes the camera's frame-to-frame noise out ahead of the
+/// 1€ filter, which would otherwise read that noise as speed and open up. It does not track speed: one that did swung
+/// up to 78 px past the target after a fast turn (the user's recordings). One axis.
+/// </summary>
+/// <param name="driftDeg">How far a head at rest drifts, degrees per square root of a second: higher follows sooner.</param>
+/// <param name="noiseDeg">The camera's noise in the angle, degrees: higher smooths more; 0 turns the filter off.</param>
+public sealed class KalmanFilter(double driftDeg, double noiseDeg)
+{
+    private double? _x;
+    private double _variance;
+    private long _lastMs;
+
+    public void Reset() => _x = null;
+
+    public double Filter(double value, long tMs)
+    {
+        if (noiseDeg <= 0) return value;
+        var noise = noiseDeg * noiseDeg;
+        if (_x is not { } previous)
+        {
+            _x = value;
+            _variance = noise;
+            _lastMs = tMs;
+            return value;
+        }
+        _variance += driftDeg * driftDeg * Math.Max(1, tMs - _lastMs) / 1000.0;
+        _lastMs = tMs;
+        var gain = _variance / (_variance + noise);
+        _variance *= 1 - gain;
+        var x = previous + gain * (value - previous);
+        _x = x;
+        return x;
+    }
+}
+
+/// <summary>One angle of the head made steady for the pointer: the Kalman filter, then the 1€ filter.</summary>
+public sealed class HeadSmoother
+{
+    private readonly KalmanFilter _kalman;
+    private readonly OneEuroFilter _euro;
+
+    public HeadSmoother(PointerConfig config)
+    {
+        var (minCutoff, beta) = OneEuroFilter.Steadied(config);
+        _kalman = new KalmanFilter(config.KalmanDriftDeg, config.KalmanNoiseDeg);
+        _euro = new OneEuroFilter(minCutoff, beta, config.DCutoffHz);
+    }
+
+    public void Reset()
+    {
+        _kalman.Reset();
+        _euro.Reset();
+    }
+
+    public double Filter(double value, long tMs) => _euro.Filter(_kalman.Filter(value, tMs), tMs);
+}
+
+/// <summary>
 /// The user's head range (Step 4): where they look at the screen's centre and edges, degrees of
 /// <see cref="HeadPose"/>, and (Step 5) their own range for each face gesture. Numbers only; stored encrypted.
 /// </summary>

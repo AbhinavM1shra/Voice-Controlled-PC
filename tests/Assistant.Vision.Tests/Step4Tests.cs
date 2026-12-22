@@ -43,11 +43,67 @@ public class Step4Tests
     [Fact]
     public void Steadiness_scales_the_written_cutoff_and_beta()
     {
-        Assert.Equal((1.0, 0.01), OneEuroFilter.Steadied(Config.Pointer));
-        var steady = OneEuroFilter.Steadied(Config.Pointer with { Steadiness = 1 });
+        var written = Config.Pointer with { MinCutoffHz = 1.0, Beta = 0.01 };
+        Assert.Equal((1.0, 0.01), OneEuroFilter.Steadied(written));
+        var steady = OneEuroFilter.Steadied(written with { Steadiness = 1 });
         Assert.Equal(0.1, steady.MinCutoffHz, 6);
         Assert.Equal(0.001, steady.Beta, 6);
-        Assert.Equal(10.0, OneEuroFilter.Steadied(Config.Pointer with { Steadiness = 0 }).MinCutoffHz, 6);
+        Assert.Equal(10.0, OneEuroFilter.Steadied(written with { Steadiness = 0 }).MinCutoffHz, 6);
+    }
+
+    // ---- 22 Dec 2026: the Kalman filter ahead of the 1€ filter ---------------------------------------------
+
+    private static List<double> Smooth(PointerConfig config, Func<long, double> angle, long ms)
+    {
+        var smoother = new HeadSmoother(config);
+        var angles = new List<double>();
+        for (var t = 0L; t < ms; t += 33) angles.Add(smoother.Filter(angle(t), t));
+        return angles;
+    }
+
+    [Fact]
+    public void A_resting_head_shakes_less_than_with_the_old_filter()
+    {
+        // The camera's noise on the recordings: about 0.15 degrees, new in every frame.
+        // Shake: the mean move from one frame to the next. Drift: how far it wanders in all.
+        (double Shake, double Drift) Rest(PointerConfig config)
+        {
+            var random = new Random(7);
+            var angles = Smooth(config, _ => 3 + (random.NextDouble() + random.NextDouble() + random.NextDouble() - 1.5) * 0.3, 20_000).Skip(100).ToList();
+            var mean = angles.Average();
+            return (angles.Zip(angles.Skip(1), (a, b) => Math.Abs(b - a)).Average(), Math.Sqrt(angles.Average(a => (a - mean) * (a - mean))));
+        }
+        var old = Rest(Config.Pointer with { MinCutoffHz = 1.0, Beta = 0.01, KalmanNoiseDeg = 0 });
+        var now = Rest(Config.Pointer);
+        var euroAlone = Rest(Config.Pointer with { KalmanNoiseDeg = 0 });
+        Assert.True(now.Shake < 0.5 * old.Shake, $"shake {now.Shake} against {old.Shake}");
+        Assert.True(now.Drift < 0.75 * old.Drift, $"drift {now.Drift} against {old.Drift}");
+        Assert.True(now.Shake < euroAlone.Shake, $"the Kalman filter helps the 1€ filter: {now.Shake} against {euroAlone.Shake}");
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2)]
+    [InlineData(8)]
+    public void A_turn_ends_where_the_head_does_and_never_goes_past_it(double degrees)
+    {
+        // Turned in 0.3 s from 1 s on.
+        var angles = Smooth(Config.Pointer, t => degrees * Math.Clamp((t - 1000) / 300.0, 0, 1), 6000);
+        Assert.True(angles.Max() <= degrees + 1e-9, $"went to {angles.Max()}");
+        Assert.InRange(angles[^1], degrees * 0.97, degrees);
+        Assert.True(angles[(int)(1500 / 33)] > degrees * 0.6, "most of the way 0.2 s after the turn");
+    }
+
+    [Fact]
+    public void Without_noise_given_the_kalman_filter_is_off_and_reset_starts_afresh()
+    {
+        var off = new KalmanFilter(1, 0);
+        Assert.Equal([1.0, 9.0, -4.0], new[] { off.Filter(1, 0), off.Filter(9, 33), off.Filter(-4, 66) });
+        var smoother = new HeadSmoother(Config.Pointer);
+        smoother.Filter(10, 0);
+        smoother.Filter(10, 33);
+        smoother.Reset();
+        Assert.Equal(-20, smoother.Filter(-20, 66)); // the face came back elsewhere: no slide across the screen
     }
 
     // ---- Mapping --------------------------------------------------------------------------------------------

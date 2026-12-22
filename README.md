@@ -276,7 +276,8 @@ gestures: for each face gesture its `signal` (MediaPipe blendshape names average
 `prompt`. Give a gesture another action by changing `action`; leave one out by deleting it. Every number
 (hold times, thresholds, the pointer's steadiness, snap radius, dwell time, frame-rate step-downs) is in the
 `gesture:` section of `data/understand.yaml`; a hold time for each face gesture there must match
-`gestures.yaml`. A wrong name or value stops the start with a message saying which. The demo script is
+`gestures.yaml`. If the head pointer still shakes, raise `pointer.steadiness` (0.5) to 0.6 or 0.7; if it feels slow, try 0.4.
+A wrong name or value stops the start with a message saying which. The demo script is
 [demo/vision-demo.md](demo/vision-demo.md).
 
 ## How it works

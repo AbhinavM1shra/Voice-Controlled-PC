@@ -88,8 +88,10 @@ gesture:
   pointer:
     mode: absolute             # absolute, or joystick (outside a dead zone the angle sets the speed)
     margin: 0.10               # the calibrated range covers the primary screen plus this on each side
-    min_cutoff_hz: 1.0         # 1 euro filter on yaw and pitch, in degrees
-    beta: 0.01
+    kalman_drift_deg: 1.0      # Kalman filter on yaw and pitch, before the 1 euro filter: higher follows sooner
+    kalman_noise_deg: 0.3      # ... the camera's noise in degrees: higher smooths more (0: the 1 euro filter alone)
+    min_cutoff_hz: 0.2         # 1 euro filter on yaw and pitch, in degrees: lower is steadier at rest
+    beta: 0.2                  # ... higher follows a turning head sooner (tuned on recordings, 22 Dec 2026; were 1.0 and 0.01)
     d_cutoff_hz: 1.0
     steadiness: 0.5            # 0-1: higher lowers min_cutoff and beta together; 0.5 keeps them as written
     snap_radius_px: 48         # a control this close (to its rectangle) is the target

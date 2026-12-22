@@ -205,13 +205,19 @@ public sealed record PointerConfig
     public double Margin { get; init; } = 0.10;
 
     /// <summary>1€ filter, degrees: the cutoff at rest (Hz).</summary>
-    public double MinCutoffHz { get; init; } = 1.0;
+    public double MinCutoffHz { get; init; } = 0.2;
 
     /// <summary>1€ filter: how fast the cutoff rises with speed.</summary>
-    public double Beta { get; init; } = 0.01;
+    public double Beta { get; init; } = 0.2;
 
     /// <summary>1€ filter: the cutoff for the speed estimate (Hz).</summary>
     public double DCutoffHz { get; init; } = 1.0;
+
+    /// <summary>The Kalman filter before the 1€ filter (<see cref="KalmanFilter"/>): how far a resting head drifts, degrees per square root of a second.</summary>
+    public double KalmanDriftDeg { get; init; } = 1.0;
+
+    /// <summary>The Kalman filter: the camera's noise in the head angle, degrees (0: the 1€ filter alone).</summary>
+    public double KalmanNoiseDeg { get; init; } = 0.3;
 
     /// <summary>0-1: more steadiness lowers min_cutoff and beta together; 0.5 keeps them as written.</summary>
     public double Steadiness { get; init; } = 0.5;
@@ -244,6 +250,8 @@ public sealed record PointerConfig
         GestureConfig.Positive(MinCutoffHz, "pointer.min_cutoff_hz");
         GestureConfig.NotNegative(Beta, "pointer.beta");
         GestureConfig.Positive(DCutoffHz, "pointer.d_cutoff_hz");
+        GestureConfig.Positive(KalmanDriftDeg, "pointer.kalman_drift_deg");
+        GestureConfig.NotNegative(KalmanNoiseDeg, "pointer.kalman_noise_deg");
         GestureConfig.Unit(Steadiness, "pointer.steadiness");
         GestureConfig.NotNegative(SnapRadiusPx, "pointer.snap_radius_px");
         GestureConfig.Unit(SnapSwitch, "pointer.snap_switch");

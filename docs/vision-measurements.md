@@ -13,7 +13,7 @@ the `gesture:` section of `data/understand.yaml`.
 | Frame to cursor, p50 | | 52 ms | 54-55 ms |
 | Frame to cursor, p95 | at most 60 ms | 57 ms | 62 ms |
 | of which the camera's own delay, p50 / p95 | | 40 / 44 ms | 41 / 44 ms |
-| Jitter at rest | at most 2 px | 1.55 px (recorded head, replayed) | 0.0 px (live, still seconds) |
+| Jitter at rest | at most 2 px | 0.68 px since 22 Dec, 1.55 px before (recorded head, replayed) | 0.0 px (live, still seconds) |
 | CPU (whole app, share of all cores) | | 5.9% | 7.6-8.5% |
 | Parakeet decode, camera on minus off | at most 20 ms slower | 37 ms faster (median, 2 runs) | 39 ms faster (median, 1 run) |
 
@@ -30,6 +30,22 @@ recorded stream (`--gesture-record`, 152 s with a face, 15 of them still) replay
 1€ filter and mapping (`VisionReplay.Jitter`, test `Jitter_of_a_recorded_stream_when_one_is_named` with
 `VISION_STREAM` set): 1.55 px on a 1920 x 1080 screen at steadiness 0.5. The head angles themselves vary by
 0.16° (sd) in a still second.
+
+**Head pointer smoothing, 22 Dec 2026.** `jitter_px` counts only seconds that were calm already, so the filters were
+compared with other figures on two recordings (tuned on 18 Dec, checked on 21 Dec; 20 s of rest in all; 1920 x 1080,
+the default head range, where a degree is 65-77 px). Shake: the cursor's distance from its own 0.5 s average at rest,
+rms. Fast lag: behind the head in turns. Small move: the time to 80% of a 40 px move made in 0.3 s, with the recorded noise.
+Past the target: after a made-up 600 px turn in 0.3 s.
+
+| Filter | Shake 18 / 21 Dec | Fast lag | Small move | Past the target |
+| --- | --- | --- | --- | --- |
+| None | 15.7 / 18.4 px | 0 ms | 188 ms | 0 px |
+| Before: 1€ (1.0, 0.01) | 2.90 / 3.18 px | 64 / 64 ms | 386 ms | 0 px |
+| 1€ alone, best (0.3, 0.1) | 1.88 / 2.04 px | 27 / 23 ms | 419 ms | 0 px |
+| Kalman with speed (40, 0.5), then 1€ (0.2, 0.1) | 1.29 / 1.40 px | 70 / 56 ms | 419 ms | 78 px |
+| **Now: Kalman, position only (1.0, 0.3), then 1€ (0.2, 0.2)** | 1.52 / 1.64 px | 55 / 50 ms | 419 ms | 0 px |
+| Now, `steadiness` 0.6 | 1.22 / 1.25 px | 61 / 57 ms | 485 ms | 0 px |
+| Now, `steadiness` 0.7 | 0.98 / 1.01 px | 69 / 65 ms | 617 ms | 0 px |
 
 **Parakeet.** `measure-decode.ps1` speaks the 23 lines of the old voice demo with Windows' own text-to-speech
 (offline), replays them with the camera off and on (`--wav`, `--no-act`), and compares each utterance's

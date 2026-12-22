@@ -170,15 +170,14 @@ public static class VisionReplay
 {
     /// <summary>
     /// Step 9: the head pointer's jitter at rest from a recorded stream: each frame's head angles through the pointer's
-    /// 1€ filter and absolute mapping (the default profile, centred on the first face) onto <paramref name="screen"/>,
+    /// filters and absolute mapping (the default profile, centred on the first face) onto <paramref name="screen"/>,
     /// rounded to pixels, into a <see cref="JitterMeter"/>. The median jitter of the still seconds, px, and how many
     /// seconds were still out of how many with a face; null without a still second.
     /// </summary>
     public static (double? JitterPx, int StillSeconds, int Seconds) Jitter(IEnumerable<VisionFrame> frames, GestureConfig config, ScreenArea screen)
     {
-        var (minCutoff, beta) = OneEuroFilter.Steadied(config.Pointer);
-        var yawFilter = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
-        var pitchFilter = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
+        var yawFilter = new HeadSmoother(config.Pointer);
+        var pitchFilter = new HeadSmoother(config.Pointer);
         var meter = new JitterMeter(config.Performance);
         var still = new List<double>();
         HeadProfile? profile = null;

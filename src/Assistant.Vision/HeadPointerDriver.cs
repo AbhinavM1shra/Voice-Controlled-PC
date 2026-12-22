@@ -3,7 +3,7 @@ using Assistant.Contracts;
 namespace Assistant.Vision;
 
 /// <summary>
-/// The head pointer (Step 4), on the frame thread: the head pose through the 1€ filter, mapped to the primary
+/// The head pointer (Step 4), on the frame thread: the head pose through the Kalman and 1€ filters, mapped to the primary
 /// screen (absolute or joystick), snapped to the nearest control (bubble cursor), the cursor moved there (marked
 /// SendInput, at most pointer.rate_hz), the overlay kept current, dwell clicks counted, and calibration run when
 /// asked. It moves the cursor and nothing else: a dwell click is handed to the lane as a click to publish on Block 8.
@@ -16,8 +16,8 @@ public sealed class HeadPointerDriver : IDisposable
     private readonly IClock _clock;
     private readonly ProfileStore _store;
     private readonly Func<IReadOnlyList<ControlRef>> _controls;
-    private readonly OneEuroFilter _yaw;
-    private readonly OneEuroFilter _pitch;
+    private readonly HeadSmoother _yaw;
+    private readonly HeadSmoother _pitch;
     private readonly Snapper _snapper;
     private readonly Dwell _dwell;
     private readonly CursorMover _cursor;
@@ -44,9 +44,8 @@ public sealed class HeadPointerDriver : IDisposable
         _clock = clock;
         _store = store;
         _controls = controls;
-        var (minCutoff, beta) = OneEuroFilter.Steadied(config.Pointer);
-        _yaw = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
-        _pitch = new OneEuroFilter(minCutoff, beta, config.Pointer.DCutoffHz);
+        _yaw = new HeadSmoother(config.Pointer);
+        _pitch = new HeadSmoother(config.Pointer);
         _snapper = new Snapper(config.Pointer);
         _dwell = new Dwell(config.Dwell);
         _cursor = new CursorMover(config.Pointer.RateHz);

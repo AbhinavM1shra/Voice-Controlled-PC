@@ -125,3 +125,24 @@ the spoken steps are for. Spoken steps, and pointing while speaking, are checked
 
 **Tests:** 4 new ones; the block was reproduced before the fix. Vision 384, Act 575, Voice 369, VoicePc 166 (2 skipped),
 Understand 1670, all passing. Not tried live yet.
+
+## 6. The head pointer shakes about half as much
+
+**Asked for:** use the 1€ filter and a Kalman filter to make the head pointer steadier.
+
+**Found:** a 1€ filter was there since 18 Dec, but its settings (1.0, 0.01) made it a nearly fixed smoother: it hardly opened up
+when the head turned. One degree of head turn is 65-77 px, so the camera's noise alone moves the cursor.
+
+**Changes:**
+- A position-only Kalman filter runs first, then the 1€ filter with new settings (`KalmanFilter`, `HeadSmoother` in
+  `HeadPointer.cs`). New: `pointer.kalman_drift_deg` (1.0), `kalman_noise_deg` (0.3, 0: off). Changed: `min_cutoff_hz` 0.2, `beta` 0.2.
+- Shake at rest on two recordings: 2.9 -> 1.5 px and 3.2 -> 1.6 px. Fast turns follow 64 -> about 52 ms behind the head.
+  A small 40 px move takes about 33 ms longer (one camera frame).
+- A Kalman filter that also tracks speed shook least, but swung up to 78 px past the target after a fast turn: not used.
+
+**If it still shakes:** `pointer.steadiness` 0.6 or 0.7 (steadier, slower in small moves). All figures: `docs/vision-measurements.md`.
+
+**Limits:** only about 20 s of the recordings show the head at rest. The head angle comes from 4 points of the face mesh; using
+more points could cut the noise at its source, but the recordings do not hold the points, so this was not tested.
+
+**Tests:** Vision 389, Act 575, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing. Not tried live yet.

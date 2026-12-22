@@ -87,7 +87,8 @@ public class Step1Tests
         Assert.Equal(5, config.Camera.IdleOffMinutes);
         Assert.Equal(["NPU", "GPU", "CPU"], config.Models.Devices);
         Assert.Equal(0.5, config.Models.FaceRedetectBelow);
-        Assert.Equal((1.0, 0.01, 1.0), (config.Pointer.MinCutoffHz, config.Pointer.Beta, config.Pointer.DCutoffHz));
+        Assert.Equal((0.2, 0.2, 1.0), (config.Pointer.MinCutoffHz, config.Pointer.Beta, config.Pointer.DCutoffHz));
+        Assert.Equal((1.0, 0.3), (config.Pointer.KalmanDriftDeg, config.Pointer.KalmanNoiseDeg));
         Assert.Equal(48, config.Pointer.SnapRadiusPx);
         Assert.Equal(0.25, config.Pointer.SnapSwitch);
         Assert.Equal(0.10, config.Pointer.Margin);
@@ -122,7 +123,7 @@ public class Step1Tests
         Assert.Equal(0.7, config.Deixis.MinShare);
         Assert.Equal(400, config.Deixis.BeforeWordMs);
         Assert.Equal(30, config.Pointer.SnapRadiusPx);
-        Assert.Equal(0.01, config.Pointer.Beta);
+        Assert.Equal(0.2, config.Pointer.Beta);
     }
 
     [Theory]
