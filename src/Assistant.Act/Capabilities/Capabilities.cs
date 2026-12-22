@@ -51,6 +51,9 @@ public interface ISystemCapability
     SystemValue? Read();
 
     void Set(SystemValue value);
+
+    /// <summary>Set by a change downwards ("-10", "quieter"), not to a value named: the volume then stays muted if it is (22 Dec 2026).</summary>
+    void Lower(SystemValue value) => Set(value);
 }
 
 /// <summary>What a set did: the value before, the value asked for, the value read back, and whether they agree.</summary>
@@ -86,7 +89,8 @@ public sealed class CapabilityRegistry(IEnumerable<ISystemCapability> capabiliti
         var before = capability.Read();
         if (SystemRequest.Target(capability.Info, value, change, before, out var problem) is not { } target)
             return new CapabilityResult(capability.Info.Name, before, new SystemValue(), before, false, problem);
-        capability.Set(target);
+        if (value is null && target.Percent < before?.Percent) capability.Lower(target);
+        else capability.Set(target);
         if (capability.Info.Kind == CapabilityKind.Action) return new CapabilityResult(capability.Info.Name, before, target, null, true);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var after = capability.Read();

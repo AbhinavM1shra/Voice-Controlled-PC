@@ -758,3 +758,11 @@ intent with a new optional arg `modifier: "ctrl"` (Block 10 holds Ctrl for the w
 **22 Dec 2026, two fingers held up or down** (no schema change). vision.gesture `two_finger_point` has two more actions,
 `page_top` and `page_end`: a `press_keys` intent (`["ctrl","home"]`, `["ctrl","end"]`), once a hold of
 `gesture.hands.page_hold_ms` (0: two fingers scroll, as before). `two_finger_scroll` keeps its name; one finger makes it now.
+
+**22 Dec 2026, volume and mute by hand** (no schema change). vision.gesture `thumbs_up` / `thumbs_down` have a second
+action each, `volume_up` / `volume_down`, when no question is open: a `system_set` intent (`property: "volume"`,
+`change: "+2"` / `"-2"`), repeated while held. `little_finger` (action `mute`) is a `system_set` intent (`property: "mute"`,
+`change: "toggle"`). A thumb that may not answer is logged held back: `refractory` with a question open (shown before it),
+`no_question` without one. `system_set` on the volume with a `change` downwards no longer unmutes (a spoken "quieter" too);
+a `value` or a change upwards does, as before. Settings `gesture.hands.volume`, `volume_start_ms`, `volume_every_ms`,
+`volume_step`, `volume_after_question_ms`, `mute_hold_ms`.

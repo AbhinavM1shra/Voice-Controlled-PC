@@ -720,5 +720,6 @@ public class TouchpadTests
         Assert.Equal((45.0, 40.0, true), (hands.ThumbAngle, hands.FourAngle, hands.OneFinger));
         Assert.Equal((0.1, 200, 0.35, 800, 1.5, 2000), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs));
         Assert.Equal((0.2, 1.2), (hands.FlickMin, hands.FlickSpeed));
+        Assert.Equal((true, 500, 150, 2, 2000, 1000), (hands.Volume, hands.VolumeStartMs, hands.VolumeEveryMs, hands.VolumeStep, hands.VolumeAfterQuestionMs, hands.MuteHoldMs));
     }
 }

@@ -34,6 +34,11 @@ public sealed class VolumeCapability : ISystemCapability
     {
         if (value.Percent is { } p) CoreAudio.SetLevel(p / 100f);
     }
+
+    public void Lower(SystemValue value)
+    {
+        if (value.Percent is { } p) CoreAudio.SetLevel(p / 100f, heard: false);
+    }
 }
 
 public sealed class MuteCapability : ISystemCapability
@@ -152,11 +157,11 @@ internal static class CoreAudio
         }
     }
 
-    public static void SetLevel(float level) => Use(e =>
+    public static void SetLevel(float level, bool heard = true) => Use(e =>
     {
         var context = Guid.Empty;
         Check(e.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref context));
-        if (level > 0) Check(e.SetMute(false, ref context)); // "volume to 50" while muted: it should be heard
+        if (heard && level > 0) Check(e.SetMute(false, ref context)); // "volume to 50" while muted: it should be heard
         return 0;
     });
 

@@ -21,6 +21,7 @@ public class CapabilityTests
         public bool Sticks { get; set; } = true;
         public bool Readable { get; set; } = true;
         public List<SystemValue> Sets { get; } = [];
+        public int Lowered { get; private set; }
 
         public SystemValue? Read() => Readable ? Value : null;
 
@@ -28,6 +29,12 @@ public class CapabilityTests
         {
             Sets.Add(value);
             if (Sticks && Info.Kind != CapabilityKind.Action) Value = value;
+        }
+
+        public void Lower(SystemValue value)
+        {
+            Lowered++;
+            Set(value);
         }
     }
 
@@ -205,6 +212,19 @@ public class CapabilityTests
         var outcome = await Run(new SystemSetHandler(fake.Platform, Registry(DarkMode(on: true))), fake, IntentAction.SystemSet,
             new() { ["property"] = "dark_mode", ["value"] = "on" });
         Assert.Equal(ActionStatus.Already, outcome.Status);
+    }
+
+    /// <summary>22 Dec 2026: a volume set to a level is to be heard (it unmutes); one only turned down stays muted.</summary>
+    [Theory]
+    [InlineData(null, "-2", 1)]
+    [InlineData(null, "+2", 0)]
+    [InlineData("30", null, 0)]
+    public async Task Only_a_change_downwards_is_a_lowering(string? value, string? change, int lowered)
+    {
+        var volume = new Fake(new("volume", "Volume", ["volume up"], CapabilityKind.Percent), SystemValue.Of(50));
+        var result = await Registry(volume).SetAsync("volume", value, change);
+        Assert.True(result.Verified);
+        Assert.Equal(lowered, volume.Lowered);
     }
 
     [Fact]

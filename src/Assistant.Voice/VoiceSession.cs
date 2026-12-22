@@ -783,14 +783,15 @@ public sealed class VoiceSession : IAsyncDisposable
     /// No are. A thumbs up does not answer a risky question (a risky control, risky keys, closing a window, or one
     /// whose reason is not known): that wants a spoken yes, and the bar says so. Any thread.
     /// </summary>
-    public Task<Assistant.Vision.GestureAnswer> GestureAnswerAsync(bool yes)
+    /// <param name="question">The question it is for (its intent id); null: whichever is open.</param>
+    public Task<Assistant.Vision.GestureAnswer> GestureAnswerAsync(bool yes, int? question = null)
     {
         var done = new TaskCompletionSource<Assistant.Vision.GestureAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(async () =>
         {
             try
             {
-                if (_bus.Pending is not { } pending)
+                if (_bus.Pending is not { } pending || (question is { } asked && pending.IntentId != asked))
                 {
                     done.TrySetResult(Assistant.Vision.GestureAnswer.NoQuestion);
                     return;

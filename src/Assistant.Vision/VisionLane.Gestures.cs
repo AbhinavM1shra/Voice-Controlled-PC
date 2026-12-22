@@ -81,10 +81,13 @@ public sealed partial class VisionLane
             if (result.FacePresent) _faceSeenTMs = result.FrameTMs;
             var face = result.FacePresent || !_config.Hands.NeedFace || result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs;
             var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
-            foreach (var e in hands.Update(result.Hand, whyNot, result.FrameTMs))
+            var handEvents = hands.Update(result.Hand, whyNot, result.FrameTMs);
+            Thumbs(result.Hand, hands.Label, whyNot, result.FrameTMs);
+            foreach (var e in handEvents)
             {
                 // The thumb pointing sideways is back or forward, and the "call me" sign paste, not a thumbs up or down (yes, no).
                 if (e.Action is HandAction.Yes or HandAction.No && _touchpad?.ThumbSideways == true) continue;
+                if (e.Action is HandAction.Yes or HandAction.No && !ThumbAnswers(e)) continue;
                 HandleHand(e);
             }
             // --gesture=hands: the touchpad gestures, and what the camera sees, on the console when it changes.
@@ -129,7 +132,13 @@ public sealed partial class VisionLane
             {
                 PointZone.Left => $": back at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
                 PointZone.Right => $": forward at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                _ => "",
+                _ => _thumbs?.Use switch
+                {
+                    ThumbUse.Answer => ": answers the question",
+                    ThumbUse.Volume when _config.Hands.Volume => ": volume",
+                    ThumbUse.Ignored => ": lower it and show it again",
+                    _ => "",
+                },
             },
             FingerPose.Rock => $"Rock sign: copy at {_config.Hands.CopyHoldMs / 1000.0:0.0} s",
             FingerPose.Call => $"\"Call me\" sign: paste at {_config.Hands.PasteHoldMs / 1000.0:0.0} s",

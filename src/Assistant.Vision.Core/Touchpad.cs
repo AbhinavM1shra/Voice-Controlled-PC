@@ -21,6 +21,8 @@ public enum FingerPose
     Rock,
     /// <summary>The thumb and little finger out, the other three folded (the "call me" sign), held: paste (21 Dec 2026).</summary>
     Call,
+    /// <summary>The little finger alone up, the thumb tucked in, held: mute (22 Dec 2026).</summary>
+    Little,
 }
 
 /// <summary>Reads the fingers from the hand's 21 world points (metres, centred on the hand). Pure.</summary>
@@ -77,9 +79,14 @@ public static class Fingers
             (true, false, false, true) => FingerPose.Rock,
             (false, false, false, false) when thumbOut >= thumbOutRatio => FingerPose.Thumb,
             (false, false, false, true) when thumbOut >= thumbOutRatio => FingerPose.Call,
+            // The thumb clearly in: between the two it could be the "call me" sign half made.
+            (false, false, false, true) when thumbOut <= thumbOutRatio - LittleThumbGap => FingerPose.Little,
             _ => FingerPose.None,
         };
     }
+
+    /// <summary>The little finger alone is mute when the thumb is this much further in than "out" (between: no pose).</summary>
+    public const double LittleThumbGap = 0.1;
 
     /// <summary>
     /// How far the thumb is out: its tip's distance from the middle finger's base over the palm's length (wrist to
@@ -187,11 +194,17 @@ public enum TouchpadAction
     ZoomIn,
     /// <summary>Ctrl+wheel down at the pointer (the L closed).</summary>
     ZoomOut,
+    /// <summary>The volume up a step (thumbs up with no question open, 22 Dec 2026, <see cref="ThumbRules"/>).</summary>
+    VolumeUp,
+    /// <summary>The volume down a step (thumbs down with no question open).</summary>
+    VolumeDown,
+    /// <summary>Mute, or sound again (the little finger alone held).</summary>
+    Mute,
 }
 
 /// <summary>A touchpad gesture that fired or was held back.</summary>
 /// <param name="Gesture">two_finger_scroll, two_finger_point, three_finger_swipe, four_finger_point, thumb_point.</param>
-/// <param name="Amount">Scroll: wheel notches; others: 1.</param>
+/// <param name="Amount">Scroll: wheel notches; volume: percent; others: 1.</param>
 /// <param name="Distance">A swipe: how far the hand moved from where it rested, in palm sizes; others: 0.</param>
 public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Amount, GestureOutcome Outcome, GestureSuppressed? Reason, int HeldMs, double Distance)
 {
@@ -212,6 +225,9 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.Paste => "paste",
         TouchpadAction.PageTop => "page_top",
         TouchpadAction.PageEnd => "page_end",
+        TouchpadAction.VolumeUp => "volume_up",
+        TouchpadAction.VolumeDown => "volume_down",
+        TouchpadAction.Mute => "mute",
         TouchpadAction.ZoomIn => "zoom_in",
         TouchpadAction.ZoomOut => "zoom_out",
         _ => "forward",
@@ -226,11 +242,14 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.TaskView or TouchpadAction.ShowDesktop => "four_finger_point",
         TouchpadAction.Copy => "rock_sign",
         TouchpadAction.Paste => "call_sign",
+        TouchpadAction.VolumeUp => "thumbs_up",
+        TouchpadAction.VolumeDown => "thumbs_down",
+        TouchpadAction.Mute => "little_finger",
         TouchpadAction.ZoomIn or TouchpadAction.ZoomOut => PinchZoom.Id,
         _ => "thumb_point",
     };
 
-    /// <summary>The keys it presses (Block 10 wire names), empty for a scroll.</summary>
+    /// <summary>The keys it presses (Block 10 wire names), empty for a scroll and the volume.</summary>
     public static string[] Keys(TouchpadAction action) => action switch
     {
         TouchpadAction.NextTab => ["ctrl", "tab"],
@@ -264,6 +283,9 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.Paste => TouchpadAction.Copy,
         TouchpadAction.PageTop => TouchpadAction.PageEnd,
         TouchpadAction.PageEnd => TouchpadAction.PageTop,
+        TouchpadAction.VolumeUp => TouchpadAction.VolumeDown,
+        TouchpadAction.VolumeDown => TouchpadAction.VolumeUp,
+        TouchpadAction.Mute => TouchpadAction.Mute,
         TouchpadAction.ZoomIn => TouchpadAction.ZoomOut,
         TouchpadAction.ZoomOut => TouchpadAction.ZoomIn,
         _ => TouchpadAction.Back,
@@ -302,6 +324,8 @@ public enum PointZone
 /// right: forward. (Thumbs up and down stay the classifier's yes and no.)</item>
 /// <item>21 Dec 2026: the rock sign (index and little finger up) held hands.copy_hold_ms: copy (Ctrl+C); the "call me"
 /// sign (thumb and little finger out) held hands.paste_hold_ms: paste (Ctrl+V). Once a hold (hands.copy_paste).</item>
+/// <item>22 Dec 2026: the little finger alone up (the thumb tucked in) held hands.mute_hold_ms: mute, or sound again, once
+/// a hold. Thumbs up and down with no question open are the volume (<see cref="ThumbRules"/>).</item>
 /// <item>21 Dec 2026: the index finger wagged scrolls (<see cref="FingerWag"/>).</item>
 /// </list>
 /// A hold (two fingers up / down, four fingers, the thumb) fires once, and again only after the hand has left it hands.hold_again_ms. No swipe
@@ -470,6 +494,7 @@ public sealed class TouchpadGestures(HandsConfig config)
         if (seen != FingerPose.Four && ratios is not null && palm is not null && FourDown(ratios, angle, config)) seen = FingerPose.Four;
         if (seen == FingerPose.One && !config.OneFinger) seen = FingerPose.None;
         if (seen is FingerPose.Rock or FingerPose.Call && !config.CopyPaste) seen = FingerPose.None;
+        if (seen == FingerPose.Little && config.MuteHoldMs == 0) seen = FingerPose.None;
         Seen = seen;
         // The L (zoom) takes the index finger: no wag, no pointing scroll while it is held.
         if (!_zoom.Busy) Wag(events, ratios, indexAngle, whyNot, tMs);
@@ -565,6 +590,11 @@ public sealed class TouchpadGestures(HandsConfig config)
                 // Held still (no zone): copy / paste once a hold, like the thumb's back and forward.
                 _holdWants = _pose == FingerPose.Rock ? TouchpadAction.Copy : TouchpadAction.Paste;
                 _holdMs = _pose == FingerPose.Rock ? config.CopyHoldMs : config.PasteHoldMs;
+                _holdReady = true;
+                break;
+            case FingerPose.Little:
+                _holdWants = TouchpadAction.Mute;
+                _holdMs = config.MuteHoldMs;
                 _holdReady = true;
                 break;
             case FingerPose.Thumb:

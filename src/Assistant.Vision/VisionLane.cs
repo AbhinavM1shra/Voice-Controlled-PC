@@ -31,6 +31,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     private VisionEngine? _engine;
     private LiveWindow? _window;
     private HeadPointerDriver? _head;
+    private volatile IntentBus? _bus; // for the question open now (thumbs up and down)
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _acting = new();
     private readonly UserInputWatch _input;
     private Task _cameraSwitch = Task.CompletedTask;
@@ -314,6 +315,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     /// </summary>
     public void Watch(IntentBus bus)
     {
+        _bus = bus;
         var mine = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
         bus.IntentPublished += intent =>
         {

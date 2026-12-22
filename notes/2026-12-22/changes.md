@@ -86,3 +86,28 @@ which scrolled then.
 move it to the start or the end of that text.
 
 **Tests:** Vision 367, Act 568, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing. Not tried live yet.
+
+## 4. Volume with the thumb, mute with the little finger
+
+**Asked for:** thumbs up / down for the volume and the little finger for mute, without mixing them up with yes / no.
+
+**Changes:**
+- No question open: thumbs up / down held 0.5 s changes the volume 2%, again every 150 ms while held.
+- A question open: thumbs answer it, as before. The volume does not move.
+- One hold does one thing (`src/Assistant.Vision.Core/ThumbRules.cs`):
+  - A thumb already up when a question comes does not answer it. Lower it 0.3 s, then show it again.
+  - After an answer, the same hold does not go on to the volume or to the next question.
+  - For 2 s after a question goes, a thumb does nothing.
+- Risky questions still want a spoken yes.
+- The little finger alone, held 1 s: mute, or sound again. The thumb must be tucked in (thumb out is paste).
+- The volume is set directly, not by keys, so it is not blocked while an administrator's window is in front.
+- Turning the volume down no longer unmutes (spoken "quieter" too). Turning it up, or naming a level, does.
+
+**Replayed on 14 recordings of 21 and 22 Dec** (about 95 min, no question assumed open): at first 16 holds would have moved
+the volume, by up to 118% in one run, because a resting hand was read as thumbs up. The volume now wants the thumb clearly
+out and the fingers folded: 5 holds in 2 runs are left (+40% and +4%). The little finger never fired.
+
+**Good to know:** the volume can still move by accident when a hand rests with the thumb out. `hands.volume: false` turns it off.
+
+**Tests:** Vision 384, Act 571, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing. Not tried live yet: neither
+the gestures in front of the camera nor a real question.

@@ -15,8 +15,10 @@ public class CopyPasteTests
     {
         Assert.Equal(FingerPose.Rock, Fingers.PoseOf(Rock, Config.FingerUpRatio, 0.4, Config.ThumbOutRatio));
         Assert.Equal(FingerPose.Call, Fingers.PoseOf(CallMe, Config.FingerUpRatio, 1.1, Config.ThumbOutRatio));
-        // The little finger alone, the thumb in: no pose.
-        Assert.Equal(FingerPose.None, Fingers.PoseOf(CallMe, Config.FingerUpRatio, 0.4, Config.ThumbOutRatio));
+        // The little finger alone, the thumb in: mute (22 Dec). Between in and out, or the thumb not known: no pose.
+        Assert.Equal(FingerPose.Little, Fingers.PoseOf(CallMe, Config.FingerUpRatio, 0.4, Config.ThumbOutRatio));
+        Assert.Equal(FingerPose.None, Fingers.PoseOf(CallMe, Config.FingerUpRatio, 0.75, Config.ThumbOutRatio));
+        Assert.Equal(FingerPose.None, Fingers.PoseOf(CallMe, Config.FingerUpRatio));
     }
 
     private static List<TouchpadEvent> Hold(HandsConfig config, double[] ratios, double thumbOut, long ms, GestureSuppressed? whyNot = null)

@@ -22,7 +22,8 @@ public sealed partial class VisionLane
     public Func<Intent, string, Task<ActionResult?>>? PublishNow { get; set; }
 
     /// <summary>Thumbs up (true) or down on Block 9's question. Set by Assistant.Voice.</summary>
-    public Func<bool, Task<GestureAnswer>>? Answer { get; set; }
+    /// <remarks>The second argument: the question it is for, by its intent id; another one open by then is not answered.</remarks>
+    public Func<bool, int?, Task<GestureAnswer>>? Answer { get; set; }
 
     public HandGestures? Hands => _hands;
 
@@ -36,6 +37,40 @@ public sealed partial class VisionLane
         // The touchpad gestures (scroll, tabs, apps, Task View, the desktop, back, forward), at the pointer: with
         // --gesture=all the head moves it (21 Dec 2026, the user's ask: the head pointer and hand gestures together).
         _touchpad = new TouchpadGestures(_config.Hands);
+        _thumbs = new ThumbRules(_config.Hands);
+    }
+
+    // 22 Dec 2026: thumbs up and down answer a question, or change the volume when none is open (ThumbRules).
+    private ThumbRules? _thumbs;
+    private int _volumeBusy; // 1: a volume step is on its way (the next waits for its frame, none queue up)
+
+    /// <summary>Each frame, before the thumb's yes or no: what this hold of the thumb is for, and the volume.</summary>
+    private void Thumbs(HandObservation? hand, string label, GestureSuppressed? whyNot, long tMs)
+    {
+        if (_thumbs is not { } thumbs) return;
+        bool? up = _touchpad?.ThumbSideways == true ? null : label switch { "Thumb_Up" => true, "Thumb_Down" => false, _ => null };
+        var clear = Fingers.Pose(hand, _config.Hands.FingerUpRatio, _config.Hands.ThumbOutRatio) == FingerPose.Thumb;
+        if (thumbs.Update(up, _bus?.Pending?.IntentId, whyNot, tMs, clear) is { } e) HandleTouchpad(e);
+    }
+
+    /// <summary>Whether a thumb held long enough for a yes or no is one: it was shown for the question that is open.</summary>
+    private bool ThumbAnswers(HandGestureEvent e)
+    {
+        if (_thumbs is not { } thumbs) return true;
+        switch (thumbs.Use)
+        {
+            case ThumbUse.Volume when _config.Hands.Volume:
+                return false; // the volume says so itself
+            case ThumbUse.Ignored when _bus?.Pending is not null:
+                _say("Lower your thumb, then show it again to answer.", true);
+                LogHand(e, null, GestureSuppressed.Refractory);
+                return false;
+            case ThumbUse.Answer:
+                return true;
+            default: // no question, one just gone, or hands.volume off
+                LogHand(e, null, GestureSuppressed.NoQuestion);
+                return false;
+        }
     }
 
     private void HandleHand(HandGestureEvent e)
@@ -51,7 +86,7 @@ public sealed partial class VisionLane
         {
             case HandAction.Yes or HandAction.No:
                 _head?.ShowLabel(e.Action == HandAction.Yes ? "Yes" : "No");
-                _ = AnswerAsync(e);
+                _ = AnswerAsync(e, _thumbs?.Answers);
                 return;
             case HandAction.Stop:
                 _head?.ShowLabel("Stop");
@@ -125,6 +160,9 @@ public sealed partial class VisionLane
             TouchpadAction.Paste => "Paste (Ctrl+V)",
             TouchpadAction.PageTop => "Top of the page (Ctrl+Home)",
             TouchpadAction.PageEnd => "End of the page (Ctrl+End)",
+            TouchpadAction.VolumeUp => "Volume up",
+            TouchpadAction.VolumeDown => "Volume down",
+            TouchpadAction.Mute => "Mute, or sound again",
             TouchpadAction.ZoomIn => "Zoom in",
             TouchpadAction.ZoomOut => "Zoom out",
             _ => "Forward (Alt+Right)",
@@ -178,6 +216,7 @@ public sealed partial class VisionLane
                 _scrollBusy = true;
             }
         }
+        if (e.Action is TouchpadAction.VolumeUp or TouchpadAction.VolumeDown && Interlocked.Exchange(ref _volumeBusy, 1) == 1) return;
         SendTouchpad(e, publish);
     }
 
@@ -233,6 +272,9 @@ public sealed partial class VisionLane
             TouchpadAction.Paste => "\"call me\" sign held: paste (Ctrl+V)",
             TouchpadAction.PageTop => "two fingers held up: the top of the page (Ctrl+Home)",
             TouchpadAction.PageEnd => "two fingers held down: the end of the page (Ctrl+End)",
+            TouchpadAction.VolumeUp => $"thumb up, no question open: volume up {e.Amount}%",
+            TouchpadAction.VolumeDown => $"thumb down, no question open: volume down {e.Amount}%",
+            TouchpadAction.Mute => "little finger held: mute, or sound again",
             TouchpadAction.ZoomIn => $"thumb and index opened: zoom in (Ctrl+wheel) at {at.X},{at.Y}",
             TouchpadAction.ZoomOut => $"thumb and index closed: zoom out (Ctrl+wheel) at {at.X},{at.Y}",
             _ => "thumb pointing right: forward (Alt+Right)",
@@ -252,6 +294,7 @@ public sealed partial class VisionLane
             _say($"The {e.Gesture.Replace('_', ' ')} gesture did not go through: {x.Message}", true);
         }
         LogTouchpad(e, result?.IntentId, null);
+        if (e.Action is TouchpadAction.VolumeUp or TouchpadAction.VolumeDown) Interlocked.Exchange(ref _volumeBusy, 0);
         if (e.Action is not (TouchpadAction.ScrollUp or TouchpadAction.ScrollDown)) return;
         TouchpadEvent? next = null;
         lock (_scrollGate)
@@ -296,13 +339,13 @@ public sealed partial class VisionLane
         LogHand(e, result?.IntentId, null);
     }
 
-    private async Task AnswerAsync(HandGestureEvent e)
+    private async Task AnswerAsync(HandGestureEvent e, int? question)
     {
         if (Answer is not { } answer) return;
         GestureSuppressed? reason = null;
         try
         {
-            reason = await answer(e.Action == HandAction.Yes).ConfigureAwait(false) switch
+            reason = await answer(e.Action == HandAction.Yes, question).ConfigureAwait(false) switch
             {
                 GestureAnswer.NoQuestion => GestureSuppressed.NoQuestion,
                 GestureAnswer.Risky => GestureSuppressed.RiskyQuestion,

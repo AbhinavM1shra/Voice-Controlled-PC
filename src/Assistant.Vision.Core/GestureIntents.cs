@@ -93,6 +93,15 @@ public static class GestureIntents
                 ["direction"] = fired.Action == TouchpadAction.ScrollDown ? "down" : "up",
                 ["amount"] = fired.Amount,
             });
+        // The volume and mute: set directly and read back, not by keys (Windows refuses keys while an administrator's window is in front).
+        if (fired.Action is TouchpadAction.VolumeUp or TouchpadAction.VolumeDown)
+            return Make(fired.Gesture, IntentAction.SystemSet, null, 0.95, start, nowMs, new JsonObject
+            {
+                ["property"] = "volume",
+                ["change"] = $"{(fired.Action == TouchpadAction.VolumeUp ? '+' : '-')}{fired.Amount}",
+            });
+        if (fired.Action == TouchpadAction.Mute)
+            return Make(fired.Gesture, IntentAction.SystemSet, null, 0.95, start, nowMs, new JsonObject { ["property"] = "mute", ["change"] = "toggle" });
         return Make(fired.Gesture, IntentAction.PressKeys, null, 0.95, start, nowMs, new JsonObject
         {
             ["keys"] = new JsonArray([.. TouchpadEvent.Keys(fired.Action).Select(k => (JsonNode)k)]),

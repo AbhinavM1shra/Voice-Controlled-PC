@@ -470,6 +470,27 @@ public sealed record HandsConfig
     public int ScrollFastAfterMs { get; init; } = 1500;
 
     /// <summary>
+    /// 22 Dec 2026: thumbs up / down with no question open change the volume (see <see cref="ThumbRules"/>). False: they
+    /// only answer questions.
+    /// </summary>
+    public bool Volume { get; init; } = true;
+
+    /// <summary>The thumb held this long before the first volume step ...</summary>
+    public int VolumeStartMs { get; init; } = 500;
+
+    /// <summary>... then a step this often while it is held ...</summary>
+    public int VolumeEveryMs { get; init; } = 150;
+
+    /// <summary>... of this many percent.</summary>
+    public int VolumeStep { get; init; } = 2;
+
+    /// <summary>A thumb that comes up this soon after a question went does nothing (an answer that came too late).</summary>
+    public int VolumeAfterQuestionMs { get; init; } = 2000;
+
+    /// <summary>The little finger alone up this long: mute, or sound again; once a hold (0: off).</summary>
+    public int MuteHoldMs { get; init; } = 1000;
+
+    /// <summary>
     /// 22 Dec 2026: two fingers held pointing up / down this long go to the top / the end of the page (Ctrl+Home, Ctrl+End),
     /// once a hold. 0: two fingers scroll as one does.
     /// </summary>
@@ -651,6 +672,11 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(EngageMs, "hands.engage_ms");
         if (PointAngle is <= 0 or >= 45) throw new InvalidDataException("understand.yaml gesture.hands.point_angle is between 0 and 45 degrees.");
         GestureConfig.NotNegative(PageHoldMs, "hands.page_hold_ms");
+        GestureConfig.Positive(VolumeStartMs, "hands.volume_start_ms");
+        GestureConfig.Positive(VolumeEveryMs, "hands.volume_every_ms");
+        GestureConfig.Positive(VolumeStep, "hands.volume_step");
+        GestureConfig.NotNegative(VolumeAfterQuestionMs, "hands.volume_after_question_ms");
+        GestureConfig.NotNegative(MuteHoldMs, "hands.mute_hold_ms");
         GestureConfig.Positive(TabHoldMs, "hands.tab_hold_ms");
         GestureConfig.NotNegative(TabRepeatMs, "hands.tab_repeat_ms");
         GestureConfig.Positive(FourHoldMs, "hands.four_hold_ms");
