@@ -61,7 +61,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--gesture-record` | With one of those: also write the gesture stream (numbers only, never images). |
 | `--gesture-window` | With a camera mode: a live view of the camera, the hand's points and the gesture read, for testing (in memory only, hidden from screenshots). |
 
-While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on|off`, `screen`,
+While it runs you can type in its window: `slm [on|off]`, `cache`, `apps [name]`, `act on|off`, `screen`,
 `ocr [x2]`, `json on|off`, `hands-free on|off`, `report`, `help`, `quit`, and with `--gesture`
 `vision`, `vision <command>` and `vision bench`.
 
@@ -174,6 +174,20 @@ asks for it). int4 answers sooner but plans right far less often: on the 17 samp
 
 If the server has no Qwen3-4B (`-Model Phi4` or `-Model Phi4Menu` serves Phi-4-mini), the model picks
 one command from a numbered menu instead of planning.
+
+**How big its cache is.** The server keeps the numbers it worked out while reading the last prompts, so that it
+does not read the same instructions again. Each run writes the size of that cache to `logs/cache/`
+(numbers only, no words; not with `--log none`):
+
+| File | What is in it |
+| --- | --- |
+| `sessions.csv` | One line per run, written when the app closes: how long it ran, requests, tokens read and reused, and the cache, the server's RAM and the app's RAM at the start, at the most and at the end. |
+| `<session>.csv` | One run over time: a line every 30 s and one at the close. |
+
+If the app is killed (its window closed), the run's own file stays and its line in `sessions.csv` is added at the
+next start. Type `cache` while the app runs to see the size now. The text itself cannot be read back from the cache;
+to see what was sent, run with `--log-words` (development only), which writes the changing part of each prompt to
+`logs/slm-prompts.txt`.
 
 ### Gesture control
 

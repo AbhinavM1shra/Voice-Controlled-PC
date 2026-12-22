@@ -41,6 +41,9 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     /// <summary>e.g. http://127.0.0.1:5273/v1 (null until found).</summary>
     public string? BaseUrl { get; private set; }
 
+    /// <summary>Requests answered, their prompts' tokens, and how many of those the server's cache already held.</summary>
+    public SlmUsage Usage { get; } = new();
+
     /// <summary>The runtime's own id for slm.model.</summary>
     public string ModelId { get; private set; } = "";
 
@@ -154,6 +157,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         try
         {
             var (json, withLogprobs) = await ChatAsync(request, ct).ConfigureAwait(false);
+            Usage.Count(PromptTokens(json), CachedTokens(json));
             var choice = json?["choices"]?[0];
             var text = choice?["message"]?["content"]?.GetValue<string>();
             if (text is null) return null;
@@ -187,6 +191,13 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         await _one.WaitAsync(ct).ConfigureAwait(false);
         return true;
     }
+
+    private static int? PromptTokens(JsonObject? json) =>
+        json?["usage"]?["prompt_tokens"] is JsonValue v && v.TryGetValue<int>(out var tokens) ? tokens : null;
+
+    /// <summary>usage.prompt_tokens_details.cached_tokens: the part of the prompt the server had read before.</summary>
+    internal static int? CachedTokens(JsonObject? json) =>
+        json?["usage"]?["prompt_tokens_details"]?["cached_tokens"] is JsonValue v && v.TryGetValue<int>(out var tokens) ? tokens : null;
 
     /// <summary>exp(sum of the answer tokens' log probabilities), or null when the server sent none.</summary>
     private static double? Probability(JsonNode? logprobs)
@@ -246,6 +257,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             }
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+            Usage.Count(PromptTokens(json), CachedTokens(json));
             var message = json?["choices"]?[0]?["message"];
             if (message is null) return null;
             IsWarm = true;
@@ -258,7 +270,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             {
                 Model = ToolModelId,
                 LatencyMs = watch.ElapsedMilliseconds,
-                PromptTokens = json?["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p) ? p : null,
+                PromptTokens = PromptTokens(json),
             };
         }
         catch (HttpRequestException e)
@@ -324,6 +336,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 }
             }
             IsWarm = true;
+            Usage.Count(reader.PromptTokens, reader.CachedTokens);
             return new SlmToolReply([.. reader.Completed], reader.Content)
             {
                 Model = ToolModelId!,

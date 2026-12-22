@@ -28,6 +28,9 @@ public sealed class ToolCallStream
 
     public int? PromptTokens { get; private set; }
 
+    /// <summary>How many of <see cref="PromptTokens"/> the server's prompt cache already held, when it says.</summary>
+    public int? CachedTokens { get; private set; }
+
     /// <summary>
     /// 16 Dec 2026: OVMS ends a stream it cannot parse with data: {"error": {"message": "Generated tool call structure is
     /// not valid"}}. The call it was in the middle of is left out; the ones before it stand.
@@ -53,6 +56,7 @@ public sealed class ToolCallStream
             return [];
         }
         if (chunk?["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p)) PromptTokens = p;
+        CachedTokens = OpenAiCompatibleAssist.CachedTokens(chunk) ?? CachedTokens;
         if (chunk?["error"] is { } error)
         {
             Error = error["message"] is JsonValue m && m.TryGetValue<string>(out var message) ? message : error.ToJsonString();

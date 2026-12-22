@@ -88,6 +88,7 @@ const string Usage = """
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
       slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
+      cache             Block 6b: how big the model's prompt cache is now (logs/cache has it over time)
       apps [name]       Block 12: the installed apps, or what one name opens
       report            feedback mode: words typed, coloured and corrected so far (also printed at quit)
       act on|off, screen, json on|off, hands-free on|off, help, quit
@@ -287,10 +288,18 @@ await using var slm = new SlmWatch(assist, session.Print);
 using var slmServer = await StartSlmAsync();
 slm.Changed += session.ModelChanged;
 slm.Start(TimeSpan.FromSeconds(5));
+// 22 Dec 2026: how big the model's prompt cache is over the session, next to the utterance log (numbers only). Declared
+// after the server, so its last look at the close comes before the server stops.
+using var cacheReader = options.LogPath is not null && options.WavPath is null && assist is OpenVinoAssist openVino
+    && SlmServer.LocalPort(data.Config.Slm.OpenVinoEndpoint) is { } modelPort ? new CacheReader(modelPort, openVino.Usage) : null;
+await using var cacheLog = cacheReader is null ? null
+    : new CacheLog(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options.LogPath!))!, "cache"), LogSession.Id, cacheReader.LookAsync);
+cacheLog?.Start(CacheLog.Every);
 Console.WriteLine($"  Screen: {(perMonitorDpi ? "per-monitor DPI aware" : "NOT per-monitor DPI aware: numbers and clicks may be off on scaled screens")}; numbers overlay ready (say \"show numbers\")");
 foreach (var note in ocrNotes) Console.WriteLine($"  OCR: {note}");
 if (options.OcrMeasure) Console.WriteLine("  --ocr-measure: each utterance also OCRs the window in front; timings go to the log as \"ocr\" lines");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
+if (cacheLog is not null) Console.WriteLine($"  Model cache log: {cacheLog.Folder} (sizes only, no words; one line per session in {CacheLog.SessionsFile}). Type cache to see it now");
 Console.WriteLine($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
 if (feedback is not null)
 {
@@ -360,6 +369,10 @@ while (!quit.Task.IsCompleted)
                 session.Print($"  Block 6b: {(pipeline.Escalation.Enabled ? "on" : "off (slm on)")}; model: {slm.Status()}" +
                     (slmServer is null ? "" : slmServer.HasExited ? "; the server this console started has stopped" : "; server started by this console"));
                 if (assist is OpenAiCompatibleAssist) _ = Task.Run(async () => session.Print($"  Block 6b: {(await slm.TestAsync(TimeSpan.FromSeconds(30))).Line}"));
+                break;
+            case "cache":
+                if (cacheLog is null) session.Print("  (no model cache log: --log none, or no local model server)");
+                else _ = Task.Run(async () => session.Print($"  {CacheLog.Describe(await cacheLog.SampleAsync())}"));
                 break;
             case "json":
                 session.Options = session.Options with { Json = arg != "off" };

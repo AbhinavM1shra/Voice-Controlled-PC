@@ -44,3 +44,26 @@ ran it live with the camera on 22 Dec: it works.
 
 **Try:** `scripts\run.ps1 --gesture=hands --gesture-window`, hands off the keyboard and mouse. "Held back" goes
 away about 3 s after the picture appears, gestures work, and typing pauses them for 1.5 s.
+
+## 2. The size of the language model's cache, for every session
+
+**Asked for:** see how big the model's prompt cache gets after 10 minutes, 2 hours and so on.
+
+**Changes:**
+- `scripts/ovms-gpu.ps1` starts the server with its metrics page on, for the cache's size and how full it is.
+- `logs/cache/<session>.csv` gets a line every 30 s and one at the close; `logs/cache/sessions.csv` has one line
+  per session. Numbers only, no words. A killed session gets its line at the next start.
+- The console command `cache` shows the size now.
+- `SlmUsage` counts the requests, their tokens and how many the server reused (`cached_tokens` in its answers).
+- Code: `src/Assistant.Voice/CacheLog.cs`, `src/Assistant.Understand/Assist/SlmUsage.cs`.
+
+**Measured** with a tiny random 2-layer model on the GPU (same tokenizer, a second Qwen3-4B did not fit in RAM):
+- The cache was as big as the largest request so far. More requests, or other ones, did not add to it: old text was
+  dropped to make room.
+- 1.14 bytes a number (the GPU's default). For Qwen3-4B (36 layers) that makes about 0.3 GB for a prompt of 3,700
+  tokens. This is worked out; the first real session's file will show it.
+- With the real planner prompt, all but about 15 of 3,823 tokens were reused from the second request on.
+
+**Not checked:** the real Qwen3-4B with the new start, and a long session.
+
+**Tests:** Vision 360, Act 568, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing.

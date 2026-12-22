@@ -110,6 +110,7 @@ public class SlmConsoleTests
         Assert.True(answered);
         Assert.Contains("answered \"5\"", line);
         Assert.Contains("the warm-up got no answer", line);
+        Assert.True(assist.Usage.Totals.Requests > 0, "the test question was not counted"); // for logs/cache
     }
 
     [Fact]

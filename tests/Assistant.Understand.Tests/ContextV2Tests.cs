@@ -302,7 +302,7 @@ public class ContextV2Tests
         """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"b","type":"function","index":1,"function":{"name":"type_text"}}]},"finish_reason":null}]}""",
         """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"{\"text\": \"hello\"}"}}]},"finish_reason":null}]}""",
         """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""",
-        """data: {"choices":[],"usage":{"prompt_tokens":212,"completion_tokens":45}}""",
+        """data: {"choices":[],"usage":{"prompt_tokens":212,"completion_tokens":45,"prompt_tokens_details":{"cached_tokens":192}}}""",
         "",
         "data: [DONE]",
     ];
@@ -322,6 +322,7 @@ public class ContextV2Tests
         Assert.True(stream.Ended);
         Assert.True(stream.Finished);
         Assert.Equal(212, stream.PromptTokens);
+        Assert.Equal(192, stream.CachedTokens);
     }
 
     [Fact]

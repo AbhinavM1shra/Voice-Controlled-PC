@@ -77,6 +77,10 @@ if (-not (Test-Path $Ovms)) { throw "No OVMS at $Ovms (pass -Ovms)." }
 $setup = Join-Path (Split-Path $Ovms) 'setupvars.ps1'
 if (Test-Path $setup) { . $setup | Out-Null }
 
+# 22 Dec 2026: the size of the server's prompt cache, at http://127.0.0.1:$Port/metrics (numbers only). The voice app
+# writes it to logs\cache.
+$metrics = '--metrics_enable', '--metrics_list', 'ovms_kv_cache_size_bytes,ovms_kv_cache_utilization_percent'
+
 if ($Model -eq 'Phi4Menu') {
     $name = 'phi4mini-menu'
     $path = Join-Path $Repository 'phi4mini-menu-int4-sym-g128'
@@ -84,7 +88,7 @@ if ($Model -eq 'Phi4Menu') {
         New-Item -ItemType Directory -Force $CacheDir | Out-Null
         Write-Host "Block 6b (menu): $name (fine-tuned) on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
         & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name `
-            --task text_generation --target_device GPU --enable_prefix_caching true --cache_dir $CacheDir
+            --task text_generation --target_device GPU --enable_prefix_caching true --cache_dir $CacheDir @metrics
         return
     }
     Write-Host "No fine-tuned model in $path, so serving -Model Phi4 (base, not fine-tuned) instead."
@@ -96,7 +100,7 @@ if ($Model -eq 'Phi4') {
     $path = Join-Path $Repository $name
     if (-not (Test-Path "$path\graph.pbtxt")) { throw "No graph.pbtxt in $path (pass -Repository)." }
     Write-Host "Block 6b (menu): $name on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
-    & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name
+    & $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name @metrics
     return
 }
 
@@ -112,4 +116,4 @@ if (-not (Select-String -Path "$path\graph.pbtxt" -Pattern 'tool_parser' -Quiet)
     throw "$path\graph.pbtxt has no tool parser, so tool calls would come back as text. Rewrite the graph (no new download):`n  $pull --overwrite_models"
 }
 Write-Host "Block 6b (tool calls): $name on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
-& $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name
+& $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name @metrics
