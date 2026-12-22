@@ -32,7 +32,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     private LiveWindow? _window;
     private HeadPointerDriver? _head;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _acting = new();
-    private readonly UserInputWatch _input = new();
+    private readonly UserInputWatch _input;
     private Task _cameraSwitch = Task.CompletedTask;
     private readonly string _root;
 
@@ -44,6 +44,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         _root = root ?? AppContext.BaseDirectory;
         Flag = flag;
         _config = config;
+        _input = new UserInputWatch(config.StuckKeyMs);
         _log = log;
         _clock = clock;
         _clockOffset = clockOffset;

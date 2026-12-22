@@ -64,6 +64,7 @@ gesture:
   # it, and the left hand presses it alone. Not Shift: Right Shift is the talk key.
   hotkey: Ctrl+Alt+X
   stats_every_s: 5             # a vision.stats line this often
+  stuck_key_ms: 3000           # a key or mouse button down this long is stuck: it no longer holds gestures back, until released
   deixis:                      # "click this", "scroll here"
     before_word_ms: 400        # the pointer window starts this long before the word, ends at its end
     min_share: 0.60            # the control under the pointer longest wins with this share; else ask

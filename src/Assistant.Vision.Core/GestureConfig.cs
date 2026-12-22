@@ -18,6 +18,9 @@ public sealed record GestureConfig
     /// <summary>A vision.stats line this often.</summary>
     public double StatsEveryS { get; init; } = 5;
 
+    /// <summary>A key or mouse button down this long is stuck: it no longer holds gestures back, until it is released.</summary>
+    public int StuckKeyMs { get; init; } = 3000;
+
     public DeixisConfig Deixis { get; init; } = new();
 
     public CameraConfig Camera { get; init; } = new();
@@ -76,6 +79,7 @@ public sealed record GestureConfig
     public void Check()
     {
         Positive(StatsEveryS, "stats_every_s");
+        Positive(StuckKeyMs, "stuck_key_ms");
         Deixis.Check();
         Camera.Check();
         Models.Check();

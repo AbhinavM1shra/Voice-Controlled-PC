@@ -67,7 +67,8 @@ public sealed partial class VisionLane
         Freeze();
         FaceSeen(result);
         // Step 9: the user's own keyboard and mouse (gestures give way to them).
-        _input.Poll(_clock.NowMs, _head?.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true);
+        foreach (var key in _input.Poll(_clock.NowMs, _head?.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true))
+            _say($"Key 0x{key:X2} seems stuck; ignoring it.", false);
         var speaking = Speaking(_clock.NowMs);
         var gesturesOn = State.GesturesOn;
         var calibrating = _gestureCalibration is not null || _head?.Calibrating == true;
@@ -136,7 +137,8 @@ public sealed partial class VisionLane
         {
             null => null,
             GestureSuppressed.GesturesOff => "gestures are off (say \"gestures on\")",
-            GestureSuppressed.UserInput => "you used the keyboard or mouse just now",
+            // On screen only: it names keys, so it never goes to a log, the stream or the console.
+            GestureSuppressed.UserInput => _input.Why(_clock.NowMs, _config.Hands.QuietAfterInputMs) ?? "you used the keyboard or mouse just now",
             GestureSuppressed.NoFace => "no face in view",
             var other => other.ToString(),
         };

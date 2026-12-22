@@ -10,7 +10,7 @@ namespace Assistant.Vision;
 /// <param name="Seen">What the camera makes of the hand ("two fingers up", "open palm", "no hand in view").</param>
 /// <param name="Engaged">A touchpad pose (two, three or four fingers, the thumb) held long enough that it counts.</param>
 /// <param name="Ratios">Index, middle, ring, little finger: tip-to-wrist over middle-joint-to-wrist (up at <paramref name="UpAt"/> or more).</param>
-/// <param name="HeldBack">Why gestures are held back now (gestures off, the user's own keys or mouse), or null.</param>
+/// <param name="HeldBack">Why gestures are held back now (gestures off, the user's own keys or mouse, by name), or null: shown, never logged.</param>
 /// <param name="Last">The last gesture that fired or was held back, and when (Environment.TickCount64).</param>
 public sealed record LiveInfo(string Seen, bool Engaged, IReadOnlyList<double>? Ratios, double UpAt, string? HeldBack, string? Last, long LastAtMs);
 
@@ -262,12 +262,12 @@ public sealed class LiveWindow : IDisposable
         using var big = new Font("Segoe UI Semibold", 22, FontStyle.Regular, GraphicsUnit.Pixel);
         using var small = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         using var shade = new SolidBrush(Color.FromArgb(170, 0, 0, 0));
-        void Text(string text, Font font, Color color, float x, float y)
+        void Text(string text, Font font, Color color, float x, float y, bool wrap = false)
         {
-            var size = g.MeasureString(text, font);
+            var size = g.MeasureString(text, font, wrap ? (int)(Width - 2 * x) : int.MaxValue);
             g.FillRectangle(shade, x - 4, y - 2, size.Width + 8, size.Height + 2);
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, x, y);
+            g.DrawString(text, font, brush, new RectangleF(x, y, size.Width + 1, size.Height + 1));
         }
         if (!live)
         {
@@ -283,7 +283,8 @@ public sealed class LiveWindow : IDisposable
                 var line = string.Join("   ", names.Select((n, i) => $"{n} {r[i]:0.00}{(r[i] >= info.UpAt ? " up" : "")}"));
                 Text(line + $"   (up at {info.UpAt:0.00})", small, Color.White, 12, 46);
             }
-            if (info.HeldBack is { } why) Text($"Held back: {why}", small, Color.FromArgb(255, 160, 120), 12, 68);
+            // Wrapped: it can name two keys and the mouse.
+            if (info.HeldBack is { } why) Text($"Held back: {why}", small, Color.FromArgb(255, 160, 120), 12, 68, wrap: true);
             if (info.Last is { } last && now - info.LastAtMs < 2000)
                 Text(last, big, Color.FromArgb(120, 200, 255), 12, Height - 74);
         }

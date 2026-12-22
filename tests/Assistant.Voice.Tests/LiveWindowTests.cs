@@ -79,6 +79,19 @@ public class LiveWindowTests
     }
 
     [Fact]
+    public void A_long_reason_wraps_inside_the_window()
+    {
+        using var bitmap = new Bitmap(W, H, PixelFormat.Format32bppRgb);
+        var grey = Color.FromArgb(128, 128, 128);
+        var why = "key 0xA1 (Right Shift) down for 125 s, since the start; key 0x5B (Left Windows) down for 125 s, since the start; 2 more down; mouse moved 0.1 s ago";
+        LiveWindow.Paint(bitmap, Frame(grey, grey), null, new LiveInfo("No hand in view", false, null, 1.2, why, null, 0), 0);
+        // The words' shade: under a second line, and not out to the window's right edge.
+        Assert.False(Near(bitmap.GetPixel(10, 95), 128, 128, 128, 10));
+        Assert.True(Near(bitmap.GetPixel(637, 75), 128, 128, 128, 10), bitmap.GetPixel(637, 75).ToString());
+        if (Environment.GetEnvironmentVariable("LIVE_WINDOW_WHY_PNG") is { Length: > 0 } path) bitmap.Save(path, ImageFormat.Png); // made-up frame only
+    }
+
+    [Fact]
     public void No_frame_draws_the_camera_off_screen()
     {
         using var bitmap = new Bitmap(W, H, PixelFormat.Format32bppRgb);

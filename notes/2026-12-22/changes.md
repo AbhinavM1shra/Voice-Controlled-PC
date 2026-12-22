@@ -1,0 +1,46 @@
+# Changes of 22 Dec 2026 (branch `vision-lane`)
+
+## 1. A stuck key no longer holds every gesture back
+
+**The bug:** with `--gesture=hands`, every gesture was held back as `user_input` ("you used the keyboard or
+mouse just now") although nobody touched either.
+
+| Session | Gestures | Held back |
+| --- | --- | --- |
+| 20261221-190937-808e | 265 | 0 |
+| 20261222-122423-897c | 33 | 33 |
+| 20261222-123547-8640 | 97 | 97 |
+
+**The cause:** Windows reported the Next Track media key (0xB0) as down. The watch counted any key that reads
+as down as input, on every frame, so one such key blocked gestures for good.
+
+**Where the key came from:** not known. `logs/act-log.jsonl` has no Next Track press by this app, ever. Music was
+playing at the time, so headphones, a keyboard or a music app may have sent the key without its release. The
+talk-key hook is not it (another key).
+
+**Changes:**
+- A key or mouse button counts while it is down, for at most `gesture.stuck_key_ms` (new, 3000). After that it
+  is left out until it is released, and gestures go on at once.
+- Other keys, buttons and mouse moves still pause gestures beside a stuck key. `hands.quiet_after_input_ms`
+  stays 1500. A key already down at the start follows the same rule.
+- The console (and the bar) says "Key 0xB0 seems stuck; ignoring it.", once a run for each key.
+- `--gesture-window` says why gestures are held back: which key, for how long and how often, or the mouse. On
+  screen only: no key code goes to a log, a recording or any other file.
+- The decision is in `src/Assistant.Vision.Core/UserInput.cs` (no Windows calls); `UserInputWatch` only reads
+  Windows. The face gestures use the same rule.
+
+**Good to know:**
+- A key you really hold for more than 3 s, such as an arrow key to scroll, stops pausing gestures too.
+- A key that keeps going down and up is not stuck by this rule and still blocks. The window would show
+  "12 times in 10 s".
+
+**Found on the way, not changed:**
+- The talk-key hook can swallow a key-up whose key-down it never saw: `docs/requests-for-voicepc.md`, 2.
+- `Win32Input.Press` does not release a chord's keys if Windows refuses one partway, or if the app is killed in
+  the middle of it.
+
+**Tests:** Vision 360, Act 568, Voice 363, VoicePc 166 (2 skipped), Understand 1670, all passing. Not yet tried
+with the camera and the stuck key.
+
+**Try:** `scripts\run.ps1 --gesture=hands --gesture-window`, hands off the keyboard and mouse. "Held back" goes
+away about 3 s after the picture appears, gestures work, and typing pauses them for 1.5 s.

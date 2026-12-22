@@ -191,7 +191,7 @@ gestures wait a moment after you type or use the mouse yourself.
 | `--gesture=face` | `--gesture` without the hand gestures (what plain `--gesture` was until 21 Dec 2026). |
 | `--gesture=hands` | The camera and hand gestures only, at the mouse pointer. No head pointer, no calibration, no face gestures: the mouse stays yours, and gestures work a few seconds after start. |
 | `--gesture-record` | With one of those: also write the numbers-only gesture stream to `demo/output/vision/` (for tests). |
-| `--gesture-window` | With `--gesture`, `--gesture=face` or `--gesture=hands`: a small window, bottom right, with the camera's picture (mirrored), the hand's 21 points (fingers green when read as up), each finger's number, what the gestures make of the hand and the last gesture. For testing. The picture stays in memory, is never saved and the window is left out of screenshots and screen sharing. It never takes the focus, so gestures act on the apps under it; close it to hide it. |
+| `--gesture-window` | With `--gesture`, `--gesture=face` or `--gesture=hands`: a small window, bottom right, with the camera's picture (mirrored), the hand's 21 points (fingers green when read as up), each finger's number, what the gestures make of the hand, the last gesture, and why gestures are held back (the key or mouse move, by name: shown only here, never logged). For testing. The picture stays in memory, is never saved and the window is left out of screenshots and screen sharing. It never takes the focus, so gestures act on the apps under it; close it to hide it. |
 
 **Privacy.** Camera frames stay in memory, are never written to disk and never leave the process. No face
 images or face embeddings are kept anywhere; the logs hold numbers only. The start line says
@@ -239,6 +239,12 @@ of the screen says. Say "calibrate" to do it again. Until then the pointer uses 
 
 With the hand gestures on the console says what the camera sees of your hand as it changes ("Hand: two fingers up",
 "Hand: open palm (0.93)", "Hand: no hand in view"), so you can see at once whether a pose is recognised.
+
+**Your own keyboard and mouse come first.** After a key, a mouse button or a mouse move, face gestures wait 1 s
+(`face.quiet_after_input_ms`) and hand gestures 1.5 s (`hands.quiet_after_input_ms`). A key or button down for
+`stuck_key_ms` (3000) counts as stuck: it no longer holds gestures back until it is released, and the console says
+once "Key 0x.. seems stuck; ignoring it." Other keys and the mouse still do. All three are under `gesture:` in
+`data/understand.yaml`.
 
 **Voice commands** (said alone): "camera on" / "camera off" (also **Ctrl+Alt+X**),
 "gestures on" / "gestures off", "pointer on" / "pointer off", "recenter", "calibrate",
