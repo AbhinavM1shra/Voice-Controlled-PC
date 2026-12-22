@@ -39,8 +39,8 @@ talk-key hook is not it (another key).
 - `Win32Input.Press` does not release a chord's keys if Windows refuses one partway, or if the app is killed in
   the middle of it.
 
-**Tests:** Vision 360, Act 568, Voice 363, VoicePc 166 (2 skipped), Understand 1670, all passing. Not yet tried
-with the camera and the stuck key.
+**Tests:** Vision 360, Act 568, Voice 363, VoicePc 166 (2 skipped), Understand 1670, all passing. The user
+ran it live with the camera on 22 Dec: it works.
 
 **Try:** `scripts\run.ps1 --gesture=hands --gesture-window`, hands off the keyboard and mouse. "Held back" goes
 away about 3 s after the picture appears, gestures work, and typing pauses them for 1.5 s.
