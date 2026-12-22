@@ -110,8 +110,10 @@ public sealed partial class VisionLane
         {
             FingerPose.One or FingerPose.Two => $"{(pose == FingerPose.One ? "One finger" : "Two fingers")} pointing {Way(zone)}{angle}" + zone switch
             {
-                PointZone.Up => pad!.ScrollZone > 0 ? ": scrolling up" : "",
-                PointZone.Down => pad!.ScrollZone < 0 ? ": scrolling down" : "",
+                PointZone.Up when pad!.ScrollZone > 0 => ": scrolling up",
+                PointZone.Down when pad!.ScrollZone < 0 => ": scrolling down",
+                PointZone.Up when pose == FingerPose.Two => $": the top of the page at {_config.Hands.PageHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Down when pose == FingerPose.Two => $": the end of the page at {_config.Hands.PageHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
                 PointZone.Right when pose == FingerPose.Two => $": next tab at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
                 PointZone.Left when pose == FingerPose.Two => $": tab before at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
                 _ => "",

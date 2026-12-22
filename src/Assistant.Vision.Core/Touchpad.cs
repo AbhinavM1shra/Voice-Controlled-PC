@@ -7,9 +7,9 @@ public enum FingerPose
 {
     /// <summary>No hand, or fingers in no pose below.</summary>
     None,
-    /// <summary>The index finger alone up: point it up / down to scroll, as two fingers (21 Dec 2026, hands.one_finger).</summary>
+    /// <summary>The index finger alone up: point it up / down to scroll (21 Dec 2026, hands.one_finger).</summary>
     One,
-    /// <summary>Index and middle up, ring and little finger down: point up / down to scroll, right / left to change tab.</summary>
+    /// <summary>Index and middle up, ring and little finger down: held up / down, the top / end of the page; right / left changes tab.</summary>
     Two,
     /// <summary>Index, middle and ring up, the little finger down: swipe right / left to change app.</summary>
     Three,
@@ -179,6 +179,10 @@ public enum TouchpadAction
     Copy,
     /// <summary>Ctrl+V (the "call me" sign held, 21 Dec 2026).</summary>
     Paste,
+    /// <summary>Ctrl+Home (two fingers held pointing up, 22 Dec 2026).</summary>
+    PageTop,
+    /// <summary>Ctrl+End (two fingers held pointing down).</summary>
+    PageEnd,
     /// <summary>Ctrl+wheel up at the pointer (the L opened, 21 Dec 2026).</summary>
     ZoomIn,
     /// <summary>Ctrl+wheel down at the pointer (the L closed).</summary>
@@ -206,6 +210,8 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.Back => "back",
         TouchpadAction.Copy => "copy",
         TouchpadAction.Paste => "paste",
+        TouchpadAction.PageTop => "page_top",
+        TouchpadAction.PageEnd => "page_end",
         TouchpadAction.ZoomIn => "zoom_in",
         TouchpadAction.ZoomOut => "zoom_out",
         _ => "forward",
@@ -215,7 +221,7 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
     public static string GestureOf(TouchpadAction action) => action switch
     {
         TouchpadAction.ScrollUp or TouchpadAction.ScrollDown => "two_finger_scroll",
-        TouchpadAction.NextTab or TouchpadAction.PreviousTab => "two_finger_point",
+        TouchpadAction.NextTab or TouchpadAction.PreviousTab or TouchpadAction.PageTop or TouchpadAction.PageEnd => "two_finger_point",
         TouchpadAction.NextApp or TouchpadAction.PreviousApp => "three_finger_swipe",
         TouchpadAction.TaskView or TouchpadAction.ShowDesktop => "four_finger_point",
         TouchpadAction.Copy => "rock_sign",
@@ -237,6 +243,8 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.Forward => ["alt", "right"],
         TouchpadAction.Copy => ["ctrl", "c"],
         TouchpadAction.Paste => ["ctrl", "v"],
+        TouchpadAction.PageTop => ["ctrl", "home"],
+        TouchpadAction.PageEnd => ["ctrl", "end"],
         _ => [],
     };
 
@@ -254,6 +262,8 @@ public sealed record TouchpadEvent(string Gesture, TouchpadAction Action, int Am
         TouchpadAction.Back => TouchpadAction.Forward,
         TouchpadAction.Copy => TouchpadAction.Paste,
         TouchpadAction.Paste => TouchpadAction.Copy,
+        TouchpadAction.PageTop => TouchpadAction.PageEnd,
+        TouchpadAction.PageEnd => TouchpadAction.PageTop,
         TouchpadAction.ZoomIn => TouchpadAction.ZoomOut,
         TouchpadAction.ZoomOut => TouchpadAction.ZoomIn,
         _ => TouchpadAction.Back,
@@ -275,10 +285,12 @@ public enum PointZone
 /// A pose counts once it has held hands.pose_confirm_ms (a finger misread for a frame or two in a move does not end it)
 /// and hands.engage_ms. Pointing is within hands.point_angle degrees of straight up, down, right or left.
 /// <list type="bullet">
-/// <item>Two fingers (index, middle) pointing up / down: the wheel up / down while they point (the first notch after
+/// <item>One finger (the index) pointing up / down: the wheel up / down while it points (the first notch after
 /// hands.scroll_start_ms, then every hands.scroll_every_ms, every hands.scroll_fast_every_ms after
-/// hands.scroll_fast_after_ms). Pointing right / left: the next tab / the tab before after hands.tab_hold_ms, again every
-/// hands.tab_repeat_ms while they point (0: once).</item>
+/// hands.scroll_fast_after_ms).</item>
+/// <item>Two fingers (index, middle) held pointing up / down for hands.page_hold_ms (22 Dec 2026): the top / the end of the
+/// page, once a hold (page_hold_ms 0: they scroll, as one finger does). Pointing right / left: the next tab / the tab
+/// before after hands.tab_hold_ms, again every hands.tab_repeat_ms while they point (0: once).</item>
 /// <item>Three fingers (index, middle, ring; four count too), held still (hands.swipe_still_ms within
 /// hands.swipe_still_range palm sizes): where the hand rests. Moved hands.swipe_distance palm sizes from there within
 /// hands.swipe_ms, mostly sideways: the next app (to the user's right) or the one before (left). The opposite swipe
@@ -292,7 +304,7 @@ public enum PointZone
 /// sign (thumb and little finger out) held hands.paste_hold_ms: paste (Ctrl+V). Once a hold (hands.copy_paste).</item>
 /// <item>21 Dec 2026: the index finger wagged scrolls (<see cref="FingerWag"/>).</item>
 /// </list>
-/// A hold (four fingers, the thumb) fires once, and again only after the hand has left it hands.hold_again_ms. No swipe
+/// A hold (two fingers up / down, four fingers, the thumb) fires once, and again only after the hand has left it hands.hold_again_ms. No swipe
 /// while the fingers point more than hands.swipe_max_angle degrees from straight up (a hand turning over).
 /// Moves are in pixels over a slowly followed palm size. Directions are the user's: the camera's image is not mirrored.
 /// Pure: frames in, events out.
@@ -313,6 +325,8 @@ public sealed class TouchpadGestures(HandsConfig config)
     private bool _zoneSaid;            // the zone fired once (four fingers, the thumb) or was said held back
     private long? _tabSinceMs;         // two fingers (not one) pointing sideways since ...
     private long? _tabOneSinceMs;      // ... and one finger since (held pose_confirm_ms, it starts the tab again)
+    private readonly Queue<(long T, bool One)> _oneWindow = new(); // pointing up / down: the last scroll_start_ms, one finger or two
+    private long? _scrollSinceMs;      // pointing up / down with one finger (in half or more of those frames) since
     private readonly Queue<(long T, bool Four)> _fourWindow = new(); // four fingers: the last four_hold_ms, all four up or not
     private (double X, double Y)? _holdAt; // four fingers: where the hold started (a hand that moves starts it again)
 
@@ -362,8 +376,8 @@ public sealed class TouchpadGestures(HandsConfig config)
 
     public long ZoneHeldMs { get; private set; }
 
-    /// <summary>Two fingers: +1 scrolling up, -1 down, 0 neither.</summary>
-    public int ScrollZone => _engaged && _pose == FingerPose.Two ? _zone switch { PointZone.Up => 1, PointZone.Down => -1, _ => 0 } : 0;
+    /// <summary>One finger (two when hands.page_hold_ms is 0): +1 scrolling up, -1 down, 0 neither.</summary>
+    public int ScrollZone => _engaged && _pose == FingerPose.Two && _scrollSinceMs is not null ? _zone switch { PointZone.Up => 1, PointZone.Down => -1, _ => 0 } : 0;
 
     /// <summary>
     /// The thumb points left or right (back, forward), or makes the "call me" sign (paste): the classifier's thumbs up
@@ -516,7 +530,7 @@ public sealed class TouchpadGestures(HandsConfig config)
             case FingerPose.Two:
                 SetZone(ZoneOf(pointing), tMs);
                 // A wag scrolls by its strokes: its finger passing straight up or down is no pointing.
-                if (_zone is PointZone.Up or PointZone.Down) { if (!_wag.Wagging && !_zoom.Busy) Scroll(events, whyNot, tMs); }
+                if (_zone is PointZone.Up or PointZone.Down) { if (!_wag.Wagging && !_zoom.Busy) ScrollOrPage(events, whyNot, tMs, seen); }
                 else if (_zone is PointZone.Right or PointZone.Left) TabOrNot(events, whyNot, tMs, seen); // one finger sideways: nothing
                 break;
             case FingerPose.Three:
@@ -591,14 +605,38 @@ public sealed class TouchpadGestures(HandsConfig config)
         _zoneSaid = false;
         _tabSinceMs = null;
         _tabOneSinceMs = null;
+        _scrollSinceMs = null;
+        _oneWindow.Clear();
         _fourWindow.Clear();
         _holdAt = null;
     }
 
-    private void Scroll(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs)
+    /// <summary>
+    /// Pointing up or down: one finger scrolls, two held hands.page_hold_ms go to the top or the end of the page. The
+    /// middle finger flickers, so the last hands.scroll_start_ms decide: a two-finger frame now and then does not stop
+    /// a scroll, and a one-finger frame in a two-finger hold does not start one.
+    /// </summary>
+    private void ScrollOrPage(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs, FingerPose seen)
     {
-        if (tMs - _zoneSinceMs < config.ScrollStartMs || tMs < _nextMs) return;
-        var scrolling = tMs - _zoneSinceMs - config.ScrollStartMs;
+        _oneWindow.Enqueue((tMs, config.PageHoldMs == 0 || seen == FingerPose.One));
+        while (tMs - _oneWindow.Peek().T > config.ScrollStartMs) _oneWindow.Dequeue();
+        if (_oneWindow.Count(f => f.One) * 2 >= _oneWindow.Count)
+        {
+            _scrollSinceMs ??= tMs;
+            Scroll(events, whyNot, tMs, _scrollSinceMs.Value);
+            return;
+        }
+        _scrollSinceMs = null;
+        if (seen != FingerPose.Two) return;
+        _holdWants = _zone == PointZone.Up ? TouchpadAction.PageTop : TouchpadAction.PageEnd;
+        _holdMs = config.PageHoldMs;
+        _holdReady = true;
+    }
+
+    private void Scroll(List<TouchpadEvent> events, GestureSuppressed? whyNot, long tMs, long sinceMs)
+    {
+        if (tMs - sinceMs < config.ScrollStartMs || tMs < _nextMs) return;
+        var scrolling = tMs - sinceMs - config.ScrollStartMs;
         _nextMs = tMs + (scrolling >= config.ScrollFastAfterMs ? config.ScrollFastEveryMs : config.ScrollEveryMs) - 5;
         Emit(events, whyNot, tMs, _zone == PointZone.Up ? TouchpadAction.ScrollUp : TouchpadAction.ScrollDown);
     }

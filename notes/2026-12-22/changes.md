@@ -67,3 +67,22 @@ away about 3 s after the picture appears, gestures work, and typing pauses them 
 **Not checked:** the real Qwen3-4B with the new start, and a long session.
 
 **Tests:** Vision 360, Act 568, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing.
+
+## 3. Two fingers up / down: the top / the end of the page
+
+**Asked for:** two fingers up or down go to the top or the end of the page.
+
+**Changes:**
+- Two fingers held up for `hands.page_hold_ms` (new, 800) press Ctrl+Home; held down, Ctrl+End. Once a hold.
+- Only one finger (and the finger wag) scrolls now. `page_hold_ms: 0` brings back the two-finger scroll.
+- Two fingers right / left still change tab.
+- One finger or two is decided by the last 0.25 s, because the middle finger flickers in the camera's reading.
+
+**Replayed on the recordings of 21 and 22 Dec** (10 runs): in the two runs with one-finger scrolling only, no jump and the
+same scrolls as before. In every run the other gestures fired exactly as before. The jumps come where two fingers were held,
+which scrolled then.
+
+**Good to know:** the keys go to the window in front, not to the one under the pointer. With the cursor in a text box they
+move it to the start or the end of that text.
+
+**Tests:** Vision 367, Act 568, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing. Not tried live yet.

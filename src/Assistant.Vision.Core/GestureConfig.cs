@@ -458,16 +458,22 @@ public sealed record HandsConfig
     /// <summary>Fingers (or the thumb) point up, down, right or left when within this many degrees of straight.</summary>
     public double PointAngle { get; init; } = 35;
 
-    /// <summary>Two-finger scroll: pointing up or down this long before the first notch.</summary>
+    /// <summary>One-finger scroll: pointing up or down this long before the first notch.</summary>
     public int ScrollStartMs { get; init; } = 250;
 
-    /// <summary>Two-finger scroll: then a wheel notch this often while they point that way ...</summary>
+    /// <summary>One-finger scroll: then a wheel notch this often while they point that way ...</summary>
     public int ScrollEveryMs { get; init; } = 180;
 
     /// <summary>... and this often once they have scrolled for <see cref="ScrollFastAfterMs"/>.</summary>
     public int ScrollFastEveryMs { get; init; } = 70;
 
     public int ScrollFastAfterMs { get; init; } = 1500;
+
+    /// <summary>
+    /// 22 Dec 2026: two fingers held pointing up / down this long go to the top / the end of the page (Ctrl+Home, Ctrl+End),
+    /// once a hold. 0: two fingers scroll as one does.
+    /// </summary>
+    public int PageHoldMs { get; init; } = 800;
 
     /// <summary>Two fingers pointing right / left: the next tab / the tab before after pointing this long ...</summary>
     public int TabHoldMs { get; init; } = 800;
@@ -521,7 +527,7 @@ public sealed record HandsConfig
     /// </summary>
     public double FourAngle { get; init; } = 40;
 
-    /// <summary>The index finger alone scrolls as two fingers do (pointing up / down); sideways it does nothing.</summary>
+    /// <summary>The index finger alone scrolls (pointing up / down); sideways it does nothing.</summary>
     public bool OneFinger { get; init; } = true;
 
     /// <summary>21 Dec 2026: the index finger wagged scrolls, a notch a stroke (see <see cref="FingerWag"/>).</summary>
@@ -644,6 +650,7 @@ public sealed record HandsConfig
         GestureConfig.NotNegative(PoseConfirmMs, "hands.pose_confirm_ms");
         GestureConfig.NotNegative(EngageMs, "hands.engage_ms");
         if (PointAngle is <= 0 or >= 45) throw new InvalidDataException("understand.yaml gesture.hands.point_angle is between 0 and 45 degrees.");
+        GestureConfig.NotNegative(PageHoldMs, "hands.page_hold_ms");
         GestureConfig.Positive(TabHoldMs, "hands.tab_hold_ms");
         GestureConfig.NotNegative(TabRepeatMs, "hands.tab_repeat_ms");
         GestureConfig.Positive(FourHoldMs, "hands.four_hold_ms");

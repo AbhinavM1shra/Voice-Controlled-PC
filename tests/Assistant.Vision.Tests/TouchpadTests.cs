@@ -6,7 +6,8 @@ namespace Assistant.Vision.Tests;
 
 /// <summary>
 /// 21 Dec 2026, --gesture=hands: touchpad gestures with the hand in the air, on synthetic hands (no images). Third
-/// version, the user's layout: two fingers pointing up / down scroll, right / left change tab; three fingers swiped
+/// version, the user's layout: one finger pointing up / down scrolls; two fingers held up / down go to the top / end of the
+/// page (22 Dec), right / left change tab; three fingers swiped
 /// sideways change app (from where the hand rested, so the way back never counts); four fingers held straight up are
 /// Task View, pointing down the desktop; the thumb pointing left is back, right forward.
 /// </summary>
@@ -73,6 +74,7 @@ public class TouchpadTests
         return new HandObservation(0.95f, 0.9f, image, world, gesture, 0.9f, new float[8], 0.9f, new RotatedRect((float)cx, (float)cy, 100, 100, 0), false);
     }
 
+    private static readonly bool[] OneUp = [true, false, false, false];
     private static readonly bool[] TwoUp = [true, true, false, false];
     private static readonly bool[] ThreeUp = [true, true, true, false];
     private static readonly bool[] FourUp = [true, true, true, true];
@@ -154,9 +156,9 @@ public class TouchpadTests
     // ---- Two-finger scroll: pointing up or down ----------------------------------------------------------------
 
     [Fact]
-    public void Two_fingers_pointing_up_keep_scrolling_up_faster_after_a_while()
+    public void One_finger_pointing_up_keeps_scrolling_up_faster_after_a_while()
     {
-        var events = Timed(new TouchpadGestures(Config), _ => Hand(TwoUp, 300, 200, pointing: 0), 0, 3000);
+        var events = Timed(new TouchpadGestures(Config), _ => Hand(OneUp, 300, 200, pointing: 0), 0, 3000);
         Assert.All(events, e => Assert.Equal((TouchpadAction.ScrollUp, GestureOutcome.Fired, 1, "two_finger_scroll"), (e.E.Action, e.E.Outcome, e.E.Amount, e.E.Gesture)));
         // Engaged after engage_ms, the first notch scroll_start_ms later.
         Assert.InRange(events[0].T, Config.EngageMs + Config.ScrollStartMs, Config.EngageMs + Config.ScrollStartMs + 70);
@@ -173,7 +175,7 @@ public class TouchpadTests
     [InlineData(-30, TouchpadAction.ScrollUp)]
     public void Pointing_within_scroll_angle_of_straight_scrolls_that_way(double pointing, TouchpadAction expected)
     {
-        var events = Run(new TouchpadGestures(Config), _ => Hand(TwoUp, 300, 200, pointing: pointing), 0, 1500);
+        var events = Run(new TouchpadGestures(Config), _ => Hand(OneUp, 300, 200, pointing: pointing), 0, 1500);
         Assert.NotEmpty(events);
         Assert.All(events, e => Assert.Equal(expected, e.Action));
     }
@@ -209,15 +211,15 @@ public class TouchpadTests
     public void Folding_the_fingers_stops_the_scroll_at_once_and_turning_them_turns_it()
     {
         var pad = new TouchpadGestures(Config);
-        var up = Timed(pad, _ => Hand(TwoUp, 300, 200, pointing: 0), 0, 1500);
+        var up = Timed(pad, _ => Hand(OneUp, 300, 200, pointing: 0), 0, 1500);
         Assert.NotEmpty(up);
         Assert.Empty(Run(pad, _ => Hand(Fist, 300, 200), 1500, 1000)); // nothing after the fist
-        var down = Timed(pad, _ => Hand(TwoUp, 300, 200, pointing: 180), 2500, 1500);
+        var down = Timed(pad, _ => Hand(OneUp, 300, 200, pointing: 180), 2500, 1500);
         Assert.NotEmpty(down);
         Assert.All(down, e => Assert.Equal(TouchpadAction.ScrollDown, e.E.Action));
         // Turned from up to down: down after scroll_start_ms, none up in between.
         var turned = new TouchpadGestures(Config);
-        var both = Timed(turned, t => Hand(TwoUp, 300, 200, pointing: t < 1500 ? 0 : 180), 0, 2500);
+        var both = Timed(turned, t => Hand(OneUp, 300, 200, pointing: t < 1500 ? 0 : 180), 0, 2500);
         Assert.DoesNotContain(both, e => e.T >= 1500 && e.E.Action == TouchpadAction.ScrollUp);
         Assert.True(both.First(e => e.E.Action == TouchpadAction.ScrollDown).T >= 1500 + Config.ScrollStartMs);
     }
@@ -226,8 +228,8 @@ public class TouchpadTests
     public void A_finger_misread_for_two_frames_does_not_stop_the_scroll()
     {
         var pad = new TouchpadGestures(Config);
-        // The ring finger read as up for two frames (as in the 21 Dec recording, in a move): the pose holds.
-        var events = Timed(pad, t => Hand(t is >= 1000 and < 1066 ? ThreeUp : TwoUp, 300, 200, pointing: 0), 0, 2000);
+        // The middle finger read as up for two frames (as in the 21 Dec recording, in a move): the pose holds.
+        var events = Timed(pad, t => Hand(t is >= 1000 and < 1066 ? TwoUp : OneUp, 300, 200, pointing: 0), 0, 2000);
         Assert.Contains(events, e => e.T is > 1066 and < 1300);
         Assert.All(events, e => Assert.Equal(TouchpadAction.ScrollUp, e.E.Action));
     }
@@ -235,7 +237,7 @@ public class TouchpadTests
     [Fact]
     public void A_held_back_scroll_is_said_once()
     {
-        var held = Assert.Single(Run(new TouchpadGestures(Config), _ => Hand(TwoUp, 300, 200, pointing: 0), 0, 2000, GestureSuppressed.UserInput));
+        var held = Assert.Single(Run(new TouchpadGestures(Config), _ => Hand(OneUp, 300, 200, pointing: 0), 0, 2000, GestureSuppressed.UserInput));
         Assert.Equal((GestureOutcome.Suppressed, GestureSuppressed.UserInput), (held.Outcome, held.Reason));
     }
 
@@ -321,12 +323,11 @@ public class TouchpadTests
         Assert.False(TouchpadGestures.FourDown([1.13, 1.22, 1.24, 1.26], 0, Config));      // pointing up: the usual line
         Assert.False(TouchpadGestures.FourDown([1.35, 1.38, 0.85, 0.80], 178, Config));    // two fingers pointing down: scroll
         Assert.False(TouchpadGestures.FourDown([1.0, 1.02, 0.98, 1.04], 178, Config));     // a loose hand hanging down
-        // Two fingers pointing down still scroll down.
+        // Two fingers pointing down are the end of the page, not the desktop.
         var scroll = new TouchpadGestures(Config);
         var down = new List<TouchpadEvent>();
         for (var t = 0L; t < 1500; t += 33) down.AddRange(scroll.Update([1.35, 1.38, 0.85, 0.80], (300, 200, 65), 178, null, t));
-        Assert.NotEmpty(down);
-        Assert.All(down, e => Assert.Equal(TouchpadAction.ScrollDown, e.Action));
+        Assert.Equal(TouchpadAction.PageEnd, Assert.Single(down).Action);
     }
 
     [Fact]
@@ -371,7 +372,7 @@ public class TouchpadTests
     [InlineData(0, TouchpadAction.ScrollUp)]
     [InlineData(-25, TouchpadAction.ScrollUp)]
     [InlineData(180, TouchpadAction.ScrollDown)]
-    public void One_finger_pointing_up_or_down_scrolls_as_two(double pointing, TouchpadAction expected)
+    public void One_finger_pointing_up_or_down_scrolls(double pointing, TouchpadAction expected)
     {
         var events = Run(new TouchpadGestures(Config), _ => Hand([true, false, false, false], 300, 200, pointing: pointing), 0, 2000);
         Assert.NotEmpty(events);
@@ -394,11 +395,59 @@ public class TouchpadTests
     }
 
     [Fact]
-    public void One_and_two_fingers_flickering_keep_scrolling()
+    public void A_middle_finger_flickering_up_keeps_one_finger_scrolling()
     {
-        var events = Timed(new TouchpadGestures(Config), t => Hand(t / 33 % 3 == 0 ? [true, false, false, false] : TwoUp, 300, 200, pointing: 0), 0, 2500);
+        var events = Timed(new TouchpadGestures(Config), t => Hand(t / 33 % 3 == 0 ? TwoUp : OneUp, 300, 200, pointing: 0), 0, 2500);
         Assert.True(events.Count >= 8, $"{events.Count} notches");
         Assert.All(events, e => Assert.Equal(TouchpadAction.ScrollUp, e.E.Action));
+    }
+
+    // ---- Two fingers held up or down: the top or the end of the page (22 Dec 2026) -----------------------------------
+
+    [Theory]
+    [InlineData(0, TouchpadAction.PageTop)]
+    [InlineData(-30, TouchpadAction.PageTop)]
+    [InlineData(180, TouchpadAction.PageEnd)]
+    [InlineData(150, TouchpadAction.PageEnd)]
+    public void Two_fingers_held_up_or_down_go_to_the_top_or_end_once_and_never_scroll(double pointing, TouchpadAction expected)
+    {
+        var pad = new TouchpadGestures(Config);
+        var (at, e) = Assert.Single(Timed(pad, _ => Hand(TwoUp, 300, 200, pointing: pointing), 0, 4000));
+        Assert.Equal((expected, GestureOutcome.Fired, "two_finger_point"), (e.Action, e.Outcome, e.Gesture));
+        Assert.InRange(at, Config.EngageMs + Config.PageHoldMs, Config.EngageMs + Config.PageHoldMs + 70);
+        // Again after the hand has been away.
+        Assert.Empty(Run(pad, _ => null, 4000, 700));
+        Assert.Equal(expected, Assert.Single(Run(pad, _ => Hand(TwoUp, 300, 200, pointing: pointing), 4700, 1500)).Action);
+        // Under the hold time: nothing.
+        Assert.Empty(Run(new TouchpadGestures(Config), t => t < 700 ? Hand(TwoUp, 300, 200, pointing: pointing) : null, 0, 1500));
+    }
+
+    [Fact]
+    public void A_middle_finger_misread_now_and_then_neither_stops_the_hold_nor_scrolls()
+    {
+        var events = Run(new TouchpadGestures(Config), t => Hand(t / 33 % 5 == 0 ? OneUp : TwoUp, 300, 200, pointing: 180), 0, 2000);
+        Assert.Equal(TouchpadAction.PageEnd, Assert.Single(events).Action);
+    }
+
+    [Fact]
+    public void One_finger_after_two_scrolls_from_the_slow_start()
+    {
+        var pad = new TouchpadGestures(Config);
+        var events = Timed(pad, t => Hand(t < 3000 ? TwoUp : OneUp, 300, 200, pointing: 180), 0, 4500);
+        Assert.Equal(TouchpadAction.PageEnd, events[0].E.Action);
+        var scrolls = events.Skip(1).ToList();
+        Assert.NotEmpty(scrolls);
+        Assert.All(scrolls, e => Assert.Equal(TouchpadAction.ScrollDown, e.E.Action));
+        Assert.InRange(scrolls[0].T, 3000 + Config.ScrollStartMs, 3000 + 2 * Config.ScrollStartMs + 70);
+        Assert.InRange(scrolls[1].T - scrolls[0].T, Config.ScrollEveryMs - 5, Config.ScrollEveryMs + 33);
+    }
+
+    [Fact]
+    public void With_page_hold_0_two_fingers_scroll_as_before()
+    {
+        var events = Run(new TouchpadGestures(Config with { PageHoldMs = 0 }), _ => Hand(TwoUp, 300, 200, pointing: 0), 0, 1500);
+        Assert.True(events.Count >= 4, $"{events.Count} notches");
+        Assert.All(events, e => Assert.Equal(TouchpadAction.ScrollUp, e.Action));
     }
 
     // ---- The thumb: back, forward -------------------------------------------------------------------------------
@@ -553,18 +602,20 @@ public class TouchpadTests
     public void A_recorded_stream_replays_as_it_ran()
     {
         HandObservation? At(long t) => t < 1100 ? SwipeAt(t, ThreeUp, -60, 0) : t < 1300 ? null
-            : t < 4500 ? Hand(TwoUp, 300, 200, pointing: t < 2500 ? 0 : t < 3200 ? 180 : 90)
-            : t < 4800 ? null : ThumbOut(-90);
+            : t < 3200 ? Hand(OneUp, 300, 200, pointing: t < 2500 ? 0 : 180)
+            : t < 4500 ? Hand(TwoUp, 300, 200, pointing: 90)
+            : t < 5700 ? Hand(TwoUp, 300, 200, pointing: 180)
+            : t < 6000 ? null : ThumbOut(-90);
         var live = new TouchpadGestures(Config);
         var frames = new List<VisionFrame>();
         var liveEvents = new List<TouchpadEvent>();
-        for (var t = 0L; t < 6300; t += 33)
+        for (var t = 0L; t < 7500; t += 33)
         {
             liveEvents.AddRange(live.Update(At(t), null, t));
             frames.Add(VisionStream.Frame("s1", frames.Count + 1, t, null, At(t), false, true, false, false, null, null, facesSeen: 1));
         }
         var replayed = VisionReplay.Touchpad(frames, GestureConfig.Default);
-        foreach (var action in new[] { TouchpadAction.NextApp, TouchpadAction.ScrollUp, TouchpadAction.ScrollDown, TouchpadAction.NextTab, TouchpadAction.Back })
+        foreach (var action in new[] { TouchpadAction.NextApp, TouchpadAction.ScrollUp, TouchpadAction.ScrollDown, TouchpadAction.NextTab, TouchpadAction.PageEnd, TouchpadAction.Back })
             Assert.Contains(liveEvents, e => e.Action == action);
         Assert.Equal(liveEvents.Select(e => (e.Action, e.Outcome)), replayed.Select(r => (r.Event.Action, r.Event.Outcome)));
     }
@@ -614,6 +665,7 @@ public class TouchpadTests
             (TouchpadAction.NextApp, "alt,tab", "three_finger_swipe"), (TouchpadAction.PreviousApp, "alt,shift,tab", "three_finger_swipe"),
             (TouchpadAction.TaskView, "win,tab", "four_finger_point"), (TouchpadAction.ShowDesktop, "win,d", "four_finger_point"),
             (TouchpadAction.Back, "alt,left", "thumb_point"), (TouchpadAction.Forward, "alt,right", "thumb_point"),
+            (TouchpadAction.PageTop, "ctrl,home", "two_finger_point"), (TouchpadAction.PageEnd, "ctrl,end", "two_finger_point"),
         })
         {
             Assert.Equal(gesture, TouchpadEvent.GestureOf(action));
@@ -663,7 +715,7 @@ public class TouchpadTests
         var hands = GestureConfig.Load().Hands;
         Assert.Equal((1.2, 100, 120, false), (hands.FingerUpRatio, hands.PoseConfirmMs, hands.EngageMs, hands.CameraMirrored));
         Assert.Equal((35.0, 250, 180, 70, 1500), (hands.PointAngle, hands.ScrollStartMs, hands.ScrollEveryMs, hands.ScrollFastEveryMs, hands.ScrollFastAfterMs));
-        Assert.Equal((800, 1000, 800, 800, 0.8), (hands.TabHoldMs, hands.TabRepeatMs, hands.FourHoldMs, hands.ThumbHoldMs, hands.ThumbOutRatio));
+        Assert.Equal((800, 800, 1000, 800, 800, 0.8), (hands.PageHoldMs, hands.TabHoldMs, hands.TabRepeatMs, hands.FourHoldMs, hands.ThumbHoldMs, hands.ThumbOutRatio));
         Assert.Equal((500, 1.05, 1.15, 110.0), (hands.HoldAgainMs, hands.FourDownMinRatio, hands.FourDownMeanRatio, hands.SwipeMaxAngle));
         Assert.Equal((45.0, 40.0, true), (hands.ThumbAngle, hands.FourAngle, hands.OneFinger));
         Assert.Equal((0.1, 200, 0.35, 800, 1.5, 2000), (hands.SwipeStillRange, hands.SwipeStillMs, hands.SwipeDistance, hands.SwipeMs, hands.SwipeDominance, hands.SwipeReverseMs));

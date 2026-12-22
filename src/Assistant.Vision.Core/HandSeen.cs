@@ -42,7 +42,7 @@ public sealed class HandSeen(double minScore, int holdMs)
     public const string NoHand = "no hand in view";
     public const string NoPose = "a hand, in no pose it knows";
     public const string OneFinger = "one finger: point up / down to scroll";
-    public const string TwoFingers = "two fingers: point up / down to scroll, right / left to change tab";
+    public const string TwoFingers = "two fingers: hold up / down for the top / end of the page, point right / left to change tab";
     public const string ThreeFingers = "three fingers: rest, then swipe right / left to change app";
     public const string FourFingers = "four fingers: hold straight up for Task View, point down for the desktop";
     public const string ThumbOut = "thumb out: point it left for back, right for forward";

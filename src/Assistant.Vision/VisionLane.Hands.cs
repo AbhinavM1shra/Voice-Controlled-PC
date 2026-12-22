@@ -123,6 +123,8 @@ public sealed partial class VisionLane
             TouchpadAction.Back => "Back (Alt+Left)",
             TouchpadAction.Copy => "Copy (Ctrl+C)",
             TouchpadAction.Paste => "Paste (Ctrl+V)",
+            TouchpadAction.PageTop => "Top of the page (Ctrl+Home)",
+            TouchpadAction.PageEnd => "End of the page (Ctrl+End)",
             TouchpadAction.ZoomIn => "Zoom in",
             TouchpadAction.ZoomOut => "Zoom out",
             _ => "Forward (Alt+Right)",
@@ -218,8 +220,8 @@ public sealed partial class VisionLane
         var intent = GestureIntents.ForTouchpad(e, at, _clock.NowMs);
         var line = e.Action switch
         {
-            TouchpadAction.ScrollUp => $"{(e.Gesture == FingerWag.Id ? "finger wagging, fingertip up" : "two fingers pointing up")}: scroll up {e.Amount} at {at.X},{at.Y}",
-            TouchpadAction.ScrollDown => $"{(e.Gesture == FingerWag.Id ? "finger wagging, fingertip down" : "two fingers pointing down")}: scroll down {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.ScrollUp => $"{(e.Gesture == FingerWag.Id ? "finger wagging, fingertip up" : "pointing up")}: scroll up {e.Amount} at {at.X},{at.Y}",
+            TouchpadAction.ScrollDown => $"{(e.Gesture == FingerWag.Id ? "finger wagging, fingertip down" : "pointing down")}: scroll down {e.Amount} at {at.X},{at.Y}",
             TouchpadAction.NextTab => "two fingers pointing right: next tab (Ctrl+Tab)",
             TouchpadAction.PreviousTab => "two fingers pointing left: the tab before (Ctrl+Shift+Tab)",
             TouchpadAction.NextApp => "three fingers right: next app (Alt+Tab)",
@@ -229,6 +231,8 @@ public sealed partial class VisionLane
             TouchpadAction.Back => "thumb pointing left: back (Alt+Left)",
             TouchpadAction.Copy => "rock sign held: copy (Ctrl+C)",
             TouchpadAction.Paste => "\"call me\" sign held: paste (Ctrl+V)",
+            TouchpadAction.PageTop => "two fingers held up: the top of the page (Ctrl+Home)",
+            TouchpadAction.PageEnd => "two fingers held down: the end of the page (Ctrl+End)",
             TouchpadAction.ZoomIn => $"thumb and index opened: zoom in (Ctrl+wheel) at {at.X},{at.Y}",
             TouchpadAction.ZoomOut => $"thumb and index closed: zoom out (Ctrl+wheel) at {at.X},{at.Y}",
             _ => "thumb pointing right: forward (Alt+Right)",

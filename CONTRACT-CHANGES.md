@@ -754,3 +754,7 @@ Copy and paste: vision.gesture `rock_sign` (action `copy`) and `call_sign` (acti
 intent with a new optional arg `modifier: "ctrl"` (Block 10 holds Ctrl for the wheel; direction up: in); held back as
 `no_target` where the window in front is not in `gesture.hands.zoom_apps`. Settings `copy_paste`, `copy_hold_ms`,
 `paste_hold_ms`, `zoom`, `zoom_thumb_out`, `zoom_arm_ms`, `zoom_step`, `zoom_apps`.
+
+**22 Dec 2026, two fingers held up or down** (no schema change). vision.gesture `two_finger_point` has two more actions,
+`page_top` and `page_end`: a `press_keys` intent (`["ctrl","home"]`, `["ctrl","end"]`), once a hold of
+`gesture.hands.page_hold_ms` (0: two fingers scroll, as before). `two_finger_scroll` keeps its name; one finger makes it now.

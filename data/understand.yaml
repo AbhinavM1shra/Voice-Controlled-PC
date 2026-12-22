@@ -156,7 +156,7 @@ gesture:
     face_check_ms: 500         # --gesture=hands: the face detector alone looks for a face this often
     pinch_with_mouse: false    # pinch clicks / drags at the pointer (off: hands at the keyboard read as pinches)
     seen_hold_ms: 300          # the console says what the camera sees of the hand once it holds this long (0: never)
-    # Touchpad gestures (--gesture=hands, and --gesture=all since 21 Dec 2026): one or two fingers (index, middle) pointing up / down scroll, two pointing right / left
+    # Touchpad gestures (--gesture=hands, and --gesture=all since 21 Dec 2026): one finger (index) pointing up / down scrolls; two (index, middle) held up / down go to the top / end of the page, pointing right / left
     # change tab (Ctrl+Tab / Ctrl+Shift+Tab); three fingers swiped right / left change app (Alt+Tab / Alt+Shift+Tab); four
     # held straight up: Task View (Win+Tab), pointing down: the desktop (Win+D); the thumb out pointing left: back
     # (Alt+Left), right: forward (Alt+Right). With them the open palm is no stop.
@@ -164,10 +164,11 @@ gesture:
     pose_confirm_ms: 100       # a new pose counts once seen this long (a finger misread for a frame in a fast move does not end a pose)
     engage_ms: 120             # a pose held this long before it does anything
     point_angle: 35            # fingers (or the thumb) point up, down, right or left within this many degrees of straight
-    scroll_start_ms: 250       # two fingers pointing up / down: the first wheel notch after this long ...
+    scroll_start_ms: 250       # one finger pointing up / down: the first wheel notch after this long ...
     scroll_every_ms: 180       # ... then a wheel notch this often ...
     scroll_fast_every_ms: 70   # ... and this often ...
     scroll_fast_after_ms: 1500 # ... once it has scrolled this long
+    page_hold_ms: 800          # two fingers held pointing up / down this long: the top / end of the page (Ctrl+Home / Ctrl+End), once a hold (0: they scroll as one finger does)
     tab_hold_ms: 800           # two fingers pointing right / left: a tab after this long (a hand turning as it drops: 0.6 s) ...
     tab_repeat_ms: 1000        # ... and again this often while they point (0: once)
     four_hold_ms: 800          # four fingers held straight up (Task View) or pointing down (the desktop) this long
@@ -182,7 +183,7 @@ gesture:
     zoom_apps: [Maps, Photos]  # only where the window in front's process name or title contains one of these (a browser page would zoom whole)
     thumb_angle: 45            # the thumb points left / right at this many degrees or more from up or down (thumbs up: 17-39)
     four_angle: 40             # four fingers held up / down: within this many degrees of straight (wider: Task View mid-swipe)
-    one_finger: true           # the index finger alone scrolls as two fingers do (up / down; sideways: nothing)
+    one_finger: true           # the index finger alone scrolls (up / down; sideways: nothing)
     wag: true                  # the index finger wagged (bent and straightened) scrolls, a notch a stroke: fingertip up: up; hand turned over: down
     wag_min_deg: 25            # a stroke turns back after at least this many degrees (the user's: about 50)
     wag_turns: 4               # it scrolls once this many strokes came within wag_window_ms (3: stray moves scrolled)
