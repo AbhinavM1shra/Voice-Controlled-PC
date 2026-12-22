@@ -111,3 +111,17 @@ out and the fingers folded: 5 holds in 2 runs are left (+40% and +4%). The littl
 
 **Tests:** Vision 384, Act 571, Voice 369, VoicePc 166 (2 skipped), Understand 1670, all passing. Not tried live yet: neither
 the gestures in front of the camera nor a real question.
+
+## 5. Gestures no longer blocked after an app is opened by voice
+
+**The bug:** in the run of 15:28, 281 gestures (262 scrolls, 19 key gestures) were refused with "the intent was for Code".
+Each one came after "open ..." was said, in another app than the one opened, until the next words.
+
+**Cause:** a gesture carries the last utterance's id, so Block 10 took it for a further step of "open VS Code" and held it
+to VS Code.
+
+**Fix:** (`Executor.cs`) a gesture is checked against the app that was in front when it was made, and does not change which app
+the spoken steps are for. Spoken steps, and pointing while speaking, are checked as before.
+
+**Tests:** 4 new ones; the block was reproduced before the fix. Vision 384, Act 575, Voice 369, VoicePc 166 (2 skipped),
+Understand 1670, all passing. Not tried live yet.

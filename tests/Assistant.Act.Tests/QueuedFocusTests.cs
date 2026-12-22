@@ -154,6 +154,50 @@ public class QueuedFocusTests
         Assert.Equal(ActionErrors.FocusChanged, copied.Error);
     }
 
+    /// <summary>
+    /// 22 Dec 2026 (live run 15:28): an app was opened by voice, then the user moved to another one. A gesture carries the
+    /// last utterance's id, so 281 of them were held to the opened app and blocked. A gesture is for the app of its own
+    /// snapshot; pointing while speaking is still a step of what was said.
+    /// </summary>
+    [Theory]
+    [InlineData(IntentSource.VisionGesture, 901, true)]
+    [InlineData(IntentSource.VisionGesture, 900, false)] // the app changed after the gesture's own screen read
+    [InlineData(IntentSource.SpeechPointer, 901, false)]
+    public async Task A_gesture_after_a_spoken_switch_is_for_the_app_in_front_when_it_was_made(IntentSource source, int snapshotId, bool runs)
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(2, 200, "WINWORD", "Report.docx - Word", "OpusApp");
+        var screen = new StaticScreen(fake.Screen);
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), screen: screen);
+        const int utterance = 4246;
+
+        await t.Executor.Run(Intents.Command(IntentAction.SwitchApp, args: new JsonObject { ["app"] = "word" }) with { UtteranceId = utterance }).WaitAsync(Wait);
+        fake.FocusOtherApp("ms-teams", 300, 3);
+        screen.Current = TeamsSnapshot(901);
+        var gesture = await t.Executor.Run(Intents.Command(IntentAction.Copy) with { UtteranceId = utterance, SnapshotId = snapshotId, Source = source }).WaitAsync(Wait);
+
+        Assert.Equal(runs ? ActionStatus.Done : ActionStatus.Blocked, gesture.Status);
+        Assert.Equal(runs ? ["Ctrl+C"] : [], fake.Input.Pressed);
+    }
+
+    [Fact]
+    public async Task A_gesture_between_two_spoken_steps_does_not_change_the_app_they_are_for()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(2, 200, "WINWORD", "Report.docx - Word", "OpusApp");
+        var screen = new StaticScreen(fake.Screen);
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), screen: screen);
+        const int utterance = 4247;
+        Intent Switch(string app) => Intents.Command(IntentAction.SwitchApp, args: new JsonObject { ["app"] = app }) with { UtteranceId = utterance };
+
+        await t.Executor.Run(Switch("word")).WaitAsync(Wait);
+        await t.Executor.Run(Switch("outlook") with { Source = IntentSource.VisionGesture }).WaitAsync(Wait);
+        var copied = await t.Executor.Run(Intents.Command(IntentAction.Copy) with { UtteranceId = utterance }).WaitAsync(Wait);
+
+        Assert.Equal(ActionErrors.FocusChanged, copied.Error); // Outlook is in front; the spoken steps are for Word
+        Assert.Empty(fake.Input.Pressed);
+    }
+
     [Fact]
     public void Recent_snapshots_keep_the_last_ones_and_forget_the_oldest()
     {

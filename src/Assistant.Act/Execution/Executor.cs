@@ -526,7 +526,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             note = e.ToString();
         }
 
-        if (context.InFront is { } inFront)
+        if (context.InFront is { } inFront && intent.Source != IntentSource.VisionGesture)
         {
             lock (_lock) _broughtUp = (intent.UtteranceId, inFront);
         }
@@ -542,12 +542,14 @@ public sealed class Executor : IDisposable, IIntentRunner
     /// reads (the focus moved while the intent waited in the queue, or the next utterance started),
     /// else the app of the screen Block 9 asked on. Null when none is known (no screen
     /// model, or the snapshot was forgotten): the check is skipped and logged.
+    /// A gesture is no step of an utterance, though it carries the last one's id (22 Dec 2026: after "open VS Code"
+    /// every gesture in another app was blocked until the next words): only its own snapshot counts.
     /// </summary>
     private FocusedApp? ExpectedApp(Intent intent, ScreenSnapshot? latest, ScreenSnapshot? askedOn)
     {
         lock (_lock)
         {
-            if (_broughtUp is { } up && up.UtteranceId == intent.UtteranceId) return up.App;
+            if (_broughtUp is { } up && up.UtteranceId == intent.UtteranceId && intent.Source != IntentSource.VisionGesture) return up.App;
         }
         var own = latest is not null && latest.SnapshotId == intent.SnapshotId ? latest : FindSnapshot(intent.SnapshotId);
         if (own is not null) return own.FocusedApp;
