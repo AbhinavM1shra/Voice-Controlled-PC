@@ -59,6 +59,22 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     public IReadOnlyList<SayGroup> WhatCanISay() => [new("Apps", [new("open <app>", ""), new("close window", "It asks first")]), new("Tips", [new("stop", "Stops what is running")])];
 
     /// <summary>The real ones, but only in memory.</summary>
+    public IReadOnlyList<MicrophoneChoice>? Microphones { get; private set; }
+
+    public event Action? MicrophonesChanged;
+
+    /// <summary>What is plugged in from now on.</summary>
+    public void PlugIn(params MicrophoneChoice[] microphones)
+    {
+        Microphones = microphones;
+        MicrophonesChanged?.Invoke();
+    }
+
+    /// <summary>What the next test of the microphone says.</summary>
+    public TaskCompletionSource<MicrophoneHears?> Hears { get; set; } = new();
+
+    public Task<MicrophoneHears?> TestMicrophoneAsync() => Hears.Task;
+
     public IYourWords YourWords { get; init; } = new RealYourWords(new Voice.UserFiles(null), _ => { });
 
     public bool IsPretend => false;

@@ -8,7 +8,8 @@ namespace Assistant.App;
 
 /// <summary>
 /// For buttons with nothing behind them in this stage: <c>app:NotYet.Tip="True"</c> shows "Not working yet" under the button
-/// for two seconds when it is clicked.
+/// for two seconds when it is clicked. <c>app:NotYet.WithoutCommand="True"</c> is for a button that has a command only in the real
+/// app: it shows the same while there is none.
 /// </summary>
 internal static class NotYet
 {
@@ -20,6 +21,18 @@ internal static class NotYet
         if ((bool)e.NewValue) button.Click += OnClick;
         else button.Click -= OnClick;
     }));
+
+    public static readonly DependencyProperty WithoutCommandProperty = DependencyProperty.RegisterAttached("WithoutCommand", typeof(bool), typeof(NotYet), new PropertyMetadata(false, (o, e) =>
+    {
+        if (o is not ButtonBase button) return;
+        button.Click += (_, _) =>
+        {
+            if (button.Command is null) Show(button);
+        };
+    }));
+
+    public static bool GetWithoutCommand(DependencyObject o) => (bool)o.GetValue(WithoutCommandProperty);
+    public static void SetWithoutCommand(DependencyObject o, bool value) => o.SetValue(WithoutCommandProperty, value);
 
     public static bool GetTip(DependencyObject o) => (bool)o.GetValue(TipProperty);
     public static void SetTip(DependencyObject o, bool value) => o.SetValue(TipProperty, value);

@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace Assistant.App.ViewModels;
 
 /// <summary>Something the user can set.</summary>
@@ -56,10 +58,16 @@ internal sealed class Choice : Setting
 {
     private Option _selected;
 
-    public Choice(IReadOnlyList<string> names, string selected)
+    public Choice(IReadOnlyList<string> names, string selected) : this([.. names.Select(n => (n, n))], selected)
     {
-        Options = [.. names.Select(n => new Option(this, n))];
-        _selected = Options.First(o => o.Name == selected);
+    }
+
+    /// <param name="options">What each is saved as, and what it is called on the page.</param>
+    /// <param name="selected">What the selected one is saved as.</param>
+    public Choice(IReadOnlyList<(string Id, string Name)> options, string selected)
+    {
+        Options = [.. options.Select(o => new Option(this, o.Id, o.Name))];
+        _selected = Options.First(o => o.Id == selected);
     }
 
     /// <summary>The first name is selected to start with.</summary>
@@ -67,7 +75,7 @@ internal sealed class Choice : Setting
     {
     }
 
-    public IReadOnlyList<Option> Options { get; }
+    public ObservableCollection<Option> Options { get; }
 
     public Option Selected
     {
@@ -85,8 +93,28 @@ internal sealed class Choice : Setting
     /// <summary>Selects the option with this name.</summary>
     public void Select(string name) => Selected = Options.First(o => o.Name == name);
 
-    internal sealed class Option(Choice choice, string name) : Observable
+    /// <summary>Selects the option that is saved as this.</summary>
+    public void SelectId(string id) => Selected = Options.First(o => o.Id == id);
+
+    /// <summary>Other options than before, such as the microphones that are on now. The selected one stays, and has to be one of them.</summary>
+    public void Offer(IReadOnlyList<(string Id, string Name)> options)
     {
+        for (var i = Options.Count - 1; i >= 0; i--)
+            if (!options.Contains((Options[i].Id, Options[i].Name))) Options.RemoveAt(i);
+        for (var i = 0; i < options.Count; i++)
+        {
+            var at = i;
+            while (at < Options.Count && Options[at].Id != options[i].Id) at++;
+            if (at == Options.Count) Options.Insert(i, new Option(this, options[i].Id, options[i].Name));
+            else if (at != i) Options.Move(at, i);
+        }
+        SelectId((Options.Contains(_selected) ? _selected : Options.FirstOrDefault(o => o.Id == _selected.Id) ?? Options[0]).Id);
+    }
+
+    internal sealed class Option(Choice choice, string id, string name) : Observable
+    {
+        public string Id => id;
+
         public string Name => name;
 
         public bool IsSelected

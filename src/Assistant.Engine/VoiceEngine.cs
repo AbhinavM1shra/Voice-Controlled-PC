@@ -114,6 +114,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     private VoiceOptions _options;
     private bool _longerRequests = true;
     private bool _barWanted = true;
+    private bool _sounds = true;
     private BarKeeper? _bar;
     private bool _stopAsked;
     private EngineParts? _parts;
@@ -326,6 +327,35 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// <see cref="Paused"/> follows. Nothing happens while the engine does not run.
     /// </summary>
     public void SetPaused(bool on) => _parts?.Session.PausePressed(on);
+
+    /// <summary>Sounds when it starts listening, asks, or can't do something. They come from the bar, so there are none while it is hidden.</summary>
+    public bool Sounds
+    {
+        get
+        {
+            lock (_gate) return _sounds;
+        }
+    }
+
+    /// <summary>Counts at once: a bar that is shown is replaced by one with the state of this moment.</summary>
+    public void SetSounds(bool on)
+    {
+        BarKeeper? bar;
+        lock (_gate)
+        {
+            if (_sounds == on) return;
+            _sounds = on;
+            bar = _bar;
+        }
+        bar?.Renew();
+    }
+
+    /// <summary>
+    /// Listens to the microphone for up to 5 seconds and says how loud it was; null while the engine does not run. Nothing that is
+    /// said meanwhile is done, typed or recorded.
+    /// </summary>
+    public async Task<MicrophoneTest?> TestMicrophoneAsync(CancellationToken stop = default) =>
+        _parts is { } parts && State == EngineState.Ready ? await parts.TestMicrophoneAsync(TimeSpan.FromSeconds(5), stop).ConfigureAwait(false) : null;
 
     /// <summary>
     /// After the PC was asleep: uses each part once and says which of them no longer answer ("the microphone"); empty when all do.

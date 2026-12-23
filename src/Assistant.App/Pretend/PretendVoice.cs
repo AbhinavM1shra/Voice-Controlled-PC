@@ -53,6 +53,16 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [];
 
+    public IReadOnlyList<MicrophoneChoice>? Microphones => null;
+
+    public event Action? MicrophonesChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public Task<MicrophoneHears?> TestMicrophoneAsync() => Task.FromResult<MicrophoneHears?>(null);
+
     public IYourWords YourWords => app.YourWords;
 
     public bool IsPretend => true;

@@ -77,3 +77,12 @@ told something, not when it was said. And while the bar is hidden there are no s
 because both come from the bar.
 
 **Priority:** medium, for people who hide the bar and use a screen reader.
+
+## 7. The bar at the bottom of the screen (24 Dec 2026, the app)
+
+**Wanted:** `FeedbackBarOptions.Position`: top, as now, or bottom, above the taskbar. The history and "What can I say" then
+open upwards.
+
+**Now:** the bar is always at the top. The setting "Bar position" in the app says "Coming later".
+
+**Priority:** low, together with the bar's new look.

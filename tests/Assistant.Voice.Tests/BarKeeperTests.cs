@@ -61,6 +61,26 @@ public class BarKeeperTests : IBarOwner
         Assert.Equal(3, _bars.Count);
     }
 
+    /// <summary>Sounds on or off: his bar only reads that when it opens.</summary>
+    [Fact]
+    public async Task Another_bar_takes_its_place_with_the_state_of_that_moment()
+    {
+        _keeper.Renew(); // there is none
+        await _keeper.ShowAsync();
+        _feed.ModeChanged(Mode.Dictation, chosen: true);
+        _keeper.Renew();
+        Assert.True(_keeper.IsShown);
+        await _keeper.ShowAsync();
+        Assert.Equal((2, RecognitionMode.Dictation), (_bars.Count, Shown.Mode));
+        Assert.True(_bars[0].Closed.IsCompleted);
+        Assert.Equal(["shown"], _news); // for the user nothing has changed
+
+        _keeper.Hide();
+        _keeper.Renew(); // it stays hidden
+        Assert.False(_keeper.IsShown);
+        Assert.Equal(2, _bars.Count);
+    }
+
     [Fact]
     public async Task Nothing_goes_to_the_bar_that_was_hidden()
     {

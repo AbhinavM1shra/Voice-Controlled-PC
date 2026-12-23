@@ -39,7 +39,7 @@ public sealed class LaterTests : IDisposable
     [Theory]
     [InlineData("settings/01-home", "")]
     [InlineData("settings/03-features", "Longer requests|Face and hands")]
-    [InlineData("settings/04-general", "Hands-free|Ignore other people’s voices|Windows|Light|Dark")]
+    [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Sounds|Windows|Light|Dark")]
     public void Of_the_other_pages_only_what_is_connected_works(string screen, string works) => Real(screen, stage =>
     {
         var page = Look.All<Pages.SettingsPage>(stage.View).Single();

@@ -18,6 +18,8 @@ public sealed record VoiceOptions
     /// <summary>Replay a 16 kHz WAV file instead of the microphone (for tests); exits when it ends.</summary>
     public string? WavPath { get; init; }
     public string? TalkKey { get; init; }
+    /// <summary>Windows' id of the microphone the user chose; null: Windows' default, which is also used while that one isn't there.</summary>
+    public string? MicrophoneId { get; init; }
     public bool Act { get; init; } = true;
     /// <summary>Development only: also write the words to the utterance log (never by default).</summary>
     public bool LogWords { get; init; }

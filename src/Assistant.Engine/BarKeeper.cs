@@ -108,6 +108,18 @@ internal sealed class BarKeeper : IAsyncDisposable
         _owner.OnBarChanged();
     }
 
+    /// <summary>Puts another bar in place of the one that is shown, with the state of this moment: some of its options are only read when it opens.</summary>
+    public void Renew()
+    {
+        lock (_gate)
+        {
+            if (_stopped || (_bar is null && _forNewBar is null)) return;
+            if (_bar is { } bar) _work = After(_work, () => bar.DisposeAsync().AsTask());
+            _bar = null;
+            Open();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         _feed.Published -= OnEvent;

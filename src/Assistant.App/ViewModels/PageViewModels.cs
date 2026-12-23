@@ -1,5 +1,9 @@
 using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
+using Assistant.App.Dialogs;
+using Assistant.App.Engine;
 using Assistant.App.Pretend;
 
 namespace Assistant.App.ViewModels;
@@ -43,11 +47,19 @@ internal sealed class HomeViewModel : Observable
 }
 
 /// <summary>General: talking to it, and the app itself.</summary>
-internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings, string talkKey)
+/// <param name="live">The real settings; null with pretend data.</param>
+internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings, LiveSettings? live)
 {
-    public Choice Microphone => app.Microphone;
+    public Choice Microphone => settings.Microphone;
 
-    public string TalkKey => talkKey;
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? TestMicrophone { get; } = live is null ? null : new RelayCommand(() => _ = live.TestMicrophoneAsync());
+
+    public Choice TalkKey => settings.TalkKey;
+
+    /// <summary>Chooses another one in a window of its own; null with pretend data.</summary>
+    public ICommand? ChangeTalkKey { get; } = live is null ? null : new RelayCommand<DependencyObject>(from =>
+        DialogWindow.Show(from, "talk-key", new TalkKeyView { DataContext = new TalkKeyViewModel(settings.TalkKey, TalkKeys.Offered()) }, TalkKeyView.Size));
 
     public Switch HandsFree => settings.HandsFree;
 
@@ -57,7 +69,7 @@ internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings setting
 
     public Choice BarPosition => app.BarPosition;
 
-    public Switch Sounds => app.Sounds;
+    public Switch Sounds => settings.Sounds;
 
     /// <summary>Windows, Light or Dark. It changes the colours right away, also with pretend data.</summary>
     public Choice Appearance => settings.Appearance;

@@ -133,7 +133,7 @@
             <t:Stack Orientation="Horizontal" Gap="16" Margin="{TemplateBinding Padding}">
               <t:Stack t:Stack.Fill="True" Gap="2" VerticalAlignment="Center">
                 <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding t:Ui.Title}" TextWrapping="Wrap" />
-                <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding t:Ui.Help}" TextWrapping="Wrap" />
+                <TextBlock x:Name="Help" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding t:Ui.Help}" TextWrapping="Wrap" />
               </t:Stack>
               <TextBlock x:Name="Note" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding t:Ui.Note}"
                          VerticalAlignment="Center" />
@@ -143,6 +143,9 @@
             </t:Stack>
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="t:Ui.Help" Value="">
+              <Setter TargetName="Help" Property="Visibility" Value="Collapsed" />
+            </Trigger>
             <Trigger Property="t:Ui.Note" Value="{x:Null}">
               <Setter TargetName="Note" Property="Visibility" Value="Collapsed" />
             </Trigger>

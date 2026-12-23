@@ -81,6 +81,18 @@ internal sealed record VoiceSettings(bool HandsFree = false, bool IgnoreOthers =
 /// <param name="Name">For the user, also while it isn't connected.</param>
 internal sealed record MicrophoneChoice(string Id, string Name);
 
+/// <summary>What the microphone gave while it was tested.</summary>
+internal enum MicrophoneHears
+{
+    /// <summary>The user, loud enough.</summary>
+    You,
+
+    /// <summary>Something, but very quiet.</summary>
+    Little,
+
+    Nothing,
+}
+
 /// <summary>Things to say that belong together.</summary>
 internal sealed record SayGroup(string Title, IReadOnlyList<SayItem> Items);
 
@@ -131,6 +143,18 @@ internal interface IVoice
 
     /// <summary>Shows the status bar or takes it away. Without it voice still works, and a question brings it back.</summary>
     void ShowBar(bool on);
+
+    /// <summary>The microphones that are on now, in Windows' order; null: not known yet.</summary>
+    IReadOnlyList<MicrophoneChoice>? Microphones { get; }
+
+    /// <summary><see cref="Microphones"/> are others. Raised on any thread.</summary>
+    event Action? MicrophonesChanged;
+
+    /// <summary>
+    /// Listens to how loud the microphone is, for up to 5 seconds. What is said meanwhile is not recorded, and nothing is done
+    /// with it. Null: voice control does not run.
+    /// </summary>
+    Task<MicrophoneHears?> TestMicrophoneAsync();
 
     /// <summary>Everything that can be said now, as the bar's "What can I say" lists it. Empty while the engine does not run.</summary>
     IReadOnlyList<SayGroup> WhatCanISay();

@@ -10,7 +10,7 @@ namespace Assistant.App;
 
 /// <summary>
 /// The links of the design: <c>app:Go.To="settings/10-updates"</c> on a button opens that screen, by its file name in
-/// design/ui-v8. A screen that is not built yet gives the tip "Not working yet".
+/// design/ui-v8. A screen that is not built yet gives the tip "Not working yet". A button that has a command does that.
 /// </summary>
 internal static class Go
 {
@@ -27,6 +27,7 @@ internal static class Go
     private static void OnClick(object sender, RoutedEventArgs e)
     {
         var button = (ButtonBase)sender;
+        if (button.Command is not null) return;
         if (!Open(button, GetTo(button)!)) NotYet.Show(button);
     }
 

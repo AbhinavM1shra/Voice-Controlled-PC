@@ -20,6 +20,7 @@ internal sealed class LiveSettings
     private AppSettings _now;
     private VoiceNow _seen;
     private bool _following;
+    private string _missing = "";
 
     public LiveSettings(SettingsFile file, IVoice voice)
     {
@@ -28,6 +29,9 @@ internal sealed class LiveSettings
         Shown.Appearance.PropertyChanged += (_, _) => Save(_now with { Appearance = Enum.Parse<Appearance>(Shown.Appearance.Selected.Name) });
         _parts =
         [
+            OneOf(Shown.Microphone, s => s.Microphone?.Id ?? "", (s, m) => s with { Microphone = m.Id.Length > 0 ? new MicrophoneChoice(m.Id, m.Name) : null }),
+            OneOf(Shown.TalkKey, s => s.TalkKey, (s, key) => s with { TalkKey = key.Id }),
+            OnOff(Shown.Sounds, s => s.Sounds, (s, on) => s with { Sounds = on }),
             OnOff(Shown.HandsFree, s => s.HandsFree, (s, on) => s with { HandsFree = on }),
             OnOff(Shown.IgnoreOthers, s => s.IgnoreOthers, (s, on) => s with { IgnoreOthers = on }),
             OnOff(Shown.LongerRequests, s => s.LongerRequests, (s, on) => s with { LongerRequests = on }),
@@ -35,6 +39,8 @@ internal sealed class LiveSettings
         ];
         var window = Dispatcher.CurrentDispatcher;
         voice.Changed += () => window.BeginInvoke(Follow);
+        voice.MicrophonesChanged += () => window.BeginInvoke(OfferMicrophones);
+        OfferMicrophones();
         file.Changed += () => window.BeginInvoke(() => ProblemChanged?.Invoke());
     }
 
@@ -93,11 +99,60 @@ internal sealed class LiveSettings
                 part.Show(voice);
             }
             if (voice != _now.Voice) Save(_now with { Voice = voice });
+            SayWhereTheMicrophoneIs();
         }
         finally
         {
             _following = false;
         }
+    }
+
+    /// <summary>The microphones that are on now, and the chosen one also while it isn't there.</summary>
+    private void OfferMicrophones()
+    {
+        if (_voice.Microphones is not { } there) return;
+        _following = true;
+        try
+        {
+            var chosen = _now.Voice.Microphone;
+            Shown.Microphone.Offer([("", ConnectedSettings.DefaultMicrophone), .. there.Select(m => (m.Id, m.Name)),
+                .. chosen is not null && !there.Any(m => IsSame(m, chosen)) ? ((string, string)[])[(chosen.Id, chosen.Name)] : []]);
+        }
+        finally
+        {
+            _following = false;
+        }
+        SayWhereTheMicrophoneIs();
+    }
+
+    private void SayWhereTheMicrophoneIs()
+    {
+        var setting = Shown.Microphone;
+        var missing = _voice.Microphones is { } there && _now.Voice.Microphone is { } chosen && !there.Any(m => IsSame(m, chosen))
+            ? $"“{chosen.Name}” isn’t connected, so it uses Windows’ default" : "";
+        // Other words about it, such as that it starts again, are more important.
+        if (setting.Says.Length > 0 && setting.Says != _missing) return;
+        setting.Says = _missing = missing;
+    }
+
+    private static bool IsSame(MicrophoneChoice one, MicrophoneChoice other) => one.Id.Equals(other.Id, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>"Test" next to the microphone: listens for a moment, and says in the row what it heard.</summary>
+    public async Task TestMicrophoneAsync()
+    {
+        var setting = Shown.Microphone;
+        if (!setting.CanChange) return; // it is being tested, or starts again
+        setting.CanChange = false;
+        setting.Says = "Listening. Say something";
+        var hears = await _voice.TestMicrophoneAsync();
+        setting.CanChange = !_voice.Now.IsRestarting;
+        setting.Says = hears switch
+        {
+            MicrophoneHears.You => "It hears you",
+            MicrophoneHears.Little => "Very quiet. Move closer or turn it up in Windows",
+            MicrophoneHears.Nothing => "No sound",
+            _ => $"This needs {AppInfo.Name}, and it isn’t running",
+        };
     }
 
     /// <summary>One setting of the engine, and where it is on the pages.</summary>
@@ -115,6 +170,15 @@ internal sealed class LiveSettings
         return new Part(shown, s => get(s) ? "on" : "off", s => shown.IsOn = get(s), NeedsRestart(s => set(s, !get(s))));
     }
 
+    private Part OneOf(Choice shown, Func<VoiceSettings, string> get, Func<VoiceSettings, Choice.Option, VoiceSettings> set)
+    {
+        shown.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Choice.Selected)) Use(shown, s => set(s, shown.Selected));
+        };
+        return new Part(shown, s => $"“{shown.Options.FirstOrDefault(o => o.Id == get(s))?.Name}”", s => shown.SelectId(get(s)), NeedsRestart(s => set(s, new Choice.Option(shown, "another", "another"))));
+    }
+
     // Asked of the settings themselves, which know it.
     private static bool NeedsRestart(Func<VoiceSettings, VoiceSettings> change) => change(new VoiceSettings()).NeedsRestartFrom(new VoiceSettings());
 
@@ -124,6 +188,7 @@ internal sealed class LiveSettings
         if (_following) return;
         shown.Says = "";
         Save(_now with { Voice = change(_now.Voice) });
+        SayWhereTheMicrophoneIs();
         _voice.Use(_now.Voice);
     }
 

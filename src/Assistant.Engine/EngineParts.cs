@@ -125,6 +125,7 @@ internal sealed class EngineParts
             HandsFree = options.HandsFree,
             WavPath = options.WavPath,
             TalkKey = options.TalkKey,
+            MicrophoneId = options.MicrophoneId,
             LiveCaptions = options.LiveCaptions,
             EarlyDecode = options.EarlyDecode,
             DecodeWhileSpeaking = data.Config.Dictation.DecodeWhileSpeaking,
@@ -216,7 +217,9 @@ internal sealed class EngineParts
         var bar = started.Add("bar", feed is null ? null : new BarKeeper(feed, engine, async mode => new BarWindow(await FeedbackBar.StartAsync(new FeedbackBarOptions
         {
             Activation = speech.Activation,
-            TalkKeyName = speech.TalkKeyName,
+            Earcons = engine.Sounds,
+            // "Right Shift" in the app, "RightShift" in the console as always.
+            TalkKeyName = engine.Host.Window is null ? speech.TalkKeyName : engine.TalkKeyName,
             StartMode = mode?.Mode ?? global::VoicePc.RecognitionMode.Command,
             FollowsFocus = mode is not { Policy: global::VoicePc.Routing.ModePolicy.Manual },
             OnStop = () => { _ = session.StopPressedAsync(); },
@@ -396,6 +399,34 @@ internal sealed class EngineParts
         { State: MicrophoneState.Stopped, Detail: { Length: > 0 } why and not "End of file" } => new EngineProblem(EngineProblemKind.Stopped, $"It no longer listens. {why}"),
         _ => null,
     };
+
+    /// <summary>
+    /// Listens to how loud the microphone is, for up to <paramref name="longest"/>. Meanwhile nothing that is said is taken for a
+    /// command or a dictation, and nothing is recorded: his "mute", for when the assistant itself speaks.
+    /// </summary>
+    public async Task<MicrophoneTest> TestMicrophoneAsync(TimeSpan longest, CancellationToken stop)
+    {
+        var test = new LevelTest();
+        var heard = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Hear(SpeechEvent e)
+        {
+            if (e is not InputLevel level) return;
+            test.Take(level); // only ever on his one thread
+            if (test.HearsYou) heard.TrySetResult();
+        }
+        Speech.Activation.BeginPlayback();
+        Speech.OnEvent += Hear;
+        try
+        {
+            await Task.WhenAny(heard.Task, Task.Delay(longest, stop)).ConfigureAwait(false);
+            return test.Result;
+        }
+        finally
+        {
+            Speech.OnEvent -= Hear;
+            Speech.Activation.EndPlayback();
+        }
+    }
 
     /// <summary>
     /// After the PC was asleep: what no longer answers, in words for a person. Each part is really used: a sound level comes from

@@ -13,7 +13,10 @@ internal static class Row
     {
         if (o is not SettingsRow row) return;
         if ((string?)e.OldValue is null or "") row.SetValue(OwnHelpProperty, row.Help);
-        row.Help = (string?)e.NewValue is { Length: > 0 } words ? words : (string)row.GetValue(OwnHelpProperty);
+        var words = (string?)e.NewValue ?? "";
+        row.Help = words.Length > 0 ? words : (string)row.GetValue(OwnHelpProperty);
+        // It is news: a screen reader does not look there by itself.
+        if (words.Length > 0 && row.IsVisible) Announce.Say(row, words);
     }));
 
     /// <summary>

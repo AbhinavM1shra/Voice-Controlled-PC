@@ -29,6 +29,9 @@ public sealed record VoicePcOptions
     /// <summary>The talk key, as the partner's KeyNames reads it ("RightShift", "F9"); null: Right Shift.</summary>
     public string? TalkKey { get; init; }
 
+    /// <summary>Windows' id of the microphone the user chose (<see cref="Microphone"/>); null: Windows' default, which is also used while that one isn't there.</summary>
+    public string? MicrophoneId { get; init; }
+
     /// <summary>20 Dec 2026: from this length on, another key must come twice to throw away what was said; null: once is enough.</summary>
     public TimeSpan? ConfirmDiscardAfter { get; init; }
 
@@ -298,7 +301,9 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             if (options.HandsFree || replay) activation.SetHandsFree(true);
             IAudioSource source = replay
                 ? new WavFileSource(options.WavPath!, realTime: true)
-                : new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
+                : options.MicrophoneId is { } chosen ? new ChosenMicrophone(chosen, WindowsMicrophones.ReadNow(), Capture)
+                : Capture(null);
+            IAudioSource Capture(string? id) => new WasapiSpeechCapture(new WasapiCaptureOptions { DeviceId = id, Category = options.MicMode });
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
             var limits = new ListeningOptions { EarlyDecode = options.EarlyDecode, ReleasePad = options.ReleasePad, DecodeWhileSpeaking = options.DecodeWhileSpeaking };
             listening = new ListeningHost(source, vad, activation, limits);

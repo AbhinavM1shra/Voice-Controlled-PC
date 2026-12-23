@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Threading;
+using Assistant.Speech.VoicePc;
 using Assistant.Voice;
 
 namespace Assistant.App.Engine;
@@ -19,6 +20,7 @@ internal sealed class RealVoice : IVoice
     private readonly Func<VoiceSettings, Action<string>, VoiceEngine> _make;
     private readonly EngineTurn? _turn;
     private readonly RealYourWords _yourWords;
+    private readonly IMicrophones? _microphones;
     private readonly Lock _gate = new();
     private readonly Queue<string> _lines = new();
     private VoiceEngine _engine;
@@ -35,9 +37,16 @@ internal sealed class RealVoice : IVoice
     /// <param name="make">Makes an engine with these settings, which prints to what it is given. An engine starts once, so each start needs a new one.</param>
     /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
     /// <param name="files">What the user has added and taught, for each engine and for our pages. Null in tests: only in memory.</param>
-    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null, UserFiles? files = null)
+    /// <param name="microphones">Windows' microphones, for the list on the page. Null in tests: none are known.</param>
+    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null, UserFiles? files = null, IMicrophones? microphones = null)
     {
         _yourWords = new RealYourWords(files ?? new UserFiles(null), Keep);
+        _microphones = microphones;
+        if (microphones is not null)
+        {
+            microphones.Changed += OnMicrophones;
+            microphones.Ready.ContinueWith(_ => OnMicrophones(), TaskScheduler.Default);
+        }
         (_make, _turn, _running, _wanted) = (make, turn, settings, settings);
         // From now on, so that a console that starts now finds it.
         _turn?.Take();
@@ -56,7 +65,7 @@ internal sealed class RealVoice : IVoice
         var ours = Dispatcher.CurrentDispatcher;
         var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
         var files = new UserFiles(folder);
-        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files), settings, new EngineTurn(EngineProgram.App), files);
+        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones());
     }
 
     private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files)
@@ -68,8 +77,9 @@ internal sealed class RealVoice : IVoice
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.FaceAndHands) options.Add("--gesture");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true }, new EngineHost { Print = print, Window = window, Files = files });
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, MicrophoneId = s.Microphone?.Id, TalkKey = s.TalkKey }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
+        engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);
         return engine;
     }
@@ -183,6 +193,21 @@ internal sealed class RealVoice : IVoice
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [.. _engine.WhatCanISay().Select(g => new SayGroup(g.Title, [.. g.Items.Select(i => new SayItem(i.Words, i.Note))]))];
 
+    public IReadOnlyList<MicrophoneChoice>? Microphones => _microphones is { Ready.IsCompleted: true } ? [.. _microphones.Now.Select(m => new MicrophoneChoice(m.Id, m.Name))] : null;
+
+    public event Action? MicrophonesChanged;
+
+    // Away from the windows' thread, because it waits for the engine's lock.
+    public Task<MicrophoneHears?> TestMicrophoneAsync() => Task.Run<MicrophoneHears?>(async () => await _engine.TestMicrophoneAsync().ConfigureAwait(false) switch
+    {
+        MicrophoneTest.HearsYou => MicrophoneHears.You,
+        MicrophoneTest.VeryQuiet => MicrophoneHears.Little,
+        MicrophoneTest.NoSound => MicrophoneHears.Nothing,
+        _ => null,
+    });
+
+    private void OnMicrophones() => MicrophonesChanged?.Invoke();
+
     public IYourWords YourWords => _yourWords;
 
     public bool IsPretend => false;
@@ -202,6 +227,7 @@ internal sealed class RealVoice : IVoice
                 await work.ConfigureAwait(false);
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 _turn?.Dispose();
+                _microphones?.Dispose();
                 await _yourWords.SavedAsync().ConfigureAwait(false);
             });
         }
@@ -226,6 +252,7 @@ internal sealed class RealVoice : IVoice
     /// <summary>The settings that need no new start.</summary>
     private void ApplyAtOnce(VoiceSettings settings)
     {
+        _engine.SetSounds(settings.Sounds);
         // The engine changes these two itself as well, so it is asked how they are.
         if (settings.HandsFree != _engine.HandsFree) _engine.SetHandsFree(settings.HandsFree);
         if (settings.IsBarShown != _engine.BarShown) _engine.ShowBar(settings.IsBarShown);

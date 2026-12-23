@@ -9,16 +9,16 @@
     <t:Column>
       <t:Card Title="Talking">
         <t:RowList>
-          <t:SettingsRow Title="Microphone" Help="The one it listens to">
+          <t:SettingsRow Title="Microphone" app:Later.Works="True" Help="The one it listens to" app:Row.Says="{Binding Microphone.Says}">
             <t:Controls>
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/13-test-your-microphone" />
-              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/13-test-your-microphone" Command="{Binding TestMicrophone}" app:Row.CanChange="{Binding Microphone.CanChange}" />
+              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" ToolTip="{Binding Microphone.Selected}" app:Row.CanChange="{Binding Microphone.CanChange}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Talk key" Help="Hold it, speak, then let go">
+          <t:SettingsRow Title="Talk key" app:Later.Works="True" Help="Hold it, speak, then let go" app:Row.Says="{Binding TalkKey.Says}">
             <t:Controls>
-              <TextBlock Style="{DynamicResource Text.Label}" Text="{Binding TalkKey}" />
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+              <TextBlock Style="{DynamicResource Text.Label}" Text="{Binding TalkKey.Selected}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.WithoutCommand="True" Command="{Binding ChangeTalkKey}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.CanChange="{Binding TalkKey.CanChange}" />
             </t:Controls>
           </t:SettingsRow>
           <t:SettingsRow Title="Hands-free" app:Later.Works="True" Help="Listens all the time. You can also tap the talk key twice">
@@ -39,7 +39,7 @@
           <t:SettingsRow Title="Bar position" Help="Where the status bar sits">
             <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding BarPosition.Options}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Sounds" Help="When it starts listening, asks or can’t do something">
+          <t:SettingsRow Title="Sounds" app:Later.Works="True" Help="When it starts listening, asks or can’t do something">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Sounds.IsOn}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Appearance" app:Later.Works="True">
