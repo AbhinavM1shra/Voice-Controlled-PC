@@ -5,6 +5,10 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Assistant.Theme;
 
+// They all share the one thread below. While a test there waits for the window, WPF runs what else is waiting for that
+// thread: another class's test then starts in the middle of the first one, and swaps the colours under it.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Assistant.App.Tests;
 
 /// <summary>One thread with the app's resources loaded. WPF objects belong to the thread that made them, so every test runs its WPF part here.</summary>
