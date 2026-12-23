@@ -28,4 +28,9 @@
     <Using Include="System.IO" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- A web server for the downloads. -->
+    <Compile Include="..\Assistant.Voice.Tests\SmallServer.cs" Link="SmallServer.cs" />
+  </ItemGroup>
+
 </Project>

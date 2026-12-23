@@ -44,6 +44,9 @@ public sealed record VoiceOptions
     public bool Bar { get; init; } = true;
     /// <summary>Block 6b: check the model (starting it if need be), ask it a test question, then exit.</summary>
     public bool CheckSlm { get; init; }
+    /// <summary>The app: where each kind of model is (24 Dec 2026); null: they are looked for as always.</summary>
+    public ModelPlaces? Models { get; init; }
+
     /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
     public bool StartSlm { get; init; } = true;
     /// <summary>

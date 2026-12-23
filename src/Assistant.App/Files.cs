@@ -12,6 +12,13 @@ internal static class Files
         return window.ShowDialog() == true ? window.FileName : null;
     };
 
+    /// <summary>A folder, which the window can also make. Null: the user has changed their mind.</summary>
+    public static Func<string, string?> Folder { get; set; } = title =>
+    {
+        var window = new OpenFolderDialog { Title = title };
+        return window.ShowDialog() == true ? window.FolderName : null;
+    };
+
     /// <summary>One to write: a title, a name to start with and the filter. Windows asks before it takes the place of another.</summary>
     public static Func<string, string, string, string?> Save { get; set; } = (title, name, filter) =>
     {

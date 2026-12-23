@@ -1,6 +1,7 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="0"
              Heading="A file didn’t arrive properly"
@@ -10,9 +11,21 @@
              Main="Download it again" MainTo="set-up/07-installing">
   <t:Card>
     <t:Stack Gap="{DynamicResource Gap.Cards}">
-      <t:DoneLine Text="Talking and typing" />
-      <t:DoneLine Text="Face and hands" />
-      <t:DoneLine Text="Longer requests: 1 file to download again" IsProblem="True" />
+      <t:Repeater ItemsSource="{Binding Installing}" Focusable="False" app:Row.IsThere="{Binding IsReal}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <t:Stack Gap="{DynamicResource Gap.Cards}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </t:Repeater>
+      <t:DoneLine Text="Talking and typing" app:Row.IsThere="{Binding IsPretend}" />
+      <t:DoneLine Text="Face and hands" app:Row.IsThere="{Binding IsPretend}" />
+      <t:DoneLine Text="Longer requests: 1 file to download again" IsProblem="True" app:Row.IsThere="{Binding IsPretend}" />
     </t:Stack>
   </t:Card>
 </s:SetUpPage>

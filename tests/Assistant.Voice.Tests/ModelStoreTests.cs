@@ -1,0 +1,232 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using Assistant.Understand;
+
+namespace Assistant.Voice.Tests;
+
+/// <summary>Part C, steps 3 and 5: what the app does with models, and where. The models are made up and small, and come from our own small server.</summary>
+public sealed class ModelStoreTests : IDisposable
+{
+    private readonly string _own = Directory.CreateTempSubdirectory("assistant-voice-tests-").FullName;
+    private readonly SmallServer _server = new();
+    private readonly List<FeatureVersion> _all;
+
+    public ModelStoreTests() => _all =
+    [
+        Version("talking", Part.Talking, "speech/encoder.bin", 40_000), Version("full", Part.LongerRequests, "OpenVINO/Qwen3-4B-int8-ov/graph.pbtxt", 90_000),
+        Version("smaller", Part.LongerRequests, "OpenVINO/Qwen3-4B-int4-ov/graph.pbtxt", 50_000), Version("camera", Part.FaceAndHands, "vision/face_detector.tflite", 3_000_000),
+    ];
+
+    public void Dispose()
+    {
+        _server.Dispose();
+        Directory.Delete(_own, recursive: true);
+    }
+
+    private FeatureVersion Version(string id, Part part, string file, int bytes)
+    {
+        var content = new byte[bytes];
+        new Random(bytes).NextBytes(content);
+        _server.Files[$"/{id}/{file}"] = content;
+        return new FeatureVersion(id, part, id, id, new(), [new(file, bytes, Convert.ToHexStringLower(SHA256.HashData(content)))]);
+    }
+
+    private FeatureVersion Full => _all[1];
+
+    private FeatureVersion Smaller => _all[2];
+
+    private FeatureVersion Camera => _all[3];
+
+    private string Models => Path.Combine(_own, AppFolders.ModelsName);
+
+    private ModelStore New(bool hasPlace = true, IReadOnlyList<string>? others = null) => new(Models, _own, others, v => hasPlace ? new Uri(_server.Address, v.Id + "/") : null,
+        new DownloadHelp { IsMetered = () => false, Free = _ => 1L << 40, LookAgain = TimeSpan.FromMilliseconds(20), TryAgain = TimeSpan.FromMilliseconds(20), LongestWait = TimeSpan.FromMilliseconds(100) },
+        languageModels: Path.Combine(_own, "none"), server: Path.Combine(_own, "none"), versions: _all);
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var until = Environment.TickCount64 + 15_000; !done(); await Task.Delay(5)) Assert.True(Environment.TickCount64 < until);
+    }
+
+    [Fact]
+    public async Task Got_used_and_removed_again()
+    {
+        await using var store = New();
+        var news = 0;
+        store.FilesChanged += () => Interlocked.Increment(ref news);
+        Assert.Equal(new VersionNow(false, false, null, null), store.Of(Camera));
+        Assert.True(store.Get(Camera));
+        await Until(() => store.Of(Camera).IsHere);
+        await Until(() => news == 1); // the engine has to start again, once
+        Assert.Equal(new VersionNow(true, true, 3_000_000, null), store.Of(Camera));
+        Assert.Equal(Path.Combine(Models, "vision"), store.Disk.CameraFolder);
+        var stopped = 0;
+        Assert.Null(await store.RemoveAsync(Camera, () =>
+        {
+            Assert.True(store.Of(Camera).IsHere); // the engine lets go of the files first
+            stopped++;
+            return Task.CompletedTask;
+        }));
+        Assert.Equal((1, 2, false), (stopped, news, store.Of(Camera).IsHere));
+        // And once more, with the same store.
+        store.Get(Camera);
+        await Until(() => store.Of(Camera) is { IsHere: true, IsOurs: true });
+    }
+
+    [Fact]
+    public async Task What_somebody_has_added_by_hand_is_used_and_never_touched()
+    {
+        var developer = Path.Combine(_own, "repository", "models");
+        Directory.CreateDirectory(Path.Combine(developer, "vision"));
+        File.WriteAllText(Path.Combine(developer, "vision", "face_detector.tflite"), "by hand");
+        await using var store = New(others: [developer]);
+        Assert.Equal(new VersionNow(true, false, 7, null), store.Of(Camera));
+        Assert.StartsWith("It was added by hand", await store.RemoveAsync(Camera, () => throw new InvalidOperationException()));
+        Assert.Null(await store.MoveAsync(Path.Combine(_own, "elsewhere")));
+        await store.FreeUpAsync();
+        Assert.Equal("by hand", File.ReadAllText(Path.Combine(developer, "vision", "face_detector.tflite")));
+        Assert.True(store.Of(Camera).IsHere);
+    }
+
+    [Fact]
+    public async Task Moved_it_is_used_there_also_after_a_new_start()
+    {
+        var elsewhere = Path.Combine(_own, "other drive", "my models");
+        await using (var store = New())
+        {
+            store.Get(Camera);
+            store.Get(Smaller);
+            await Until(() => store.Of(Camera).IsOurs && store.Of(Smaller).IsOurs);
+            var stopped = 0;
+            Assert.Null(await store.MoveAsync(elsewhere, () => Task.FromResult(stopped++)));
+            Assert.Equal((1, elsewhere), (stopped, store.Folder));
+        }
+        Assert.Empty(Directory.EnumerateFiles(Models, "*", SearchOption.AllDirectories));
+        await using (var next = New())
+        {
+            Assert.Equal(elsewhere, next.Folder);
+            Assert.True(next.Of(Camera) is { IsHere: true, IsOurs: true } && next.Of(Smaller).IsOurs);
+            Assert.Equal(Path.Combine(elsewhere, "OpenVINO", "Qwen3-4B-int4-ov"), next.Disk.LanguageModel);
+            // And what comes later goes there, too.
+            next.Get(Full);
+            await Until(() => next.Of(Full).IsOurs);
+            Assert.True(File.Exists(Path.Combine(elsewhere, "OpenVINO", "Qwen3-4B-int8-ov", "graph.pbtxt")));
+            Assert.Null(await next.MoveAsync(Models)); // and back
+        }
+        await using var last = New();
+        Assert.Equal((Models, true), (last.Folder, last.Of(Camera).IsOurs));
+    }
+
+    [Fact]
+    public async Task A_place_that_cannot_be_written_to_changes_nothing()
+    {
+        await using var store = New();
+        store.Get(Camera);
+        await Until(() => store.Of(Camera).IsOurs);
+        var file = Path.Combine(_own, "a file");
+        File.WriteAllText(file, "");
+        Assert.Equal("It can’t write in that folder.", await store.MoveAsync(file));
+        Assert.Equal((Models, true), (store.Folder, store.Of(Camera).IsHere));
+    }
+
+    [Fact]
+    public async Task What_ran_when_the_program_ended_goes_on_and_what_was_paused_does_not()
+    {
+        _server.BytesPerSecond = 2_000_000;
+        await using (var store = New())
+        {
+            store.Get(Camera);
+            await Until(() => store.Of(Camera).Download is { State: DownloadState.Running, Done: > 0 });
+        }
+        await using (var next = New())
+        {
+            Assert.Equal(DownloadState.Paused, next.Of(Camera).Download!.State);
+            Assert.True(next.Of(Camera).Download!.Done > 0);
+            next.GoOn();
+            await Until(() => next.Of(Camera).Download is { State: DownloadState.Running });
+            await next.PauseAsync(Camera);
+        }
+        await using var last = New();
+        last.GoOn();
+        await Task.Delay(100);
+        Assert.Equal(DownloadState.Paused, last.Of(Camera).Download!.State);
+        Assert.InRange(last.CanFreeUp(), 1, 2_999_999);
+        await last.FreeUpAsync();
+        Assert.Equal((0, null), (last.CanFreeUp(), last.Of(Camera).Download));
+        _server.BytesPerSecond = null;
+        last.Get(Camera);
+        await Until(() => last.Of(Camera).IsOurs);
+    }
+
+    [Fact]
+    public async Task With_both_versions_only_the_better_one_is_used_and_the_other_can_go()
+    {
+        await using var store = New();
+        store.Get(Smaller);
+        await Until(() => store.Of(Smaller).IsOurs);
+        Assert.Equal(0, store.CanFreeUp());
+        store.Get(Full);
+        await Until(() => store.Of(Full).IsHere);
+        Assert.False(store.Of(Smaller).IsHere); // not the one that runs
+        Assert.Equal(Smaller.Bytes, store.CanFreeUp());
+        await store.FreeUpAsync();
+        Assert.Equal((true, false), (store.Of(Full).IsHere, Downloaded.Has(Models, Smaller)));
+    }
+
+    [Fact]
+    public async Task Without_a_place_to_get_it_from_nothing_begins()
+    {
+        await using var store = New(hasPlace: false);
+        Assert.Equal((false, false), (store.CanDownload(Camera), store.Get(Camera)));
+        Assert.False(Directory.Exists(Models));
+    }
+
+    // ---- Where an installed copy keeps things ---------------------------------------------------------
+
+    [Fact]
+    public void An_installed_copy_has_folders_of_its_own()
+    {
+        // This test program is inside the repository.
+        Assert.NotNull(AppFolders.Repository);
+        Assert.Equal(AppFolders.Repository, AppFolders.FindRepository(AppContext.BaseDirectory));
+        Assert.Null(AppFolders.FindRepository(_own));
+        Assert.Equal(Path.Combine("C:\\own", "models"), AppFolders.ModelsIn("C:\\own", repository: null, isDefault: true));
+        Assert.Equal(Path.Combine("C:\\repo", "models"), AppFolders.ModelsIn("C:\\own", "C:\\repo", isDefault: true));
+        // For tests: the repository's own models stay as they are.
+        Assert.Equal(Path.Combine("C:\\test", "models"), AppFolders.ModelsIn("C:\\test", "C:\\repo", isDefault: false));
+    }
+
+    // ---- The model server's port ------------------------------------------------------------------------
+
+    private static readonly UnderstandData Data = UnderstandData.Load();
+
+    private static int PortOf(UnderstandData data) => new Uri(data.Config.Slm.OpenVinoEndpoint).Port;
+
+    [Fact]
+    public async Task Another_program_on_the_port_makes_it_take_the_next_free_one()
+    {
+        var lines = new List<string>();
+        Assert.Equal(8000, PortOf(Data));
+        Assert.Same(Data, await ModelPort.FreeAsync(Data, lines.Add, _ => false, _ => throw new InvalidOperationException()));
+        Assert.Same(Data, await ModelPort.FreeAsync(Data, lines.Add, _ => true, _ => Task.FromResult(true))); // a model server is what it wants
+        Assert.Empty(lines);
+        var other = await ModelPort.FreeAsync(Data, lines.Add, port => port is 8000 or 8001, _ => Task.FromResult(false));
+        Assert.Equal((8002, "/v1"), (PortOf(other), new Uri(other.Config.Slm.OpenVinoEndpoint).AbsolutePath));
+        Assert.Contains("8002", Assert.Single(lines));
+        Assert.Same(Data, await ModelPort.FreeAsync(Data, lines.Add, _ => true, _ => Task.FromResult(false))); // none is free: then as always
+    }
+
+    /// <summary>With real ports: this server answers, but it is no model server.</summary>
+    [Fact]
+    public async Task A_real_port_that_is_taken_is_noticed()
+    {
+        var busy = Data with { Config = Data.Config with { Slm = Data.Config.Slm with { OpenVinoEndpoint = new Uri(_server.Address, "v1").ToString() } } };
+        var free = await ModelPort.FreeAsync(busy, _ => { });
+        Assert.NotEqual(PortOf(busy), PortOf(free));
+        using var listener = new TcpListener(IPAddress.Loopback, PortOf(free)); // it is really free
+        listener.Start();
+        _server.Files["/v1/models"] = System.Text.Encoding.UTF8.GetBytes("{\"object\":\"list\",\"data\":[]}");
+        Assert.Same(busy, await ModelPort.FreeAsync(busy, _ => { }));
+    }
+}

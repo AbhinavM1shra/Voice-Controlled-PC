@@ -46,11 +46,11 @@
             </t:SettingsRow>
           </t:RowList>
         </t:Card>
-        <t:Card Title="Longer requests" app:Later.IsHidden="True">
+        <t:Card Title="{Binding DownloadTitle}" app:Row.IsThere="{Binding HasDownload}">
           <t:Stack Gap="{DynamicResource Gap.Controls}" Margin="{DynamicResource Pad.InCard}">
             <t:Controls>
               <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Download}" />
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Pause" app:NotYet.Tip="True" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding DownloadButton}" app:NotYet.WithoutCommand="True" Command="{Binding PauseOrGoOn}" />
             </t:Controls>
             <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="{Binding Download}" />
           </t:Stack>

@@ -246,6 +246,9 @@ internal interface IVoice
     /// <summary>Types these words into the box of ours that has the keyboard. Null: not tried, as with --no-act; or whether it worked.</summary>
     Task<bool?> TryTypingAsync(string text);
 
+    /// <summary>How many seconds two short questions to the language model take; null: it doesn't run yet, or gave no answer.</summary>
+    Task<double?> TimeLongerRequestAsync();
+
     /// <summary>What set-up remembers and who the user is; null with pretend data.</summary>
     SetUpParts? SetUp { get; }
 
@@ -305,6 +308,9 @@ internal interface IVoice
 
     /// <summary>The app's parts on this PC.</summary>
     IParts Parts { get; }
+
+    /// <summary>Getting, removing and moving the models.</summary>
+    IModels Models { get; }
 
     /// <summary>What Windows lets it do; null with pretend data.</summary>
     IPermissions? Permissions { get; }

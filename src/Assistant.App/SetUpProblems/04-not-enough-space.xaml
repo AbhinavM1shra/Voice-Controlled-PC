@@ -12,6 +12,7 @@
     <RadioButton Style="{DynamicResource OptionCard}" t:Ui.Title="Use the smaller version" t:Ui.Help="{Binding SmallerVersion}" IsChecked="{Binding Space.Options[0].IsSelected}" GroupName="Space" />
     <RadioButton Style="{DynamicResource OptionCard}" t:Ui.Title="Put it on another drive" t:Ui.Help="{Binding OtherDrive}" IsChecked="{Binding Space.Options[1].IsSelected}" GroupName="Space" />
     <RadioButton Style="{DynamicResource OptionCard}" t:Ui.Title="Skip longer requests for now" t:Ui.Help="Add them later in Features" IsChecked="{Binding Space.Options[2].IsSelected}" GroupName="Space" />
-    <Button Style="{DynamicResource Button.SecondarySmall}" Content="I’ve made space, check again" HorizontalAlignment="Center" app:NotYet.Tip="True" />
+    <Button Style="{DynamicResource Button.SecondarySmall}" Content="I’ve made space, check again" HorizontalAlignment="Center" app:NotYet.WithoutCommand="True" Command="{Binding CheckSpace}" />
+    <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
   </t:Stack>
 </s:SetUpPage>

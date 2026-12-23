@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Assistant.App.Dialogs;
@@ -19,10 +20,24 @@ internal sealed class HomeViewModel : Observable
     /// <param name="live">The real settings; null with pretend data.</param>
     /// <param name="setUp">How far set-up is, and who the user is; null with pretend data.</param>
     /// <param name="setUpAt">Makes set-up at one page.</param>
-    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live, SetUpParts? setUp, Func<string, SetUpView> setUpAt)
+    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live, SetUpParts? setUp, Func<string, SetUpView> setUpAt, IModels? models = null)
     {
-        (_app, Voice, _live, _setUp) = (app, voice, live, setUp);
+        (_app, Voice, _live, _setUp, _models) = (app, voice, live, setUp, models);
         if (live is null) return;
+        if (models is not null)
+        {
+            var ours = Dispatcher.CurrentDispatcher;
+            models.Changed += () => ours.BeginInvoke(() =>
+            {
+                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton)]) Changed(name);
+            });
+            PauseOrGoOn = new RelayCommand(() =>
+            {
+                if (Now is not { } getting) return;
+                if (getting.Now.State is GetState.Running or GetState.NoInternet) models.Pause(getting.Model);
+                else models.Get(getting.Model, alsoMetered: getting.Now.State == GetState.Metered);
+            });
+        }
         SetUpFace = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/25-face-and-hands")));
         GoOn = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/01-welcome")));
         if (setUp is not null)
@@ -63,9 +78,26 @@ internal sealed class HomeViewModel : Observable
         _ => "Good evening",
     };
 
-    public string Download => string.Create(CultureInfo.InvariantCulture, $"Downloading, {_app.Download.Done:0.0} of {_app.Download.Total:0.0} GB");
+    // ---- The card about a download: only there while there is one -----------------------------------------
 
-    public double DownloadPercent => _app.Download.Done / _app.Download.Total * 100;
+    private static readonly ModelOf[] Models = [ModelOf.Talking, ModelOf.LongerRequests, ModelOf.LongerRequestsSmaller, ModelOf.FaceAndHands];
+
+    private (ModelOf Model, Getting Now)? Now => _models is null ? null : Models.Select(m => (Model: m, Now: _models.Of(m).Getting)).Where(g => g.Now is not null).Select(g => ((ModelOf, Getting)?)(g.Model, g.Now!)).FirstOrDefault();
+
+    public bool HasDownload => _live is null || Now is not null;
+
+    public string DownloadTitle => Now is { Model: var model } ? ModelWords.Name(model) : "Longer requests";
+
+    public string Download => _live is null ? string.Create(CultureInfo.InvariantCulture, $"Downloading, {_app.Download.Done:0.0} of {_app.Download.Total:0.0} GB") : Now is { Now: var now } ? ModelWords.Says(now) : "";
+
+    public double DownloadPercent => _live is null ? _app.Download.Done / _app.Download.Total * 100 : Now?.Now.Percent ?? 0;
+
+    public string DownloadButton => Now switch { null or { Now.State: GetState.Running or GetState.NoInternet } => "Pause", { Now.State: GetState.Paused } => "Go on", { Now.State: GetState.Metered } => "Get it anyway", _ => "Try again" };
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? PauseOrGoOn { get; }
+
+    private readonly IModels? _models;
 }
 
 /// <summary>General: talking to it, and the app itself.</summary>
@@ -177,34 +209,216 @@ internal sealed class FeaturesViewModel : Observable
     private readonly PretendApp _app;
     private readonly ConnectedSettings _settings;
     private readonly bool _isReal;
+    private readonly IParts _parts;
+    private readonly IModels _models;
+    private readonly Choice _version;
     private PartSizes? _sizes;
+    private string _placeSays = "", _removeSays = "";
+    private bool _busy, _showing;
 
-    public FeaturesViewModel(PretendApp app, ConnectedSettings settings, IParts parts, bool isReal)
+    public FeaturesViewModel(PretendApp app, ConnectedSettings settings, IParts parts, bool isReal, IModels? models = null)
     {
-        (_app, _settings, _isReal) = (app, settings, isReal);
-        _ = LookAsync(parts);
+        (_app, _settings, _isReal, _parts, _models) = (app, settings, isReal, parts, models ?? new PretendModels());
+        _version = app.LongerRequestsVersion;
+        _ = LookAsync();
+        if (!isReal) return;
+        _version = new Choice([Smaller, Full], Full);
+        Do = new RelayCommand<Button>(button => _ = DoAsync(button, (ModelOf)button.Tag));
+        Move = new RelayCommand<DependencyObject>(from => _ = MoveAsync(from));
+        FreeUp = new RelayCommand<DependencyObject>(from => _ = FreeUpAsync(from));
+        _version.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Choice.Selected) && !_showing) SwitchVersion();
+        };
+        ShowVersion();
+        var window = Dispatcher.CurrentDispatcher;
+        _models.Changed += () => window.BeginInvoke(() =>
+        {
+            ShowVersion();
+            Changed("");
+            // Something was got or removed: then its size is another one.
+            if (!All.Any(m => _models.Of(m).Getting is { State: GetState.Running })) _ = LookAsync();
+        });
     }
 
     // The rows are there at once, and their sizes a moment later.
-    private async Task LookAsync(IParts parts)
+    private async Task LookAsync()
     {
-        _sizes = await parts.SizesAsync();
+        var sizes = await _parts.SizesAsync();
+        if (sizes == _sizes) return;
+        _sizes = sizes;
         Changed("");
     }
 
-    public string TalkingHelp => WithSize("Commands and dictation", _sizes?.Talking);
+    public string TalkingHelp => Help("Commands and dictation", _sizes?.Talking, ModelOf.Talking);
 
-    public string LongerRequestsHelp => WithSize("“Tell Rahul I’m running late” in one go", _sizes?.LongerRequests);
+    public string LongerRequestsHelp => Help("“Tell Rahul I’m running late” in one go", _sizes?.LongerRequests, Longer);
 
-    public string FaceAndHandsHelp => _isReal ? WithSize("Smile, point and swipe", _sizes?.FaceAndHands) : "Smile, point and swipe";
+    public string FaceAndHandsHelp => _isReal ? Help("Smile, point and swipe", _sizes?.FaceAndHands, ModelOf.FaceAndHands) : "Smile, point and swipe";
 
-    public string Place => $"{_app.ModelsDrive}, {_app.ModelsUsed} used";
+    // The one that is here, or on its way; else the best.
+    private ModelOf Longer => _models.Of(ModelOf.LongerRequestsSmaller) is { IsHere: true } or { Getting: not null } && _models.Of(ModelOf.LongerRequests) is { IsHere: false, Getting: null } ? ModelOf.LongerRequestsSmaller : ModelOf.LongerRequests;
+
+    // ---- Getting and removing. In the real app the button is called what it does now. ----------------------
+
+    /// <summary>Null with pretend data, as the others.</summary>
+    public ICommand? Do { get; }
+
+    public string LongerRequestsButton => NameOf(Longer);
+
+    public string FaceAndHandsButton => NameOf(ModelOf.FaceAndHands);
+
+    public ModelOf LongerRequestsModel => Longer;
+
+    public ModelOf FaceAndHandsModel => ModelOf.FaceAndHands;
+
+    public bool CanDoLongerRequests => CanDo(Longer);
+
+    public bool CanDoFaceAndHands => CanDo(ModelOf.FaceAndHands);
+
+    /// <summary>Why the button is off, for its tip and for screen readers.</summary>
+    public string? LongerRequestsWhyOff => WhyOff(Longer);
+
+    public string? FaceAndHandsWhyOff => WhyOff(ModelOf.FaceAndHands);
+
+    private string NameOf(ModelOf model) => !_isReal || _models.Of(model) is { IsHere: true, Getting: null } ? "Remove"
+        : _models.Of(model).Getting switch
+        {
+            { State: GetState.Running or GetState.NoInternet } => "Pause",
+            { State: GetState.Metered } => "Get it anyway",
+            { State: GetState.Paused } => "Go on",
+            not null => "Try again",
+            _ => "Get it",
+        };
+
+    private bool CanDo(ModelOf model) => !_isReal || !_busy && WhyOff(model) is null;
+
+    private string? WhyOff(ModelOf model) => !_isReal || _models.Of(model) is not { } now || now is { IsHere: true, IsOurs: true } || now.Getting is not null ? null
+        : now.IsHere ? AddedByHand : _models.CanDownload ? null : Later.Words;
+
+    private const string AddedByHand = "Added by hand";
+
+    private async Task DoAsync(DependencyObject from, ModelOf model)
+    {
+        var now = _models.Of(model);
+        if (now is { IsHere: true, Getting: null })
+        {
+            if (!AskView.Ask(from, $"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {Size(now.Bytes)}. You can get it again at any time.", "Remove")) return;
+            await BusyAsync(async () => RemoveSays = await _models.RemoveAsync(model) ?? "");
+            return;
+        }
+        switch (now.Getting?.State)
+        {
+            case GetState.Running or GetState.NoInternet:
+                _models.Pause(model);
+                break;
+            case GetState.Metered:
+                _models.Get(model, alsoMetered: true);
+                break;
+            default:
+                if (now.Getting is not null || ModelWords.MayGet(from, ModelWords.Missing(now))) _models.Get(model);
+                break;
+        }
+    }
+
+    /// <summary>Why something was not removed; empty: it was.</summary>
+    public string RemoveSays
+    {
+        get => _removeSays;
+        private set => Set(ref _removeSays, value);
+    }
+
+    private async Task BusyAsync(Func<Task> work)
+    {
+        _busy = true;
+        Changed("");
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            _busy = false;
+            await LookAsync();
+            Changed("");
+        }
+    }
+
+    // ---- Size and place ------------------------------------------------------------------------------------
+
+    private string Smaller => Size(_models.Of(ModelOf.LongerRequestsSmaller).Bytes);
+
+    private string Full => $"Full, {Size(_models.Of(ModelOf.LongerRequests).Bytes)}";
+
+    public Choice Version => _version;
+
+    public string VersionHelp => !_isReal ? "Smaller is faster" : VersionWhyOff ?? "Smaller is faster, and a little less accurate";
+
+    public bool CanChooseVersion => VersionWhyOff is null && !_busy;
+
+    private string? VersionWhyOff => !_isReal ? null : _models.Of(Longer) is { IsHere: true, IsOurs: false } ? AddedByHand : _models.CanDownload ? null : Later.Words;
+
+    private void ShowVersion()
+    {
+        _showing = true;
+        _version.Select(_version.Options[Longer == ModelOf.LongerRequestsSmaller ? 0 : 1].Name);
+        _showing = false;
+    }
+
+    /// <summary>The other version: it is got, and then takes the place of the one there is. Before that nothing changes.</summary>
+    private void SwitchVersion()
+    {
+        var to = _version.Selected == _version.Options[0] ? ModelOf.LongerRequestsSmaller : ModelOf.LongerRequests;
+        ShowVersion();
+        if (to == Longer || Inside() is not { } from || !ModelWords.MayGet(from, ModelWords.Missing(_models.Of(to)))) return;
+        _models.SwitchTo(to);
+    }
+
+    /// <summary>Something on the page, for the question before a download.</summary>
+    public Func<DependencyObject?> Inside { get; set; } = () => null;
+
+    public string Place => !_isReal ? $"{_app.ModelsDrive}, {_app.ModelsUsed} used"
+        : _placeSays.Length > 0 ? _placeSays
+        : OurBytes > 0 ? $"{Drive}, {Size(OurBytes)} used" : _models.CanDownload ? Drive : All.Any(m => _models.Of(m).IsHere) ? AddedByHand : Later.Words;
+
+    private string Drive => System.IO.Path.GetPathRoot(_models.Folder) is { Length: >= 2 } root && root[1] == ':' ? $"{root[..2]} drive" : _models.Folder;
+
+    private static readonly ModelOf[] All = [ModelOf.Talking, ModelOf.LongerRequests, ModelOf.LongerRequestsSmaller, ModelOf.FaceAndHands];
+
+    private long OurBytes => All.Select(_models.Of).Where(m => m.IsOurs).Sum(m => m.Bytes);
+
+    public ICommand? Move { get; }
+
+    public ICommand? FreeUp { get; }
+
+    public bool CanMove => !_isReal || !_busy && (OurBytes > 0 || _models.CanDownload);
+
+    public bool CanFreeUp => !_isReal || !_busy && _models.CanFreeUp > 0;
+
+    private async Task MoveAsync(DependencyObject from)
+    {
+        if (Files.Folder("Where to keep the models") is not { } to) return;
+        await BusyAsync(async () =>
+        {
+            PlaceSays("Moving…");
+            PlaceSays(await _models.MoveAsync(to) ?? "");
+        });
+    }
+
+    private async Task FreeUpAsync(DependencyObject from)
+    {
+        if (AskView.Ask(from, $"Free up {Size(_models.CanFreeUp)}?", "This deletes unfinished downloads and a version of longer requests that isn’t used.", "Free up")) await BusyAsync(_models.FreeUpAsync);
+    }
+
+    private void PlaceSays(string words)
+    {
+        _placeSays = words;
+        Changed(nameof(Place));
+    }
 
     public Switch LongerRequests => _settings.LongerRequests;
 
     public Switch FaceAndHands => _settings.FaceAndHands;
-
-    public Choice Version => _app.LongerRequestsVersion;
 
     public Switch Dictation => _settings.Dictation;
 
@@ -214,7 +428,8 @@ internal sealed class FeaturesViewModel : Observable
 
     public Switch SmartSteps => _app.SmartSteps;
 
-    private string WithSize(string words, long? bytes) => _sizes is null ? words : $"{words}. {(bytes is { } size ? Size(size) : "Not on this PC")}";
+    private string Help(string words, long? bytes, ModelOf model) => _isReal && _models.Of(model).Getting is { } getting ? ModelWords.Says(getting)
+        : _sizes is null ? words : $"{words}. {(bytes is { } size ? Size(size) : "Not on this PC")}";
 
     /// <summary>As Windows shows it: "661 MB", "4.2 GB".</summary>
     internal static string Size(long bytes) => bytes < 1L << 30

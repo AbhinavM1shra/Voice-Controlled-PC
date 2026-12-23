@@ -79,16 +79,23 @@ internal sealed class RealVoice : IVoice
         var ours = Dispatcher.CurrentDispatcher;
         var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
         var files = new UserFiles(folder);
-        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        AppFolders.Use(folder);
+        var store = new ModelStore(AppFolders.Models, folder, AppFolders.DeveloperModels is { } developer ? [developer] : []);
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, AppFolders.Own)), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             SettingsFile = settingsFile,
-            SetUp = SetUpParts.In(folder),
+            SetUp = SetUpParts.In(folder, () => store.Disk),
+            Parts = new RealParts(store),
+            Models = new RealModels(store, () => voice.LetGoAsync()),
+            Store = store,
             Acts = act,
             NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
         };
+        store.FilesChanged += voice.OnModels;
+        return voice;
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files, PlayedFiles? played)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -98,7 +105,7 @@ internal sealed class RealVoice : IVoice
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.UsesCamera) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Gestures = Gestures(s), Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s), Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
             Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
@@ -112,7 +119,47 @@ internal sealed class RealVoice : IVoice
         Camera = s.Camera, CameraOffWhenAway = s.CameraOffWhenAway,
     };
 
-    public IParts Parts { get; } = new RealParts();
+    public IParts Parts { get; init; } = new RealParts();
+
+    public IModels Models { get; init; } = new Pretend.PretendModels();
+
+    /// <summary>What <see cref="Models"/> is made of; the downloads end with the app.</summary>
+    private ModelStore? Store { get; init; }
+
+    private bool _wasStarted;
+
+    /// <summary>A model was got, removed or moved. The engine reads them when it starts.</summary>
+    private void OnModels() => Do(async () =>
+    {
+        if (!_wasStarted) return; // the first start has them
+        if (_engine.State == EngineState.Ready)
+        {
+            await RestartAsync(anyway: true).ConfigureAwait(false);
+            return;
+        }
+        // It was stopped for this, or did not start for want of a model.
+        await _engine.DisposeAsync().ConfigureAwait(false);
+        if (Renew(Wanted)) await StartAsync().ConfigureAwait(false);
+    });
+
+    /// <summary>Stops the engine, so that the files of its models can go. <see cref="OnModels"/> starts it again.</summary>
+    private Task LetGoAsync()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Do(async () =>
+        {
+            try
+            {
+                await _engine.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                done.SetResult();
+            }
+        });
+        // When the app ends meanwhile, it stops the engine itself.
+        return Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+    }
 
     public IPermissions Permissions { get; } = new RealPermissions();
 
@@ -160,7 +207,12 @@ internal sealed class RealVoice : IVoice
         }
     }
 
-    public void Start() => Do(StartAsync);
+    public void Start()
+    {
+        Do(StartAsync);
+        // What was being downloaded when the program ended goes on. It reads folders, so not here.
+        if (Store is { } store) Task.Run(store.GoOn);
+    }
 
     public void TryAgain() => Do(async () =>
     {
@@ -269,6 +321,8 @@ internal sealed class RealVoice : IVoice
     }
 
     public Task<bool?> TryTypingAsync(string text) => Task.Run(() => _engine.TryTypingAsync(text));
+
+    public Task<double?> TimeLongerRequestAsync() => Task.Run(() => _engine.TimeLongerRequestAsync());
 
     public void Note(string line) => Keep(line);
 
@@ -383,6 +437,7 @@ internal sealed class RealVoice : IVoice
             {
                 // It goes from the screen now, and not when its turn comes in the order of the stop.
                 _engine.ShowBar(false);
+                if (Store is { } store) await store.DisposeAsync().ConfigureAwait(false);
                 // Before the work that waits its turn: a start that runs ends early this way.
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 await work.ConfigureAwait(false);
@@ -492,6 +547,7 @@ internal sealed class RealVoice : IVoice
 
     private async Task StartAsync()
     {
+        _wasStarted = true;
         var engine = _engine;
         engine.Changed += () => Update(engine);
         Update(engine);

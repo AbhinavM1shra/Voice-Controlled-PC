@@ -17,18 +17,27 @@ public enum Part
 }
 
 /// <summary>Where each part's files are on this PC, and how large they are. It only reads.</summary>
-/// <param name="models">The folder "models"; null: where the engine finds it.</param>
+/// <param name="folders">The folders that can have models. The first one that has a part is where it is taken from.</param>
 /// <param name="languageModels">Where else a language model can be; null: the user's folder ovms-models, as scripts/ovms-gpu.ps1 has it.</param>
 /// <param name="server">The model server's own folder; null: as that script has it.</param>
-public sealed class PartsOnDisk(string? models = null, string? languageModels = null, string? server = null)
+public sealed class PartsOnDisk(IReadOnlyList<string> folders, string? languageModels = null, string? server = null)
 {
+    /// <param name="models">The folder "models"; null: where the engine finds it.</param>
+    public PartsOnDisk(string? models = null, string? languageModels = null, string? server = null) : this([ModelsFolder.Resolve(models)], languageModels, server)
+    {
+    }
+
     /// <summary>The language models that scripts/ovms-gpu.ps1 starts, the one it takes first before the others.</summary>
     private static readonly string[] LanguageModels = ["Qwen3.5-4B-int4-ov", "Qwen3-4B-int8-ov", "Qwen3-4B-int4-ov"];
 
-    private readonly string _models = ModelsFolder.Resolve(models);
-
     /// <summary>The folder with the models, where a download goes, too.</summary>
-    public string Models => _models;
+    public string Models => folders[0];
+
+    /// <summary>The folder with the speech recogniser and the voice detector; null: they are not on this PC.</summary>
+    public string? SpeechFolder => folders.FirstOrDefault(f => ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, f) is not null && File.Exists(Path.Combine(f, "silero_vad.onnx")));
+
+    /// <summary>The folder with the camera's models; null: they are not on this PC.</summary>
+    public string? CameraFolder => folders.Select(f => Path.Combine(f, "vision")).FirstOrDefault(f => File.Exists(Path.Combine(f, "face_detector.tflite")));
 
     private static string Home(string folder) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder);
 
@@ -38,15 +47,13 @@ public sealed class PartsOnDisk(string? models = null, string? languageModels = 
         switch (part)
         {
             case Part.Talking:
-                var detector = Path.Combine(_models, "silero_vad.onnx");
-                return ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, _models) is { } speech && File.Exists(detector) ? [speech.Directory, detector] : [];
+                return SpeechFolder is { } speech ? [ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, speech)!.Directory, Path.Combine(speech, "silero_vad.onnx")] : [];
             case Part.LongerRequests:
                 if (LanguageModel is not { } model) return [];
                 var program = server ?? Home("ovms");
                 return Directory.Exists(program) ? [model, program] : [model];
             default:
-                var camera = Path.Combine(_models, "vision");
-                return File.Exists(Path.Combine(camera, "face_detector.tflite")) ? [camera] : [];
+                return CameraFolder is { } camera ? [camera] : [];
         }
     }
 
@@ -55,7 +62,7 @@ public sealed class PartsOnDisk(string? models = null, string? languageModels = 
         version.Part != Part.LongerRequests || LanguageModel is { } model && version.Files[0].Name.Split('/')[1].Equals(Path.GetFileName(model), StringComparison.OrdinalIgnoreCase) ? PlacesOf(version.Part) : [];
 
     /// <summary>The folder of the language model that runs; null: there is none.</summary>
-    public string? LanguageModel => ((string[])[_models, languageModels ?? Home("ovms-models")])
+    public string? LanguageModel => ((string[])[.. folders, languageModels ?? Home("ovms-models")])
         .SelectMany(where => LanguageModels.Select(name => Path.Combine(where, "OpenVINO", name)))
         .FirstOrDefault(folder => File.Exists(Path.Combine(folder, "graph.pbtxt")));
 
@@ -63,8 +70,10 @@ public sealed class PartsOnDisk(string? models = null, string? languageModels = 
     public long? SizeOf(Part part)
     {
         var places = PlacesOf(part);
-        return places.Count == 0 ? null : places.Sum(Size);
+        return places.Count == 0 ? null : SizeOf(places);
     }
+
+    public long SizeOf(IReadOnlyList<string> places) => places.Sum(Size);
 
     private static long Size(string place)
     {

@@ -48,7 +48,8 @@ public sealed partial class SlmServer : IDisposable
     /// Starts the server for <paramref name="config"/> unless 6b has no local OpenVINO server to start.
     /// Returns null with the reason when it does not start one.
     /// </summary>
-    public static SlmServer? TryStart(ILanguageAssist assist, SlmConfig config, out string why, string? script = null)
+    /// <param name="models">The folder with "OpenVINO/Qwen3-4B-int8-ov"; null: the script looks for it.</param>
+    public static SlmServer? TryStart(ILanguageAssist assist, SlmConfig config, out string why, string? script = null, string? models = null)
     {
         script ??= DefaultScript;
         if (assist is not OpenVinoAssist) { why = "6b is off (slm.enabled: false)"; return null; }
@@ -57,7 +58,8 @@ public sealed partial class SlmServer : IDisposable
         try
         {
             why = "";
-            return Start(script, "-Port", port.ToString(CultureInfo.InvariantCulture));
+            string[] where = models is null ? [] : ["-Repository", models];
+            return Start(script, ["-Port", port.ToString(CultureInfo.InvariantCulture), .. where]);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {

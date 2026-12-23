@@ -46,3 +46,17 @@ Nobody could answer, so I chose what is easiest to undo. For each: the question,
     to train your models", because none of them does anything yet.
 17. **Everybody's apps**: Edge, Chrome, Firefox → "browser", Outlook → "mail", Word → "documents", Excel → "sheets", Teams → "chat",
     PowerPoint → "slides", if they are there. None is ticked at first. To change: the list `Common` in `RealSetUp`.
+
+## Part C
+
+18. **Where do our own copies of the models live?** Nowhere yet, so the app offers no download: what is missing says "Coming later". The
+    address goes in one place, `DownloadPlace.Ours`; every file is at `<address>/<version>/<file>`, and the list with sizes and SHA-256 is
+    `FeatureList`. As soon as it is set, all buttons work.
+19. **The model server itself (OVMS, 376 MB) is not in the list of downloads.** Longer requests need it, next to the model. It has to
+    be hosted, too, or be part of the installer.
+20. **"Remove" asks first and "Cancel" is the button for Enter**, as for everything that deletes. For a download the same question has
+    "Cancel" as Enter, too. To change: `AskView`.
+21. **"Too slow"** means that two short questions take more than 5 seconds. On your PC they take about 1.6. To change:
+    `RealSetUp.ShouldTake`.
+22. **Another program on port 8000**: the app takes the next free port for its model server (8001 to 8020). A model server that already
+    answers there is used, as before.

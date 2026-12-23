@@ -57,6 +57,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public bool Acts { get; set; } = true;
 
+    public IModels Models { get; init; } = new Pretend.PretendModels();
+
     /// <summary>What typing a test sentence gives.</summary>
     public bool? Types { get; set; } = true;
 
@@ -67,6 +69,11 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     }
 
     public SetUpParts? SetUp { get; init; }
+
+    /// <summary>What the language model needs for two questions.</summary>
+    public double? Seconds { get; set; }
+
+    public Task<double?> TimeLongerRequestAsync() => Task.FromResult(Seconds);
 
     /// <summary>What the next check finds.</summary>
     public TaskCompletionSource<CheckResult?> Finds { get; set; } = new();

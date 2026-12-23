@@ -21,6 +21,23 @@ internal static class Later
     /// <summary><c>app:Later.IsOff="True"</c> on a button that doesn't work yet and is not in such a row, or in one that works.</summary>
     public static readonly DependencyProperty IsOffProperty = DependencyProperty.RegisterAttached("IsOff", typeof(bool), typeof(Later));
 
+    /// <summary><c>app:Later.WhyOff="{Binding …}"</c> on a button that is off at times: why, for its tip and for screen readers.</summary>
+    public static readonly DependencyProperty WhyOffProperty = DependencyProperty.RegisterAttached("WhyOff", typeof(string), typeof(Later), new PropertyMetadata(null, (o, e) =>
+    {
+        if (o is Control button) Explain(button, e.NewValue as string);
+    }));
+
+    public static string? GetWhyOff(DependencyObject o) => (string?)o.GetValue(WhyOffProperty);
+    public static void SetWhyOff(DependencyObject o, string? value) => o.SetValue(WhyOffProperty, value);
+
+    // It has no small text next to it that says so.
+    private static void Explain(Control button, string? why)
+    {
+        button.ToolTip = why;
+        ToolTipService.SetShowOnDisabled(button, true);
+        AutomationProperties.SetHelpText(button, why is null ? "" : RowOf(button) is { Title.Length: > 0 } of ? $"{of.Title}. {why}" : why);
+    }
+
     /// <summary><c>app:Later.IsHidden="True"</c> on what would show something made up as if it was true.</summary>
     public static readonly DependencyProperty IsHiddenProperty = DependencyProperty.RegisterAttached("IsHidden", typeof(bool), typeof(Later));
 
@@ -82,10 +99,7 @@ internal static class Later
             else if (GetIsOff(part) && part is Control button)
             {
                 button.IsEnabled = false;
-                // It has no small text next to it that says so.
-                button.ToolTip = Words;
-                ToolTipService.SetShowOnDisabled(button, true);
-                AutomationProperties.SetHelpText(button, RowOf(button) is { Title.Length: > 0 } of ? $"{of.Title}. {Words}" : Words);
+                Explain(button, Words);
             }
         }
         return page;

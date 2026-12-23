@@ -57,9 +57,13 @@ public sealed class ActLog(string path)
         return result;
     }
 
-    /// <summary>logs/act-log.jsonl in the repo (found by walking up to Assistant.slnx), else under the current folder.</summary>
+    /// <summary>The folder for all logs, when the program has one of its own (an installed copy of the app); null: see <see cref="DefaultPath"/>.</summary>
+    public static string? Folder { get; set; }
+
+    /// <summary>In <see cref="Folder"/>; else logs/act-log.jsonl in the repo (found by walking up to Assistant.slnx), else under the current folder.</summary>
     public static string DefaultPath()
     {
+        if (Folder is { } own) return System.IO.Path.Combine(own, "act-log.jsonl");
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             if (File.Exists(System.IO.Path.Combine(dir.FullName, "Assistant.slnx")))

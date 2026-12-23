@@ -34,12 +34,12 @@ internal sealed class ShellViewModel : Observable
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live, voice.SetUp, screen => SetUpAt!(screen)) })),
+                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live, voice.SetUp, screen => SetUpAt!(screen), voice.Models) })),
                 new("Activity", "settings/02-activity", "Icon.History", () => Part(new ActivityPage { DataContext = new ActivityViewModel(voice.Activity, settings) })),
             ]),
             new("Set it up",
             [
-                new("Features", "settings/03-features", "Icon.Extension", () => Part(new FeaturesPage { DataContext = new FeaturesViewModel(app, settings, voice.Parts, isReal) })),
+                new("Features", "settings/03-features", "Icon.Extension", () => Features()),
                 new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, live) })),
                 new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => Part(new DictationPage { DataContext = new DictationViewModel(app, settings) })),
                 new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => Part(new YourWordsPage { DataContext = _words })),
@@ -74,6 +74,14 @@ internal sealed class ShellViewModel : Observable
         _current = Pages[0];
         _current.IsCurrent = true;
         ToggleMenu = new RelayCommand(() => IsMenuHidden = !IsMenuHidden);
+
+        SettingsPage Features()
+        {
+            var features = new FeaturesViewModel(app, settings, voice.Parts, isReal, voice.Models);
+            var page = Part(new FeaturesPage { DataContext = features });
+            features.Inside = () => page;
+            return page;
+        }
 
         // What is not connected yet is turned off, and says so.
         SettingsPage Part(SettingsPage page) => isReal ? Later.TurnOffTheRest(page) : page;

@@ -173,6 +173,19 @@ internal class SetUpViewModel : Observable
     /// <summary>The coloured button under the features.</summary>
     public virtual string ChooseMain => "Install";
 
+    /// <summary>What is being downloaded.</summary>
+    public virtual string DownloadName => "Longer requests";
+
+    public virtual string DownloadPausedName => "Longer requests: paused";
+
+    public virtual string PauseName => "Pause";
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? PauseOrGoOn { get; protected init; }
+
+    /// <summary>"I’ve made space, check again".</summary>
+    public ICommand? CheckSpace { get; protected init; }
+
     /// <summary>Something is being downloaded.</summary>
     public virtual bool HasDownload => true;
 
@@ -180,9 +193,9 @@ internal class SetUpViewModel : Observable
 
     public virtual string FreeSpace => $"{App.FreeSpace} free on this PC";
 
-    public string DownloadLeft => FormattableString.Invariant($"{App.Download.Done:0.0} of {App.Download.Total:0.0} GB, about {App.MinutesLeft} minutes left");
+    public virtual string DownloadLeft => FormattableString.Invariant($"{App.Download.Done:0.0} of {App.Download.Total:0.0} GB, about {App.MinutesLeft} minutes left");
 
-    public double DownloadPercent => App.Download.Done / App.Download.Total * 100;
+    public virtual double DownloadPercent => App.Download.Done / App.Download.Total * 100;
 
     // 08: what it keeps. The same switches as on the page Privacy.
 
@@ -393,19 +406,19 @@ internal class SetUpViewModel : Observable
 
     public virtual string FaceAndHandsLocked => "Needs an Intel graphics or AI chip";
 
-    public string SpaceMissing => $"You need {App.SpaceMissing} more space";
+    public virtual string SpaceMissing => $"You need {App.SpaceMissing} more space";
 
-    public string SpaceNeeded => $"Longer requests need {App.LongerRequestsSize}. Choose what to do.";
+    public virtual string SpaceNeeded => $"Longer requests need {App.LongerRequestsSize}. Choose what to do.";
 
-    public string SmallerVersion => $"{App.SmallerVersionSize}. A little less accurate with long requests";
+    public virtual string SmallerVersion => $"{App.SmallerVersionSize}. A little less accurate with long requests";
 
-    public string OtherDrive => App.OtherDrive;
+    public virtual string OtherDrive => App.OtherDrive;
 
     public Choice Space => App.NoSpace;
 
-    public string DownloadSaved => FormattableString.Invariant($"{App.Download.Done:0.0} of {App.Download.Total:0.0} GB saved");
+    public virtual string DownloadSaved => FormattableString.Invariant($"{App.Download.Done:0.0} of {App.Download.Total:0.0} GB saved");
 
-    public string TestTook => $"The test took {App.TestSeconds.Took} seconds. It should take under {App.TestSeconds.Should}.";
+    public virtual string TestTook => $"The test took {App.TestSeconds.Took} seconds. It should take under {App.TestSeconds.Should}.";
 
     public Choice Slow => App.TooSlow;
 

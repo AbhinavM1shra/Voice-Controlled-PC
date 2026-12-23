@@ -330,6 +330,14 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// </summary>
     public void SetPaused(bool on) => _parts?.Session.PausePressed(on);
 
+    /// <summary>Asks the language model two short questions, and says how many seconds that took; null: it doesn't run or gave no answer.</summary>
+    public async Task<double?> TimeLongerRequestAsync()
+    {
+        if (_parts is not { Slm: { HasAnswered: true } slm }) return null;
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        return (await slm.TestAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false)).Answered ? since.Elapsed.TotalSeconds : null;
+    }
+
     /// <summary>True does the same as saying "dictation mode", false the same as "command mode".</summary>
     public void SetDictation(bool on) => _parts?.Session.ModePressed(on ? global::VoicePc.Routing.ControlAction.DictationMode : global::VoicePc.Routing.ControlAction.AutoMode);
 

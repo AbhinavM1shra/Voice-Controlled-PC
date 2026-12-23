@@ -11,12 +11,12 @@
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Download}">
-        <TextBlock Style="{DynamicResource Text.Label}" Text="Longer requests: paused" />
-        <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="Longer requests: paused" />
+        <TextBlock Style="{DynamicResource Text.Label}" Text="{Binding DownloadPausedName}" />
+        <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="{Binding DownloadPausedName}" />
         <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding DownloadSaved}" TextWrapping="Wrap" />
       </t:Stack>
     </t:Card>
-    <t:Controls>
+    <t:Controls app:Row.IsThere="{Binding IsPretend}">
       <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Got the offline package from IT?" TextWrapping="Wrap" />
       <Button Style="{DynamicResource Button.SecondarySmall}" Content="Install from a file" app:NotYet.Tip="True" />
     </t:Controls>

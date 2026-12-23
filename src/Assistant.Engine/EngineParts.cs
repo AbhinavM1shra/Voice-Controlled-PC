@@ -80,6 +80,8 @@ internal sealed class EngineParts
         // Stopped last, so what was learnt until then is in its file when the program ends.
         started.Add("user files", () => new ValueTask(files.Saved));
         var data = LoadSettings(options, apps, print, files);
+        // Only for a server of our own: without one, whatever is at that port is what was asked for.
+        if (options.StartSlm && options.WavPath is null) data = await ModelPort.FreeAsync(data, print).WaitAsync(stop).ConfigureAwait(false);
         var assist = LanguageAssist.Create(data.Config.Slm);
         started.Add("model client", assist as IDisposable);
         started.Starting = EngineProblemKind.Other;
@@ -124,7 +126,7 @@ internal sealed class EngineParts
         started.Starting = EngineProblemKind.MissingModels;
         var speech = started.Add("speech", VoicePcSpeechSource.Create(new VoicePcOptions
         {
-            ModelsDir = options.ModelsDir,
+            ModelsDir = options.Models?.Speech ?? options.ModelsDir,
             HandsFree = options.HandsFree,
             WavPath = options.WavPath,
             TalkKey = options.TalkKey,
@@ -350,9 +352,9 @@ internal sealed class EngineParts
             if (why is null && options.ModelServerWhenWanted && !engine.LongerRequests)
             {
                 why = "longer requests are off";
-                late = started.Add("late model server", new LateModelServer(() => Announced(SlmServer.TryStart(assist, data.Config.Slm, out _))));
+                late = started.Add("late model server", new LateModelServer(() => Announced(SlmServer.TryStart(assist, data.Config.Slm, out _, models: options.Models?.Language))));
             }
-            var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why) : null;
+            var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why, models: options.Models?.Language) : null;
             if (Announced(server) is not null) return server;
             print($"  Block 6b model: {slm.Status()}");
             print($"    Not answering, and not started ({why}): a command the grammar does not know gets no second try.");
@@ -377,6 +379,7 @@ internal sealed class EngineParts
         Assistant.Vision.VisionLane StartVision()
         {
             var config = Assistant.Vision.GestureConfig.Load();
+            if (options.Models is { Camera: { } camera, CameraCache: var cache }) config = config with { Models = config.Models with { Folder = camera, CacheFolder = cache } };
             // The app keeps it next to its other logs, and needs none for the mouse alone.
             var log = new Assistant.Vision.VisionLog(options.Gestures is null ? Assistant.Vision.VisionLog.DefaultPath(RepoRoot(), LogSession.Id)
                 : options.Gesture.Camera && options.LogPath is { } voiceLog ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(voiceLog))!, "vision", LogSession.Id + ".jsonl") : "", LogSession.Id);

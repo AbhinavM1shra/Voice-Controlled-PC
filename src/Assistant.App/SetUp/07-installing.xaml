@@ -27,10 +27,10 @@
       <t:DoneLine Text="Face and hands" app:Row.IsThere="{Binding IsPretend}" />
       <t:Stack Gap="{DynamicResource Gap.Download}" app:Row.IsThere="{Binding HasDownload}">
         <t:Controls>
-          <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="Longer requests" />
-          <Button Style="{DynamicResource Button.SecondarySmall}" Content="Pause" app:NotYet.Tip="True" />
+          <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="{Binding DownloadName}" />
+          <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding PauseName}" app:NotYet.WithoutCommand="True" Command="{Binding PauseOrGoOn}" />
         </t:Controls>
-        <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="Longer requests" />
+        <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="{Binding DownloadName}" />
         <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding DownloadLeft}" TextWrapping="Wrap" />
       </t:Stack>
     </t:Stack>

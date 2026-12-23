@@ -81,6 +81,14 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             KeyWasPressed = false;
             Changed("");
         });
+        voice.Models.Changed += OnModels;
+        PauseOrGoOn = new RelayCommand(() =>
+        {
+            if (OnItsWay is not { } current) return;
+            if (current.Now.State is GetState.Running or GetState.NoInternet) voice.Models.Pause(current.Model);
+            else voice.Models.Get(current.Model, alsoMetered: current.Now.State == GetState.Metered);
+        });
+        CheckSpace = new RelayCommand(() => _ = CheckSpaceAsync());
         SayYes = new RelayCommand(() => Answered(true));
         SayNo = new RelayCommand(() => Answered(false));
         Practice.PropertyChanged += (_, _) => OnClicked();
@@ -136,6 +144,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         if (_types) _voice.Dictate(false);
         _practice.Dispose();
         _voice.Changed -= OnVoice;
+        _voice.Models.Changed -= OnModels;
         _voice.YourWords.Changed -= OnWords;
     }
 
@@ -249,17 +258,30 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                 return Folder + "02-sign-in";
             case Folder + "05-pc-check-done" when isMain:
                 ChooseRecommended();
-                return to;
+                return Install(to);
             case Folder + "05-pc-check-done":
                 return _pc is { LongerRequests.Can: false, FaceAndHands.Can: false } ? Problems + "03-not-on-this-pc" : to;
             case Problems + "03-not-on-this-pc":
                 RememberWishes();
-                return isMain ? to : Folder + "05-pc-check-done";
+                return isMain ? Install(to) : Folder + "05-pc-check-done";
             case Folder + "06-choose-features" when isMain:
                 RememberWishes();
-                return to;
+                return Install(to);
             case Folder + "07-installing":
                 return isMain ? to : Folder + "05-pc-check-done";
+            case Problems + "04-not-enough-space":
+                return isMain ? await WithoutSpaceAsync() : Folder + "06-choose-features";
+            case Problems + "05-no-internet":
+                return isMain ? to : Folder + "06-choose-features";
+            case Problems + "06-download-problem":
+                if (isMain) foreach (var (model, _) in Unfinished) _voice.Models.Get(model);
+                return isMain || to == Folder + "08-your-privacy" ? to : Folder + "06-choose-features";
+            case Problems + "07-too-slow-on-this-pc":
+                if (isMain) ChooseForSlow();
+                return isMain ? _afterSlow : Folder + "17-everything-works";
+            case Folder + "17-everything-works" when to != Folder + "16-hands-free" && !_saidSlow && _seconds > ShouldTake:
+                (_saidSlow, _afterSlow) = (true, to);
+                return Problems + "07-too-slow-on-this-pc";
             case Folder + "11-permissions" when isMain:
                 await LookAtWindowsAsync();
                 return _allows.Microphone switch
@@ -348,6 +370,10 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                 break;
             case Folder + "17-everything-works":
                 _ = TestTypingAsync();
+                _ = TimeLongerRequestsAsync();
+                break;
+            case Folder + "07-installing":
+                OnModels();
                 break;
         }
     }
@@ -447,13 +473,13 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override Switch FaceAndHands => Settings.FaceAndHands;
 
-    private static string SizeOf(PcFeature? feature) => feature switch
+    private string SizeOf(PcFeature? feature) => feature switch
     {
         null => "",
         { IsHere: true, Size: { } size } => $"On this PC, {FeaturesViewModel.Size(size)}",
         { IsHere: true } => "On this PC",
-        { Size: { } size } => FeaturesViewModel.Size(size),
-        _ => "Coming later",
+        { Size: { } size } when _voice.Models.CanDownload => FeaturesViewModel.Size(size),
+        _ => Later.Words,
     };
 
     public override string TalkingDownload => SizeOf(_pc?.Talking);
@@ -486,9 +512,130 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         }
     }
 
-    public override string Download => Wanted.All(w => w.Feature.IsHere) ? "Everything you chose is on this PC" : "Some of it is not on this PC yet";
+    public override string Download => Wanted.All(w => w.Feature.IsHere) ? "Everything you chose is on this PC"
+        : !_voice.Models.CanDownload ? "Some of it is not on this PC yet" : $"Download: {FeaturesViewModel.Size(Wanted.Zip(WantedModels, (w, m) => w.Feature.IsHere ? 0 : ModelWords.Missing(_voice.Models.Of(m))).Sum())}";
 
     public override string TalkingOnly => Download;
+
+    // ---- Getting them ---------------------------------------------------------------------------------------
+
+    /// <summary>With the smaller version of longer requests: it was chosen for want of space, or is all that runs here.</summary>
+    private bool _smaller;
+
+    private ModelOf LongerModel => _smaller || _pc is { LongerRequests.OnlySmaller: true } ? ModelOf.LongerRequestsSmaller : ModelOf.LongerRequests;
+
+    private IEnumerable<ModelOf> WantedModels => Wanted.Select(w => w.Name switch { "Talking and typing" => ModelOf.Talking, "Longer requests" => LongerModel, _ => ModelOf.FaceAndHands });
+
+    /// <summary>What is wanted and on its way, or stuck.</summary>
+    private IEnumerable<(ModelOf Model, Getting Now)> Unfinished => WantedModels.Select(m => (Model: m, Now: _voice.Models.Of(m).Getting)).Where(m => m.Now is not null).Select(m => (m.Model, m.Now!));
+
+    private (ModelOf Model, Getting Now)? OnItsWay => Unfinished.OrderBy(m => m.Now.State == GetState.Running ? 0 : 1).Select(m => ((ModelOf, Getting)?)m).FirstOrDefault();
+
+    /// <summary>Begins to get what is missing, after a yes when it is large. Nothing can be got yet when there is no place for it.</summary>
+    /// <returns>The page to open; null: the user has changed their mind.</returns>
+    private string? Install(string to)
+    {
+        var models = _voice.Models;
+        var missing = Wanted.Zip(WantedModels, (w, m) => (w.Feature.IsHere, Model: m)).Where(w => !w.IsHere).Select(w => w.Model).ToList();
+        if (missing.Count == 0 || !models.CanDownload) return to;
+        if (_pc is { } pc && (pc.Talking.OnlySpace || LongerRequests.IsOn && pc.LongerRequests.OnlySpace)) return Problems + "04-not-enough-space";
+        if (Inside() is { } from && !ModelWords.MayGet(from, missing.Sum(m => ModelWords.Missing(models.Of(m))))) return null;
+        foreach (var model in missing) models.Get(model);
+        return to;
+    }
+
+    private void OnModels() => _window.BeginInvoke(() =>
+    {
+        if (_ended) return;
+        // Each trouble has a page of its own, and the way back is by itself.
+        var stuck = Unfinished.Select(u => (GetState?)u.Now.State).FirstOrDefault(state => state is GetState.NoInternet or GetState.NoSpace or GetState.WrongFile);
+        var page = stuck switch { GetState.NoInternet => "05-no-internet", GetState.NoSpace => "04-not-enough-space", GetState.WrongFile => "06-download-problem", _ => null };
+        if (CurrentScreen == Folder + "07-installing" && page is not null) Show(Problems + page);
+        else if (CurrentScreen == Problems + "05-no-internet" && page is null) Show(Folder + "07-installing");
+        else Changed("");
+    });
+
+    public override string DownloadName => OnItsWay is { Model: var model } ? ModelWords.Name(model) : "";
+
+    public override string DownloadPausedName => $"{DownloadName}: paused";
+
+    public override double DownloadPercent => OnItsWay?.Now.Percent ?? 0;
+
+    public override string DownloadLeft => OnItsWay is { Now: var now } ? ModelWords.Says(now) : "";
+
+    public override string DownloadSaved => OnItsWay is { Now: var now } ? $"{ModelWords.Of(now)} saved" : "";
+
+    public override string PauseName => OnItsWay switch { { Now.State: GetState.Paused } => "Go on", { Now.State: GetState.Metered } => "Get it anyway", { Now.State: GetState.Failed } => "Try again", _ => "Pause" };
+
+    // 04: not enough room
+
+    private long MissingSpace => Unfinished.Where(u => u.Now.State == GetState.NoSpace).Select(u => u.Now.Missing).DefaultIfEmpty(0).Max();
+
+    public override string SpaceMissing => MissingSpace > 0 ? $"You need {FeaturesViewModel.Size(MissingSpace)} more space" : "You need more space";
+
+    public override string SpaceNeeded => _pc is { LongerRequests: { OnlySpace: true, WhyNot: { } why } } ? $"{why}. Choose what to do." : "Choose what to do.";
+
+    public override string SmallerVersion => $"{FeaturesViewModel.Size(_voice.Models.Of(ModelOf.LongerRequestsSmaller).Bytes)}. A little less accurate with long requests";
+
+    public override string OtherDrive => "You choose a folder";
+
+    private async Task CheckSpaceAsync()
+    {
+        Say(null);
+        _pc = await _parts.LookAtPc();
+        if (_ended) return;
+        if (_pc is { Talking.OnlySpace: false, LongerRequests.OnlySpace: false })
+        {
+            if (Install(Folder + "07-installing") is { } next) Show(next);
+        }
+        else Say($"There is still not enough. {_pc.FreeSpace} are free.");
+    }
+
+    private async Task<string?> WithoutSpaceAsync()
+    {
+        var models = _voice.Models;
+        if (Space.Options[1].IsSelected)
+        {
+            if (Files.Folder("Where to keep the models") is not { } folder) return null;
+            if (await models.MoveAsync(folder) is { } why)
+            {
+                Say(why);
+                return null;
+            }
+            _pc = await _parts.LookAtPc();
+        }
+        else if (Space.Options[2].IsSelected)
+        {
+            LongerRequests.IsOn = false;
+            RememberWishes();
+        }
+        else _smaller = true;
+        foreach (var model in WantedModels) if (!models.Of(model).IsHere) models.Get(model);
+        return Folder + "07-installing";
+    }
+
+    // 07: too slow
+
+    /// <summary>Two short questions take 1.6 seconds on the PC that the app was made on.</summary>
+    internal const double ShouldTake = 5;
+
+    private double? _seconds;
+    private bool _saidSlow;
+    private string _afterSlow = "";
+
+    private async Task TimeLongerRequestsAsync()
+    {
+        if (Settings.LongerRequests.IsOn) _seconds = await _voice.TimeLongerRequestAsync() ?? _seconds;
+        Changed("");
+    }
+
+    public override string TestTook => FormattableString.Invariant($"The test took {_seconds ?? 0:0} seconds. It should take under {ShouldTake:0}.");
+
+    private void ChooseForSlow()
+    {
+        if (Slow.Options[2].IsSelected) LongerRequests.IsOn = false;
+        else if (Slow.Options[0].IsSelected && _voice.Models is { CanDownload: true } models) models.SwitchTo(ModelOf.LongerRequestsSmaller);
+    }
 
     private void ChooseRecommended()
     {
@@ -504,11 +651,17 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         _parts.Progress.Want([.. ((bool On, string Name)[])[(LongerRequests.IsOn, "longerRequests"), (FaceAndHands.IsOn, "faceAndHands")] is var all ? all.Where(w => w.On).Select(w => w.Name) : []]);
     }
 
-    public override IReadOnlyList<Line> Installing => [.. Wanted.Select(w => w.Feature.IsHere ? new Line($"{w.Name}: ready") : new Line($"{w.Name}: not on this PC. Getting it comes later", IsProblem: true))];
+    // The one with the bar is not in the list, too.
+    public override IReadOnlyList<Line> Installing => [.. Wanted.Zip(WantedModels, (w, model) => (w.Name, Here: w.Feature.IsHere || _voice.Models.Of(model).IsHere, _voice.Models.Of(model).Getting, Model: model))
+        .Where(w => CurrentScreen != Folder + "07-installing" || OnItsWay is not { Model: var shown } || shown != w.Model)
+        .Select(w => w.Here ? new Line($"{w.Name}: ready") : w.Getting is { } getting ? new Line($"{w.Name}: {ModelWords.Says(getting)}", IsProblem: getting.State is GetState.WrongFile or GetState.Failed or GetState.NoSpace)
+            : new Line($"{w.Name}: not on this PC.{(_voice.Models.CanDownload ? "" : " Getting it comes later")}", IsProblem: true))];
 
-    public override string InstallingHeading => Wanted.All(w => w.Feature.IsHere) ? "It’s all here" : "Not everything is here yet";
+    private bool AllHere => Wanted.Zip(WantedModels, (w, model) => w.Feature.IsHere || _voice.Models.Of(model).IsHere).All(here => here);
 
-    public override string InstallingHelp => Wanted.All(w => w.Feature.IsHere) ? "Nothing has to be downloaded." : "You can carry on. What is here works.";
+    public override string InstallingHeading => AllHere ? "It’s all here" : HasDownload ? base.InstallingHeading : "Not everything is here yet";
+
+    public override string InstallingHelp => AllHere ? "Nothing more has to be downloaded." : HasDownload ? base.InstallingHelp : "You can carry on. What is here works.";
 
     public override string InstallingRemark => "You can change what you use at any time, in Features.";
 
@@ -756,9 +909,9 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override string ShowCameraName => _voice.Now.IsCameraShown ? "Hide the picture" : "Show the picture";
 
-    public override string ChooseMain => Wanted.All(w => w.Feature.IsHere) ? "Next" : base.ChooseMain;
+    public override string ChooseMain => Wanted.All(w => w.Feature.IsHere) || !_voice.Models.CanDownload ? "Next" : base.ChooseMain;
 
-    public override bool HasDownload => false;
+    public override bool HasDownload => OnItsWay is not null;
 
     private const string TestSentence = "This is a test.";
 
@@ -804,7 +957,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                     false => new("Icon.File", "Typing", "The test sentence did not arrive", false, true),
                     _ => new("Icon.File", "Typing", "Not tried", false),
                 },
-                Settings.LongerRequests.IsOn ? new("Icon.Download", "Longer requests", _pc is { LongerRequests.IsHere: false } ? "Not on this PC yet" : "On this PC", _pc is not { LongerRequests.IsHere: false }) : new("Icon.Download", "Longer requests", "Off", false),
+                Settings.LongerRequests.IsOn ? new("Icon.Download", "Longer requests", OnItsWay is { Now: var getting } ? ModelWords.Says(getting) : _pc is { LongerRequests.IsHere: false } && !_voice.Models.Of(LongerModel).IsHere ? "Not on this PC yet" : "On this PC", OnItsWay is null && (_pc is not { LongerRequests.IsHere: false } || _voice.Models.Of(LongerModel).IsHere)) : new("Icon.Download", "Longer requests", "Off", false),
             ];
         }
     }
