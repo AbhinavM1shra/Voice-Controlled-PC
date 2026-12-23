@@ -46,6 +46,23 @@ public class FeedbackReplayTests
         Assert.Equal(Doubt.None, typed.Typed!.Single(t => t.Text == "Send").Doubt);
     }
 
+    /// <summary>
+    /// 23 Dec 2026: since 21 Dec the console starts in command mode (routing.mode_follows_focus: false), and the replay with
+    /// it: it typed nothing. The other tests here switch the setting on; the console reads the file as it is.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_was_dictated_is_dictated_again_in_whatever_mode_the_console_starts(bool modeFollowsFocus)
+    {
+        var data = Fixtures.Data with { Config = Fixtures.Data.Config with { Routing = Fixtures.Data.Config.Routing with { ModeFollowsFocus = modeFollowsFocus } } };
+        var logged = Logged(1, "Sales grew by five percent in 2026.", "Sales grew by 5% in 2026.");
+
+        var typed = await new FeedbackReplay(data, data.Config.Feedback, "s1-replay").TypeAsync(FeedbackReplay.Speech(logged), logged.App);
+
+        Assert.Equal("Sales grew by 5% in 2026.", Assert.Single(typed).TypedText);
+    }
+
     [Fact]
     public async Task A_session_file_in_and_a_session_file_out()
     {

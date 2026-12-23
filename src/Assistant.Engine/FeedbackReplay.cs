@@ -24,8 +24,15 @@ public sealed class FeedbackReplay(UnderstandData data, FeedbackConfig config, s
     /// <summary>Made-up spacing between heard words: short, so no pause splits the dictation.</summary>
     private const int WordMs = 300;
 
-    private readonly UnderstandData _data = FeedbackLog.TypingUnsure(data);
+    private readonly UnderstandData _data = Dictating(FeedbackLog.TypingUnsure(data));
     private int _intents;
+
+    /// <summary>
+    /// 23 Dec 2026: all of it was said in dictation mode, and the made-up screen has a text field in focus, so here the mode
+    /// follows focus. The console itself starts in command mode (routing.mode_follows_focus: false, 21 Dec): then nothing was typed.
+    /// </summary>
+    private static UnderstandData Dictating(UnderstandData data) =>
+        data with { Config = data.Config with { Routing = data.Config.Routing with { ModeFollowsFocus = true } } };
 
     /// <summary>What Part 2 would type for these words in dictation mode: a record per dictation (none when nothing is typed).</summary>
     public async Task<IReadOnlyList<FeedbackUtterance>> TypeAsync(SpeechResult speech, FeedbackApp app, UnboostedText? unboosted = null, SegmentAudio? audio = null)

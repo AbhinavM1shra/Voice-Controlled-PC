@@ -21,7 +21,7 @@ The recordings hold spoken words: keep them under logs/, which git ignores.
 
   replay-dictating, wav-dictating
             the same with mode_follows_focus on, in a copy of the build folder: with the setting as it is (off), the console
-            starts in command mode, so nothing in replay and wav is typed
+            starts in command mode, so nothing in wav is typed (nor in replay, in builds from before 23 Dec 2026)
 
 compare ignores times, process numbers, memory sizes and how many buttons Notepad shows. With more folders like A, a line that differs from A but is in one
 of them counts as "differs by itself".
