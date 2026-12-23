@@ -33,4 +33,12 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     }
 
     public void TryAgain() => Asked.Add("try again");
+
+    public void Pause(bool on) => Asked.Add(on ? "pause" : "resume");
+
+    public void ShowBar(bool on) => Asked.Add(on ? "show the bar" : "hide the bar");
+
+    public IReadOnlyList<SayGroup> WhatCanISay() => [new("Apps", [new("open <app>", ""), new("close window", "It asks first")]), new("Tips", [new("stop", "Stops what is running")])];
+
+    public bool IsPretend => false;
 }

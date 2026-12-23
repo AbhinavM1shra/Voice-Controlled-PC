@@ -2,6 +2,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Assistant.Contracts;
 using Assistant.Speech.VoicePc;
+using Assistant.Understand.Config;
 using VoicePc.Speech;
 
 namespace Assistant.Voice.Tests;
@@ -197,11 +198,11 @@ public class EngineTests
     public async Task The_bar_closing_tells_the_host_unless_the_engine_closed_it()
     {
         VoiceEngine engine = null!;
-        engine = Engine((started, _) => { Add(started, "bar", () => engine.OnBarClosed()); return Task.CompletedTask; });
+        engine = Engine((started, _) => { Add(started, "bar", () => ((IBarOwner)engine).OnBarClosed()); return Task.CompletedTask; });
         var closed = 0;
         engine.BarClosed += () => closed++;
         await engine.StartAsync();
-        engine.OnBarClosed();
+        ((IBarOwner)engine).OnBarClosed();
         Assert.Equal((1, EngineState.Ready), (closed, engine.State)); // what it means is the host's to say
         await engine.DisposeAsync();
         Assert.Equal(1, closed);
@@ -328,6 +329,21 @@ public class EngineTests
             Assert.True(engine.Parts.Session.Options.Act);
             engine.SetLongerRequests(false);
             Assert.False(engine.Parts.Pipeline.Escalation.Enabled);
+
+            // Pause is "go to sleep" and Resume is "wake up", also for the words that are listened for.
+            Assert.Contains(engine.WhatCanISay(), g => g.Title == "Apps and windows");
+            foreach (var pause in (bool[])[true, true, false, false])
+            {
+                var changed = new TaskCompletionSource();
+                engine.Changed += () => changed.TrySetResult();
+                var already = engine.Paused == pause;
+                engine.SetPaused(pause);
+                if (!already) await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.Equal(pause, engine.Paused);
+                Assert.Equal(pause ? RouterMode.Sleep : RouterMode.Normal, engine.Parts.Pipeline.State.Mode);
+                Assert.Equal(!pause, engine.WhatCanISay().Any(g => g.Title == "Apps and windows"));
+            }
+            Assert.Single(printed, line => line.Contains("asked to pause", StringComparison.Ordinal));
 
             await engine.DisposeAsync();
             Assert.Equal(["model client", "windows", "actions", "intent bus", "speech", "session", "model watch"], engine.Started.Started);

@@ -1939,18 +1939,29 @@ public sealed class VoiceSession : IAsyncDisposable
     public void ModePressed(ControlAction action)
     {
         if (ModeArg(action) is not { } mode) return;
-        Post(async () =>
-        {
-            var snapshot = _screen.CaptureFocus();
-            var intent = Pressed(IntentAction.SetMode, new JsonObject { ["mode"] = mode }, Volatile.Read(ref _lastUtteranceId), snapshot.SnapshotId, _clock.NowMs);
-            Print("");
-            Print($"  (Block 11: the bar asked for {mode} mode)");
-            _pipeline.Accept(intent, snapshot);
-            Prepare(snapshot);
-            var result = await _bus.Publish(intent).ConfigureAwait(false);
-            Settle(result);
-            Report(result);
-        });
+        Post(() => SettingPressedAsync(IntentAction.SetMode, new JsonObject { ["mode"] = mode }, $"  (Block 11: the bar asked for {mode} mode)"));
+    }
+
+    /// <summary>
+    /// The app's Pause and Resume (stage 3 of the new UI, 23 Dec 2026): what "go to sleep" and "wake up" do when they are said.
+    /// Pressed twice, the second time finds it done.
+    /// </summary>
+    public void PausePressed(bool pause) => Post(() =>
+        pause == (_mode.Current == Mode.Sleep) ? Task.CompletedTask
+        : pause ? SettingPressedAsync(IntentAction.PauseListening, [], "  (the app asked to pause)")
+        : SettingPressedAsync(IntentAction.SetMode, new JsonObject { ["mode"] = ModeArg(ControlAction.Wake) }, "  (the app asked to listen again)"));
+
+    private async Task SettingPressedAsync(IntentAction action, JsonObject args, string line)
+    {
+        var snapshot = _screen.CaptureFocus();
+        var intent = Pressed(action, args, Volatile.Read(ref _lastUtteranceId), snapshot.SnapshotId, _clock.NowMs);
+        Print("");
+        Print(line);
+        _pipeline.Accept(intent, snapshot);
+        Prepare(snapshot);
+        var result = await _bus.Publish(intent).ConfigureAwait(false);
+        Settle(result);
+        Report(result);
     }
 
     /// <summary>set_mode's args.mode for a mode button of the bar; null for anything else.</summary>

@@ -131,8 +131,10 @@
           </Popup>
         </Grid>
         <t:Stack Orientation="Horizontal" Gap="4">
-          <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Help}" AutomationProperties.Name="Help with commands" app:NotYet.Tip="True" />
-          <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Pause}" AutomationProperties.Name="Pause" app:NotYet.Tip="True" />
+          <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Help}" AutomationProperties.Name="Help with commands"
+                  IsEnabled="{Binding Voice.IsRunning}" Click="OnHelp" app:NotYet.Tip="{Binding Voice.IsPretend}" />
+          <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{Binding Voice.PauseIcon}" AutomationProperties.Name="{Binding Voice.PauseName}"
+                  IsEnabled="{Binding Voice.IsRunning}" Command="{Binding Voice.PauseOrResume}" app:NotYet.Tip="{Binding Voice.IsPretend}" />
         </t:Stack>
       </t:Stack>
     </Border>

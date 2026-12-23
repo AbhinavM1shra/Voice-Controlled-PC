@@ -64,4 +64,16 @@ already there with the right text, or writes it so that two programs can.
 **Now:** every program writes that file when it loads the speech model. When several start at once, one of them can end with
 "The process cannot access the file". Seen when 4 consoles were started together for a test; `console_check.py` starts them a second apart.
 
-**Priority:** low, until the app and the console can be open together.
+**Priority:** low. The app and the console can't run together, and the app runs once.
+
+## 6. Hide the bar and show it again (23 Dec 2026, the app)
+
+**Wanted:** `FeedbackBar.Hide()` and `FeedbackBar.Show()`, which keep the bar's state, its history and its sounds.
+
+**Now:** a bar that is closed can't be shown again, so `Assistant.Voice.BarKeeper` opens a new one and tells it the last
+events that matter: the microphone, hands-free, the mode, what is being done and the question that waits. Two things are
+lost. The list "Recent" starts empty: it could only be filled with the wrong times, because `FeedbackModel` notes when it is
+told something, not when it was said. And while the bar is hidden there are no sounds and nothing for a screen reader,
+because both come from the bar.
+
+**Priority:** medium, for people who hide the bar and use a screen reader.

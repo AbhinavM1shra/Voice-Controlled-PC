@@ -3,6 +3,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.ViewModels;
@@ -97,6 +98,11 @@ public partial class MainView : UserControl
         // To the setting's own control, so it can be changed right away. Some have none: then to the page.
         Keys.GoTo(Keys.First(result.Row) ?? Keys.First(result.Page.View));
         Announce.Say(this, result.Name);
+    }
+
+    private void OnHelp(object sender, RoutedEventArgs e)
+    {
+        if (!_shell.Voice.IsPretend) WhatToSayView.Show(this, _shell.Voice.WhatCanISay());
     }
 
     private void OnSearchKey(object sender, KeyEventArgs e)

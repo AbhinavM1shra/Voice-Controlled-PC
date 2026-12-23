@@ -268,7 +268,7 @@ public class MainWindowTests
             .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Dialogs"), "*View.xaml").Where(f => Path.GetFileName(f) != "DialogView.xaml"))
             .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "SetUp"), "??-*.xaml"))
             .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "SetUpProblems"), "*.xaml")).ToList();
-        Assert.Equal(14 + 26 + 10, pages.Count);
+        Assert.Equal(15 + 26 + 10, pages.Count);
         foreach (var page in pages)
         {
             var xaml = File.ReadAllText(page);

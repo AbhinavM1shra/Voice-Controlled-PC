@@ -21,7 +21,20 @@ internal enum VoiceState
 /// <summary>How it is doing at one moment.</summary>
 /// <param name="TalkKey">The talk key's name: "Right Shift".</param>
 /// <param name="Words">The engine's own words about it, such as why it did not start; empty when it has none.</param>
-internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "");
+/// <param name="IsPaused">It only listens for "wake up". It can be paused and get no sound, too: then <paramref name="State"/> says that.</param>
+/// <param name="IsBarShown">The status bar is on the screen.</param>
+internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false)
+{
+    /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
+    public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed);
+}
+
+/// <summary>Things to say that belong together.</summary>
+internal sealed record SayGroup(string Title, IReadOnlyList<SayItem> Items);
+
+/// <summary>Something that can be said.</summary>
+/// <param name="Note">What it does, when the words don't tell; otherwise empty.</param>
+internal sealed record SayItem(string Words, string Note);
 
 /// <summary>
 /// All that the windows know about voice control and can do with it. <see cref="RealVoice"/> is the engine; the pretend one
@@ -42,4 +55,16 @@ internal interface IVoice
 
     /// <summary>Starts again after a start that failed.</summary>
     void TryAgain();
+
+    /// <summary>True: the same as saying "go to sleep". False: the same as "wake up".</summary>
+    void Pause(bool on);
+
+    /// <summary>Shows the status bar or takes it away. Without it voice still works, and a question brings it back.</summary>
+    void ShowBar(bool on);
+
+    /// <summary>Everything that can be said now, as the bar's "What can I say" lists it. Empty while the engine does not run.</summary>
+    IReadOnlyList<SayGroup> WhatCanISay();
+
+    /// <summary>There is no engine: its buttons say that they don't work.</summary>
+    bool IsPretend { get; }
 }

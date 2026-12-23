@@ -22,6 +22,9 @@ Closing the window only hides it. The app stays near the clock: click its icon t
 choose Quit. Opening the app a second time shows the window of the first. The app and the voice console can't run
 together, because both want the talk key and the model server's port: the second one says so and ends.
 
+The status bar can be hidden: with its ✕, or from the icon's menu. Voice works without it. A question, or a warning that
+something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same as "wake up".
+
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
 ## Look at one screen

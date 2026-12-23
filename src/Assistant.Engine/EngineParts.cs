@@ -24,6 +24,7 @@ namespace Assistant.Voice;
 internal sealed class EngineParts
 {
     public required AppIndex Apps { get; init; }
+    public required CommandCatalog Commands { get; init; }
     public required ILanguageAssist Assist { get; init; }
     public required UnderstandPipeline Pipeline { get; init; }
     public required VoicePcSpeechSource Speech { get; init; }
@@ -192,30 +193,20 @@ internal sealed class EngineParts
             vision.ListenOnce = listenOnce.Start;
         }
         started.Add("listen once", listenOnce);
-        FeedbackBar? bar = null;
-        if (feed is not null)
+        // His close button is "Close voice control". What that ends is the host's to say.
+        var bar = started.Add("bar", feed is null ? null : new BarKeeper(feed, engine, async mode => new BarWindow(await FeedbackBar.StartAsync(new FeedbackBarOptions
         {
-            try
-            {
-                bar = started.Add("bar", await FeedbackBar.StartAsync(new FeedbackBarOptions
-                {
-                    Activation = speech.Activation,
-                    TalkKeyName = speech.TalkKeyName,
-                    OnStop = () => { _ = session.StopPressedAsync(); },
-                    // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
-                    OnAnswer = session.AnswerPressed,
-                    OnModeRequested = session.ModePressed,
-                    Help = mode => BarHelp.Sections(data.Commands, mode),
-                }).ConfigureAwait(false));
-                feed.Published += bar.Post;
-                // His close button is "Close voice control". What that ends is the host's to say.
-                _ = bar.Closed.ContinueWith(_ => engine.OnBarClosed(), TaskScheduler.Default);
-            }
-            catch (Exception e)
-            {
-                print($"  Block 11: the bar did not open ({e.GetType().Name}: {e.Message}); carrying on without it.");
-            }
-        }
+            Activation = speech.Activation,
+            TalkKeyName = speech.TalkKeyName,
+            StartMode = mode?.Mode ?? global::VoicePc.RecognitionMode.Command,
+            FollowsFocus = mode is not { Policy: global::VoicePc.Routing.ModePolicy.Manual },
+            OnStop = () => { _ = session.StopPressedAsync(); },
+            // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
+            OnAnswer = session.AnswerPressed,
+            OnModeRequested = session.ModePressed,
+            Help = mode => BarHelp.Sections(data.Commands, mode),
+        }).ConfigureAwait(false))));
+        if (bar is not null) await engine.UseBarAsync(bar).ConfigureAwait(false);
         // Feedback experiment 1: the panel with the last dictations' words (topmost, never takes focus).
         started.Add("feedback panel", tracker is null || !options.Act ? null
             : await FeedbackPanel.StartAsync(new PanelOptions(tracker, data.Config.Feedback, session.FeedbackDeleteAsync)).ConfigureAwait(false));
@@ -259,7 +250,7 @@ internal sealed class EngineParts
         if (options.OcrMeasure) print("  --ocr-measure: each utterance also OCRs the window in front; timings go to the log as \"ocr\" lines");
         print($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
         if (cacheLog is not null) print($"  Model cache log: {cacheLog.Folder} (sizes only, no words; one line per session in {CacheLog.SessionsFile}). Type cache to see it now");
-        print($"  Block 11 bar: {(bar is not null ? "at the top of the screen" : "off")}");
+        print($"  Block 11 bar: {(bar is { IsShown: true } ? "at the top of the screen" : "off")}");
         if (feedback is not null)
         {
             print(feedback.Notice);
@@ -284,6 +275,7 @@ internal sealed class EngineParts
         return new EngineParts
         {
             Apps = apps,
+            Commands = data.Commands,
             Assist = assist,
             Pipeline = pipeline,
             Speech = speech,

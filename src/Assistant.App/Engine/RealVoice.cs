@@ -66,6 +66,22 @@ internal sealed class RealVoice : IVoice
         await StartAsync().ConfigureAwait(false);
     });
 
+    public void Pause(bool on) => Do(() =>
+    {
+        _engine.SetPaused(on);
+        return Task.CompletedTask;
+    });
+
+    public void ShowBar(bool on) => Do(() =>
+    {
+        _engine.ShowBar(on);
+        return Task.CompletedTask;
+    });
+
+    public IReadOnlyList<SayGroup> WhatCanISay() => [.. _engine.WhatCanISay().Select(g => new SayGroup(g.Title, [.. g.Items.Select(i => new SayItem(i.Words, i.Note))]))];
+
+    public bool IsPretend => false;
+
     public Task StopAsync()
     {
         lock (_gate)
@@ -74,6 +90,8 @@ internal sealed class RealVoice : IVoice
             var work = _work;
             return Task.Run(async () =>
             {
+                // It goes from the screen now, and not when its turn comes in the order of the stop.
+                _engine.ShowBar(false);
                 // Before the work that waits its turn: a start that runs ends early this way.
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 await work.ConfigureAwait(false);
@@ -163,7 +181,7 @@ internal sealed class RealVoice : IVoice
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear ? problem?.Text ?? "" : "");
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown);
     }
 
     private void Keep(string line)

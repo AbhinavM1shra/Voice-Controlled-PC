@@ -119,7 +119,7 @@ public class LiveAppTests
         windows.Choice = "&Open";
         windows.Send(app, TrayIcon.ContextMenu);
         Assert.True(app.Window.IsVisible);
-        Assert.Equal(["&Open", "&Pause", "Hide the &bar", "&Quit"], windows.Menu);
+        Assert.Equal(["&Open", "&Pause", "Show the &bar", "&Quit"], windows.Menu);
         windows.Choice = null; // Esc
         windows.Send(app, TrayIcon.ContextMenu);
         Assert.Empty(ended);
@@ -128,6 +128,28 @@ public class LiveAppTests
         Until(() => ended.Count > 0);
         Assert.Equal([true], ended);
         Assert.Equal("stop", voice.Asked[^1]);
+    });
+
+    [Fact]
+    public void The_menu_pauses_and_shows_the_bar() => Live((app, voice, windows, _) =>
+    {
+        foreach (var choice in (string[])["&Pause", "Show the &bar"]) Choose(choice);
+        voice.Now = voice.Now with { State = VoiceState.Paused, IsPaused = true, IsBarShown = true };
+        Stage.Wait();
+        foreach (var choice in (string[])["&Resume", "Hide the &bar"]) Choose(choice);
+        Assert.Equal(["pause", "show the bar", "resume", "hide the bar"], voice.Asked);
+
+        // Without an engine there is nothing to pause.
+        voice.Now = voice.Now with { State = VoiceState.Failed, IsPaused = false, IsBarShown = false };
+        Stage.Wait();
+        Choose("(nothing)");
+        Assert.Equal(["&Pause", "Show the &bar"], windows.Off);
+
+        void Choose(string words)
+        {
+            windows.Choice = words;
+            windows.Send(app, TrayIcon.ContextMenu);
+        }
     });
 
     [Fact]
@@ -269,6 +291,7 @@ public class LiveAppTests
             {
                 Assert.Equal((-5, 1700), (x, y)); // a second screen can be left of the first
                 Menu = [.. items.Select(i => i.Words)];
+                Off = [.. items.Where(i => !i.IsOn).Select(i => i.Words)];
                 return Menu.IndexOf(Choice ?? "") + 1;
             };
         }
@@ -282,6 +305,8 @@ public class LiveAppTests
         public List<string> Said { get; } = [];
 
         public List<string> Menu { get; private set; } = [];
+
+        public List<string> Off { get; private set; } = [];
 
         public string? Choice { get; set; }
 

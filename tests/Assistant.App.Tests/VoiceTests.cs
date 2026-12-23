@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Controls;
+using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Screens;
@@ -44,6 +45,55 @@ public class VoiceTests
     });
 
     [Fact]
+    public void The_pause_button_does_the_other_one_of_the_two() => Wpf.Run(() =>
+    {
+        var voice = new FakeVoice();
+        using var stage = Home(voice);
+        Assert.False(Named("Pause").IsEnabled); // it still starts
+        voice.Now = voice.Now with { State = VoiceState.Ready };
+        Stage.Wait();
+        Click(Named("Pause"));
+        Assert.Same(stage.View.FindResource("Icon.Pause"), Theme.Ui.GetIcon(Named("Pause")));
+
+        // By voice or by the button: it is the engine that says so.
+        voice.Now = voice.Now with { State = VoiceState.Paused, IsPaused = true };
+        Stage.Wait();
+        Assert.Same(stage.View.FindResource("Icon.Play"), Theme.Ui.GetIcon(Named("Resume")));
+        Click(Named("Resume"));
+        Assert.Equal(["pause", "resume"], voice.Asked);
+
+        voice.Now = voice.Now with { State = VoiceState.Failed, IsPaused = false };
+        Stage.Wait();
+        Assert.False(Named("Pause").IsEnabled);
+
+        Button Named(string name) => Look.All<Button>(stage.View).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == name);
+    });
+
+    [Fact]
+    public void The_help_button_lists_what_can_be_said() => Wpf.Run(() =>
+    {
+        var show = Windows.ShowOnTop;
+        DialogWindow? opened = null;
+        try
+        {
+            Windows.ShowOnTop = window => opened = (DialogWindow)window;
+            using var stage = Home(new FakeVoice(VoiceState.Ready));
+            Click(Look.All<Button>(stage.View).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Help with commands"));
+        }
+        finally
+        {
+            Windows.ShowOnTop = show;
+        }
+        using var errors = new WpfErrors();
+        InWindow(opened!, () =>
+        {
+            Assert.Equal(["What you can say", "Apps", "open <app>", "close window", "It asks first", "Tips", "stop", "Stops what is running"],
+                Look.All<TextBlock>(((DialogView)opened!.Content).Inside!).Select(t => t.Text).Where(t => t.Length > 0));
+            errors.AssertNone();
+        });
+    });
+
+    [Fact]
     public void A_screen_reader_hears_when_the_start_is_over() => Wpf.Run(() =>
     {
         var said = new List<string>();
@@ -77,10 +127,11 @@ public class VoiceTests
         voice.Start();
         await Until(() => voice.Now.State == VoiceState.Ready);
         engine!.OnMode(Contracts.Mode.Sleep);
-        Assert.Equal(VoiceState.Paused, voice.Now.State);
+        Assert.Equal((VoiceState.Paused, true), (voice.Now.State, voice.Now.IsPaused));
         // It can't be woken by voice without a microphone, so that is what the user has to know.
         engine.OnMicrophone(new EngineProblem(EngineProblemKind.NoMicrophone, "No microphone found."));
         Assert.Equal((VoiceState.CantHear, "No microphone found."), (voice.Now.State, voice.Now.Words));
+        Assert.True(voice.Now.IsPaused); // so the button still says Resume
         engine.OnMicrophone(null);
         engine.OnMode(Contracts.Mode.Command);
         Assert.Equal(new VoiceNow(VoiceState.Ready, "Right Shift"), voice.Now);
@@ -170,14 +221,22 @@ public class VoiceTests
     public async Task Nothing_asked_of_the_engine_makes_the_caller_wait()
     {
         using var busy = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
         var voice = new RealVoice(print => Made(print, _ =>
         {
+            started.Set();
             busy.Wait();
             return Task.CompletedTask;
         }));
         var watch = Stopwatch.StartNew();
         voice.Start();
+        Assert.True(watch.ElapsedMilliseconds < 500, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(started.Wait(5000));
+        watch.Restart();
         voice.TryAgain();
+        voice.Pause(true);
+        voice.ShowBar(true);
+        Assert.Empty(voice.WhatCanISay());
         _ = voice.Now;
         var stopping = voice.StopAsync();
         Assert.True(watch.ElapsedMilliseconds < 500, $"{watch.ElapsedMilliseconds} ms");

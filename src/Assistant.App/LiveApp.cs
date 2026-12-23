@@ -86,12 +86,11 @@ internal sealed class LiveApp
         _tray.Say($"{AppInfo.Name} is still {(State.HasFailed ? "open" : "on")}. Open or quit it from its icon near the clock.");
     }
 
-    // Pausing and the bar come with step 3 of the brief.
     private IReadOnlyList<TrayItem> Menu() =>
     [
         new("&Open", Open),
-        new("&Pause", () => { }, IsOn: false),
-        new("Hide the &bar", () => { }, IsOn: false),
+        new("&" + State.PauseName, () => State.PauseOrResume.Execute(null), State.IsRunning),
+        new(State.BarName.Replace("bar", "&bar", StringComparison.Ordinal), () => State.ShowOrHideBar.Execute(null), State.IsRunning),
         new("&Quit", Quit),
     ];
 

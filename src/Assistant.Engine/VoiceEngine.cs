@@ -32,6 +32,12 @@ public enum EngineProblemKind
 /// <param name="Text">In plain words, with what to do about it when that is known.</param>
 public sealed record EngineProblem(EngineProblemKind Kind, string Text);
 
+/// <summary>Something that can be said, and what it does when the words don't tell.</summary>
+public sealed record Sayable(string Words, string Note);
+
+/// <summary>Things to say that belong together.</summary>
+public sealed record SayableGroup(string Title, IReadOnlyList<Sayable> Items);
+
 /// <summary>What an engine gets from the program it runs in.</summary>
 public sealed record EngineHost
 {
@@ -52,7 +58,7 @@ public sealed record EngineHost
 /// half-way or is cancelled. To start again, make a new one. One at a time: the talk key, the bar and the model server's port
 /// are there once.
 /// </summary>
-public sealed class VoiceEngine : IAsyncDisposable
+public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
 {
     private readonly EngineHost _host;
     private readonly Func<VoiceOptions, StopList, CancellationToken, Task<EngineParts?>> _begin;
@@ -62,6 +68,8 @@ public sealed class VoiceEngine : IAsyncDisposable
     private readonly Lock _printGate = new();
     private VoiceOptions _options;
     private bool _longerRequests = true;
+    private bool _barWanted = true;
+    private BarKeeper? _bar;
     private bool _stopAsked;
     private EngineParts? _parts;
     private Task _start = Task.CompletedTask;
@@ -89,13 +97,19 @@ public sealed class VoiceEngine : IAsyncDisposable
     /// <summary>It sleeps: "go to sleep" was said, and it only listens for "wake up".</summary>
     public bool Paused { get; private set; }
 
+    /// <summary>The status bar is on the screen.</summary>
+    public bool BarShown => _bar is { IsShown: true };
+
     /// <summary>The talk key as people write it: "Right Shift". The console and the bar have the option's name, "RightShift".</summary>
     public string TalkKeyName => Regex.Replace(VoicePcSpeechSource.DescribeTalkKey(_options.TalkKey), "(?<=[a-z])(?=[A-Z])", " ");
 
-    /// <summary><see cref="State"/>, <see cref="Problem"/> or <see cref="Paused"/> changed. Raised on any thread.</summary>
+    /// <summary><see cref="State"/>, <see cref="Problem"/>, <see cref="Paused"/> or <see cref="BarShown"/> changed. Raised on any thread.</summary>
     public event Action? Changed;
 
-    /// <summary>The user closed the bar with its close button. The engine runs on: the host decides what it means. Raised on any thread.</summary>
+    /// <summary>
+    /// The user closed the bar with its close button. The engine runs on: the host decides what it means. <see cref="ShowBar"/>
+    /// opens another one, and a question does so by itself. Raised on any thread.
+    /// </summary>
     public event Action? BarClosed;
 
     /// <summary>
@@ -208,6 +222,7 @@ public sealed class VoiceEngine : IAsyncDisposable
         lock (_gate)
         {
             _parts = null;
+            _bar = null;
             Problem = null;
             Paused = false;
             State = EngineState.Stopped;
@@ -239,6 +254,33 @@ public sealed class VoiceEngine : IAsyncDisposable
             ApplySwitches();
         }
     }
+
+    /// <summary>
+    /// True does the same as saying "go to sleep", false the same as "wake up": in order with what is said, and
+    /// <see cref="Paused"/> follows. Nothing happens while the engine does not run.
+    /// </summary>
+    public void SetPaused(bool on) => _parts?.Session.PausePressed(on);
+
+    /// <summary>
+    /// Shows the status bar or takes it away; the engine runs on. Also before the start. A question, and a warning that something
+    /// was not done, bring it back. Nothing happens without a bar (<see cref="VoiceOptions.Bar"/>).
+    /// </summary>
+    public void ShowBar(bool on)
+    {
+        BarKeeper? bar;
+        lock (_gate)
+        {
+            _barWanted = on;
+            bar = _bar;
+        }
+        if (on) _ = bar?.ShowAsync();
+        else bar?.Hide();
+    }
+
+    /// <summary>What can be said now, as the bar's own "What can I say" lists it. Empty while the engine does not run.</summary>
+    public IReadOnlyList<SayableGroup> WhatCanISay() => _parts is { } parts
+        ? [.. BarHelp.Sections(parts.Commands, parts.Session.ListeningMode ?? Mode.Command).Select(s => new SayableGroup(s.Title, [.. s.Items.Select(i => new Sayable(i.Phrase, i.Note ?? ""))]))]
+        : [];
 
     // ---- For the voice console and the tests ---------------------------------------------------
 
@@ -293,10 +335,43 @@ public sealed class VoiceEngine : IAsyncDisposable
         }
     }
 
-    internal void OnBarClosed()
+    /// <summary>The start has made what shows the bar; done when the bar is there, if it is wanted.</summary>
+    internal async Task UseBarAsync(BarKeeper bar)
     {
-        if (!IsStopping) BarClosed?.Invoke();
+        lock (_gate)
+        {
+            _bar = bar;
+            if (!_barWanted) return;
+        }
+        await bar.ShowAsync().ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (_barWanted) return;
+        }
+        bar.Hide(); // no longer wanted while it opened
     }
+
+    void IBarOwner.OnBarChanged() => Changed?.Invoke();
+
+    void IBarOwner.OnBarClosed()
+    {
+        lock (_gate)
+        {
+            if (_stopAsked) return;
+            _barWanted = false;
+        }
+        BarClosed?.Invoke();
+    }
+
+    void IBarOwner.OnBarCameBack()
+    {
+        lock (_gate) _barWanted = true;
+        Changed?.Invoke();
+    }
+
+    bool IBarOwner.IsStopping => IsStopping;
+
+    void IBarOwner.Print(string line) => Print(line);
 
     /// <summary>The microphone's state: no sound is a problem to show, not a reason to stop, because it comes back by itself.</summary>
     internal void OnMicrophone(EngineProblem? problem)

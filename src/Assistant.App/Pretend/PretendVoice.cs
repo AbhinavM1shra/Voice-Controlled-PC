@@ -22,4 +22,16 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     public void TryAgain()
     {
     }
+
+    public void Pause(bool on)
+    {
+    }
+
+    public void ShowBar(bool on)
+    {
+    }
+
+    public IReadOnlyList<SayGroup> WhatCanISay() => [];
+
+    public bool IsPretend => true;
 }

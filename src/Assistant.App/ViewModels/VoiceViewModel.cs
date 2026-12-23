@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Assistant.App.Engine;
 
@@ -15,6 +17,8 @@ internal sealed class VoiceViewModel : Observable
         _voice = voice;
         Now = voice.Now;
         TryAgain = new RelayCommand(voice.TryAgain);
+        PauseOrResume = new RelayCommand(() => voice.Pause(!Now.IsPaused));
+        ShowOrHideBar = new RelayCommand(() => voice.ShowBar(!Now.IsBarShown));
         var window = Dispatcher.CurrentDispatcher;
         // Never Invoke: whoever brings the news would wait for the window.
         voice.Changed += () => window.BeginInvoke(Refresh);
@@ -45,6 +49,25 @@ internal sealed class VoiceViewModel : Observable
     public bool HasFailed => Now.State == VoiceState.Failed;
 
     public ICommand TryAgain { get; }
+
+    /// <summary>The engine can be paused, and says what can be said.</summary>
+    public bool IsRunning => Now.IsRunning;
+
+    /// <summary>The button does the other one of the two, also when it was the voice that paused or resumed.</summary>
+    public string PauseName => Now.IsPaused ? "Resume" : "Pause";
+
+    public Geometry PauseIcon => (Geometry)Application.Current.FindResource(Now.IsPaused ? "Icon.Play" : "Icon.Pause");
+
+    public ICommand PauseOrResume { get; }
+
+    public string BarName => Now.IsBarShown ? "Hide the bar" : "Show the bar";
+
+    public ICommand ShowOrHideBar { get; }
+
+    public bool IsPretend => _voice.IsPretend;
+
+    /// <summary>Everything that can be said at this moment.</summary>
+    public IReadOnlyList<SayGroup> WhatCanISay() => _voice.WhatCanISay();
 
     private void Refresh()
     {
