@@ -9,15 +9,21 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type p:SettingsPage}">
-          <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="True" FocusVisualStyle="{DynamicResource Focus.Inside}" AutomationProperties.Name="{TemplateBinding Title}">
             <t:Stack Margin="32" Gap="20">
               <t:Words x:Name="Words" Style="{DynamicResource Text.Page}" Text="{TemplateBinding Title}" AutomationProperties.HeadingLevel="Level1" />
+              <t:Note x:Name="Message" Text="{TemplateBinding Message}" />
               <ContentPresenter />
             </t:Stack>
           </ScrollViewer>
           <ControlTemplate.Triggers>
             <Trigger Property="Title" Value="">
               <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Message" Value="">
+              <Setter TargetName="Message" Property="Visibility" Value="Collapsed" />
+              <!-- Otherwise there may be no control on the page that can have the keyboard, and then the arrow keys scroll it. -->
+              <Setter TargetName="Scroller" Property="Focusable" Value="False" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

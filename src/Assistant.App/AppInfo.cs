@@ -4,4 +4,7 @@ namespace Assistant.App;
 public static class AppInfo
 {
     public const string Name = "Voice control";
+
+    /// <summary>The program's own version, as it was built.</summary>
+    public static string Version { get; } = typeof(AppInfo).Assembly.GetName().Version is { } version ? version.ToString(3) : "";
 }

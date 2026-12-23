@@ -10,6 +10,8 @@ public class SettingsPage : ContentControl
 {
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(SettingsPage), new PropertyMetadata(""));
 
+    public static readonly DependencyProperty MessageProperty = DependencyProperty.Register(nameof(Message), typeof(string), typeof(SettingsPage), new PropertyMetadata(""));
+
     // WPF looks for a style by the exact type, so without this the pages made from this class would have none.
     public SettingsPage() => SetResourceReference(StyleProperty, typeof(SettingsPage));
 
@@ -21,5 +23,12 @@ public class SettingsPage : ContentControl
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
+    }
+
+    /// <summary>Something to know about the whole page, in a box under its title; usually empty.</summary>
+    public string Message
+    {
+        get => (string)GetValue(MessageProperty);
+        set => SetValue(MessageProperty, value);
     }
 }

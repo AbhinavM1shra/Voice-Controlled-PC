@@ -22,40 +22,47 @@ internal sealed class ShellViewModel : Observable
     public ShellViewModel(PretendApp app, IVoice voice, Action<Appearance> look, LiveSettings? live = null)
     {
         App = app;
+        // In the real app, what is not connected yet is turned off, and nothing is made up.
+        var isReal = live is not null;
         Voice = new VoiceViewModel(voice);
         var settings = live?.Shown ?? new ConnectedSettings(app);
         settings.Appearance.PropertyChanged += (_, _) => look(Enum.Parse<Appearance>(settings.Appearance.Selected.Name));
         _words = new YourWordsViewModel(app);
-        Version = $"Version {app.Version}";
+        Version = $"Version {(isReal ? AppInfo.Version : app.Version)}";
         Groups =
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => new HomePage { DataContext = new HomeViewModel(app, Voice, live) }),
-                new("Activity", "settings/02-activity", "Icon.History", () => new ActivityPage { DataContext = new ActivityViewModel(app) }),
+                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live) })),
+                new("Activity", "settings/02-activity", "Icon.History", () => Example(new ActivityPage { DataContext = new ActivityViewModel(app) })),
             ]),
             new("Set it up",
             [
-                new("Features", "settings/03-features", "Icon.Extension", () => new FeaturesPage { DataContext = new FeaturesViewModel(app, settings) }),
-                new("General", "settings/04-general", "Icon.Tune", () => new GeneralPage { DataContext = new GeneralViewModel(app, settings) }),
-                new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => new DictationPage { DataContext = new DictationViewModel(app) }),
-                new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => new YourWordsPage { DataContext = _words }),
-                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(app) }),
+                new("Features", "settings/03-features", "Icon.Extension", () => Part(new FeaturesPage { DataContext = new FeaturesViewModel(app, settings, isReal) })),
+                new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, Voice.Now.TalkKey) })),
+                new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => Example(new DictationPage { DataContext = new DictationViewModel(app) })),
+                new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => Example(new YourWordsPage { DataContext = _words })),
+                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => Example(new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(app) })),
             ]),
             new("Keep it safe",
             [
-                new("Permissions", "settings/08-permissions", "Icon.Shield", () => new PermissionsPage { DataContext = new PermissionsViewModel(app) }),
-                new("Privacy", "settings/09-privacy", "Icon.Lock", () => new PrivacyPage { DataContext = new PrivacyViewModel(app) }),
-                new("Updates", "settings/10-updates", "Icon.Update", () => new UpdatesPage { DataContext = new UpdatesViewModel(app) }),
+                new("Permissions", "settings/08-permissions", "Icon.Shield", () => Example(new PermissionsPage { DataContext = new PermissionsViewModel(app) })),
+                new("Privacy", "settings/09-privacy", "Icon.Lock", () => Example(new PrivacyPage { DataContext = new PrivacyViewModel(app) })),
+                new("Updates", "settings/10-updates", "Icon.Update", () => Example(new UpdatesPage { DataContext = new UpdatesViewModel(app) })),
             ]),
         ];
-        Profile = new(app.UserName, "settings/11-your-profile", null, () => new ProfilePage { DataContext = new ProfileViewModel(app) });
-        Pages = [.. Groups.SelectMany(g => g.Pages), Profile];
+        // Nobody signs in yet, so there is no person to show.
+        Profile = isReal ? null : new(app.UserName, "settings/11-your-profile", null, () => new ProfilePage { DataContext = new ProfileViewModel(app) });
+        Pages = [.. Groups.SelectMany(g => g.Pages), .. Profile is null ? [] : (PageItem[])[Profile]];
         _search = new SettingsSearch(Pages);
         foreach (var page in Pages) page.Chosen += Open;
         _current = Pages[0];
         _current.IsCurrent = true;
         ToggleMenu = new RelayCommand(() => IsMenuHidden = !IsMenuHidden);
+
+        // A page of which a part works, and one that only shows how it will be.
+        SettingsPage Part(SettingsPage page) => isReal ? Later.TurnOffTheRest(page) : page;
+        SettingsPage Example(SettingsPage page) => isReal ? Later.TurnOff(page) : page;
     }
 
     /// <summary>What the pages show. The windows that open on top need it too.</summary>
@@ -68,8 +75,8 @@ internal sealed class ShellViewModel : Observable
 
     public IReadOnlyList<MenuGroup> Groups { get; }
 
-    /// <summary>The person signed in, at the bottom of the menu.</summary>
-    public PageItem Profile { get; }
+    /// <summary>The person signed in, at the bottom of the menu; null: nobody.</summary>
+    public PageItem? Profile { get; }
 
     /// <summary>All pages, in the order of the menu.</summary>
     public IReadOnlyList<PageItem> Pages { get; }

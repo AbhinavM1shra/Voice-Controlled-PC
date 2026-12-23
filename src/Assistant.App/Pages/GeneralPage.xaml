@@ -21,10 +21,10 @@
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Hands-free" Help="Listens all the time. You can also tap the talk key twice">
+          <t:SettingsRow Title="Hands-free" app:Later.Works="True" Help="Listens all the time. You can also tap the talk key twice">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding HandsFree.IsOn}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Ignore other people’s voices" Help="When you’re hands-free" app:Row.Says="{Binding IgnoreOthers.Says}">
+          <t:SettingsRow Title="Ignore other people’s voices" app:Later.Works="True" Help="When you’re hands-free" app:Row.Says="{Binding IgnoreOthers.Says}">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding IgnoreOthers.IsOn}" app:Row.CanChange="{Binding IgnoreOthers.CanChange}" />
           </t:SettingsRow>
         </t:RowList>
@@ -42,10 +42,10 @@
           <t:SettingsRow Title="Sounds" Help="When it starts listening, asks or can’t do something">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Sounds.IsOn}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Appearance">
+          <t:SettingsRow Title="Appearance" app:Later.Works="True">
             <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Appearance.Options}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Language" Help="More languages are planned">
+          <t:SettingsRow Title="Language" app:Later.Works="True" Help="More languages are planned">
             <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Language}" />
           </t:SettingsRow>
         </t:RowList>

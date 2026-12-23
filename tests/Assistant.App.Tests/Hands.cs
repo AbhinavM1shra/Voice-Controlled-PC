@@ -108,6 +108,9 @@ internal static class Hands
     /// <summary>What a screen reader and our voice commands call the control that has the keyboard.</summary>
     public static string Focused => Keyboard.FocusedElement is UIElement element ? NameOf(element) : "nothing";
 
+    /// <summary>The small text that a screen reader says after the name.</summary>
+    public static string HelpOf(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element)?.GetHelpText() ?? "";
+
     public static string NameOf(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element)?.GetName() ?? element.GetType().Name;
 
     [DllImport("user32.dll")]

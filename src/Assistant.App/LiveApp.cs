@@ -27,7 +27,7 @@ internal sealed class LiveApp
     public LiveApp(IVoice voice, LiveSettings settings, OneCopy? copy, Action<bool> end)
     {
         (_voice, _settings, _copy, _end) = (voice, settings, copy, end);
-        _window = new MainWindow(new MainView(MainView.Home, new PretendApp(), voice, settings));
+        _window = new MainWindow(new MainView(MainView.Home, Examples(), voice, settings));
         settings.Window?.Apply(_window, new Size(_window.MinWidth, _window.MinHeight));
         _window.ContentRendered += (_, _) => _voice.Start();
         _window.Closing += (_, e) =>
@@ -79,6 +79,15 @@ internal sealed class LiveApp
         foreach (var window in Application.Current.Windows.Cast<Window>().ToList()) window.Hide();
         var stopped = Task.WhenAll(_voice.StopAsync(), _settings.Saved);
         _end(await Task.WhenAny(stopped, Task.Delay(LongestStop)) == stopped);
+    }
+
+    /// <summary>What the pages show that are not connected yet. The person in the design is not among it: nobody is signed in.</summary>
+    private static PretendApp Examples()
+    {
+        var examples = new PretendApp();
+        examples.Words.Remove(examples.Words.Single(w => w.Text == examples.UserName));
+        examples.Fixes.Remove(examples.Fixes.Single(f => f.Right == examples.UserName));
+        return examples;
     }
 
     private void RememberPlace()

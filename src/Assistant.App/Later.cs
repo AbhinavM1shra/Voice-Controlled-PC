@@ -1,0 +1,77 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Assistant.App.Pages;
+using Assistant.Theme;
+
+namespace Assistant.App;
+
+/// <summary>
+/// What is not connected yet, in the real app: it is there, but turned off, and says so. With pretend data everything can be
+/// tried, as in the design.
+/// </summary>
+internal static class Later
+{
+    public const string Words = "Coming later";
+
+    /// <summary>At the top of a page with nothing connected.</summary>
+    public const string Message = Words + ". This page shows examples and changes nothing yet.";
+
+    /// <summary><c>app:Later.Works="True"</c> on a row: this one is connected, or only says something that is true.</summary>
+    public static readonly DependencyProperty WorksProperty = DependencyProperty.RegisterAttached("Works", typeof(bool), typeof(Later));
+
+    /// <summary><c>app:Later.IsOff="True"</c> on a button that doesn't work yet and is not in such a row, or in one that works.</summary>
+    public static readonly DependencyProperty IsOffProperty = DependencyProperty.RegisterAttached("IsOff", typeof(bool), typeof(Later));
+
+    /// <summary><c>app:Later.IsHidden="True"</c> on what would show something made up as if it was true.</summary>
+    public static readonly DependencyProperty IsHiddenProperty = DependencyProperty.RegisterAttached("IsHidden", typeof(bool), typeof(Later));
+
+    public static bool GetWorks(DependencyObject o) => (bool)o.GetValue(WorksProperty);
+    public static void SetWorks(DependencyObject o, bool value) => o.SetValue(WorksProperty, value);
+
+    public static bool GetIsOff(DependencyObject o) => (bool)o.GetValue(IsOffProperty);
+    public static void SetIsOff(DependencyObject o, bool value) => o.SetValue(IsOffProperty, value);
+
+    public static bool GetIsHidden(DependencyObject o) => (bool)o.GetValue(IsHiddenProperty);
+    public static void SetIsHidden(DependencyObject o, bool value) => o.SetValue(IsHiddenProperty, value);
+
+    /// <summary>Turns off everything on a page, with a message at its top.</summary>
+    public static SettingsPage TurnOff(SettingsPage page)
+    {
+        page.Message = Message;
+        if (page.Content is UIElement content) content.IsEnabled = false;
+        return page;
+    }
+
+    /// <summary>Turns off what is not marked as working. A page's rows are all in its XAML file, so this finds each of them.</summary>
+    public static SettingsPage TurnOffTheRest(SettingsPage page)
+    {
+        foreach (var part in Inside(page).ToList())
+        {
+            if (GetIsHidden(part) && part is UIElement hidden) hidden.Visibility = Visibility.Collapsed;
+            else if (part is SettingsRow row && !GetWorks(row))
+            {
+                row.Help = Words;
+                if (row.Content is UIElement control) control.IsEnabled = false;
+            }
+            else if (GetIsOff(part) && part is Control button)
+            {
+                button.IsEnabled = false;
+                // It has no small text next to it that says so.
+                button.ToolTip = Words;
+                ToolTipService.SetShowOnDisabled(button, true);
+                AutomationProperties.SetHelpText(button, Words);
+            }
+        }
+        return page;
+    }
+
+    private static IEnumerable<DependencyObject> Inside(DependencyObject parent)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var inside in Inside(child)) yield return inside;
+        }
+    }
+}

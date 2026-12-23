@@ -31,6 +31,8 @@ that was said. A file that can't be read is kept as `settings.broken.json`, and 
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
+In the app, what is not connected yet is turned off and says "Coming later". With `--pretend` all of it can be tried.
+
 ## Look at one screen
 
 A screen has the name of its file in `design/ui-v8`:
@@ -71,6 +73,7 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 | What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), and the one place that uses the engine | [Engine](Engine) |
 | The whole app: its window, its icon, hiding and quitting | [LiveApp.cs](LiveApp.cs), [Tray](Tray) |
 | The settings: the file, and what they do | [Saved](Saved), [LiveSettings.cs](LiveSettings.cs) |
+| What is turned off because it is not connected yet | [Later.cs](Later.cs) |
 | Everything that is made up: for --pretend, the pictures and the tests, and for the pages that are not connected yet | [Pretend](Pretend) |
 | What the pages show and do | [ViewModels](ViewModels) |
 | The pages of the main window | [Pages](Pages) |

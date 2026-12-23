@@ -25,8 +25,8 @@
           <Button Style="{DynamicResource Button.Primary}" Content="Try again" Command="{Binding Voice.TryAgain}" />
         </t:Buttons>
         <t:Buttons Margin="{DynamicResource Pad.Above}" Style="{StaticResource WhenStarted}">
-          <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" />
-          <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.Tip="True" />
+          <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" app:Later.IsOff="True" />
+          <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.Tip="True" app:Later.IsOff="True" />
         </t:Buttons>
       </t:Stack>
     </t:Banner>
@@ -43,7 +43,7 @@
             </t:SettingsRow>
           </t:RowList>
         </t:Card>
-        <t:Card Title="Longer requests">
+        <t:Card Title="Longer requests" app:Later.IsHidden="True">
           <t:Stack Gap="{DynamicResource Gap.Controls}" Margin="{DynamicResource Pad.InCard}">
             <t:Controls>
               <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Download}" />

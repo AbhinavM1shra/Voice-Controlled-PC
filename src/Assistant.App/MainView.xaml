@@ -90,6 +90,15 @@
           </t:Repeater>
         </ScrollViewer>
         <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="0,7,0,0">
+          <Border.Style>
+            <Style TargetType="{x:Type Border}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Profile}" Value="{x:Null}">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
           <ContentPresenter Content="{Binding Profile}" />
         </Border>
       </Grid>

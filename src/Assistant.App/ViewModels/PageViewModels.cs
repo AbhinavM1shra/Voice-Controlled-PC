@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Threading;
 using Assistant.App.Pretend;
 
 namespace Assistant.App.ViewModels;
@@ -13,7 +14,10 @@ internal sealed class HomeViewModel : Observable
     public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live)
     {
         (_app, Voice, _live) = (app, voice, live);
-        if (live is not null) live.ProblemChanged += () => Changed("");
+        if (live is null) return;
+        live.ProblemChanged += () => Changed("");
+        // The window can stay open the whole day.
+        new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => Changed(nameof(Greeting)), Dispatcher.CurrentDispatcher).Start();
     }
 
     public VoiceViewModel Voice { get; }
@@ -23,7 +27,15 @@ internal sealed class HomeViewModel : Observable
 
     public bool HasProblem => Problem is not null;
 
-    public string Greeting => $"{_app.Greeting}, {_app.UserName}";
+    /// <summary>With pretend data also the name of the pretend person.</summary>
+    public string Greeting => _live is null ? $"{_app.Greeting}, {_app.UserName}" : GreetingAt(DateTime.Now);
+
+    internal static string GreetingAt(DateTime time) => time.Hour switch
+    {
+        >= 4 and < 12 => "Good morning",
+        >= 12 and < 17 => "Good afternoon",
+        _ => "Good evening",
+    };
 
     public string Download => string.Create(CultureInfo.InvariantCulture, $"Downloading, {_app.Download.Done:0.0} of {_app.Download.Total:0.0} GB");
 
@@ -31,11 +43,11 @@ internal sealed class HomeViewModel : Observable
 }
 
 /// <summary>General: talking to it, and the app itself.</summary>
-internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings)
+internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings, string talkKey)
 {
     public Choice Microphone => app.Microphone;
 
-    public string TalkKey => app.TalkKey;
+    public string TalkKey => talkKey;
 
     public Switch HandsFree => settings.HandsFree;
 
@@ -90,11 +102,12 @@ internal sealed class FaceAndHandsViewModel(PretendApp app)
 }
 
 /// <summary>Features: how large each part is and where it is kept.</summary>
-internal sealed class FeaturesViewModel(PretendApp app, ConnectedSettings settings)
+/// <param name="isReal">Then the sizes, which are made up, are left out.</param>
+internal sealed class FeaturesViewModel(PretendApp app, ConnectedSettings settings, bool isReal)
 {
-    public string TalkingHelp => $"Commands and dictation. {app.TalkingSize}";
+    public string TalkingHelp => WithSize("Commands and dictation", app.TalkingSize);
 
-    public string LongerRequestsHelp => $"“Tell Rahul I’m running late” in one go. {app.LongerRequestsSize}";
+    public string LongerRequestsHelp => WithSize("“Tell Rahul I’m running late” in one go", app.LongerRequestsSize);
 
     public string Place => $"{app.ModelsDrive}, {app.ModelsUsed} used";
 
@@ -111,6 +124,8 @@ internal sealed class FeaturesViewModel(PretendApp app, ConnectedSettings settin
     public Switch ListsByVoice => app.ListsByVoice;
 
     public Switch SmartSteps => app.SmartSteps;
+
+    private string WithSize(string words, string size) => isReal ? words : $"{words}. {size}";
 }
 
 /// <summary>Permissions: what it may do, and when it asks.</summary>
