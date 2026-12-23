@@ -18,6 +18,7 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 | `--no-slm-start` | It doesn't start the model server for longer requests |
 | `--settings <file>` | It keeps the settings in this file, and not in yours |
 | `--user-folder <folder>` | It keeps the settings and all your files (below) in this folder. Use it for tests |
+| `--play <file or folder>` | Only in a Debug build: it hears these .wav files instead of the microphone, one after the other, and stays open. Everything else is as always, so turn hands-free on, or hold the talk key. With `--play-round` it begins again after the last one |
 | `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
 
 Closing the window only hides it. The app stays near the clock: click its icon to open the window, or right-click it and
