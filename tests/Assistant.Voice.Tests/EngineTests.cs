@@ -1,6 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Assistant.Speech.VoicePc;
+using VoicePc.Speech;
 
 namespace Assistant.Voice.Tests;
 
@@ -221,6 +222,16 @@ public class EngineTests
         engine.OnMicrophone(none);
         Assert.Null(engine.Problem);
     }
+
+    [Theory]
+    [InlineData(MicrophoneState.NoDevice, "No working microphone. Plug one in.", "No working microphone. Plug one in.")]
+    [InlineData(MicrophoneState.AccessDenied, "Windows blocked the microphone.", "Windows blocked the microphone.")]
+    [InlineData(MicrophoneState.Reconnecting, null, "The microphone gives no sound.")]
+    [InlineData(MicrophoneState.Starting, null, null)]
+    [InlineData(MicrophoneState.Capturing, "Speech category", null)]
+    [InlineData(MicrophoneState.Stopped, null, null)]
+    public void What_Windows_says_about_the_microphone_becomes_the_problem(MicrophoneState state, string? detail, string? problem) =>
+        Assert.Equal(problem is null ? null : new EngineProblem(EngineProblemKind.NoMicrophone, problem), EngineParts.MicrophoneProblem(new CaptureStatus(state, "Microphone", null, detail)));
 
     [Fact]
     public async Task What_was_switched_is_in_the_options_for_the_next_engine()

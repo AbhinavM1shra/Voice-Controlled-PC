@@ -357,7 +357,7 @@ internal sealed class EngineParts
     }
 
     /// <summary>No sound from the microphone, in his words; null when it gives sound, starts or stops.</summary>
-    private static EngineProblem? MicrophoneProblem(CaptureStatus status) => status.State
+    internal static EngineProblem? MicrophoneProblem(CaptureStatus status) => status.State
         is MicrophoneState.NoDevice or MicrophoneState.AccessDenied or MicrophoneState.Reconnecting
             ? new EngineProblem(EngineProblemKind.NoMicrophone, status.Detail ?? "The microphone gives no sound.")
             : null;
