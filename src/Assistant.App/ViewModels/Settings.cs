@@ -4,6 +4,8 @@ namespace Assistant.App.ViewModels;
 internal sealed class Switch(bool isOn) : Observable
 {
     private bool _isOn = isOn;
+    private bool _canChange = true;
+    private string _says = "";
 
     public bool IsOn
     {
@@ -12,6 +14,20 @@ internal sealed class Switch(bool isOn) : Observable
         {
             if (Set(ref _isOn, value)) Changed(nameof(Word));
         }
+    }
+
+    /// <summary>False while the app is busy with the last change.</summary>
+    public bool CanChange
+    {
+        get => _canChange;
+        set => Set(ref _canChange, value);
+    }
+
+    /// <summary>What there is to say about it now, in place of its small text; usually nothing.</summary>
+    public string Says
+    {
+        get => _says;
+        set => Set(ref _says, value);
     }
 
     /// <summary>For the switches that say it in words too.</summary>

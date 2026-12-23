@@ -31,9 +31,10 @@ public partial class MainView : UserControl
 
     /// <param name="app">What it shows. After set-up that is what was chosen there.</param>
     /// <param name="voice">The engine behind it; null for the pretend one.</param>
-    internal MainView(string screen, PretendApp app, IVoice? voice = null)
+    /// <param name="live">The real settings; null with pretend data.</param>
+    internal MainView(string screen, PretendApp app, IVoice? voice = null, LiveSettings? live = null)
     {
-        _shell = new ShellViewModel(app, voice ?? new PretendVoice(app), look => ((App)Application.Current).Theme.Appearance = look);
+        _shell = new ShellViewModel(app, voice ?? new PretendVoice(app), look => ((App)Application.Current).Theme.Appearance = look, live);
         InitializeComponent();
         DataContext = _shell;
         _shell.PropertyChanged += (_, e) =>

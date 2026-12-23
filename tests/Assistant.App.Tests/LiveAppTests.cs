@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using Assistant.App.Engine;
+using Assistant.App.Saved;
 using Assistant.App.Screens;
 using Assistant.App.Tray;
 using Assistant.Theme;
@@ -64,6 +65,39 @@ public class LiveAppTests
         Assert.DoesNotContain("stop", voice.Asked);
         Assert.Empty(ended);
     });
+
+    [Fact]
+    public async Task The_window_opens_where_it_was_and_the_message_comes_once_for_ever()
+    {
+        var file = NoFile();
+        var place = default(Rect);
+        Live((app, _, windows, _) =>
+        {
+            app.Open();
+            (app.Window.Left, app.Window.Top, app.Window.Width, app.Window.Height) = (40, 30, 1000, 660);
+            Stage.Wait();
+            place = new Rect(app.Window.Left, app.Window.Top, app.Window.Width, app.Window.Height);
+            app.Window.Close();
+            Assert.Single(windows.Said);
+        }, settings: SettingsFile.Open(file));
+        await VoiceTests.Until(() => File.Exists(file) && File.ReadAllText(file).Contains("\"knowsTheIcon\": true", StringComparison.Ordinal));
+        Live((app, _, windows, _) =>
+        {
+            app.Open();
+            Assert.Equal(place, new Rect(app.Window.Left, app.Window.Top, app.Window.Width, app.Window.Height));
+            app.Window.WindowState = WindowState.Maximized;
+            app.Quit();
+            Assert.Empty(windows.Said);
+        }, settings: SettingsFile.Open(file));
+        await VoiceTests.Until(() => SettingsFile.Open(file).Start.Window is { IsMaximised: true });
+        Live((app, _, _, _) =>
+        {
+            app.Open();
+            Until(() => app.Window.WindowState == WindowState.Maximized);
+            // And it still knows how large it was before that.
+            Assert.Equal(place.Size, app.Window.RestoreBounds.Size);
+        }, settings: SettingsFile.Open(file));
+    }
 
     [Fact]
     public void A_minimised_window_comes_back_as_large_as_it_was() => Live((app, _, windows, _) =>
@@ -248,14 +282,17 @@ public class LiveAppTests
         return pixels;
     }
 
-    private static void Live(Action<LiveApp, FakeVoice, FakeWindows, List<bool>> check, Task? stopping = null)
+    /// <summary>A file that is not there yet, and that nobody else uses.</summary>
+    private static string NoFile() => Path.Combine(Directory.CreateTempSubdirectory("assistant-app-tests-").FullName, "settings.json");
+
+    private static void Live(Action<LiveApp, FakeVoice, FakeWindows, List<bool>> check, Task? stopping = null, SettingsFile? settings = null)
     {
         using var windows = new FakeWindows();
         Wpf.Run(() =>
         {
             var voice = new FakeVoice(VoiceState.Ready) { Stopping = stopping ?? Task.CompletedTask };
             var ended = new List<bool>();
-            var app = new LiveApp(voice, null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500) };
+            var app = new LiveApp(voice, new LiveSettings(settings ?? SettingsFile.Open(NoFile()), voice), null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500) };
             try
             {
                 check(app, voice, windows, ended);

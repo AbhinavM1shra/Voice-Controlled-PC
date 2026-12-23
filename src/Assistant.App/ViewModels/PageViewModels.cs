@@ -1,31 +1,45 @@
 using System.Globalization;
 using Assistant.App.Pretend;
-using Assistant.Theme;
 
 namespace Assistant.App.ViewModels;
 
 /// <summary>Home: how it is going.</summary>
-internal sealed class HomeViewModel(PretendApp app, VoiceViewModel voice)
+internal sealed class HomeViewModel : Observable
 {
-    public VoiceViewModel Voice => voice;
+    private readonly PretendApp _app;
+    private readonly LiveSettings? _live;
 
-    public string Greeting => $"{app.Greeting}, {app.UserName}";
+    /// <param name="live">The real settings; null with pretend data.</param>
+    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live)
+    {
+        (_app, Voice, _live) = (app, voice, live);
+        if (live is not null) live.ProblemChanged += () => Changed("");
+    }
 
-    public string Download => string.Create(CultureInfo.InvariantCulture, $"Downloading, {app.Download.Done:0.0} of {app.Download.Total:0.0} GB");
+    public VoiceViewModel Voice { get; }
 
-    public double DownloadPercent => app.Download.Done / app.Download.Total * 100;
+    /// <summary>What went wrong with the settings, if anything did.</summary>
+    public string? Problem => _live?.Problem;
+
+    public bool HasProblem => Problem is not null;
+
+    public string Greeting => $"{_app.Greeting}, {_app.UserName}";
+
+    public string Download => string.Create(CultureInfo.InvariantCulture, $"Downloading, {_app.Download.Done:0.0} of {_app.Download.Total:0.0} GB");
+
+    public double DownloadPercent => _app.Download.Done / _app.Download.Total * 100;
 }
 
 /// <summary>General: talking to it, and the app itself.</summary>
-internal sealed class GeneralViewModel(PretendApp app, Action<Appearance> look)
+internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings)
 {
     public Choice Microphone => app.Microphone;
 
     public string TalkKey => app.TalkKey;
 
-    public Switch HandsFree => app.HandsFree;
+    public Switch HandsFree => settings.HandsFree;
 
-    public Switch IgnoreOthers => app.IgnoreOthers;
+    public Switch IgnoreOthers => settings.IgnoreOthers;
 
     public Switch StartWithWindows => app.StartWithWindows;
 
@@ -33,17 +47,10 @@ internal sealed class GeneralViewModel(PretendApp app, Action<Appearance> look)
 
     public Switch Sounds => app.Sounds;
 
-    /// <summary>Windows, Light or Dark. This one is real: it changes the colours right away.</summary>
-    public Choice Appearance { get; } = LookChoice(look);
+    /// <summary>Windows, Light or Dark. It changes the colours right away, also with pretend data.</summary>
+    public Choice Appearance => settings.Appearance;
 
     public string Language => app.Language;
-
-    private static Choice LookChoice(Action<Appearance> look)
-    {
-        var choice = new Choice(Enum.GetNames<Appearance>());
-        choice.PropertyChanged += (_, _) => look(Enum.Parse<Appearance>(choice.Selected.Name));
-        return choice;
-    }
 }
 
 /// <summary>Dictation: how it types what is said.</summary>
@@ -83,7 +90,7 @@ internal sealed class FaceAndHandsViewModel(PretendApp app)
 }
 
 /// <summary>Features: how large each part is and where it is kept.</summary>
-internal sealed class FeaturesViewModel(PretendApp app)
+internal sealed class FeaturesViewModel(PretendApp app, ConnectedSettings settings)
 {
     public string TalkingHelp => $"Commands and dictation. {app.TalkingSize}";
 
@@ -91,9 +98,9 @@ internal sealed class FeaturesViewModel(PretendApp app)
 
     public string Place => $"{app.ModelsDrive}, {app.ModelsUsed} used";
 
-    public Switch LongerRequests => app.LongerRequests;
+    public Switch LongerRequests => settings.LongerRequests;
 
-    public Switch FaceAndHands => app.FaceAndHands;
+    public Switch FaceAndHands => settings.FaceAndHands;
 
     public Choice Version => app.LongerRequestsVersion;
 

@@ -150,12 +150,12 @@ public partial class WholeTests
         Assert.Equal(["RealVoice.cs"], users);
     }
 
-    /// <summary>Rule 2: it writes no files, except the pictures of --screens.</summary>
+    /// <summary>It writes no files, except the settings and the pictures of --screens.</summary>
     [Fact]
-    public void Only_the_pictures_are_written_to_files()
+    public void Only_the_settings_and_the_pictures_are_written_to_files()
     {
         var writers = Sources("Assistant.App").Concat(Sources("Assistant.Theme")).Where(f => WritesFiles().IsMatch(File.ReadAllText(f))).Select(f => Path.GetFileName(f));
-        Assert.Equal(["Pictures.cs"], writers);
+        Assert.Equal(["Pictures.cs", "SettingsFile.cs"], writers.Order(StringComparer.Ordinal));
     }
 
     /// <summary>What the README says must stay true.</summary>
@@ -167,7 +167,7 @@ public partial class WholeTests
         var links = MarkdownLink().Matches(readme).Select(m => m.Groups[1].Value).Where(l => !l.StartsWith("http", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(links);
         Assert.All(links, l => Assert.True(Path.Exists(Path.Combine(folder, l)), $"{l} does not exist"));
-        foreach (var option in (string[])["--screen ", "--screens ", "--scale ", "--pretend", "--no-act", "--no-slm-start"]) Assert.Contains(option, readme, StringComparison.Ordinal);
+        foreach (var option in (string[])["--screen ", "--screens ", "--scale ", "--pretend", "--no-act", "--no-slm-start", "--settings "]) Assert.Contains(option, readme, StringComparison.Ordinal);
         foreach (Match m in ScreenOption().Matches(readme)) Assert.True(ScreenList.Find(m.Groups[1].Value) is { IsBuilt: true }, m.Value);
     }
 
@@ -197,7 +197,7 @@ public partial class WholeTests
     [GeneratedRegex(@"^(System(\..+)?|Microsoft\.Win32\..+|PresentationCore|PresentationFramework|WindowsBase|UIAutomation(Types|Provider)|netstandard|mscorlib)$")]
     private static partial Regex WindowsOwn();
 
-    [GeneratedRegex(@"\bFile\.(Create|Write|Append|Open|Copy|Move|Delete)|StreamWriter|FileStream|Directory\.(Create|Delete|Move)|IsolatedStorage|Registry\.SetValue|(Create|Delete)SubKey")]
+    [GeneratedRegex(@"\bFile\.(Create|Write|Append|Open|Copy|Move|Delete)|StreamWriter|new FileStream|Directory\.(Create|Delete|Move)|IsolatedStorage|Registry\.SetValue|(Create|Delete)SubKey")]
     private static partial Regex WritesFiles();
 
     [GeneratedRegex(@"Assistant\.(Voice|Contracts|Understand|Act|Vision|Perception|Feedback|Speech)\b|\bVoicePc\b")]

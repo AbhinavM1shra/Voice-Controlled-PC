@@ -16,6 +16,7 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 |---|---|
 | `--no-act` | It shows what it would do, and does nothing |
 | `--no-slm-start` | It doesn't start the model server for longer requests |
+| `--settings <file>` | It keeps the settings in this file, and not in yours |
 | `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
 
 Closing the window only hides it. The app stays near the clock: click its icon to open the window, or right-click it and
@@ -24,6 +25,9 @@ together, because both want the talk key and the model server's port: the second
 
 The status bar can be hidden: with its ✕, or from the icon's menu. Voice works without it. A question, or a warning that
 something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same as "wake up".
+
+What you set is in `%LOCALAPPDATA%\VoiceAccess\settings.json`, next to your phrases and words: plain text, with nothing
+that was said. A file that can't be read is kept as `settings.broken.json`, and Home says so.
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
@@ -66,6 +70,7 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 |---|---|
 | What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), and the one place that uses the engine | [Engine](Engine) |
 | The whole app: its window, its icon, hiding and quitting | [LiveApp.cs](LiveApp.cs), [Tray](Tray) |
+| The settings: the file, and what they do | [Saved](Saved), [LiveSettings.cs](LiveSettings.cs) |
 | Everything that is made up: for --pretend, the pictures and the tests, and for the pages that are not connected yet | [Pretend](Pretend) |
 | What the pages show and do | [ViewModels](ViewModels) |
 | The pages of the main window | [Pages](Pages) |

@@ -32,6 +32,8 @@ internal sealed class EngineParts
     public required SlmWatch Slm { get; init; }
     /// <summary>The model server, when this engine started it.</summary>
     public required SlmServer? SlmServer { get; init; }
+    /// <summary>The model server that starts when longer requests are turned on; null when there is nothing to start later.</summary>
+    public required LateModelServer? LateModelServer { get; init; }
     /// <summary>Null: no utterance log, or no local model server.</summary>
     public required CacheLog? CacheLog { get; init; }
     public required Assistant.Vision.VisionPhrases? VisionPhrases { get; init; }
@@ -154,6 +156,18 @@ internal sealed class EngineParts
         {
             if (e is CaptureStatusChanged microphone) engine.OnMicrophone(MicrophoneProblem(microphone.Status));
         };
+        // Hands-free as the user has it: also after a double tap of the talk key, but not while a smile opens the microphone for
+        // one utterance. This can be the keyboard hook's thread, so the news goes on elsewhere.
+        ListenOnce? listenOnce = null;
+        var handsFree = options.HandsFree;
+        speech.Activation.Changed += () =>
+        {
+            var on = speech.Activation.HandsFree;
+            if (on == handsFree || listenOnce is { IsOpen: true }) return;
+            handsFree = on;
+            // What it is by then: two quick changes may change places on the way.
+            ThreadPool.QueueUserWorkItem(_ => engine.OnHandsFree(Volatile.Read(ref handsFree)));
+        };
 
         // Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
         // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
@@ -174,7 +188,6 @@ internal sealed class EngineParts
             visionPhrases, vision, new Assistant.Perception.MarkedCapture()));
         visionSession = session;
         session.ModeChanged += engine.OnMode;
-        ListenOnce? listenOnce = null;
         if (vision is not null)
         {
             // Vision lane: gestures and dwell clicks go through the session onto Block 8; speech holds face gestures back;
@@ -226,6 +239,7 @@ internal sealed class EngineParts
         // Block 6b: say whether the model answers (a test question), start it if nothing answers, and say
         // whenever that changes.
         var slm = started.Add("model watch", new SlmWatch(assist, print));
+        LateModelServer? late = null;
         var slmServer = started.Add("model server", await StartSlmAsync().ConfigureAwait(false));
         slm.Changed += session.ModelChanged;
         slm.Start(TimeSpan.FromSeconds(5));
@@ -282,6 +296,7 @@ internal sealed class EngineParts
             Session = session,
             Slm = slm,
             SlmServer = slmServer,
+            LateModelServer = late,
             CacheLog = cacheLog,
             VisionPhrases = visionPhrases,
             Vision = vision,
@@ -303,9 +318,21 @@ internal sealed class EngineParts
                 return null;
             }
             var why = !options.StartSlm ? "--no-slm-start" : options.WavPath is not null ? "a replayed file" : null;
-            var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why) : null;
-            if (server is not null)
+            if (why is null && options.ModelServerWhenWanted && !engine.LongerRequests)
             {
+                why = "longer requests are off";
+                late = started.Add("late model server", new LateModelServer(() => Announced(SlmServer.TryStart(assist, data.Config.Slm, out _))));
+            }
+            var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why) : null;
+            if (Announced(server) is not null) return server;
+            print($"  Block 6b model: {slm.Status()}");
+            print($"    Not answering, and not started ({why}): a command the grammar does not know gets no second try.");
+            print("    Start it in another window: powershell -ExecutionPolicy Bypass -File scripts\\ovms-gpu.ps1 (a line here says when it answers)");
+            return null;
+
+            SlmServer? Announced(SlmServer? server)
+            {
+                if (server is null) return null;
                 print($"  Block 6b model: not running, so this console starts it ({SlmServer.ScriptName}: OpenVINO Model Server,");
                 print("    its default model on the GPU; about 10 s, and it stops when this console does). Commands the grammar");
                 print("    knows work meanwhile; a line here says when the model answers.");
@@ -315,10 +342,6 @@ internal sealed class EngineParts
                 }, TaskScheduler.Default);
                 return server;
             }
-            print($"  Block 6b model: {slm.Status()}");
-            print($"    Not answering, and not started ({why}): a command the grammar does not know gets no second try.");
-            print("    Start it in another window: powershell -ExecutionPolicy Bypass -File scripts\\ovms-gpu.ps1 (a line here says when it answers)");
-            return null;
         }
 
         // Vision lane (--gesture only): its settings, its log, and the lane. Its phrases never go to Block 6b.

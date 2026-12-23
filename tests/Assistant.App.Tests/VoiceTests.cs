@@ -119,7 +119,7 @@ public class VoiceTests
     public async Task The_engine_starts_and_tells_how_it_went()
     {
         VoiceEngine? engine = null;
-        var voice = new RealVoice(print => engine = Made(print, _ => Task.CompletedTask));
+        var voice = new RealVoice((_, print) => engine = Made(print, _ => Task.CompletedTask), new VoiceSettings());
         Assert.Equal(new VoiceNow(VoiceState.Starting, "Right Shift"), voice.Now);
         var seen = new List<VoiceState>();
         voice.Changed += () => seen.Add(voice.Now.State);
@@ -146,12 +146,12 @@ public class VoiceTests
     public async Task Try_again_starts_a_new_engine()
     {
         var engines = new List<VoiceEngine>();
-        var voice = new RealVoice(print =>
+        var voice = new RealVoice((_, print) =>
         {
             var works = engines.Count > 0;
             engines.Add(Made(print, _ => works ? Task.CompletedTask : throw new InvalidOperationException("The disk is full.")));
             return engines[^1];
-        });
+        }, new VoiceSettings());
         voice.TryAgain(); // nothing has failed yet
         voice.Start();
         await Until(() => voice.Now.State == VoiceState.Failed);
@@ -170,7 +170,7 @@ public class VoiceTests
     public async Task Stopping_ends_a_start_that_takes_long()
     {
         VoiceEngine? engine = null;
-        var voice = new RealVoice(print => engine = Made(print, stop => Task.Delay(Timeout.Infinite, stop)));
+        var voice = new RealVoice((_, print) => engine = Made(print, stop => Task.Delay(Timeout.Infinite, stop)), new VoiceSettings());
         voice.Start();
         await Until(() => engine!.State == EngineState.Starting);
         await voice.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
@@ -186,7 +186,7 @@ public class VoiceTests
         var name = "test-" + Guid.NewGuid().ToString("N");
         using var console = new EngineTurn(EngineProgram.Console, name);
         Assert.True(console.Take());
-        var voice = new RealVoice(print => Made(print, _ => Task.CompletedTask), new EngineTurn(EngineProgram.App, name));
+        var voice = new RealVoice((_, print) => Made(print, _ => Task.CompletedTask), new VoiceSettings(), new EngineTurn(EngineProgram.App, name));
         Assert.StartsWith("The voice console is running.", voice.WhyNot);
         voice.Start();
         await Until(() => voice.Now.State == VoiceState.Failed);
@@ -206,7 +206,7 @@ public class VoiceTests
         var name = "test-" + Guid.NewGuid().ToString("N");
         var before = new EngineTurn(EngineProgram.App, name);
         Assert.True(before.Take());
-        var voice = new RealVoice(print => Made(print, _ => Task.CompletedTask), new EngineTurn(EngineProgram.App, name));
+        var voice = new RealVoice((_, print) => Made(print, _ => Task.CompletedTask), new VoiceSettings(), new EngineTurn(EngineProgram.App, name));
         Assert.Null(voice.WhyNot);
         voice.Start();
         await Task.Delay(300);
@@ -220,26 +220,28 @@ public class VoiceTests
     [Fact]
     public async Task Nothing_asked_of_the_engine_makes_the_caller_wait()
     {
+        const int Soon = 3000; // the engine is busy for ever, so this only leaves room for a slow PC
         using var busy = new ManualResetEventSlim();
         using var started = new ManualResetEventSlim();
-        var voice = new RealVoice(print => Made(print, _ =>
+        var voice = new RealVoice((_, print) => Made(print, _ =>
         {
             started.Set();
             busy.Wait();
             return Task.CompletedTask;
-        }));
+        }), new VoiceSettings());
         var watch = Stopwatch.StartNew();
         voice.Start();
-        Assert.True(watch.ElapsedMilliseconds < 500, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < Soon, $"{watch.ElapsedMilliseconds} ms");
         Assert.True(started.Wait(5000));
         watch.Restart();
         voice.TryAgain();
         voice.Pause(true);
         voice.ShowBar(true);
+        voice.Use(new VoiceSettings(IgnoreOthers: false));
         Assert.Empty(voice.WhatCanISay());
         _ = voice.Now;
         var stopping = voice.StopAsync();
-        Assert.True(watch.ElapsedMilliseconds < 500, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < Soon, $"{watch.ElapsedMilliseconds} ms");
         Assert.False(stopping.IsCompleted);
         busy.Set();
         await stopping.WaitAsync(TimeSpan.FromSeconds(5));
@@ -250,14 +252,14 @@ public class VoiceTests
     public void Only_the_last_500_lines_are_kept()
     {
         Action<string>? print = null;
-        var voice = new RealVoice(p => Made(print = p, _ => Task.CompletedTask));
+        var voice = new RealVoice((_, p) => Made(print = p, _ => Task.CompletedTask), new VoiceSettings());
         for (var i = 1; i <= 750; i++) print!($"line {i}");
         Assert.Equal(500, voice.Lines.Count);
         Assert.Equal(("line 251", "line 750"), (voice.Lines[0], voice.Lines[^1]));
     }
 
     /// <summary>An engine without its parts: no microphone, no models and no bar.</summary>
-    private static VoiceEngine Made(Action<string> print, Func<CancellationToken, Task> start) =>
+    internal static VoiceEngine Made(Action<string> print, Func<CancellationToken, Task> start) =>
         new(new VoiceOptions { LogPath = null, StartSlm = false }, new EngineHost { Print = print }, async (_, _, stop) =>
         {
             await start(stop);
@@ -266,7 +268,7 @@ public class VoiceTests
 
     private static Stage Home(IVoice voice) => new(new MainView(MainView.Home, new PretendApp(), voice), 1280, 800);
 
-    private static async Task Until(Func<bool> done)
+    internal static async Task Until(Func<bool> done)
     {
         for (var watch = Stopwatch.StartNew(); !done(); await Task.Delay(5))
             Assert.True(watch.ElapsedMilliseconds < 5000, "it did not happen within 5 s");

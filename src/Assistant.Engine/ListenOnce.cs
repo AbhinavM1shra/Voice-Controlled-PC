@@ -24,6 +24,9 @@ public sealed class ListenOnce : IDisposable
         speech.OnNoSpeech += NoSpeech;
     }
 
+    /// <summary>Hands-free is on for this one utterance only: the user has not turned it on.</summary>
+    public bool IsOpen => Volatile.Read(ref _state) != 0;
+
     /// <summary>Opens the microphone for one utterance; false when it was open already (hands-free or the talk key).</summary>
     public bool Start()
     {

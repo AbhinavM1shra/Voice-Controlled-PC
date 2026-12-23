@@ -3,8 +3,10 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using Assistant.App.Dialogs;
 using Assistant.App.Engine;
+using Assistant.App.Saved;
 using Assistant.App.Screens;
 using Assistant.App.SetUp;
+using Assistant.Theme;
 
 namespace Assistant.App;
 
@@ -23,12 +25,14 @@ public static class Startup
 
         OneCopy? copy = null;
         RealVoice? voice = null;
+        SettingsFile? settings = null;
         if (options is { Screen: null, Pictures: null, Pretend: false })
         {
             // Before anything is loaded, so that opening it a second time shows the window at once.
             copy = OneCopy.First();
             if (copy is null) return 0;
-            voice = RealVoice.Create(act: !options.NoAct, startModelServer: !options.NoModelServer);
+            settings = SettingsFile.Open(options.Settings ?? SettingsFile.DefaultPath);
+            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer);
             if (voice.WhyNot is { } why)
             {
                 copy.Dispose();
@@ -38,7 +42,7 @@ public static class Startup
         }
 
         var app = new App();
-        app.Load();
+        app.Load(settings?.Start.Appearance ?? Appearance.Windows);
 
         if (options.Pictures is not null)
         {
@@ -53,7 +57,7 @@ public static class Startup
         if (options.Pretend) return app.Run(new MainWindow(new MainView()));
 
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        new LiveApp(voice!, copy, stopped =>
+        new LiveApp(voice!, new LiveSettings(settings!, voice!), copy, stopped =>
         {
             // Windows ends the model server with this process, however it ends (SlmServer's job).
             if (stopped) app.Shutdown();

@@ -90,6 +90,9 @@ public sealed class VoiceSession : IAsyncDisposable
     private string? _askedReason; // Block 9's reason for the question asked (vision lane, Step 6: thumbs up)
     private int _lastUtteranceId;
     private int _lastSnapshotId;
+    private int _posted; // work that waits for the worker, or that it does
+    /// <summary>Utterances that have begun and whose words are not there yet, and since when.</summary>
+    private readonly ConcurrentDictionary<int, long> _hearing = new();
     private int _acting; // > 0 while the worker waits for Block 10 to finish an action
     /// <summary>Busy while the worker reads the screen and Part 2 (maybe block 6b) works out an utterance or a plan's next step.</summary>
     private readonly BusyCount _understanding = new();
@@ -407,6 +410,7 @@ public sealed class VoiceSession : IAsyncDisposable
         }
         _speech.OnSpeechStarted += s =>
         {
+            _hearing[s.UtteranceId] = Environment.TickCount64;
             Times(s.UtteranceId).SpeechStartMs = s.TMs;
             StartScreenRead(s.UtteranceId);
             ReadSite();
@@ -418,6 +422,7 @@ public sealed class VoiceSession : IAsyncDisposable
             times.ClosedMs = e.ClosedMs;
             if (e.Cancelled)
             {
+                _hearing.TryRemove(e.UtteranceId, out _);
                 _reads.TryRemove(e.UtteranceId, out _);
                 _times.TryRemove(e.UtteranceId, out _);
                 Print($"#{e.UtteranceId} (cancelled)");
@@ -438,6 +443,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 if (IsStopWords(speech.Text, _data.Commands)) voice.Stop();
                 _reads.TryRemove(speech.UtteranceId, out _);
                 _times.TryRemove(speech.UtteranceId, out _);
+                _hearing.TryRemove(speech.UtteranceId, out _);
                 Print($"#{speech.UtteranceId} (heard while an answer was read aloud: not acted on)");
                 return;
             }
@@ -450,9 +456,11 @@ public sealed class VoiceSession : IAsyncDisposable
                 _stoppedAtOnce[speech.UtteranceId] = StopAtOnceAsync(speech);
             var heardIn = Volatile.Read(ref _stopGeneration);
             Post(() => HeardAsync(speech, heardIn));
+            _hearing.TryRemove(speech.UtteranceId, out _);
         };
         _speech.OnNoSpeech += none => Post(() =>
         {
+            _hearing.TryRemove(none.UtteranceId, out _);
             _reads.TryRemove(none.UtteranceId, out _);
             _times.TryRemove(none.UtteranceId, out _);
             _audio.TryRemove(none.UtteranceId, out _);
@@ -518,7 +526,19 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>Runs on the session's worker, after anything queued before it.</summary>
-    public void Post(Func<Task> work) => _work.Writer.TryWrite(work);
+    public void Post(Func<Task> work)
+    {
+        Interlocked.Increment(ref _posted);
+        if (!_work.Writer.TryWrite(work)) Interlocked.Decrement(ref _posted);
+    }
+
+    /// <summary>
+    /// The user is speaking, or something that was said is being worked out, done or asked about. For the app, which does not
+    /// start the engine again in the middle of that.
+    /// </summary>
+    public bool IsBusy => _speech.Activation.TalkKeyHeld || Volatile.Read(ref _posted) > 0 || Volatile.Read(ref _acting) > 0 || _understanding.IsBusy || _bus.Pending is not null
+        // An utterance whose end never came (its decode failed) must not count for ever: a long dictation is cut well before this.
+        || _hearing.Values.Any(since => Environment.TickCount64 - since < 120_000);
 
     // ---- Stops and takeover ------------------------------------------------------------------
 
@@ -595,6 +615,10 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print($"  ! {e.GetType().Name}: {e.Message}");
                 _log.Write(VoiceLog.ErrorEntry(Volatile.Read(ref _lastUtteranceId), e));
                 _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Something went wrong, so nothing more was done. Say it again.");
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _posted);
             }
         }
     }

@@ -24,8 +24,8 @@
           <t:SettingsRow Title="Hands-free" Help="Listens all the time. You can also tap the talk key twice">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding HandsFree.IsOn}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Ignore other people’s voices" Help="When you’re hands-free">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding IgnoreOthers.IsOn}" />
+          <t:SettingsRow Title="Ignore other people’s voices" Help="When you’re hands-free" app:Row.Says="{Binding IgnoreOthers.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding IgnoreOthers.IsOn}" app:Row.CanChange="{Binding IgnoreOthers.CanChange}" />
           </t:SettingsRow>
         </t:RowList>
       </t:Card>

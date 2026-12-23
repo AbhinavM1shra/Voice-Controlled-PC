@@ -14,32 +14,56 @@ internal sealed class RealVoice : IVoice
     /// <summary>Why it can't start next to the voice console.</summary>
     private const string ConsoleRuns = "The voice console is running. It uses the talk key too, so only one of the two can run. Close the console, and then try again.";
 
-    private readonly Func<Action<string>, VoiceEngine> _make;
+    private readonly Func<VoiceSettings, Action<string>, VoiceEngine> _make;
     private readonly EngineTurn? _turn;
     private readonly Lock _gate = new();
     private readonly Queue<string> _lines = new();
     private VoiceEngine _engine;
+    /// <summary>What <see cref="_engine"/> was made with.</summary>
+    private VoiceSettings _running;
+    private VoiceSettings _wanted;
+    private WentBack? _wentBack;
+    private bool _restarting;
+    private int _changes;
     private Task _work = Task.CompletedTask;
     private bool _stopping;
 
-    /// <param name="make">Makes an engine that prints to what it is given. An engine starts once, so each start needs a new one.</param>
+    /// <param name="make">Makes an engine with these settings, which prints to what it is given. An engine starts once, so each start needs a new one.</param>
     /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
-    public RealVoice(Func<Action<string>, VoiceEngine> make, EngineTurn? turn = null)
+    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null)
     {
-        (_make, _turn) = (make, turn);
+        (_make, _turn, _running, _wanted) = (make, turn, settings, settings);
         // From now on, so that a console that starts now finds it.
         _turn?.Take();
-        _engine = make(Keep);
+        _engine = make(settings, Keep);
         Now = Look(_engine);
     }
 
     /// <param name="act">False: it understands and shows what it would do, and does nothing.</param>
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
-    public static RealVoice Create(bool act, bool startModelServer) =>
-        new(print => new VoiceEngine(new VoiceOptions { Act = act, StartSlm = startModelServer }, new EngineHost { Print = print }), new EngineTurn(EngineProgram.App));
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer) => new((s, print) =>
+    {
+        // The console's own options, so that "Face and hands" is exactly what --gesture is.
+        List<string> options = [];
+        if (!act) options.Add("--no-act");
+        if (!startModelServer) options.Add("--no-slm-start");
+        if (s.HandsFree) options.Add("--hands-free");
+        if (!s.IgnoreOthers) options.Add("--no-voice-gate");
+        if (s.FaceAndHands) options.Add("--gesture");
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true }, new EngineHost { Print = print });
+        engine.SetLongerRequests(s.LongerRequests);
+        engine.ShowBar(s.IsBarShown);
+        return engine;
+    }, settings, new EngineTurn(EngineProgram.App));
 
     /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
     public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : null;
+
+    /// <summary>Two changes within this time are one new start.</summary>
+    public TimeSpan Quiet { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Whether something is going on that a new start would cut off. The tests say it themselves.</summary>
+    internal Func<VoiceEngine, bool> IsBusy { get; init; } = engine => engine.IsBusy;
 
     public VoiceNow Now { get; private set; }
 
@@ -58,12 +82,8 @@ internal sealed class RealVoice : IVoice
 
     public void TryAgain() => Do(async () =>
     {
-        lock (_gate)
-        {
-            if (_stopping || Now.State != VoiceState.Failed) return; // pressed twice
-            _engine = _make(Keep);
-        }
-        await StartAsync().ConfigureAwait(false);
+        if (Now.State != VoiceState.Failed) return; // pressed twice
+        if (Renew(Wanted)) await StartAsync().ConfigureAwait(false);
     });
 
     public void Pause(bool on) => Do(() =>
@@ -72,11 +92,30 @@ internal sealed class RealVoice : IVoice
         return Task.CompletedTask;
     });
 
-    public void ShowBar(bool on) => Do(() =>
+    public void ShowBar(bool on) => Use(Wanted with { IsBarShown = on });
+
+    public void Use(VoiceSettings settings)
     {
-        _engine.ShowBar(on);
-        return Task.CompletedTask;
-    });
+        int change;
+        bool restart;
+        lock (_gate)
+        {
+            _wanted = settings;
+            change = ++_changes;
+            restart = settings.NeedsRestartFrom(_running);
+        }
+        Do(() =>
+        {
+            ApplyAtOnce(settings);
+            return Task.CompletedTask;
+        });
+        if (!restart) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(Quiet).ConfigureAwait(false);
+            if (change == Volatile.Read(ref _changes)) Do(RestartAsync);
+        });
+    }
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [.. _engine.WhatCanISay().Select(g => new SayGroup(g.Title, [.. g.Items.Select(i => new SayItem(i.Words, i.Note))]))];
 
@@ -98,6 +137,89 @@ internal sealed class RealVoice : IVoice
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 _turn?.Dispose();
             });
+        }
+    }
+
+    private VoiceSettings Wanted
+    {
+        get
+        {
+            lock (_gate) return _wanted;
+        }
+    }
+
+    private bool IsStopping
+    {
+        get
+        {
+            lock (_gate) return _stopping;
+        }
+    }
+
+    /// <summary>The settings that need no new start.</summary>
+    private void ApplyAtOnce(VoiceSettings settings)
+    {
+        // The engine changes these two itself as well, so it is asked how they are.
+        if (settings.HandsFree != _engine.HandsFree) _engine.SetHandsFree(settings.HandsFree);
+        if (settings.IsBarShown != _engine.BarShown) _engine.ShowBar(settings.IsBarShown);
+        if (settings.LongerRequests != _running.LongerRequests) _engine.SetLongerRequests(settings.LongerRequests);
+        lock (_gate) _running = _running with { LongerRequests = settings.LongerRequests };
+    }
+
+    /// <summary>
+    /// Stops the engine and starts one with the settings that are wanted now. When that one does not start, the settings before
+    /// it come back, with the reason.
+    /// </summary>
+    private async Task RestartAsync()
+    {
+        var before = _running;
+        WentBack? back = null;
+        // Changed back meanwhile, or it does not run: then "Try again" takes the new settings.
+        if (!Wanted.NeedsRestartFrom(before) || _engine.State != EngineState.Ready) return;
+        lock (_gate) _restarting = true;
+        Update(_engine);
+        try
+        {
+            await IdleAsync().ConfigureAwait(false);
+            if (!Wanted.NeedsRestartFrom(before) || IsStopping) return;
+            var paused = _engine.Paused;
+            await _engine.DisposeAsync().ConfigureAwait(false);
+            if (!Renew(Wanted)) return;
+            await StartAsync().ConfigureAwait(false);
+            if (_engine is { State: EngineState.Failed, Problem: var problem })
+            {
+                lock (_gate) _wanted = _wanted with { IgnoreOthers = before.IgnoreOthers, FaceAndHands = before.FaceAndHands };
+                if (!Renew(Wanted)) return;
+                await StartAsync().ConfigureAwait(false);
+                back = new WentBack(_running, problem?.Text ?? "");
+            }
+            // The user had asked for quiet, and has not asked for anything else.
+            if (paused) _engine.SetPaused(true);
+        }
+        finally
+        {
+            // Both at once: "it went back" is the last word about this start.
+            lock (_gate) (_restarting, _wentBack) = (false, back ?? _wentBack);
+            Update(_engine);
+        }
+    }
+
+    /// <summary>Nobody speaks, and nothing is being done or asked, for a third of a second.</summary>
+    private async Task IdleAsync()
+    {
+        for (var quiet = 0; quiet < 3 && !IsStopping && _engine.State == EngineState.Ready; quiet = IsBusy(_engine) ? 0 : quiet + 1)
+            await Task.Delay(100).ConfigureAwait(false);
+    }
+
+    /// <summary>Another engine in place of one that has stopped. False: the app ends, so none is needed.</summary>
+    private bool Renew(VoiceSettings settings)
+    {
+        lock (_gate)
+        {
+            if (_stopping) return false;
+            _engine = _make(settings, Keep);
+            _running = settings;
+            return true;
         }
     }
 
@@ -123,16 +245,13 @@ internal sealed class RealVoice : IVoice
         {
             if (_turn.OtherRuns)
             {
-                lock (_gate) Now = new VoiceNow(VoiceState.Failed, engine.TalkKeyName, ConsoleRuns);
+                lock (_gate) Now = Look(engine) with { State = VoiceState.Failed, Words = ConsoleRuns };
                 Changed?.Invoke();
                 return false;
             }
             // The copy before this one has let go of the screen but not yet of the microphone: at most a few seconds.
             await Task.Delay(100).ConfigureAwait(false);
-            lock (_gate)
-            {
-                if (_stopping) return false;
-            }
+            if (IsStopping) return false;
         }
         return true;
     }
@@ -147,11 +266,7 @@ internal sealed class RealVoice : IVoice
             _work = Task.Run(async () =>
             {
                 await before.ConfigureAwait(false);
-                lock (_gate)
-                {
-                    if (_stopping) return;
-                }
-                await work().ConfigureAwait(false);
+                if (!IsStopping) await work().ConfigureAwait(false);
             });
         }
     }
@@ -161,27 +276,31 @@ internal sealed class RealVoice : IVoice
         lock (_gate)
         {
             // What an engine says while it stops is no news: it stops because the app ends, or another one takes its place.
-            if (engine != _engine || engine.State is EngineState.Stopping or EngineState.Stopped) return;
+            if (_stopping || engine != _engine || engine.State is EngineState.Stopping or EngineState.Stopped) return;
             // Looked at under the lock: when two threads bring news, the later one is what stays.
             var now = Look(engine);
             if (now == Now) return;
+            // What it has changed itself is wanted by the user, also after a new start.
+            if (now.HandsFree != Now.HandsFree) _wanted = _wanted with { HandsFree = now.HandsFree };
+            if (now.IsBarShown != Now.IsBarShown && now.IsRunning) _wanted = _wanted with { IsBarShown = now.IsBarShown };
             Now = now;
         }
         Changed?.Invoke();
     }
 
-    private static VoiceNow Look(VoiceEngine engine)
+    private VoiceNow Look(VoiceEngine engine)
     {
         var problem = engine.Problem;
         var state = engine.State switch
         {
-            EngineState.Failed => VoiceState.Failed,
+            // With a new setting: the old one is tried next, and only when that fails too it is worth saying.
+            EngineState.Failed => _restarting ? VoiceState.Starting : VoiceState.Failed,
             EngineState.Ready when problem is not null => VoiceState.CantHear,
             EngineState.Ready when engine.Paused => VoiceState.Paused,
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown);
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack);
     }
 
     private void Keep(string line)

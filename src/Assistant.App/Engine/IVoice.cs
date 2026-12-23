@@ -23,10 +23,30 @@ internal enum VoiceState
 /// <param name="Words">The engine's own words about it, such as why it did not start; empty when it has none.</param>
 /// <param name="IsPaused">It only listens for "wake up". It can be paused and get no sound, too: then <paramref name="State"/> says that.</param>
 /// <param name="IsBarShown">The status bar is on the screen.</param>
-internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false)
+/// <param name="HandsFree">It listens without the talk key. A double tap of that key changes it, too.</param>
+/// <param name="IsRestarting">It starts again with another setting, or waits until nothing is going on to do so.</param>
+/// <param name="WentBack">The last time it did not start with a new setting. Another one each time that happens.</param>
+internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null)
 {
     /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
     public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed);
+}
+
+/// <summary>It did not start with a new setting, and runs with the old one again.</summary>
+/// <param name="To">The settings it has now.</param>
+/// <param name="Why">The engine's own words.</param>
+internal sealed record WentBack(VoiceSettings To, string Why);
+
+/// <summary>The settings that change what the engine does.</summary>
+/// <param name="HandsFree">Listen without the talk key.</param>
+/// <param name="IgnoreOthers">Leave out other people's voices while it listens without the talk key.</param>
+/// <param name="LongerRequests">Ask the language model about what the commands don't cover.</param>
+/// <param name="FaceAndHands">Use the camera, with everything that --gesture turns on.</param>
+/// <param name="IsBarShown">Show the status bar.</param>
+internal sealed record VoiceSettings(bool HandsFree = false, bool IgnoreOthers = true, bool LongerRequests = true, bool FaceAndHands = false, bool IsBarShown = true)
+{
+    /// <summary>These two are only read at the start.</summary>
+    public bool NeedsRestartFrom(VoiceSettings running) => (IgnoreOthers, FaceAndHands) != (running.IgnoreOthers, running.FaceAndHands);
 }
 
 /// <summary>Things to say that belong together.</summary>
@@ -58,6 +78,12 @@ internal interface IVoice
 
     /// <summary>True: the same as saying "go to sleep". False: the same as "wake up".</summary>
     void Pause(bool on);
+
+    /// <summary>
+    /// Runs with these settings from now on. Most of them at once; two need a new start, which waits until nobody speaks and
+    /// nothing is being done or asked. <see cref="VoiceNow"/> says when it does that, and when it had to go back.
+    /// </summary>
+    void Use(VoiceSettings settings);
 
     /// <summary>Shows the status bar or takes it away. Without it voice still works, and a question brings it back.</summary>
     void ShowBar(bool on);

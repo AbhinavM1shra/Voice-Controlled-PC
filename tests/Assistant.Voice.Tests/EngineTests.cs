@@ -250,6 +250,36 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task Hands_free_is_known_before_the_start_and_news_after_it()
+    {
+        var engine = Engine((_, _) => Task.CompletedTask, new VoiceOptions { HandsFree = true });
+        Assert.True(engine.HandsFree);
+        await engine.StartAsync();
+        var news = new List<bool>();
+        engine.Changed += () => news.Add(engine.HandsFree);
+        foreach (var on in (bool[])[true, false, false, true]) engine.OnHandsFree(on);
+        Assert.Equal([false, true], news);
+        Assert.False(engine.IsBusy);
+        await engine.DisposeAsync();
+    }
+
+    [Fact]
+    public void A_model_server_that_waits_starts_once_and_not_after_the_end()
+    {
+        var starts = 0;
+        var server = new LateModelServer(() => { starts++; return null; });
+        server.Start();
+        server.Start();
+        Assert.Equal(1, starts);
+        server.Dispose();
+
+        var late = new LateModelServer(() => { starts++; return null; });
+        late.Dispose();
+        late.Start();
+        Assert.Equal(1, starts);
+    }
+
+    [Fact]
     public async Task It_says_when_it_sleeps_and_when_it_wakes_up()
     {
         var engine = Engine((_, _) => Task.CompletedTask, new VoiceOptions { TalkKey = "F9" });
@@ -330,6 +360,21 @@ public class EngineTests
             engine.SetLongerRequests(false);
             Assert.False(engine.Parts.Pipeline.Escalation.Enabled);
 
+            // Nothing is said and nothing is being done, once the last piece of work has ended.
+            Assert.True(await Becomes(() => !engine.IsBusy));
+            var working = new TaskCompletionSource();
+            engine.Parts.Session.Post(() => working.Task);
+            Assert.True(engine.IsBusy);
+            working.SetResult();
+            Assert.True(await Becomes(() => !engine.IsBusy));
+
+            // Hands-free by the talk key's own switch, as a double tap does it.
+            foreach (var on in (bool[])[false, true, false, true])
+            {
+                engine.Parts.Speech.Activation.SetHandsFree(on);
+                Assert.True(await Becomes(() => engine.HandsFree == on));
+            }
+
             // Pause is "go to sleep" and Resume is "wake up", also for the words that are listened for.
             Assert.Contains(engine.WhatCanISay(), g => g.Title == "Apps and windows");
             foreach (var pause in (bool[])[true, true, false, false])
@@ -355,6 +400,12 @@ public class EngineTests
         {
             File.Delete(silence);
         }
+    }
+
+    private static async Task<bool> Becomes(Func<bool> so)
+    {
+        for (var i = 0; !so() && i < 200; i++) await Task.Delay(20);
+        return so();
     }
 
     /// <summary>A 16 kHz mono WAV file with nothing in it.</summary>

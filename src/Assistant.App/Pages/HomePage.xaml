@@ -30,6 +30,7 @@
         </t:Buttons>
       </t:Stack>
     </t:Banner>
+    <t:Note Kind="Error" Text="{Binding Problem}" Visibility="{Binding HasProblem, Converter={StaticResource ShowWhenTrue}}" />
     <t:Columns>
       <t:Column>
         <t:Card Title="Get more from it">

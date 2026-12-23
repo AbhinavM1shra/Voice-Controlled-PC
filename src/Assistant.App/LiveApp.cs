@@ -1,6 +1,7 @@
 using System.Windows;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
+using Assistant.App.Saved;
 using Assistant.App.Tray;
 using Assistant.App.ViewModels;
 using Assistant.Theme;
@@ -14,19 +15,20 @@ namespace Assistant.App;
 internal sealed class LiveApp
 {
     private readonly IVoice _voice;
+    private readonly LiveSettings _settings;
     private readonly OneCopy? _copy;
     private readonly Action<bool> _end;
     private readonly MainWindow _window;
     private readonly TrayIcon _tray;
-    private bool _hasSaidWhereItIs;
     private bool _quitting;
 
     /// <param name="copy">Tells when the app is opened again.</param>
     /// <param name="end">Ends the program. False: the engine has not stopped in time, and the program has to end anyway.</param>
-    public LiveApp(IVoice voice, OneCopy? copy, Action<bool> end)
+    public LiveApp(IVoice voice, LiveSettings settings, OneCopy? copy, Action<bool> end)
     {
-        (_voice, _copy, _end) = (voice, copy, end);
-        _window = new MainWindow(new MainView(MainView.Home, new PretendApp(), voice));
+        (_voice, _settings, _copy, _end) = (voice, settings, copy, end);
+        _window = new MainWindow(new MainView(MainView.Home, new PretendApp(), voice, settings));
+        settings.Window?.Apply(_window, new Size(_window.MinWidth, _window.MinHeight));
         _window.ContentRendered += (_, _) => _voice.Start();
         _window.Closing += (_, e) =>
         {
@@ -69,20 +71,27 @@ internal sealed class LiveApp
     {
         if (_quitting) return;
         _quitting = true;
+        RememberPlace();
         // Whoever opens the app again from here on gets a new one.
         _copy?.Dispose();
         Colors.Changed -= OnColorsChanged;
         _tray.Dispose();
         foreach (var window in Application.Current.Windows.Cast<Window>().ToList()) window.Hide();
-        var stopped = _voice.StopAsync();
+        var stopped = Task.WhenAll(_voice.StopAsync(), _settings.Saved);
         _end(await Task.WhenAny(stopped, Task.Delay(LongestStop)) == stopped);
+    }
+
+    private void RememberPlace()
+    {
+        if (_window.IsVisible) _settings.Window = WindowPlace.Of(_window);
     }
 
     private void Hide()
     {
+        RememberPlace();
         _window.Hide();
-        if (_hasSaidWhereItIs) return;
-        _hasSaidWhereItIs = true;
+        if (_settings.KnowsTheIcon) return;
+        _settings.KnowsTheIcon = true;
         _tray.Say($"{AppInfo.Name} is still {(State.HasFailed ? "open" : "on")}. Open or quit it from its icon near the clock.");
     }
 

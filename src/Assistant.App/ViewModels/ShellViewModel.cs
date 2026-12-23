@@ -18,23 +18,26 @@ internal sealed class ShellViewModel : Observable
     /// <param name="app">Everything that is made up.</param>
     /// <param name="voice">The engine: the real one, or a pretend one.</param>
     /// <param name="look">Changes the colours of the app: the setting "Appearance".</param>
-    public ShellViewModel(PretendApp app, IVoice voice, Action<Appearance> look)
+    /// <param name="live">The real settings; null with pretend data.</param>
+    public ShellViewModel(PretendApp app, IVoice voice, Action<Appearance> look, LiveSettings? live = null)
     {
         App = app;
         Voice = new VoiceViewModel(voice);
+        var settings = live?.Shown ?? new ConnectedSettings(app);
+        settings.Appearance.PropertyChanged += (_, _) => look(Enum.Parse<Appearance>(settings.Appearance.Selected.Name));
         _words = new YourWordsViewModel(app);
         Version = $"Version {app.Version}";
         Groups =
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => new HomePage { DataContext = new HomeViewModel(app, Voice) }),
+                new("Home", "settings/01-home", "Icon.Home", () => new HomePage { DataContext = new HomeViewModel(app, Voice, live) }),
                 new("Activity", "settings/02-activity", "Icon.History", () => new ActivityPage { DataContext = new ActivityViewModel(app) }),
             ]),
             new("Set it up",
             [
-                new("Features", "settings/03-features", "Icon.Extension", () => new FeaturesPage { DataContext = new FeaturesViewModel(app) }),
-                new("General", "settings/04-general", "Icon.Tune", () => new GeneralPage { DataContext = new GeneralViewModel(app, look) }),
+                new("Features", "settings/03-features", "Icon.Extension", () => new FeaturesPage { DataContext = new FeaturesViewModel(app, settings) }),
+                new("General", "settings/04-general", "Icon.Tune", () => new GeneralPage { DataContext = new GeneralViewModel(app, settings) }),
                 new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => new DictationPage { DataContext = new DictationViewModel(app) }),
                 new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => new YourWordsPage { DataContext = _words }),
                 new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(app) }),

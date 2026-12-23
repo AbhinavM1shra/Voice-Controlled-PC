@@ -36,6 +36,11 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void Pause(bool on) => Asked.Add(on ? "pause" : "resume");
 
+    /// <summary>The settings it was given, in order.</summary>
+    public List<VoiceSettings> Used { get; } = [];
+
+    public void Use(VoiceSettings settings) => Used.Add(settings);
+
     public void ShowBar(bool on) => Asked.Add(on ? "show the bar" : "hide the bar");
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [new("Apps", [new("open <app>", ""), new("close window", "It asks first")]), new("Tips", [new("stop", "Stops what is running")])];

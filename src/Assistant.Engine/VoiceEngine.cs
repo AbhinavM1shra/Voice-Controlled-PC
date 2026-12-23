@@ -81,6 +81,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     internal VoiceEngine(VoiceOptions options, EngineHost host, Func<VoiceOptions, StopList, CancellationToken, Task<EngineParts?>>? begin)
     {
         _options = options;
+        HandsFree = options.HandsFree;
         _host = host;
         _started = new StopList(Print);
         _begin = begin ?? (async (o, started, stop) => await EngineParts.StartAsync(this, o, host.Console, started, stop).ConfigureAwait(false));
@@ -97,13 +98,25 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// <summary>It sleeps: "go to sleep" was said, and it only listens for "wake up".</summary>
     public bool Paused { get; private set; }
 
+    /// <summary>
+    /// It listens without the talk key, also when a double tap of that key turned it on. Not while a smile opens the microphone for
+    /// one utterance.
+    /// </summary>
+    public bool HandsFree { get; private set; }
+
+    /// <summary>
+    /// The user is speaking, or something that was said is being worked out, done or asked about. To stop and start again without
+    /// cutting that off, wait until this is false.
+    /// </summary>
+    public bool IsBusy => _parts?.Session.IsBusy ?? false;
+
     /// <summary>The status bar is on the screen.</summary>
     public bool BarShown => _bar is { IsShown: true };
 
     /// <summary>The talk key as people write it: "Right Shift". The console and the bar have the option's name, "RightShift".</summary>
     public string TalkKeyName => Regex.Replace(VoicePcSpeechSource.DescribeTalkKey(_options.TalkKey), "(?<=[a-z])(?=[A-Z])", " ");
 
-    /// <summary><see cref="State"/>, <see cref="Problem"/>, <see cref="Paused"/> or <see cref="BarShown"/> changed. Raised on any thread.</summary>
+    /// <summary><see cref="State"/>, <see cref="Problem"/>, <see cref="Paused"/>, <see cref="HandsFree"/> or <see cref="BarShown"/> changed. Raised on any thread.</summary>
     public event Action? Changed;
 
     /// <summary>
@@ -153,6 +166,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
             }
             // Switched while it started.
             if (handsFree != with.HandsFree) parts?.Speech.SetHandsFree(handsFree);
+            if (_longerRequests) parts?.LateModelServer?.Start();
         }
         catch (Exception e)
         {
@@ -239,20 +253,27 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
             _options = _options with { HandsFree = on };
             parts = _parts;
         }
-        parts?.Speech.SetHandsFree(on);
+        if (parts is null) OnHandsFree(on); // a running one hears it from the talk key's switch
+        else parts.Speech.SetHandsFree(on);
     }
 
     /// <summary>Off: it understands and shows what it would do, and does nothing.</summary>
     public void SetActing(bool on) => SetOptions(o => o with { Act = on });
 
-    /// <summary>Ask the language model about what the grammar does not know (Block 6b), or not.</summary>
+    /// <summary>
+    /// Ask the language model about what the grammar does not know (Block 6b), or not. With <see cref="VoiceOptions.ModelServerWhenWanted"/>
+    /// the first "on" also starts the model server; "off" leaves it running.
+    /// </summary>
     public void SetLongerRequests(bool on)
     {
+        LateModelServer? late;
         lock (_gate)
         {
             _longerRequests = on;
             ApplySwitches();
+            late = _parts?.LateModelServer;
         }
+        if (on) late?.Start();
     }
 
     /// <summary>
@@ -380,6 +401,17 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         {
             if (State is not (EngineState.Starting or EngineState.Ready) || Problem == problem) return;
             Problem = problem;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Hands-free was turned on or off, by whoever did it.</summary>
+    internal void OnHandsFree(bool on)
+    {
+        lock (_gate)
+        {
+            if (HandsFree == on) return;
+            HandsFree = on;
         }
         Changed?.Invoke();
     }

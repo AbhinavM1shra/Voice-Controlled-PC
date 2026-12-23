@@ -18,10 +18,10 @@
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LongerRequests.IsOn}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Face and hands" Help="Smile, point and swipe">
+          <t:SettingsRow Title="Face and hands" Help="Smile, point and swipe" app:Row.Says="{Binding FaceAndHands.Says}">
             <t:Controls>
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.Tip="True" />
-              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceAndHands.IsOn}" />
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceAndHands.IsOn}" app:Row.CanChange="{Binding FaceAndHands.CanChange}" />
             </t:Controls>
           </t:SettingsRow>
         </t:RowList>

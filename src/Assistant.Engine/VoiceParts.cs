@@ -36,6 +36,11 @@ public sealed record VoiceOptions
     /// <summary>Block 6b: start the model server (scripts/ovms-gpu.ps1) when nothing answers at slm.openvino_endpoint.</summary>
     public bool StartSlm { get; init; } = true;
     /// <summary>
+    /// The app (stage 3 of the new UI, 23 Dec 2026): no model server while longer requests are off. It starts when they are
+    /// turned on. The console starts it either way.
+    /// </summary>
+    public bool ModelServerWhenWanted { get; init; }
+    /// <summary>
     /// Block 9: a spoken yes to a question, said holding the talk key, counts only at this speech
     /// confidence or more (a no at any). Holding the key shows it is the user, not the room, so the
     /// bar is lower than hands-free: soft yeses heard right came at 0.66-0.80 and were ignored at the
