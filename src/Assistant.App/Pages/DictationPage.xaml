@@ -1,6 +1,7 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.DictationPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Dictation">
@@ -8,14 +9,14 @@
     <t:Column>
       <t:Card Title="How it types">
         <t:RowList>
-          <t:SettingsRow Title="Email, documents and web" Help="Tidy leaves out “um” and follows you when you correct yourself">
-            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Documents.Options}" />
+          <t:SettingsRow Title="Email, documents and web" app:Later.Works="True" Help="Tidy leaves out “um” and follows you when you correct yourself" app:Row.Says="{Binding Documents.Says}">
+            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Documents.Options}" app:Row.CanChange="{Binding Documents.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Code editors and terminals" Help="Types exactly what you say">
-            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Editors.Options}" />
+          <t:SettingsRow Title="Code editors and terminals" app:Later.Works="True" Help="Types exactly what you say" app:Later.Help="Word for word types exactly what you say" app:Row.Says="{Binding Editors.Says}">
+            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Editors.Options}" app:Row.CanChange="{Binding Editors.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Large numbers" Help="Rupee amounts always use lakhs and crores">
-            <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding LargeNumbers.Options}" SelectedItem="{Binding LargeNumbers.Selected}" />
+          <t:SettingsRow Title="Large numbers" app:Later.Works="True" Help="Rupee amounts always use lakhs and crores" app:Row.Says="{Binding LargeNumbers.Says}">
+            <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding LargeNumbers.Options}" SelectedItem="{Binding LargeNumbers.Selected}" app:Row.CanChange="{Binding LargeNumbers.CanChange}" />
           </t:SettingsRow>
         </t:RowList>
       </t:Card>
@@ -33,10 +34,11 @@
       </t:Card>
       <t:Card Title="Learning">
         <t:RowList>
-          <t:SettingsRow Title="Learn names you correct" Help="It listens for them from then on">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LearnNames.IsOn}" />
+          <t:SettingsRow Title="Learn names you correct" app:Later.Works="True" Help="It listens for them from then on" app:Later.Help="After you correct it the same way twice" app:Row.Says="{Binding LearnNames.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LearnNames.IsOn}" app:Row.CanChange="{Binding LearnNames.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Fix repeated mistakes for you" Help="After you make the same correction 3 times">
+          <!-- In the real app it is the same thing as the row above. -->
+          <t:SettingsRow Title="Fix repeated mistakes for you" app:Later.IsHidden="True" Help="After you make the same correction 3 times">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FixRepeated.IsOn}" />
           </t:SettingsRow>
         </t:RowList>

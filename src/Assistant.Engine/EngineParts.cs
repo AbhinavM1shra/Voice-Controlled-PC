@@ -47,6 +47,7 @@ internal sealed class EngineParts
     {
         var data = UnderstandData.Load().WithApps(apps.Spoken);
         if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
+        if (options.Dictation is { } choices) data = choices.In(data);
         // Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
         if (options.Feedback) data = FeedbackLog.TypingUnsure(data);
         // 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".

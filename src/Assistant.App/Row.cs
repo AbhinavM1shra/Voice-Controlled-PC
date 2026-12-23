@@ -45,6 +45,13 @@ internal static class Row
 
     private static readonly DependencyProperty HadKeyboardProperty = DependencyProperty.RegisterAttached("HadKeyboard", typeof(bool), typeof(Row), new PropertyMetadata(false));
 
+    /// <summary>Changes the row's own small text, also while other words are in its place.</summary>
+    public static void SetHelp(SettingsRow row, string help)
+    {
+        if (GetSays(row).Length > 0) row.SetValue(OwnHelpProperty, help);
+        else row.Help = help;
+    }
+
     public static string GetSays(DependencyObject o) => (string)o.GetValue(SaysProperty);
     public static void SetSays(DependencyObject o, string value) => o.SetValue(SaysProperty, value);
 

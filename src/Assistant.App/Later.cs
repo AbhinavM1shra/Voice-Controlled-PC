@@ -26,6 +26,12 @@ internal static class Later
     /// <summary><c>app:Later.IsHidden="True"</c> on what would show something made up as if it was true.</summary>
     public static readonly DependencyProperty IsHiddenProperty = DependencyProperty.RegisterAttached("IsHidden", typeof(bool), typeof(Later));
 
+    /// <summary><c>app:Later.Help="…"</c> on a row: its small text in the real app, where the design's would not be true.</summary>
+    public static readonly DependencyProperty HelpProperty = DependencyProperty.RegisterAttached("Help", typeof(string), typeof(Later));
+
+    public static string? GetHelp(DependencyObject o) => (string?)o.GetValue(HelpProperty);
+    public static void SetHelp(DependencyObject o, string? value) => o.SetValue(HelpProperty, value);
+
     public static bool GetWorks(DependencyObject o) => (bool)o.GetValue(WorksProperty);
     public static void SetWorks(DependencyObject o, bool value) => o.SetValue(WorksProperty, value);
 
@@ -48,6 +54,7 @@ internal static class Later
     {
         foreach (var part in Inside(page).ToList())
         {
+            if (GetHelp(part) is { } help && part is SettingsRow says) Row.SetHelp(says, help);
             if (GetIsHidden(part) && part is UIElement hidden) hidden.Visibility = Visibility.Collapsed;
             else if (part is SettingsRow row && !GetWorks(row))
             {

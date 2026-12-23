@@ -11,12 +11,15 @@ internal sealed class ConnectedSettings
     /// <summary>The first in the list of microphones. It is saved as nothing.</summary>
     public const string DefaultMicrophone = "Windows’ default";
 
+    public static readonly string[] Styles = ["Tidy", "Word for word"], Numbers = ["1,000,000", "10,00,000"];
+
     /// <summary>With pretend data: they change, and nothing happens.</summary>
     public ConnectedSettings(PretendApp app)
     {
         Appearance = new Choice(Enum.GetNames<Appearance>());
         Microphone = app.Microphone;
         TalkKey = new Choice(app.TalkKey);
+        (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (app.HandsFree, app.IgnoreOthers, app.Sounds, app.LongerRequests, app.FaceAndHands);
     }
 
@@ -27,6 +30,10 @@ internal sealed class ConnectedSettings
         Appearance = new Choice(Enum.GetNames<Appearance>(), saved.Appearance.ToString());
         Microphone = new Choice([("", DefaultMicrophone), .. voice.Microphone is { } m ? ((string, string)[])[(m.Id, m.Name)] : []], voice.Microphone?.Id ?? "");
         TalkKey = new Choice([.. TalkKeys.All.Select(k => (k, TalkKeys.NameOf(k)))], voice.TalkKey);
+        Documents = new Choice(Styles, Styles[voice.TidyDocuments ? 0 : 1]);
+        Editors = new Choice(Styles, Styles[voice.TidyEditors ? 0 : 1]);
+        LargeNumbers = new Choice(Numbers, Numbers[voice.IndianNumbers ? 1 : 0]);
+        LearnNames = new Switch(voice.LearnCorrections);
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (new Switch(voice.HandsFree), new Switch(voice.IgnoreOthers), new Switch(voice.Sounds), new Switch(voice.LongerRequests), new Switch(voice.FaceAndHands));
     }
 
@@ -42,6 +49,14 @@ internal sealed class ConnectedSettings
     public Switch IgnoreOthers { get; }
 
     public Switch Sounds { get; }
+
+    public Choice Documents { get; }
+
+    public Choice Editors { get; }
+
+    public Choice LargeNumbers { get; }
+
+    public Switch LearnNames { get; }
 
     public Switch LongerRequests { get; }
 

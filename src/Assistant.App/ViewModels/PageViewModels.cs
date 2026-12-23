@@ -78,19 +78,19 @@ internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings setting
 }
 
 /// <summary>Dictation: how it types what is said.</summary>
-internal sealed class DictationViewModel(PretendApp app)
+internal sealed class DictationViewModel(PretendApp app, ConnectedSettings settings)
 {
-    public Choice Documents => app.Documents;
+    public Choice Documents => settings.Documents;
 
-    public Choice Editors => app.Editors;
+    public Choice Editors => settings.Editors;
 
-    public Choice LargeNumbers => app.LargeNumbers;
+    public Choice LargeNumbers => settings.LargeNumbers;
 
     public Switch MarkUnsure => app.MarkUnsure;
 
     public Switch ShowPanel => app.ShowPanel;
 
-    public Switch LearnNames => app.LearnNames;
+    public Switch LearnNames => settings.LearnNames;
 
     public Switch FixRepeated => app.FixRepeated;
 }

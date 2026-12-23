@@ -553,8 +553,8 @@ public sealed class ModeRouter
         if (state.StyleOverrides.TryGetValue(screen.FocusedApp.Process, out var chosen)) return chosen;
         if (Dictation.Formatting.DictationMode.For(Modes, screen, Site)?.Style is { } style) return style;
         var rules = _config.DictationStyle;
-        if (rules.Verbatim.Contains(screen)) return DictationStyle.Verbatim;
-        if (rules.Clean.Contains(screen)) return DictationStyle.Clean;
-        return rules.Default;
+        if (rules.Verbatim.Contains(screen)) return rules.VerbatimIs;
+        if (rules.Clean.Contains(screen)) return rules.CleanIs;
+        return rules.Now(rules.Default);
     }
 }

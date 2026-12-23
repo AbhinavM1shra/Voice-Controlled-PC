@@ -77,7 +77,8 @@ internal sealed class RealVoice : IVoice
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.FaceAndHands) options.Add("--gesture");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, MicrophoneId = s.Microphone?.Id, TalkKey = s.TalkKey }, new EngineHost { Print = print, Window = window, Files = files });
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, MicrophoneId = s.Microphone?.Id, TalkKey = s.TalkKey,
+            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);

@@ -174,6 +174,14 @@ public sealed class SavedTests : IDisposable
                 stage.View.UpdateLayout();
                 Named<CheckBox>(stage, "Longer requests").IsChecked = false;
                 Named<CheckBox>(stage, "Face and hands").IsChecked = true;
+                ((MainView)stage.View).Shell.Open("settings/05-dictation");
+                stage.View.UpdateLayout();
+                var styles = Look.All<RadioButton>(stage.View).Where(b => b.Content is "Tidy" or "Word for word").ToList();
+                (styles[1].IsChecked, styles[2].IsChecked) = (true, true);
+                Named<ComboBox>(stage, "Large numbers").SelectedIndex = 1;
+                Named<CheckBox>(stage, "Learn names you correct").IsChecked = false;
+                Assert.Equal("After you correct it the same way twice", Look.All<SettingsRow>(stage.View).Single(r => r.Title == "Learn names you correct").Help);
+                Assert.DoesNotContain(Look.All<SettingsRow>(stage.View), r => r.Title == "Fix repeated mistakes for you" && r.IsVisible);
             }
             finally
             {
@@ -181,9 +189,9 @@ public sealed class SavedTests : IDisposable
             }
         });
         await file.Saved;
-        var set = new VoiceSettings(HandsFree: true, IgnoreOthers: false, LongerRequests: false, FaceAndHands: true);
+        var set = new VoiceSettings(HandsFree: true, IgnoreOthers: false, LongerRequests: false, FaceAndHands: true) { TidyDocuments = false, TidyEditors = true, IndianNumbers = true, LearnCorrections = false };
         Assert.Equal(new AppSettings { Appearance = Appearance.Dark, Voice = set }, SettingsFile.Open(File_).Start);
-        Assert.Equal(4, voice.Used.Count); // the colours are not the engine's
+        Assert.Equal(8, voice.Used.Count); // the colours are not the engine's
         Assert.Equal(set, voice.Used[^1]);
     }
 

@@ -419,7 +419,16 @@ public sealed record MatchingConfig
     public int NearMissWordsOver { get; init; } = 2;
 }
 
-public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, AppSet Verbatim);
+public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, AppSet Verbatim)
+{
+    /// <summary>What the apps that the file calls clean get: something else when the user chose so (24 Dec 2026).</summary>
+    public DictationStyle CleanIs { get; init; } = DictationStyle.Clean;
+
+    /// <summary>The same for those it calls verbatim.</summary>
+    public DictationStyle VerbatimIs { get; init; } = DictationStyle.Verbatim;
+
+    public DictationStyle Now(DictationStyle inTheFile) => inTheFile == DictationStyle.Clean ? CleanIs : VerbatimIs;
+}
 
 /// <param name="Tokens">The marker split into normalised words ("i mean" -> [i, mean]).</param>
 public sealed record CorrectionMarker(IReadOnlyList<string> Tokens, double Conf);
