@@ -1,5 +1,14 @@
+using System.Windows;
+using System.Windows.Controls;
+using Assistant.App.Dialogs;
 using Assistant.App.Engine;
+using Assistant.App.Pretend;
+using Assistant.App.Saved;
+using Assistant.App.Screens;
+using Assistant.App.ViewModels;
+using Assistant.Theme;
 using Assistant.Voice;
+using static Assistant.App.Tests.Hands;
 using static Assistant.App.Tests.VoiceTests;
 
 namespace Assistant.App.Tests;
@@ -40,5 +49,186 @@ public sealed class YourWordsTests : IDisposable
         _ = voice.YourWords.AddAsync(new Word("Raunak"));
         await voice.StopAsync();
         Assert.Equal("Raunak", Assert.Single(new UserFiles(_folder).Words.Terms).Term);
+    }
+
+    // ---- The page ---------------------------------------------------------------------------------
+
+    [Fact]
+    public void A_word_is_added_changed_and_removed() => Page((page, files) =>
+    {
+        var boxes = Look.All<TextBox>(page).ToList();
+        (boxes[0].Text, boxes[1].Text) = ("Raunak", "rownak, ronak");
+        Click(Called(page, "Add"));
+        Wait(() => Rows(page).Count == 1);
+        Assert.Equal(("Raunak", "Sounds like “rownak”, “ronak”", "", ""), (Rows(page)[0].Title, Rows(page)[0].Help, boxes[0].Text, boxes[1].Text));
+        files.Words.Add("Bengaluru", ["bangalaru"], learned: true); // by voice
+        Wait(() => Rows(page).Count == 2);
+        Assert.Equal(("Bengaluru", "Sounds like “bangalaru”. Learned from your corrections"), (Rows(page)[0].Title, Rows(page)[0].Help));
+
+        OnTop(window =>
+        {
+            Assert.Equal(new Size(560, 420), new Size(window.Width, window.Height));
+            Assert.DoesNotContain(Look.All<TextBlock>(window), t => t is { Text: "What it is" or "Say it to test", IsVisible: true });
+            var fields = Look.All<TextBox>(window).ToList();
+            Assert.Equal(["Raunak", "rownak, ronak"], fields.Select(f => f.Text));
+            fields[1].Text = "rownak, now";
+            Click(Called(window, "Save"));
+            Wait(() => Notes(window).Count == 1);
+            Assert.Equal("“now” is an everyday word, so this would change it everywhere.", Notes(window)[0].Text);
+            fields[1].Text = "rownak, rohnuck";
+            Assert.Empty(Notes(window)); // it is being changed
+            Click(Called(window, "Save"));
+        }, () => Click(Look.All<Button>(page).Where(b => Equals(b.Content, "Edit")).ElementAt(1)));
+        Wait(() => Rows(page)[1].Help == "Sounds like “rownak”, “rohnuck”");
+
+        Click(Look.All<Button>(page).Single(b => NameOf(b) == "Remove Raunak"));
+        Wait(() => Rows(page).Count == 1);
+        Assert.Equal(["Bengaluru"], files.Words.Terms.Select(t => t.Term));
+    });
+
+    [Fact]
+    public void A_refused_word_stays_in_the_box_with_the_reason_under_it() => Page((page, files) =>
+    {
+        var boxes = Look.All<TextBox>(page).ToList();
+        (boxes[0].Text, boxes[1].Text) = ("Raunak", "right now");
+        Click(Called(page, "Add"));
+        Wait(() => Notes(page).Count == 1);
+        Assert.Equal("“right now” is only everyday words, so this would change them everywhere.", Notes(page)[0].Text);
+        Assert.Equal(("Raunak", "right now"), (boxes[0].Text, boxes[1].Text));
+        boxes[1].Text = "";
+        Assert.Empty(Notes(page));
+        Click(Called(page, "Add"));
+        Wait(() => Rows(page).Count == 1);
+        boxes[0].Text = "raunak";
+        Click(Called(page, "Add"));
+        Wait(() => Notes(page).Count == 1);
+        Assert.Equal("“raunak” is in your list already.", Notes(page)[0].Text);
+        Assert.Single(files.Words.Terms);
+    });
+
+    [Fact]
+    public void A_correction_made_once_is_suggested() => Page((page, files) =>
+    {
+        files.Corrections.Record([new("Raunak", "rownak"), new("Karthik", "cartick"), new("Deepika", "dipika")]);
+        files.Corrections.Record([new("Karthik", "cartick")]); // twice: the engine has learned it
+        Wait(() => Suggested(page).Count == 2);
+        Assert.Equal(["Deepika", "Raunak"], Suggested(page).Select(r => r.Title));
+        Assert.Equal("You corrected this once", Suggested(page)[0].Help);
+        Click(Look.All<Button>(Suggested(page)[1]).Single(b => Equals(b.Content, "Add")));
+        Wait(() => Suggested(page).Count == 1 && Rows(page).Count == 1);
+        Assert.Equal("Sounds like “rownak”. Learned from your corrections", Rows(page)[0].Help);
+        Click(Look.All<Button>(Suggested(page)[0]).Single(b => Equals(b.Content, "Ignore")));
+        Wait(() => Suggested(page).Count == 0);
+        Assert.Equal(["Karthik"], files.Corrections.All.Select(c => c.Term));
+    });
+
+    [Fact]
+    public void A_list_is_shown_first_and_added_after_a_yes() => Page((page, files) =>
+    {
+        files.Words.Add("Karthik", []);
+        var path = Path.Combine(_folder, "list.txt");
+        File.WriteAllText(path, "Raunak = rownak\nKarthik\nwill\n" + string.Concat(Enumerable.Range(1, 14).Select(i => $"Name{i}\n")));
+        var (open, save) = (Files.Open, Files.Save);
+        try
+        {
+            Files.Open = (_, _) => path;
+            foreach (var press in (string[])["Cancel", "Add 15 words"])
+            {
+                var shown = false;
+                OnTop(window =>
+                {
+                    var rows = Look.All<SettingsRow>(window).Select(r => $"{r.Title}: {r.Help}").ToList();
+                    Assert.Equal("Raunak: Sounds like “rownak”", rows[0]);
+                    Assert.Contains("And 3 more: ", rows);
+                    Assert.Equal(["Karthik: It is in your list already.", "will: “will” is an everyday word, so this would change it everywhere."], rows[^2..]);
+                    Assert.Contains(Look.All<TextBlock>(window), t => t.Text == "Add 15 words?");
+                    Click(Called(window, press));
+                    shown = true;
+                }, () =>
+                {
+                    Assert.DoesNotContain(Rows(page), r => r.Title == "Raunak");
+                    Click(Called(page, "Import"));
+                    Wait(() => shown);
+                });
+            }
+            Wait(() => Rows(page).Count == 16);
+            Assert.Equal("Raunak", Rows(page)[0].Title);
+            Assert.Equal("15 words added", Row(page, "Bring in a list").Help);
+
+            File.WriteAllBytes(path, [(byte)'P', (byte)'K', 1, 1]);
+            Click(Called(page, "Import"));
+            Wait(() => Row(page, "Bring in a list").Help.StartsWith("This is an Excel file", StringComparison.Ordinal));
+
+            Files.Save = (_, name, _) => Path.Combine(_folder, name + ".csv");
+            Click(Look.All<Button>(Row(page, "Save a copy")).Single());
+            Wait(() => Row(page, "Save a copy").Help == "Saved as My words.csv");
+            Assert.Equal(17, File.ReadAllLines(Path.Combine(_folder, "My words.csv")).Length);
+            Files.Save = (_, _, _) => null; // the user has changed their mind
+            Click(Look.All<Button>(Row(page, "Save a copy")).Single());
+        }
+        finally
+        {
+            (Files.Open, Files.Save) = (open, save);
+        }
+    });
+
+    [Fact]
+    public void A_broken_file_is_said_on_the_page_until_there_is_a_new_one()
+    {
+        File.WriteAllText(Path.Combine(_folder, "vocabulary.json"), "{ not json");
+        Page((page, _) =>
+        {
+            Wait(() => Notes(page).Count == 1);
+            Assert.Equal("Your words could not be read, so this list starts empty. When you add one, the old file is kept as vocabulary.json.bad.", Notes(page)[0].Text);
+            Look.All<TextBox>(page).First().Text = "Raunak";
+            Click(Called(page, "Add"));
+            Wait(() => Notes(page).Count == 0);
+        });
+        Assert.Equal("{ not json", File.ReadAllText(Path.Combine(_folder, "vocabulary.json.bad")));
+    }
+
+    private static List<SettingsRow> Rows(DependencyObject page) => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is WordRow)];
+
+    private static List<SettingsRow> Suggested(DependencyObject page) => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is CorrectionRow)];
+
+    private static SettingsRow Row(DependencyObject page, string title) => Look.All<SettingsRow>(page).Single(r => r.Title == title);
+
+    private static List<Note> Notes(DependencyObject page) => [.. Look.All<Note>(page).Where(n => n is { IsVisible: true, Text.Length: > 0 })];
+
+    private static void Wait(Func<bool> done) => LiveAppTests.Until(done);
+
+    /// <summary>What to do with the window that <paramref name="open"/> opens on top.</summary>
+    private static void OnTop(Action<Window> check, Action open)
+    {
+        var show = Windows.ShowOnTop;
+        try
+        {
+            Windows.ShowOnTop = window =>
+            {
+                using var errors = new WpfErrors();
+                InWindow(window, () => check(window));
+                errors.AssertNone();
+            };
+            open();
+        }
+        finally
+        {
+            Windows.ShowOnTop = show;
+        }
+    }
+
+    private void Page(Action<Pages.SettingsPage, UserFiles> check, string screen = "settings/06-your-words")
+    {
+        var files = new UserFiles(_folder);
+        var lists = new RealYourWords(files, why => Assert.Fail(why));
+        Wpf.Run(() =>
+        {
+            var voice = new FakeVoice(VoiceState.Ready) { YourWords = lists };
+            var window = new MainWindow(new MainView(screen, new PretendApp(), voice, new LiveSettings(SettingsFile.Open(Path.Combine(_folder, "settings.json")), voice)));
+            using var errors = new WpfErrors();
+            InWindow(window, () => check(Look.All<Pages.SettingsPage>(window.View).Single(), files));
+            errors.AssertNone();
+        });
+        lists.SavedAsync().Wait();
     }
 }

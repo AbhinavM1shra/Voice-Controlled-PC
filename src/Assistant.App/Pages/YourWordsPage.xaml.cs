@@ -11,7 +11,8 @@ public partial class YourWordsPage : SettingsPage
 
     private void OnEdit(object sender, RoutedEventArgs e)
     {
-        var word = (WordRow)((FrameworkElement)sender).DataContext;
-        DialogWindow.Show(this, "settings/15-edit-a-word", new EditWordView { DataContext = ((YourWordsViewModel)DataContext).EditorOf(word) });
+        var word = ((YourWordsViewModel)DataContext).EditorOf((WordRow)((FrameworkElement)sender).DataContext);
+        // Without what is only drawn it is a smaller window than in the design.
+        DialogWindow.Show(this, "settings/15-edit-a-word", new EditWordView { DataContext = word }, word.IsPretend ? null : new Size(560, 420));
     }
 }

@@ -28,7 +28,14 @@ internal sealed class WordRow(Word word) : ItemRow<Word>(word)
 }
 
 /// <summary>A word it could learn, because it was corrected.</summary>
-internal sealed record Suggestion(string Text, string Help, string Kind);
+internal sealed class CorrectionRow(Correction correction) : ItemRow<Correction>(correction)
+{
+    public string Text => Item.Right;
+
+    public string Title => $"{Item.Wrong} becomes {Item.Right}";
+
+    public string Help => Item.Help;
+}
 
 /// <summary>An app and the short name that opens it.</summary>
 /// <param name="Color">The colour of its tile. These are the apps' own colours, so they are not in the theme.</param>

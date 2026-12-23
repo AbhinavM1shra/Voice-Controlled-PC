@@ -20,7 +20,6 @@ public sealed class LaterTests : IDisposable
 
     [Theory]
     [InlineData("settings/02-activity")]
-    [InlineData("settings/06-your-words")]
     [InlineData("settings/07-face-and-hands")]
     [InlineData("settings/08-permissions")]
     [InlineData("settings/09-privacy")]
@@ -38,6 +37,7 @@ public sealed class LaterTests : IDisposable
     [Theory]
     [InlineData("settings/01-home", "")]
     [InlineData("settings/03-features", "Longer requests|Face and hands")]
+    [InlineData("settings/06-your-words", "Words|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]
     [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Sounds|Windows|Light|Dark")]
     public void Of_the_other_pages_only_what_is_connected_works(string screen, string works) => Real(screen, stage =>
@@ -46,7 +46,7 @@ public sealed class LaterTests : IDisposable
         Assert.Empty(Look.All<Note>(page));
         Assert.Equal(works, string.Join('|', Controls(page).Where(c => c is { IsEnabled: true, IsVisible: true }).Select(Hands.NameOf)));
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
-        Assert.NotEmpty(off);
+        Assert.Equal(screen == "settings/06-your-words", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
         var rows = Look.All<SettingsRow>(page).Where(r => r.Help == "Coming later").ToList();
         Assert.All(off, c => Assert.True(Hands.HelpOf(c) == "Coming later" || rows.Any(r => Controls(r).Contains(c)), Hands.NameOf(c)));

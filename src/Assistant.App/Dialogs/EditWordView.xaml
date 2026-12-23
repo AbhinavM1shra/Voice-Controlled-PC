@@ -14,12 +14,13 @@
     <t:Stack Gap="{DynamicResource Gap.Label}">
       <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="How it sounds" />
       <TextBox AutomationProperties.Name="How it sounds" Text="{Binding Sounds, UpdateSourceTrigger=PropertyChanged}" />
+      <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
     </t:Stack>
-    <t:Stack Gap="{DynamicResource Gap.Label}">
+    <t:Stack Gap="{DynamicResource Gap.Label}" app:Row.IsThere="{Binding IsPretend}">
       <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="What it is" />
       <t:Repeater Style="{DynamicResource ChoiceBar}" t:Ui.RowTitle="What it is" ItemsSource="{Binding Kind.Options}" />
     </t:Stack>
-    <t:Card>
+    <t:Card app:Row.IsThere="{Binding IsPretend}">
       <t:Controls Gap="{DynamicResource Gap.Buttons}">
         <t:Icon Style="{DynamicResource Icon24}" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
         <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="{Binding Result}" TextTrimming="CharacterEllipsis" />

@@ -102,8 +102,8 @@ public sealed record FormattingRules
     public IReadOnlyList<TechTerm> TechTerms { get; init; } = [];
     public IReadOnlyList<ScreenTerm> ScreenTerms { get; init; } = [];
 
-    /// <summary>The words to send to the recogniser as hotwords while dictating: every written form.</summary>
-    public IReadOnlyList<string> Hotwords => Enabled ? Vocabulary.Select(v => v.Written).Concat(User.Terms.Select(t => t.Term)).Distinct(StringComparer.Ordinal).ToList() : [];
+    /// <summary>The words to send to the recogniser as hotwords while dictating: every written form, and the last ones of the user's own.</summary>
+    public IReadOnlyList<string> Hotwords => Enabled ? Vocabulary.Select(v => v.Written).Concat(User.Hints).Distinct(StringComparer.Ordinal).ToList() : [];
 
     /// <summary>One vocabulary entry with the keys it matches by.</summary>
     public static VocabularyEntry Entry(string written, IEnumerable<string> spoken) => new(written,

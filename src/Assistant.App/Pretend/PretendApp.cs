@@ -241,8 +241,6 @@ internal sealed class PretendApp
 
     public PretendYourWords YourWords { get; } = new();
 
-    public ObservableCollection<Suggestion> Suggestions { get; } = [new("Deepika", "You corrected this twice", "Name")];
-
     public ObservableCollection<AppName> Apps { get; } =
     [
         new("Outlook", "mail", "#005eb0"),

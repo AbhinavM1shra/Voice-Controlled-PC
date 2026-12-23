@@ -19,6 +19,13 @@ public sealed class UserVocabulary
 {
     public const int MaxTerms = 500, MaxTermChars = 64, MaxSpellings = 16, MaxSpellingWords = 8;
 
+    /// <summary>
+    /// How many of the terms go to the recogniser as hints: the last ones added. The others still work as fixes. Measured on
+    /// 24 Dec 2026 with 124 recorded clips (815 words) and names that nobody says in them. With 50 names 4 words were heard
+    /// otherwise and none as one of the names; with 100 names 5 and 1, with 200 names 8 and 3, with 400 names 12 and 3.
+    /// </summary>
+    public const int MaxHints = 50;
+
     private readonly Lock _lock = new();
     private readonly UserFile? _file;
     private readonly List<UserTerm> _terms = [];
@@ -61,6 +68,12 @@ public sealed class UserVocabulary
         get { lock (_lock) return [.. _terms]; }
     }
 
+    /// <summary>What to send to the recogniser: the last terms added, the very last one first.</summary>
+    public IReadOnlyList<string> Hints
+    {
+        get { lock (_lock) return [.. Enumerable.Reverse(_terms).Take(MaxHints).Select(t => t.Term)]; }
+    }
+
     /// <summary>Adds a term, or the spellings it does not have yet to a term that is there. False: nothing new, or the list is full.</summary>
     public bool Add(string term, IReadOnlyList<string> soundsLike, bool learned = false)
     {
@@ -96,6 +109,22 @@ public sealed class UserVocabulary
             var at = _terms.FindIndex(t => Same(t.Term, term));
             if (at < 0 || _terms.FindIndex(t => Same(t.Term, newTerm)) is var other && other >= 0 && other != at) return false;
             _terms[at] = _terms[at] with { Term = newTerm, SoundsLike = [.. soundsLike.Where(s => !Same(s, newTerm)).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxSpellings)] };
+            Save();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Forgets one of the things a term is heard as, and the term too when it was learnt and nothing is left of it.</summary>
+    public bool RemoveSpelling(string term, string spelling)
+    {
+        lock (_lock)
+        {
+            var at = _terms.FindIndex(t => Same(t.Term, term));
+            if (at < 0 || !_terms[at].SoundsLike.Any(s => Same(s, spelling))) return false;
+            var rest = _terms[at] with { SoundsLike = [.. _terms[at].SoundsLike.Where(s => !Same(s, spelling))] };
+            if (rest is { Learned: true, SoundsLike.Count: 0 }) _terms.RemoveAt(at);
+            else _terms[at] = rest;
             Save();
         }
         Changed?.Invoke();
@@ -218,7 +247,7 @@ public static class HexWords
     private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     /// <summary>Composed, single spaces; null when empty, without a letter or digit, too long, or with a hidden character.</summary>
-    private static string? Clean(string? text, int maxWords)
+    internal static string? Clean(string? text, int maxWords)
     {
         if (text is null) return null;
         var words = text.Normalize().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

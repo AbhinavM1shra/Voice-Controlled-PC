@@ -2,10 +2,11 @@ namespace Assistant.App.Engine;
 
 /// <summary>What the user has added and taught, as it is at one moment.</summary>
 /// <param name="Words">The last one added first.</param>
-/// <param name="Problem">Why their file could not be read; null: nothing is wrong.</param>
-internal sealed record YourLists(IReadOnlyList<Word> Words, string? Problem = null)
+/// <param name="Corrections">What the user has corrected once, and is not learned yet. The last one first.</param>
+/// <param name="Problem">Why a file of theirs could not be read; null: nothing is wrong.</param>
+internal sealed record YourLists(IReadOnlyList<Word> Words, IReadOnlyList<Correction> Corrections, string? Problem = null)
 {
-    public static YourLists Empty { get; } = new([]);
+    public static YourLists Empty { get; } = new([], []);
 }
 
 /// <summary>A name or word it should know.</summary>
@@ -14,6 +15,22 @@ internal sealed record YourLists(IReadOnlyList<Word> Words, string? Problem = nu
 /// <param name="Kind">What it is, such as a name. Only pretend data has it: nothing uses it yet.</param>
 /// <param name="Note">What else there is to say about it. Only in pretend data, too.</param>
 internal sealed record Word(string Text, string Sounds = "", bool IsLearned = false, string Kind = "", string Note = "");
+
+/// <summary>What the user has corrected.</summary>
+/// <param name="Wrong">What had been typed.</param>
+/// <param name="Right">What they made of it.</param>
+/// <param name="Help">What there is to say about it.</param>
+/// <param name="Kind">What the word is. Only pretend data has it.</param>
+internal sealed record Correction(string Wrong, string Right, string Help, string Kind = "");
+
+/// <summary>What is in a file with a list of words.</summary>
+/// <param name="New">What can be added.</param>
+/// <param name="LeftOut">What can't, and why.</param>
+/// <param name="Problem">Why the file can't be used at all; null: it can.</param>
+internal sealed record WordList(IReadOnlyList<Word> New, IReadOnlyList<LeftOut> LeftOut, string? Problem = null);
+
+/// <summary>Something in a file that is not added.</summary>
+internal sealed record LeftOut(string Text, string Why);
 
 /// <summary>
 /// The user's own lists, for the windows. <see cref="RealYourWords"/> are the files that the engine uses, too; the pretend one
@@ -37,4 +54,22 @@ internal interface IYourWords
     Task<string?> ChangeAsync(string text, Word word);
 
     void Remove(Word word);
+
+    /// <summary>Makes a word of a correction now, with what had been typed as its sound.</summary>
+    void Learn(Correction correction);
+
+    /// <summary>Forgets a correction, as if it had not been made.</summary>
+    void Forget(Correction correction);
+
+    /// <summary>Looks into a file with a list of words. Nothing is added.</summary>
+    Task<WordList> ReadAsync(string path);
+
+    void Add(IReadOnlyList<Word> words);
+
+    /// <summary>Writes all words into a file.</summary>
+    /// <returns>Why not, for the user to read; null: it is done.</returns>
+    Task<string?> SaveCopyAsync(string path);
+
+    /// <summary>These are made up, and their buttons that need a file say that they don't work.</summary>
+    bool IsPretend { get; }
 }

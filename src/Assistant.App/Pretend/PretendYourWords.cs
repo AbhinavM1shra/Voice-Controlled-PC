@@ -11,7 +11,8 @@ internal sealed class PretendYourWords : IYourWords
         new("Bengaluru", "beng a loo roo", Kind: "Place"),
         new("Karthik", Kind: "Name", Note: "Heard wrong twice this week"),
         new("ThinkPad", Kind: "Work word", Note: "Always written with a capital P"),
-    ]);
+    ],
+    [new("Dipika", "Deepika", "You corrected this twice", "Name")]);
 
     public event Action? Changed;
 
@@ -26,6 +27,28 @@ internal sealed class PretendYourWords : IYourWords
     public Task<string?> ChangeAsync(string text, Word word) => Set([.. Now.Words.Select(w => Same(w, text) ? word : w)]);
 
     public void Remove(Word word) => Set([.. Now.Words.Where(w => w != word)]);
+
+    public void Learn(Correction correction)
+    {
+        Now = Now with { Corrections = [.. Now.Corrections.Where(c => c != correction)] };
+        AddAsync(new Word(correction.Right, Kind: correction.Kind));
+    }
+
+    public void Forget(Correction correction)
+    {
+        Now = Now with { Corrections = [.. Now.Corrections.Where(c => c != correction)] };
+        Changed?.Invoke();
+    }
+
+    public Task<WordList> ReadAsync(string path) => Task.FromResult(new WordList([], []));
+
+    public void Add(IReadOnlyList<Word> words)
+    {
+    }
+
+    public Task<string?> SaveCopyAsync(string path) => Task.FromResult<string?>(null);
+
+    public bool IsPretend => true;
 
     private Task<string?> Set(IReadOnlyList<Word> words)
     {

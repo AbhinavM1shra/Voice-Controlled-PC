@@ -222,12 +222,27 @@ public sealed class CorrectionPairs
         return learn;
     }
 
+    /// <summary>All of these are everyday words, so they must stay what they are.</summary>
+    public static bool IsEveryday(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } words && words.All(Everyday.Contains);
+
+    /// <summary>Forgets a fix, as if it had never been made.</summary>
+    public bool Forget(string term, string heard)
+    {
+        lock (_lock)
+        {
+            if (_seen.RemoveAll(s => UserVocabulary.Same(s.Term, term) && UserVocabulary.Same(s.Heard, heard)) == 0) return false;
+            Save();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>Short, not everyday words, and close enough in sound or spelling to be a mishearing.</summary>
     public static bool Safe(Correction pair)
     {
         if (pair.Term.Length > UserVocabulary.MaxTermChars || pair.Heard.Length > UserVocabulary.MaxTermChars
             || (pair.Term + pair.Heard).IndexOfAny(['@', '/', '\\', ':']) >= 0) return false;
-        if (pair.Heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(Everyday.Contains)) return false;
+        if (IsEveryday(pair.Heard)) return false;
         var term = Letters(pair.Term);
         var heard = Letters(pair.Heard);
         if (term.Length < 2 || heard.Length < 3 || heard.Length * 2 < term.Length || heard.Length > (term.Length * 3) + 2) return false;

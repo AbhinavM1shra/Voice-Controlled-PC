@@ -1,3 +1,5 @@
+using Assistant.Understand.Dictation;
+using Assistant.Understand.Dictation.Formatting;
 using Assistant.Voice;
 
 namespace Assistant.App.Engine;
@@ -26,17 +28,66 @@ internal sealed class RealYourWords : IYourWords
 
     public Task<string?> AddAsync(Word word) => DoAsync(() =>
     {
-        _files.Words.Add(word.Text, Sounds(word));
-        return null;
+        var (term, why) = WordRules.Check(word.Text, Sounds(word));
+        if (term is null) return why;
+        if (_files.Words.Add(term.Term, term.SoundsLike)) return null;
+        return _files.Words.Terms.Any(t => t.Term.Equals(term.Term, StringComparison.OrdinalIgnoreCase)) ? $"“{term.Term}” is in your list already." : $"Your list is full: {UserVocabulary.MaxTerms} words.";
     });
 
     public Task<string?> ChangeAsync(string text, Word word) => DoAsync(() =>
     {
-        _files.Words.Edit(text, word.Text, Sounds(word));
-        return null;
+        var (term, why) = WordRules.Check(word.Text, Sounds(word));
+        if (term is null) return why;
+        return _files.Words.Edit(text, term.Term, term.SoundsLike) ? null
+            : _files.Words.Terms.Any(t => t.Term.Equals(text, StringComparison.OrdinalIgnoreCase)) ? $"“{term.Term}” is in your list already." : $"“{text}” is no longer in your list.";
     });
 
     public void Remove(Word word) => Do(() => _files.Words.Remove(word.Text));
+
+    public void Learn(Correction correction) => Do(() =>
+    {
+        _files.Words.Add(correction.Right, [correction.Wrong], learned: true);
+        _files.Corrections.Forget(correction.Right, correction.Wrong);
+    });
+
+    public void Forget(Correction correction) => Do(() => _files.Corrections.Forget(correction.Right, correction.Wrong));
+
+    // Not one after another with the rest: a file can be on a slow drive.
+    public Task<WordList> ReadAsync(string path) => Task.Run(() =>
+    {
+        try
+        {
+            var (terms, unusable) = WordFiles.Read(path);
+            var (add, left) = WordRules.Check(terms, _files.Words.Terms);
+            return new WordList([.. add.Select(AsWord)], [.. unusable.Concat(left).Select(l => new LeftOut(l.Text, l.Why))],
+                terms.Count == 0 && unusable.Count == 0 ? "There are no words in this file." : null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return new WordList([], [], e.Message);
+        }
+    });
+
+    public void Add(IReadOnlyList<Word> words) => Do(() =>
+    {
+        // From the last one up, so that they are in the list in the file's order.
+        foreach (var word in words.Reverse()) _files.Words.Add(word.Text, Sounds(word));
+    });
+
+    public Task<string?> SaveCopyAsync(string path) => Task.Run(() =>
+    {
+        try
+        {
+            WordFiles.Write(path, [.. _files.Words.Terms.Reverse()]);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return e.Message;
+        }
+    });
+
+    public bool IsPretend => false;
 
     /// <summary>Done when everything asked so far is in the files.</summary>
     public async Task SavedAsync()
@@ -65,9 +116,15 @@ internal sealed class RealYourWords : IYourWords
 
     private YourLists Read()
     {
-        var words = _files.Words;
-        return new YourLists([.. words.Terms.Reverse().Select(t => new Word(t.Term, string.Join(", ", t.SoundsLike), t.Learned))], words.Problem);
+        var terms = _files.Words.Terms;
+        return new YourLists([.. terms.Reverse().Select(AsWord)],
+            [.. _files.Corrections.All.Where(c => c.Count < CorrectionPairs.SeenToLearn && !IsLearned(c)).Select(c => new Correction(c.Heard, c.Term, "You corrected this once"))],
+            _files.Words.Problem is null ? null : $"Your words could not be read, so this list starts empty. When you add one, the old file is kept as {UserVocabulary.FileName}.bad.");
+
+        bool IsLearned(CorrectionPairs.Seen c) => terms.Any(t => t.Term.Equals(c.Term, StringComparison.OrdinalIgnoreCase) && t.SoundsLike.Contains(c.Heard, StringComparer.OrdinalIgnoreCase));
     }
+
+    private static Word AsWord(UserTerm term) => new(term.Term, string.Join(", ", term.SoundsLike), term.Learned);
 
     private static string[] Sounds(Word word) => word.Sounds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 

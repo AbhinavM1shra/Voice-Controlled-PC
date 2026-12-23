@@ -322,6 +322,13 @@ public class VoiceTests
     public async Task Nothing_asked_of_the_engine_makes_the_caller_wait()
     {
         const int Soon = 3000; // the engine is busy for ever, so this only leaves room for a slow PC
+        // The first use loads the engine's files. Just after a build Windows looks through them, which can take 4 s.
+        var first = new RealVoice((_, print) => Made(print, _ => Task.CompletedTask), new VoiceSettings());
+        first.Start();
+        await Until(() => first.Now.State == VoiceState.Ready);
+        Ask(first);
+        await first.StopAsync();
+
         using var busy = new ManualResetEventSlim();
         using var started = new ManualResetEventSlim();
         var voice = new RealVoice((_, print) => Made(print, _ =>
@@ -335,17 +342,22 @@ public class VoiceTests
         Assert.True(watch.ElapsedMilliseconds < Soon, $"{watch.ElapsedMilliseconds} ms");
         Assert.True(started.Wait(5000));
         watch.Restart();
-        voice.TryAgain();
-        voice.Pause(true);
-        voice.ShowBar(true);
-        voice.Use(new VoiceSettings(IgnoreOthers: false));
-        Assert.Empty(voice.WhatCanISay());
-        _ = voice.Now;
+        Ask(voice);
         var stopping = voice.StopAsync();
         Assert.True(watch.ElapsedMilliseconds < Soon, $"{watch.ElapsedMilliseconds} ms");
         Assert.False(stopping.IsCompleted);
         busy.Set();
         await stopping.WaitAsync(TimeSpan.FromSeconds(5));
+
+        static void Ask(RealVoice voice)
+        {
+            voice.TryAgain();
+            voice.Pause(true);
+            voice.ShowBar(true);
+            voice.Use(new VoiceSettings(IgnoreOthers: false));
+            Assert.Empty(voice.WhatCanISay());
+            _ = voice.Now;
+        }
     }
 
     /// <summary>Rule 4: spoken words are in what it prints.</summary>

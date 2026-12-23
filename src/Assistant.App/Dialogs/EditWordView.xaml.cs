@@ -12,6 +12,6 @@ public partial class EditWordView : DialogView
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
-        if (await ((EditWordViewModel)DataContext).SaveAsync() is null) Close();
+        if (await ((EditWordViewModel)DataContext).SaveAsync()) Close();
     }
 }

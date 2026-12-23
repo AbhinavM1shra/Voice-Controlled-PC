@@ -4,7 +4,7 @@
                 xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
-                Title="Your words">
+                Title="Your words" Message="{Binding Problem}">
   <TabControl SelectedIndex="{Binding Tab}">
     <TabItem Header="Words">
       <t:Stack Gap="{DynamicResource Gap.Page}">
@@ -13,6 +13,7 @@
           <TextBox t:Stack.Fill="True" t:Ui.Hint="How it sounds, if it’s unusual" Text="{Binding NewSound, UpdateSourceTrigger=PropertyChanged}" t:Keys.Enter="{Binding Add}" />
           <Button Style="{DynamicResource Button.Primary}" Content="Add" Command="{Binding Add}" />
         </t:Buttons>
+        <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
         <t:Columns>
           <t:Column>
             <t:Card Title="Your words">
@@ -47,11 +48,11 @@
             </t:Card>
             <t:Card Title="Take your words with you">
               <t:RowList>
-                <t:SettingsRow Title="Bring in a list" Help="A text or Excel file, one word on each line">
-                  <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import" app:NotYet.Tip="True" />
+                <t:SettingsRow Title="Bring in a list" app:Later.Works="True" Help="A text or Excel file, one word on each line" app:Later.Help="A text or CSV file, one word on each line" app:Row.Says="{Binding ImportSays}">
+                  <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import" app:NotYet.WithoutCommand="True" Command="{Binding Import}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
                 </t:SettingsRow>
-                <t:SettingsRow Title="Save a copy" Help="Kept on this PC">
-                  <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save" app:NotYet.Tip="True" />
+                <t:SettingsRow Title="Save a copy" app:Later.Works="True" Help="Kept on this PC" app:Later.Help="For Excel, or for another PC" app:Row.Says="{Binding CopySays}">
+                  <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save" app:NotYet.WithoutCommand="True" Command="{Binding SaveCopy}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
                 </t:SettingsRow>
               </t:RowList>
             </t:Card>
@@ -59,7 +60,7 @@
         </t:Columns>
       </t:Stack>
     </TabItem>
-    <TabItem Header="Apps">
+    <TabItem Header="Apps" app:Later.IsHidden="True">
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Say the short name to open the app." TextWrapping="Wrap" />
         <t:Card Title="Your apps">
@@ -82,7 +83,7 @@
         <Button Style="{DynamicResource Button.Secondary}" Content="Add an app" app:NotYet.Tip="True" />
       </t:Stack>
     </TabItem>
-    <TabItem Header="Fixes">
+    <TabItem Header="Fixes" app:Later.IsHidden="True">
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="It learned these from your corrections. Remove any that are wrong." TextWrapping="Wrap" />
         <t:Card Title="Changes these for you">
@@ -122,7 +123,7 @@
         </t:Card>
       </t:Stack>
     </TabItem>
-    <TabItem Header="My phrases" MinWidth="{DynamicResource Size.TabWide}">
+    <TabItem Header="My phrases" app:Later.IsHidden="True" MinWidth="{DynamicResource Size.TabWide}">
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Things you said yes to. It won’t ask about these again." TextWrapping="Wrap" />
         <t:Card Title="Your way of saying things">

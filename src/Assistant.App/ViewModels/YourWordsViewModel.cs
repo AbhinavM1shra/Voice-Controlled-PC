@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 
@@ -12,19 +14,20 @@ internal sealed class YourWordsViewModel : Observable
     private readonly PretendApp _app;
     private readonly IYourWords _lists;
     private int _tab;
-    private string _newWord = "", _newSound = "";
+    private string _newWord = "", _newSound = "", _whyNot = "", _copySays = "", _importSays = "";
 
     public YourWordsViewModel(PretendApp app, IYourWords lists)
     {
         (_app, _lists) = (app, lists);
         Add = new RelayCommand(AddNewWord);
         RemoveWord = new RelayCommand<WordRow>(w => lists.Remove(w.Item));
-        AddSuggestion = new RelayCommand<Suggestion>(s =>
+        AddSuggestion = new RelayCommand<CorrectionRow>(c => lists.Learn(c.Item));
+        IgnoreSuggestion = new RelayCommand<CorrectionRow>(c => lists.Forget(c.Item));
+        if (!lists.IsPretend)
         {
-            lists.AddAsync(new Word(s.Text, Kind: s.Kind));
-            Suggestions.Remove(s);
-        });
-        IgnoreSuggestion = RemoveFrom.List(Suggestions);
+            Import = new RelayCommand<DependencyObject>(ImportList);
+            SaveCopy = new RelayCommand<DependencyObject>(SaveList);
+        }
         RemoveApp = RemoveFrom.List(Apps);
         RemoveFix = RemoveFrom.List(Fixes);
         StopLearning = RemoveFrom.List(Learning);
@@ -54,14 +57,30 @@ internal sealed class YourWordsViewModel : Observable
     public string NewWord
     {
         get => _newWord;
-        set => Set(ref _newWord, value);
+        set
+        {
+            if (Set(ref _newWord, value)) WhyNot = "";
+        }
     }
 
     public string NewSound
     {
         get => _newSound;
-        set => Set(ref _newSound, value);
+        set
+        {
+            if (Set(ref _newSound, value)) WhyNot = "";
+        }
     }
+
+    /// <summary>Why the last word was not added, until something is typed.</summary>
+    public string WhyNot
+    {
+        get => _whyNot;
+        private set => Set(ref _whyNot, value);
+    }
+
+    /// <summary>What is wrong with the user's own file, for the top of the page; usually nothing.</summary>
+    public string Problem => _lists.Now.Problem ?? "";
 
     public ICommand Add { get; }
 
@@ -69,11 +88,31 @@ internal sealed class YourWordsViewModel : Observable
 
     public ICommand RemoveWord { get; }
 
-    public ObservableCollection<Suggestion> Suggestions => _app.Suggestions;
+    /// <summary>What was corrected once: it could become a word.</summary>
+    public ObservableCollection<CorrectionRow> Suggestions { get; } = [];
 
     public ICommand AddSuggestion { get; }
 
     public ICommand IgnoreSuggestion { get; }
+
+    /// <summary>Brings in a list from a file; null with pretend data.</summary>
+    public ICommand? Import { get; }
+
+    /// <summary>How the last list went, in place of the row's small text.</summary>
+    public string ImportSays
+    {
+        get => _importSays;
+        private set => Set(ref _importSays, value);
+    }
+
+    /// <summary>Writes the words into a file; null with pretend data.</summary>
+    public ICommand? SaveCopy { get; }
+
+    public string CopySays
+    {
+        get => _copySays;
+        private set => Set(ref _copySays, value);
+    }
 
     // Apps, fixes and phrases
 
@@ -96,15 +135,41 @@ internal sealed class YourWordsViewModel : Observable
     /// <summary>To edit a word in a window of its own.</summary>
     public EditWordViewModel EditorOf(WordRow word) => new(word.Item, _lists);
 
-    private void Follow() => Words.Follow(_lists.Now.Words, w => w.Text, w => new WordRow(w));
+    private void Follow()
+    {
+        Words.Follow(_lists.Now.Words, w => w.Text, w => new WordRow(w));
+        Suggestions.Follow(_lists.Now.Corrections, c => c.Wrong + "=" + c.Right, c => new CorrectionRow(c));
+        Changed(nameof(Problem));
+    }
 
     private async void AddNewWord()
     {
         var text = NewWord.Trim();
         if (text.Length == 0) return;
         // Nobody said yet what kind of word it is. "Edit" can change that.
-        await _lists.AddAsync(new Word(text, NewSound.Trim(), Kind: "Other"));
-        (NewWord, NewSound) = ("", "");
+        var whyNot = await _lists.AddAsync(new Word(text, NewSound.Trim(), Kind: _lists.IsPretend ? "Other" : ""));
+        if (whyNot is null) (NewWord, NewSound) = ("", "");
+        WhyNot = whyNot ?? "";
+    }
+
+    private async void ImportList(DependencyObject from)
+    {
+        if (Files.Open("Bring in a list", "Lists of words|*.csv;*.txt;*.hexwords|All files|*.*") is not { } path) return;
+        var list = await _lists.ReadAsync(path);
+        ImportSays = list.Problem ?? "";
+        if (list.Problem is not null) return;
+        var window = new ImportViewModel(list);
+        DialogWindow.Show(from, "bring-in-a-list", new ImportView { DataContext = window }, ImportView.Size);
+        if (!window.IsWanted) return;
+        _lists.Add(list.New);
+        ImportSays = $"{ImportViewModel.Count(list.New.Count)} added";
+    }
+
+    private async void SaveList(DependencyObject from)
+    {
+        if (Files.Save("Save a copy", "My words", "CSV file, for Excel|*.csv|Hex words|*.hexwords") is not { } path) return;
+        var whyNot = await _lists.SaveCopyAsync(path);
+        CopySays = whyNot ?? $"Saved as {Path.GetFileName(path)}";
     }
 }
 
@@ -113,14 +178,17 @@ internal sealed class EditWordViewModel : Observable
 {
     private readonly Word _word;
     private readonly IYourWords _lists;
-    private string _text, _sounds;
+    private string _text, _sounds, _whyNot = "";
 
     public EditWordViewModel(Word word, IYourWords lists)
     {
         (_word, _lists) = (word, lists);
         (Title, _text, _sounds) = (word.Text, word.Text, word.Sounds);
-        Kind = new Choice(WordRow.Kinds, word.Kind);
+        Kind = new Choice(WordRow.Kinds, word.Kind.Length > 0 ? word.Kind : WordRow.Kinds[^1]);
     }
+
+    /// <summary>What it is, and "Say it to test", are only drawn: nothing uses them yet.</summary>
+    public bool IsPretend => _lists.IsPretend;
 
     public string Title { get; }
 
@@ -129,14 +197,27 @@ internal sealed class EditWordViewModel : Observable
         get => _text;
         set
         {
-            if (Set(ref _text, value)) Changed(nameof(CanSave));
+            if (!Set(ref _text, value)) return;
+            Changed(nameof(CanSave));
+            WhyNot = "";
         }
     }
 
+    /// <summary>With commas between them when there are several.</summary>
     public string Sounds
     {
         get => _sounds;
-        set => Set(ref _sounds, value);
+        set
+        {
+            if (Set(ref _sounds, value)) WhyNot = "";
+        }
+    }
+
+    /// <summary>Why it was not saved, until something is changed.</summary>
+    public string WhyNot
+    {
+        get => _whyNot;
+        private set => Set(ref _whyNot, value);
     }
 
     public Choice Kind { get; }
@@ -147,5 +228,11 @@ internal sealed class EditWordViewModel : Observable
     /// <summary>A word can't be empty.</summary>
     public bool CanSave => Text.Trim().Length > 0;
 
-    public Task<string?> SaveAsync() => _lists.ChangeAsync(_word.Text, _word with { Text = Text.Trim(), Sounds = Sounds.Trim(), Kind = Kind.Selected.Name });
+    /// <summary>False: <see cref="WhyNot"/> says why not.</summary>
+    public async Task<bool> SaveAsync()
+    {
+        var whyNot = await _lists.ChangeAsync(_word.Text, _word with { Text = Text.Trim(), Sounds = Sounds.Trim(), Kind = IsPretend ? Kind.Selected.Name : "" });
+        WhyNot = whyNot ?? "";
+        return whyNot is null;
+    }
 }

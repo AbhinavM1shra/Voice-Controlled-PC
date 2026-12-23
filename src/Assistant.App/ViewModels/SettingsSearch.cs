@@ -73,6 +73,8 @@ internal sealed class SettingsSearch(IReadOnlyList<PageItem> pages)
     {
         foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
         {
+            // Hidden in the real app, or in a tab that is.
+            if (child is UIElement { Visibility: Visibility.Collapsed }) continue;
             if (child is SettingsRow row) yield return row;
             foreach (var inside in Rows(child)) yield return inside;
         }

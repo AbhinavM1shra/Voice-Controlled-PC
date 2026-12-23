@@ -41,6 +41,30 @@ internal static class Row
         });
     }));
 
+    /// <summary><c>app:Row.IsThere="{Binding HasNew}"</c> on anything: false takes it away, with its space.</summary>
+    public static readonly DependencyProperty IsThereProperty = DependencyProperty.RegisterAttached("IsThere", typeof(bool), typeof(Row), new PropertyMetadata(true, (o, e) =>
+    {
+        if (o is UIElement part) part.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed;
+    }));
+
+    public static bool GetIsThere(DependencyObject o) => (bool)o.GetValue(IsThereProperty);
+    public static void SetIsThere(DependencyObject o, bool value) => o.SetValue(IsThereProperty, value);
+
+    /// <summary>
+    /// <c>app:Row.WhyNot="{Binding WhyNot}"</c> on a note under a box: the reason why something typed was not taken. It is only
+    /// there while there is one, and a screen reader says it.
+    /// </summary>
+    public static readonly DependencyProperty WhyNotProperty = DependencyProperty.RegisterAttached("WhyNot", typeof(string), typeof(Row), new PropertyMetadata(null, (o, e) =>
+    {
+        if (o is not Note note) return;
+        note.Text = (string?)e.NewValue ?? "";
+        note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (note.Text.Length > 0 && note.IsLoaded) Announce.Say(note, note.Text);
+    }));
+
+    public static string? GetWhyNot(DependencyObject o) => (string?)o.GetValue(WhyNotProperty);
+    public static void SetWhyNot(DependencyObject o, string? value) => o.SetValue(WhyNotProperty, value);
+
     private static readonly DependencyProperty OwnHelpProperty = DependencyProperty.RegisterAttached("OwnHelp", typeof(string), typeof(Row), new PropertyMetadata(""));
 
     private static readonly DependencyProperty HadKeyboardProperty = DependencyProperty.RegisterAttached("HadKeyboard", typeof(bool), typeof(Row), new PropertyMetadata(false));
