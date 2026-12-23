@@ -5,7 +5,7 @@
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="3"
              Heading="Write an email"
-             Subheading="Talk the way you normally do. It tidies up as it types."
+             Subheading="{Binding DictationHelp}"
              BackTo="set-up/22-practise-click-this"
              Other="Skip" OtherTo="set-up/24-practise-saying-yes"
              Main="Next" MainTo="set-up/24-practise-saying-yes">
@@ -18,7 +18,7 @@
         <TextBox t:Ui.Hint="What you say is typed here" AutomationProperties.Name="Your email" Text="{Binding PracticeText, UpdateSourceTrigger=PropertyChanged}" app:Row.IsThere="{Binding IsReal}" />
       </t:Stack>
     </t:Card>
-    <t:Card>
+    <t:Card app:Row.IsThere="{Binding HasTidied}">
       <t:Stack Gap="{DynamicResource Gap.Controls}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding PracticeSays}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" app:Row.IsThere="{Binding HasPracticeSays}" />
         <t:Repeater ItemsSource="{Binding Tidied}" Focusable="False" app:Row.IsThere="{Binding IsReal}">

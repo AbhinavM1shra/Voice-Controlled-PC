@@ -84,6 +84,9 @@ internal class SetUpViewModel : Observable
 
     public virtual string TalkKey => App.TalkKey;
 
+    /// <summary>On the welcome page.</summary>
+    public virtual string HowToDictate => "Put the cursor in a text box and just talk";
+
     /// <summary>Why something typed or chosen on the page was not taken; empty: it was.</summary>
     public virtual string WhyNot => "";
 
@@ -211,6 +214,10 @@ internal class SetUpViewModel : Observable
     public ICommand RemoveWord { get; protected init; }
 
     /// <summary>Null with pretend data. The same goes for the other commands here that only the real pages have.</summary>
+    public virtual bool HasWords => true;
+
+    public virtual string ImportHelp => "A text or Excel file, one word on each line";
+
     public ICommand? ImportWords { get; protected init; }
 
     public virtual IReadOnlyList<AppPick> Apps => App.FirstApps;
@@ -321,6 +328,8 @@ internal class SetUpViewModel : Observable
 
     public virtual string CommandSubheading => $"Hold {TalkKey} and say it.";
 
+    public virtual string TryAgainHelp => "Hold the key a moment before you start talking.";
+
     public virtual string NotHeardHelp => "Heard “open wood”. Nothing was done";
 
     public virtual string DoneHeading => "You opened Word";
@@ -337,7 +346,7 @@ internal class SetUpViewModel : Observable
     public bool HasPracticeSays => PracticeSays.Length > 0;
 
     /// <summary>The numbers on the three buttons. In the real app voice control puts its own on every button of the window.</summary>
-    public virtual IReadOnlyList<string> Badges => ["1", "2", "3"];
+    public virtual IReadOnlyList<string?> Badges => ["1", "2", "3"];
 
     public virtual string NumbersToSay => "“Show numbers”, then “two”";
 
@@ -349,6 +358,11 @@ internal class SetUpViewModel : Observable
         get => "Let’s meet Friday at 3:30.";
         set { }
     }
+
+    public virtual string DictationHelp => "Talk the way you normally do. It tidies up as it types.";
+
+    /// <summary>There is something to say under the box.</summary>
+    public virtual bool HasTidied => true;
 
     /// <summary>What it tidied up in the sentence.</summary>
     public virtual IReadOnlyList<Line> Tidied => [];

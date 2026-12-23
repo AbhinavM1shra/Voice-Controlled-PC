@@ -19,7 +19,7 @@
     <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
-        <t:Repeater ItemsSource="{Binding Words}" Focusable="False">
+        <t:Repeater ItemsSource="{Binding Words}" Focusable="False" app:Row.IsThere="{Binding HasWords}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <t:Flow />
@@ -33,7 +33,7 @@
         </t:Repeater>
         <t:Controls>
           <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import a list" app:NotYet.WithoutCommand="True" Command="{Binding ImportWords}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
-          <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="A text or Excel file, one word on each line" TextWrapping="Wrap" />
+          <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding ImportHelp}" TextWrapping="Wrap" />
         </t:Controls>
       </t:Stack>
     </t:Card>

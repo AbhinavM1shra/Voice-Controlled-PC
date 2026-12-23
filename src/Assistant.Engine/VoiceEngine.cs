@@ -330,6 +330,9 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// </summary>
     public void SetPaused(bool on) => _parts?.Session.PausePressed(on);
 
+    /// <summary>True does the same as saying "dictation mode", false the same as "command mode".</summary>
+    public void SetDictation(bool on) => _parts?.Session.ModePressed(on ? global::VoicePc.Routing.ControlAction.DictationMode : global::VoicePc.Routing.ControlAction.AutoMode);
+
     /// <summary>Sounds when it starts listening, asks, or can't do something. They come from the bar, so there are none while it is hidden.</summary>
     public bool Sounds
     {

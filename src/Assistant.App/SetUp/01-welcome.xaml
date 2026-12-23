@@ -12,7 +12,7 @@
   <t:Card>
     <t:Stack Gap="{DynamicResource Gap.Cards}">
       <t:Idea Say="Commands" Does="Say “open Word” or “click Send”" />
-      <t:Idea Say="Dictation" Does="Put the cursor in a text box and just talk" />
+      <t:Idea Say="Dictation" Does="{Binding HowToDictate}" />
       <t:Idea Say="Face and hands" Does="Smile to talk, or give a thumbs up for yes" />
       <t:Idea Say="You’re in charge" Does="It asks before it sends, deletes or pays" />
     </t:Stack>

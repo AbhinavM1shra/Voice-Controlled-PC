@@ -4,7 +4,7 @@
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="3"
              Heading="Nearly. Try once more"
-             Subheading="Hold the key a moment before you start talking."
+             Subheading="{Binding TryAgainHelp}"
              Remark="When it isn’t sure, it does nothing and tells you."
              BackTo="set-up/18-practise-a-command-waiting"
              Other="Skip" OtherTo="set-up/21-practise-numbers"

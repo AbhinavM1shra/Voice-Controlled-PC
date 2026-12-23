@@ -79,6 +79,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void Note(string line) => Noted.Add(line);
 
+    public void Dictate(bool on) => Asked.Add(on ? "dictate" : "commands");
+
     public void Pause(bool on) => Asked.Add(on ? "pause" : "resume");
 
     /// <summary>The settings it was given, in order.</summary>

@@ -37,6 +37,10 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public bool Acts => false;
 
+    public void Dictate(bool on)
+    {
+    }
+
     public Task<bool?> TryTypingAsync(string text) => Task.FromResult<bool?>(null);
 
     public SetUpParts? SetUp => null;

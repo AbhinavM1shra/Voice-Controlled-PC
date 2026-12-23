@@ -72,6 +72,12 @@ internal static class Later
                 row.Help = Words;
                 if (row.Content is UIElement control) control.IsEnabled = false;
                 if (row.Lead is UIElement lead) lead.IsEnabled = false; // a tick box in front
+                // And it doesn't look as if it was on.
+                foreach (var box in ((object?[])[row.Content, row.Lead]).OfType<DependencyObject>().SelectMany(o => Inside(o).Prepend(o)).OfType<CheckBox>())
+                {
+                    BindingOperations.ClearBinding(box, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty); // to pretend data
+                    box.IsChecked = false;
+                }
             }
             else if (GetIsOff(part) && part is Control button)
             {

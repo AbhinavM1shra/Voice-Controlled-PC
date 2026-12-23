@@ -167,13 +167,16 @@ public sealed class RealSetUpTests : IDisposable
         Assert.False(model.HasClicked);
         voice.Practises.OnHeard(new Heard("open this", HeardKind.Other));
         LiveAppTests.Until(() => model.PracticeSays.Contains("say “click this”", StringComparison.Ordinal));
+        Assert.DoesNotContain("dictate", voice.Asked);
         Enter(view, model, "23-practise-dictation");
+        Assert.Equal("dictate", voice.Asked[^1]);
         Assert.Equal("", model.PracticeText);
         voice.Acts = false;
         voice.Practises.OnHeard(new Heard("um let's meet thursday no friday", HeardKind.Types, "Let’s meet Friday."));
         LiveAppTests.Until(() => model.PracticeText == "Let’s meet Friday.");
         Assert.Equal(["Left out “um”", "Kept Friday, not Thursday", "Added the full stop"], model.Tidied.Select(l => l.Text));
         Enter(view, model, "24-practise-saying-yes");
+        Assert.Equal("commands", voice.Asked[^1]);
         voice.Practises.OnHeard(new Heard("yes", HeardKind.Yes));
         LiveAppTests.Until(() => model.AskSays.StartsWith("You said yes", StringComparison.Ordinal));
         Enter(view, model, "25-face-and-hands");
@@ -474,7 +477,6 @@ public sealed class RealSetUpTests : IDisposable
             model.Show("set-up/10-your-apps");
             LiveAppTests.Until(() => looks > 0);
             Stage.Wait();
-            var before = looks;
             for (var i = 0; i < 20; i++)
             {
                 Thread.Sleep(10);
@@ -482,7 +484,7 @@ public sealed class RealSetUpTests : IDisposable
             }
             Stage.Wait();
             Assert.Empty(model.Apps);
-            Assert.Equal(before, looks);
+            Assert.InRange(looks, 1, 2); // once for the lists themselves, and once for the page
         }, words: new RealYourWords(new Voice.UserFiles(null), _ => { }, () =>
         {
             looks++;

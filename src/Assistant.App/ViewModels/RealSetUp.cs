@@ -133,6 +133,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         if (_ended) return;
         _ended = true;
         _look.Stop();
+        if (_types) _voice.Dictate(false);
         _practice.Dispose();
         _voice.Changed -= OnVoice;
         _voice.YourWords.Changed -= OnWords;
@@ -305,6 +306,9 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     private void BeforeItOpens(string screen)
     {
         _look.Stop();
+        // What is said on this one page is typed, without "dictation mode".
+        var types = screen == Folder + "23-practise-dictation";
+        if (types != _types) _voice.Dictate(_types = types);
         switch (screen)
         {
             case Folder + "03-create-your-profile" when !_newPassword && _parts.Profile.Exists:
@@ -516,6 +520,12 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override Switch KeepCorrections => Settings.LearnNames;
 
+    public override string HowToDictate => "Say “dictation mode”, and talk into any text box";
+
+    public override bool HasWords => _words.Count > 0;
+
+    public override string ImportHelp => "A text or CSV file, one word on each line";
+
     private readonly ObservableCollection<string> _words = [];
 
     public override ObservableCollection<string> Words => _words;
@@ -536,6 +546,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         var now = _voice.YourWords.Now.Words.Reverse().Select(w => w.Text).ToList();
         foreach (var gone in _words.Except(now).ToList()) _words.Remove(gone);
         foreach (var added in now.Except(_words).ToList()) _words.Add(added);
+        Changed(nameof(HasWords));
         ShowTicks();
     }
 
@@ -804,10 +815,11 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override string ReadyHelp => AllGood ? base.ReadyHelp : "You can go on, and come back to it later. “Check again” on Home looks once more.";
 
-    public override string ReadyRemark => "The sentence in the box was typed by the app, to try it.";
+    public override string ReadyRemark => _typingWorks == true ? "The app typed the sentence in the box, to try it." : "";
 
     // ---- 18 to 24: practice ---------------------------------------------------------------------------
 
+    private bool _types;
     private string _says = "", _heard = "", _did = "";
     private bool _clicked, _saidYes, _saidNo;
     private string _text = "";
@@ -911,7 +923,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override bool HasClicked => _clicked;
 
-    public override IReadOnlyList<string> Badges => ["", "", ""];
+    public override IReadOnlyList<string?> Badges => [null, null, null];
 
     public override string NumbersToSay => "“Show numbers”, then a number";
 
@@ -922,6 +934,13 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     }
 
     public override IReadOnlyList<Line> Tidied => _tidied;
+
+    public override bool HasTidied => _tidied.Count > 0 || HasPracticeSays;
+
+    // It only types in dictation mode, which this page turns on.
+    public override string DictationHelp => "It tidies up as it types. In other apps, say “dictation mode” first, and “command mode” after it.";
+
+    public override string TryAgainHelp => _voice.Now.HandsFree ? "Say it once more, a little slower." : base.TryAgainHelp;
 
     public override string AskHelp => "It asks like this before it clicks Send. This one is only practice.";
 

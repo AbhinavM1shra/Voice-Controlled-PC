@@ -258,6 +258,9 @@ internal interface IVoice
     /// <summary>True: the same as saying "go to sleep". False: the same as "wake up".</summary>
     void Pause(bool on);
 
+    /// <summary>True: the same as saying "dictation mode". False: the same as "command mode".</summary>
+    void Dictate(bool on);
+
     /// <summary>
     /// Runs with these settings from now on. Some of them at once; the others need a new start, which waits until nobody speaks
     /// and nothing is being done or asked. <see cref="VoiceNow"/> says when it does that, and when it had to go back.

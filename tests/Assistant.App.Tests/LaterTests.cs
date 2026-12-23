@@ -42,6 +42,8 @@ public sealed class LaterTests : IDisposable
         var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept").ToList();
         Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));
         Assert.All(rows, r => Assert.DoesNotContain(Controls(r), c => c.IsEnabled));
+        // And nothing that is "Coming later" looks as if it was on.
+        Assert.All(rows.Where(r => r.Help == "Coming later").SelectMany(Look.All<CheckBox>), box => Assert.False(box.IsChecked));
     });
 
     [Fact]

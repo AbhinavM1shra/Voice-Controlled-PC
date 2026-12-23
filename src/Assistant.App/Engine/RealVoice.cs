@@ -284,6 +284,12 @@ internal sealed class RealVoice : IVoice
         return Task.CompletedTask;
     });
 
+    public void Dictate(bool on) => Do(() =>
+    {
+        _engine.SetDictation(on);
+        return Task.CompletedTask;
+    });
+
     public void ShowBar(bool on) => Use(Wanted with { IsBarShown = on });
 
     public void Use(VoiceSettings settings)
