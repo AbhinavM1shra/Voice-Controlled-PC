@@ -26,6 +26,9 @@ public sealed record VoicePcOptions
     /// <summary>Replay this 16 kHz WAV file at real speed instead of the microphone (hands-free, no talk key). For tests.</summary>
     public string? WavPath { get; init; }
 
+    /// <summary>Recordings in place of the microphone; everything else is as with one. For testing the app without a person (24 Dec 2026).</summary>
+    public PlayedFiles? Played { get; init; }
+
     /// <summary>The talk key, as the partner's KeyNames reads it ("RightShift", "F9"); null: Right Shift.</summary>
     public string? TalkKey { get; init; }
 
@@ -301,6 +304,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             if (options.HandsFree || replay) activation.SetHandsFree(true);
             IAudioSource source = replay
                 ? new WavFileSource(options.WavPath!, realTime: true)
+                : options.Played is { } played ? played.AsMicrophone()
                 : options.MicrophoneId is { } chosen ? new ChosenMicrophone(chosen, WindowsMicrophones.ReadNow(), Capture)
                 : Capture(null);
             IAudioSource Capture(string? id) => new WasapiSpeechCapture(new WasapiCaptureOptions { DeviceId = id, Category = options.MicMode });
@@ -313,7 +317,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             var cut = options.CutAtSentences ? new LengthCut(listening.Events, hear: audio => TranscriptBuilder.Words(recogniser.Recognize(audio, null))) : null;
             if (cut is not null) notes.Add(string.Create(CultureInfo.InvariantCulture, $"Block 2 (feedback): a dictation cut at its length limit ({limits.Endpointer.SoftSplitAfter.TotalSeconds:0}-{limits.Endpointer.MaxSegment.TotalSeconds:0} s) is cut between sentences, and the rest goes into the next one"));
             var recognition = new RecognitionHost(cut?.Events ?? listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
-            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
+            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : options.Played is { } list ? $"Input: {list.Files.Count} recording(s) instead of the microphone" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
             return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate, limits, cut);
         }
         catch

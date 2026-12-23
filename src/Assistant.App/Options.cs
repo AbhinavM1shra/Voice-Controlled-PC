@@ -11,8 +11,10 @@ namespace Assistant.App;
 /// <param name="NoModelServer">--no-slm-start: don't start the model server for longer requests.</param>
 /// <param name="Settings">--settings: keep the settings in this file, and not in the user's own.</param>
 /// <param name="UserFolder">--user-folder: keep the settings, words and all other files of the user in this folder.</param>
+/// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
+/// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, string? Play = null, bool PlayRound = false, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
@@ -40,6 +42,11 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--no-act":
                     options = options with { NoAct = true };
                     continue;
+#if DEBUG
+                case "--play-round":
+                    options = options with { PlayRound = true };
+                    continue;
+#endif
                 case "--no-slm-start":
                     options = options with { NoModelServer = true };
                     continue;
@@ -63,6 +70,13 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--user-folder" when value is not null:
                     options = options with { UserFolder = value };
                     break;
+#if DEBUG
+                case "--play" when value is not null:
+                    options = options with { Play = value };
+                    break;
+                case "--play":
+                    return new Options(Error: "--play needs a value.");
+#endif
                 case "--scale" when int.TryParse(value, out var percent) && percent is >= 100 and <= 400:
                     options = options with { Percent = percent };
                     break;

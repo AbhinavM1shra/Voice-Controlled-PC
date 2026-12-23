@@ -36,6 +36,7 @@ internal sealed class RealVoice : IVoice
     private int _changes;
     private Task _work = Task.CompletedTask;
     private bool _stopping;
+    private string? NothingToPlay { get; init; }
 
     /// <param name="make">Makes an engine with these settings, which prints to what it is given. An engine starts once, so each start needs a new one.</param>
     /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
@@ -64,18 +65,23 @@ internal sealed class RealVoice : IVoice
     /// <summary>Call it on the thread of the windows.</summary>
     /// <param name="act">False: it understands and shows what it would do, and does nothing.</param>
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
+    /// <param name="play">A recording, or a folder with some, that it hears instead of the microphone. For tests.</param>
     /// <param name="folder">Where the user's own files are.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder)
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? play = null, bool playRound = false)
     {
+        var played = play is null ? null : PlayedFiles.Open(play, playRound);
         RealVoice voice = null!;
         // Made on the thread of our windows.
         var ours = Dispatcher.CurrentDispatcher;
         var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
         var files = new UserFiles(folder);
-        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones());
+        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones())
+        {
+            NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
+        };
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files, PlayedFiles? played)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -84,7 +90,7 @@ internal sealed class RealVoice : IVoice
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.FaceAndHands) options.Add("--gesture");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, MicrophoneId = s.Microphone?.Id, TalkKey = s.TalkKey,
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
             Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
@@ -93,7 +99,7 @@ internal sealed class RealVoice : IVoice
     }
 
     /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
-    public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : null;
+    public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : NothingToPlay;
 
     /// <summary>Two changes within this time are one new start.</summary>
     public TimeSpan Quiet { get; init; } = TimeSpan.FromSeconds(1);

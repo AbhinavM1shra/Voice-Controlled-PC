@@ -33,7 +33,7 @@ public static class Startup
             if (copy is null) return 0;
             var folder = Path.GetFullPath(options.UserFolder ?? SettingsFile.DefaultFolder);
             settings = SettingsFile.Open(options.Settings ?? Path.Combine(folder, SettingsFile.Name));
-            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder);
+            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, options.Play, options.PlayRound);
             if (voice.WhyNot is { } why)
             {
                 copy.Dispose();

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
 using Assistant.Contracts;
+using Assistant.Speech.VoicePc;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
@@ -20,6 +21,8 @@ public sealed record VoiceOptions
     public string? TalkKey { get; init; }
     /// <summary>Windows' id of the microphone the user chose; null: Windows' default, which is also used while that one isn't there.</summary>
     public string? MicrophoneId { get; init; }
+    /// <summary>Recordings in place of the microphone, with the bar, the talk key and everything else; null: the microphone. Only the app's --play has it.</summary>
+    public PlayedFiles? Played { get; init; }
     /// <summary>How the user wants dictation typed; null: as data/ says.</summary>
     public DictationChoices? Dictation { get; init; }
     public bool Act { get; init; } = true;

@@ -128,6 +128,7 @@ internal sealed class EngineParts
             WavPath = options.WavPath,
             TalkKey = options.TalkKey,
             MicrophoneId = options.MicrophoneId,
+            Played = options.Played,
             LiveCaptions = options.LiveCaptions,
             EarlyDecode = options.EarlyDecode,
             DecodeWhileSpeaking = data.Config.Dictation.DecodeWhileSpeaking,
