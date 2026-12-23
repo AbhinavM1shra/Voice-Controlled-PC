@@ -63,6 +63,20 @@ public class PracticeRunTests
     }
 
     [Fact]
+    public void Without_a_console_nothing_is_guarded()
+    {
+        // An app opened from the Start menu or a folder (23 Dec 2026): app (100) <- explorer (10), which has the folder windows.
+        var windows = new[] { Window(0x1000, 100, "Assistant.App"), Window(0x10, 10, "explorer") };
+        // What a snapshot would do there: every folder window would be off limits.
+        Assert.True(OwnConsole.Resolve(new OwnConsole.Snapshot(0, false, [100, 10]), windows).Owns(0x10, 10));
+
+        var guard = OwnConsole.Resolve(null, windows);
+
+        Assert.All(windows, w => Assert.False(guard.Owns(w.Handle, w.ProcessId)));
+        Assert.Equal("nothing: this program has no console", guard.Description);
+    }
+
+    [Fact]
     public void Capture_reads_this_process_first()
     {
         var start = OwnConsole.Capture();

@@ -231,7 +231,7 @@ internal sealed class EngineParts
             : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), QuietAudioWhileSpeaking.DefaultJournal, why => print($"  (other apps' sound: {why})")));
         if (quietAudio is not null) speech.OnEvent += quietAudio.On;
         foreach (var note in speech.Notes) print($"  {note}");
-        print($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
+        if (ownConsole is not null) print($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
         print($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
             $"{apps.FromAppsFolder} more from the Apps folder; {apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords. Type apps <name> to look one up");
         stop.ThrowIfCancellationRequested();

@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Assistant.Speech.VoicePc;
 
 namespace Assistant.Voice.Tests;
@@ -230,6 +232,26 @@ public class EngineTests
         Assert.False(engine.Options.Act);
     }
 
+    [Fact]
+    public void The_engine_never_uses_a_console()
+    {
+        // Everything goes through EngineHost.Print: in an app without a console, a line written there is lost. The whole
+        // engine folder's own projects are checked, so that such a line doesn't come in through one of them.
+        var folder = Path.GetDirectoryName(typeof(VoiceEngine).Assembly.Location)!;
+        var programs = (string[])["Assistant.Voice.dll", "Assistant.Voice.Tests.dll"];
+        var own = Directory.GetFiles(folder, "Assistant.*.dll").Concat(Directory.GetFiles(folder, "VoicePc.*.dll")).Where(f => !programs.Contains(Path.GetFileName(f))).ToList();
+        Assert.Contains(own, f => Path.GetFileName(f) == "Assistant.Engine.dll");
+        Assert.True(UsesConsole(Path.Combine(folder, "Assistant.Voice.dll"))); // the check sees it where it is
+        Assert.Equal([], own.Where(UsesConsole).Select(Path.GetFileName));
+
+        static bool UsesConsole(string file)
+        {
+            using var reader = new PEReader(File.OpenRead(file));
+            var types = reader.GetMetadataReader();
+            return types.TypeReferences.Select(types.GetTypeReference).Any(t => types.GetString(t.Namespace) == "System" && types.GetString(t.Name) == "Console");
+        }
+    }
+
     // ---- The real parts, as far as they go without a microphone --------------------------------
 
     [Fact]
@@ -268,6 +290,9 @@ public class EngineTests
             await engine.StartAsync();
             Assert.Equal((EngineState.Ready, null), (engine.State, engine.Problem));
             await engine.Parts.Session.DrainAsync();
+            // This host gave no console, so no window is off limits.
+            Assert.Equal("nothing: this program has no console", engine.Parts.Session.GuardedConsole);
+            Assert.DoesNotContain(printed, line => line.Contains("Never acted on", StringComparison.Ordinal));
             engine.SetActing(true);
             Assert.True(engine.Parts.Session.Options.Act);
             engine.SetLongerRequests(false);

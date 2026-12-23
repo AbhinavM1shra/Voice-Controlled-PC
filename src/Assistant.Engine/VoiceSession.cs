@@ -145,7 +145,7 @@ public sealed class VoiceSession : IAsyncDisposable
         _promptLog = options.LogWords && options.LogPath is { } logPath
             ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(logPath))!, "slm-prompts.txt")
             : null;
-        _console = OwnConsole.Resolve(console ?? OwnConsole.Capture(), windows.Platform.Windows.TopLevelWindows(),
+        _console = OwnConsole.Resolve(console, windows.Platform.Windows.TopLevelWindows(),
             windows.Platform.Windows.ProcessName);
         _mode = new ModeSync(pipeline.State, mode =>
         {
@@ -370,7 +370,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public Mode? ListeningMode => _mode.Current;
 
-    /// <summary>The window no action may touch: this console, or the terminal hosting it (OwnConsole, 10 Dec).</summary>
+    /// <summary>The window no action may touch: this console, or the terminal hosting it (OwnConsole, 10 Dec); nothing without a console.</summary>
     public string GuardedConsole => _console.Description;
 
     /// <summary>

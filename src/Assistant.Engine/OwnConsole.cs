@@ -18,6 +18,8 @@ namespace Assistant.Voice;
 /// and every window of that process is ours (the whole VS Code window, editor included).</item>
 /// </list>
 /// The walk stops at that first window owner, so Explorer (which started the host) is never ours.
+/// A program without a console has no such window and gives no snapshot: for one opened from the Start menu or a folder the
+/// first window owner would be Explorer, and then no command would work in any folder window (23 Dec 2026).
 /// </summary>
 public sealed class OwnConsole
 {
@@ -55,9 +57,10 @@ public sealed class OwnConsole
         return new Snapshot(console, visible, chain);
     }
 
-    /// <summary>Decides which window is ours from <paramref name="start"/> and the top-level windows now.</summary>
-    public static OwnConsole Resolve(Snapshot start, IReadOnlyList<TopWindow> windows, Func<int, string>? processName = null)
+    /// <summary>Decides which window is ours from <paramref name="start"/> and the top-level windows now. Null: there is no console, so none is.</summary>
+    public static OwnConsole Resolve(Snapshot? start, IReadOnlyList<TopWindow> windows, Func<int, string>? processName = null)
     {
+        if (start is null) return new OwnConsole(0, 0, "nothing: this program has no console");
         if (start.ConsoleVisible) return new OwnConsole(start.ConsoleWindow, 0, "the console window");
         var owners = windows.Select(w => w.ProcessId).ToHashSet();
         foreach (var pid in start.Ancestors.Skip(1)) // this process has no window of its own
