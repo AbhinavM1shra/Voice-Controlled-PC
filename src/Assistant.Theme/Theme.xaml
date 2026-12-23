@@ -6,5 +6,10 @@
     <ResourceDictionary Source="Shape.xaml" />
     <ResourceDictionary Source="Type.xaml" />
     <ResourceDictionary Source="Icons.xaml" />
+    <ResourceDictionary Source="States.xaml" />
+    <ResourceDictionary Source="Controls/Buttons.xaml" />
+    <ResourceDictionary Source="Controls/Choices.xaml" />
+    <ResourceDictionary Source="Controls/Fields.xaml" />
+    <ResourceDictionary Source="Controls/Parts.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

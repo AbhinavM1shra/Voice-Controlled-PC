@@ -44,4 +44,12 @@
   <SolidColorBrush x:Key="Brush.Banner.Text" Color="{x:Static SystemColors.WindowTextColor}" />
   <SolidColorBrush x:Key="Brush.Banner.TextSecondary" Color="{x:Static SystemColors.WindowTextColor}" />
   <SolidColorBrush x:Key="Brush.Banner.Outline" Color="{x:Static SystemColors.WindowTextColor}" />
+
+  <!-- Added in step 2. The knob of a switch, the text on a number label, and two borders that only high contrast shows:
+       around things that otherwise have just a tint, and around the selected one. -->
+  <SolidColorBrush x:Key="Brush.State.KnobOn" Color="{x:Static SystemColors.HighlightTextColor}" />
+  <SolidColorBrush x:Key="Brush.State.KnobOff" Color="{x:Static SystemColors.WindowColor}" />
+  <SolidColorBrush x:Key="Brush.Overlay.OnLine" Color="{x:Static SystemColors.HighlightTextColor}" />
+  <SolidColorBrush x:Key="Brush.Contrast.Line" Color="{x:Static SystemColors.WindowTextColor}" />
+  <SolidColorBrush x:Key="Brush.Contrast.Selected" Color="{x:Static SystemColors.HighlightColor}" />
 </ResourceDictionary>

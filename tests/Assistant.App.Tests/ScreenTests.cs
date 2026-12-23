@@ -1,0 +1,60 @@
+using Assistant.App.Screens;
+using Assistant.Theme;
+
+namespace Assistant.App.Tests;
+
+/// <summary>--screen and --screens: the list of screens, the options, and the picture files.</summary>
+public class ScreenTests
+{
+    [Fact]
+    public void The_list_is_the_design_folder()
+    {
+        var ours = ScreenList.All.Where(s => !s.Name.StartsWith("controls/our-", StringComparison.Ordinal)).ToList();
+        Assert.Equal(LayoutFile.Names.Order(StringComparer.Ordinal), ours.Select(s => s.Name).Order(StringComparer.Ordinal));
+        foreach (var screen in ours) Assert.Equal(LayoutFile.Size(screen.Name), new System.Windows.Size(screen.Width, screen.Height));
+    }
+
+    [Fact]
+    public void Options_are_read() => Wpf.Run(() =>
+    {
+        Assert.Equal(new Options(), Options.Parse([]));
+        Assert.Equal("controls/01-button", Options.Parse(["--screen", "controls/01-button"]).Screen!.Name);
+        Assert.Equal("controls/01-button", Options.Parse(["--screen", @"Controls\01-button.layout.txt"]).Screen!.Name);
+        var pictures = Options.Parse(["--screens", "out", "--scale", "150"]);
+        Assert.Equal(("out", 150), (pictures.Pictures, pictures.Percent));
+    });
+
+    [Theory]
+    [InlineData("--screen", "settings/99-nothing", "no screen")]
+    [InlineData("--screen", "controls/11-status-bar", "not built yet")]
+    [InlineData("--screens", null, "needs a value")]
+    [InlineData("--scale", "big", "number")]
+    [InlineData("--scale", "5000", "number")]
+    [InlineData("--colour", "red", "Unknown option")]
+    public void Wrong_options_say_what_is_wrong(string option, string? value, string expected) => Wpf.Run(() =>
+        Assert.Contains(expected, Options.Parse(value is null ? [option] : [option, value]).Error));
+
+    [Fact]
+    public void Pictures_are_saved_with_the_design_next_to_them() => Wpf.Run(() =>
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "assistant-app-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var said = new List<string>();
+            var count = Pictures.SaveAll(Wpf.App.Theme, folder, 150, said.Add);
+            var files = Directory.EnumerateFiles(folder, "*.png", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).ToHashSet();
+            Assert.Equal(count, files.Count(f => !f.EndsWith(".compare.png", StringComparison.Ordinal)));
+            Assert.Contains("controls/01-button.png", files);
+            Assert.Contains("controls/01-button.compare.png", files);
+
+            using var file = File.OpenRead(Path.Combine(folder, "controls/01-button.png"));
+            var picture = System.Windows.Media.Imaging.BitmapFrame.Create(file);
+            Assert.Equal((666, 252), (picture.PixelWidth, picture.PixelHeight));
+        }
+        finally
+        {
+            Wpf.App.Theme.Appearance = Appearance.Light;
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+}

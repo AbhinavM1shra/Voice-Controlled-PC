@@ -1,0 +1,281 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:t="clr-namespace:Assistant.Theme">
+  <!-- Our own small controls (Parts.cs, StepBar.cs). None of them takes the focus. -->
+
+  <Style TargetType="{x:Type t:Icon}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Icon}">
+          <!-- The canvas keeps the empty space around the shape, so all icons line up. -->
+          <Viewbox>
+            <Canvas Width="24" Height="24">
+              <Path Data="{TemplateBinding Data}" Fill="{TemplateBinding Foreground}" />
+            </Canvas>
+          </Viewbox>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:Card}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Container}" />
+    <Setter Property="Padding" Value="24,20,24,8" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Card}">
+          <Grid SnapsToDevicePixels="True">
+            <!-- The shadow has a border of its own: on the card itself it would blur the text. -->
+            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Card}" Effect="{DynamicResource Shadow.Card}" />
+            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Card}" />
+            <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <t:Stack Gap="4" Margin="{TemplateBinding Padding}">
+              <TextBlock x:Name="Title" Style="{DynamicResource Text.Title}" Text="{TemplateBinding Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+              <ContentPresenter />
+            </t:Stack>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Title" Value="{x:Null}">
+              <Setter TargetName="Title" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="Title" Value="{x:Null}">
+        <Setter Property="Padding" Value="24" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type t:SettingsRow}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Padding" Value="0,12" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:SettingsRow}">
+          <Grid SnapsToDevicePixels="True">
+            <t:Stack Orientation="Horizontal" Gap="16" Margin="{TemplateBinding Padding}">
+              <t:Stack t:Stack.Fill="True" Gap="2" VerticalAlignment="Center">
+                <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+                <TextBlock x:Name="Help" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextWrapping="Wrap" />
+              </t:Stack>
+              <ContentPresenter x:Name="Control" VerticalAlignment="Center" />
+            </t:Stack>
+            <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Border.Default}" Visibility="Collapsed" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Help" Value="">
+              <Setter TargetName="Help" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="HasContent" Value="False">
+              <Setter TargetName="Control" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="t:RowList.HasLine" Value="True">
+              <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:Chip}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="TextBlock.LineHeight" Value="16.2" />
+    <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Tint.Neutral}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Chip}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{TemplateBinding Background}" CornerRadius="14" />
+            <Border CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <ContentPresenter Margin="10,6" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="Kind" Value="Primary">
+        <Setter Property="Background" Value="{DynamicResource Brush.Tint.Primary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.OnTonal}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type t:RemovableChip}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Height" Value="{DynamicResource Size.MenuItem}" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Tint.Primary}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.OnTonal}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:RemovableChip}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{TemplateBinding Background}" CornerRadius="18" />
+            <Border CornerRadius="18" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <!-- The button is 24 wide around its 16 px icon, so it is easier to hit; the margins put the icon where the design has it. -->
+            <t:Stack Orientation="Horizontal" Gap="2" Margin="14,0,6,0">
+              <ContentPresenter VerticalAlignment="Center" />
+              <Button Style="{DynamicResource Button.Icon}" Width="24" Height="24" t:Ui.IconSize="16" t:Ui.Icon="{DynamicResource Icon.CloseOutlined}"
+                      Foreground="{TemplateBinding Foreground}" Command="{TemplateBinding RemoveCommand}" CommandParameter="{TemplateBinding RemoveParameter}"
+                      AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, StringFormat=Remove {0}}" />
+            </t:Stack>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:Note}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Tint.Info}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Info}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Note}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Inner}" />
+            <Border CornerRadius="{DynamicResource Corner.Inner}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <t:Stack Orientation="Horizontal" Gap="12" Margin="16">
+              <t:Icon Data="{DynamicResource Icon.InfoFilled}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Top" />
+              <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
+            </t:Stack>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="Kind" Value="Error">
+        <Setter Property="Background" Value="{DynamicResource Brush.Tint.Error}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Error}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type t:KeyCap}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Canvas}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:KeyCap}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{TemplateBinding Background}" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource Brush.Border.Default}" />
+            <ContentPresenter Margin="6,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:NumberLabel}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Overlay.Line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Overlay.OnLine}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:NumberLabel}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{TemplateBinding Background}" CornerRadius="11" Effect="{DynamicResource Shadow.Popover}" />
+            <ContentPresenter Margin="7,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- One step: a dot of 24 x 24 in a column of 112, a line of 2 px to each neighbour, and the name. -->
+  <DataTemplate x:Key="StepBar.Step" DataType="{x:Type t:Step}">
+    <t:Stack Width="112" Gap="8">
+      <Grid Height="24" SnapsToDevicePixels="True">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition />
+          <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <Border x:Name="Left" Height="2" Background="{DynamicResource Brush.Border.Default}" />
+        <Border x:Name="Right" Grid.Column="1" Height="2" Background="{DynamicResource Brush.Border.Default}" />
+        <Border x:Name="Dot" Grid.ColumnSpan="2" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource Brush.Border.Default}" />
+        <t:Icon x:Name="Tick" Grid.ColumnSpan="2" Width="12" Height="12" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Primary.OnPrimary}"
+                Visibility="Collapsed" />
+        <Border x:Name="Now" Grid.ColumnSpan="2" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource Brush.Surface.Canvas}" BorderThickness="2"
+                BorderBrush="{DynamicResource Brush.Primary.Base}" Visibility="Collapsed">
+          <TextBlock Style="{DynamicResource Text.Number}" Foreground="{DynamicResource Brush.Primary.Base}" Text="{Binding Number, Mode=OneTime}" HorizontalAlignment="Center"
+                     VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+      <TextBlock x:Name="Name" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding Name, Mode=OneTime}" HorizontalAlignment="Center" />
+    </t:Stack>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding HasLeft}" Value="False">
+        <Setter TargetName="Left" Property="Visibility" Value="Hidden" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding HasRight}" Value="False">
+        <Setter TargetName="Right" Property="Visibility" Value="Hidden" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding LeftDone}" Value="True">
+        <Setter TargetName="Left" Property="Background" Value="{DynamicResource Brush.Primary.Base}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding RightDone}" Value="True">
+        <Setter TargetName="Right" Property="Background" Value="{DynamicResource Brush.Primary.Base}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding State}" Value="Done">
+        <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.Primary.Base}" />
+        <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding State}" Value="Now">
+        <Setter TargetName="Now" Property="Visibility" Value="Visible" />
+        <Setter TargetName="Name" Property="Style" Value="{DynamicResource Text.HelperBold}" />
+        <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <Style TargetType="{x:Type t:StepBar}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:StepBar}">
+          <ItemsControl ItemsSource="{TemplateBinding Steps}" ItemTemplate="{StaticResource StepBar.Step}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>
