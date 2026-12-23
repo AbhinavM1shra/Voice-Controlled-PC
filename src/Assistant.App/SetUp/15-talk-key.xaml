@@ -6,15 +6,16 @@
              Step="2"
              Heading="{Binding TalkKey, StringFormat=Press and hold {0}}"
              Subheading="Hold it while you speak, then let go."
-             Remark="The key on the right of your keyboard. Left Shift still works as normal."
+             Remark="{Binding TalkKeyPlace}"
              BackTo="set-up/14-test-your-camera"
              Main="Next" MainTo="set-up/16-hands-free">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:BigKey Content="{Binding TalkKey}" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
-        <t:DoneLine Text="That key works" />
-        <Button Style="{DynamicResource Button.Secondary}" Content="Choose another key" app:NotYet.Tip="True" />
+        <t:DoneLine Text="That key works" app:Row.IsThere="{Binding KeyWorks}" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding KeyHelp}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" app:Row.IsThere="{Binding HasKeyHelp}" />
+        <Button Style="{DynamicResource Button.Secondary}" Content="Choose another key" app:NotYet.WithoutCommand="True" Command="{Binding ChooseKey}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
       </t:Stack>
     </t:Card>
   </t:Stack>

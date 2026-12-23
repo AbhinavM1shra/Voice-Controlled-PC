@@ -207,6 +207,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
                 if (_stopAsked) throw new OperationCanceledException(_cancel.Token);
                 stop.Token.ThrowIfCancellationRequested();
                 _parts = parts;
+                if (_practice is { } practice) SetPractice(practice); // now with its levels and keys
                 handsFree = _options.HandsFree;
                 ApplySwitches();
                 State = EngineState.Ready;
@@ -425,6 +426,62 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         Task.Run(vision.SetUp);
         return true;
     }
+
+    /// <summary>
+    /// Practice for whoever listens; null ends it. Meanwhile only what stays in the program's own window is done, whatever is said.
+    /// It can be set before the start, and a new engine needs it again.
+    /// </summary>
+    public void SetPractice(PracticeListener? listener)
+    {
+        lock (_gate)
+        {
+            _stopPractice?.Invoke();
+            _stopPractice = null;
+            _practice = listener;
+            if (listener is null || _parts is not { } parts) return;
+            void Level(global::VoicePc.Speech.SpeechEvent e)
+            {
+                if (e is global::VoicePc.Speech.InputLevel level) listener.Level(level.RmsDbfs);
+            }
+            var lookedAt = 0L;
+            void Look(Assistant.Vision.FrameResult result)
+            {
+                if (result.FrameTMs - lookedAt < 250) return;
+                lookedAt = result.FrameTMs;
+                listener.Camera(new CameraSees(result.FacePresent, result.Hand is not null, parts.Vision?.Engine?.Light ?? 1));
+            }
+            void Key() => listener.Key(parts.Speech.Activation.TalkKeyHeld, parts.Speech.Activation.HandsFree);
+            parts.Session.Practice = listener.Heard;
+            parts.Speech.OnEvent += Level;
+            parts.Speech.Activation.Changed += Key;
+            if (parts.Vision?.Engine is { } sees) sees.Observed += Look;
+            _stopPractice = () =>
+            {
+                parts.Session.Practice = null;
+                parts.Speech.OnEvent -= Level;
+                parts.Speech.Activation.Changed -= Key;
+                if (parts.Vision?.Engine is { } saw) saw.Observed -= Look;
+            };
+        }
+    }
+
+    /// <summary>Before the first word is heard, so that nothing that is said slips through while it starts.</summary>
+    internal Action<PracticeHeard>? PracticeFromTheStart
+    {
+        get
+        {
+            lock (_gate) return _practice?.Heard;
+        }
+    }
+
+    private PracticeListener? _practice;
+    private Action? _stopPractice;
+
+    /// <summary>
+    /// Types these words where the keyboard is, to see that typing works; null: it does not act, or nothing of its own is in front, so
+    /// nothing is typed. False: it did not work.
+    /// </summary>
+    public async Task<bool?> TryTypingAsync(string text) => _parts is { } parts && State == EngineState.Ready ? await parts.Session.TryTypingAsync(text).ConfigureAwait(false) : null;
 
     /// <summary>What can be said now, as the bar's own "What can I say" lists it. Empty while the engine does not run.</summary>
     public IReadOnlyList<SayableGroup> WhatCanISay() => _parts is { } parts

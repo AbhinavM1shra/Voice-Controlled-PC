@@ -3,15 +3,15 @@
              xmlns:s="clr-namespace:Assistant.App.SetUp"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="0"
-             Heading="This PC can run everything"
-             Subheading="Use what we recommend, or choose for yourself."
+             Heading="{Binding PcHeading}"
+             Subheading="{Binding PcHelp}"
              Other="Choose features" OtherTo="set-up/06-choose-features"
              Main="Use recommended" MainTo="set-up/07-installing">
   <t:Card>
     <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Checked}">
       <ItemsControl.ItemTemplate>
         <DataTemplate>
-          <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" />
+          <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" IsProblem="{Binding IsProblem}" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </t:Repeater>

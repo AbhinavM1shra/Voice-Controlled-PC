@@ -68,7 +68,7 @@ public static class Startup
             // Windows ends the model server with this process, however it ends (SlmServer's job).
             if (stopped) app.Shutdown();
             else Process.GetCurrentProcess().Kill();
-        }).Open();
+        }) { SkipsSetUp = options.SkipSetUp }.Open();
         app.Run();
         // Also when something in the engine has left a thread behind.
         Environment.Exit(0);

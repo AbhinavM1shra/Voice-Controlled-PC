@@ -16,6 +16,7 @@
     <TextBox t:Stack.Fill="True" t:Ui.Hint="Type a name or word" Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}" t:Keys.Enter="{Binding EnterWord}" />
       <Button Style="{DynamicResource Button.Primary}" Content="Add" Command="{Binding AddWord}" />
     </t:Buttons>
+    <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
         <t:Repeater ItemsSource="{Binding Words}" Focusable="False">
@@ -31,7 +32,7 @@
           </ItemsControl.ItemTemplate>
         </t:Repeater>
         <t:Controls>
-          <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import a list" app:NotYet.Tip="True" />
+          <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import a list" app:NotYet.WithoutCommand="True" Command="{Binding ImportWords}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
           <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="A text or Excel file, one word on each line" TextWrapping="Wrap" />
         </t:Controls>
       </t:Stack>

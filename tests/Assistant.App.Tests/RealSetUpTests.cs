@@ -1,0 +1,492 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Assistant.App.Dialogs;
+using Assistant.App.Engine;
+using Assistant.App.Pretend;
+using Assistant.App.Saved;
+using Assistant.App.Screens;
+using Assistant.App.SetUp;
+using Assistant.App.ViewModels;
+using Assistant.Theme;
+using static Assistant.App.Tests.Hands;
+
+namespace Assistant.App.Tests;
+
+/// <summary>Part B: set-up that does what it says. Windows, this PC, the microphone and the camera are made up; everything else is the app's own.</summary>
+public sealed class RealSetUpTests : IDisposable
+{
+    private const string Password = "blue-kettle-7"; // made up for these tests
+
+    private static readonly PcFeature Here = new(true, null, 900_000_000), NotHere = new(false, null, null);
+
+    private static readonly PcLook Good = new("Windows 11", "Intel Core Ultra 7", "32 GB", "200 GB", 2, 1, Here, Here, Here);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("assistant-app-tests-").FullName;
+
+    public RealSetUpTests() => RealSetUp.ShortestCheck = TimeSpan.Zero;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private sealed class Person(string? why) : IWindowsUser
+    {
+        public int Asked { get; private set; }
+
+        public Task<string?> ConfirmAsync(nint window, string why1)
+        {
+            Asked++;
+            return Task.FromResult(why);
+        }
+    }
+
+    private SetUpParts Parts(PcLook? pc = null, string? windowsSays = null) => new(new SetUpProgress(_folder), new OwnProfile(_folder, 1000), new Person(windowsSays), () => Task.FromResult(pc ?? Good));
+
+    /// <summary>One opening of the window, with a program behind it that is new each time.</summary>
+    private void SetUp(Action<SetUpView, RealSetUp, FakeVoice> check, SetUpParts? parts = null, string screen = "set-up/01-welcome", SetUpFor? why = null, IYourWords? words = null) => Wpf.Run(() =>
+    {
+        var voice = words is null ? new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts() } : new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), YourWords = words };
+        var file = SettingsFile.Open(Path.Combine(_folder, "settings.json"));
+        var live = new LiveSettings(file, voice);
+        using var errors = new WpfErrors();
+        var model = new RealSetUp(new PretendApp(), voice, live, why ?? RealSetUp.For(screen));
+        var window = new SetUpWindow(new SetUpView(model.StartAt(screen), model));
+        InWindow(window, () => check(window.View, model, voice));
+        Assert.Null(voice.Practises); // what is said counts again
+        errors.AssertNone();
+        voice.SetUp!.Progress.Written.Wait();
+        (voice.SetUp.Profile as OwnProfile)!.Written.Wait();
+        file.Saved.Wait();
+    });
+
+    /// <summary>Somebody who has a profile, and is asked for the password at each start.</summary>
+    private async Task MakeAsync()
+    {
+        var made = new OwnProfile(_folder, 1000);
+        Assert.Null(await made.CreateAsync("Asha", "asha", Password, stay: false));
+        await made.Written;
+    }
+
+    private static void At(RealSetUp model, string page) => LiveAppTests.Until(() => model.CurrentScreen.EndsWith(page, StringComparison.Ordinal));
+
+    private static string Shown(SetUpView view) => string.Join("\n", Look.All<TextBlock>(view).Where(t => t.IsVisible).Select(t => t.Text));
+
+    private static void Type(SetUpView view, string box, string words)
+    {
+        Stage.Wait();
+        Look.All<TextBox>(view).Single(t => t.IsVisible && NameOf(t) == box).Text = words;
+    }
+
+    private static void TypePassword(SetUpView view, string words)
+    {
+        Stage.Wait();
+        Look.All<PasswordBox>(Look.All<PasswordField>(view).Single()).Single().Password = words;
+    }
+
+    /// <summary>Enter, which is the coloured button at the bottom of every page.</summary>
+    private static void Enter(SetUpView view, RealSetUp model, string to)
+    {
+        Stage.Wait();
+        view.UpdateLayout();
+        Press(Key.Enter);
+        At(model, to);
+    }
+
+    /// <summary>From the welcome to Home, with only the keyboard and the voice.</summary>
+    [Fact]
+    public void The_whole_way() => SetUp((view, model, voice) =>
+    {
+        Assert.Equal("set-up/01-welcome", model.CurrentScreen);
+        Enter(view, model, "03-create-your-profile"); // there is nobody who could sign in
+        Assert.Contains("Anyone who can use your Windows account can still open the files.", Shown(view));
+        Type(view, "Your name", "Asha");
+        Type(view, "Profile ID", "asha");
+        TypePassword(view, "abc");
+        Press(Key.Enter);
+        LiveAppTests.Until(() => model.WhyNot.Length > 0);
+        Assert.Equal(("set-up/03-create-your-profile", "Choose a password with 4 letters or more."), (model.CurrentScreen, model.WhyNot));
+        TypePassword(view, Password);
+        Enter(view, model, "05-pc-check-done"); // 04 goes on by itself
+        Assert.Contains("This PC can run everything", Shown(view));
+        Assert.Contains("200 GB", Shown(view));
+        Enter(view, model, "07-installing");
+        Assert.Contains("Longer requests: ready", Shown(view));
+        Assert.DoesNotContain("minutes left", Shown(view));
+        Enter(view, model, "08-your-privacy");
+        Assert.False(model.KeepActivity.IsOn);
+        Assert.DoesNotContain("recordings", Shown(view));
+        Enter(view, model, "09-your-words");
+        Assert.Empty(model.Words);
+        Type(view, "Type a name or word", "Priyanka");
+        LiveAppTests.Until(() => Look.All<TextBox>(view).Single(t => t.IsVisible).IsKeyboardFocusWithin);
+        Press(Key.Enter);
+        LiveAppTests.Until(() => voice.YourWords.Now.Words.Any(w => w.Text == "Priyanka"));
+        LiveAppTests.Until(() => model.Words.SequenceEqual(["Priyanka"]) && model.NewWord == "");
+        Enter(view, model, "10-your-apps");
+        Enter(view, model, "11-permissions");
+        Enter(view, model, "13-test-your-microphone"); // without the page about Windows' own messages
+        Assert.False(model.HearsYou);
+        voice.Practises!.OnLevel(-20);
+        LiveAppTests.Until(() => model.Levels![^1] > 40);
+        voice.Practises.OnHeard(new Heard("hello", HeardKind.Nothing));
+        LiveAppTests.Until(() => model.HearsYou);
+        Stage.Wait();
+        Assert.Contains("Heard “hello”", Shown(view));
+        Enter(view, model, "15-talk-key"); // face and hands was not chosen, so there is no camera to test
+        Assert.Contains("Waiting for Right Shift", Shown(view));
+        voice.Practises.OnKey(true, false);
+        LiveAppTests.Until(() => model.KeyWorks);
+        Enter(view, model, "16-hands-free");
+        voice.Now = voice.Now with { HandsFree = true };
+        voice.Practises.OnKey(false, true);
+        LiveAppTests.Until(() => model.HasTappedTwice);
+        Stage.Wait();
+        Assert.Contains("Two taps work", Shown(view));
+        Enter(view, model, "17-everything-works");
+        LiveAppTests.Until(() => voice.Asked.Contains("type This is a test."));
+        Look.All<TextBox>(view).Single(t => t.IsVisible).Text = "This is a test."; // as voice control types it
+        LiveAppTests.Until(() => model.Ready.Any(r => r.Result == "Typed a test sentence"));
+        Stage.Wait();
+        Assert.Contains("Everything works", Shown(view));
+        Enter(view, model, "18-practise-a-command-waiting");
+        voice.Practises.OnHeard(new Heard("open wood", HeardKind.Nothing));
+        At(model, "19-practise-a-command-not-heard");
+        Stage.Wait();
+        Assert.Contains("Heard “open wood”. Nothing was done", Shown(view));
+        voice.Practises.OnHeard(new Heard("open word", HeardKind.Opens, "word"));
+        At(model, "20-practise-a-command-done");
+        Stage.Wait();
+        Assert.Contains("nothing was opened", Shown(view));
+        Enter(view, model, "21-practise-numbers");
+        Assert.DoesNotContain(Look.All<TextBlock>(view), t => t.IsVisible && t.Text == "2"); // voice control draws the numbers
+        voice.Practises.OnHeard(new Heard("show numbers", HeardKind.ShowsNumbers));
+        LiveAppTests.Until(() => model.PracticeSays.Contains("Now say the number", StringComparison.Ordinal));
+        voice.Practises.OnHeard(new Heard("two", HeardKind.Clicks, "Italic"));
+        LiveAppTests.Until(() => model.HasClicked);
+        Assert.Equal("Clicked Italic", model.Clicked);
+        Enter(view, model, "22-practise-click-this");
+        Assert.False(model.HasClicked);
+        voice.Practises.OnHeard(new Heard("open this", HeardKind.Other));
+        LiveAppTests.Until(() => model.PracticeSays.Contains("say “click this”", StringComparison.Ordinal));
+        Enter(view, model, "23-practise-dictation");
+        Assert.Equal("", model.PracticeText);
+        voice.Acts = false;
+        voice.Practises.OnHeard(new Heard("um let's meet thursday no friday", HeardKind.Types, "Let’s meet Friday."));
+        LiveAppTests.Until(() => model.PracticeText == "Let’s meet Friday.");
+        Assert.Equal(["Left out “um”", "Kept Friday, not Thursday", "Added the full stop"], model.Tidied.Select(l => l.Text));
+        Enter(view, model, "24-practise-saying-yes");
+        voice.Practises.OnHeard(new Heard("yes", HeardKind.Yes));
+        LiveAppTests.Until(() => model.AskSays.StartsWith("You said yes", StringComparison.Ordinal));
+        Enter(view, model, "25-face-and-hands");
+        Click(Called(view, "Not now"));
+        At(model, "26-ready");
+        Assert.False(voice.SetUp!.Progress.IsFinished);
+        var closed = false;
+        Window.GetWindow(view)!.Closed += (_, _) => closed = true;
+        Stage.Wait();
+        Press(Key.Enter);
+        LiveAppTests.Until(() => closed);
+        Assert.True(voice.SetUp.Progress.IsFinished);
+        Assert.Equal(("Asha", true), (voice.SetUp.Profile.Name, voice.SetUp.Profile.IsSignedIn));
+    });
+
+    [Fact]
+    public void Closed_in_the_middle_it_goes_on_at_the_same_page()
+    {
+        SetUp((view, model, _) =>
+        {
+            Enter(view, model, "03-create-your-profile");
+            Type(view, "Your name", "Asha");
+            Type(view, "Profile ID", "asha");
+            TypePassword(view, Password);
+            Enter(view, model, "05-pc-check-done");
+            Click(Called(view, "Choose features"));
+            At(model, "06-choose-features");
+            model.LongerRequests.IsOn = false;
+            Enter(view, model, "07-installing");
+            Enter(view, model, "08-your-privacy");
+            model.KeepActivity.IsOn = true;
+            Enter(view, model, "09-your-words");
+        });
+        // The program starts again.
+        SetUp((view, model, _) =>
+        {
+            Assert.Equal("set-up/09-your-words", model.CurrentScreen);
+            Assert.Equal((false, true), (model.LongerRequests.IsOn, model.KeepActivity.IsOn));
+            Click(Called(view, "Back"));
+            At(model, "08-your-privacy");
+            Click(Called(view, "Back"));
+            At(model, "07-installing"); // which looks at the PC again first, because it was a new start
+        });
+        // Not signed in any more: first that, and then on.
+        var parts = Parts();
+        parts.Profile.SignOut();
+        SetUp((view, model, _) =>
+        {
+            Assert.Equal("set-up/02-sign-in", model.CurrentScreen);
+            Stage.Wait();
+            Assert.DoesNotContain(Look.All<Button>(view), b => b.IsVisible && Equals(b.Content, "Create a profile"));
+            Type(view, "Profile ID", "ASHA");
+            TypePassword(view, Password);
+            Enter(view, model, "05-pc-check-done");
+        }, parts);
+    }
+
+    [Fact]
+    public async Task A_wrong_password_and_a_forgotten_one()
+    {
+        await MakeAsync();
+        var parts = Parts();
+        SetUp((view, model, voice) =>
+        {
+            Enter(view, model, "02-sign-in");
+            TypePassword(view, "something else");
+            Enter(view, model, "01-wrong-password");
+            Stage.Wait();
+            Assert.Contains("The ID and password don’t match.", Shown(view));
+            Assert.Equal("", Look.All<PasswordField>(view).Single().Password); // not left there
+            Type(view, "Profile ID", "somebody");
+            TypePassword(view, Password);
+            Press(Key.Enter);
+            LiveAppTests.Until(() => model.SignInProblem == "This profile is not on this PC.");
+            Click(Called(view, "Forgot password?"));
+            At(model, "02-forgot-your-password");
+            Enter(view, model, "03-create-your-profile");
+            Assert.Equal(1, ((Person)voice.SetUp!.WindowsUser).Asked);
+            Stage.Wait();
+            Assert.Contains("Set a new password", Shown(view));
+            Assert.DoesNotContain(Look.All<TextBox>(view), t => t.IsVisible && NameOf(t) == "Your name");
+            TypePassword(view, "green-lamp-9");
+            Enter(view, model, "05-pc-check-done");
+            Assert.True(voice.SetUp.Profile.IsSignedIn);
+        }, parts);
+        var next = new OwnProfile(_folder, 1000);
+        Assert.Equal(SignIn.Done, await next.SignInAsync("asha", "green-lamp-9", true));
+        await next.Written;
+    }
+
+    [Fact]
+    public async Task Windows_does_not_confirm_and_starting_again_asks_first()
+    {
+        await MakeAsync();
+        SetUp((view, model, voice) =>
+        {
+            At(model, "02-sign-in");
+            Click(Called(view, "Forgot password?"));
+            At(model, "02-forgot-your-password");
+            Stage.Wait();
+            Press(Key.Enter);
+            LiveAppTests.Until(() => model.WhyNot.StartsWith("Windows has no PIN", StringComparison.Ordinal));
+            Stage.Wait();
+            Assert.Contains("Windows has no PIN", Shown(view));
+            model.Forgot.Options[1].IsSelected = true;
+            var asked = new List<string>();
+            using (new Catch(asked, [])) Press(Key.Enter); // the question is answered with "Cancel"
+            Stage.Wait();
+            Assert.Equal(["ask"], asked);
+            Assert.Equal(("set-up-problems/02-forgot-your-password", true), (model.CurrentScreen, voice.SetUp!.Profile.Exists));
+            Assert.DoesNotContain("forget", string.Join(' ', voice.Asked));
+        }, Parts(windowsSays: "Windows has no PIN, face or fingerprint for you yet."), why: SetUpFor.SignIn);
+    }
+
+    [Fact]
+    public void What_this_PC_cannot_do_is_off_and_says_why()
+    {
+        var weak = Good with { LongerRequests = new(false, "Needs an Intel graphics chip", null), FaceAndHands = new(false, "Needs a camera", null), Cameras = 0 };
+        SetUp((view, model, voice) =>
+        {
+            model.Show("set-up/04-checking-your-pc");
+            At(model, "05-pc-check-done");
+            Stage.Wait();
+            Assert.Contains("This PC can run most of it", Shown(view));
+            Click(Called(view, "Choose features"));
+            At(model, "03-not-on-this-pc");
+            Stage.Wait();
+            Assert.Contains("Needs an Intel graphics chip", Shown(view));
+            Assert.Contains("Needs a camera", Shown(view));
+            Enter(view, model, "07-installing");
+            Assert.False(model.LongerRequests.IsOn);
+            model.Show("set-up/24-practise-saying-yes");
+            Click(Called(view, "Skip"));
+            At(model, "26-ready"); // nothing about face and hands without a camera
+        }, Parts(weak));
+
+        // One of the two: the page with the cards, one of them locked. And what is not on this PC says so.
+        SetUp((view, model, _) =>
+        {
+            model.Show("set-up/04-checking-your-pc");
+            At(model, "05-pc-check-done");
+            Click(Called(view, "Choose features"));
+            At(model, "06-choose-features");
+            Stage.Wait();
+            Assert.Contains("Needs a camera", Shown(view));
+            Assert.Contains("Coming later", Shown(view));
+            model.LongerRequests.IsOn = true;
+            Enter(view, model, "07-installing");
+            Stage.Wait();
+            Assert.Contains("Longer requests: not on this PC. Getting it comes later", Shown(view));
+        }, Parts(weak with { LongerRequests = NotHere }));
+    }
+
+    [Fact]
+    public void A_blocked_microphone_opens_its_page_and_goes_on_by_itself()
+    {
+        var opened = new List<string>();
+        var open = Windows.OpenSettings;
+        Windows.OpenSettings = opened.Add;
+        try
+        {
+            SetUp((view, model, voice) =>
+            {
+                voice.Allows = voice.Allows with { Microphone = Permission.TurnedOff };
+                model.Show("set-up/11-permissions");
+                Enter(view, model, "08-microphone-blocked");
+                Stage.Wait();
+                Press(Key.Enter);
+                LiveAppTests.Until(() => opened.SequenceEqual(["privacy-microphone"]));
+                Assert.All(Look.All<CheckBox>(view).Where(b => b.IsVisible), b => Assert.False(b.IsEnabled)); // Windows has the switches
+                voice.Allows = voice.Allows with { Microphone = Permission.Allowed };
+                At(model, "13-test-your-microphone");
+            });
+            SetUp((view, model, voice) =>
+            {
+                voice.Allows = voice.Allows with { Microphone = Permission.BlockedByCompany, Camera = Permission.BlockedByCompany };
+                model.Show("set-up/11-permissions");
+                Enter(view, model, "10-blocked-by-your-company");
+                var put = Clip.Put;
+                var copied = "";
+                try
+                {
+                    Clip.Put = text => (copied = text).Length > 0;
+                    Stage.Wait();
+                    Press(Key.Enter);
+                    LiveAppTests.Until(() => copied.Length > 0);
+                }
+                finally
+                {
+                    Clip.Put = put;
+                }
+                Assert.Contains("LetAppsAccessMicrophone", copied);
+                Assert.Contains("LetAppsAccessCamera", copied);
+                Assert.DoesNotContain(Environment.UserName, copied);
+                Click(Called(view, "Carry on"));
+                At(model, "13-test-your-microphone");
+            });
+        }
+        finally
+        {
+            Windows.OpenSettings = open;
+        }
+    }
+
+    [Fact]
+    public void The_camera_page_says_what_is_seen_and_notices_a_cover() => SetUp((view, model, voice) =>
+    {
+        model.FaceAndHands.IsOn = true;
+        model.Show("set-up/13-test-your-microphone");
+        Enter(view, model, "14-test-your-camera");
+        Stage.Wait();
+        Assert.Contains("The camera is starting", Shown(view));
+        voice.Practises!.OnCamera(true, false, 0.4);
+        LiveAppTests.Until(() => model.CameraLines.Count == 3);
+        Assert.Equal([("Face found", false), ("No hand yet. Hold one up", true), ("Enough light", false)], model.CameraLines.Select(l => (l.Text, l.IsProblem)));
+        Click(Called(view, "Show the picture"));
+        Assert.Contains("show the camera", voice.Asked);
+        for (var i = 0; i < 11; i++) voice.Practises.OnCamera(false, false, 0.001);
+        voice.Practises.OnCamera(false, false, 0.2); // it was only dark for a moment
+        Stage.Wait();
+        At(model, "14-test-your-camera");
+        for (var i = 0; i < 12; i++) voice.Practises.OnCamera(false, false, 0.001);
+        At(model, "09-camera-covered");
+        Enter(view, model, "14-test-your-camera");
+        Click(Called(view, "Skip"));
+        At(model, "15-talk-key");
+    });
+
+    [Fact]
+    public void The_tests_say_what_does_not_work_and_let_the_user_go_on() => SetUp((view, model, voice) =>
+    {
+        voice.Types = false;
+        voice.Now = voice.Now with { State = VoiceState.CantHear, Words = "It can’t hear anything." };
+        model.Show("set-up/13-test-your-microphone");
+        Stage.Wait();
+        Assert.Contains("It can’t hear anything.", Shown(view));
+        Enter(view, model, "15-talk-key");
+        Enter(view, model, "16-hands-free");
+        Enter(view, model, "17-everything-works");
+        LiveAppTests.Until(() => model.Ready.Any(r => r.Result == "The test sentence did not arrive"));
+        Assert.Contains(model.Ready, r => r is { Title: "Microphone", IsProblem: true });
+        Stage.Wait();
+        Assert.Contains("Something doesn’t work yet", Shown(view));
+        Click(Called(view, "Skip practice"));
+        At(model, "26-ready");
+    });
+
+    /// <summary>From Home: only the practice, and one page.</summary>
+    [Fact]
+    public void Practice_and_single_pages_end_where_they_should()
+    {
+        var closed = false;
+        SetUp((view, model, _) =>
+        {
+            Window.GetWindow(view)!.Closed += (_, _) => closed = true;
+            Assert.Equal("set-up/18-practise-a-command-waiting", model.CurrentScreen);
+            foreach (var next in (string[])["21-practise-numbers", "22-practise-click-this", "23-practise-dictation", "24-practise-saying-yes"])
+            {
+                Click(Called(view, "Skip"));
+                At(model, next);
+            }
+            Click(Called(view, "Skip"));
+            LiveAppTests.Until(() => closed);
+        }, screen: "set-up/18-practise-a-command-waiting");
+        closed = false;
+        SetUp((view, model, voice) =>
+        {
+            Window.GetWindow(view)!.Closed += (_, _) => closed = true;
+            Click(Called(view, "Set it up"));
+            LiveAppTests.Until(() => closed);
+            Assert.True(model.FaceAndHands.IsOn);
+            Assert.Contains("set up the face", voice.Asked);
+        }, screen: "set-up/25-face-and-hands");
+        Assert.Null(new SetUpProgress(_folder).Page); // that was not set-up itself
+    }
+
+    [Fact]
+    public void Of_the_most_used_apps_those_that_are_there_are_offered()
+    {
+        string[] installed = ["Excel", "Microsoft Edge", "Some Game", "Word"];
+        var words = new RealYourWords(new Voice.UserFiles(null), _ => { }, () => Voice.AppIndex.Build(installed, installed.ToDictionary(a => a, a => a + ".lnk")));
+        SetUp((view, model, voice) =>
+        {
+            model.Show("set-up/10-your-apps");
+            LiveAppTests.Until(() => model.Apps.Count > 0);
+            Assert.Equal([("Microsoft Edge", "browser"), ("Word", "documents"), ("Excel", "sheets")], model.Apps.Select(a => (a.App.Name, a.App.Say)));
+            Assert.All(model.Apps, a => Assert.False(a.Use.IsOn));
+            model.Apps[0].Use.IsOn = true;
+            LiveAppTests.Until(() => words.Now.Apps.Any(a => a is { Name: "Microsoft Edge", Say: "browser" }));
+            model.Apps[0].Use.IsOn = false;
+            LiveAppTests.Until(() => words.Now.Apps.Count == 0);
+            Assert.Equal("", model.WhyNot);
+        }, words: words);
+        // On a PC with none of them it looks once, and not again and again.
+        var looks = 0;
+        SetUp((view, model, voice) =>
+        {
+            model.Show("set-up/10-your-apps");
+            LiveAppTests.Until(() => looks > 0);
+            Stage.Wait();
+            var before = looks;
+            for (var i = 0; i < 20; i++)
+            {
+                Thread.Sleep(10);
+                Stage.Wait();
+            }
+            Stage.Wait();
+            Assert.Empty(model.Apps);
+            Assert.Equal(before, looks);
+        }, words: new RealYourWords(new Voice.UserFiles(null), _ => { }, () =>
+        {
+            looks++;
+            return Voice.AppIndex.Build([], new Dictionary<string, string>());
+        }));
+    }
+}

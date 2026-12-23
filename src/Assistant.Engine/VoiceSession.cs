@@ -1110,6 +1110,13 @@ public sealed class VoiceSession : IAsyncDisposable
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
+            if (NotInPractice(intent) is { } practised)
+            {
+                refused.Add($"{ContractEnum.ToWire(intent.Action)}: {practised}");
+                Print($"  ({ContractEnum.ToWire(intent.Action)} is not done: {practised})");
+                _pipeline.NotSent(intent.IntentId);
+                continue;
+            }
             // Feedback experiment 1: the field is read right before and after Block 10 types a dictation.
             var follow = _tracker is not null && FeedbackLog.Shows(listening, decision, intent, snapshot);
             if (follow && await _tracker!.BeforeTypingAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false) is { } over)
@@ -1193,9 +1200,52 @@ public sealed class VoiceSession : IAsyncDisposable
     /// <param name="did">What it did, when that was not a step of Block 8.</param>
     private void Remember(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results, ScreenSnapshot? screen, string? did = null)
     {
+        Practice?.Invoke(PracticeRules.Of(speech.Text, [.. results.Select(r => r.Intent).OfType<Intent>()], Options.Act, YesOrNo(speech.Text)));
         if (Activity is null) return;
         if (screen is null ? PasswordHasFocus() : screen.FocusedField?.IsPassword == true) Activity.Leave(speech.UtteranceId);
         else Activity.Heard(speech, results, screen?.FocusedApp.Name ?? "", Options.Act, did);
+    }
+
+    /// <summary>The words into the field of our own window that has the keyboard, as a dictation is typed. Null: not tried.</summary>
+    public Task<bool?> TryTypingAsync(string text)
+    {
+        if (!Options.Act) return Task.FromResult<bool?>(null);
+        var done = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(async () =>
+        {
+            try
+            {
+                var windows = _windows.Platform.Windows;
+                if (windows.ProcessIdOf(windows.Foreground()) != Environment.ProcessId)
+                {
+                    done.SetResult(null);
+                    return;
+                }
+                var snapshot = _screen.CaptureFocus();
+                // As a dictation is.
+                var args = IntentArgs.From(new DictationArgs { Text = text, Verbatim = text, Removed = [], Highlight = [], Format = snapshot.FocusedField?.Kind ?? FieldKind.Other });
+                var intent = Pressed(IntentAction.TypeText, args, Volatile.Read(ref _lastUtteranceId), snapshot.SnapshotId, _clock.NowMs) with { Kind = IntentKind.Dictation, Target = snapshot.FocusedField is { } field ? new IntentTarget(null, field.Name, field.ControlType, snapshot.FocusedApp.Name) : null };
+                var result = await _bus.Publish(intent).ConfigureAwait(false);
+                done.SetResult(result.Status == ActionStatus.Done);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Print($"  ! trying to type: {e.GetType().Name}: {e.Message}");
+                done.SetResult(false);
+            }
+        });
+        return done.Task;
+    }
+
+    /// <summary>Practice is on, and this gets what is heard. Then only what stays in this program's own window is done.</summary>
+    public Action<PracticeHeard>? Practice { get; set; }
+
+    /// <summary>Not in practice; null: it is done. The last look before anything is sent to Block 8.</summary>
+    private string? NotInPractice(Intent intent)
+    {
+        if (Practice is null) return null;
+        var windows = _windows.Platform.Windows;
+        return PracticeRules.WhyNot(intent.Action, windows.ProcessIdOf(windows.Foreground()) == Environment.ProcessId);
     }
 
     private bool PasswordHasFocus()
@@ -1286,6 +1336,11 @@ public sealed class VoiceSession : IAsyncDisposable
                 };
                 Print("");
                 Print($"  Vision: {line}");
+                if (NotInPractice(ready) is not null)
+                {
+                    done.TrySetResult(null);
+                    return;
+                }
                 // A setting (the smile's set_mode listening) moves Part 2's own state as a bar button does.
                 _pipeline.Accept(ready, snapshot);
                 Prepare(snapshot);
@@ -1536,6 +1591,13 @@ public sealed class VoiceSession : IAsyncDisposable
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
+            if (NotInPractice(intent) is { } practised)
+            {
+                Print($"  ({ContractEnum.ToWire(intent.Action)} is not done, and nothing after it: {practised})");
+                _pipeline.Forget(intent.IntentId);
+                _pipeline.NotSent(intent.IntentId);
+                return;
+            }
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try
@@ -1676,6 +1738,11 @@ public sealed class VoiceSession : IAsyncDisposable
             if (ActsOnForeground(intent.Action) && OnOwnConsole() is not null)
             {
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
+                _pipeline.NotSent(intent.IntentId);
+                continue;
+            }
+            if (NotInPractice(intent) is not null)
+            {
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
@@ -1867,6 +1934,7 @@ public sealed class VoiceSession : IAsyncDisposable
             return;
         }
         if (!Options.Act) return;
+        if (Practice is not null) return;
         if (OnOwnConsole() is not null || _pipeline.TypeAgain(pressed, snapshot, IntentSource.Key) is not { } intent)
         {
             _bar?.Notice(id, OnOwnConsole() is null ? "Nothing dictated yet." : "Not typed: the voice console is in front.");

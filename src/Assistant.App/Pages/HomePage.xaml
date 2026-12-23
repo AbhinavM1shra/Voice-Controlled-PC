@@ -25,7 +25,7 @@
           <Button Style="{DynamicResource Button.Primary}" Content="Try again" Command="{Binding Voice.TryAgain}" />
         </t:Buttons>
         <t:Buttons Margin="{DynamicResource Pad.Above}" Style="{StaticResource WhenStarted}">
-          <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" app:Later.IsOff="True" />
+          <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" />
           <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.WithoutCommand="True" Command="{Binding Voice.CheckAgain}" app:Row.CanChange="{Binding Voice.CanCheck}" />
         </t:Buttons>
       </t:Stack>
@@ -35,11 +35,14 @@
       <t:Column>
         <t:Card Title="Get more from it">
           <t:RowList>
+            <t:SettingsRow Title="Finish set-up" app:Later.Works="True" Help="You can finish this later" app:Row.IsThere="{Binding NeedsSetUp}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Go on" Command="{Binding GoOn}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
+            </t:SettingsRow>
             <t:SettingsRow Title="Add names it should know" app:Later.Works="True" Help="It gets names wrong more than other words">
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add names" app:Go.To="settings/06-your-words" />
             </t:SettingsRow>
             <t:SettingsRow Title="Use your face and hands" app:Later.Works="True" Help="Optional. Needs a camera">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:NotYet.WithoutCommand="True" Command="{Binding SetUpFace}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:NotYet.WithoutCommand="True" Command="{Binding SetUpFace}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

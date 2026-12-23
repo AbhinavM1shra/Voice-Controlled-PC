@@ -11,6 +11,6 @@
              Main="Try again" MainTo="set-up/20-practise-a-command-done">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:SayThis Words="“Open Word”" />
-    <t:BarPicture State="NotHeard" Title="Didn’t catch that" Help="Heard “open wood”. Nothing was done" Mode="Commands" />
+    <t:BarPicture State="NotHeard" Title="Didn’t catch that" Help="{Binding NotHeardHelp}" Mode="Commands" />
   </t:Stack>
 </s:SetUpPage>

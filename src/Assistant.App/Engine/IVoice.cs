@@ -141,6 +141,50 @@ internal enum MicrophoneHears
     Nothing,
 }
 
+/// <summary>What became of a sentence in practice.</summary>
+internal enum HeardKind
+{
+    /// <summary>It was no command, or heard too unsurely.</summary>
+    Nothing,
+
+    /// <summary>It would open an app. In practice nothing is opened.</summary>
+    Opens,
+
+    /// <summary>It clicks something in our window.</summary>
+    Clicks,
+
+    ShowsNumbers,
+
+    Types,
+
+    Yes,
+
+    No,
+
+    Other,
+}
+
+/// <summary>A sentence that was heard in practice. It is only for the page that is open: never write it down.</summary>
+/// <param name="What">The app, the button or the typed words.</param>
+/// <param name="Did">What it does, in the words of Activity.</param>
+internal sealed record Heard(string Text, HeardKind Kind, string What = "", string Did = "");
+
+/// <summary>Who practises. Everything comes on the engine's threads, which must not be made to wait.</summary>
+internal interface IPractises
+{
+    /// <summary>How loud the microphone is now, in dB: -60 is quiet, 0 the loudest.</summary>
+    void OnLevel(double decibels);
+
+    void OnHeard(Heard heard);
+
+    /// <summary>The talk key was pressed or let go, or tapped twice.</summary>
+    void OnKey(bool isHeld, bool handsFree);
+
+    /// <summary>What the camera sees, a few times a second while it is on.</summary>
+    /// <param name="light">How light the picture is, from 0 (black) to 1.</param>
+    void OnCamera(bool face, bool hand, double light);
+}
+
 /// <summary>What "Check again" found. Each part was really used a moment ago.</summary>
 /// <param name="Microphone">It gives sound.</param>
 /// <param name="TalkKey">A tap of the key arrives.</param>
@@ -190,6 +234,21 @@ internal interface IVoice
     /// </summary>
     Task<CheckResult?> CheckAsync();
 
+    /// <summary>
+    /// While this is not disposed, only what stays in our own window is done, whatever is said, and <paramref name="who"/> hears
+    /// about each sentence. It stays so when the engine starts again meanwhile.
+    /// </summary>
+    IDisposable Practise(IPractises who);
+
+    /// <summary>It really does what is said. False with --no-act.</summary>
+    bool Acts { get; }
+
+    /// <summary>Types these words into the box of ours that has the keyboard. Null: not tried, as with --no-act; or whether it worked.</summary>
+    Task<bool?> TryTypingAsync(string text);
+
+    /// <summary>What set-up remembers and who the user is; null with pretend data.</summary>
+    SetUpParts? SetUp { get; }
+
     /// <summary>The last lines the engine has printed, the oldest first. They hold spoken words: never write them to a file.</summary>
     IReadOnlyList<string> Lines { get; }
 
@@ -223,7 +282,7 @@ internal interface IVoice
     /// <summary>Opens or closes a small window with what the camera sees. <see cref="VoiceNow.IsCameraShown"/> says when that is done.</summary>
     void ShowCamera(bool on);
 
-    /// <summary>Measures again how the user moves head and face. The screen says what to do.</summary>
+    /// <summary>Measures again how the user moves head and face. The screen says what to do. When the camera is only just being turned on, it does that then.</summary>
     void SetUpFace();
 
     /// <summary>

@@ -365,8 +365,17 @@ public class AccessTests
                 (on, top) = (Focused, Window.GetWindow((DependencyObject)Keyboard.FocusedElement));
                 Press(Key.Escape);
             });
-            // This waits until the window on top is closed.
-            Press(Key.Enter);
+            // This waits until the window on top is closed, as in the app.
+            var show = Windows.ShowOnTop;
+            Windows.ShowOnTop = opened => opened.ShowDialog();
+            try
+            {
+                Press(Key.Enter);
+            }
+            finally
+            {
+                Windows.ShowOnTop = show;
+            }
             Assert.Equal("See all licences", on);
             Assert.IsType<DialogWindow>(top);
             Assert.Equal("Open", Focused);

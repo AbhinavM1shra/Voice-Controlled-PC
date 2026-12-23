@@ -33,6 +33,14 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
     }
 
+    public IDisposable Practise(IPractises who) => throw new NotSupportedException();
+
+    public bool Acts => false;
+
+    public Task<bool?> TryTypingAsync(string text) => Task.FromResult<bool?>(null);
+
+    public SetUpParts? SetUp => null;
+
     public Task<CheckResult?> CheckAsync() => Task.FromResult<CheckResult?>(null);
 
     public IReadOnlyList<string> Lines => [];

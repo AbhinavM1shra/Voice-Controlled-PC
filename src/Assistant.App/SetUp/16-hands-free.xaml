@@ -1,6 +1,7 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="2"
              Heading="Tap it twice to go hands-free"
@@ -12,9 +13,10 @@
       <t:BigKey Content="{Binding TalkKey}" />
       <t:BigKey Content="{Binding TalkKey}" />
     </t:Stack>
-    <t:BarPicture State="Listening" Title="Listening" Help="{Binding TalkKey, StringFormat=Hands-free is on. Tap {0} twice to stop}" Mode="Commands" />
+    <t:BarPicture State="{Binding HandsFreeState}" Title="{Binding HandsFreeTitle}" Help="{Binding HandsFreeHelp}" Mode="Commands" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:DoneLine Text="Two taps work" app:Row.IsThere="{Binding HasTappedTwice}" />
         <t:DoneLine Text="It ignores other people’s voices" />
         <t:DoneLine Text="“Go to sleep” pauses it" />
         <t:DoneLine Text="“Wake up” starts it again" />

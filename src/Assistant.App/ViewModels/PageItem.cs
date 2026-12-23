@@ -22,6 +22,13 @@ internal sealed class PageItem(string name, string screen, string? icon, Func<Se
 
     public string Name => name;
 
+    /// <summary>The user has another name now.</summary>
+    public void Rename(string now)
+    {
+        name = now;
+        Changed("");
+    }
+
     public string Screen => screen;
 
     public Geometry? Icon => icon is null ? null : (Geometry)Application.Current.FindResource(icon);

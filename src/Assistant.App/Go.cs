@@ -49,7 +49,7 @@ internal static class Go
         if (screen.StartsWith("set-up", StringComparison.Ordinal))
         {
             if (ScreenList.Find(screen) is not { IsBuilt: true }) return false;
-            SetUpWindow.Show(from, screen, shell.App);
+            SetUpWindow.Show(from, shell.SetUpAt(screen));
             return true;
         }
 
@@ -65,7 +65,7 @@ internal static class Go
 
     private static bool OpenFromSetUp(SetUpView setUp, string screen)
     {
-        if (setUp.Open(screen)) return true;
+        if (setUp.SetUp.Go(screen)) return true;
         if (screen != MainView.Home) return false;
         // Without a window there is nothing to close: that is a picture or a test.
         (Window.GetWindow(setUp) as SetUpWindow)?.GoHome();

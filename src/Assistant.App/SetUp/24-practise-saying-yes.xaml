@@ -16,17 +16,17 @@
       <t:Stack Gap="{DynamicResource Gap.Cards}">
         <t:Stack Gap="{DynamicResource Gap.Label}">
           <TextBlock Style="{DynamicResource Text.Title}" Text="Send this email?" TextWrapping="Wrap" />
-          <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="This clicks Send in Mail. The button is outlined on your screen." TextWrapping="Wrap" />
+          <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding AskHelp}" TextWrapping="Wrap" />
         </t:Stack>
         <t:Buttons>
-          <Button t:Stack.Fill="True" Style="{DynamicResource Button.Secondary}" HorizontalAlignment="Stretch" Content="Cancel" app:NotYet.Tip="True" />
-          <Button t:Stack.Fill="True" Style="{DynamicResource Button.Primary}" HorizontalAlignment="Stretch" Content="Yes, send" app:NotYet.Tip="True" />
+          <Button t:Stack.Fill="True" Style="{DynamicResource Button.Secondary}" HorizontalAlignment="Stretch" Content="Cancel" app:NotYet.WithoutCommand="True" Command="{Binding SayNo}" />
+          <Button t:Stack.Fill="True" Style="{DynamicResource Button.Primary}" HorizontalAlignment="Stretch" Content="Yes, send" app:NotYet.WithoutCommand="True" Command="{Binding SayYes}" />
         </t:Buttons>
         <t:Stack Gap="{DynamicResource Gap.Buttons}">
-          <ProgressBar Style="{DynamicResource ProgressBar.Thin}" Maximum="100" Value="66" AutomationProperties.Name="Time left to answer" />
+          <ProgressBar Style="{DynamicResource ProgressBar.Thin}" Maximum="100" Value="66" AutomationProperties.Name="Time left to answer" app:Row.IsThere="{Binding IsPretend}" />
           <t:Controls>
-            <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Say “yes” or “no”" TextWrapping="Wrap" />
-            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Closes in 6 seconds" TextWrapping="Wrap" />
+            <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding AskSays}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Closes in 6 seconds" TextWrapping="Wrap" app:Row.IsThere="{Binding IsPretend}" />
           </t:Controls>
         </t:Stack>
       </t:Stack>

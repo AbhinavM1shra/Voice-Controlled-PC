@@ -19,7 +19,7 @@ public sealed class LaterTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("settings/01-home", "Check again|Add names|Set up")]
+    [InlineData("settings/01-home", "Practise again|Check again|Add names|Set up")]
     [InlineData("settings/10-updates", "Open")]
     [InlineData("settings/03-features", "Longer requests|Face and hands|Dictation|Point and say “click this”|Lists and bold by voice")]
     [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
@@ -37,7 +37,7 @@ public sealed class LaterTests : IDisposable
         Assert.Equal(screen == "settings/07-face-and-hands" ? "Face and hands is off. You can turn it on in Features." : null, note);
         Assert.Equal(works, string.Join('|', Controls(page).Where(c => c is { IsEnabled: true, IsVisible: true }).Select(Hands.NameOf)));
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
-        Assert.Equal(screen == "settings/06-your-words", off.Count == 0);
+        Assert.Equal(screen is "settings/06-your-words" or "settings/01-home", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
         var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept").ToList();
         Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));
@@ -52,11 +52,6 @@ public sealed class LaterTests : IDisposable
         Assert.DoesNotContain("Longer requests", texts);
         Assert.Empty(Look.All<ProgressBar>(stage.View));
         Assert.Contains($"Version {typeof(App).Assembly.GetName().Version!.ToString(3)}", texts);
-        Assert.All((string[])["Practise again"], words =>
-        {
-            var button = Hands.Called(stage.View, words);
-            Assert.Equal((false, (object)"Coming later", true), (button.IsEnabled, button.ToolTip, ToolTipService.GetShowOnDisabled(button)));
-        });
     });
 
     [Theory]

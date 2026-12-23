@@ -203,7 +203,10 @@ public class ControlTests
     public void The_password_field_gives_nothing_away()
     {
         var own = typeof(PasswordField).GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => m is not MethodInfo { IsSpecialName: true }).Select(m => m.Name).Order();
-        Assert.Equal([".ctor", "Clear", "HasText", "HasTextProperty", "OnApplyTemplate"], own);
+        Assert.Equal([".ctor", "Clear", "HasText", "HasTextProperty", "OnApplyTemplate", "Password"], own);
+        // It can be asked for, and only that: nothing can be bound to it.
+        Assert.Null(typeof(PasswordField).GetField("PasswordProperty"));
+        Assert.False(typeof(PasswordField).GetProperty("Password")!.CanWrite);
         var fields = typeof(PasswordField).GetFields(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(f => f.FieldType);
         Assert.DoesNotContain(fields, t => t == typeof(string) || t == typeof(System.Security.SecureString));
     }

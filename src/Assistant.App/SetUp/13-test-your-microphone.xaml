@@ -14,11 +14,13 @@
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
         <ComboBox Width="{DynamicResource Size.DropDownLong}" HorizontalAlignment="Left" AutomationProperties.Name="Microphone" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" />
-        <t:SoundBars Style="{DynamicResource SoundBars.Large}" />
-        <t:DoneLine Text="It can hear you" />
+        <t:SoundBars Style="{DynamicResource SoundBars.Large}" app:Row.IsThere="{Binding IsPretend}" />
+        <t:SoundBars Style="{DynamicResource SoundBars.Large}" Levels="{Binding Levels}" app:Row.IsThere="{Binding IsReal}" />
+        <t:DoneLine Text="It can hear you" app:Row.IsThere="{Binding HearsYou}" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding HeardWords}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" app:Row.IsThere="{Binding IsReal}" />
       </t:Stack>
     </t:Card>
-    <t:Controls>
+    <t:Controls app:Row.IsThere="{Binding IsPretend}">
       <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Can you hear its sounds too?" TextWrapping="Wrap" />
       <Button Style="{DynamicResource Button.SecondarySmall}" Content="Play a sound" app:NotYet.Tip="True" />
     </t:Controls>

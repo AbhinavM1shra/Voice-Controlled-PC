@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Assistant.App.Pretend;
 using Assistant.App.ViewModels;
@@ -23,11 +24,21 @@ public partial class SetUpView : UserControl
     }
 
     /// <param name="app">What the main window shows too: a choice made here is there as well.</param>
-    internal SetUpView(string screen, PretendApp app)
+    internal SetUpView(string screen, PretendApp app) : this(screen, new SetUpViewModel(app))
+    {
+    }
+
+    internal SetUpView(string screen, SetUpViewModel setUp)
     {
         InitializeComponent();
-        _setUp = new SetUpViewModel(app);
+        _setUp = setUp;
         DataContext = _setUp;
+        if (setUp is RealSetUp real)
+        {
+            // The password stays in its field: it is only read when a button wants it.
+            real.Password = () => InTree<PasswordField>(real.Current!)?.Password ?? "";
+            real.Inside = () => this;
+        }
         // Not only a button opens a page: one moves on when its switches are on.
         _setUp.PropertyChanged += (_, e) =>
         {
@@ -52,18 +63,29 @@ public partial class SetUpView : UserControl
     internal static double Hurry { get; set; } = 1;
 
     /// <summary>Opens a page. Returns false when it is not a page of set-up.</summary>
-    internal bool Open(string screen) => _setUp.Open(screen);
+    internal bool Open(string screen)
+    {
+        if (_setUp is not RealSetUp real) return _setUp.Open(screen);
+        if (Screens.ScreenList.Find(screen) is null) return false;
+        real.Show(screen);
+        return true;
+    }
+
+    private static T? InTree<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as T ?? InTree<T>(child)) is { } found) return found;
+        }
+        return null;
+    }
 
     private void ShowPage(SetUpPage page)
     {
         Steps.Visibility = page.Step < 0 ? Visibility.Collapsed : Visibility.Visible;
-        Back.Visibility = Show(page.BackTo);
-        Other.Visibility = Show(page.Other);
-        Main.Visibility = Show(page.Main);
         Watch();
         if (IsLoaded) GoToPage();
-
-        static Visibility Show(string? words) => words is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Pane);
@@ -84,7 +106,8 @@ public partial class SetUpView : UserControl
     private void Watch()
     {
         _timer.Stop();
-        if (_setUp.Current?.MovesOnTo is null || !IsLoaded || Window.GetWindow(this) is null) return;
+        // The real pages move on when something has happened.
+        if (_setUp.IsReal || _setUp.Current?.MovesOnTo is null || !IsLoaded || Window.GetWindow(this) is null) return;
         _timer.Interval = TimeSpan.FromSeconds(_setUp.Current.MovesOnAfter / Hurry);
         _timer.Start();
     }

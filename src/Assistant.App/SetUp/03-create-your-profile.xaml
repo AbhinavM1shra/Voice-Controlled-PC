@@ -1,29 +1,32 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="0"
-             Heading="Create your profile"
-             Subheading="It works without the internet. No email needed."
+             Heading="{Binding CreateHeading}"
+             Subheading="{Binding CreateHelp}"
              Remark="Only this PC knows your password. If you forget it, Windows can confirm it’s you."
              BackTo="set-up/02-sign-in"
-             Main="Create" MainTo="set-up/04-checking-your-pc">
+             Main="{Binding CreateMain}" MainTo="set-up/04-checking-your-pc">
   <t:Card>
     <t:Stack Gap="{DynamicResource Gap.Cards}">
-      <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Controls}">
+      <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Controls}" app:Row.IsThere="{Binding IsNewProfile}">
         <t:Stack t:Stack.Fill="True" Gap="{DynamicResource Gap.Label}">
           <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Your name" />
-          <TextBox AutomationProperties.Name="Your name" Text="{Binding NewName}" />
+          <TextBox AutomationProperties.Name="Your name" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" />
         </t:Stack>
         <t:Stack t:Stack.Fill="True" Gap="{DynamicResource Gap.Label}">
           <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Profile ID" />
-          <TextBox AutomationProperties.Name="Profile ID" Text="{Binding NewId}" />
+          <TextBox AutomationProperties.Name="Profile ID" Text="{Binding NewId, UpdateSourceTrigger=PropertyChanged}" />
         </t:Stack>
       </t:Stack>
       <t:Stack Gap="{DynamicResource Gap.Label}">
         <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Password" />
-        <t:PasswordField AutomationProperties.Name="Password" />
+        <t:PasswordField AutomationProperties.Name="Password" AutomationProperties.HelpText="{Binding PasswordHint}" />
+        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding PasswordHint}" TextWrapping="Wrap" app:Row.IsThere="{Binding IsReal}" />
       </t:Stack>
+      <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
       <CheckBox Style="{DynamicResource TickBox}" Content="Stay signed in on this PC" IsChecked="{Binding StaySignedIn.IsOn}" />
     </t:Stack>
   </t:Card>

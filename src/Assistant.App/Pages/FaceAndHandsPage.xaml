@@ -11,7 +11,7 @@
         <t:RowList>
           <t:SettingsRow Title="Camera" app:Later.Works="True" Help="No images are saved" app:Row.Says="{Binding Camera.Says}">
             <t:Controls>
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/14-test-your-camera" app:Later.IsOff="True" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/14-test-your-camera" app:Row.CanChange="{Binding CanUseCamera}" />
               <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Camera.Options}" SelectedItem="{Binding Camera.Selected}" app:Later.IsWide="True" app:Row.CanChange="{Binding Camera.CanChange}" />
             </t:Controls>
           </t:SettingsRow>

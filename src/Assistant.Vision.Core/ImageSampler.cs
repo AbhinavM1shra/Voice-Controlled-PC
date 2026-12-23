@@ -9,6 +9,21 @@ public sealed record VideoFrame(byte[] Bgra, int Width, int Height, int Stride, 
 {
     /// <summary>When the frame reached the lane (the app clock); TMs is when the camera took it. Step 9: the camera's own delay.</summary>
     public long ArrivedTMs { get; init; } = TMs;
+
+    /// <summary>How light the picture is on average, from 0 (black) to 1, from a few hundred of its pixels.</summary>
+    public double Light()
+    {
+        const int across = 24, down = 16;
+        if (Width <= 0 || Height <= 0) return 0;
+        var sum = 0L;
+        for (var i = 0; i < down; i++)
+            for (var j = 0; j < across; j++)
+            {
+                var at = (Height * (2 * i + 1) / (2 * down)) * Stride + (Width * (2 * j + 1) / (2 * across)) * 4;
+                sum += Bgra[at] + 2 * Bgra[at + 1] + Bgra[at + 2]; // green counts most, as for the eye
+            }
+        return sum / (across * down * 4 * 255.0);
+    }
 }
 
 /// <summary>

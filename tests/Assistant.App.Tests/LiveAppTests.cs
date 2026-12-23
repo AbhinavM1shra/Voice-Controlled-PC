@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using Assistant.App.Engine;
 using Assistant.App.Saved;
 using Assistant.App.Screens;
+using Assistant.App.SetUp;
 using Assistant.App.Tray;
 using Assistant.Theme;
 
@@ -401,14 +402,107 @@ public class LiveAppTests
     /// <summary>A file that is not there yet, and that nobody else uses.</summary>
     private static string NoFile() => Path.Combine(Directory.CreateTempSubdirectory("assistant-app-tests-").FullName, "settings.json");
 
-    private static void Live(Action<LiveApp, FakeVoice, FakeWindows, List<bool>> check, Task? stopping = null, SettingsFile? settings = null)
+    private static SetUpParts Parts() => new(new SetUpProgress(null), new OwnProfile(null, 1000), new NoWindowsUser(), () => new TaskCompletionSource<PcLook>().Task);
+
+    private sealed class NoWindowsUser : IWindowsUser
+    {
+        public Task<string?> ConfirmAsync(nint window, string why) => throw new NotSupportedException();
+    }
+
+    /// <summary>Part B, step 1: at the first start set-up comes, once, and the app works without it, too.</summary>
+    [Fact]
+    public void Set_up_opens_first_and_can_be_closed_and_finished_later()
+    {
+        var parts = Parts();
+        Live((app, voice, windows, _) =>
+        {
+            app.Open();
+            Until(() => app.SetUp?.IsVisible == true);
+            Assert.False(app.Window.IsVisible);
+            Until(() => voice.Asked.Contains("start")); // its tests need the engine
+            Assert.NotNull(voice.Practises); // and nothing that is said counts outside
+            app.Open(); // opened again from the icon
+            Assert.Single(System.Windows.Application.Current.Windows.OfType<SetUpWindow>(), w => w.IsVisible);
+            app.SetUp!.Close();
+            Assert.True(app.Window.IsVisible);
+            Assert.Null(voice.Practises);
+            Stage.Wait();
+            var row = Look.All<SettingsRow>(app.Window).Single(r => r.Title == "Finish set-up");
+            Assert.Equal((true, "You can finish this later"), (row.IsVisible, row.Help));
+            Assert.Equal(["start"], voice.Asked);
+            app.Open(); // not a second time by itself
+            Assert.Null(app.SetUp);
+            parts.Progress.Finish();
+            Assert.False(row.IsVisible);
+        }, setUp: parts);
+        // The next start, and one where it was not to open.
+        Live((app, voice, _, _) =>
+        {
+            app.Open();
+            Assert.True(app.Window.IsVisible);
+            Assert.Null(app.SetUp);
+        }, setUp: parts);
+        Live((app, voice, _, _) =>
+        {
+            app.Open();
+            Assert.True(app.Window.IsVisible);
+            Assert.Null(app.SetUp);
+        }, setUp: Parts(), skips: true);
+    }
+
+    /// <summary>Part B, step 2: signed out the main window is gone and it doesn't listen, until the password is there.</summary>
+    [Fact]
+    public async Task Signed_out_it_only_shows_the_sign_in()
+    {
+        var parts = Parts();
+        Assert.Null(await parts.Profile.CreateAsync("Asha", "asha", "blue-kettle-7", stay: true));
+        parts.Progress.Finish();
+        Live((app, voice, _, _) =>
+        {
+            app.Open();
+            Until(() => voice.Asked.Contains("start"));
+            Stage.Wait();
+            Assert.Contains(Look.All<System.Windows.Controls.TextBlock>(app.Window), t => t.Text.EndsWith(", Asha", StringComparison.Ordinal));
+            Assert.Equal("Asha", app.Window.View.Shell.Profile!.Name);
+            parts.Profile.SignOut();
+            Until(() => app.SetUp?.IsVisible == true);
+            Assert.False(app.Window.IsVisible);
+            Assert.Equal(("set-up/02-sign-in", true), (app.SetUp!.View.SetUp.CurrentScreen, voice.Asked.Contains("pause")));
+            // Closed, it is only away: the app is not open without the password.
+            app.SetUp.Close();
+            Assert.False(app.SetUp.IsVisible);
+            Assert.NotNull(voice.Practises);
+            app.Open();
+            Assert.True(app.SetUp.IsVisible);
+            Assert.False(app.Window.IsVisible);
+            Stage.Wait();
+            Look.All<System.Windows.Controls.PasswordBox>(app.SetUp).Single().Password = "blue-kettle-7";
+            Hands.Click(Hands.Called(app.SetUp.View, "Sign in"));
+            Until(() => app.Window.IsVisible);
+            Until(() => voice.Asked.Contains("resume"));
+            Assert.Null(app.SetUp);
+            Assert.Null(voice.Practises);
+        }, setUp: parts);
+        // The next start asks first, and doesn't listen before.
+        parts.Profile.SignOut();
+        Live((app, voice, _, _) =>
+        {
+            app.Open();
+            Until(() => app.SetUp?.IsVisible == true);
+            Stage.Wait();
+            Assert.DoesNotContain("start", voice.Asked);
+            Assert.False(app.Window.IsVisible);
+        }, setUp: parts);
+    }
+
+    private static void Live(Action<LiveApp, FakeVoice, FakeWindows, List<bool>> check, Task? stopping = null, SettingsFile? settings = null, SetUpParts? setUp = null, bool skips = false)
     {
         using var windows = new FakeWindows();
         Wpf.Run(() =>
         {
-            var voice = new FakeVoice(VoiceState.Ready) { Stopping = stopping ?? Task.CompletedTask };
+            var voice = new FakeVoice(VoiceState.Ready) { Stopping = stopping ?? Task.CompletedTask, SetUp = setUp };
             var ended = new List<bool>();
-            var app = new LiveApp(voice, new LiveSettings(settings ?? SettingsFile.Open(NoFile()), voice), null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500), LongestStopWithWindows = TimeSpan.FromMilliseconds(300) };
+            var app = new LiveApp(voice, new LiveSettings(settings ?? SettingsFile.Open(NoFile()), voice), null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500), LongestStopWithWindows = TimeSpan.FromMilliseconds(300), SkipsSetUp = skips };
             try
             {
                 check(app, voice, windows, ended);

@@ -20,7 +20,7 @@ public partial class MainWindow : Window
         WindowFrame.Attach(this, view, view.TitleBar);
         InputBindings.Add(new KeyBinding(new RelayCommand(view.GoToSearch), Key.F, ModifierKeys.Control));
 #if DEBUG
-        ProblemList.Attach(this, screen => SetUpWindow.Show(this, screen, view.Shell.App));
+        ProblemList.Attach(this, screen => SetUpWindow.Show(this, view.Shell.SetUpAt(screen)));
 #endif
     }
 

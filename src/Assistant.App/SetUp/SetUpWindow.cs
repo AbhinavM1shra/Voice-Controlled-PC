@@ -1,5 +1,5 @@
 using System.Windows;
-using Assistant.App.Pretend;
+using Assistant.App.ViewModels;
 
 namespace Assistant.App.SetUp;
 
@@ -17,6 +17,11 @@ internal sealed class SetUpWindow : Window
         SetResourceReference(BackgroundProperty, "Brush.Surface.Canvas");
         Content = view;
         WindowFrame.Attach(this, view, view.TitleBar);
+        if (view.SetUp is RealSetUp real)
+        {
+            real.Ended += Close;
+            Closed += (_, _) => real.Close();
+        }
 #if DEBUG
         ProblemList.Attach(this, screen => view.Open(screen));
 #endif
@@ -25,9 +30,9 @@ internal sealed class SetUpWindow : Window
     public SetUpView View { get; }
 
     /// <summary>Opens set-up on top of the main window, at one page, with the same settings.</summary>
-    public static void Show(DependencyObject from, string screen, PretendApp app)
+    public static void Show(DependencyObject from, SetUpView view)
     {
-        var window = new SetUpWindow(new SetUpView(screen, app));
+        var window = new SetUpWindow(view);
         if (GetWindow(from) is { } owner) (window.Owner, window.WindowStartupLocation) = (owner, WindowStartupLocation.CenterOwner);
         Windows.ShowOnTop(window);
     }

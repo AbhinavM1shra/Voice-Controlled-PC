@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
+using Assistant.App.SetUp;
 
 namespace Assistant.App.ViewModels;
 
@@ -13,14 +14,23 @@ internal sealed class HomeViewModel : Observable
 {
     private readonly PretendApp _app;
     private readonly LiveSettings? _live;
+    private readonly SetUpParts? _setUp;
 
     /// <param name="live">The real settings; null with pretend data.</param>
-    /// <param name="open">Opens another page.</param>
-    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live, Action<string> open)
+    /// <param name="setUp">How far set-up is, and who the user is; null with pretend data.</param>
+    /// <param name="setUpAt">Makes set-up at one page.</param>
+    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live, SetUpParts? setUp, Func<string, SetUpView> setUpAt)
     {
-        (_app, Voice, _live) = (app, voice, live);
+        (_app, Voice, _live, _setUp) = (app, voice, live, setUp);
         if (live is null) return;
-        SetUpFace = new RelayCommand(() => open("settings/07-face-and-hands"));
+        SetUpFace = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/25-face-and-hands")));
+        GoOn = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/01-welcome")));
+        if (setUp is not null)
+        {
+            var window = Dispatcher.CurrentDispatcher;
+            setUp.Progress.Changed += () => Changed("");
+            setUp.Profile.Changed += () => window.BeginInvoke(() => Changed(""));
+        }
         live.ProblemChanged += () => Changed("");
         // The window can stay open the whole day.
         new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => Changed(nameof(Greeting)), Dispatcher.CurrentDispatcher).Start();
@@ -31,13 +41,20 @@ internal sealed class HomeViewModel : Observable
     /// <summary>Null with pretend data.</summary>
     public ICommand? SetUpFace { get; }
 
+    /// <summary>Opens set-up where it was left.</summary>
+    public ICommand? GoOn { get; }
+
+    /// <summary>Set-up was closed before its end.</summary>
+    public bool NeedsSetUp => _setUp is { Progress.IsFinished: false };
+
     /// <summary>What went wrong with the settings, if anything did.</summary>
     public string? Problem => _live?.Problem;
 
     public bool HasProblem => Problem is not null;
 
     /// <summary>With pretend data also the name of the pretend person.</summary>
-    public string Greeting => _live is null ? $"{_app.Greeting}, {_app.UserName}" : GreetingAt(DateTime.Now);
+    public string Greeting => _live is null ? $"{_app.Greeting}, {_app.UserName}"
+        : _setUp?.Profile is { IsSignedIn: true, Name: var name } ? $"{GreetingAt(DateTime.Now)}, {name}" : GreetingAt(DateTime.Now);
 
     internal static string GreetingAt(DateTime time) => time.Hour switch
     {
@@ -339,19 +356,118 @@ internal sealed class UpdatesViewModel(PretendApp app, bool isReal = false)
 }
 
 /// <summary>Your profile: who is signed in, and how.</summary>
-internal sealed class ProfileViewModel(PretendApp app)
+internal class ProfileViewModel(PretendApp app) : Observable
 {
-    public string Name => app.UserName;
+    public virtual bool IsReal => false;
 
-    public string Letter => app.UserName[..1];
+    public virtual string Name => app.UserName;
 
-    public string Id => app.UserId;
+    public string Letter => Name[..1].ToUpperInvariant();
+
+    public virtual string Id => app.UserId;
 
     public Switch SignInWithWindows => app.SignInWithWindows;
 
-    public Switch StaySignedIn => app.StaySignedIn;
+    public virtual Switch StaySignedIn => app.StaySignedIn;
 
     public Switch Sync => app.Sync;
+
+    /// <summary>There is a profile; else the page only offers to make one.</summary>
+    public virtual bool Exists => true;
+
+    public bool IsMissing => !Exists;
+
+    public virtual string Kept => "Kept on this PC only";
+
+    /// <summary>Null with pretend data, as the others.</summary>
+    public ICommand? Rename { get; protected init; }
+
+    public ICommand? ChangePassword { get; protected init; }
+
+    public ICommand? SignOut { get; protected init; }
+
+    public ICommand? Create { get; protected init; }
+
+    public ICommand? Delete { get; protected init; }
+}
+
+/// <summary>The profile of this PC.</summary>
+internal sealed class RealProfileViewModel : ProfileViewModel
+{
+    private readonly IProfile _profile;
+
+    public RealProfileViewModel(PretendApp app, SetUpParts parts, Func<string, SetUpView> setUpAt) : base(app)
+    {
+        _profile = parts.Profile;
+        StaySignedIn = new Switch(_profile.StaysSignedIn);
+        StaySignedIn.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) _profile.StaysSignedIn = StaySignedIn.IsOn;
+        };
+        var window = Dispatcher.CurrentDispatcher;
+        _profile.Changed += () => window.BeginInvoke(() =>
+        {
+            StaySignedIn.IsOn = _profile.StaysSignedIn;
+            Changed("");
+        });
+        Rename = new RelayCommand<DependencyObject>(from => DialogWindow.Show(from, "profile", new ProfileView { DataContext = new RenameViewModel(_profile) }, ProfileView.Size));
+        ChangePassword = new RelayCommand<DependencyObject>(from => DialogWindow.Show(from, "password", new PasswordView(_profile), PasswordView.Size));
+        SignOut = new RelayCommand(_profile.SignOut);
+        Create = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/03-create-your-profile")));
+        Delete = new RelayCommand<DependencyObject>(from =>
+        {
+            if (AskView.Ask(from, "Delete your profile?", "Your name, ID and password are deleted. Your words and settings stay: “Forget everything it learned” in Privacy deletes the words.", "Delete")) _profile.Delete();
+        });
+    }
+
+    public override bool IsReal => true;
+
+    public override string Name => Exists ? _profile.Name : "No profile yet";
+
+    public override string Id => _profile.Id;
+
+    public override Switch StaySignedIn { get; }
+
+    public override bool Exists => _profile.Exists;
+
+    public override string Kept => Exists ? base.Kept : "It keeps your words apart from other people’s on this PC";
+}
+
+/// <summary>Another name or profile ID.</summary>
+internal sealed class RenameViewModel(IProfile profile) : Observable
+{
+    private string _name = profile.Name, _id = profile.Id, _whyNot = "";
+
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            if (Set(ref _name, value)) WhyNot = "";
+        }
+    }
+
+    public string Id
+    {
+        get => _id;
+        set
+        {
+            if (Set(ref _id, value)) WhyNot = "";
+        }
+    }
+
+    public string WhyNot
+    {
+        get => _whyNot;
+        private set => Set(ref _whyNot, value);
+    }
+
+    /// <summary>False: <see cref="WhyNot"/> says why not.</summary>
+    public bool Save()
+    {
+        WhyNot = profile.Rename(Name, Id) ?? "";
+        return WhyNot.Length == 0;
+    }
 }
 
 /// <summary>Change gestures: which ones are on.</summary>

@@ -1,17 +1,36 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="2"
              Heading="Test your camera"
-             Subheading="Sit so your face and one hand are in the frame."
+             Subheading="{Binding CameraHelp}"
              Remark="No images are saved."
              BackTo="set-up/13-test-your-microphone"
              Other="Skip" OtherTo="set-up/15-talk-key"
              Main="Next" MainTo="set-up/15-talk-key">
   <t:Stack Gap="{DynamicResource Gap.Page}">
-    <t:CameraPicture />
-    <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Results}" HorizontalAlignment="Center">
+    <t:CameraPicture app:Row.IsThere="{Binding IsPretend}" />
+    <t:Card app:Row.IsThere="{Binding IsReal}">
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding CameraSays}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" app:Row.IsThere="{Binding HasCameraSays}" />
+        <t:Repeater ItemsSource="{Binding CameraLines}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <t:Stack Gap="{DynamicResource Gap.Controls}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </t:Repeater>
+        <Button Style="{DynamicResource Button.Secondary}" Content="{Binding ShowCameraName}" HorizontalAlignment="Left" Command="{Binding ShowCamera}" />
+      </t:Stack>
+    </t:Card>
+    <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Results}" HorizontalAlignment="Center" app:Row.IsThere="{Binding IsPretend}">
       <t:DoneLine Text="Face found" />
       <t:DoneLine Text="Hand found" />
       <t:DoneLine Text="Enough light" />

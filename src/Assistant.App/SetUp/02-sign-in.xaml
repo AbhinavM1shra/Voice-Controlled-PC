@@ -7,14 +7,14 @@
              Heading="Sign in"
              Subheading="Your profile keeps your words and settings on this PC."
              BackTo="set-up/01-welcome"
-             Other="Create a profile" OtherTo="set-up/03-create-your-profile"
+             Other="{Binding CreateName}" OtherTo="set-up/03-create-your-profile"
              Main="Sign in" MainTo="set-up/04-checking-your-pc">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
         <t:Stack Gap="{DynamicResource Gap.Label}">
           <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Profile ID" />
-          <TextBox AutomationProperties.Name="Profile ID" Text="{Binding UserId}" />
+          <TextBox AutomationProperties.Name="Profile ID" Text="{Binding UserId, UpdateSourceTrigger=PropertyChanged}" />
         </t:Stack>
         <t:Stack Gap="{DynamicResource Gap.Label}">
           <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Password" />

@@ -17,6 +17,6 @@
         </ItemsControl.ItemTemplate>
       </t:Repeater>
     </t:Card>
-    <ProgressBar Maximum="100" Value="40" AutomationProperties.Name="Checking your PC" />
+    <ProgressBar Maximum="100" Value="{Binding CheckingPercent, Mode=OneWay}" AutomationProperties.Name="Checking your PC" />
   </t:Stack>
 </s:SetUpPage>

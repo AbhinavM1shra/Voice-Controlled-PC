@@ -70,7 +70,7 @@ public sealed class WindowsCameras : ICameras
     }
 
     // As the lane does it (Assistant.Vision.Camera): only those that give a coloured picture.
-    private static async Task<IReadOnlyList<string>> ReadAsync()
+    internal static async Task<IReadOnlyList<string>> ReadAsync()
     {
         try
         {

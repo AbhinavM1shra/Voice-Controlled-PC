@@ -41,6 +41,33 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void WokeUp() => Asked.Add("check");
 
+    /// <summary>Who practises now; null: nobody.</summary>
+    public IPractises? Practises { get; private set; }
+
+    public IDisposable Practise(IPractises who)
+    {
+        Practises = who;
+        return new End(this);
+    }
+
+    private sealed class End(FakeVoice voice) : IDisposable
+    {
+        public void Dispose() => voice.Practises = null;
+    }
+
+    public bool Acts { get; set; } = true;
+
+    /// <summary>What typing a test sentence gives.</summary>
+    public bool? Types { get; set; } = true;
+
+    public Task<bool?> TryTypingAsync(string text)
+    {
+        Asked.Add($"type {text}");
+        return Task.FromResult(Types);
+    }
+
+    public SetUpParts? SetUp { get; init; }
+
     /// <summary>What the next check finds.</summary>
     public TaskCompletionSource<CheckResult?> Finds { get; set; } = new();
 

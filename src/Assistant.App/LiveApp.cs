@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Saved;
+using Assistant.App.SetUp;
 using Assistant.App.Tray;
 using Assistant.App.ViewModels;
 using Assistant.Theme;
@@ -32,11 +33,7 @@ internal sealed class LiveApp
         (_voice, _settings, _copy, _end) = (voice, settings, copy, end);
         _window = new MainWindow(new MainView(MainView.Home, Examples(), voice, settings));
         settings.Window?.Apply(_window, new Size(_window.MinWidth, _window.MinHeight));
-        _window.ContentRendered += (_, _) =>
-        {
-            // This can come after a very quick Quit.
-            if (!_quitting) _voice.Start();
-        };
+        _window.ContentRendered += (_, _) => StartVoice();
         _window.Closing += (_, e) =>
         {
             if (_quitting) return;
@@ -56,6 +53,76 @@ internal sealed class LiveApp
         var ours = _window.Dispatcher;
         if (_copy is not null) _copy.Opened += () => ours.BeginInvoke(Open);
         _voice.OpenAsked += () => ours.BeginInvoke(Open);
+        if (_voice.SetUp is { } people) people.Profile.Changed += () => ours.BeginInvoke(OnProfile);
+    }
+
+    /// <summary>Set-up doesn't open by itself, also when it is not finished. For tests.</summary>
+    public bool SkipsSetUp { get; init; }
+
+    private SetUpWindow? _setUp;
+    private bool _started, _wasOffered, _pausedAtTheDoor;
+
+    internal SetUpWindow? SetUp => _setUp;
+
+    private bool MustSignIn => _voice.SetUp is { Profile: { Exists: true, IsSignedIn: false } };
+
+    private void StartVoice()
+    {
+        // This can come after a very quick Quit. Without a signed-in user it does not listen.
+        if (_quitting || _started || MustSignIn && _voice.SetUp is { Progress.IsFinished: true }) return;
+        _started = true;
+        _voice.Start();
+    }
+
+    /// <summary>The set-up window has to be there, and not the main one: nobody is signed in, or set-up was never finished and is offered once.</summary>
+    private SetUpFor? WantsSetUp => _voice.SetUp is not { } parts ? null
+        : !parts.Progress.IsFinished && !SkipsSetUp && (!_wasOffered || MustSignIn) ? SetUpFor.Everything
+        : MustSignIn ? SetUpFor.SignIn : null;
+
+    private void OpenSetUp(SetUpFor why)
+    {
+        _wasOffered = true;
+        var shell = _window.View.Shell;
+        var model = new RealSetUp(shell.App, _voice, _settings, why);
+        var window = _setUp = new SetUpWindow(new SetUpView(model.StartAt("set-up/01-welcome"), model));
+        window.ContentRendered += (_, _) => StartVoice();
+        window.Closing += (_, e) =>
+        {
+            if (_quitting || !MustSignIn) return;
+            // Nobody has signed in, so the app stays closed. It is still there, near the clock.
+            e.Cancel = true;
+            window.Hide();
+        };
+        window.Closed += (_, _) =>
+        {
+            _setUp = null;
+            if (!_quitting) Open();
+        };
+        window.Show();
+        window.Activate();
+    }
+
+    /// <summary>Somebody has signed in or out.</summary>
+    private void OnProfile()
+    {
+        if (_quitting) return;
+        if (!MustSignIn)
+        {
+            StartVoice();
+            if (_pausedAtTheDoor) _voice.Pause(false);
+            _pausedAtTheDoor = false;
+            return;
+        }
+        if (_started && !_pausedAtTheDoor && !_voice.Now.IsPaused)
+        {
+            _pausedAtTheDoor = true;
+            _voice.Pause(true);
+        }
+        if (_setUp is not null || !_window.IsVisible) return;
+        RememberPlace();
+        foreach (var onTop in _window.OwnedWindows.Cast<Window>().ToList()) onTop.Close();
+        _window.Hide();
+        Open();
     }
 
     /// <summary>The engine gets this long to stop.</summary>
@@ -77,6 +144,14 @@ internal sealed class LiveApp
     public void Open()
     {
         if (_quitting) return;
+        if (_setUp is null && WantsSetUp is { } why) OpenSetUp(why);
+        if (_setUp is { } setUp)
+        {
+            setUp.Show();
+            if (setUp.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(setUp);
+            (setUp.OwnedWindows.Cast<Window>().LastOrDefault(w => w.IsVisible) ?? setUp).Activate();
+            return;
+        }
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(_window);
         // While a window is open on top of it, that is the one that can be used.

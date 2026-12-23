@@ -19,6 +19,7 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 | `--settings <file>` | It keeps the settings in this file, and not in yours |
 | `--user-folder <folder>` | It keeps the settings and all your files (below) in this folder. Use it for tests |
 | `--play <file or folder>` | Only in a Debug build: it hears these .wav files instead of the microphone, one after the other, and stays open. Everything else is as always, so turn hands-free on, or hold the talk key. With `--play-round` it begins again after the last one |
+| `--skip-set-up` | Set-up doesn't open by itself, also when it was never finished |
 | `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
 
 Closing the window only hides it. The app stays near the clock: click its icon to open the window, or right-click it and
@@ -42,6 +43,19 @@ What the page Permissions promises is held to what the engine does by a test
 ([SafetyLinesTests.cs](../../tests/Assistant.Voice.Tests/SafetyLinesTests.cs)). A new package has to be added to
 [Licences.cs](ViewModels/Licences.cs), or a test fails.
 
+### Set-up and the profile
+
+Set-up opens by itself until it was finished once, at the page where it was left. It can be closed at any time; Home then has a row
+"Finish set-up". What is chosen counts at once, because it changes the same settings and lists as the pages. "Practise again" and
+"Set up" on Home open a part of it. [RealSetUp.cs](ViewModels/RealSetUp.cs) says what each page does and where it goes; the design's
+version with pretend data is [SetUpViewModel.cs](ViewModels/SetUpViewModel.cs).
+
+While set-up is open, the engine is in practice mode ([Practice.cs](../Assistant.Engine/Practice.cs)): only what stays in our own window
+is done, whatever is said.
+
+There is one profile on a PC. Signed out, only the sign-in opens, and it doesn't listen. A forgotten password is replaced after
+Windows has confirmed the user with a PIN, face or fingerprint.
+
 ## Your files
 
 They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git. The console uses those marked with *, too.
@@ -49,6 +63,8 @@ They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git.
 | File | What is in it |
 |---|---|
 | `settings.json` | What you set on the pages. Nothing that was said |
+| `setup.json` | How far you got in set-up, and what you wanted to have |
+| `profile.json` | Your name and profile ID, and what 600,000 rounds of a slow hash make of your password. Never the password. It keeps your words apart from other people's: anyone who can use your Windows account can still open these files |
 | `vocabulary.json` * | Your words, what they sound like, and whether they were learned |
 | `correction-pairs.json` * | What you have corrected so far: two short pieces of text each, never a sentence |
 | `personal_phrases.tsv` * | Other ways to say a command, which you said yes to |

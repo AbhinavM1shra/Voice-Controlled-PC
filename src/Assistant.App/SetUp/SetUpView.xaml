@@ -34,10 +34,10 @@
     <Border Grid.Row="3" Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0"
             Padding="24,15,24,16" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
       <Grid Height="{DynamicResource Size.Button}">
-        <Button x:Name="Back" Style="{DynamicResource Button.Secondary}" Content="Back" app:Go.To="{Binding Current.BackTo}" />
+        <Button x:Name="Back" Style="{DynamicResource Button.Secondary}" Content="Back" app:Go.To="{Binding Current.BackTo}" app:Row.With="{Binding Current.BackTo}" />
         <t:Buttons HorizontalAlignment="Right">
-          <Button x:Name="Other" Style="{DynamicResource Button.Secondary}" Content="{Binding Current.Other}" app:Go.To="{Binding Current.OtherTo}" />
-          <Button x:Name="Main" Style="{DynamicResource Button.Primary}" Content="{Binding Current.Main}" app:Go.To="{Binding Current.MainTo}" IsDefault="True" />
+          <Button x:Name="Other" Style="{DynamicResource Button.Secondary}" Content="{Binding Current.Other}" app:Go.To="{Binding Current.OtherTo}" app:Row.With="{Binding Current.Other}" />
+          <Button x:Name="Main" Style="{DynamicResource Button.Primary}" Content="{Binding Current.Main}" app:Go.To="{Binding Current.MainTo}" app:Row.With="{Binding Current.Main}" IsDefault="True" />
         </t:Buttons>
       </Grid>
     </Border>

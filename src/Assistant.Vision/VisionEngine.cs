@@ -96,6 +96,11 @@ public sealed class VisionEngine : IAsyncDisposable
 
     public FrameResult? Last { get; private set; }
 
+    /// <summary>How light the last picture was, from 0 (black) to 1. Looked at four times a second.</summary>
+    public double Light { get; private set; } = 1;
+
+    private long _lightAt = long.MinValue / 2;
+
     public long Frames => Interlocked.Read(ref _frames);
 
     /// <summary>Someone is speaking now (set by the lane): at step-down 1 and up, frames come at performance.speech_fps then.</summary>
@@ -252,6 +257,8 @@ public sealed class VisionEngine : IAsyncDisposable
                 {
                     // The live window is for testing: it never stops the frames.
                 }
+                // The camera test in the app says "it is black", and "more light".
+                if (frame.TMs - _lightAt >= 250) (_lightAt, Light) = (frame.TMs, frame.Light());
                 camera.Return(frame);
             }
             var result = new FrameResult(frame.TMs, _clock.NowMs, face, hand) { FacesSeen = facesSeen };

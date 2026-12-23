@@ -28,3 +28,21 @@ Nobody could answer, so I chose what is easiest to undo. For each: the question,
    undone. I changed the page's words to that, and not the engine.
 9. **"Forget everything" starts the engine again** (about 5 seconds), because it has some of it in its memory. It also deletes
    files that could not be read and were kept (`.bad`).
+
+## Part B
+
+10. **Set-up opens at your next start**, because your folder has no finished set-up yet. Your settings and words stay as they are.
+    You can close it, or start once with `--skip-set-up`. To change: `LiveApp.WantsSetUp`.
+11. **"Get started" goes to "Create your profile"** when there is no profile on this PC, and not to "Sign in", where nobody could
+    sign in. To change: `RealSetUp.LeaveAsync`, first case.
+12. **Signed out, it does not listen** and the main window is closed; only the sign-in opens. So somebody who can't type cannot sign in
+    by voice. "Stay signed in" is on at first. To change: `LiveApp.OnProfile`.
+13. **While set-up is open, nothing that is said does something in another window**, also on the pages before the practice. "Open Word" is
+    understood and praised, but Word is not opened. To change: open the practice only on pages 18 to 24 in `RealSetUp`.
+14. **Shortest password: 4 letters.** It only keeps words apart on one PC. To change: `OwnProfile.LeastPassword`.
+15. **"Start again" on "Forgot your password?"** deletes the profile, words and activity, but keeps the settings, as "Forget everything"
+    does.
+16. **Left out in the real set-up**: the page about Windows' own messages, "Play a sound", "Keep recordings of my voice" and "Use my data
+    to train your models", because none of them does anything yet.
+17. **Everybody's apps**: Edge, Chrome, Firefox → "browser", Outlook → "mail", Word → "documents", Excel → "sheets", Teams → "chat",
+    PowerPoint → "slides", if they are there. None is ticked at first. To change: the list `Common` in `RealSetUp`.

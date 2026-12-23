@@ -2,6 +2,7 @@ using System.Windows.Input;
 using Assistant.App.Engine;
 using Assistant.App.Pages;
 using Assistant.App.Pretend;
+using Assistant.App.SetUp;
 using Assistant.Theme;
 
 namespace Assistant.App.ViewModels;
@@ -33,7 +34,7 @@ internal sealed class ShellViewModel : Observable
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live, screen => Open(screen)) })),
+                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live, voice.SetUp, screen => SetUpAt!(screen)) })),
                 new("Activity", "settings/02-activity", "Icon.History", () => Part(new ActivityPage { DataContext = new ActivityViewModel(voice.Activity, settings) })),
             ]),
             new("Set it up",
@@ -51,8 +52,22 @@ internal sealed class ShellViewModel : Observable
                 new("Updates", "settings/10-updates", "Icon.Update", () => Part(new UpdatesPage { DataContext = new UpdatesViewModel(app, isReal) })),
             ]),
         ];
-        // Nobody signs in yet, so there is no person to show.
-        Profile = isReal ? null : new(app.UserName, "settings/11-your-profile", null, () => new ProfilePage { DataContext = new ProfileViewModel(app) });
+        SetUpAt = screen =>
+        {
+            if (live is null || voice.SetUp is null) return new SetUpView(screen, app);
+            var setUp = new RealSetUp(app, voice, live, RealSetUp.For(screen));
+            return new SetUpView(setUp.StartAt(screen), setUp);
+        };
+        var person = voice.SetUp?.Profile;
+        Profile = isReal && person is null ? null : new(Named(), "settings/11-your-profile", null, () => Part(new ProfilePage { DataContext = isReal ? new RealProfileViewModel(app, voice.SetUp!, SetUpAt) : new ProfileViewModel(app) }));
+        if (person is not null)
+        {
+            var window = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            person.Changed += () => window.BeginInvoke(() => Profile!.Rename(Named()));
+        }
+
+        string Named() => !isReal ? app.UserName : person is { Exists: true } ? person.Name : "Your profile";
+
         Pages = [.. Groups.SelectMany(g => g.Pages), .. Profile is null ? [] : (PageItem[])[Profile]];
         _search = new SettingsSearch(Pages);
         foreach (var page in Pages) page.Chosen += Open;
@@ -67,6 +82,9 @@ internal sealed class ShellViewModel : Observable
     /// <summary>What the pages show. The windows that open on top need it too.</summary>
     public PretendApp App { get; }
 
+    /// <summary>Set-up at one page, by its file name in design/ui-v8: with the pretend data, or the real one.</summary>
+    public Func<string, SetUpView> SetUpAt { get; }
+
     /// <summary>The settings on the pages. The windows that open on top need them too.</summary>
     public ConnectedSettings Settings { get; }
 
@@ -77,7 +95,7 @@ internal sealed class ShellViewModel : Observable
 
     public IReadOnlyList<MenuGroup> Groups { get; }
 
-    /// <summary>The person signed in, at the bottom of the menu; null: nobody.</summary>
+    /// <summary>The user, at the bottom of the menu; null: this copy knows nothing about people.</summary>
     public PageItem? Profile { get; }
 
     /// <summary>All pages, in the order of the menu.</summary>

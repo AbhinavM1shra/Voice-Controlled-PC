@@ -10,26 +10,30 @@
       <t:Avatar Content="{Binding Letter}" />
       <t:Stack t:Stack.Fill="True" Gap="{DynamicResource Gap.Lines}">
         <TextBlock Style="{DynamicResource Text.Title}" Text="{Binding Name}" AutomationProperties.HeadingLevel="Level2" />
-        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Kept on this PC only" TextWrapping="Wrap" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Kept}" TextWrapping="Wrap" />
       </t:Stack>
-      <Button Style="{DynamicResource Button.Secondary}" Content="Add another person" app:NotYet.Tip="True" />
-      <Button Style="{DynamicResource Button.Secondary}" Content="Sign out" app:NotYet.Tip="True" />
+      <Button Style="{DynamicResource Button.Secondary}" Content="Add another person" app:NotYet.Tip="True" app:Later.IsHidden="True" />
+      <Button Style="{DynamicResource Button.Primary}" Content="Create a profile" Command="{Binding Create}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.IsThere="{Binding IsMissing}" />
+      <Button Style="{DynamicResource Button.Secondary}" Content="Sign out" app:NotYet.WithoutCommand="True" Command="{Binding SignOut}" app:Row.IsThere="{Binding Exists}" />
     </t:Controls>
-    <t:Columns>
+    <t:Columns app:Row.IsThere="{Binding Exists}">
       <t:Column>
         <t:Card Title="Signing in">
           <t:RowList>
-            <t:SettingsRow Title="Profile ID" Help="{Binding Id}">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="Profile ID" app:Later.Works="True" Help="{Binding Id}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.WithoutCommand="True" Command="{Binding Rename}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Password" Help="Only this PC knows it">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="Password" Help="Only this PC knows it" app:Later.Works="True">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.WithoutCommand="True" Command="{Binding ChangePassword}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
             </t:SettingsRow>
             <t:SettingsRow Title="Use Windows PIN, face or fingerprint" Help="Instead of typing your password">
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding SignInWithWindows.IsOn}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Stay signed in" Help="So it can start by itself">
+            <t:SettingsRow Title="Stay signed in" app:Later.Works="True" Help="So it can start by itself" app:Later.Help="Else it asks for your password at each start">
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StaySignedIn.IsOn}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Delete your profile" app:Later.Works="True" Help="Your words and settings stay" app:Row.IsThere="{Binding IsReal}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Delete" Command="{Binding Delete}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

@@ -25,6 +25,7 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </t:Repeater>
-    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add another app" HorizontalAlignment="Center" app:NotYet.Tip="True" />
+    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add another app" HorizontalAlignment="Center" app:NotYet.WithoutCommand="True" Command="{Binding AddApp}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
+    <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
   </t:Stack>
 </s:SetUpPage>

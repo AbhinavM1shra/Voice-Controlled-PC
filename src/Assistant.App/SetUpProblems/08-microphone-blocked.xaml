@@ -13,13 +13,13 @@
         <t:SettingsRow Title="Microphone access">
           <t:Controls Gap="{DynamicResource Gap.Download}">
             <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding MicrophoneAccess.Word}" TextWrapping="Wrap" />
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding MicrophoneAccess.IsOn}" />
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding MicrophoneAccess.IsOn}" IsEnabled="{Binding IsPretend}" />
           </t:Controls>
         </t:SettingsRow>
         <t:SettingsRow Title="Let desktop apps access your microphone">
           <t:Controls Gap="{DynamicResource Gap.Download}">
             <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding DesktopApps.Word}" TextWrapping="Wrap" />
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding DesktopApps.IsOn}" />
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding DesktopApps.IsOn}" IsEnabled="{Binding IsPretend}" />
           </t:Controls>
         </t:SettingsRow>
       </t:RowList>

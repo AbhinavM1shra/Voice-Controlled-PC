@@ -4,16 +4,28 @@
              xmlns:s="clr-namespace:Assistant.App.SetUp"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="0"
-             Heading="Getting it ready"
-             Subheading="Carry on while this finishes. It only downloads once."
-             Remark="If the internet drops, it carries on from the same place."
+             Heading="{Binding InstallingHeading}"
+             Subheading="{Binding InstallingHelp}"
+             Remark="{Binding InstallingRemark}"
              BackTo="set-up/06-choose-features"
              Main="Carry on" MainTo="set-up/08-your-privacy">
   <t:Card>
     <t:Stack Gap="{DynamicResource Gap.Cards}">
-      <t:DoneLine Text="Talking and typing" />
-      <t:DoneLine Text="Face and hands" />
-      <t:Stack Gap="{DynamicResource Gap.Download}">
+      <t:Repeater ItemsSource="{Binding Installing}" Focusable="False" app:Row.IsThere="{Binding IsReal}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <t:Stack Gap="{DynamicResource Gap.Cards}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </t:Repeater>
+      <t:DoneLine Text="Talking and typing" app:Row.IsThere="{Binding IsPretend}" />
+      <t:DoneLine Text="Face and hands" app:Row.IsThere="{Binding IsPretend}" />
+      <t:Stack Gap="{DynamicResource Gap.Download}" app:Row.IsThere="{Binding HasDownload}">
         <t:Controls>
           <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="Longer requests" />
           <Button Style="{DynamicResource Button.SecondarySmall}" Content="Pause" app:NotYet.Tip="True" />

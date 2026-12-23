@@ -301,6 +301,7 @@ internal sealed class EngineParts
             ? string.Create(CultureInfo.InvariantCulture, $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)")
             : "  Block 5 near-command match: off");
         stop.ThrowIfCancellationRequested();
+        session.Practice = engine.PracticeFromTheStart;
         session.Start();
         if (options.WavPath is null)
         {

@@ -11,15 +11,17 @@ namespace Assistant.App;
 /// <param name="NoModelServer">--no-slm-start: don't start the model server for longer requests.</param>
 /// <param name="Settings">--settings: keep the settings in this file, and not in the user's own.</param>
 /// <param name="UserFolder">--user-folder: keep the settings, words and all other files of the user in this folder.</param>
+/// <param name="SkipSetUp">--skip-set-up: don't open set-up, also when it is not finished. For tests.</param>
 /// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
 /// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, string? Play = null, bool PlayRound = false, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, string? Play = null, bool PlayRound = false, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
                       --no-act                     it shows what it would do, and does nothing
                       --no-slm-start               don't start the model server for longer requests
+                      --skip-set-up                don't open set-up by itself
                       --settings <file>            keep the settings in this file
                       --user-folder <folder>       keep the settings, words and all other files of the user in this folder
         Assistant.App --pretend                    the main window with pretend data, without voice control
@@ -47,6 +49,9 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                     options = options with { PlayRound = true };
                     continue;
 #endif
+                case "--skip-set-up":
+                    options = options with { SkipSetUp = true };
+                    continue;
                 case "--no-slm-start":
                     options = options with { NoModelServer = true };
                     continue;

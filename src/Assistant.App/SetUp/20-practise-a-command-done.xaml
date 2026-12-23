@@ -3,12 +3,12 @@
              xmlns:s="clr-namespace:Assistant.App.SetUp"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="3"
-             Heading="You opened Word"
-             Subheading="That works for any app on your PC."
+             Heading="{Binding DoneHeading}"
+             Subheading="{Binding DoneHelp}"
              BackTo="set-up/19-practise-a-command-not-heard"
              Main="Next" MainTo="set-up/21-practise-numbers">
   <t:Stack Gap="{DynamicResource Gap.Page}">
-    <t:BarPicture State="Done" Title="Opened Word" Help="Heard “open Word”" Mode="Commands" />
+    <t:BarPicture State="Done" Title="{Binding DoneTitle}" Help="{Binding DoneHeard}" Mode="Commands" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
         <t:Idea Say="“Open Teams”" Does="Opens it, or switches to it" />

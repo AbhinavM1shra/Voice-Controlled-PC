@@ -4,13 +4,13 @@
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="3"
              Heading="Open an app"
-             Subheading="{Binding TalkKey, StringFormat=Hold {0} and say it.}"
+             Subheading="{Binding CommandSubheading}"
              Remark="This is the status bar. It shows what it’s doing."
              BackTo="set-up/17-everything-works"
              Other="Skip" OtherTo="set-up/21-practise-numbers"
              MovesOnTo="set-up/19-practise-a-command-not-heard" MovesOnAfter="2.5">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:SayThis Words="“Open Word”" />
-    <t:BarPicture State="Listening" Title="Listening" Help="Let go when you finish" Mode="Commands" />
+    <t:BarPicture State="{Binding CommandState}" Title="{Binding CommandTitle}" Help="{Binding CommandHelp}" Mode="Commands" />
   </t:Stack>
 </s:SetUpPage>

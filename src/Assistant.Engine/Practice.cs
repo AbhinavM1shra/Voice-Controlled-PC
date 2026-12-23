@@ -1,0 +1,86 @@
+using Assistant.Contracts;
+
+namespace Assistant.Voice;
+
+/// <summary>What became of a sentence in practice.</summary>
+public enum PracticeKind
+{
+    /// <summary>It was no command, or it was heard too unsurely.</summary>
+    Nothing,
+
+    /// <summary>It would open or switch to <see cref="PracticeHeard.What"/>. In practice nothing is opened.</summary>
+    Opens,
+
+    /// <summary>It clicks <see cref="PracticeHeard.What"/> in the practice window.</summary>
+    Clicks,
+
+    ShowsNumbers,
+
+    /// <summary>It is typed: <see cref="PracticeHeard.What"/>.</summary>
+    Types,
+
+    Yes,
+
+    No,
+
+    /// <summary>Another command.</summary>
+    Other,
+}
+
+/// <summary>A sentence that was heard in practice.</summary>
+/// <param name="Text">What was heard. It is only for the page that is open: never write it down.</param>
+/// <param name="Did">What it does or would do, in the words of Activity.</param>
+public sealed record PracticeHeard(string Text, PracticeKind Kind, string What, string Did);
+
+/// <summary>Who wants to know what happens in practice. Everything comes from the engine's threads, which must not be made to wait.</summary>
+/// <param name="Level">How loud the microphone is now, in dB below the loudest: -60 to 0. Several times a second.</param>
+/// <param name="Heard">Something was said, and dealt with.</param>
+/// <param name="Key">The talk key is held or not, and hands-free is on or not.</param>
+/// <param name="Camera">What the camera sees, four times a second while it is on.</param>
+public sealed record PracticeListener(Action<double> Level, Action<PracticeHeard> Heard, Action<bool, bool> Key, Action<CameraSees> Camera);
+
+/// <summary>What the camera sees now. No picture is kept or handed on.</summary>
+/// <param name="Light">How light the picture is, from 0 (black) to 1.</param>
+public sealed record CameraSees(bool Face, bool Hand, double Light);
+
+/// <summary>
+/// Practice (24 Dec 2026): what is said while the user learns must never do something in another window. So only what stays in the
+/// program's own window is done, and only while that window is in front.
+/// </summary>
+internal static class PracticeRules
+{
+    private static readonly HashSet<IntentAction> StaysInside =
+    [
+        IntentAction.Invoke, IntentAction.Toggle, IntentAction.Expand, IntentAction.Collapse, IntentAction.Focus, IntentAction.ClickPoint, IntentAction.ClickNumber,
+        IntentAction.ShowNumbers, IntentAction.Scroll, IntentAction.ScrollPoint, IntentAction.ScrollTo, IntentAction.TypeText, IntentAction.Select, IntentAction.Delete,
+        IntentAction.Undo, IntentAction.NewLine, IntentAction.NewParagraph, IntentAction.SetMode, IntentAction.PauseListening, IntentAction.Stop, IntentAction.Describe,
+        IntentAction.AskUser, IntentAction.None,
+    ];
+
+    /// <summary>These change nothing but the engine itself, so it doesn't matter what is in front.</summary>
+    private static readonly HashSet<IntentAction> Always = [IntentAction.SetMode, IntentAction.PauseListening, IntentAction.Stop, IntentAction.None, IntentAction.AskUser];
+
+    /// <summary>Why it is not done in practice, for the log; null: it is done.</summary>
+    /// <param name="oursIsInFront">The window in front belongs to this program.</param>
+    public static string? WhyNot(IntentAction action, bool oursIsInFront) =>
+        !StaysInside.Contains(action) ? "practice: only what stays in this window is done"
+        : !oursIsInFront && !Always.Contains(action) ? "practice: another window is in front"
+        : null;
+
+    public static PracticeHeard Of(string heard, IReadOnlyList<Intent> intents, bool acts, bool? yes)
+    {
+        // With or without acting it is the wish that counts: "open Word" is right, and nothing is opened.
+        var first = intents.FirstOrDefault(i => i.Kind != IntentKind.None);
+        var did = first is null ? ActivityWords.Nothing : ActivityWords.Would([first]);
+        if (first is null) return yes is { } answer ? new(heard, answer ? PracticeKind.Yes : PracticeKind.No, "", did) : new(heard, PracticeKind.Nothing, "", did);
+        var what = first.Target?.Name ?? "";
+        return first.Action switch
+        {
+            _ when ActivityWords.IsTyping(first) => new(heard, PracticeKind.Types, string.Join(" ", intents.Select(ActivityWords.TextOf).OfType<string>()), did),
+            IntentAction.OpenApp or IntentAction.SwitchApp => new(heard, PracticeKind.Opens, first.Args["app"]?.GetValue<string>() ?? "", did),
+            IntentAction.Invoke or IntentAction.Toggle or IntentAction.ClickPoint or IntentAction.ClickNumber or IntentAction.Focus => new(heard, PracticeKind.Clicks, what, did),
+            IntentAction.ShowNumbers => new(heard, PracticeKind.ShowsNumbers, "", did),
+            _ => new(heard, PracticeKind.Other, what, did),
+        };
+    }
+}

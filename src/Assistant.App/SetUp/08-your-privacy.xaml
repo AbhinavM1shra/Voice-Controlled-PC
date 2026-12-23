@@ -1,6 +1,7 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="1"
              Heading="What can it keep?"
@@ -20,12 +21,12 @@
           <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepCorrections.IsOn}" />
         </t:SettingsRow.Lead>
       </t:SettingsRow>
-      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Keep recordings of my voice" Help="On this PC only. Delete them any time">
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Keep recordings of my voice" Help="On this PC only. Delete them any time" app:Row.IsThere="{Binding IsPretend}">
         <t:SettingsRow.Lead>
           <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepRecordings.IsOn}" />
         </t:SettingsRow.Lead>
       </t:SettingsRow>
-      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Use my data to train your models" Help="Saves your choice. Nothing is sent yet">
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Use my data to train your models" Help="Saves your choice. Nothing is sent yet" app:Row.IsThere="{Binding IsPretend}">
         <t:SettingsRow.Lead>
           <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding HelpTrain.IsOn}" />
         </t:SettingsRow.Lead>

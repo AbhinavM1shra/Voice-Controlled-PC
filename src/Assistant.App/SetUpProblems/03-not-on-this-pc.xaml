@@ -6,11 +6,11 @@
              Heading="What do you want?"
              Subheading="This PC can’t run everything, but talking and typing work well."
              BackTo="set-up-problems/02-forgot-your-password"
-             Main="Install" MainTo="set-up/07-installing">
+             Main="{Binding ChooseMain}" MainTo="set-up/07-installing">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Talking and typing" t:Ui.Help="Commands and dictation. Always included." t:Ui.Note="{Binding TalkingDownload}" IsChecked="{Binding Talking}" />
-    <t:LockedCard Title="Longer requests" Help="Needs an Intel graphics chip and 16 GB of memory" Note="Not on this PC" />
-    <t:LockedCard Title="Face and hands" Help="Needs an Intel graphics or AI chip" Note="Not on this PC" />
+    <t:LockedCard Title="Longer requests" Help="{Binding LongerRequestsLocked}" Note="Not on this PC" />
+    <t:LockedCard Title="Face and hands" Help="{Binding FaceAndHandsLocked}" Note="Not on this PC" />
     <t:Controls>
       <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="{Binding TalkingOnly}" />
       <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding LittleSpace}" TextWrapping="Wrap" />

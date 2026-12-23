@@ -33,6 +33,9 @@ public sealed class PasswordField : Control
     /// <summary>Something is typed.</summary>
     public bool HasText => (bool)GetValue(HasTextProperty);
 
+    /// <summary>What is typed now. Ask for it only when it is used, and don't keep it.</summary>
+    public string Password => _show?.IsChecked == true ? _shown?.Text ?? "" : _hidden?.Password ?? "";
+
     /// <summary>Empties the field and hides it again.</summary>
     public void Clear()
     {

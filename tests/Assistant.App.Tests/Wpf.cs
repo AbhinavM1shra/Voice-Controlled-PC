@@ -18,6 +18,10 @@ internal static class Wpf
 
     public static App App { get; private set; } = null!;
 
+    /// <summary>Before any test: a window on top would wait for somebody to close it. A test that opens one says what to do with it.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void NoWaiting() => Windows.ShowOnTop = window => throw new InvalidOperationException($"\"{window.Title}\" was opened on top, and nobody would close it.");
+
     public static void Run(Action test) => Ui.Value.Invoke(test);
 
     public static T Run<T>(Func<T> test) => Ui.Value.Invoke(test);

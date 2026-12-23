@@ -82,6 +82,8 @@ internal sealed class RealVoice : IVoice
         return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             SettingsFile = settingsFile,
+            SetUp = SetUpParts.In(folder),
+            Acts = act,
             NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
         };
     }
@@ -209,6 +211,65 @@ internal sealed class RealVoice : IVoice
         return new CheckResult(!silent.Contains("the microphone"), !silent.Contains("the talk key"), engine.AsksTheModel ? !silent.Contains("the language model") : null, camera);
     });
 
+    public SetUpParts? SetUp { get; init; }
+
+    private PracticeListener? _practice;
+
+    public IDisposable Practise(IPractises who)
+    {
+        var listener = new PracticeListener(who.OnLevel, heard => who.OnHeard(new Heard(heard.Text, heard.Kind switch
+        {
+            PracticeKind.Opens => HeardKind.Opens,
+            PracticeKind.Clicks => HeardKind.Clicks,
+            PracticeKind.ShowsNumbers => HeardKind.ShowsNumbers,
+            PracticeKind.Types => HeardKind.Types,
+            PracticeKind.Yes => HeardKind.Yes,
+            PracticeKind.No => HeardKind.No,
+            PracticeKind.Other => HeardKind.Other,
+            _ => HeardKind.Nothing,
+        }, heard.What, heard.Did)), who.OnKey, sees => who.OnCamera(sees.Face, sees.Hand, sees.Light));
+        Use(listener);
+        return new Practice(() => Use(null));
+
+        void Use(PracticeListener? now)
+        {
+            lock (_gate)
+            {
+                // One window has closed after another one has opened: then the newer one goes on.
+                if (now is null && _practice != listener) return;
+                _practice = now;
+            }
+            // Away from the windows' thread, because it waits for the engine's lock.
+            Task.Run(() =>
+            {
+                // One at a time, each with what is wanted by then, so that the last word is the last one.
+                lock (_practiceGate)
+                {
+                    PracticeListener? wanted;
+                    VoiceEngine engine;
+                    lock (_gate) (wanted, engine) = (_practice, _engine);
+                    engine.SetPractice(wanted);
+                }
+            });
+        }
+    }
+
+    private readonly Lock _practiceGate = new();
+
+    public bool Acts { get; init; } = true;
+
+    private sealed class Practice(Action end) : IDisposable
+    {
+        private int _ended;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) == 0) end();
+        }
+    }
+
+    public Task<bool?> TryTypingAsync(string text) => Task.Run(() => _engine.TryTypingAsync(text));
+
     public void Note(string line) => Keep(line);
 
     /// <summary>
@@ -292,9 +353,13 @@ internal sealed class RealVoice : IVoice
 
     public void SetUpFace() => Do(() =>
     {
-        _engine.SetUpFace();
+        // Just turned on: then the engine starts again with the camera first.
+        _faceIsNext = !_engine.SetUpFace() && NeedsRestart;
         return Task.CompletedTask;
     });
+
+    // Only touched by what Do runs, one after the other.
+    private bool _faceIsNext;
 
     public IYourWords YourWords => _yourWords;
 
@@ -362,7 +427,11 @@ internal sealed class RealVoice : IVoice
         var before = _running;
         WentBack? back = null;
         // Changed back meanwhile, or it does not run: then "Try again" takes the new settings.
-        if (!(anyway || NeedsRestart) || _engine.State != EngineState.Ready) return;
+        if (!(anyway || NeedsRestart) || _engine.State != EngineState.Ready)
+        {
+            _faceIsNext = false;
+            return;
+        }
         lock (_gate) _restarting = true;
         Update(_engine);
         try
@@ -383,9 +452,11 @@ internal sealed class RealVoice : IVoice
             }
             // The user had asked for quiet, and has not asked for anything else.
             if (paused) _engine.SetPaused(true);
+            if (_faceIsNext) _engine.SetUpFace();
         }
         finally
         {
+            _faceIsNext = false;
             // Both at once: "it went back" is the last word about this start.
             lock (_gate) (_restarting, _wentBack) = (false, back ?? _wentBack);
             Update(_engine);
@@ -407,6 +478,7 @@ internal sealed class RealVoice : IVoice
         {
             if (_stopping) return false;
             _engine = _make(settings, Keep);
+            if (_practice is { } practice) _engine.SetPractice(practice);
             _running = settings;
             return true;
         }

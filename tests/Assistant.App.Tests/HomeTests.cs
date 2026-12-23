@@ -69,16 +69,15 @@ public sealed class HomeTests() : PageTest("settings/01-home")
     }
 
     [Fact]
-    public void Set_up_opens_the_page_face_and_hands()
+    public void Its_buttons_open_the_parts_of_set_up() => Page((page, voice) =>
     {
-        MainView? main = null;
-        Page((page, _) =>
+        var opened = new List<string>();
+        using (new Catch(opened, []))
         {
-            Click(Called(page, "Set up"));
-            Stage.Wait();
-            Assert.Equal("settings/07-face-and-hands", main!.Shell.Current.Screen);
-        }, opened: (view, _) => main = view);
-    }
+            foreach (var words in (string[])["Set up", "Practise again", "Go on"]) Click(Called(page, words));
+        }
+        Assert.Equal(["set-up/25-face-and-hands", "set-up/18-practise-a-command-waiting", "set-up/01-welcome"], opened);
+    }, new FakeVoice(VoiceState.Ready) { SetUp = new SetUpParts(new SetUpProgress(null), new OwnProfile(null, 1000), new Assistant.App.Engine.WindowsUser(), () => throw new NotSupportedException()) });
 
     [Fact]
     public void About_has_the_real_version_and_every_licence()

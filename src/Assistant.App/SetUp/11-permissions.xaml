@@ -1,15 +1,16 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="2"
-             Heading="Allow these once"
-             Subheading="Then it starts by itself, with no questions next time."
+             Heading="{Binding AllowHeading}"
+             Subheading="{Binding AllowHelp}"
              BackTo="set-up/10-your-apps"
-             Main="Allow" MainTo="set-up/12-windows-permission-messages">
+             Main="{Binding AllowMain}" MainTo="set-up/12-windows-permission-messages">
   <t:Stack Gap="{DynamicResource Gap.Page}">
-    <CheckBox Style="{DynamicResource TickBox}" Content="Always allow these" IsChecked="{Binding AlwaysAllow.IsOn}" />
-    <t:Card>
+    <CheckBox Style="{DynamicResource TickBox}" Content="Always allow these" IsChecked="{Binding AlwaysAllow.IsOn}" app:Row.IsThere="{Binding IsPretend}" />
+    <t:Card app:Row.IsThere="{Binding IsPretend}">
       <t:RowList>
         <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Microphone" Help="To hear you">
           <t:SettingsRow.Lead>
@@ -31,6 +32,29 @@
             <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding StartWithWindows.IsOn}" />
           </t:SettingsRow.Lead>
         </t:SettingsRow>
+      </t:RowList>
+    </t:Card>
+    <!-- For real there is nothing to tick: Windows has the switches, and this says how they stand. -->
+    <t:Card app:Row.IsThere="{Binding IsReal}">
+      <t:RowList>
+        <t:SettingsRow Title="Microphone" Help="{Binding MicrophoneState.Help}">
+          <t:Controls>
+            <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" app:Row.IsThere="{Binding MicrophoneState.IsAllowed}" />
+            <t:Icon Data="{DynamicResource Icon.ErrorFilled}" Foreground="{DynamicResource Brush.Status.Error}" app:Row.IsThere="{Binding MicrophoneState.IsNotAllowed}" />
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding MicrophoneState.Words}" />
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" Command="{Binding ChangeMicrophone}" />
+          </t:Controls>
+        </t:SettingsRow>
+        <t:SettingsRow Title="Camera" Help="{Binding CameraState.Help}">
+          <t:Controls>
+            <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" app:Row.IsThere="{Binding CameraState.IsAllowed}" />
+            <t:Icon Data="{DynamicResource Icon.ErrorFilled}" Foreground="{DynamicResource Brush.Status.Error}" app:Row.IsThere="{Binding CameraState.IsNotAllowed}" />
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding CameraState.Words}" />
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" Command="{Binding ChangeCamera}" />
+          </t:Controls>
+        </t:SettingsRow>
+        <t:SettingsRow Title="Click and type in other apps" Help="{Binding OtherApps}" />
+        <t:SettingsRow Title="Start with Windows" Help="Coming later" />
       </t:RowList>
     </t:Card>
   </t:Stack>

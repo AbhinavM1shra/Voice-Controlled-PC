@@ -1,6 +1,7 @@
 <s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Step="3"
              Heading="Write an email"
@@ -12,15 +13,29 @@
     <t:SayThis Words="“Um, let’s meet Thursday, no, Friday at 3:30”" IsLong="True" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
-        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="To Rahul" TextWrapping="Wrap" />
-        <TextBlock Style="{DynamicResource Text.Title}" Text="Let’s meet Friday at 3:30." TextWrapping="Wrap" />
+        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="To Rahul" TextWrapping="Wrap" app:Row.IsThere="{Binding IsPretend}" />
+        <TextBlock Style="{DynamicResource Text.Title}" Text="Let’s meet Friday at 3:30." TextWrapping="Wrap" app:Row.IsThere="{Binding IsPretend}" />
+        <TextBox t:Ui.Hint="What you say is typed here" AutomationProperties.Name="Your email" Text="{Binding PracticeText, UpdateSourceTrigger=PropertyChanged}" app:Row.IsThere="{Binding IsReal}" />
       </t:Stack>
     </t:Card>
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Controls}">
-        <t:DoneLine Text="Left out “um”" />
-        <t:DoneLine Text="Kept Friday, not Thursday" />
-        <t:DoneLine Text="Added the full stop" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding PracticeSays}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" app:Row.IsThere="{Binding HasPracticeSays}" />
+        <t:Repeater ItemsSource="{Binding Tidied}" Focusable="False" app:Row.IsThere="{Binding IsReal}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <t:Stack Gap="{DynamicResource Gap.Controls}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </t:Repeater>
+        <t:DoneLine Text="Left out “um”" app:Row.IsThere="{Binding IsPretend}" />
+        <t:DoneLine Text="Kept Friday, not Thursday" app:Row.IsThere="{Binding IsPretend}" />
+        <t:DoneLine Text="Added the full stop" app:Row.IsThere="{Binding IsPretend}" />
       </t:Stack>
     </t:Card>
   </t:Stack>

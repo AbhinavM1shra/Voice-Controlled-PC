@@ -50,6 +50,15 @@ internal static class Row
     public static bool GetIsThere(DependencyObject o) => (bool)o.GetValue(IsThereProperty);
     public static void SetIsThere(DependencyObject o, bool value) => o.SetValue(IsThereProperty, value);
 
+    /// <summary><c>app:Row.With="{Binding Current.Main}"</c> on a button with these words: without any it is not there.</summary>
+    public static readonly DependencyProperty WithProperty = DependencyProperty.RegisterAttached("With", typeof(object), typeof(Row), new PropertyMetadata("", (o, e) =>
+    {
+        if (o is UIElement part) part.Visibility = e.NewValue is null ? Visibility.Collapsed : Visibility.Visible;
+    }));
+
+    public static object? GetWith(DependencyObject o) => o.GetValue(WithProperty);
+    public static void SetWith(DependencyObject o, object? value) => o.SetValue(WithProperty, value);
+
     /// <summary>
     /// <c>app:Row.WhyNot="{Binding WhyNot}"</c> on a note under a box: the reason why something typed was not taken. It is only
     /// there while there is one, and a screen reader says it.
