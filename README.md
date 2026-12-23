@@ -67,6 +67,17 @@ While it runs you can type in its window: `slm [on|off]`, `cache`, `apps [name]`
 `restart`, `help`, `quit`, and with `--gesture` `vision`, `vision <command>` and `vision bench`. `restart` stops everything
 and starts it again with the same options and what you switched since, for example after a change in `data/understand.yaml`.
 
+### The app
+
+The console above is for testing. The app has windows: Home, the settings, and an icon near the clock.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\app.ps1
+```
+
+Close its window and voice goes on; quit it from its icon. The app and the console can't run together. Its options, and where
+it keeps its settings, are in [its README](src/Assistant.App/README.md).
+
 ### Feedback mode
 
 `-- --feedback` is for testing dictation, and works in dictation mode only (say "dictation mode"
@@ -446,7 +457,8 @@ A wrong name or value stops the start with a message saying which. The demo scri
 | 12 | Reads the window in front and the installed apps; the numbers overlay | `Assistant.Act/Platform/Windows`, `Assistant.Engine/AppIndex` |
 | 12b | Screen capture and OCR | `Assistant.Perception` |
 
-`Assistant.Engine` wires the blocks together; `Assistant.Voice` is the program, a console on top of it. `Assistant.Feedback` is feedback
+`Assistant.Engine` wires the blocks together. Two programs run on top of it: `Assistant.App`, the app with its windows (their look is in
+`Assistant.Theme`), and `Assistant.Voice`, the console. `Assistant.Feedback` is feedback
 mode's panel, hotkey, and tracking of dictated words in the document (used only with `--feedback`). `VoicePc.Core` holds the speech
 blocks' shared types, and `VoicePc.Routing` the app name index and focus tracking types.
 `Assistant.Vision.Core` (logic, no Windows calls) and `Assistant.Vision` (camera, models, cursor, overlay) are
@@ -457,8 +469,8 @@ Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
 
 ### The engine, for any program
 
-Everything above runs in `src/Assistant.Engine`, a library without a console. `Assistant.Voice` is one program on top of it.
-Another one starts it like this:
+Everything above runs in `src/Assistant.Engine`, a library without a console. A program starts it like this
+([RealVoice.cs](src/Assistant.App/Engine/RealVoice.cs) is how the app does it):
 
 ```csharp
 using Assistant.Voice; // the engine kept the console's namespace
@@ -467,13 +479,15 @@ var engine = new VoiceEngine(new VoiceOptions { HandsFree = true }, new EngineHo
 engine.Changed += () => Show(engine.State, engine.Problem);   // any thread; Problem says in plain words what is wrong
 engine.BarClosed += () => Quit();                             // the bar's X: you decide what it means
 await engine.StartAsync();                                    // it listens; throws when it can't, and has stopped again
-engine.SetActing(false);                                      // also SetHandsFree, SetLongerRequests
+engine.SetActing(false);                                      // also SetHandsFree, SetLongerRequests, SetPaused, ShowBar
+var silent = await engine.CheckAsync();                       // after the PC slept: "the microphone", or empty when all answer
 await engine.DisposeAsync();                                  // stops everything; to start again, make a new engine
 ```
 
-`Print` gets every line the console would show, from any thread. Run one engine at a time. The build copies `data/` and the
-model server's script next to your program; the program should ask Windows for per-monitor DPI (v2) in its manifest. Numbers,
-dates and the order of words in the engine never follow Windows' regional settings (`CultureTests` checks the compiled code).
+`Print` gets every line the console would show, from any thread. Run one engine at a time. `EngineHost.Window` tells it about
+your program's main window, so that it can be used by voice. The build copies `data/` and the model server's script next to
+your program; the program should ask Windows for per-monitor DPI (v2) in its manifest. Numbers, dates and the order of words
+in the engine never follow Windows' regional settings (`CultureTests` checks the compiled code).
 
 `tools/console-check/console_check.py` records what the console does (flags, a start with every typed command, clips from
 `recordings/`) and compares two builds, for changes that must not be noticed.

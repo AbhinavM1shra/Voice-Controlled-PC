@@ -32,6 +32,11 @@ window" (it hides, after a yes) and "open voice control".
 What you set is in `%LOCALAPPDATA%\VoiceAccess\settings.json`, next to your phrases and words: plain text, with nothing
 that was said. A file that can't be read is kept as `settings.broken.json`, and Home says so.
 
+When something in voice control breaks, Home and the icon say so, and "Try again" on Home starts it again. An error in a window is
+only a message: voice goes on. After the PC was asleep, the microphone, the talk key, the model server and the camera (when it
+is on) are each used once, and voice control starts again when one of them doesn't answer. For the talk key that is one tap of
+it, which no other program gets.
+
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
 In the app, what is not connected yet is turned off and says "Coming later". With `--pretend` all of it can be tried.
@@ -45,7 +50,14 @@ dotnet run --project src/Assistant.App -- --screen settings/04-general
 dotnet run --project src/Assistant.App -- --screen set-up/01-welcome
 ```
 
-In a Debug build, Ctrl+Shift+D opens a list of everything that can go wrong in set-up. A Release build doesn't have it.
+## In a Debug build
+
+| Keys | What opens |
+|---|---|
+| Ctrl+Shift+L | The engine's last lines, for finding problems. They hold spoken words |
+| Ctrl+Shift+D | A list of everything that can go wrong in set-up |
+
+A Release build has neither.
 
 ## Make pictures of all screens
 
