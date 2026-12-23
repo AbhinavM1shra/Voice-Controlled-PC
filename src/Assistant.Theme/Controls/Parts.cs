@@ -46,6 +46,39 @@ public sealed class SettingsRow : ContentControl
         nameof(Help), typeof(string), typeof(SettingsRow),
         new PropertyMetadata("", (o, e) => Ui.SetRowHelp(o, (string?)e.NewValue ?? "")));
 
+    public static readonly DependencyProperty LeadProperty = DependencyProperty.Register(
+        nameof(Lead), typeof(object), typeof(SettingsRow), new PropertyMetadata(null, (o, e) => ((SettingsRow)o).OnLeadChanged(e)));
+
+    /// <summary>Something before the words, such as a tick box or an app's tile.</summary>
+    public object? Lead
+    {
+        get => GetValue(LeadProperty);
+        set => SetValue(LeadProperty, value);
+    }
+
+    private static readonly DependencyPropertyKey HasLeadKey = DependencyProperty.RegisterReadOnly(nameof(HasLead), typeof(bool), typeof(SettingsRow), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty HasLeadProperty = HasLeadKey.DependencyProperty;
+
+    public bool HasLead => (bool)GetValue(HasLeadProperty);
+
+    protected override System.Collections.IEnumerator LogicalChildren
+    {
+        get
+        {
+            if (Lead is not null) yield return Lead;
+            for (var others = base.LogicalChildren; others is not null && others.MoveNext();) yield return others.Current;
+        }
+    }
+
+    // A child of the row, so that it gets the row's data and its title.
+    private void OnLeadChanged(DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is not null) RemoveLogicalChild(e.OldValue);
+        if (e.NewValue is not null) AddLogicalChild(e.NewValue);
+        SetValue(HasLeadKey, e.NewValue is not null);
+    }
+
     public string Title
     {
         get => (string)GetValue(TitleProperty);
@@ -56,6 +89,35 @@ public sealed class SettingsRow : ContentControl
     {
         get => (string)GetValue(HelpProperty);
         set => SetValue(HelpProperty, value);
+    }
+}
+
+/// <summary>The large coloured box at the top of Home.</summary>
+public sealed class Banner : ContentControl;
+
+/// <summary>The first letter of a person's name in a large circle.</summary>
+public sealed class Avatar : ContentControl;
+
+/// <summary>The first letter of an app on the app's own colour (Background).</summary>
+public sealed class AppTile : ContentControl;
+
+/// <summary>Something to say, and what it does.</summary>
+public sealed class Idea : Control
+{
+    public static readonly DependencyProperty SayProperty = DependencyProperty.Register(nameof(Say), typeof(string), typeof(Idea), new PropertyMetadata(""));
+
+    public static readonly DependencyProperty DoesProperty = DependencyProperty.Register(nameof(Does), typeof(string), typeof(Idea), new PropertyMetadata(""));
+
+    public string Say
+    {
+        get => (string)GetValue(SayProperty);
+        set => SetValue(SayProperty, value);
+    }
+
+    public string Does
+    {
+        get => (string)GetValue(DoesProperty);
+        set => SetValue(DoesProperty, value);
     }
 }
 

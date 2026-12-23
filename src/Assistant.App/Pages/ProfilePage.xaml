@@ -1,26 +1,51 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.ProfilePage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Your profile">
-  <t:Columns>
-    <t:Column>
-      <t:Card Title="Signing in">
-        <t:RowList>
-          <t:SettingsRow Title="Profile ID" Help="{Binding Id}" />
-          <t:SettingsRow Title="Password" Help="Only this PC knows it" />
-          <t:SettingsRow Title="Use Windows PIN, face or fingerprint" Help="Instead of typing your password" />
-          <t:SettingsRow Title="Stay signed in" Help="So it can start by itself" />
-        </t:RowList>
-      </t:Card>
-    </t:Column>
-    <t:Column>
-      <t:Card Title="Other devices">
-        <t:RowList>
-          <t:SettingsRow Title="Sync with other devices" Help="Your words and settings on every PC you use. Your voice is never synced" />
-        </t:RowList>
-      </t:Card>
-    </t:Column>
-  </t:Columns>
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Controls Gap="{DynamicResource Gap.Page}">
+      <t:Avatar Content="{Binding Letter}" />
+      <t:Stack t:Stack.Fill="True" Gap="{DynamicResource Gap.Lines}">
+        <TextBlock Style="{DynamicResource Text.Title}" Text="{Binding Name}" AutomationProperties.HeadingLevel="Level2" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Kept on this PC only" TextWrapping="Wrap" />
+      </t:Stack>
+      <Button Style="{DynamicResource Button.Secondary}" Content="Add another person" app:NotYet.Tip="True" />
+      <Button Style="{DynamicResource Button.Secondary}" Content="Sign out" app:NotYet.Tip="True" />
+    </t:Controls>
+    <t:Columns>
+      <t:Column>
+        <t:Card Title="Signing in">
+          <t:RowList>
+            <t:SettingsRow Title="Profile ID" Help="{Binding Id}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Password" Help="Only this PC knows it">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Use Windows PIN, face or fingerprint" Help="Instead of typing your password">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding SignInWithWindows.IsOn}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Stay signed in" Help="So it can start by itself">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StaySignedIn.IsOn}" />
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+      </t:Column>
+      <t:Column>
+        <t:Card Title="Other devices">
+          <t:RowList>
+            <t:SettingsRow Title="Sync with other devices" Help="Your words and settings on every PC you use. Your voice is never synced">
+              <t:Controls>
+                <t:Chip Content="Coming later" />
+                <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Sync.IsOn}" />
+              </t:Controls>
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+      </t:Column>
+    </t:Columns>
+  </t:Stack>
 </p:SettingsPage>

@@ -16,20 +16,26 @@ internal static class NotYet
     public static readonly DependencyProperty TipProperty = DependencyProperty.RegisterAttached("Tip", typeof(bool), typeof(NotYet), new PropertyMetadata(false, (o, e) =>
     {
         if (o is not ButtonBase button) return;
-        if ((bool)e.NewValue) button.Click += Show;
-        else button.Click -= Show;
+        if ((bool)e.NewValue) button.Click += OnClick;
+        else button.Click -= OnClick;
     }));
 
     public static bool GetTip(DependencyObject o) => (bool)o.GetValue(TipProperty);
     public static void SetTip(DependencyObject o, bool value) => o.SetValue(TipProperty, value);
 
+    /// <summary>How a tip is opened. The tests put something else here, so that no tips appear on the screen.</summary>
+    internal static Action<ToolTip> Open { get; set; } = tip => tip.IsOpen = true;
+
     /// <summary>The tip that is open now, if any.</summary>
     public static ToolTip? Current { get; private set; }
 
-    private static void Show(object sender, RoutedEventArgs e)
+    private static void OnClick(object sender, RoutedEventArgs e) => Show((UIElement)sender);
+
+    public static void Show(UIElement button)
     {
         if (Current is not null) Current.IsOpen = false;
-        var tip = Current = new ToolTip { Content = Words, PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom, IsOpen = true };
+        var tip = Current = new ToolTip { Content = Words, PlacementTarget = button, Placement = PlacementMode.Bottom };
+        Open(tip);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) =>
         {

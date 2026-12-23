@@ -1,20 +1,62 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.ActivityPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Activity">
-  <t:Columns SideWidth="{DynamicResource Size.SideColumn}">
-    <t:Column />
-    <t:Column>
-      <t:Card Title="Your list, your choice">
-        <t:RowList>
-          <t:SettingsRow Title="Keep this list" Help="Only on this PC" />
-          <t:SettingsRow Title="Delete after" Help="Older items go by themselves" />
-          <t:SettingsRow Title="Save to a file" Help="Opens in Excel" />
-          <t:SettingsRow Title="Delete all" Help="This can’t be undone" />
-        </t:RowList>
-      </t:Card>
-    </t:Column>
-  </t:Columns>
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Controls>
+      <TextBox t:Stack.Fill="True" t:Ui.Hint="Search what it did" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+      <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Filter.Options}" />
+    </t:Controls>
+    <t:Columns SideWidth="{DynamicResource Size.SideColumn}">
+      <t:Column>
+        <t:Card Title="Today">
+          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Today}" t:Ui.Hint="Nothing found">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
+                  <Grid>
+                    <!-- Either what can be done with it, or why nothing can. -->
+                    <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Note}" />
+                    <ItemsControl ItemsSource="{Binding Buttons}" Focusable="False">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <t:Controls />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding}" app:NotYet.Tip="True" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Grid>
+                </t:SettingsRow>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </t:Card>
+      </t:Column>
+      <t:Column>
+        <t:Card Title="Your list, your choice">
+          <t:RowList>
+            <t:SettingsRow Title="Keep this list" Help="Only on this PC">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Keep.IsOn}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Delete after" Help="Older items go by themselves">
+              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Save to a file" Help="Opens in Excel">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Delete all" Help="This can’t be undone">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Delete" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+      </t:Column>
+    </t:Columns>
+  </t:Stack>
 </p:SettingsPage>

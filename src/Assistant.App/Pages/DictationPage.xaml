@@ -8,23 +8,37 @@
     <t:Column>
       <t:Card Title="How it types">
         <t:RowList>
-          <t:SettingsRow Title="Email, documents and web" Help="Tidy leaves out “um” and follows you when you correct yourself" />
-          <t:SettingsRow Title="Code editors and terminals" Help="Types exactly what you say" />
-          <t:SettingsRow Title="Large numbers" Help="Rupee amounts always use lakhs and crores" />
+          <t:SettingsRow Title="Email, documents and web" Help="Tidy leaves out “um” and follows you when you correct yourself">
+            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Documents.Options}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Code editors and terminals" Help="Types exactly what you say">
+            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Editors.Options}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Large numbers" Help="Rupee amounts always use lakhs and crores">
+            <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding LargeNumbers.Options}" SelectedItem="{Binding LargeNumbers.Selected}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>
     <t:Column>
       <t:Card Title="Unsure words">
         <t:RowList>
-          <t:SettingsRow Title="Mark words it’s unsure about" Help="Dotted yellow for unsure, solid red for very unsure" />
-          <t:SettingsRow Title="Show the dictation panel" Help="Lists what you dictated so you can fix it" />
+          <t:SettingsRow Title="Mark words it’s unsure about" Help="Dotted yellow for unsure, solid red for very unsure">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding MarkUnsure.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Show the dictation panel" Help="Lists what you dictated so you can fix it">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ShowPanel.IsOn}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Card Title="Learning">
         <t:RowList>
-          <t:SettingsRow Title="Learn names you correct" Help="It listens for them from then on" />
-          <t:SettingsRow Title="Fix repeated mistakes for you" Help="After you make the same correction 3 times" />
+          <t:SettingsRow Title="Learn names you correct" Help="It listens for them from then on">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LearnNames.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Fix repeated mistakes for you" Help="After you make the same correction 3 times">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FixRepeated.IsOn}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>

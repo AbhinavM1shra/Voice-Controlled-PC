@@ -5,30 +5,58 @@
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Updates">
-  <t:Columns>
-    <t:Column>
-      <t:Card Title="App">
-        <t:RowList>
-          <t:SettingsRow Title="Update automatically" Help="Downloads quietly and installs next time it starts" />
-          <t:SettingsRow Title="Check for updates" Help="Also checks each time it starts" />
-          <t:SettingsRow Title="Try new versions early" Help="They may have more problems" />
-        </t:RowList>
-      </t:Card>
-      <t:Card Title="Models">
-        <t:RowList>
-          <t:SettingsRow Title="Speech and longer requests" Help="Up to date" />
-          <t:SettingsRow Title="Ask before big downloads" Help="Anything over 100 MB, or when your internet is limited" />
-        </t:RowList>
-      </t:Card>
-    </t:Column>
-    <t:Column>
-      <t:Card Title="Help">
-        <t:RowList>
-          <t:SettingsRow Title="Something not working?" Help="You see everything before it’s sent" />
-          <t:SettingsRow Title="About" Help="Version, languages and licences" />
-          <t:SettingsRow Title="{Binding Source={x:Static app:AppInfo.Name}, StringFormat=Remove {0}}" Help="You can keep your words and settings" />
-        </t:RowList>
-      </t:Card>
-    </t:Column>
-  </t:Columns>
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Card>
+      <t:Controls Gap="{DynamicResource Gap.Cards}">
+        <t:Icon Style="{DynamicResource Icon40}" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+        <t:Stack t:Stack.Fill="True" Gap="{DynamicResource Gap.Lines}">
+          <TextBlock Style="{DynamicResource Text.Title}" Text="You’re up to date" AutomationProperties.HeadingLevel="Level2" />
+          <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Version}" TextWrapping="Wrap" />
+        </t:Stack>
+        <Button Style="{DynamicResource Button.Primary}" Content="Check now" app:NotYet.Tip="True" />
+      </t:Controls>
+    </t:Card>
+    <t:Columns>
+      <t:Column>
+        <t:Card Title="App">
+          <t:RowList>
+            <t:SettingsRow Title="Update automatically" Help="Downloads quietly and installs next time it starts">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding UpdateByItself.IsOn}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Check for updates" Help="Also checks each time it starts">
+              <ComboBox Width="{DynamicResource Size.DropDownMedium}" ItemsSource="{Binding CheckForUpdates.Options}" SelectedItem="{Binding CheckForUpdates.Selected}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Try new versions early" Help="They may have more problems">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding EarlyVersions.IsOn}" />
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+        <t:Card Title="Models">
+          <t:RowList>
+            <t:SettingsRow Title="Speech and longer requests" Help="Up to date">
+              <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding ModelsSize}" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Ask before big downloads" Help="Anything over 100 MB, or when your internet is limited">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding AskBigDownloads.IsOn}" />
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+      </t:Column>
+      <t:Column>
+        <t:Card Title="Help">
+          <t:RowList>
+            <t:SettingsRow Title="Something not working?" Help="You see everything before it’s sent">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Send a report" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="About" Help="Version, languages and licences">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Open" app:Go.To="settings/17-about" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="{Binding Source={x:Static app:AppInfo.Name}, StringFormat=Remove {0}}" Help="You can keep your words and settings">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+      </t:Column>
+    </t:Columns>
+  </t:Stack>
 </p:SettingsPage>

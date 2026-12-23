@@ -88,7 +88,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type t:SettingsRow}">
           <Grid SnapsToDevicePixels="True">
-            <t:Stack Orientation="Horizontal" Gap="16" Margin="{TemplateBinding Padding}">
+            <t:Stack x:Name="All" Orientation="Horizontal" Gap="16" Margin="{TemplateBinding Padding}">
+              <ContentPresenter x:Name="Lead" ContentSource="Lead" VerticalAlignment="Center" Visibility="Collapsed" />
               <t:Stack t:Stack.Fill="True" Gap="2" VerticalAlignment="Center">
                 <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
                 <TextBlock x:Name="Help" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextWrapping="Wrap" />
@@ -104,6 +105,11 @@
             <Trigger Property="HasContent" Value="False">
               <Setter TargetName="Control" Property="Visibility" Value="Collapsed" />
             </Trigger>
+            <Trigger Property="HasLead" Value="True">
+              <Setter TargetName="Lead" Property="Visibility" Value="Visible" />
+              <Setter TargetName="All" Property="Gap" Value="14" />
+              <Setter TargetName="Line" Property="Background" Value="{DynamicResource Brush.Border.Low}" />
+            </Trigger>
             <Trigger Property="t:RowList.HasLine" Value="True">
               <Setter TargetName="Line" Property="Visibility" Value="Visible" />
             </Trigger>
@@ -111,6 +117,117 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+  </Style>
+
+  <!-- A row with a tick box in front has a little more room. -->
+  <Style x:Key="SettingsRow.Tick" TargetType="{x:Type t:SettingsRow}" BasedOn="{StaticResource {x:Type t:SettingsRow}}">
+    <Setter Property="Padding" Value="0,14" />
+  </Style>
+
+  <!-- Rows made from a list. When the list is empty, the words in Ui.Hint are there instead. -->
+  <Style x:Key="List" TargetType="{x:Type ItemsControl}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="ItemsPanel">
+      <Setter.Value>
+        <ItemsPanelTemplate>
+          <t:RowList />
+        </ItemsPanelTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ItemsControl}">
+          <Grid>
+            <ItemsPresenter />
+            <TextBlock x:Name="Empty" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding t:Ui.Hint}" Margin="0,12" Visibility="Collapsed" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="HasItems" Value="False">
+              <Setter TargetName="Empty" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:Banner}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Banner}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.Banner}" CornerRadius="{DynamicResource Corner.Card}" />
+            <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <ContentPresenter Margin="32" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:Avatar}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Width" Value="72" />
+    <Setter Property="Height" Value="72" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Avatar}">
+          <Grid>
+            <Ellipse Fill="{DynamicResource Brush.Tint.Primary}" />
+            <Ellipse Stroke="{DynamicResource Brush.Contrast.Line}" />
+            <TextBlock Style="{DynamicResource Text.Greeting}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- The letter is white in every theme, because the app's colour under it is always the same. -->
+  <Style TargetType="{x:Type t:AppTile}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:AppTile}">
+          <Border Background="{TemplateBinding Background}" CornerRadius="9">
+            <TextBlock Style="{DynamicResource Text.Label}" Foreground="{TemplateBinding Foreground}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:Idea}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:Idea}">
+          <t:Stack Orientation="Horizontal" Gap="16">
+            <TextBlock Style="{DynamicResource Text.Label}" Width="160" VerticalAlignment="Top" Text="{TemplateBinding Say}" TextWrapping="Wrap" />
+            <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Does}" TextWrapping="Wrap" />
+          </t:Stack>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Icons that are not 20 px. -->
+  <Style x:Key="Icon16" TargetType="{x:Type t:Icon}" BasedOn="{StaticResource {x:Type t:Icon}}">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+  <Style x:Key="Icon24" TargetType="{x:Type t:Icon}" BasedOn="{StaticResource {x:Type t:Icon}}">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <Style x:Key="Icon40" TargetType="{x:Type t:Icon}" BasedOn="{StaticResource {x:Type t:Icon}}">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
   </Style>
 
   <Style TargetType="{x:Type t:Chip}">

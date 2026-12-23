@@ -1,6 +1,7 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.FeaturesPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Features">
@@ -8,25 +9,52 @@
     <t:Column>
       <t:Card Title="On this PC">
         <t:RowList>
-          <t:SettingsRow Title="Talking and typing" Help="{Binding Talking}" />
-          <t:SettingsRow Title="Longer requests" Help="{Binding LongerRequests}" />
-          <t:SettingsRow Title="Face and hands" Help="Smile, point and swipe" />
+          <t:SettingsRow Title="Talking and typing" Help="{Binding TalkingHelp}">
+            <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always on" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Longer requests" Help="{Binding LongerRequestsHelp}">
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.Tip="True" />
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LongerRequests.IsOn}" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Face and hands" Help="Smile, point and swipe">
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.Tip="True" />
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceAndHands.IsOn}" />
+            </t:Controls>
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Card Title="Size and place">
         <t:RowList>
-          <t:SettingsRow Title="Longer requests version" Help="Smaller is faster" />
-          <t:SettingsRow Title="Where they’re kept" Help="{Binding Place}" />
+          <t:SettingsRow Title="Longer requests version" Help="Smaller is faster">
+            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Version.Options}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Where they’re kept" Help="{Binding Place}">
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Move" app:NotYet.Tip="True" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Free up space" app:NotYet.Tip="True" />
+            </t:Controls>
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>
     <t:Column>
       <t:Card Title="Parts you can turn off">
         <t:RowList>
-          <t:SettingsRow Title="Dictation" Help="Types what you say into text boxes" />
-          <t:SettingsRow Title="Point and say “click this”" Help="Works with the mouse or your head" />
-          <t:SettingsRow Title="Lists and bold by voice" Help="“Start a numbered list”, “bold that”" />
-          <t:SettingsRow Title="Smart steps" Help="Does several things from one request. Needs longer requests" />
+          <t:SettingsRow Title="Dictation" Help="Types what you say into text boxes">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Dictation.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Point and say “click this”" Help="Works with the mouse or your head">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ClickThis.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Lists and bold by voice" Help="“Start a numbered list”, “bold that”">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ListsByVoice.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Smart steps" Help="Does several things from one request. Needs longer requests">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding SmartSteps.IsOn}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>

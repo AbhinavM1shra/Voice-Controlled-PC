@@ -12,14 +12,14 @@ namespace Assistant.App;
 /// </summary>
 public partial class MainView : UserControl
 {
-    private readonly ShellViewModel _shell = new(new PretendApp());
+    private readonly ShellViewModel _shell = new(new PretendApp(), look => ((App)Application.Current).Theme.Appearance = look);
 
     /// <param name="screen">The page to open, by its file name in design/ui-v8.</param>
     public MainView(string screen = "settings/01-home")
     {
         InitializeComponent();
         DataContext = _shell;
-        _shell.Open(_shell.Pages.First(p => p.Screen == screen));
+        if (!_shell.Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of the main window.", nameof(screen));
     }
 
     internal ShellViewModel Shell => _shell;
@@ -38,11 +38,17 @@ public partial class MainView : UserControl
     {
         _shell.SearchText = "";
         _shell.Open(result.Page);
-        // The page has to be laid out before it knows where its rows are.
+        // The page has to be laid out before it knows its tabs, and where its rows are.
+        UpdateLayout();
+        // The row can be in a tab that is closed.
+        for (DependencyObject? parent = result.Row; parent is not null; parent = LogicalTreeHelper.GetParent(parent))
+            if (parent is TabItem tab) tab.IsSelected = true;
         UpdateLayout();
         // With some room above and below, so it doesn't touch the edge.
         var room = result.Row.ActualHeight / 2;
         result.Row.BringIntoView(new Rect(0, -room, result.Row.ActualWidth, result.Row.ActualHeight + 2 * room));
+        // The scrolling itself waits for this; the focus would stop it halfway.
+        UpdateLayout();
         // To the setting's own control, so it can be changed right away.
         result.Row.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }

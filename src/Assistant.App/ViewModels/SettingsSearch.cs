@@ -35,7 +35,7 @@ internal sealed class SettingsSearch(IReadOnlyList<PageItem> pages)
     /// <summary>The settings that have every word of <paramref name="text"/>. A title counts more than a small text, and the start of a word more than its middle.</summary>
     public IReadOnlyList<SearchResult> Find(string text)
     {
-        var words = Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = Words(text);
         if (words.Length == 0) return [];
         return [.. from result in All
                    let score = Score(words, Plain(result.Title), Plain(result.Help))
@@ -43,6 +43,11 @@ internal sealed class SettingsSearch(IReadOnlyList<PageItem> pages)
                    orderby score descending
                    select result];
     }
+
+    /// <summary>Every word of <paramref name="text"/> is in the title or the small text. Nothing to look for fits everything.</summary>
+    public static bool Fits(string text, string title, string help) => Words(text) is { Length: 0 } || Score(Words(text), Plain(title), Plain(help)) > 0;
+
+    private static string[] Words(string text) => Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
     private static int Score(string[] words, string title, string help)
     {

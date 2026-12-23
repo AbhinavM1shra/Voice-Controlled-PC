@@ -9,7 +9,7 @@
       <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" Text="{Binding Title, ElementName=Bar}" />
       <StackPanel Orientation="Horizontal">
-        <Button Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.Minimise}" AutomationProperties.Name="Minimise" Click="OnMinimise" />
+        <Button x:Name="Minimise" Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.Minimise}" AutomationProperties.Name="Minimise" Click="OnMinimise" />
         <Button x:Name="Maximise" Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.Maximise}" AutomationProperties.Name="Maximise" Click="OnMaximise" />
         <Button Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.CloseOutlined}" AutomationProperties.Name="Close" Click="OnClose" />
       </StackPanel>

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using Assistant.App.Dialogs;
 using Assistant.App.Screens;
 
 namespace Assistant.App;
@@ -35,6 +36,7 @@ public static class Startup
     private static Window Open(Screen screen) => screen.Draw!() switch
     {
         MainView view => new MainWindow(view),
+        DialogView view => new DialogWindow(screen.Name, view),
         var sheet => new SheetWindow(screen, sheet),
     };
 

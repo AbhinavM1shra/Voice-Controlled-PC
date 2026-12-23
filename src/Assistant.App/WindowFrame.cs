@@ -27,7 +27,7 @@ internal sealed class WindowFrame
         WindowChrome.SetWindowChrome(window, new WindowChrome
         {
             CaptionHeight = (double)window.FindResource("Size.TitleBar"),
-            ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness,
+            ResizeBorderThickness = window.ResizeMode == ResizeMode.NoResize ? default : SystemParameters.WindowResizeBorderThickness,
             CornerRadius = default,
             // Not zero, or Windows draws no shadow.
             GlassFrameThickness = new Thickness(0, 0, 0, 1),
@@ -42,7 +42,7 @@ internal sealed class WindowFrame
         };
     }
 
-    /// <summary>Call this before the window is shown.</summary>
+    /// <summary>Call this before the window is shown, and after its ResizeMode is set.</summary>
     /// <param name="content">Everything in the window.</param>
     /// <param name="bar">The title bar inside it.</param>
     public static void Attach(Window window, FrameworkElement content, TitleBar bar) => _ = new WindowFrame(window, content, bar);
@@ -108,6 +108,7 @@ internal sealed class WindowFrame
 
     private bool IsOverMaximise(nint lParam)
     {
+        if (!_bar.MaximiseButton.IsVisible) return false;
         // Two signed 16-bit numbers: a second screen can be left of or above the first one.
         var point = _bar.MaximiseButton.PointFromScreen(new Point((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF)));
         return new Rect(_bar.MaximiseButton.RenderSize).Contains(point);

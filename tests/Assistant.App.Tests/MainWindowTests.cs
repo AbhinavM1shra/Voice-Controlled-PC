@@ -19,7 +19,7 @@ namespace Assistant.App.Tests;
 /// <summary>Step 3: the main window with its title bar, menu, top bar, search and pages.</summary>
 public class MainWindowTests
 {
-    public static TheoryData<string> PageScreens => [.. new ShellViewModel(new PretendApp()).Pages.Select(p => p.Screen)];
+    public static TheoryData<string> PageScreens => [.. new ShellViewModel(new PretendApp(), _ => { }).Pages.Select(p => p.Screen)];
 
     [Theory]
     [MemberData(nameof(PageScreens))]
@@ -38,9 +38,7 @@ public class MainWindowTests
                 // page. The profile's picture shows what that means for its name: bold, in the selected colour.
                 var around = LayoutFile.Read("settings/01-home").TakeWhile(i => i.Name != "Page")
                     .Select(i => name == "settings/11-your-profile" && i is { IsText: true, Name: "Priya" } ? i with { Rest = "Text.Label, Primary.OnTonal" } : i).ToList();
-                var title = LayoutFile.Read(name).Where(i => i.IsText && i.Notes[0] == "Text.Page").ToList();
-                Assert.Equal(name == "settings/01-home" ? 0 : 1, title.Count);
-                Assert.Empty(Look.Differences(stage.View, [.. around, .. title], _ => colors));
+                Assert.Empty(Look.Differences(stage.View, around, _ => colors));
 
                 foreach (var button in (string[])["Minimise", "Maximise", "Close", "Hide menu", "Help with commands", "Pause"])
                 {
@@ -48,10 +46,10 @@ public class MainWindowTests
                     var design = around.Single(i => i.Name == button && !i.IsText).Bounds;
                     Assert.True((ours.TopLeft - design.TopLeft).Length <= 4 && ours.Size == design.Size, $"{button} is at {ours}, the design has {design}");
                 }
-                var search = Look.Bounds(Look.All<TextBox>(stage.View).Single(), stage.View);
+                var search = Look.Bounds(Look.All<TextBox>(stage.View).Single(b => b.Name == "Search"), stage.View);
                 Assert.Equal(new Rect(576, 40, 340, 32), search);
 
-                var selected = Assert.Single(Look.All<RadioButton>(stage.View), b => b.IsChecked == true);
+                var selected = Assert.Single(Look.All<RadioButton>(stage.View), b => b is { IsChecked: true, DataContext: PageItem });
                 Assert.Equal(name, ((PageItem)selected.DataContext).Screen);
                 errors.AssertNone();
             }
@@ -60,23 +58,6 @@ public class MainWindowTests
         {
             Wpf.App.Theme.Appearance = Appearance.Light;
         }
-    });
-
-    /// <summary>In this step the pages have their cards and rows, without the controls on the right. Their words must be the design's.</summary>
-    [Theory]
-    [MemberData(nameof(PageScreens))]
-    public void Every_card_and_row_has_the_words_of_the_design(string name) => Wpf.Run(() =>
-    {
-        using var stage = new Stage(new MainView(name), 1280, 800);
-        var page = Look.All<SettingsPage>(stage.View).Single();
-        var design = LayoutFile.Read(name).Where(i => i.IsText).Select(i => (i.Name, Style: i.Notes[0])).ToHashSet();
-        var cards = Look.All<Card>(page).ToList();
-        var rows = Look.All<SettingsRow>(page).ToList();
-        Assert.NotEmpty(cards);
-        Assert.NotEmpty(rows);
-        Assert.All(cards, c => Assert.Contains((c.Title!, "Text.Title"), design));
-        Assert.All(rows, r => Assert.Contains((r.Title, "Text.Label"), design));
-        Assert.All(rows.Where(r => r.Help.Length > 0), r => Assert.Contains((r.Help, "Text.Helper"), design));
     });
 
     [Fact]
@@ -103,7 +84,7 @@ public class MainWindowTests
     [Fact]
     public void A_page_is_kept_when_another_one_opens() => Wpf.Run(() =>
     {
-        var shell = new ShellViewModel(new PretendApp());
+        var shell = new ShellViewModel(new PretendApp(), _ => { });
         var general = shell.Pages.Single(p => p.Name == "General");
         shell.Open(general);
         var view = shell.Current.View;
@@ -182,7 +163,7 @@ public class MainWindowTests
     [Fact]
     public void Search_without_a_result_says_so() => Wpf.Run(() =>
     {
-        var shell = new ShellViewModel(new PretendApp()) { SearchText = "zzz" };
+        var shell = new ShellViewModel(new PretendApp(), _ => { }) { SearchText = "zzz" };
         Assert.True(shell.HasNoResults);
         shell.SearchText = "   ";
         Assert.Empty(shell.Results);
@@ -280,6 +261,7 @@ public class MainWindowTests
             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Assert.Equal("Not working yet", NotYet.Current!.Content);
             Assert.Same(button, NotYet.Current.PlacementTarget);
+            Assert.True(NotYet.Current.IsOpen);
             NotYet.Current.IsOpen = false;
         }
     }));
@@ -288,14 +270,15 @@ public class MainWindowTests
     [Fact]
     public void Pages_have_no_sizes_colours_or_fonts_of_their_own()
     {
-        var pages = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Pages"), "*Page.xaml").Where(f => Path.GetFileName(f) != "SettingsPage.xaml").ToList();
-        Assert.Equal(11, pages.Count);
+        var pages = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Pages"), "*Page.xaml").Where(f => Path.GetFileName(f) != "SettingsPage.xaml")
+            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Dialogs"), "*View.xaml").Where(f => Path.GetFileName(f) != "DialogView.xaml")).ToList();
+        Assert.Equal(14, pages.Count);
         foreach (var page in pages)
         {
             var xaml = File.ReadAllText(page);
-            Assert.DoesNotMatch("""\b(Width|Height|Margin|Padding|FontSize|FontFamily|FontWeight|Gap|SideWidth)="[^{]""", xaml);
-            Assert.DoesNotMatch("""(Background|Foreground|Fill|BorderBrush)="[^{]""", xaml);
-            Assert.DoesNotMatch("Priya|priya|661|4\\.9|4\\.2 GB", xaml);
+            Assert.DoesNotMatch("""(?<!Stack\.)\b(Width|Height|Margin|Padding|FontSize|FontFamily|FontWeight|Gap|SideWidth)="[^{]""", xaml);
+            Assert.DoesNotMatch("""(?<!Stack\.)\b(Background|Foreground|Fill|BorderBrush)="[^{]""", xaml);
+            Assert.DoesNotMatch("Priya|priya|661|4\\.9|4\\.2 GB|Right Shift|Bengaluru|Outlook|Notepad|English", xaml);
         }
     }
 

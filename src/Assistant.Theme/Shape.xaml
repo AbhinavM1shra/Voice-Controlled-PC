@@ -24,6 +24,24 @@
   <sys:Double x:Key="Size.OneColumnBelow">688</sys:Double>
   <sys:Double x:Key="Size.SideColumn">372</sys:Double>
 
+  <!-- For the pages, so they have no numbers of their own: widths of things in a settings row, and the design's gaps. -->
+  <sys:Double x:Key="Size.DropDown">132</sys:Double>
+  <sys:Double x:Key="Size.DropDownMedium">156</sys:Double>
+  <sys:Double x:Key="Size.DropDownWide">212</sys:Double>
+  <sys:Double x:Key="Size.Slider">180</sys:Double>
+  <sys:Double x:Key="Size.TabWide">112</sys:Double>
+  <sys:Double x:Key="Gap.Lines">2</sys:Double>
+  <sys:Double x:Key="Gap.Label">4</sys:Double>
+  <sys:Double x:Key="Gap.Tick">6</sys:Double>
+  <sys:Double x:Key="Gap.Buttons">8</sys:Double>
+  <sys:Double x:Key="Gap.Controls">12</sys:Double>
+  <sys:Double x:Key="Gap.Ideas">14</sys:Double>
+  <sys:Double x:Key="Gap.Cards">16</sys:Double>
+  <sys:Double x:Key="Gap.Form">18</sys:Double>
+  <sys:Double x:Key="Gap.Page">20</sys:Double>
+  <Thickness x:Key="Pad.Above">0,8,0,0</Thickness>
+  <Thickness x:Key="Pad.InCard">0,8,0,12</Thickness>
+
   <!-- The design's shadows have two layers and WPF draws one, so these are the closest single layer. Put the effect on
        an empty Border behind the card, never on the card itself: an effect on a parent makes its text blurry. -->
   <DropShadowEffect x:Key="Shadow.Card" Color="#000000" Opacity="0.14" BlurRadius="5" ShadowDepth="1" Direction="270" RenderingBias="Performance" />  <!-- cards -->

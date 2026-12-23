@@ -1,6 +1,7 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.PermissionsPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Permissions">
@@ -8,25 +9,67 @@
     <t:Column>
       <t:Card Title="What this PC lets it do">
         <t:RowList>
-          <t:SettingsRow Title="Microphone" Help="To hear you" />
-          <t:SettingsRow Title="Camera" Help="Only for face and hands" />
-          <t:SettingsRow Title="Click and type in other apps" Help="So it can do what you say" />
+          <t:SettingsRow Title="Microphone" Help="To hear you">
+            <t:Controls>
+              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always allowed" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Camera" Help="Only for face and hands">
+            <t:Controls>
+              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always allowed" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Click and type in other apps" Help="So it can do what you say">
+            <t:Controls>
+              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always allowed" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            </t:Controls>
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Card Title="When Windows asks for permission">
         <t:RowList>
-          <t:SettingsRow Title="Let me answer without the mouse" Help="Windows asks you once to allow this" />
-          <t:SettingsRow Title="How I say allow" Help="Passwords are never filled in for you" />
-          <t:SettingsRow Title="When another app asks" Help="Such as a page that wants your location" />
+          <t:SettingsRow Title="Let me answer without the mouse" Help="Windows asks you once to allow this">
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Try it" app:NotYet.Tip="True" />
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding AnswerWithoutMouse.IsOn}" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="How I say allow" Help="Passwords are never filled in for you">
+            <ComboBox Width="{DynamicResource Size.DropDownWide}" ItemsSource="{Binding HowToAllow.Options}" SelectedItem="{Binding HowToAllow.Selected}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="When another app asks" Help="Such as a page that wants your location">
+            <ComboBox Width="{DynamicResource Size.DropDownWide}" ItemsSource="{Binding OtherAppsAsk.Options}" SelectedItem="{Binding OtherAppsAsk.Selected}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>
     <t:Column>
       <t:Card Title="It always asks you first">
         <t:RowList>
-          <t:SettingsRow Title="Send, delete, pay, sign out or uninstall" Help="Needs your voice or a click, not a thumbs up" />
-          <t:SettingsRow Title="Close a window" Help="You could lose work that isn’t saved" />
-          <t:SettingsRow Title="Anything it isn’t sure it heard" Help="You can also say “stop” at any time" />
+          <t:SettingsRow Title="Send, delete, pay, sign out or uninstall" Help="Needs your voice or a click, not a thumbs up">
+            <t:Controls Gap="{DynamicResource Gap.Tick}">
+              <t:Icon Style="{DynamicResource Icon16}" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Status.Success}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always asks" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Close a window" Help="You could lose work that isn’t saved">
+            <t:Controls Gap="{DynamicResource Gap.Tick}">
+              <t:Icon Style="{DynamicResource Icon16}" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Status.Success}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always asks" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Anything it isn’t sure it heard" Help="You can also say “stop” at any time">
+            <t:Controls Gap="{DynamicResource Gap.Tick}">
+              <t:Icon Style="{DynamicResource Icon16}" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Status.Success}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always asks" />
+            </t:Controls>
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>

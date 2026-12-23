@@ -1,17 +1,54 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.HomePage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme">
-  <t:Columns>
-    <t:Column>
-      <t:Card Title="Get more from it">
-        <t:RowList>
-          <t:SettingsRow Title="Add names it should know" Help="It gets names wrong more than other words" />
-          <t:SettingsRow Title="Use your face and hands" Help="Optional. Needs a camera" />
-        </t:RowList>
-      </t:Card>
-    </t:Column>
-    <t:Column />
-  </t:Columns>
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Banner>
+      <t:Stack Gap="{DynamicResource Gap.Buttons}">
+        <TextBlock Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Banner.TextSecondary}" Text="{Binding Greeting}" />
+        <TextBlock Style="{DynamicResource Text.Greeting}" Foreground="{DynamicResource Brush.Banner.Text}" Text="Everything’s working" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Banner.TextSecondary}" Text="{Binding Checked}" TextWrapping="Wrap" />
+        <t:Buttons Margin="{DynamicResource Pad.Above}">
+          <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" />
+          <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.Tip="True" />
+        </t:Buttons>
+      </t:Stack>
+    </t:Banner>
+    <t:Columns>
+      <t:Column>
+        <t:Card Title="Get more from it">
+          <t:RowList>
+            <t:SettingsRow Title="Add names it should know" Help="It gets names wrong more than other words">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add names" app:Go.To="settings/06-your-words" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Use your face and hands" Help="Optional. Needs a camera">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:NotYet.Tip="True" />
+            </t:SettingsRow>
+          </t:RowList>
+        </t:Card>
+        <t:Card Title="Longer requests">
+          <t:Stack Gap="{DynamicResource Gap.Controls}" Margin="{DynamicResource Pad.InCard}">
+            <t:Controls>
+              <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Download}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Pause" app:NotYet.Tip="True" />
+            </t:Controls>
+            <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="{Binding Download}" />
+          </t:Stack>
+        </t:Card>
+      </t:Column>
+      <t:Column>
+        <t:Card Title="Try saying">
+          <t:Stack Gap="{DynamicResource Gap.Ideas}" Margin="{DynamicResource Pad.InCard}">
+            <t:Idea Say="“What can I say?”" Does="Shows everything you can say" />
+            <t:Idea Say="“Show numbers”" Does="Numbers every button. Say one to click it" />
+            <t:Idea Say="“Open Word”" Does="Opens an app, or switches to it" />
+            <t:Idea Say="“Scratch that”" Does="Removes what you just dictated" />
+            <t:Idea Say="“Go to sleep”" Does="Stops listening until you say “wake up”" />
+          </t:Stack>
+        </t:Card>
+      </t:Column>
+    </t:Columns>
+  </t:Stack>
 </p:SettingsPage>

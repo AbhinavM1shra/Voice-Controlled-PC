@@ -1,6 +1,7 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.PrivacyPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Privacy">
@@ -8,29 +9,50 @@
     <t:Column>
       <t:Card Title="What it keeps on this PC">
         <t:RowList>
-          <t:SettingsRow Title="What it did" Help="The list in Activity" />
-          <t:SettingsRow Title="Words you correct" Help="So it makes the same mistake less often" />
-          <t:SettingsRow Title="Recordings of your voice" Help="Delete them any time" />
-          <t:SettingsRow Title="Camera images" Help="Used to follow your face and hands, then thrown away" />
+          <t:SettingsRow Title="What it did" Help="The list in Activity">
+            <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Words you correct" Help="So it makes the same mistake less often">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding KeepCorrections.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Recordings of your voice" Help="Delete them any time">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding KeepRecordings.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Camera images" Help="Used to follow your face and hands, then thrown away">
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Never saved" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Card Title="What leaves this PC">
         <t:RowList>
-          <t:SettingsRow Title="Web searches" Help="Opens your browser when you ask for one" />
-          <t:SettingsRow Title="Update checks" Help="Asks if there’s a new version. No voice or text is sent" />
+          <t:SettingsRow Title="Web searches" Help="Opens your browser when you ask for one">
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Only when you ask" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Update checks" Help="Asks if there’s a new version. No voice or text is sent">
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:Go.To="settings/10-updates" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>
     <t:Column>
       <t:Card Title="Help us improve">
         <t:RowList>
-          <t:SettingsRow Title="Use my data to train your models" Help="Saves your choice. Nothing is sent yet, and we’ll ask again before it starts" />
+          <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Use my data to train your models" Help="Saves your choice. Nothing is sent yet, and we’ll ask again before it starts">
+            <t:SettingsRow.Lead>
+              <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding HelpTrain.IsOn}" />
+            </t:SettingsRow.Lead>
+            <t:Chip Content="Coming later" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Card Title="Your data">
         <t:RowList>
-          <t:SettingsRow Title="Take a copy" Help="Your words, settings and activity in one file" />
-          <t:SettingsRow Title="Forget everything it learned" Help="Removes your words, fixes and activity" />
+          <t:SettingsRow Title="Take a copy" Help="Your words, settings and activity in one file">
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save a copy" app:NotYet.Tip="True" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Forget everything it learned" Help="Removes your words, fixes and activity">
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Forget" app:NotYet.Tip="True" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>

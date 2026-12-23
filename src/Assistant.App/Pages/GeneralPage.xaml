@@ -1,6 +1,7 @@
 <p:SettingsPage x:Class="Assistant.App.Pages.GeneralPage"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="General">
@@ -8,21 +9,45 @@
     <t:Column>
       <t:Card Title="Talking">
         <t:RowList>
-          <t:SettingsRow Title="Microphone" Help="The one it listens to" />
-          <t:SettingsRow Title="Talk key" Help="Hold it, speak, then let go" />
-          <t:SettingsRow Title="Hands-free" Help="Listens all the time. You can also tap the talk key twice" />
-          <t:SettingsRow Title="Ignore other people’s voices" Help="When you’re hands-free" />
+          <t:SettingsRow Title="Microphone" Help="The one it listens to">
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/13-test-your-microphone" />
+              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Talk key" Help="Hold it, speak, then let go">
+            <t:Controls>
+              <TextBlock Style="{DynamicResource Text.Label}" Text="{Binding TalkKey}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+            </t:Controls>
+          </t:SettingsRow>
+          <t:SettingsRow Title="Hands-free" Help="Listens all the time. You can also tap the talk key twice">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding HandsFree.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Ignore other people’s voices" Help="When you’re hands-free">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding IgnoreOthers.IsOn}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>
     <t:Column>
       <t:Card Title="App">
         <t:RowList>
-          <t:SettingsRow Title="Start with Windows" Help="Starts by itself, with no questions" />
-          <t:SettingsRow Title="Bar position" Help="Where the status bar sits" />
-          <t:SettingsRow Title="Sounds" Help="When it starts listening, asks or can’t do something" />
-          <t:SettingsRow Title="Appearance" />
-          <t:SettingsRow Title="Language" Help="More languages are planned" />
+          <t:SettingsRow Title="Start with Windows" Help="Starts by itself, with no questions">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartWithWindows.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Bar position" Help="Where the status bar sits">
+            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding BarPosition.Options}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Sounds" Help="When it starts listening, asks or can’t do something">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Sounds.IsOn}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Appearance">
+            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Appearance.Options}" />
+          </t:SettingsRow>
+          <t:SettingsRow Title="Language" Help="More languages are planned">
+            <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Language}" />
+          </t:SettingsRow>
         </t:RowList>
       </t:Card>
     </t:Column>

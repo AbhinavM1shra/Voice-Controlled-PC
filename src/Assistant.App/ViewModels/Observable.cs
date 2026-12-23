@@ -35,3 +35,20 @@ internal sealed class RelayCommand(Action run) : ICommand
 
     public void Execute(object? parameter) => run();
 }
+
+/// <summary>A button's action on the thing it belongs to (its CommandParameter), such as a row of a list.</summary>
+internal sealed class RelayCommand<T>(Action<T> run) : ICommand
+{
+    public event EventHandler? CanExecuteChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public bool CanExecute(object? parameter) => true;
+
+    public void Execute(object? parameter)
+    {
+        if (parameter is T item) run(item);
+    }
+}

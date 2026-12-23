@@ -65,7 +65,7 @@ public class ControlTests
         {
             var xaml = File.ReadAllText(file);
             var own = Regex.Matches(xaml, "x:Key=\"([^\"{]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
-            foreach (Match m in Regex.Matches(xaml, @"\{(?:Dynamic|Static)Resource ([A-Za-z.]+)\}"))
+            foreach (Match m in Regex.Matches(xaml, @"\{(?:Dynamic|Static)Resource ([A-Za-z0-9.]+)\}"))
                 if (!own.Contains(m.Groups[1].Value) && Wpf.App.TryFindResource(m.Groups[1].Value) is null) missing.Add($"{Path.GetFileName(file)}: {m.Groups[1].Value}");
         }
         Assert.Empty(missing);

@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using Assistant.App.Pages;
 using Assistant.App.Pretend;
+using Assistant.Theme;
 
 namespace Assistant.App.ViewModels;
 
@@ -8,33 +9,37 @@ namespace Assistant.App.ViewModels;
 internal sealed class ShellViewModel : Observable
 {
     private readonly SettingsSearch _search;
+    private readonly YourWordsViewModel _words;
     private PageItem _current;
     private bool _isMenuHidden;
     private string _searchText = "";
 
-    public ShellViewModel(PretendApp app)
+    /// <param name="look">Changes the colours of the app: the setting "Appearance".</param>
+    public ShellViewModel(PretendApp app, Action<Appearance> look)
     {
+        App = app;
+        _words = new YourWordsViewModel(app);
         Version = $"Version {app.Version}";
         Groups =
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => new HomePage()),
-                new("Activity", "settings/02-activity", "Icon.History", () => new ActivityPage()),
+                new("Home", "settings/01-home", "Icon.Home", () => new HomePage { DataContext = new HomeViewModel(app) }),
+                new("Activity", "settings/02-activity", "Icon.History", () => new ActivityPage { DataContext = new ActivityViewModel(app) }),
             ]),
             new("Set it up",
             [
                 new("Features", "settings/03-features", "Icon.Extension", () => new FeaturesPage { DataContext = new FeaturesViewModel(app) }),
-                new("General", "settings/04-general", "Icon.Tune", () => new GeneralPage()),
-                new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => new DictationPage()),
-                new("Your words", "settings/06-your-words", "Icon.Book", () => new YourWordsPage()),
-                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => new FaceAndHandsPage()),
+                new("General", "settings/04-general", "Icon.Tune", () => new GeneralPage { DataContext = new GeneralViewModel(app, look) }),
+                new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => new DictationPage { DataContext = new DictationViewModel(app) }),
+                new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => new YourWordsPage { DataContext = _words }),
+                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(app) }),
             ]),
             new("Keep it safe",
             [
-                new("Permissions", "settings/08-permissions", "Icon.Shield", () => new PermissionsPage()),
-                new("Privacy", "settings/09-privacy", "Icon.Lock", () => new PrivacyPage()),
-                new("Updates", "settings/10-updates", "Icon.Update", () => new UpdatesPage()),
+                new("Permissions", "settings/08-permissions", "Icon.Shield", () => new PermissionsPage { DataContext = new PermissionsViewModel(app) }),
+                new("Privacy", "settings/09-privacy", "Icon.Lock", () => new PrivacyPage { DataContext = new PrivacyViewModel(app) }),
+                new("Updates", "settings/10-updates", "Icon.Update", () => new UpdatesPage { DataContext = new UpdatesViewModel(app) }),
             ]),
         ];
         Profile = new(app.UserName, "settings/11-your-profile", null, () => new ProfilePage { DataContext = new ProfileViewModel(app) });
@@ -45,6 +50,9 @@ internal sealed class ShellViewModel : Observable
         _current.IsCurrent = true;
         ToggleMenu = new RelayCommand(() => IsMenuHidden = !IsMenuHidden);
     }
+
+    /// <summary>What the pages show. The windows that open on top need it too.</summary>
+    public PretendApp App { get; }
 
     public string Version { get; }
 
@@ -93,6 +101,16 @@ internal sealed class ShellViewModel : Observable
     public IReadOnlyList<SearchResult> Results { get; private set; } = [];
 
     public bool HasNoResults => Results.Count == 0;
+
+    /// <summary>Opens a page by its file name in design/ui-v8. Returns false when it is not a page of this window.</summary>
+    public bool Open(string screen)
+    {
+        var tab = YourWordsViewModel.Screens.ToList().IndexOf(screen);
+        if (Pages.FirstOrDefault(p => p.Screen == (tab < 0 ? screen : YourWordsViewModel.Screens[0])) is not { } page) return false;
+        if (tab >= 0) _words.Tab = tab;
+        Open(page);
+        return true;
+    }
 
     public void Open(PageItem page)
     {

@@ -22,15 +22,32 @@ internal static class Look
         var wrong = new List<string>();
         var texts = All<TextBlock>(view).Where(t => t.Text.Length > 0).ToList();
         var controls = All<ButtonBase>(view).ToList();
+        var icons = All<Icon>(view).ToList();
+        var chips = All<Chip>(view).ToList();
+        var menus = All<ComboBox>(view).ToList();
+        var cards = All<Card>(view).ToList();
+        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile).ToList();
         foreach (var item in items)
         {
             if (item.IsText) CompareText(item);
             else if (item.Control is "Button" or "Toggle" or "Tick box" or "Menu item" or "Choice card") CompareControl(item);
+            else if (item.Control is "Chip") ComparePlace(item, chips);
+            // The files say little about a drop-down, only where it is.
+            else if (item.Name == "Menu" && item.Rest.StartsWith("the same as", StringComparison.Ordinal)) ComparePlace(item, menus);
+            else if (item.Name.StartsWith("Icon.", StringComparison.Ordinal)) CompareIcon(item);
+            else if (item.Rest.Contains("Shadow.Card", StringComparison.Ordinal)) ComparePlace(item, cards);
+            else if (item.Name is "Slider" or "Download" or "Welcome banner" || item.Name.EndsWith(" icon", StringComparison.Ordinal) || item.Notes.Contains("corner 36")) ComparePlace(item, others);
         }
         return wrong;
 
         void CompareText(LayoutItem item)
         {
+            // Words in a text box are not a TextBlock. The box starts 12 px left of its words.
+            if (All<TextBox>(view).FirstOrDefault(b => b.Text == item.Name && Bounds(b, view).Contains(Middle(item.Bounds))) is { } box)
+            {
+                if (Math.Abs(Bounds(box, view).Left + 12 - item.Bounds.Left) > Close || ((SolidColorBrush)box.Foreground).Color != Colour(item)) wrong.Add($"the box with \"{item.Name}\" is at {Show(Bounds(box, view))}");
+                return;
+            }
             var same = texts.Where(t => t.Text == item.Name).ToList();
             if (same.Count == 0)
             {
@@ -49,13 +66,33 @@ internal static class Look
             if (ours.FontSize != font.FontSize || ours.FontWeight != font.FontWeight || ours.FontFamily.Source != font.FontFamily.Source)
                 wrong.Add($"\"{item.Name}\" is {ours.FontSize} {ours.FontWeight}, the design has {item.Notes[0]}");
 
-            var color = item.Notes[1] switch
-            {
-                "white" => Colors.White,
-                ['#', ..] hex => (Color)ColorConverter.ConvertFromString(hex),
-                var key => ((SolidColorBrush)colors(item)["Brush." + key]).Color,
-            };
+            var color = Colour(item);
             if ((ours.Foreground as SolidColorBrush)?.Color != color) wrong.Add($"\"{item.Name}\" has colour {ours.Foreground}, the design has {item.Notes[1]} {color}");
+        }
+
+        Color Colour(LayoutItem item) => item.Notes[item.IsText ? 1 : 0] switch
+        {
+            "white" => Colors.White,
+            ['#', ..] hex => (Color)ColorConverter.ConvertFromString(hex),
+            var key => ((SolidColorBrush)colors(item)["Brush." + key]).Color,
+        };
+
+        void CompareIcon(LayoutItem item)
+        {
+            var shape = view.FindResource(item.Name);
+            var ours = icons.Where(i => ReferenceEquals(i.Data, shape)).MinBy(i => Far(Bounds(i, view), item.Bounds));
+            if (ours is null || Far(Bounds(ours, view), item.Bounds) > Close || Math.Abs(ours.ActualWidth - item.Bounds.Width) > 0.5)
+                wrong.Add($"{item.Name} is at {Show(ours is null ? Rect.Empty : Bounds(ours, view))}, the design has {Show(item.Bounds)}");
+            else if (((SolidColorBrush)ours.Foreground).Color != Colour(item)) wrong.Add($"{item.Name} at {Show(item.Bounds)} has colour {ours.Foreground}, the design has {item.Notes[0]}");
+            if (ours is not null) icons.Remove(ours);
+        }
+
+        void ComparePlace<T>(LayoutItem item, List<T> all) where T : FrameworkElement
+        {
+            var ours = all.MinBy(c => Far(Bounds(c, view), item.Bounds));
+            if (ours is null || Far(Bounds(ours, view), item.Bounds) > Close || Math.Abs(ours.ActualWidth - item.Bounds.Width) > Close || Math.Abs(ours.ActualHeight - item.Bounds.Height) > Close)
+                wrong.Add($"{item.Name} is at {Show(ours is null ? Rect.Empty : Bounds(ours, view))}, the design has {Show(item.Bounds)}");
+            if (ours is not null) all.Remove(ours);
         }
 
         // How far the words are from their place, from left to right. Where they start (or their middle, when centred) has to
@@ -77,9 +114,15 @@ internal static class Look
             if (ours is null || Math.Abs(at.Top - item.Bounds.Top) > Close || Math.Abs(at.Bottom - item.Bounds.Bottom) > Close
                 || Math.Min(Math.Abs(at.Left - item.Bounds.Left), Math.Abs(at.Right - item.Bounds.Right)) > Close || Math.Abs(at.Width - item.Bounds.Width) > Close)
                 wrong.Add($"{item.Name} is at {Show(at)}, the design has {Show(item.Bounds)}");
-            if (ours is not null) controls.Remove(ours);
+            if (ours is null) return;
+            controls.Remove(ours);
+            if (item.Name.StartsWith("Button / ", StringComparison.Ordinal) && !Equals(ours.Content, item.Name["Button / ".Length..])) wrong.Add($"{item.Name} says \"{ours.Content}\"");
+            if (item.Rest.Contains("(On=", StringComparison.Ordinal) && (ours as ToggleButton)?.IsChecked != item.Rest.Contains("(On=Yes", StringComparison.Ordinal)) wrong.Add($"{item.Name} at {Show(item.Bounds)} is {(ours as ToggleButton)?.IsChecked}");
         }
     }
+
+    /// <summary>Our button at the place of a button of the design.</summary>
+    public static ButtonBase ButtonAt(FrameworkElement view, LayoutItem item) => All<ButtonBase>(view).MinBy(b => Far(Bounds(b, view), item.Bounds))!;
 
     /// <summary>Every visible element of a type inside a view.</summary>
     public static IEnumerable<T> All<T>(DependencyObject root) where T : UIElement

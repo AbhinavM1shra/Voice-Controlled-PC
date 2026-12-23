@@ -57,6 +57,7 @@
     <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
     <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type CheckBox}">
@@ -95,6 +96,13 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+    <Style.Triggers>
+      <!-- In front of a settings row it has no words of its own. -->
+      <Trigger Property="Content" Value="{x:Null}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding Path=(t:Ui.RowTitle), RelativeSource={RelativeSource Self}}" />
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding Path=(t:Ui.RowHelp), RelativeSource={RelativeSource Self}}" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <!-- A choice card in set-up: Ui.Title, Ui.Help and, at the right, Ui.Note. Use it on a RadioButton (one of these) or a
@@ -152,6 +160,14 @@
 
   <!-- "Top / Bottom": an ItemsControl with this style around two to four RadioButtons with the ChoiceButton style. -->
   <Style x:Key="ChoiceBar" TargetType="{x:Type ItemsControl}">
+    <!-- Its items have a Name and an IsSelected. -->
+    <Setter Property="ItemTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <RadioButton Style="{DynamicResource ChoiceButton}" Content="{Binding Name}" IsChecked="{Binding IsSelected}" />
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
     <Setter Property="Focusable" Value="False" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -317,24 +333,24 @@
 
   <Style TargetType="{x:Type TabItem}">
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Control}" />
-    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
-    <Setter Property="FontSize" Value="14" />
-    <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="MinWidth" Value="72" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type TabItem}">
           <Grid Background="Transparent" SnapsToDevicePixels="True">
-            <Border x:Name="Over" Background="{TemplateBinding Foreground}" CornerRadius="{DynamicResource Corner.Control}" Opacity="0" />
+            <Border x:Name="Over" Background="{DynamicResource Brush.Text.Secondary}" CornerRadius="{DynamicResource Corner.Control}" Opacity="0" />
             <t:Stack Margin="16,12,16,0" Gap="10">
-              <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" TextBlock.LineHeight="18.9" TextBlock.LineStackingStrategy="BlockLineHeight" />
+              <!-- The font is set here and not on the tab: what is on the open page would take it over. -->
+              <ContentPresenter x:Name="Words" ContentSource="Header" HorizontalAlignment="Center" TextBlock.LineHeight="18.9" TextBlock.LineStackingStrategy="BlockLineHeight"
+                                TextBlock.FontFamily="{DynamicResource Font.Ui}" TextBlock.FontSize="14" TextBlock.FontWeight="Medium" TextBlock.Foreground="{DynamicResource Brush.Text.Secondary}" />
               <Border x:Name="Line" Height="2" CornerRadius="1" Background="{DynamicResource Brush.Primary.Base}" Visibility="Hidden" />
             </t:Stack>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Words" Property="TextBlock.FontWeight" Value="Bold" />
+              <Setter TargetName="Words" Property="TextBlock.Foreground" Value="{DynamicResource Brush.Primary.Base}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
@@ -346,11 +362,5 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-    <Style.Triggers>
-      <Trigger Property="IsSelected" Value="True">
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Base}" />
-      </Trigger>
-    </Style.Triggers>
   </Style>
 </ResourceDictionary>

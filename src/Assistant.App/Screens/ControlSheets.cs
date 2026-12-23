@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Assistant.App.ViewModels;
 using Assistant.Theme;
 
 namespace Assistant.App.Screens;
@@ -238,7 +239,7 @@ internal static class ControlSheets
     private static ItemsControl ChoiceBar(params string[] choices)
     {
         var bar = Styled(new ItemsControl(), "ChoiceBar");
-        foreach (var choice in choices) bar.Items.Add(Styled(new RadioButton { Content = choice, IsChecked = choice == choices[0] }, "ChoiceButton"));
+        bar.ItemsSource = new Choice(choices).Options;
         return bar;
     }
 }

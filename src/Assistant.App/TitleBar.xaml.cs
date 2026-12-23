@@ -10,12 +10,25 @@ public partial class TitleBar : UserControl
 {
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(TitleBar), new PropertyMetadata(AppInfo.Name));
 
+    public static readonly DependencyProperty HasOnlyCloseProperty = DependencyProperty.Register(nameof(HasOnlyClose), typeof(bool), typeof(TitleBar), new PropertyMetadata(false, (o, e) =>
+    {
+        var bar = (TitleBar)o;
+        bar.Minimise.Visibility = bar.Maximise.Visibility = (bool)e.NewValue ? Visibility.Collapsed : Visibility.Visible;
+    }));
+
     public TitleBar() => InitializeComponent();
 
     public string Title
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
+    }
+
+    /// <summary>For small windows: no buttons to minimise or maximise.</summary>
+    public bool HasOnlyClose
+    {
+        get => (bool)GetValue(HasOnlyCloseProperty);
+        set => SetValue(HasOnlyCloseProperty, value);
     }
 
     /// <summary>Windows shows its snap menu over this button.</summary>

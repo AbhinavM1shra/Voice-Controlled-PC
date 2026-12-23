@@ -17,6 +17,10 @@ public class Stack : Panel
         nameof(Gap), typeof(double), typeof(Stack),
         new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    public static readonly DependencyProperty CentreProperty = DependencyProperty.Register(
+        nameof(Centre), typeof(bool), typeof(Stack),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+
     public static readonly DependencyProperty FillProperty = DependencyProperty.RegisterAttached(
         "Fill", typeof(bool), typeof(Stack),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
@@ -31,6 +35,13 @@ public class Stack : Panel
     {
         get => (double)GetValue(GapProperty);
         set => SetValue(GapProperty, value);
+    }
+
+    /// <summary>Puts lower children in the middle of the row, in place of making all equally high ("centred across").</summary>
+    public bool Centre
+    {
+        get => (bool)GetValue(CentreProperty);
+        set => SetValue(CentreProperty, value);
     }
 
     public static bool GetFill(DependencyObject o) => (bool)o.GetValue(FillProperty);
@@ -73,8 +84,9 @@ public class Stack : Panel
         foreach (var child in shown)
         {
             var along = GetFill(child) ? share : Along(child.DesiredSize);
-            var size = Make(along, Across(final));
-            child.Arrange(Orientation == Orientation.Vertical ? new Rect(new Point(0, at), size) : new Rect(new Point(at, 0), size));
+            var across = Centre ? Math.Min(Across(child.DesiredSize), Across(final)) : Across(final);
+            var side = (Across(final) - across) / 2;
+            child.Arrange(new Rect(Orientation == Orientation.Vertical ? new Point(side, at) : new Point(at, side), Make(along, across)));
             at += along + Gap;
         }
         return final;
@@ -89,6 +101,27 @@ public class Stack : Panel
     private double Across(Size s) => Orientation == Orientation.Vertical ? s.Width : s.Height;
 
     private Size Make(double along, double across) => Orientation == Orientation.Vertical ? new Size(across, along) : new Size(along, across);
+}
+
+/// <summary>What is at the right of a settings row when it is more than one thing: next to each other, in the middle.</summary>
+public sealed class Controls : Stack
+{
+    static Controls()
+    {
+        OrientationProperty.OverrideMetadata(typeof(Controls), new FrameworkPropertyMetadata(Orientation.Horizontal, FrameworkPropertyMetadataOptions.AffectsMeasure));
+        GapProperty.OverrideMetadata(typeof(Controls), new FrameworkPropertyMetadata(12.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+        CentreProperty.OverrideMetadata(typeof(Controls), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsArrange));
+    }
+}
+
+/// <summary>Large buttons next to each other.</summary>
+public sealed class Buttons : Stack
+{
+    static Buttons()
+    {
+        OrientationProperty.OverrideMetadata(typeof(Buttons), new FrameworkPropertyMetadata(Orientation.Horizontal, FrameworkPropertyMetadataOptions.AffectsMeasure));
+        GapProperty.OverrideMetadata(typeof(Buttons), new FrameworkPropertyMetadata(8.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+    }
 }
 
 /// <summary>
