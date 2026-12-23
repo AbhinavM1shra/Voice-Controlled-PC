@@ -230,23 +230,26 @@ public class AccessTests
         InWindow(window, () =>
         {
             var setUp = window.View.SetUp;
-            var seen = new List<string>();
+            // Written down when a page opens: on a busy PC the ones that move on by themselves are gone before a look at them.
+            var seen = new List<string> { "01" };
+            setUp.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SetUpViewModel.Current)) seen.Add(setUp.CurrentScreen["set-up/".Length..][..2]);
+            };
             try
             {
                 SetUpView.Hurry = 50;
                 while (setUp.CurrentScreen != "set-up/25-face-and-hands" && seen.Count < 40)
                 {
-                    seen.Add(setUp.CurrentScreen["set-up/".Length..][..2]);
                     if (setUp.Current!.MovesOnTo is { } next) SetUpTests.Until(() => setUp.CurrentScreen == next);
                     else Press(Key.Enter);
-                    Stage.Wait();
                 }
             }
             finally
             {
                 SetUpView.Hurry = 1;
             }
-            Assert.Equal("01 02 04 05 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24", string.Join(' ', seen));
+            Assert.Equal("01 02 04 05 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25", string.Join(' ', seen));
             // Nothing was changed on the way.
             Assert.Equal(("Italic", 4, "Say"), (setUp.Practice.Selected.Name, setUp.Words.Count, setUp.Answer.Selected.Name));
         });

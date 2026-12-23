@@ -23,7 +23,7 @@ public sealed class Columns : Panel
         set => SetValue(GapProperty, value);
     }
 
-    /// <summary>Narrower than this, everything is in one column.</summary>
+    /// <summary>Narrower than this, everything is in one column. 688 is what a window of 1000 px leaves for the page.</summary>
     public double OneColumnBelow
     {
         get => (double)GetValue(OneColumnBelowProperty);

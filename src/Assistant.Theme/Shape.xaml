@@ -17,11 +17,10 @@
   <sys:Double x:Key="Size.ButtonSmall">32</sys:Double>
   <sys:Double x:Key="Size.MenuItem">36</sys:Double>
   <sys:Double x:Key="Size.SetupColumn">560</sys:Double>
-  <!-- Not in the design's own values: the hidden menu (icons only), the search box, the page narrower than this shows one
-       column (a window of about 1000 px), and the narrow second column of Activity. -->
+  <!-- Not in the design's own values: the hidden menu (icons only), the search box, and the narrow second column of
+       Activity. -->
   <sys:Double x:Key="Size.SideMenuSmall">68</sys:Double>
   <sys:Double x:Key="Size.Search">340</sys:Double>
-  <sys:Double x:Key="Size.OneColumnBelow">688</sys:Double>
   <sys:Double x:Key="Size.SideColumn">372</sys:Double>
 
   <!-- For the pages, so they have no numbers of their own: widths of things in a settings row, and the design's gaps. -->

@@ -20,7 +20,7 @@ public class SightTests
     [MemberData(nameof(Screens))]
     public void What_is_selected_is_seen_in_high_contrast(string name) => Wpf.Run(() =>
     {
-        using var contrast = new HighContrast();
+        using var contrast = new UseColors(ColorSet.HighContrast);
         using var errors = new WpfErrors();
         using var stage = Open(name);
         var highlight = SystemColors.HighlightColor;
@@ -135,23 +135,5 @@ public class SightTests
         for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
             if (parent is T found) return found;
         return null;
-    }
-
-    /// <summary>The app's colours are those for high contrast, as long as this lives.</summary>
-    internal sealed class HighContrast : IDisposable
-    {
-        private readonly ResourceDictionary _before = Wpf.App.Resources.MergedDictionaries.Single(d => d.MergedDictionaries.Count == 0 && d.Contains("Brush.Primary.Base"));
-
-        public HighContrast() => Swap(_before, ThemeManager.Load(ColorSet.HighContrast), out _now);
-
-        private readonly ResourceDictionary _now;
-
-        public void Dispose() => Swap(_now, _before, out _);
-
-        private static void Swap(ResourceDictionary from, ResourceDictionary to, out ResourceDictionary now)
-        {
-            var all = Wpf.App.Resources.MergedDictionaries;
-            all[all.IndexOf(from)] = now = to;
-        }
     }
 }
