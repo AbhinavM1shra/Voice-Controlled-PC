@@ -29,7 +29,11 @@ internal sealed class LiveApp
         (_voice, _settings, _copy, _end) = (voice, settings, copy, end);
         _window = new MainWindow(new MainView(MainView.Home, Examples(), voice, settings));
         settings.Window?.Apply(_window, new Size(_window.MinWidth, _window.MinHeight));
-        _window.ContentRendered += (_, _) => _voice.Start();
+        _window.ContentRendered += (_, _) =>
+        {
+            // This can come after a very quick Quit.
+            if (!_quitting) _voice.Start();
+        };
         _window.Closing += (_, e) =>
         {
             if (_quitting) return;

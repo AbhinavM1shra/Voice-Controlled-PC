@@ -71,6 +71,7 @@ public class LiveAppTests
     {
         var file = NoFile();
         var place = default(Rect);
+        var first = SettingsFile.Open(file);
         Live((app, _, windows, _) =>
         {
             app.Open();
@@ -79,8 +80,9 @@ public class LiveAppTests
             place = new Rect(app.Window.Left, app.Window.Top, app.Window.Width, app.Window.Height);
             app.Window.Close();
             Assert.Single(windows.Said);
-        }, settings: SettingsFile.Open(file));
-        await VoiceTests.Until(() => File.Exists(file) && File.ReadAllText(file).Contains("\"knowsTheIcon\": true", StringComparison.Ordinal));
+        }, settings: first);
+        await first.Saved;
+        var second = SettingsFile.Open(file);
         Live((app, _, windows, _) =>
         {
             app.Open();
@@ -88,8 +90,9 @@ public class LiveAppTests
             app.Window.WindowState = WindowState.Maximized;
             app.Quit();
             Assert.Empty(windows.Said);
-        }, settings: SettingsFile.Open(file));
-        await VoiceTests.Until(() => SettingsFile.Open(file).Start.Window is { IsMaximised: true });
+        }, settings: second);
+        await second.Saved;
+        Assert.True(SettingsFile.Open(file).Start.Window is { IsMaximised: true });
         Live((app, _, _, _) =>
         {
             app.Open();

@@ -33,7 +33,7 @@ internal sealed class SettingsFile
         try
         {
             if (!File.Exists(path)) return;
-            var text = ReadPatiently(path);
+            var text = Patiently(() => File.ReadAllText(path));
             try
             {
                 _all = Parse(text);
@@ -102,7 +102,11 @@ internal sealed class SettingsFile
                 file.Write(Encoding.UTF8.GetBytes(text));
                 file.Flush(flushToDisk: true);
             }
-            File.Move(fresh, _path, overwrite: true);
+            Patiently(() =>
+            {
+                File.Move(fresh, _path, overwrite: true);
+                return true;
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -113,16 +117,16 @@ internal sealed class SettingsFile
         Changed?.Invoke();
     }
 
-    // Another program, such as one that looks for viruses, can have it open for a moment.
-    private static string ReadPatiently(string path)
+    // Another program, such as one that looks for viruses or makes a backup, can have it open for a moment.
+    private static T Patiently<T>(Func<T> work)
     {
         for (var tries = 1; ; tries++)
         {
             try
             {
-                return File.ReadAllText(path);
+                return work();
             }
-            catch (IOException) when (tries < 5)
+            catch (Exception e) when (tries < 6 && (e is IOException or UnauthorizedAccessException))
             {
                 Thread.Sleep(40);
             }

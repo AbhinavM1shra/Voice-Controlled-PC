@@ -96,6 +96,22 @@ public sealed class SavedTests : IDisposable
         Assert.Contains("\"handsFree\": true }", File.ReadAllText(File_));
     }
 
+    /// <summary>Such as a backup, just when it is saved.</summary>
+    [Fact]
+    public async Task Another_program_may_have_it_open_for_a_moment()
+    {
+        var file = SettingsFile.Open(File_);
+        file.Save(Others);
+        await file.Saved;
+        var other = new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.Read);
+        file.Save(Others with { KnowsTheIcon = false });
+        await Task.Delay(60);
+        other.Dispose();
+        await file.Saved;
+        Assert.Null(file.Problem);
+        Assert.False(SettingsFile.Open(File_).Start.KnowsTheIcon);
+    }
+
     [Fact]
     public async Task When_it_can_not_be_saved_it_says_so_until_it_can()
     {
