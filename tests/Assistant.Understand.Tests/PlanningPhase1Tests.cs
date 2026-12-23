@@ -77,6 +77,28 @@ public class PlanningPhase1Tests
         }
     }
 
+    // ---- Dictation turned off in the app (24 Dec 2026) --------------------------------------------
+
+    /// <summary>A step that types ends the plan with the reason, wherever in the plan it comes; the steps after it don't run.</summary>
+    [Fact]
+    public async Task With_dictation_off_a_plan_stops_where_it_would_type()
+    {
+        var off = Run.Data with { Config = Run.Data.Config with { Dictation = Run.Data.Config.Dictation with { IsOff = true } } };
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000));
+        var run = new Run(assist: new Answers(NotepadPlan), data: off);
+        var first = await SayAsync(run, speech, "open notepad and write hello | 0.95");
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+        run.Screen.SetFieldFocused(true);
+        var next = await run.Pipeline.NextStepAsync(Result(first, ActionStatus.Done), run.Screen.Current);
+        Assert.Empty(next.Intents);
+        Assert.Equal("Dictation is off. You can turn it on in Features.", next.Notice);
+
+        run = new Run(assist: new Answers([Call("type_text", """{"text":"hello"}"""), Call("press_keys", """{"keys":"enter"}""")]), data: off);
+        first = await SayAsync(run, speech, "write hello and send it | 0.95");
+        Assert.Equal((IntentKind.None, UnderstandPipeline.ReasonDictationOff), (first.Kind, first.Args["reason"]!.GetValue<string>()));
+        Assert.Empty((await run.Pipeline.NextStepAsync(Result(first, ActionStatus.Dropped), run.Screen.Current)).Intents);
+    }
+
     // ---- Defaults --------------------------------------------------------------------------------
 
     [Fact]

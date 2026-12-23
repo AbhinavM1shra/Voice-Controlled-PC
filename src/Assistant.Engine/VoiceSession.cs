@@ -1056,6 +1056,11 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print("-- intent");
                 Print(intent is null ? "(none)" : ContractJson.Serialize(intent, Options.Pretty));
             }
+            if (!Options.Act && intent is not null && IsReason(intent, UnderstandPipeline.ReasonDictationOff))
+            {
+                Print($"  ({UnderstandPipeline.DictationOff})");
+                _bar?.Warn(speech.UtteranceId, UnderstandPipeline.DictationOff);
+            }
             if (intent is null || !Options.Act) continue;
             if (heldFrom is not null && intent.Kind != IntentKind.None)
             {
@@ -1228,19 +1233,21 @@ public sealed class VoiceSession : IAsyncDisposable
         var id = Assistant.Vision.VisionPhrases.Wire(command);
         var entry = VoiceLog.Entry(speech, [], [], times, Options.LogWords);
         entry["vision_command"] = id;
+        var done = false;
         if (_vision is null)
         {
             entry["gesture_off"] = true;
-            Print($"  Vision: {id} is a gesture command. {Assistant.Vision.VisionState.OffNotice}");
-            _bar?.Notice(speech.UtteranceId, Assistant.Vision.VisionState.OffNotice, warning: true);
+            var off = Options.Gesture.Choices is null ? Assistant.Vision.VisionState.OffNotice : Assistant.Vision.VisionState.OffInApp;
+            Print($"  Vision: {id} is a gesture command. {off}");
+            _bar?.Notice(speech.UtteranceId, off, warning: true);
         }
         else
         {
-            _vision.Command(command, "voice: " + id);
+            done = !_vision.Command(command, "voice: " + id).Warning;
         }
         times.ActionDoneMs = _clock.NowMs;
         _log.Write(entry);
-        Remember(speech, [], null, _vision is null ? null : $"Did “{id.Replace('_', ' ')}”");
+        Remember(speech, [], null, !done ? null : $"Did “{id.Replace('_', ' ')}”");
     }
 
     /// <summary>Vision lane: a line for the user, on the console and on Block 11's bar. Any thread.</summary>
@@ -1365,6 +1372,8 @@ public sealed class VoiceSession : IAsyncDisposable
     public static bool ThumbsUpAnswers(string? reason) =>
         reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys);
 
+    private static bool IsReason(Intent intent, string reason) => intent.Args["reason"] is JsonValue r && r.TryGetValue<string>(out var is1) && is1 == reason;
+
     /// <summary>
     /// 17 Dec 2026: when block 6b was asked and gave nothing to run, why, in words for the bar. The bar
     /// used to say only "Heard ... Say 'type that' to type it", so a model that timed out or a plan
@@ -1378,6 +1387,7 @@ public sealed class VoiceSession : IAsyncDisposable
         var offer = intent.Args[SlmEscalation.ThinkOfferedArg] is not null ? $" {SlmEscalation.ThinkOfferLine}" : "";
         return reason switch
         {
+            UnderstandPipeline.ReasonDictationOff => UnderstandPipeline.DictationOff,
             SlmEscalation.ReasonUnavailable when kind == SlmEscalation.RejectedKind.Error => "Something went wrong working that out, so nothing was done. Say it again.",
             SlmEscalation.ReasonUnavailable => "The language model did not answer in time, so nothing was done. Say it again.",
             SlmEscalation.ReasonInvalid when kind == SlmEscalation.RejectedKind.NotOnScreen => "Couldn't find that on the screen, so nothing was done.",
@@ -1851,6 +1861,11 @@ public sealed class VoiceSession : IAsyncDisposable
             TMs = _clock.NowMs, UtteranceId = Math.Max(1, id), Text = "", Confidence = 1, Words = [], Activation = Contracts.Activation.PushToTalk,
             EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 0, LatencyMs = 0, Model = "",
         };
+        if (_data.Config.Dictation.IsOff)
+        {
+            _bar?.Notice(id, UnderstandPipeline.DictationOff, warning: true);
+            return;
+        }
         if (!Options.Act) return;
         if (OnOwnConsole() is not null || _pipeline.TypeAgain(pressed, snapshot, IntentSource.Key) is not { } intent)
         {
@@ -2007,6 +2022,11 @@ public sealed class VoiceSession : IAsyncDisposable
     public void ModePressed(ControlAction action)
     {
         if (ModeArg(action) is not { } mode) return;
+        if (_data.Config.Dictation.IsOff && mode == "dictation")
+        {
+            _bar?.Notice(Volatile.Read(ref _lastUtteranceId), UnderstandPipeline.DictationOff, warning: true);
+            return;
+        }
         Post(() => SettingPressedAsync(IntentAction.SetMode, new JsonObject { ["mode"] = mode }, $"  (Block 11: the bar asked for {mode} mode)"));
     }
 

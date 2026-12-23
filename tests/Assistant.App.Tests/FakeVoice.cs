@@ -80,5 +80,7 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     /// <summary>The real list, but only in memory.</summary>
     public IActivity Activity { get; init; } = new RealActivity(new Voice.UserFiles(null));
 
+    public IParts Parts { get; init; } = new RealParts(new Voice.PartsOnDisk(Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath()));
+
     public bool IsPretend => false;
 }

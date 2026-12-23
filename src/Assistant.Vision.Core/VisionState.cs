@@ -34,9 +34,16 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
     /// <summary>Said for a vision voice command without --gesture.</summary>
     public const string OffNotice = "Gestures are off. Start with --gesture.";
 
+    /// <summary>The same in the app, which has a switch for it.</summary>
+    public const string OffInApp = "Face and hands is off. You can turn it on in Features.";
+
+    // The app's answers: nobody there knows what --gesture is.
+    private VisionReply NotOn() => new(OffInApp, false, true);
+
     /// <summary>Applies a voice command (or the hotkey, as camera on / off). Recenter and calibrate only answer here: the lane does them.</summary>
     public VisionReply Apply(VisionCommand command)
     {
+        if (Flag is { Choices: not null, Camera: false }) return NotOn();
         switch (command)
         {
             case VisionCommand.CameraOn:

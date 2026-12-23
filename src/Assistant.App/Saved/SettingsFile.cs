@@ -159,6 +159,9 @@ internal sealed class SettingsFile
                 TidyEditors = Bool(all, "tidyEditors", first.Voice.TidyEditors),
                 IndianNumbers = Bool(all, "indianNumbers", first.Voice.IndianNumbers),
                 LearnCorrections = Bool(all, "learnCorrections", first.Voice.LearnCorrections),
+                Dictation = Bool(all, "dictation", first.Voice.Dictation),
+                ListsByVoice = Bool(all, "listsByVoice", first.Voice.ListsByVoice),
+                ClickThis = Bool(all, "clickThis", first.Voice.ClickThis),
             },
             Window = all["window"] is JsonObject w && Number(w, "x") is { } x && Number(w, "y") is { } y && Number(w, "width") is { } width and > 0 && Number(w, "height") is { } height and > 0
                 ? new WindowPlace(x, y, width, height, Number(w, "percent") is { } percent and >= 50 and <= 1000 ? percent : 100, Bool(w, "maximised", false)) : null,
@@ -184,6 +187,9 @@ internal sealed class SettingsFile
         all["tidyEditors"] = settings.Voice.TidyEditors;
         all["indianNumbers"] = settings.Voice.IndianNumbers;
         all["learnCorrections"] = settings.Voice.LearnCorrections;
+        all["dictation"] = settings.Voice.Dictation;
+        all["listsByVoice"] = settings.Voice.ListsByVoice;
+        all["clickThis"] = settings.Voice.ClickThis;
         all["knowsTheIcon"] = settings.KnowsTheIcon;
         all["keepActivity"] = settings.KeepsActivity;
         all["activityDays"] = settings.ActivityDays;

@@ -24,8 +24,6 @@ internal sealed class PretendApp
 
     public string TalkKey => "Right Shift";
 
-    public string TalkingSize => "661 MB";
-
     public string LongerRequestsSize => "4.2 GB";
 
     public string ModelsDrive => "C: drive";

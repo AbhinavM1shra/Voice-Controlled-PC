@@ -18,7 +18,7 @@
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LongerRequests.IsOn}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Face and hands" app:Later.Works="True" Help="Smile, point and swipe" app:Row.Says="{Binding FaceAndHands.Says}">
+          <t:SettingsRow Title="Face and hands" app:Later.Works="True" Help="{Binding FaceAndHandsHelp}" app:Row.Says="{Binding FaceAndHands.Says}">
             <t:Controls>
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.Tip="True" app:Later.IsOff="True" />
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceAndHands.IsOn}" app:Row.CanChange="{Binding FaceAndHands.CanChange}" />
@@ -43,16 +43,16 @@
     <t:Column>
       <t:Card Title="Parts you can turn off">
         <t:RowList>
-          <t:SettingsRow Title="Dictation" Help="Types what you say into text boxes">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Dictation.IsOn}" />
+          <t:SettingsRow Title="Dictation" app:Later.Works="True" Help="Types what you say into text boxes" app:Row.Says="{Binding Dictation.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Dictation.IsOn}" app:Row.CanChange="{Binding Dictation.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Point and say “click this”" Help="Works with the mouse or your head">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ClickThis.IsOn}" />
+          <t:SettingsRow Title="Point and say “click this”" app:Later.Works="True" Help="Works with the mouse or your head" app:Row.Says="{Binding ClickThis.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ClickThis.IsOn}" app:Row.CanChange="{Binding ClickThis.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Lists and bold by voice" Help="“Start a numbered list”, “bold that”">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ListsByVoice.IsOn}" />
+          <t:SettingsRow Title="Lists and bold by voice" app:Later.Works="True" Help="“Start a numbered list”, “bold that”" app:Row.Says="{Binding ListsByVoice.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ListsByVoice.IsOn}" app:Row.CanChange="{Binding ListsByVoice.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Smart steps" Help="Does several things from one request. Needs longer requests">
+          <t:SettingsRow Title="Smart steps" app:Later.IsHidden="True" Help="Does several things from one request. Needs longer requests">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding SmartSteps.IsOn}" />
           </t:SettingsRow>
         </t:RowList>

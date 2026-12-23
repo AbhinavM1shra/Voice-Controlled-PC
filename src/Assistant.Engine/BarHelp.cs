@@ -26,16 +26,17 @@ public static class BarHelp
     ];
 
     /// <summary>The panel for the mode his bar shows.</summary>
-    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, global::VoicePc.RecognitionMode mode) => Sections(catalog, mode switch
+    /// <param name="dictation">False: the user has turned dictation off, so what types or is about typed words is left out.</param>
+    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, global::VoicePc.RecognitionMode mode, bool dictation = true) => Sections(catalog, mode switch
     {
         global::VoicePc.RecognitionMode.Dictation => Mode.Dictation,
         global::VoicePc.RecognitionMode.Spelling => Mode.Spelling,
         global::VoicePc.RecognitionMode.Sleep => Mode.Sleep,
         _ => Mode.Command,
-    });
+    }, dictation);
 
     /// <summary>The panel for one listening mode.</summary>
-    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, Mode mode)
+    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, Mode mode, bool dictation = true)
     {
         var router = mode switch
         {
@@ -44,7 +45,7 @@ public static class BarHelp
             _ => RouterMode.Normal,
         };
         var live = catalog.LiveIn(router)
-            .Where(c => c.Action != IntentAction.None && (mode != Mode.Dictation || !c.CommandModeOnly))
+            .Where(c => c.Action != IntentAction.None && (mode != Mode.Dictation || !c.CommandModeOnly) && (dictation || !IsAboutTyping(c)))
             .ToList();
         var sections = new List<HelpSection>();
         foreach (var (title, actions) in Groups)
@@ -54,9 +55,14 @@ public static class BarHelp
         }
         var rest = live.Where(c => !Groups.Any(g => g.Actions.Contains(c.Action))).Select(Item).ToList();
         if (rest.Count > 0) sections.Add(new HelpSection("More", rest));
-        sections.Add(new HelpSection("Tips", Tips(mode)));
+        sections.Add(new HelpSection("Tips", [.. Tips(mode).Where(t => dictation || t.Phrase != DictationTip)]));
         return sections;
     }
+
+    private const string DictationTip = "dictation mode";
+
+    private static bool IsAboutTyping(CommandDef command) => command.Action == IntentAction.TypeText || command.Args["recovery"] is not null
+        || command.Action == IntentAction.SetMode && command.Args["mode"]?.GetValue<string>() is "dictation";
 
     private static HelpItem Item(CommandDef command) => new(string.Join("  ·  ", command.Patterns.Select(p => p.Text)));
 
@@ -74,7 +80,7 @@ public static class BarHelp
         [
             new("Each phrase is a command", "Command mode: nothing is typed."),
             new("stop", "Stops what is running, at once."),
-            new("dictation mode", "Type what you say, even outside a text field."),
+            new(DictationTip, "Type what you say, even outside a text field."),
             new("show numbers  ·  click 5  ·  5", "Numbers on everything you can click, text read off the screen included. Say a number to click it."),
             new("show grid  ·  5  ·  click 5", "A 3 by 3 grid on the window. Say a number to zoom into that square; say click and a number to click the middle of a square."),
             new("hide numbers  ·  hide grid", "Takes the numbers or the grid away."),

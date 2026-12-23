@@ -126,7 +126,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// <param name="begin">Tests: what to start instead of the real parts.</param>
     internal VoiceEngine(VoiceOptions options, EngineHost host, Func<VoiceOptions, StopList, CancellationToken, Task<EngineParts?>>? begin)
     {
-        _options = options;
+        _options = options.Gestures is { } gestures ? options with { Gesture = options.Gesture with { Choices = gestures.ForTheLane } } : options;
         HandsFree = options.HandsFree;
         _host = host;
         _started = new StopList(Print);
@@ -394,9 +394,12 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         else bar?.Hide();
     }
 
+    /// <summary>What the user has chosen about pointing and gestures, while it runs. Not for what needs other models: that is read at the start.</summary>
+    public void SetGestures(GestureChoices choices) => _parts?.Vision?.Use(choices.ForTheLane);
+
     /// <summary>What can be said now, as the bar's own "What can I say" lists it. Empty while the engine does not run.</summary>
     public IReadOnlyList<SayableGroup> WhatCanISay() => _parts is { } parts
-        ? [.. BarHelp.Sections(parts.Commands, parts.Session.ListeningMode ?? Mode.Command).Select(s => new SayableGroup(s.Title, [.. s.Items.Select(i => new Sayable(i.Phrase, i.Note ?? ""))]))]
+        ? [.. BarHelp.Sections(parts.Commands, parts.Session.ListeningMode ?? Mode.Command, _options.Features?.Dictation != false).Select(s => new SayableGroup(s.Title, [.. s.Items.Select(i => new Sayable(i.Phrase, i.Note ?? ""))]))]
         : [];
 
     // ---- For the voice console and the tests ---------------------------------------------------

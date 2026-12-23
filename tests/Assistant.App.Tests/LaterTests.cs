@@ -35,7 +35,7 @@ public sealed class LaterTests : IDisposable
 
     [Theory]
     [InlineData("settings/01-home", "")]
-    [InlineData("settings/03-features", "Longer requests|Face and hands")]
+    [InlineData("settings/03-features", "Longer requests|Face and hands|Dictation|Point and say “click this”|Lists and bold by voice")]
     [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]
     [InlineData("settings/06-your-words", "Words|Apps|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]
@@ -49,7 +49,7 @@ public sealed class LaterTests : IDisposable
         Assert.Equal(screen == "settings/06-your-words", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
         var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept").ToList();
-        Assert.All(off, c => Assert.True(Hands.HelpOf(c) == "Coming later" || rows.Any(r => Controls(r).Contains(c)), Hands.NameOf(c)));
+        Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)), Hands.NameOf(c)));
         Assert.All(rows, r => Assert.DoesNotContain(Controls(r), c => c.IsEnabled));
     });
 

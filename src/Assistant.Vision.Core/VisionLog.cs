@@ -10,6 +10,7 @@ namespace Assistant.Vision;
 /// speech+pointer or vision.gesture). Numbers, names of controls and gesture ids only: never a camera image, a face
 /// image or a face embedding. *.jsonl is git-ignored. Written only with --gesture.
 /// </summary>
+/// <param name="path">Empty: nothing is written.</param>
 public sealed class VisionLog(string path, string session) : IDisposable
 {
     private readonly Lock _gate = new();
@@ -30,6 +31,7 @@ public sealed class VisionLog(string path, string session) : IDisposable
 
     public void Write(IContractMessage message)
     {
+        if (Path.Length == 0) return;
         var line = ContractJson.Serialize(message);
         lock (_gate)
         {

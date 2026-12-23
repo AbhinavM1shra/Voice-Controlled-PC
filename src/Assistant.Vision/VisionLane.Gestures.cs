@@ -31,7 +31,11 @@ public sealed partial class VisionLane
     public FaceGestures? Faces => _faces;
 
     /// <summary>Speech started (Blocks 1-4): face gestures wait until it ends and face.quiet_after_speech_ms more.</summary>
-    public void SpeechStarted() => _speaking = true;
+    public void SpeechStarted()
+    {
+        _speaking = true;
+        if (PointsOnly) _live?.Changed();
+    }
 
     public void SpeechEnded()
     {

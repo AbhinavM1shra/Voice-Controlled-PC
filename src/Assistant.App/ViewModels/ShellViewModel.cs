@@ -38,7 +38,7 @@ internal sealed class ShellViewModel : Observable
             ]),
             new("Set it up",
             [
-                new("Features", "settings/03-features", "Icon.Extension", () => Part(new FeaturesPage { DataContext = new FeaturesViewModel(app, settings, isReal) })),
+                new("Features", "settings/03-features", "Icon.Extension", () => Part(new FeaturesPage { DataContext = new FeaturesViewModel(app, settings, voice.Parts, isReal) })),
                 new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, live) })),
                 new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => Part(new DictationPage { DataContext = new DictationViewModel(app, settings) })),
                 new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => Part(new YourWordsPage { DataContext = _words })),

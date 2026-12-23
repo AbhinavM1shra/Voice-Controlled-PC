@@ -134,6 +134,9 @@ public sealed class CommandCatalog
 
     public CommandDef this[string id] => Commands.Single(c => c.Id == id);
 
+    /// <summary>The same commands without some, for a part the user has turned off.</summary>
+    public CommandCatalog Without(Func<CommandDef, bool> left) => new([.. Commands.Where(c => !left(c))]);
+
     public static CommandCatalog Parse(string yaml)
     {
         var dtos = ConfigLoader.Yaml.Deserialize<List<CommandYaml>>(yaml) ?? [];

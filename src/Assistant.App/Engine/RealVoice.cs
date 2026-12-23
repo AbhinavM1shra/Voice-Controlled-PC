@@ -90,13 +90,18 @@ internal sealed class RealVoice : IVoice
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.FaceAndHands) options.Add("--gesture");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
+        else if (s.ClickThis) options.Add("--gesture=mouse");
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Gestures = Gestures(s), Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
             Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);
         return engine;
     }
+
+    private static GestureChoices Gestures(VoiceSettings s) => new(Pointing: s.ClickThis);
+
+    public IParts Parts { get; } = new RealParts();
 
     /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
     public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : NothingToPlay;
@@ -284,6 +289,7 @@ internal sealed class RealVoice : IVoice
     private void ApplyAtOnce(VoiceSettings settings)
     {
         _engine.SetSounds(settings.Sounds);
+        _engine.SetGestures(Gestures(settings));
         // The engine changes these two itself as well, so it is asked how they are.
         if (settings.HandsFree != _engine.HandsFree) _engine.SetHandsFree(settings.HandsFree);
         if (settings.IsBarShown != _engine.BarShown) _engine.ShowBar(settings.IsBarShown);

@@ -48,6 +48,7 @@ internal sealed class EngineParts
         var data = UnderstandData.Load().WithApps(apps.Spoken);
         if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
         if (options.Dictation is { } choices) data = choices.In(data);
+        if (options.Features is { } features) data = features.In(data);
         // Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
         if (options.Feedback) data = FeedbackLog.TypingUnsure(data);
         // 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".
@@ -181,7 +182,7 @@ internal sealed class EngineParts
 
         // Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
         // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
-        var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
+        var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) { NoDictation = data.Config.Dictation.IsOff } : null;
         // Feedback experiment 1 (--feedback only): its own log of the words dictated and what the tester does to them.
         var feedback = FeedbackLog.For(options, data.Config.Feedback, clock);
         // ... and where each dictation landed in the document (UI Automation's text pattern), read every 300 ms.
@@ -233,7 +234,7 @@ internal sealed class EngineParts
             // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
             OnAnswer = session.AnswerPressed,
             OnModeRequested = session.ModePressed,
-            Help = mode => BarHelp.Sections(data.Commands, mode),
+            Help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff),
         }).ConfigureAwait(false))));
         if (bar is not null) await engine.UseBarAsync(bar).ConfigureAwait(false);
         // Feedback experiment 1: the panel with the last dictations' words (topmost, never takes focus).
@@ -374,7 +375,9 @@ internal sealed class EngineParts
         Assistant.Vision.VisionLane StartVision()
         {
             var config = Assistant.Vision.GestureConfig.Load();
-            var log = new Assistant.Vision.VisionLog(Assistant.Vision.VisionLog.DefaultPath(RepoRoot(), LogSession.Id), LogSession.Id);
+            // The app keeps it next to its other logs, and needs none for the mouse alone.
+            var log = new Assistant.Vision.VisionLog(options.Gestures is null ? Assistant.Vision.VisionLog.DefaultPath(RepoRoot(), LogSession.Id)
+                : options.Gesture.Camera && options.LogPath is { } voiceLog ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(voiceLog))!, "vision", LogSession.Id + ".jsonl") : "", LogSession.Id);
             pipeline.Escalation.ExcludedPhrases = visionPhrases!.Commands.Keys.Concat(Assistant.Vision.DeixisGrammar.Load().Phrases())
                 .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
             return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,

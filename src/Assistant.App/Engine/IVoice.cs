@@ -69,9 +69,22 @@ internal sealed record VoiceSettings(bool HandsFree = false, bool IgnoreOthers =
     /// <summary>Learn names from the user's corrections.</summary>
     public bool LearnCorrections { get; init; } = true;
 
+    /// <summary>Type by voice.</summary>
+    public bool Dictation { get; init; } = true;
+
+    /// <summary>"Start a numbered list", "bold that" and the like.</summary>
+    public bool ListsByVoice { get; init; } = true;
+
+    /// <summary>"Click this" clicks what the pointer is on. It needs no camera.</summary>
+    public bool ClickThis { get; init; } = true;
+
     /// <summary>The settings that count at once are these, and those that are only read at the start are the other's.</summary>
-    public VoiceSettings StartedAs(VoiceSettings other) =>
-        other with { HandsFree = HandsFree, LongerRequests = LongerRequests, IsBarShown = IsBarShown, Sounds = Sounds };
+    public VoiceSettings StartedAs(VoiceSettings other) => other with
+    {
+        HandsFree = HandsFree, LongerRequests = LongerRequests, IsBarShown = IsBarShown, Sounds = Sounds,
+        // Next to the camera's gestures it is a switch; without them it is all that runs, or nothing does.
+        ClickThis = FaceAndHands && other.FaceAndHands ? ClickThis : other.ClickThis,
+    };
 
     public bool NeedsRestartFrom(VoiceSettings running) => this != StartedAs(running);
 }
@@ -164,6 +177,9 @@ internal interface IVoice
 
     /// <summary>What was said and done.</summary>
     IActivity Activity { get; }
+
+    /// <summary>The app's parts on this PC.</summary>
+    IParts Parts { get; }
 
     /// <summary>There is no engine: its buttons say that they don't work.</summary>
     bool IsPretend { get; }

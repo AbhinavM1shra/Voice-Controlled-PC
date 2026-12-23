@@ -113,31 +113,56 @@ internal sealed class FaceAndHandsViewModel(PretendApp app)
     public Level Steadiness => app.Steadiness;
 }
 
-/// <summary>Features: how large each part is and where it is kept.</summary>
-/// <param name="isReal">Then the sizes, which are made up, are left out.</param>
-internal sealed class FeaturesViewModel(PretendApp app, ConnectedSettings settings, bool isReal)
+/// <summary>Features: how large each part is, and which are used.</summary>
+/// <param name="isReal">Then a part that is not on this PC says so.</param>
+internal sealed class FeaturesViewModel : Observable
 {
-    public string TalkingHelp => WithSize("Commands and dictation", app.TalkingSize);
+    private readonly PretendApp _app;
+    private readonly ConnectedSettings _settings;
+    private readonly bool _isReal;
+    private PartSizes? _sizes;
 
-    public string LongerRequestsHelp => WithSize("“Tell Rahul I’m running late” in one go", app.LongerRequestsSize);
+    public FeaturesViewModel(PretendApp app, ConnectedSettings settings, IParts parts, bool isReal)
+    {
+        (_app, _settings, _isReal) = (app, settings, isReal);
+        _ = LookAsync(parts);
+    }
 
-    public string Place => $"{app.ModelsDrive}, {app.ModelsUsed} used";
+    // The rows are there at once, and their sizes a moment later.
+    private async Task LookAsync(IParts parts)
+    {
+        _sizes = await parts.SizesAsync();
+        Changed("");
+    }
 
-    public Switch LongerRequests => settings.LongerRequests;
+    public string TalkingHelp => WithSize("Commands and dictation", _sizes?.Talking);
 
-    public Switch FaceAndHands => settings.FaceAndHands;
+    public string LongerRequestsHelp => WithSize("“Tell Rahul I’m running late” in one go", _sizes?.LongerRequests);
 
-    public Choice Version => app.LongerRequestsVersion;
+    public string FaceAndHandsHelp => _isReal ? WithSize("Smile, point and swipe", _sizes?.FaceAndHands) : "Smile, point and swipe";
 
-    public Switch Dictation => app.Dictation;
+    public string Place => $"{_app.ModelsDrive}, {_app.ModelsUsed} used";
 
-    public Switch ClickThis => app.ClickThis;
+    public Switch LongerRequests => _settings.LongerRequests;
 
-    public Switch ListsByVoice => app.ListsByVoice;
+    public Switch FaceAndHands => _settings.FaceAndHands;
 
-    public Switch SmartSteps => app.SmartSteps;
+    public Choice Version => _app.LongerRequestsVersion;
 
-    private string WithSize(string words, string size) => isReal ? words : $"{words}. {size}";
+    public Switch Dictation => _settings.Dictation;
+
+    public Switch ClickThis => _settings.ClickThis;
+
+    public Switch ListsByVoice => _settings.ListsByVoice;
+
+    public Switch SmartSteps => _app.SmartSteps;
+
+    private string WithSize(string words, long? bytes) => _sizes is null ? words : $"{words}. {(bytes is { } size ? Size(size) : "Not on this PC")}";
+
+    /// <summary>As Windows shows it: "661 MB", "4.2 GB".</summary>
+    internal static string Size(long bytes) => bytes < 1L << 30
+        ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, bytes / (double)(1L << 20)):0} MB")
+        : string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 30):0.0} GB");
 }
 
 /// <summary>Permissions: what it may do, and when it asks.</summary>

@@ -82,10 +82,18 @@ internal static class Later
                 // It has no small text next to it that says so.
                 button.ToolTip = Words;
                 ToolTipService.SetShowOnDisabled(button, true);
-                AutomationProperties.SetHelpText(button, Words);
+                AutomationProperties.SetHelpText(button, RowOf(button) is { Title.Length: > 0 } of ? $"{of.Title}. {Words}" : Words);
             }
         }
         return page;
+    }
+
+    // Two buttons "Remove" are told apart by their rows.
+    private static SettingsRow? RowOf(DependencyObject part)
+    {
+        for (var parent = LogicalTreeHelper.GetParent(part); parent is not null; parent = LogicalTreeHelper.GetParent(parent))
+            if (parent is SettingsRow row) return row;
+        return null;
     }
 
     private static IEnumerable<DependencyObject> Inside(DependencyObject parent)

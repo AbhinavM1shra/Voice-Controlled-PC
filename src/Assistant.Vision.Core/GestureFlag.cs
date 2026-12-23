@@ -36,6 +36,9 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     /// </summary>
     public bool Window { get; init; }
 
+    /// <summary>What the user has chosen in the app; null: the voice console, where the flag decides everything.</summary>
+    public LaneChoices? Choices { get; init; }
+
     public static GestureFlag None { get; } = new(GestureMode.Off, false);
 
     /// <summary>Any vision at all.</summary>

@@ -51,6 +51,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         _profile = profile;
         _host = host;
         Flag = flag;
+        _choices = flag.Choices ?? new LaneChoices();
         _config = config;
         _input = new UserInputWatch(config.StuckKeyMs);
         _log = log;
@@ -140,8 +141,8 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 8: --gesture-record writes the numbers-only stream.
         StartRecording();
         // Step 2: the controls in front kept current, and the mouse sampled, for "click this".
-        _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs, _host);
-        _mouse = new Ticker("Vision mouse samples", _config.Deixis.SampleHz, SampleMouse);
+        _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs, _host, onDemand: PointsOnly);
+        _mouse = new Ticker("Vision mouse samples", PointsOnly ? PointsOnlyHz : _config.Deixis.SampleHz, SampleMouse);
         // Step 3: the camera and the models (not with --gesture=mouse).
         if (!Flag.Camera) return;
         _engine = new VisionEngine(_config, Flag.Hands, _clock, _root, faceMesh: Flag.Head);
@@ -231,8 +232,19 @@ public sealed partial class VisionLane : IAsyncDisposable
 
     // ---- Step 2: point and speak ------------------------------------------------------------------
 
+    /// <summary>In the app without the camera: it runs the whole day, only for "click this", so it does no more than that needs.</summary>
+    private bool PointsOnly => Flag is { Choices: not null, Camera: false };
+
+    /// <summary>A word lasts 200 ms or more, and the time before it counts too.</summary>
+    private const double PointsOnlyHz = 20;
+
     /// <summary>A pointing phrase said alone ("click this", "scroll here"), or null.</summary>
-    public DeicticRequest? MatchDeixis(SpeechResult speech) => Grammar.Match(speech);
+    public DeicticRequest? MatchDeixis(SpeechResult speech) => _choices.Pointing ? Grammar.Match(speech) : null;
+
+    private volatile LaneChoices _choices;
+
+    /// <summary>The user has chosen something else, in the app. What needs other models has to start again for it.</summary>
+    public void Use(LaneChoices choices) => _choices = choices;
 
     /// <summary>
     /// Resolves each pointing word from the pointer samples around it and plans the intents, against the utterance's
@@ -245,6 +257,12 @@ public sealed partial class VisionLane : IAsyncDisposable
         {
             var (from, to) = DeixisResolver.Window(word, _config.Deixis);
             var samples = History.Between(from, to, SourceFor(from, to));
+            if (PointsOnly && _live is { } read)
+            {
+                // The controls were read when the user began to speak, and not before.
+                read.WaitForRead(TimeSpan.FromMilliseconds(800));
+                samples = [.. samples.Select(s => s with { Control = read.At(s.X, s.Y) })];
+            }
             outcomes.Add(DeixisResolver.Resolve(word, samples, _config.Deixis, _live is null ? null : _live.IsVisible));
         }
         return DeixisPlanner.Plan(request, outcomes, speech, snapshot, nextId, _clock.NowMs, _config.Deixis.MinShare,

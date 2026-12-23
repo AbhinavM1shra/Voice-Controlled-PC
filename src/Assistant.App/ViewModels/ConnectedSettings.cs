@@ -24,6 +24,7 @@ internal sealed class ConnectedSettings
         TalkKey = new Choice(app.TalkKey);
         (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
         (KeepActivity, DeleteAfter) = (app.KeepActivity, app.DeleteAfter);
+        (Dictation, ListsByVoice, ClickThis) = (app.Dictation, app.ListsByVoice, app.ClickThis);
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (app.HandsFree, app.IgnoreOthers, app.Sounds, app.LongerRequests, app.FaceAndHands);
     }
 
@@ -40,6 +41,7 @@ internal sealed class ConnectedSettings
         LearnNames = new Switch(voice.LearnCorrections);
         KeepActivity = new Switch(saved.KeepsActivity);
         DeleteAfter = new Choice([.. AppSettings.ActivityChoices.Select(d => ($"{d}", $"{d} days"))], $"{saved.ActivityDays}") { CanChange = saved.KeepsActivity, Says = saved.KeepsActivity ? "" : OnlyWhenKept };
+        (Dictation, ListsByVoice, ClickThis) = (new Switch(voice.Dictation), new Switch(voice.ListsByVoice), new Switch(voice.ClickThis));
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (new Switch(voice.HandsFree), new Switch(voice.IgnoreOthers), new Switch(voice.Sounds), new Switch(voice.LongerRequests), new Switch(voice.FaceAndHands));
     }
 
@@ -68,6 +70,12 @@ internal sealed class ConnectedSettings
 
     /// <summary>How long the list is kept: "30 days".</summary>
     public Choice DeleteAfter { get; }
+
+    public Switch Dictation { get; }
+
+    public Switch ListsByVoice { get; }
+
+    public Switch ClickThis { get; }
 
     public Switch LongerRequests { get; }
 

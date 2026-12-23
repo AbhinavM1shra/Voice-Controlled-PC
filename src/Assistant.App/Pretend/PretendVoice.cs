@@ -67,5 +67,13 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IActivity Activity { get; } = new PretendActivity();
 
+    public IParts Parts { get; } = new PretendParts();
+
     public bool IsPretend => true;
+
+    private sealed class PretendParts : IParts
+    {
+        // The design's: 661 MB and 4.2 GB.
+        public Task<PartSizes> SizesAsync() => Task.FromResult(new PartSizes(661L << 20, 4_509_715_661, null));
+    }
 }

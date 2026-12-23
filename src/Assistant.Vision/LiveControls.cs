@@ -25,6 +25,8 @@ public sealed class LiveControls : IDisposable
     private readonly Thread _thread;
     private readonly ConcurrentDictionary<string, bool> _visible = new(StringComparer.Ordinal);
     private volatile bool _stop;
+    private readonly bool _onDemand;
+    private int _asked, _answered;
     private volatile IReadOnlyList<ControlRef> _controls = [];
     private long _lastEventTicks;
     private int _dirty = 1;
@@ -32,8 +34,14 @@ public sealed class LiveControls : IDisposable
     private nint _watched;
 
     /// <param name="host">The program this runs in, when its own windows can be used by voice.</param>
-    public LiveControls(IClock clock, int debounceMs, Assistant.Act.Platform.HostProgram? host = null)
+    /// <param name="onDemand">
+    /// Only read when <see cref="Changed"/> is called: for the app without the camera, where "click this" is all that needs them
+    /// (24 Dec 2026). Reading every few seconds the whole day took a tenth of a processor core.
+    /// </param>
+    public LiveControls(IClock clock, int debounceMs, Assistant.Act.Platform.HostProgram? host = null, bool onDemand = false)
     {
+        _onDemand = onDemand;
+        if (onDemand) debounceMs = 0;
         _platform = new WindowsPlatform(host: host);
         _model = new LiveScreenModel(_platform, clock);
         _debounce = TimeSpan.FromMilliseconds(debounceMs);
@@ -110,7 +118,15 @@ public sealed class LiveControls : IDisposable
     {
         Interlocked.Exchange(ref _lastEventTicks, Stopwatch.GetTimestamp());
         Interlocked.Exchange(ref _dirty, 1);
+        Interlocked.Increment(ref _asked);
         _signal.Set();
+    }
+
+    /// <summary>Waits until what <see cref="Changed"/> has asked for was read, but not for long.</summary>
+    public void WaitForRead(TimeSpan longest)
+    {
+        var asked = Volatile.Read(ref _asked);
+        for (var waited = Stopwatch.StartNew(); Volatile.Read(ref _answered) < asked && waited.Elapsed < longest;) Thread.Sleep(10);
     }
 
     private void Loop()
@@ -118,21 +134,23 @@ public sealed class LiveControls : IDisposable
         var lastRead = Stopwatch.StartNew();
         while (!_stop)
         {
-            _signal.WaitOne(TimeSpan.FromMilliseconds(100));
+            if (_onDemand) _signal.WaitOne();
+            else _signal.WaitOne(TimeSpan.FromMilliseconds(100));
             if (_stop) break;
+            var asked = Volatile.Read(ref _asked);
             try
             {
                 var front = _platform.Platform.Windows.SeenInFront();
                 if (front != _watched)
                 {
                     _watch?.Dispose();
-                    _watch = front == 0 ? null : _model.WatchChanges(front, Changed);
+                    _watch = front == 0 || _onDemand ? null : _model.WatchChanges(front, Changed);
                     _watched = front;
                     Interlocked.Exchange(ref _dirty, 1);
                 }
                 var quiet = Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastEventTicks)) >= _debounce;
                 var due = Volatile.Read(ref _dirty) == 1 && quiet && lastRead.Elapsed >= _debounce;
-                if (!due && lastRead.Elapsed < Refresh) continue;
+                if (!due && !_onDemand && lastRead.Elapsed < Refresh) continue;
                 Interlocked.Exchange(ref _dirty, 0);
                 var watch = Stopwatch.StartNew();
                 var snapshot = _model.Capture();
@@ -149,6 +167,7 @@ public sealed class LiveControls : IDisposable
                 // A window that closed mid-read, UI Automation not answering: the next round tries again.
                 lastRead.Restart();
             }
+            Volatile.Write(ref _answered, asked);
         }
     }
 

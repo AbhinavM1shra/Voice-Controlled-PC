@@ -165,6 +165,11 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
     {
         var steps = Steps(speech, screen);
+        // From the last to the first, so that each finds Part 2's state as it left it.
+        for (var i = steps.Count - 1; i >= 0 && _config.Dictation.IsOff; i--)
+        {
+            if (steps[i].Intent is { } types && Types(types)) steps[i] = steps[i] with { Intent = NotTyped(types) };
+        }
         Remember([.. steps.Select(s => s.Intent)], screen);
         var results = new List<(ModeDecision decision, Intent? intent)>(steps.Count);
         foreach (var step in steps)
@@ -184,6 +189,12 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, intent));
                 continue;
             }
+            if (intent.Args["reason"]?.GetValue<string>() == ReasonDictationOff)
+            {
+                Escalation.ReportNotAsked(intent, "dictation is off");
+                results.Add((decision, intent));
+                continue;
+            }
             // "Think more" (21 Dec 2026): a yes or no to "Should I think more?" goes to the model's side whatever the grammar made of it.
             if (!Escalation.AnswersThinkOffer(words) && Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
             {
@@ -193,8 +204,14 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             }
             // One intent: a plan's first step (the rest are queued), or the menu's pick.
             var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
-            foreach (var planned in better)
+            foreach (var step1 in better)
             {
+                var planned = step1;
+                if (_config.Dictation.IsOff && Types(planned))
+                {
+                    Escalation.Forget(planned.IntentId); // and the steps after it
+                    planned = NotTyped(planned);
+                }
                 var before = State.Save();
                 State.Apply(planned, screen);
                 Changed(planned, before);
@@ -257,7 +274,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         args["recovery"] = RecoveryCommands.TypeAgain;
         var typed = IntentFactory.Make(said, screen, _intentIds.Next(), _clock, IntentKind.Dictation, IntentAction.TypeText,
             Targets.FocusedField(screen), args, said.Confidence, Timing.Span(said, Enumerable.Range(0, said.Words.Count))) with { Source = source };
-        State.Retyped(words, typed); // "scratch that" takes it away again
+        if (!_config.Dictation.IsOff) State.Retyped(words, typed); // "scratch that" takes it away again
         return typed;
     }
 
@@ -323,6 +340,11 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             return screen;
         });
         var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct, observed).ConfigureAwait(false);
+        if (_config.Dictation.IsOff && next.Intents.Any(Types))
+        {
+            foreach (var typed in next.Intents) Escalation.Forget(typed.IntentId);
+            next = new PlanNext([], DictationOff);
+        }
         foreach (var intent in next.Intents)
         {
             var before = State.Save();
@@ -986,6 +1008,22 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             }
         }
         return anyGrammar ? parts : null;
+    }
+
+    /// <summary>What the user gets instead of typed words while dictation is turned off.</summary>
+    public const string DictationOff = "Dictation is off. You can turn it on in Features.";
+
+    /// <summary>The reason of what would have been typed, or of a wish to change to dictation mode.</summary>
+    public const string ReasonDictationOff = "dictation_off";
+
+    /// <summary>It puts the user's words somewhere, or is a mode in which they would be.</summary>
+    private static bool Types(Intent intent) => intent.Kind == IntentKind.Dictation || intent.Action == IntentAction.TypeText
+        || intent.Action == IntentAction.SetMode && intent.Args["mode"] is JsonValue mode && mode.TryGetValue<string>(out var name) && name is "dictation" or "spelling";
+
+    private Intent NotTyped(Intent types)
+    {
+        NotSent(types.IntentId);
+        return types with { Kind = IntentKind.None, Action = IntentAction.None, Target = null, Args = new JsonObject { ["reason"] = ReasonDictationOff } };
     }
 
     /// <summary>The reason on the part where a spoken list stopped (Block 11 says to say it again).</summary>

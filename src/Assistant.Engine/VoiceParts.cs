@@ -25,6 +25,10 @@ public sealed record VoiceOptions
     public PlayedFiles? Played { get; init; }
     /// <summary>How the user wants dictation typed; null: as data/ says.</summary>
     public DictationChoices? Dictation { get; init; }
+    /// <summary>What the user has turned off in the app; null: nothing.</summary>
+    public FeatureChoices? Features { get; init; }
+    /// <summary>What the user has chosen in the app about pointing and gestures; null in the console.</summary>
+    public GestureChoices? Gestures { get; init; }
     public bool Act { get; init; } = true;
     /// <summary>Development only: also write the words to the utterance log (never by default).</summary>
     public bool LogWords { get; init; }

@@ -7,6 +7,9 @@ namespace Assistant.Understand.Config;
 /// </summary>
 public sealed record DictationConfig
 {
+    /// <summary>The user has turned dictation off in the app (Features): nothing is typed by voice. Not in understand.yaml.</summary>
+    public bool IsOff { get; init; }
+
     /// <summary>Silence around the talk key's release that ends listening (150: as before 20 Dec 2026).</summary>
     public int ReleasePadMs { get; init; } = 100;
 

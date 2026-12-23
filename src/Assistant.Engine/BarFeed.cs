@@ -93,6 +93,9 @@ public sealed class BarFeed(AppClock clock)
         }
     }
 
+    /// <summary>Nothing is typed by voice, so nothing offers it.</summary>
+    public bool NoDictation { get; init; }
+
     /// <summary>A warning for the bar, such as an action not run because the console is in front.</summary>
     public void Warn(int utteranceId, string text)
     {
@@ -261,7 +264,7 @@ public sealed class BarFeed(AppClock clock)
             {
                 if (result.Say is { Key: SayKeys.HeardTypeThat } hint && hint.Args["heard"]?.GetValue<string>() is { } heard)
                 {
-                    Emit(new UserNotice(now, NoticeKind.Hint, $"Heard “{heard}”. Say “type that” to type it.") { UtteranceId = result.UtteranceId });
+                    Emit(new UserNotice(now, NoticeKind.Hint, NoDictation ? $"Heard “{heard}”. That’s not a command." : $"Heard “{heard}”. Say “type that” to type it.") { UtteranceId = result.UtteranceId });
                 }
                 else if (result.Say?.Key is SayKeys.FailedNoDictation)
                 {
@@ -278,7 +281,7 @@ public sealed class BarFeed(AppClock clock)
                 // Issue 7: a 6b plan asks once, on its first step; the later steps only wait for that answer.
                 if (result.Say?.Key == SayKeys.ConfirmPlanStep) return;
                 // Phase 4: Block 5 was unsure the words in a text field were a command.
-                var typeIt = result.Say?.Args["reason"] is JsonValue why && why.TryGetValue<string>(out var w) && w == "type_or_do"
+                var typeIt = result.Say?.Args["reason"] is JsonValue why && why.TryGetValue<string>(out var w) && w == "type_or_do" && !NoDictation
                     ? " Or say \"type that\" to type it." : "";
                 if (_readBack.Remove(result.IntentId, out var whole))
                 {
