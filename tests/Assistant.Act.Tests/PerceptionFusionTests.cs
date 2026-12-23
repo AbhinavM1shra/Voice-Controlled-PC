@@ -193,6 +193,32 @@ public class PerceptionFusionTests
         Assert.Null(OcrTrigger.Why(fused, unnamedCount: 10));
     }
 
+    [Fact]
+    public void The_trigger_thresholds_come_from_config()
+    {
+        var five = new[] { Window() }.Concat(Enumerable.Range(2, 5).Select(i => Button($"c{i}", $"B{i}", i, i))).ToArray();
+        Assert.Equal(OcrTrigger.Sparse, OcrTrigger.Why(Snapshot(five), 0)); // 5 named, default sparse below 8
+        Assert.Null(OcrTrigger.Why(Snapshot(five), 0, sparseBelow: 5));
+        Assert.Null(OcrTrigger.Why(Snapshot(five), 4, sparseBelow: 5, unnamedAtLeast: 5));
+        Assert.Equal(OcrTrigger.Unnamed, OcrTrigger.Why(Snapshot(five), 5, sparseBelow: 5, unnamedAtLeast: 5));
+        Assert.Null(OcrTrigger.Why(Snapshot(five), 0, sparseBelow: 0)); // 0: never on sparseness alone
+    }
+
+    [Fact]
+    public void The_screen_key_is_the_same_for_the_same_screen_and_changes_when_it_moves()
+    {
+        var a = Snapshot(Window(), Button("c2", "Save", 10, 10));
+        var again = a with { SnapshotId = 99, TMs = 12345 };
+        Assert.Equal(OcrTrigger.ScreenKey(7, a), OcrTrigger.ScreenKey(7, again));
+        Assert.NotEqual(OcrTrigger.ScreenKey(7, a), OcrTrigger.ScreenKey(8, a));                                       // another window
+        Assert.NotEqual(OcrTrigger.ScreenKey(7, a), OcrTrigger.ScreenKey(7, Snapshot(Window(), Button("c2", "Save", 30, 10)))); // moved
+        Assert.NotEqual(OcrTrigger.ScreenKey(7, a), OcrTrigger.ScreenKey(7, Snapshot(Window(), Button("c2", "Open", 10, 10)))); // renamed
+        // Controls OCR added do not change the key: a fused snapshot reuses the read it came from.
+        var fused = Snapshot(Window(), Button("c2", "Save", 10, 10),
+            new ControlInfo("c3", "Recent", "Text", "", [1, 1, 5, 5], [], true) { Source = PerceptionFusion.SourceOcr });
+        Assert.Equal(OcrTrigger.ScreenKey(7, a), OcrTrigger.ScreenKey(7, fused));
+    }
+
     // ---- clicking text by position ----------------------------------------------------------------
 
     private sealed class FakePointer : IPointer

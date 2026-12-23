@@ -194,14 +194,32 @@ public static class OcrTrigger
 
     /// <summary>Why to OCR this snapshot's window now, or null for no.</summary>
     /// <param name="alwaysFor">Process names (as in focused_app.process, e.g. "foo.exe") always read with OCR.</param>
-    public static string? Why(ScreenSnapshot snapshot, int unnamedCount, IReadOnlyCollection<string>? alwaysFor = null)
+    public static string? Why(ScreenSnapshot snapshot, int unnamedCount, IReadOnlyCollection<string>? alwaysFor = null,
+        int sparseBelow = SparseBelow, int unnamedAtLeast = UnnamedAtLeast)
     {
         if (snapshot.Controls.Count == 0 || snapshot.FocusedApp.Process.Length == 0) return null;
         if (snapshot.Controls.Any(c => c.Source is not null)) return null; // already fused
         if (alwaysFor is not null && alwaysFor.Contains(snapshot.FocusedApp.Process, StringComparer.OrdinalIgnoreCase)) return App;
         var named = snapshot.Controls.Skip(1).Count(c => c.Patterns.Count > 0 && c.Name.Length > 0);
-        if (named < SparseBelow) return Sparse;
-        if (unnamedCount >= UnnamedAtLeast) return Unnamed;
+        if (named < sparseBelow) return Sparse;
+        if (unnamedCount >= unnamedAtLeast) return Unnamed;
         return null;
+    }
+
+    /// <summary>
+    /// Week 4: a key for "the same window showing the same controls" (window, rect and every
+    /// control's name and rect), so an OCR read can be reused for a snapshot that looks the same.
+    /// </summary>
+    public static string ScreenKey(nint window, ScreenSnapshot snapshot)
+    {
+        var hash = new HashCode();
+        hash.Add(window);
+        foreach (var c in snapshot.Controls)
+        {
+            if (c.Source is not null) continue;
+            hash.Add(c.Name);
+            foreach (var v in c.Rect) hash.Add(v);
+        }
+        return $"{window}:{hash.ToHashCode():x8}";
     }
 }

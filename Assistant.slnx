@@ -10,6 +10,7 @@
     <Project Path="src/Assistant.Vision/Assistant.Vision.csproj" />
     <Project Path="src/Assistant.Voice/Assistant.Voice.csproj" />
     <Project Path="src/Assistant.Feedback/Assistant.Feedback.csproj" />
+    <Project Path="src/Assistant.Bench/Assistant.Bench.csproj" />
     <Project Path="src/VoicePc.Core/VoicePc.Core.csproj" />
     <Project Path="src/VoicePc.Audio/VoicePc.Audio.csproj" />
     <Project Path="src/VoicePc.Activation/VoicePc.Activation.csproj" />

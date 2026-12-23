@@ -1,0 +1,14 @@
+# Talk and act, field run 21 Dec 2026 16:42 (run with --log-words): the sentences said, as heard, that went wrong, and
+# commands from the same run that must keep working. Wispr Flow (a dictation app) was open and hidden, as it was then.
+# Never tune on this file; it checks the prompt, not the other way round.
+# Run: dotnet run --project src/Assistant.Bench -c Release -- planner --cases planner-chat-field.yaml
+- {category: question, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: can you tell me something about brown bears, expect: "reply:brown bears"}
+- {category: question, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: what are polar bears, expect: "reply:polar bears"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: write an essay on polar bears, expect: "compose:polar bears"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: can you please write me an essay on polar bears, expect: "compose:polar bears"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: can you please write me a thank you note for my birthday, expect: "compose:thank"}
+- {category: compose, on: explorer, open: [File Explorer - Downloads, Wispr Flow - Status (hidden), Notepad - note.txt], say: can you write an essay on polar bears in notepad, expect: "open_app:notepad > compose:polar bears"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: please write an essay on polar bears, expect: "compose:polar bears"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: clear whatever is written, expect: "press_keys:ctrl+a > press_keys:delete | select_all > press_keys:delete | press_keys:ctrl+a > press_keys:backspace"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Wispr Flow - Status (hidden), Notepad - note.txt], say: open a new tab and search for youtube, expect: "press_keys:ctrl+t > type_text:youtube | press_keys:ctrl+t > type_text:youtube > press_keys:enter"}
+- {category: none, on: notepad, open: [Notepad - note.txt, Wispr Flow - Status (hidden), File Explorer - Downloads], say: that is not weird to have, expect: "none"}

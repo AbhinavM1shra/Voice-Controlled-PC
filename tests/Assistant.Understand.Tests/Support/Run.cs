@@ -1,6 +1,7 @@
 using Assistant.Contracts;
 using Assistant.Contracts.Examples;
 using Assistant.Harness;
+using Assistant.Understand.Config;
 
 namespace Assistant.Understand.Tests.Support;
 
@@ -10,7 +11,35 @@ namespace Assistant.Understand.Tests.Support;
 /// </summary>
 public sealed class Run
 {
-    public static readonly UnderstandData Data = UnderstandData.Load();
+    private static readonly UnderstandData File = UnderstandData.Load();
+
+    /// <summary>
+    /// understand.yaml with the first planner (slm.planner: v1) and its goal check on: most planner tests are of its
+    /// requests. The short planner the file turns on is tested in ShortPlannerTests. The mode follows focus here
+    /// (routing.mode_follows_focus: true; false in understand.yaml since 21 Dec 2026): the routing tests are of
+    /// dictation in a focused field. ModeByVoiceTests covers the shipped setting.
+    /// </summary>
+    public static readonly UnderstandData Data = File with
+    {
+        Config = File.Config with
+        {
+            Slm = File.Config.Slm with { Planner = PlannerVersion.V1, GoalAgent = true },
+            Routing = File.Config.Routing with { ModeFollowsFocus = true },
+        },
+    };
+
+    /// <summary>
+    /// The planner on its own: the five goal switches off (on in understand.yaml since 19 Dec 2026), for
+    /// tests of the plan, repair and queue without the goal check, the extra asks and the recipes.
+    /// </summary>
+    public static readonly UnderstandData PlannerOnly = Data with
+    {
+        Config = Data.Config with
+        {
+            Slm = Data.Config.Slm with { RelatedClicks = false, CoverAll = false, GoalAgent = false, Recipes = false },
+            Routing = Data.Config.Routing with { GoalsInTextFields = false },
+        },
+    };
 
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 

@@ -23,6 +23,12 @@ public sealed record ExecutorOptions
     /// <summary>type_text types one character at a time (25 ms each), so it gets this much more per character.</summary>
     public TimeSpan TypingTimePerChar { get; init; } = TimeSpan.FromMilliseconds(40);
 
+    /// <summary>20 Dec 2026: the window a snapshot was read from (the live screen model), so dictation can go back to it; null: not known.</summary>
+    public Func<int, nint>? WindowOf { get; init; }
+
+    /// <summary>More time for type_text when it may wait for held keys, bring a window back or paste into a remote desktop.</summary>
+    public TimeSpan InsertionTime { get; init; }
+
     public TimeSpan TimeoutFor(IntentAction action) => action switch
     {
         IntentAction.OpenApp or IntentAction.Open => OpenAppTimeout,
@@ -43,7 +49,7 @@ public sealed record ExecutorOptions
         if (intent.Action == IntentAction.TypeText
             && intent.Args["text"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var text))
         {
-            timeout += TypingTimePerChar * text.Length;
+            timeout += (TypingTimePerChar * text.Length) + InsertionTime;
         }
         else if (intent.Action is IntentAction.Delete or IntentAction.Format && lastTyped is not null)
         {

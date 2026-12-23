@@ -56,18 +56,20 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--json`, `--pretty` | Also print the contract messages. |
 | `--feedback` | Feedback mode for testing dictation: see [Feedback mode](#feedback-mode). Writes the dictated words to `demo/output/feedback/`. |
 | `--no-ocr` | Never add OCR text to the controls commands can click (see "OCR (screen text)"). |
+| `--no-vision` | Do not send the model a picture of the screen (see "Seeing the screen"). |
 | `--ocr-measure` | Also read the window in front with OCR at the start of each utterance, and log how long it took and how much text it found (counts only, no words). For measuring. |
 | `--gesture`, `--gesture=face`, `--gesture=mouse`, `--gesture=hands` | Gesture control: see [Gesture control](#gesture-control). Without it, nothing of it loads. |
 | `--gesture-record` | With one of those: also write the gesture stream (numbers only, never images). |
 | `--gesture-window` | With a camera mode: a live view of the camera, the hand's points and the gesture read, for testing (in memory only, hidden from screenshots). |
 
 While it runs you can type in its window: `slm [on|off]`, `cache`, `apps [name]`, `act on|off`, `screen`,
-`ocr [x2]`, `json on|off`, `hands-free on|off`, `report`, `help`, `quit`, and with `--gesture`
-`vision`, `vision <command>` and `vision bench`.
+`ocr [x2]`, `json on|off`, `hands-free on|off`, `history [clear]`, `vocabulary`, `chat [clear]`, `report`,
+`help`, `quit`, and with `--gesture` `vision`, `vision <command>` and `vision bench`.
 
 ### Feedback mode
 
-`-- --feedback` is for testing dictation, and works in dictation mode only. As you dictate, a
+`-- --feedback` is for testing dictation, and works in dictation mode only (say "dictation mode"
+first: the app starts in command mode). As you dictate, a
 panel at the bottom right shows the last five dictations, with the words the model was unsure of
 in **red** (solid underline) or **yellow** (dotted underline). Hover over a word to see its
 confidence. Click a word to select it in the app, then press 🗑 to delete it (through Block 10),
@@ -116,13 +118,42 @@ wrong. Fixes made straight in the document are noticed too.
 - Settings: `feedback:` in `data/understand.yaml` (red and yellow thresholds, how many
   dictations to show, the hotkey). Script for testers: [demo/feedback-demo.md](demo/feedback-demo.md).
 
+### Dictation
+
+- **Command mode from the start.** The app starts in command mode, in a text box too, and switches
+  only when you say "dictation mode" or "command mode" ("default mode" goes back to command mode).
+  The mode you said stays when you move to another app or field. "literal ..." still types its words
+  in command mode. `routing.mode_follows_focus: true` in `understand.yaml` brings back the old way
+  (a focused text box means dictation mode).
+- Text over 40 characters is pasted through the clipboard, which is put back afterwards; shorter text is
+  typed. If another window came in front while you spoke, the one you spoke at is brought back first.
+- **Type that again**, or Ctrl+Alt+V, types the last dictation again. `history` lists the last 20 (in memory only).
+- Other apps' sound goes down while you speak.
+- Cancelling a recording longer than 15 seconds needs a second press.
+- A word you correct the same way twice after dictating is learnt. `vocabulary` lists your own words;
+  `vocabulary add Raunak = rownak`, `remove`, `import` and `export` (`.hexwords` files) change them.
+- **Stop dictation**, after a pause or on its own, ends hands-free listening.
+- Terminals get no added full stop or capital. Modes per app and website are in `formatting.yaml` (`modes`).
+
+Each has a switch under `dictation:` in `understand.yaml`. The ideas come from
+[Hex](https://github.com/anomalyco/hex) (MIT licence).
+
 ### Numbers on screen
 
 Say **show numbers** and every control it can act on in the window in front gets a number; say the
 number ("5", or "click 5") to click it. The numbers go away after a click, when another app comes to
 the front, or with **hide numbers**. While they are shown, the numbers stay on the same controls even
 as the window is read again. They are drawn in a click-through window that never takes the focus and
-is left out of screenshots.
+is left out of screenshots. The bar says what to say next while numbers or the grid are up, and
+"what can I say" lists both under "Numbers and keys".
+
+### Mouse grid
+
+"show grid" lays a 3 x 3 grid, numbered 1-9, over the window in front, for things nothing can name
+(a spot in a picture, a canvas, an icon with no label). Say a number to zoom into that cell (a new
+3 x 3 inside it), and "click <number>" to click the middle of a cell; a cell too small to split is
+clicked when you say its number. "hide grid" takes it down. The click is refused if another window
+has come over the spot.
 
 ### OCR (screen text)
 
@@ -138,14 +169,44 @@ the rest can be clicked by name or number ("show numbers" numbers it after UI Au
 with no UI Automation element is clicked at its centre, and only if the window has not moved and no
 other window covers the spot. `--no-ocr` turns this off.
 
+How often OCR runs and how much its text counts are set in `data/understand.yaml` under
+`perception:` (Week 4): `sparse_below` and `unnamed_at_least` are the two triggers above,
+`always_for` lists apps always read, and `second_chance` turns the retry on or off. A near match on
+OCR text counts for `ocr_factor` (0.85) of the same match on a UI Automation name, since OCR can
+misread; an exact match counts in full. A read slower than `timeout_ms` (800) is dropped and the
+command goes on without it, and the same window with the same controls reuses its last read for
+`cache_ms` (2000). `enabled: false` is the same as `--no-ocr`.
+
 When two controls fit "click <name>" equally ("Send, or Send?"), only those two controls get numbers
 on screen; say the name or the number. Images stay in memory and the log keeps
 counts and timings only, never the words. The NPU text recognizer (Windows AI) needs the app to be packaged, so for now
 Windows OCR is used; the start-up lines say which.
 
+### Field test and tuning
+
+`docs/field-test.md` is a 100-command script across Notepad, Calculator, Word, PowerPoint,
+Settings, File Explorer and Edge (numbers and grid included). After a run,
+
+```
+python scripts/field_report.py logs --last
+```
+
+prints how commands ended by where the clicked control's name came from (UI Automation, OCR, or a
+control OCR named) and by match score, when and why OCR ran and how long it took, the questions asked
+and the commonest failures. The script ends with what to change in `perception:`. Like the logs, it
+holds counts and scores only, never words.
+
+### Several commands in one breath
+
+"click Delete and open Notepad": when one part asks first ("Delete?"), the parts after it wait for
+your answer. Yes runs them in order; no, a new command, or the question timing out drops them. They
+no longer run before the part that asked.
+
 ### The language model (optional)
 
-A command the grammar does not know goes to Qwen3-4B, which plans it as steps. It runs on the Intel
+A command the grammar does not know goes to the planning model, which plans it as steps. The app
+prefers **Qwen3.5-4B**, which can also see the screen, and falls back to Qwen3-4B (text only) when
+that is all the server has (`slm.tool_model` in `data/understand.yaml`). Either runs on the Intel
 GPU in OpenVINO Model Server. The app starts `scripts\ovms-gpu.ps1` by itself and stops it when it
 ends. With no model, or no Intel GPU, everything else still works: only exact commands then.
 
@@ -153,27 +214,112 @@ It needs an Intel GPU (Arc, or the graphics built into Core Ultra) with a curren
 driver. To install the server once:
 
 1. Install the Microsoft Visual C++ Redistributable (x64), as the server's docs ask.
-2. Download the Windows zip of OpenVINO Model Server 2026.0 or newer (2026.5 is the one tested) from
+2. Download the Windows zip of OpenVINO Model Server (2026.0 or newer for Qwen3-4B, **2026.4 or newer
+   for Qwen3.5-4B**; 2026.5 is the one tested) from
    https://github.com/openvinotoolkit/model_server/releases.
 3. Unzip it so that the server is at `%USERPROFILE%\ovms\ovms.exe` (elsewhere: pass `-Ovms <path>`
    to `scripts\ovms-gpu.ps1`).
 
-The model is Qwen3-4B in int8, `OpenVINO/Qwen3-4B-int8-ov` (about 4 GB). The script looks for it in
-`models\` and in `%USERPROFILE%\ovms-models`. If it is not downloaded yet, run the script once with
-`-Model Qwen3Int8`; it prints the one command that gets it:
+The script looks for models in `models\` and in `%USERPROFILE%\ovms-models`, and serves the first of these
+that is there: Qwen3.5-4B (`OpenVINO/Qwen3.5-4B-int4-ov`), Qwen3-4B in int8 (`OpenVINO/Qwen3-4B-int8-ov`,
+about 4 GB), Qwen3-4B in int4 (`OpenVINO/Qwen3-4B-int4-ov`, about 2.3 GB). Run it once by hand to see which
+one it picks; when a model is missing it prints the one command that downloads it. To get Qwen3.5-4B
+(about 3 GB):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1 -Model Qwen3Int8
+& "$env:USERPROFILE\ovms\ovms.exe" --pull --source_model OpenVINO/Qwen3.5-4B-int4-ov `
+  --model_repository_path models --task text_generation --pipeline_type VLM_CB --target_device GPU `
+  --tool_parser qwen3coder --reasoning_parser qwen3 --enable_prefix_caching true
+powershell -ExecutionPolicy Bypass -File scripts\ovms-gpu.ps1
 ```
 
-Without int8, the script serves the int4 model, `OpenVINO/Qwen3-4B-int4-ov` (about 2.3 GB; `-Model Qwen3`
-asks for it). int4 answers sooner but plans right far less often: on the 17 sample requests in
-`scripts\slm-test-sentences.txt`, asked 10 times each, int8 was right 82% of the time and int4 42%.
-`scripts\test-slm.ps1` sends a request straight to the model and shows its steps; with
+`-Model Qwen35`, `-Model Qwen3Int8` or `-Model Qwen3` forces one; `-Model Phi4` or `-Model Phi4Menu` serves
+Phi-4-mini, which picks one command from a numbered menu instead of planning.
+
+int4 answers sooner than int8 but, with the older planner (`slm.planner: v1`), planned right far less often: on
+the 17 sample requests in `scripts\slm-test-sentences.txt`, asked 10 times each, int8 was right 82% of the
+time and int4 42%. `scripts\test-slm.ps1` sends a request straight to the model and shows its steps; with
 `-File scripts\slm-test-sentences.txt -Repeat 10` it repeats that measurement.
 
-If the server has no Qwen3-4B (`-Model Phi4` or `-Model Phi4Menu` serves Phi-4-mini), the model picks
-one command from a numbered menu instead of planning.
+Two models (optional): `-Model Both` serves Qwen3-4B and Qwen3.5-4B from one port (about 5.8 GB of GPU
+memory). With `slm.tool_model: qwen3-4b, qwen3.5-4b` the app plans from text on Qwen3-4B and sends
+requests with a picture to `slm.vision.model` (Qwen3.5-4B). It is not the default: measured on
+17 Dec 2026 it was mixed (faster for some commands, but Qwen3-4B planned "make the text bigger" wrongly).
+
+### Talking and writing (chat)
+
+With the language model running, one sentence can hold commands, a question and something to write
+(`chat:` in `data/understand.yaml`; `enabled: false` turns it all off).
+
+- **Questions and small talk** ("how are you", "what's the capital of France") are answered on the
+  bar and nothing is done on the PC. The answer comes from the same model, with up to six earlier
+  questions and answers (kept in memory only, forgotten after ten idle minutes; type `chat` in the
+  console to see them, `chat clear` to forget them). It cannot look anything up live.
+- **Writing** ("open Notepad and write a thank-you note for my birthday party") opens the app and
+  types text the model wrote while it was opening. In Word and Outlook the title is a real Heading 1
+  and lists are real lists; elsewhere it is plain lines. "scratch that" takes it out again.
+- **Changing it** ("make it shorter", "more formal") rewrites the last written text if it is still in
+  the window in front and was written in the last five minutes.
+- **Who is being talked to.** Questions are answered with the talk key held and hands-free. With
+  `chat.hands_free_needs_address: true`, a hands-free question is answered only when it starts with
+  the address word (`chat.address_word`, default "computer"; "hey computer" and "ok computer" count
+  too) or comes within eight seconds of the last answer; commands work as before. A held-back question is logged with `route.chat_held: true`. In
+  dictation mode a question is typed, unless it starts with the address word.
+- `type ...` still types the exact words said; only "write ..." asks the model to write.
+- A question that the planner turns into nothing (or types back, or reads as a setting) is answered
+  instead, and a hands-free question is sent to the model from speech confidence 0.3
+  (`chat.question_min_confidence`) instead of 0.6. Run with `--log-words` to see in
+  `logs\slm-prompts.txt` what the planner answered for each sentence; `slm.not_asked` in the log
+  says why a sentence was not sent to it.
+- Talk counts as a question as well as question words: greetings ("good morning", "hello"), "I want
+  to know ...", "I'd like to know ...", "I wonder ...". Thanks do not ("thanks for the update" is
+  said to people). When the remark check says "not a request" but the planner planned an answer,
+  the answer is given and the steps are dropped.
+- The planner's prompt has three kinds of parts: something to do on the PC, something said or asked
+  to the assistant (`reply`), and text to write (`compose`). It is told what it just wrote in the
+  window in front, for "make it shorter". The rules that used to fix its answer afterwards
+  (`chat.repairs`) are off: on the chat bench they changed nothing.
+- `slm.think` (off, capped, full) lets the planner think first. Measured 21 Dec 2026 on Qwen3.5-4B:
+  no better, and 6 times slower capped (about 7.7 s); full thinking ran past 20 s. It stays off.
+- **"Think more"** ("think harder", "think about it again", "computer, think more"): the last thing said
+  is done again with the model thinking first, for up to 4096 tokens of thinking and five minutes
+  (`chat.think_more_tokens`, `chat.think_more_timeout_ms`). A question that was answered is answered
+  again (the earlier answer is named as one that may be wrong, and leaves the chat history). A sentence
+  that failed, or had no question in it, is planned again with thinking on, and its answers think too.
+  Written text is not thought over: say how to change it. The answer comes on the bar when it is ready;
+  commands said meanwhile still work, as the thinking request does not hold the planner's one slot.
+- **"Should I think more about it? Say yes."** follows on the bar when a plan could not be used, the
+  model did not answer in time, a plan stopped part way, an answer failed, or a sentence said to the PC
+  (talk key held, the address word, a question, an order) came to nothing. "yes" (or "sure", "go ahead",
+  "think more") within 30 s thinks it over; "no" or anything else goes on (`chat.think_offer_s`, 0: never
+  asks). A sentence that fails again after thinking is not offered again.
+- **What was said just before.** The planner is told the last three sentences and what came of them
+  (`"open notepad" - open app notepad; "who wrote hamlet" - answered`), so "type hello in it" knows what
+  "it" is (`slm.recent_said`; 0 for only the last command, and only when the words say "it" or "that").
+
+Benches: `planner --cases planner-chat.yaml` (and `planner-chat-heldout.yaml`), `speed` (how fast the
+model writes: sets `chat.compose_timeout_ms`) and `compose` (30 writing requests checked by rules).
+
+### Seeing the screen (vision)
+
+With Qwen3.5-4B, a command the grammar does not know can be sent with a picture of the window in front.
+By default (`slm.vision.mode: on_demand`) the picture goes only when it is needed: words that point at
+how something looks ("the gear icon", "the blue tick", "top right"), a click on something that is no
+control and no text on screen, or a question about the screen. Everything else ("open notepad and type
+hello", "turn the volume up") is planned from text, 2-4 s faster; a click on words on screen is placed
+from OCR with no model at all. The model can still ask to see (`look`), and a plan whose control is not
+on screen is tried once more with the picture. `mode: always` sends it every time; `off` never.
+Each control the numbers overlay would show has its number drawn on the picture, so the model can
+say "click 14" for the paper-clip icon instead of guessing a name. It can also point at a spot with
+no control (a canvas, a web page drawn without UI Automation), or answer a question about the
+screen ("what's the subject of this email?"), which the bar shows. You can talk more naturally:
+"reply to the one from Priya", "click the blue tick next to the file name".
+
+- The picture stays in memory: it is never saved or logged. The log has its size and how long it took.
+- A point is clicked only if the window has not moved and nothing covers the spot.
+- When the picture cannot be taken in time (`vision.capture_timeout_ms`), the model plans from text as before.
+- `--no-vision` turns it off for one run (as `mode: off`); `slm.vision.enabled: false` turns it off for good.
+  The start-up line `Vision:` says whether it is on.
 
 **How big its cache is.** The server keeps the numbers it worked out while reading the last prompts, so that it
 does not read the same instructions again. Each run writes the size of that cache to `logs/cache/`
@@ -321,7 +467,7 @@ between 0.6 and 0.85 are asked about too; below 0.6 nothing happens.
 | --- | --- |
 | `commands.yaml` | The command phrases |
 | `understand.yaml` | Thresholds, word lists, app names and styles, the model's settings |
-| `formatting.yaml` | Dictation formatting: numbers, money, units, lists ("$500", "X1") |
+| `formatting.yaml` | Dictation formatting: numbers, money, units, lists ("$500", "X1"), tech terms, modes per app |
 | `settings-catalog.yaml` | Windows Settings pages it can open |
 | `plan-examples.yaml` | Solved examples shown to the model |
 | `suite.yaml` | The labelled test suite |

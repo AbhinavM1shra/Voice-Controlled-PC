@@ -12,7 +12,52 @@ public sealed class ToggleHandler(ActPlatform platform) : OsHandler(platform)
     {
         var (element, failure) = await TargetAsync(context, cancel).ConfigureAwait(false);
         if (failure is not null) return failure;
-        return await FlipAsync(context, element!, context.Arg("state"), cancel).ConfigureAwait(false);
+        if (element!.ToggleState is null && context.Arg(FlipLabel.Arg) is { } what && context.Arg("state")?.ToLowerInvariant() is "on" or "off")
+            return await PressLabelAsync(context, element, what, context.Arg("state")!.Equals("on", StringComparison.OrdinalIgnoreCase), cancel).ConfigureAwait(false);
+        return await FlipAsync(context, element, context.Arg("state"), cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 19 Dec 2026 (desktop bench all-on6: "turn on night light" pressed "Turn on now" twice and ended off):
+    /// a button named for what pressing it does (<see cref="FlipLabel"/>). When it offers the opposite, the
+    /// thing is already the way asked for and nothing is pressed; else it is pressed once, and the check is
+    /// that the opposite label shows. Only with the planner's flip_label arg.
+    /// </summary>
+    private async Task<ActOutcome> PressLabelAsync(ActContext context, IUiElement element, string what, bool on, CancellationToken cancel)
+    {
+        if (FlipLabel.Parse(element.Name) is not { } label) return PatternMissing(context);
+        var name = what.Length > 0 ? what : context.TargetName;
+        if (label.Offers != on)
+            return ActOutcome.Already(ExecMethod.UiAutomation, Say.Name(on ? SayKeys.ToggleAlreadyOn : SayKeys.ToggleAlreadyOff, name), on ? "on" : "off");
+
+        var method = ExecMethod.UiAutomation;
+        if (element.CanInvoke) element.Invoke(Timings.InvokeWait);
+        else if (element.TryClick()) method = ExecMethod.Mouse;
+        else return PatternMissing(context);
+
+        bool reached;
+        using (context.Verifying())
+        {
+            // Windows may put a new button there instead of renaming this one: look for the other label.
+            reached = await WaitForAsync(() => Shows(label.Opposite), Timings.ChangeWait * 4, cancel).ConfigureAwait(false);
+        }
+        return ActOutcome.Done(method, Say.Name(on ? SayKeys.ToggleOn : SayKeys.ToggleOff, name), verified: reached) with
+        {
+            StateBefore = on ? "off" : "on",
+            StateAfter = reached ? on ? "on" : "off" : null,
+        };
+    }
+
+    private bool Shows(string name)
+    {
+        try
+        {
+            return Platform.ForegroundWindow() is { } root && Platform.Tree.FindFirst(root, new ElementQuery(null, name, null)) is not null;
+        }
+        catch (ActException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -79,6 +124,9 @@ public sealed class ToggleHandler(ActPlatform platform) : OsHandler(platform)
 /// </summary>
 public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
 {
+    /// <summary>The intent arg (set by the planner's File Explorer recipe) that asks for SelectionItem.Select, never Invoke.</summary>
+    public const string SelectOnlyArg = "select_only";
+
     private readonly ToggleHandler _toggle = new(platform);
 
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
@@ -104,7 +152,15 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         var uiaBusy = false;
 
         ExecMethod method;
-        if (element!.CanInvoke)
+        if (context.Intent.Args[SelectOnlyArg] is System.Text.Json.Nodes.JsonValue only && only.TryGetValue<bool>(out var o) && o && element!.CanSelect)
+        {
+            // 18 Dec 2026 (goal bench, File Explorer recipes): a file's Invoke opens it; the recipe only
+            // selects it, then puts the keyboard on it so F2, Delete or Ctrl+C act on that file.
+            method = ExecMethod.UiAutomation;
+            element.Select();
+            try { element.SetFocus(); } catch (ActException) { context.Note("selected, but could not move the keyboard focus"); }
+        }
+        else if (element!.CanInvoke)
         {
             method = ExecMethod.UiAutomation;
             if (element.Invoke(Timings.InvokeWait) == InvokeOutcome.StillRunning)
@@ -179,7 +235,7 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
                 overlay.Hide();
                 await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
             }
-            if (!InFront(pointer.WindowAt(x, y), foreground)) return Gone(context, "another window is over that spot");
+            if (pointer.WindowAt(x, y) is var over && !InFront(over, foreground)) return Gone(context, $"another window is over that spot ({Covering(over)})");
         }
 
         var windowCount = Windows.TopLevelWindows().Count;
@@ -196,6 +252,26 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
                 || FocusMoved(focused), Timings.ChangeWait, cancel).ConfigureAwait(false);
         }
         return ActOutcome.Done(ExecMethod.Mouse, Say.Name(SayKeys.InvokeDone, context.TargetName), verified: changed);
+    }
+
+    private string Covering(nint under) => Covering(Windows, under);
+
+    /// <summary>
+    /// 17 Dec 2026 (log: three clicks refused as "another window is over that spot", with no way to
+    /// tell what was there): the process of the window over the spot, for the act log's note.
+    /// </summary>
+    internal static string Covering(IWindowManager windows, nint under)
+    {
+        if (under == 0) return "no window";
+        try
+        {
+            var pid = windows.ProcessIdOf(under);
+            return pid == Environment.ProcessId ? "this assistant's own window" : windows.ProcessName(pid) is { Length: > 0 } name ? name : $"process {pid}";
+        }
+        catch (Exception)
+        {
+            return "unknown";
+        }
     }
 
     private bool InFront(nint under, nint foreground) =>
@@ -378,5 +454,143 @@ public sealed class ScrollHandler(ActPlatform platform) : OsHandler(platform)
             if (current.VerticalScrollPercent is not null) return current;
         }
         return null;
+    }
+}
+
+/// <summary>
+/// click_number: control "cN" (an invoke, Part 2 resolved the target), or, with args.grid (Week 3),
+/// a cell of the mouse grid.
+/// </summary>
+public sealed class ClickNumberHandler(IActionHandler invoke, IActionHandler grid, IActionHandler? point = null) : IActionHandler
+{
+    public Task<ActOutcome> ExecuteAsync(ActContext context, CancellationToken cancel) =>
+        context.Intent.Args["grid"] is System.Text.Json.Nodes.JsonValue g && g.TryGetValue<bool>(out var isGrid) && isGrid
+            ? grid.ExecuteAsync(context, cancel)
+            : point is not null && context.Intent.Target is null && context.Intent.Args["point"] is System.Text.Json.Nodes.JsonArray
+                ? point.ExecuteAsync(context, cancel)
+                : invoke.ExecuteAsync(context, cancel);
+}
+
+/// <summary>
+/// Vision, Week 2 (17 Dec 2026): a click at a point the vision model chose where no control was
+/// (click_number with no target and args.point [x, y] in physical screen pixels; args.window_rect,
+/// the window's visible frame when the image was taken; args.name, what is there). Refused
+/// (target_gone) when the window in front has moved or resized since, the point is outside it, or
+/// another window covers the spot. Checked as invoke is: the foreground window, the window count or
+/// the focus changes within ChangeWait; otherwise done, verified false.
+/// </summary>
+public sealed class PointHandler(ActPlatform platform) : OsHandler(platform)
+{
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        if (Platform.Pointer is not { } pointer) return ActOutcome.NotSupported(context.Intent.Action);
+        if (context.Intent.Args["point"] is not System.Text.Json.Nodes.JsonArray { Count: 2 } p) return Refused(context, "no point given");
+        var x = p[0]!.GetValue<int>();
+        var y = p[1]!.GetValue<int>();
+        var foreground = Windows.Foreground();
+        if (foreground == 0) return Refused(context, "no window is in front");
+        var visible = pointer.VisibleRect(foreground);
+        if (context.Intent.Args["window_rect"] is System.Text.Json.Nodes.JsonArray { Count: 4 } then && visible is { Count: 4 } now
+            && !Enumerable.Range(0, 4).All(i => Math.Abs(then[i]!.GetValue<int>() - now[i]) <= InvokeHandler.SamePlaceTolerance))
+        {
+            return Refused(context, "the window moved or changed size since it was looked at");
+        }
+        if (visible is { Count: 4 } r && (x < r[0] || y < r[1] || x >= r[0] + r[2] || y >= r[1] + r[3]))
+        {
+            return Refused(context, "the point is outside the window in front");
+        }
+        if (Platform.Overlay is { IsShown: true } overlay)
+        {
+            overlay.Hide();
+            await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
+        }
+        var under = pointer.WindowAt(x, y);
+        if (under == 0 || (under != foreground && Windows.ProcessIdOf(under) != Windows.ProcessIdOf(foreground)))
+        {
+            return Refused(context, $"another window is over that spot ({InvokeHandler.Covering(Windows, under)})");
+        }
+
+        var windowCount = Windows.TopLevelWindows().Count;
+        var focused = FocusedOrNull();
+        if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
+        context.Note($"clicked at {x},{y} (vision point)");
+        bool changed;
+        using (context.Verifying())
+        {
+            changed = await WaitForAsync(() =>
+                Windows.Foreground() != foreground
+                || Windows.TopLevelWindows().Count != windowCount
+                || (FocusedOrNull() is { } now && (focused is null || !now.SameAs(focused))), Timings.ChangeWait, cancel).ConfigureAwait(false);
+        }
+        return ActOutcome.Done(ExecMethod.Mouse, Say.Name(SayKeys.InvokeDone, Name(context)), verified: changed);
+    }
+
+    private static string Name(ActContext context) => context.Arg("name") is { Length: > 0 } name ? name : "that spot";
+
+    private static ActOutcome Refused(ActContext context, string why)
+    {
+        context.Note($"not clicked: {why}");
+        return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, Name(context)));
+    }
+}
+
+/// <summary>
+/// Week 3 (16 Dec 2026): a number while the mouse grid is shown. args.zoom (a bare number): zoom
+/// into the cell, unless it is too small to split, then click it. Otherwise click the cell's
+/// centre, take the grid down, and check as invoke does (the window, the window count or the focus
+/// changes). Refused (target_gone) when another window now covers the spot or the window in front is
+/// not the one the grid was laid over.
+/// </summary>
+public sealed class GridHandler(ActPlatform platform) : OsHandler(platform)
+{
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        var number = context.Intent.Args["number"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+        if (Platform.Grid is not { } grid || Platform.Pointer is not { } pointer || Platform.Overlay is not { } overlay)
+        {
+            return ActOutcome.NotSupported(IntentAction.ClickNumber);
+        }
+        if (!grid.IsActive || !overlay.GridShown || grid.Cell(number) is not { } cell)
+        {
+            return ActOutcome.Failed(ActionErrors.TargetGone, Say.Of(SayKeys.FailedNoSuchNumber, ("number", number)));
+        }
+
+        var zoom = context.Intent.Args["zoom"] is System.Text.Json.Nodes.JsonValue z && z.TryGetValue<bool>(out var wantsZoom) && wantsZoom;
+        if (zoom && grid.Zoom(number) is { } cells)
+        {
+            overlay.ShowGrid(cells);
+            return ActOutcome.Done(ExecMethod.Internal, Say.Of(SayKeys.GridZoomed, ("number", number))) with { StateAfter = "zoomed" };
+        }
+
+        var foreground = Windows.Foreground();
+        if (foreground != grid.Window)
+        {
+            context.Note("not clicked: the window in front is not the one the grid was laid over");
+            return ActOutcome.Failed(ActionErrors.TargetGone, Say.Of(SayKeys.FailedNoSuchNumber, ("number", number)));
+        }
+        var (x, y) = PerceptionFusion.ClickPoint(cell);
+        overlay.Hide(); // the grid goes before the click, as in Voice Access
+        grid.Stop();
+        await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
+        var under = pointer.WindowAt(x, y);
+        if (under == 0 || (under != foreground && Windows.ProcessIdOf(under) != Windows.ProcessIdOf(foreground)))
+        {
+            context.Note("not clicked: another window is over that spot");
+            return ActOutcome.Failed(ActionErrors.TargetGone, Say.Of(SayKeys.FailedNoSuchNumber, ("number", number)));
+        }
+
+        var windowCount = Windows.TopLevelWindows().Count;
+        var focused = FocusedOrNull();
+        if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
+        context.Note($"clicked grid cell {number} at {x},{y}");
+        bool changed;
+        using (context.Verifying())
+        {
+            changed = await WaitForAsync(() =>
+                Windows.Foreground() != foreground
+                || Windows.TopLevelWindows().Count != windowCount
+                || (FocusedOrNull() is { } now && (focused is null || !now.SameAs(focused))), Timings.ChangeWait, cancel).ConfigureAwait(false);
+        }
+        return ActOutcome.Done(ExecMethod.Mouse, Say.Of(SayKeys.GridClicked, ("number", number)), verified: changed);
     }
 }

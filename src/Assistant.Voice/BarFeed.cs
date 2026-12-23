@@ -36,6 +36,9 @@ public sealed class BarFeed(AppClock clock)
     /// <summary>The hint for "scratch that" with nothing to scratch (failed.no_dictation).</summary>
     public const string NothingToScratch = "Nothing to scratch: no dictation since the last command.";
 
+    /// <summary>20 Dec 2026: dictation with the desktop or the taskbar in front (typed.to_clipboard).</summary>
+    public const string OnClipboard = "No text field here, so your words are on the clipboard. Press Ctrl+V where you want them.";
+
     private const int RecentIds = 1024;
 
     private readonly Lock _lock = new();
@@ -103,9 +106,10 @@ public sealed class BarFeed(AppClock clock)
     }
 
     /// <summary>A notice for the bar: information (a plan read back) or a warning (a step that stopped a plan).</summary>
-    public void Notice(int utteranceId, string text, bool warning = false)
+    /// <param name="hold">How long it stays; null: the bar's default.</param>
+    public void Notice(int utteranceId, string text, bool warning = false, TimeSpan? hold = null)
     {
-        lock (_lock) Emit(new UserNotice(Now(), warning ? NoticeKind.Warning : NoticeKind.Info, text) { UtteranceId = utteranceId });
+        lock (_lock) Emit(new UserNotice(Now(), warning ? NoticeKind.Warning : NoticeKind.Info, text) { UtteranceId = utteranceId, Duration = hold });
     }
 
     /// <summary>One routing decision, in his terms.</summary>
@@ -213,13 +217,20 @@ public sealed class BarFeed(AppClock clock)
             // Priority commands (2026-12-09, review issue 5)
             case IntentAction.PressKeys when intent.Args["keys"] is System.Text.Json.Nodes.JsonArray keys:
                 return $"Press {KeyWireNames.Display(keys.Select(k => k?.GetValue<string>() ?? ""))}";
+            case IntentAction.ClickNumber when intent.Args["grid"] is not null:
+            {
+                var cell = intent.Args["number"]?.ToJsonString() ?? "";
+                return intent.Args["zoom"]?.GetValueKind() == System.Text.Json.JsonValueKind.True ? $"Grid {cell}" : $"Click grid {cell}";
+            }
+            case IntentAction.ClickNumber when intent.Args["point"] is not null:
+                return $"Click {Arg(intent, "name") ?? "that spot"}"; // vision, Week 2: a point the model chose
             case IntentAction.ClickNumber:
             {
                 var number = intent.Args["number"]?.ToJsonString() ?? "";
                 return intent.Target?.Name is { Length: > 0 } clicked ? $"Click {number} ({clicked})" : $"Click {number}";
             }
             case IntentAction.ShowNumbers:
-                return Arg(intent, "state") == "off" ? "Hide numbers" : "Show numbers";
+                return Arg(intent, "state") == "off" ? "Hide numbers" : Arg(intent, "style") == "grid" ? "Show grid" : "Show numbers";
             default:
                 return null;
         }
@@ -288,6 +299,7 @@ public sealed class BarFeed(AppClock clock)
                 ActionStatus.Done or ActionStatus.Already => (StepStatus.Succeeded, PlanOutcome.Succeeded, (string?)null),
                 ActionStatus.Cancelled => (StepStatus.Cancelled, PlanOutcome.Cancelled, "Stopped"),
                 ActionStatus.Dropped => (StepStatus.Cancelled, PlanOutcome.Cancelled, $"Not done: {step.Title}"),
+                _ when result.Say?.Key == SayKeys.TypedToClipboard => (StepStatus.Failed, PlanOutcome.Failed, OnClipboard),
                 _ when result.Error == ActionErrors.DialogWaiting => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: waiting for your answer"),
                 _ when result.Say?.Key == SayKeys.FailedCheck => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Text(result.Say, "why")}"),
                 _ => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Words(result.Error ?? ContractEnum.ToWire(result.Status))}"),
@@ -298,8 +310,24 @@ public sealed class BarFeed(AppClock clock)
             {
                 Emit(new UserNotice(now, NoticeKind.Hint, dialogHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
             }
+            if (OverlayHint(result) is { } overlayHint)
+            {
+                Emit(new UserNotice(now, NoticeKind.Hint, overlayHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
+            }
         }
     }
+
+    /// <summary>
+    /// Week 4: what to say next once numbers or the grid are on the screen, or the grid has zoomed.
+    /// Null for any other result.
+    /// </summary>
+    public static string? OverlayHint(ActionResult result) => result.Status != ActionStatus.Done ? null : result.Say?.Key switch
+    {
+        SayKeys.NumbersShown => "Say a number to click it. Say “hide numbers” to take them away.",
+        SayKeys.GridShown => "Say a number to zoom into that square, or “click” and a number to click it.",
+        SayKeys.GridZoomed => "Say a number to zoom again, or “click” and a number to click there. “Hide grid” to cancel.",
+        _ => null,
+    };
 
     /// <summary>
     /// close_window opened a dialog instead of closing ("Save changes?"), or was asked to close

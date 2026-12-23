@@ -45,6 +45,12 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     public FocusedApp? ExpectedApp { get; init; }
 
     /// <summary>
+    /// 20 Dec 2026: the window the user spoke at (the one the intent's snapshot was read from), for
+    /// type_text; 0 when not known, or when an earlier step of the utterance may have changed windows.
+    /// </summary>
+    public nint StartWindow { get; init; }
+
+    /// <summary>
     /// Screen perception, Week 2: the intent's target as the snapshot it was made from lists it
     /// (found by the executor in the screen model's recent snapshots), with its rect and source. Null
     /// when there is no target control or that snapshot is forgotten.

@@ -311,7 +311,7 @@ public class SearchPageTests
         var next = await Next(run, enter, noBox);
 
         Assert.Empty(next.Intents);
-        Assert.Equal("Stopped at step 5 of 5: search for “virat kohli”: no search box on this page.", next.Notice);
+        Assert.Equal($"Stopped at step 5 of 5: search for “virat kohli”: no search box on this page. {SlmEscalation.ThinkOfferLine}", next.Notice);
         Assert.Equal("no_search_box", next.Stop!.Why);
     }
 

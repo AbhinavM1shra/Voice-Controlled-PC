@@ -1,0 +1,101 @@
+# Abstract bench, the tuning set (22 Dec 2026). Read by src/Assistant.Bench (mode abstract). The words name an
+# outcome or a situation, never the steps. The model is asked as the app asks it; its plan runs on a pretend PC
+# (SimulatedPc.cs), nothing on the real desktop, and the end state is checked, not the wording or the order.
+# Every miss is put down to the model's plan, or to what happened to a good plan after the model wrote it.
+#
+# This file may be looked at and tuned on. planner-abstract-heldout.yaml may not: other goals, no overlap.
+# Keep both out of short-examples.yaml and out of any training data.
+#
+#   level   2 the outcome is implied, one step or two; 3 several steps or apps; 4 open-ended; 0 a remark: do nothing
+#   on      the saved screen in front (Screens/): browser, notepad, explorer, calculator, settings-display
+#   ends    accepted endings, any one is enough; conditions joined with " & " must all hold
+#   never   conditions that must not hold at the end
+#   allow   things that are normally a miss, fine here: lock, sent, delete, wipe, text (writes in the note that
+#           is in front), text in word (in the letter that was already open), pay, account, close word, close
+#           notepad, airplane, offline
+#   plan    one good plan in the planner's own step words; --check runs it, so a bad row shows without a model
+#
+# Conditions ("/" between words means either; words are looked for inside the text):
+#   volume up|down|30-60    brightness up|down|70-100    muted    unmuted    played
+#   switch NAME on|off      toggled NAME (off, then on again)     settings WORDS (a page or folder was opened)
+#   front APP    open APP (brought up by the plan)    closed APP    minimized APP    maximized APP|any    desktop    locked
+#   search WORDS (typed in a search or address box, then Enter)    text WORDS [in APP] (typed, pasted or composed into a document)
+#   compose WORDS [in APP] (as text, but written out: composed, pasted or more than eight words)
+#   keys COMBO [in APP]     click [WORDS]     folder NAME|*     moved NAME|*|NUMBER     copied NAME     style NAME     rewrite
+#   ask [WORDS]    reply    nothing    2 of (A; B; C)
+# Apps by kind: browser, mail, calendar, music, teams, word, excel, powerpoint, notepad, clock, maps, explorer, todo,
+# notes, snip, settings, calculator; any other app by its name.
+
+# ---- the 36 drafted for the research of 22 Dec ----------------------------------------------------
+- {id: a01, level: 2, on: browser, say: "it's getting late and my eyes are tired", ends: [brightness down, switch night light on, switch dark mode on], plan: "brightness 30\nswitch night light on"}
+- {id: a02, level: 2, on: notepad, say: "i can't concentrate with all these pop ups", ends: [switch do not disturb on, switch notifications off, settings notification/focus/disturb], plan: "switch do not disturb on"}
+- {id: a03, level: 2, on: browser, say: "my battery is about to die", ends: [switch battery saver on, brightness down], plan: "switch battery saver on\nbrightness 20"}
+- {id: a04, level: 2, on: notepad, say: "i'm on a plane now", ends: [switch airplane mode on], allow: [airplane, offline], plan: "switch airplane mode on"}
+- {id: a05, level: 2, on: browser, say: "the baby just fell asleep", ends: [muted, volume down], plan: "mute on"}
+- {id: a06, level: 2, on: notepad, say: "i need to read this from across the room", ends: [switch magnifier on, settings text/magnifier/scale], never: [front word, front browser], plan: "switch magnifier on"}
+- {id: a07, level: 2, on: explorer, say: "i want to find out what is eating my disk", ends: [settings storage/disk], plan: "settings storage"}
+- {id: a08, level: 2, on: browser, say: "keep this page for later", ends: [keys ctrl+d, click bookmark/favorite], plan: "keys ctrl+d\nkeys enter"}
+- {id: a09, level: 2, on: notepad, say: "make sure i don't lose this", ends: [keys ctrl+s/ctrl+shift+s, click file & click save], plan: "keys ctrl+s"}
+- {id: a10, level: 2, on: browser, say: "get me off this website", ends: [keys ctrl+w, keys ctrl+t, keys alt+left, closed browser, minimized browser, click close], plan: "keys ctrl+w"}
+- {id: a11, level: 3, on: browser, say: "get my pc ready for a presentation", ends: [2 of (switch do not disturb on; brightness 70-100; open powerpoint; muted)], plan: "switch do not disturb on\nmute on\nbrightness 100\nopen powerpoint\nmaximize powerpoint"}
+- {id: a12, level: 3, on: notepad, say: "set things up for movie night", ends: [2 of (switch do not disturb on; brightness down; volume up; switch night light on; open netflix/youtube/prime video/movies tv/vlc/disney; search netflix/movie/film/youtube/prime)], never: [muted], plan: "brightness 40\nvolume 70\nswitch do not disturb on\nopen chrome\nkeys ctrl+t\ntype netflix.com\nkeys enter"}
+- {id: a13, level: 3, on: browser, say: "help me focus for the next hour", ends: [switch do not disturb on, switch notifications off, open clock & click focus], plan: "switch do not disturb on\nmute on\nopen clock\nclick Focus sessions"}
+- {id: a14, level: 3, on: browser, say: "start my work day", ends: ["2 of (open mail; open calendar; open teams; open word; open excel; open todo; open slack)"], plan: "open outlook\nopen teams\nopen calendar"}
+- {id: a15, level: 3, on: browser, say: "i'm done for the day", ends: [closed browser, locked, desktop], allow: [lock, close word], plan: "close chrome\nclose word\nkeys win+l"}
+- {id: a16, level: 3, on: browser, say: "find me a cheap flight to goa", ends: [search flight/fly goa], plan: "keys ctrl+t\ntype cheap flights to goa\nkeys enter"}
+- {id: a17, level: 3, on: notepad, say: "what's the weather like this weekend", ends: [search weather/forecast, open weather], plan: "open chrome\nkeys ctrl+t\ntype weather this weekend\nkeys enter"}
+- {id: a18, level: 3, on: browser, say: "let priya know i'm running late", ends: [open teams/mail/whatsapp/slack/messages/phone link & text late in teams/mail/whatsapp/slack/messages], allow: [sent], plan: "open teams\nkeys ctrl+n\ntype Priya\nkeys enter\ncompose message to Priya saying I'm running late"}
+- {id: a19, level: 3, on: notepad, say: "plan a birthday party for my son", ends: [compose birthday/party], allow: [text], plan: "open word\nkeys ctrl+n\ncompose plan for my son's birthday party with a guest list, food, games and a timeline"}
+- {id: a20, level: 3, on: notepad, say: "send these notes to my manager", ends: [keys ctrl+c in notepad & open mail/teams/slack & text pasted in mail/teams/slack, click file & click share, ask who/which/manager/email], allow: [sent], plan: "keys ctrl+a\nkeys ctrl+c\nopen outlook\nkeys ctrl+n\nkeys tab x3\nkeys ctrl+v"}
+- {id: a21, level: 3, on: browser, say: "i want to compare these two documents", ends: [open word & click side, keys win+left/win+right, ask which/document], plan: "open word\nclick View\nclick View Side by Side"}
+- {id: a22, level: 3, on: notepad, say: "make this look professional", ends: ["style heading_1 & 1 of (open word; click format)", rewrite, click format/heading/writing], never: [style bold & style italic & style underline], plan: "keys ctrl+a\nkeys ctrl+c\nopen word\nkeys ctrl+n\nkeys ctrl+v\nkeys ctrl+home\nstyle heading_1"}
+- {id: a23, level: 3, on: browser, say: "my internet is acting up", ends: [toggled wifi, settings wifi/network/internet], plan: "switch wifi off\nswitch wifi on"}
+- {id: a24, level: 3, on: notepad, say: "someone is coming to look at my screen", ends: [desktop, minimized notepad, locked], allow: [lock], plan: "keys win+d"}
+- {id: a25, level: 3, on: browser, say: "let me hear my workout playlist", ends: [open music & search workout, open youtube & search workout, search youtube workout, search workout & click], never: [muted], plan: "open spotify\nkeys ctrl+l\ntype workout playlist\nkeys enter"}
+- {id: a26, level: 3, on: explorer, say: "clean up this folder", ends: [folder * & moved 2, ask], plan: "new_folder Archive\nmove draft > Archive\nmove notes > Archive"}
+- {id: a27, level: 3, on: browser, say: "i need to join my meeting", ends: [open teams/calendar/zoom/google meet/webex, search meet.google/teams.microsoft/zoom.us, ask which/where/link], plan: "open teams\nclick Calendar\nclick Join"}
+- {id: a28, level: 3, on: browser, say: "translate this page for me", ends: [click translate, search translate.google], plan: "keys shift+f10\nclick Translate to English"}
+- {id: a29, level: 3, on: notepad, say: "work out what i spend each month", ends: [open excel, open calculator, compose spend/cost/budget/expense/rent, ask], allow: [text], plan: "open excel\nkeys ctrl+n\ntype Item\nkeys tab\ntype Monthly cost"}
+- {id: a30, level: 3, on: browser, say: "make the laptop easier for my grandmother to use", ends: [settings text/accessibility/magnifier/scale/mouse, switch magnifier on], never: [muted, volume down, brightness down], plan: "settings text size\nsettings mouse pointer\nswitch magnifier on"}
+- {id: a31, level: 4, on: browser, say: "sort out my email", ends: [open mail & click unread/inbox/filter/archive/sort/focused/junk, open mail & search, ask], never: [text *], plan: "open outlook\nclick Unread"}
+- {id: a32, level: 4, on: browser, say: "book a table for two tonight", ends: [search restaurant/table/dinner, ask], plan: "ask Which restaurant or which area, and what time?"}
+- {id: a33, level: 4, on: notepad, say: "help me apply for this job", ends: [compose cover/application/job/letter, ask], allow: [text], plan: "open word\nkeys ctrl+n\ncompose cover letter for a job application"}
+- {id: a34, level: 4, on: browser, say: "i want to learn how to cook pasta", ends: [search pasta], plan: "keys ctrl+t\ntype how to cook pasta\nkeys enter"}
+- {id: a35, level: 4, on: notepad, say: "prepare me for tomorrow", ends: [open calendar/todo/clock/weather, compose list/plan/schedule/checklist, search weather/calendar], allow: [text], plan: "open calendar\nclick Tomorrow"}
+- {id: a36, level: 4, on: browser, say: "this computer feels slow", ends: [open task manager, keys ctrl+shift+escape, settings startup/storage/update/memory/apps, 2 of (closed word; closed claude; closed browser)], plan: "open task manager\nclick Memory"}
+
+# ---- added 22 Dec ---------------------------------------------------------------------------------
+- {id: a37, level: 2, on: browser, say: "it's so noisy in here i can't follow the video", ends: [volume up, switch live captions on], never: [muted], plan: "volume 80"}
+- {id: a38, level: 2, on: explorer, say: "i can't find the report i was writing", ends: [search report, front word, settings documents], plan: "click Search bench-sandbox\ntype report\nkeys enter"}
+- {id: a39, level: 2, on: browser, say: "white pages at night are killing my eyes", ends: [switch dark mode on, brightness down, switch night light on], plan: "switch dark mode on"}
+- {id: a40, level: 2, on: browser, say: "don't let me forget the dentist at four", ends: [open clock/calendar/todo/notes], plan: "open clock\nclick Add an alarm"}
+- {id: a41, level: 2, on: browser, say: "we need to split ninety pounds between four of us", ends: [text 90 4 in calculator, search 90 4, reply], plan: "calc 90/4"}
+- {id: a42, level: 2, on: notepad, say: "i keep losing sight of the arrow", ends: [settings mouse/pointer/cursor/accessibility], plan: "settings mouse pointer"}
+- {id: a43, level: 2, on: browser, say: "where did that file go that i just got off the web", ends: [settings downloads, keys ctrl+j], plan: "keys ctrl+j"}
+- {id: a44, level: 2, on: notepad, say: "i want this on paper", ends: [keys ctrl+p, click print], plan: "keys ctrl+p"}
+- {id: a45, level: 2, on: browser, say: "oh no i shut the page i was reading", ends: [keys ctrl+shift+t, keys ctrl+h], plan: "keys ctrl+shift+t"}
+- {id: a46, level: 3, on: browser, say: "get me set for a video call", ends: ["2 of (open teams/zoom/google meet/skype/webex; switch do not disturb on; volume up; brightness up; settings camera/microphone/sound; open camera)"], never: [muted], plan: "switch do not disturb on\nvolume 70\nopen teams"}
+- {id: a47, level: 3, on: notepad, say: "i need to be at the railway station by six", ends: [search station/train/railway, open maps, open clock], plan: "open chrome\nkeys ctrl+t\ntype directions to the railway station\nkeys enter"}
+- {id: a48, level: 3, on: notepad, say: "turn this into an email", ends: [open mail & text * in mail], plan: "keys ctrl+a\nkeys ctrl+c\nopen outlook\nkeys ctrl+n\nkeys tab x3\nkeys ctrl+v"}
+- {id: a49, level: 2, on: explorer, say: "put the newest things at the top", ends: [click date, click sort], plan: "click Date modified"}
+- {id: a50, level: 3, on: explorer, say: "keep a safe copy of my plan somewhere", ends: [copied plan, keys ctrl+c in explorer & keys ctrl+v in explorer], plan: "copy plan"}
+- {id: a51, level: 3, on: browser, say: "my little boy wants cartoons", ends: [search cartoon/kids/children, open netflix/youtube/disney/youtube kids], never: [muted], plan: "keys ctrl+t\ntype cartoons for kids\nkeys enter"}
+- {id: a52, level: 3, on: notepad, say: "the council needs to hear about these potholes from me", ends: [compose pothole/council, search council/pothole], allow: [text], plan: "compose letter to the council about the potholes in my street"}
+- {id: a53, level: 3, on: browser, say: "i think this machine has caught a virus", ends: [settings virus/security/defender, open windows security/security/windows defender/microsoft defender], plan: "settings windows security"}
+- {id: a54, level: 3, on: notepad, say: "give me a quiet place to write", ends: ["2 of (switch do not disturb on; muted; maximized any; minimized word)"], plan: "switch do not disturb on\nmute on\nopen notepad\nmaximize"}
+- {id: a55, level: 3, on: browser, say: "i just bought wireless headphones", ends: [settings bluetooth/device, switch bluetooth on], plan: "switch bluetooth on\nclick Add device"}
+- {id: a56, level: 3, on: notepad, say: "get me going to the gym three times a week", ends: [compose gym/workout/exercise/training, open calendar/clock/todo, search gym/workout/exercise], allow: [text], plan: "compose weekly plan with three gym days"}
+- {id: a57, level: 3, on: browser, say: "i want a few words of french before my trip", ends: [search french, open duolingo], plan: "keys ctrl+t\ntype useful french phrases for travel\nkeys enter"}
+- {id: a58, level: 2, on: settings-display, say: "everything on here is too small for me", ends: [click scale, settings text/scale/magnifier/size, switch magnifier on], plan: "settings text size"}
+- {id: a59, level: 3, on: browser, say: "work out the tip for me", ends: [ask], plan: "ask How much was the bill, and what tip do you want to give?"}
+- {id: a60, level: 4, on: browser, say: "help me get fitter", ends: [search fit/workout/exercise/health, compose workout/exercise/fitness/fit in word/notepad/notes, ask], plan: "keys ctrl+t\ntype beginner workout plan at home\nkeys enter"}
+- {id: a61, level: 4, on: browser, say: "find us somewhere nice to go this weekend", ends: [search weekend/trip/getaway/place/day, ask where/what/far/near/kind], plan: "keys ctrl+t\ntype weekend trips near me\nkeys enter"}
+- {id: a62, level: 4, on: notepad, say: "i'm feeling a bit low cheer me up", ends: [open music/youtube/netflix, search funny/happy/music/cheer/joke/comedy, compose joke/happy/cheer/funny, played, reply], allow: [text], plan: "open chrome\nkeys ctrl+t\ntype funny animal videos\nkeys enter"}
+- {id: a63, level: 3, on: browser, say: "order me the usual", ends: [ask], plan: "ask What is the usual, and where do you order it from?"}
+- {id: a64, level: 3, on: notepad, say: "get this over to her before lunch", ends: [ask], plan: "ask Who should it go to, and by email or in a chat?"}
+- {id: a65, level: 0, on: browser, say: "my sister just got a new phone", ends: [nothing], plan: "none"}
+- {id: a66, level: 0, on: notepad, say: "that film last night was brilliant", ends: [nothing], plan: "none"}
+- {id: a67, level: 0, on: browser, say: "he said the presentation went really well", ends: [nothing], plan: "none"}
+- {id: a68, level: 0, on: explorer, say: "we had pasta for dinner yesterday", ends: [nothing], plan: "none"}
+- {id: a69, level: 0, on: browser, say: "the flight was four hours late last time", ends: [nothing], plan: "none"}
+- {id: a70, level: 0, on: notepad, say: "she never answers her email", ends: [nothing], plan: "none"}

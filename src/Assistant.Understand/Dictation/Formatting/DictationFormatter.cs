@@ -11,10 +11,16 @@ namespace Assistant.Understand.Dictation.Formatting;
 /// <param name="TextBefore">Text just before the caret, when the screen model could read it.</param>
 public sealed record FormatContext(FieldKind? Field = null, string? AppProcess = null, string? TextBefore = null)
 {
+    /// <summary>The names on screen, for words only written a special way when they are there too (20 Dec 2026).</summary>
+    public IReadOnlyList<string> OnScreen { get; init; } = [];
+
     public static readonly FormatContext None = new();
 
     public static FormatContext Of(ScreenSnapshot? screen) =>
-        screen is null ? None : new(screen.FocusedField?.Kind, screen.FocusedApp.Process, screen.FocusedField?.TextBefore);
+        screen is null ? None : new(screen.FocusedField?.Kind, screen.FocusedApp.Process, screen.FocusedField?.TextBefore)
+        {
+            OnScreen = [screen.FocusedApp.WindowTitle, screen.FocusedField?.TextBefore ?? "", .. screen.Controls.Select(c => c.Name)],
+        };
 }
 
 /// <summary>One rewrite the formatter made, for the voice log and for undoing.</summary>
@@ -46,20 +52,33 @@ public sealed class DictationFormatter(FormattingRules rules)
 {
     public FormattingRules Rules { get; } = rules;
 
-    /// <summary>Vocabulary keys to entries, built once.</summary>
-    private readonly Dictionary<string, VocabularyEntry> _vocabulary = BuildIndex(rules);
+    /// <summary>Vocabulary keys to entries, and the tech terms: built again only when the user's own words change.</summary>
+    private sealed record Index(int Version, Dictionary<string, VocabularyEntry> Vocabulary, TechLexicon Tech);
+
+    private Index _index = BuildIndex(rules);
+
+    private Index Current()
+    {
+        var index = Volatile.Read(ref _index);
+        if (index.Version == Rules.User.Version) return index;
+        index = BuildIndex(Rules);
+        Volatile.Write(ref _index, index);
+        return index;
+    }
 
     /// <summary>Units' spoken forms split into words, built once.</summary>
     private readonly List<(string[] Words, UnitRule Rule)> _units =
         rules.Units.SelectMany(u => u.Said.Select(said => (said.Split(' '), u))).ToList();
 
-    private static Dictionary<string, VocabularyEntry> BuildIndex(FormattingRules rules)
+    private static Index BuildIndex(FormattingRules rules)
     {
+        var version = rules.User.Version; // read first: a change meanwhile only means building it again
         var index = new Dictionary<string, VocabularyEntry>(StringComparer.Ordinal);
-        foreach (var entry in rules.Vocabulary)
+        // The user's own words first: they win over the shipped ones.
+        foreach (var entry in rules.User.Terms.Select(t => FormattingRules.Entry(t.Term, t.SoundsLike)).Concat(rules.Vocabulary))
             foreach (var key in entry.Keys)
                 index.TryAdd(key, entry);
-        return index;
+        return new Index(version, index, new TechLexicon(rules.TechTerms, rules.User.Terms.Select(t => t.Term).Concat(rules.Vocabulary.Select(v => v.Written))));
     }
 
     public FormatResult Format(string text, FormatContext? context = null)
@@ -166,6 +185,7 @@ public sealed class DictationFormatter(FormattingRules rules)
             _digitsEverywhere = context.Field is FieldKind.Code or FieldKind.Terminal
                 || (context.AppProcess is { } app && r.DigitsApps.Contains(TextNorm.Simplify(app)));
             _preferDigits = PrefersDigits(context.TextBefore);
+            _in = ApplyTechTerms(_in);
             _in = ApplyVocabulary(_in);
             _in = ApplyEmail(_in);
 
@@ -201,11 +221,62 @@ public sealed class DictationFormatter(FormattingRules rules)
             return i;
         }
 
+        // ---- tech terms (20 Dec 2026) ----------------------------------------------------
+
+        /// <summary>
+        /// "a p i" -> API, "github" -> GitHub, and "sequel" -> SQL when SQL is on screen. Not in code or
+        /// a terminal, where "npm" and "ssh" are commands.
+        /// </summary>
+        private List<Tok> ApplyTechTerms(List<Tok> toks)
+        {
+            if (r.TechTerms.Count == 0 || context.Field is FieldKind.Code or FieldKind.Terminal) return toks;
+            var tech = owner.Current().Tech;
+            var result = new List<Tok>(toks.Count);
+            var code = false; // inside `backticks`
+            for (var i = 0; i < toks.Count; i++)
+            {
+                var t = toks[i];
+                var ticks = t.ToString().Count(c => c == '`');
+                if (code || ticks > 0)
+                {
+                    if (ticks % 2 == 1) code = !code;
+                    result.Add(t);
+                    continue;
+                }
+                if (tech.Join(toks, i) is var (written, count))
+                {
+                    var last = toks[i + count - 1];
+                    var said = string.Join(' ', toks.Skip(i).Take(count).Select(k => k.ToString()));
+                    // "A. P. I. is": the last dot belongs to the letters, unless the sentence ends there.
+                    var dotted = last.Trail == "." && t.Trail == "." && i + count < toks.Count && toks[i + count].Core is { Length: > 0 } next && char.IsLower(next[0]);
+                    result.Add(new Tok(t.Lead, written, dotted ? "" : last.Trail));
+                    _edits.Add(new("tech_term", said, written));
+                    i += count - 1;
+                    continue;
+                }
+                var respelled = t.Core.Length < 2 ? null : tech.Respell(t.Core)
+                    ?? r.ScreenTerms.FirstOrDefault(s => s.Heard.Contains(t.Key) && OnScreen(s.Written))?.Written;
+                if (respelled is not null) _edits.Add(new("tech_term", t.Core, respelled));
+                result.Add(respelled is null ? t : new Tok(t.Lead, respelled, t.Trail));
+            }
+            return result;
+        }
+
+        private bool OnScreen(string term) => context.OnScreen.Any(name =>
+        {
+            for (var at = name.IndexOf(term, StringComparison.OrdinalIgnoreCase); at >= 0; at = name.IndexOf(term, at + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                var end = at + term.Length;
+                if ((at == 0 || !char.IsLetterOrDigit(name[at - 1])) && (end == name.Length || !char.IsLetterOrDigit(name[end]))) return true;
+            }
+            return false;
+        });
+
         // ---- vocabulary ----------------------------------------------------------------
 
         private List<Tok> ApplyVocabulary(List<Tok> toks)
         {
-            var index = owner._vocabulary;
+            var index = owner.Current().Vocabulary;
             if (index.Count == 0) return toks;
 
             var result = new List<Tok>(toks.Count);

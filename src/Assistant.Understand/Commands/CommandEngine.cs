@@ -70,6 +70,9 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 if (action == IntentAction.Invoke && ranked[0].Control.Patterns.Contains(ControlPattern.Toggle)) action = IntentAction.Toggle;
                 args["matched_phrase"] = match.Pattern.Text;
                 args["match_score"] = matchScore;
+                // Week 4: a control read off the screen (ocr, uia_ocr) says so, for the field report
+                // that tunes the source factors. UI Automation's own controls carry no source.
+                if (ranked[0].Control.Source is { Length: > 0 } source) args[ControlSourceArg] = source;
                 break;
             }
             case SlotKind.This:
@@ -102,6 +105,27 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                     // snapshot, the number a numbers overlay shows on it.
                     var number = args["amount"]!.GetValue<int>();
                     args["number"] = number;
+                    if (screen.GridShown == true)
+                    {
+                        // Week 3: the mouse grid is up, so the number is one of its cells. A bare
+                        // number zooms in; "click N" clicks the cell's centre. No control target.
+                        if (number is < 1 or > 9)
+                        {
+                            var off = new JsonObject
+                            {
+                                ["heard"] = string.Join(' ', route.Body.Select(t => t.Text)),
+                                ["matched_phrase"] = match.Pattern.Text,
+                                ["reason"] = ReasonNoSuchNumber,
+                                ["number"] = number,
+                            };
+                            return Make(speech, screen, intentId, clock, IntentKind.None, IntentAction.None, null, off, heard, span);
+                        }
+                        args["grid"] = true;
+                        args["zoom"] = command.Id == "number_short";
+                        target = null;
+                        exactSlot = true;
+                        break;
+                    }
                     var numbered = screen.Controls.FirstOrDefault(c => c.Id == $"c{number}");
                     if (numbered is null)
                     {
@@ -245,6 +269,12 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     /// from a lower confidence (SafetyGate.IsExactPhrase).
     /// </summary>
     public const string ExactPhraseArg = "exact_phrase";
+
+    /// <summary>
+    /// Intent arg (Week 4): the matched control came from OCR ("ocr", or "uia_ocr" for a UI
+    /// Automation control named from the screen). Absent for UI Automation's own names.
+    /// </summary>
+    public const string ControlSourceArg = "control_source";
 
     /// <summary>kind none: the phrase is a command whose action needs contract v2.</summary>
     public const string ReasonNeedsV2 = "needs_v2_action";

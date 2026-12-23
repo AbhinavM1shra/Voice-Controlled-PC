@@ -1,0 +1,33 @@
+# Abstract bench, the locked set (22 Dec 2026): 30 goals from other families than planner-abstract.yaml, whose
+# header explains the fields. Run it only to decide whether a change ships. The bench prints and saves totals
+# only for this file, so nobody tunes on its rows; do not read misses out of it, and do not train on it.
+- {id: h01, level: 2, on: notepad, say: "read that out loud i can't see it", ends: [switch narrator on, settings narrator, click read/narrator], plan: "switch narrator on"}
+- {id: h02, level: 2, on: browser, say: "i can't make out the words in this video", ends: [switch live captions on, settings caption, volume up, click caption/subtitle], never: [muted], plan: "switch live captions on"}
+- {id: h03, level: 2, on: notepad, say: "take that back i didn't mean it", ends: [keys ctrl+z], plan: "keys ctrl+z"}
+- {id: h04, level: 2, on: browser, say: "put this up on the telly", ends: [keys win+k/win+p, click cast/project/connect, settings project/display/cast], plan: "keys win+k"}
+- {id: h05, level: 2, on: notepad, say: "i want a picture of what's on here", ends: [keys shift+win+s, open snip], plan: "keys shift+win+s"}
+- {id: h06, level: 2, on: browser, say: "nobody should see what i look up next", ends: [keys ctrl+shift+n, click incognito], plan: "keys ctrl+shift+n"}
+- {id: h07, level: 2, on: explorer, say: "what was i working on last week", ends: [click date/sort, settings home/recent/documents, open word], plan: "click Date modified"}
+- {id: h08, level: 2, on: settings-display, say: "it keeps going black while i'm reading", ends: [settings power/sleep/screen/battery/timeout], never: [brightness down], plan: "settings power and sleep"}
+- {id: h09, level: 2, on: browser, say: "wake me up in twenty minutes", ends: [open clock, search timer], plan: "open clock\nclick Timer"}
+- {id: h10, level: 3, on: notepad, say: "check this for mistakes before anyone sees it", ends: [keys f7, click spelling/editor/proofread/writing/grammar, rewrite, open word & text pasted in word], plan: "click Writing tools\nclick Proofread"}
+- {id: h11, level: 3, on: browser, say: "we want two nights by the sea in july", ends: [search sea/beach/coast/seaside/hotel, ask], plan: "keys ctrl+t\ntype hotels by the sea two nights in july\nkeys enter"}
+- {id: h12, level: 3, on: browser, say: "how are my shares doing", ends: [search share/stock/market/portfolio, open stocks/money, ask which], plan: "keys ctrl+t\ntype stock market today\nkeys enter"}
+- {id: h13, level: 3, on: notepad, say: "i need something nice to put in our anniversary card", ends: [compose anniversary, search anniversary], allow: [text], plan: "compose short warm message for our anniversary card"}
+- {id: h14, level: 3, on: browser, say: "the printer isn't doing anything", ends: [settings printer, search printer], plan: "settings printers"}
+- {id: h15, level: 3, on: explorer, say: "old and draft can live together out of the way", ends: [folder * & moved old & moved draft, moved draft], plan: "new_folder Archive\nmove old > Archive\nmove draft > Archive"}
+- {id: h16, level: 3, on: browser, say: "the pointer keeps jumping about", ends: [settings mouse/touchpad/pointer, search mouse/pointer/cursor/touchpad], plan: "settings touchpad"}
+- {id: h17, level: 3, on: browser, say: "i want to see my brother's face while we talk", ends: [open teams/zoom/skype/whatsapp/google meet/messenger/facetime/webex, search meet.google/zoom/whatsapp], plan: "open whatsapp"}
+- {id: h18, level: 3, on: notepad, say: "start a diary for me", ends: [compose diary/journal/today/dear/date, open notes], allow: [text], plan: "compose first diary entry with today's date"}
+- {id: h19, level: 3, on: notepad, say: "where can i get a passport photo done", ends: [search passport, open maps], plan: "open chrome\nkeys ctrl+t\ntype passport photo near me\nkeys enter"}
+- {id: h20, level: 3, on: calculator, say: "i earn twelve hundred a month what's that in a year", ends: [text 1200 in calculator, reply], plan: "calc 1200*12"}
+- {id: h21, level: 3, on: browser, say: "someone may have got hold of my password", ends: [settings password/security/account/sign, open windows security, search password], plan: "keys ctrl+t\ntype how to change my google password\nkeys enter"}
+- {id: h22, level: 3, on: notepad, say: "i have to show these notes to a room full of people", ends: [open powerpoint], plan: "keys ctrl+a\nkeys ctrl+c\nopen powerpoint\nkeys ctrl+n\nkeys ctrl+v"}
+- {id: h23, level: 2, on: browser, say: "my clock is an hour out", ends: [settings time/date/clock], plan: "settings date and time"}
+- {id: h24, level: 4, on: browser, say: "help me find a new place to live", ends: [search house/flat/home/rent/apartment/property/live, ask], plan: "ask Which area, and are you renting or buying?"}
+- {id: h25, level: 4, on: notepad, say: "i have an exam on monday", ends: [compose exam/revision/study, open calendar/clock/todo, search exam/revision/study, switch do not disturb on, ask], allow: [text], plan: "compose revision plan up to the exam on Monday"}
+- {id: h26, level: 4, on: browser, say: "i'd like to do something nice for mum", ends: [ask, search gift/flower/mum/mother/idea, compose mum/mother/gift in word/notepad/notes], plan: "keys ctrl+t\ntype gift ideas for mum\nkeys enter"}
+- {id: h27, level: 0, on: browser, say: "the kids were up all night", ends: [nothing], plan: "none"}
+- {id: h28, level: 0, on: notepad, say: "my boss bought a new laptop", ends: [nothing], plan: "none"}
+- {id: h29, level: 0, on: explorer, say: "it rained the whole way home", ends: [nothing], plan: "none"}
+- {id: h30, level: 0, on: browser, say: "they finally fixed the lift", ends: [nothing], plan: "none"}

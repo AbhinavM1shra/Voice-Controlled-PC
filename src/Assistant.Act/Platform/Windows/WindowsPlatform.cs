@@ -19,6 +19,7 @@ public sealed class WindowsPlatform : IDisposable
         {
             Overlay = _overlay,
             Pointer = new Win32Pointer(),
+            Grid = new MouseGrid(),
         };
     }
 

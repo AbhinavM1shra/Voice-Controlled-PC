@@ -67,7 +67,7 @@ public static class PlanReport
     {
         PlanCheck.Plan => $"OK, a plan of {check.Steps.Count} step{(check.Steps.Count == 1 ? "" : "s")} the app would run",
         PlanCheck.Searches => $"OK, but {check.Problem}",
-        PlanCheck.NotACommand => "NOT A COMMAND: the model made no tool call",
+        PlanCheck.NotACommand => $"NOT A COMMAND: {check.Problem ?? "the model made no tool call"}",
         PlanCheck.Asks => $"ASKS the person: \"{check.Problem}\"",
         PlanCheck.Rejected => $"REJECTED: {check.Problem}",
         PlanCheck.NoAnswer => $"NO ANSWER: {check.Problem}",

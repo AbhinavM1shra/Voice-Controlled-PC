@@ -36,6 +36,9 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
 {
     private readonly DictationFormatter _formatter = new(formatting ?? FormattingRules.Off);
 
+    /// <summary>The website in front, for formatting.yaml modes (see <see cref="DictationMode.For"/>).</summary>
+    public Func<ScreenSnapshot, string?>? Site { get; set; }
+
     /// <summary>
     /// Marks a word that an escape word protected ("type comma"): spoken punctuation leaves it as a
     /// word. Never typed: removed before the text leaves Block 7.
@@ -49,8 +52,16 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
         var words = TextNorm.SourceWords(speech);
         int? escape = route.Escaped ? route.Normalized.Tokens[0].WordIndex : null;
         var result = new Pass(config, words) { DigitsOnlyMonths = _formatter.Rules.Enabled }.Run(route.Decision.DictationStyle, escape, part ?? DictationPart.Whole, escape is null ? EscapedPhraseAt : null);
+        var said = result.Text;
+        // 20 Dec 2026, formatting.yaml modes: no full stop or capital of our own in a terminal. Before
+        // spoken punctuation, so a spoken "full stop" stays.
+        if (escape is null && DictationMode.For(_formatter.Rules.Modes, screen, Site) is { } mode)
+        {
+            if (!mode.FullStop && said.EndsWith('.') && !said.EndsWith("..", StringComparison.Ordinal)) said = said[..^1];
+            if (!mode.Capital) said = DictationMode.Uncapitalise(said);
+        }
         // "comma" -> ",": after cleaning, so cleaning still only deletes; "type comma" types the word.
-        var text = escape is null ? SpokenPunctuation.Apply(result.Text) : result.Text;
+        var text = escape is null ? SpokenPunctuation.Apply(said) : said;
         text = text.Replace(Literal.ToString(), "", StringComparison.Ordinal);
         // 12 Dec 2026: numbers, money, units, times, dates, names and the user's vocabulary written
         // from context (formatting.yaml). Not for "literal ..." or the verbatim style.

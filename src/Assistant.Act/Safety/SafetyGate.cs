@@ -37,6 +37,12 @@ public static class GateReasons
     /// ("make that world" -> "make that bold"): <c>args.near_heard</c>. Always asks. Added 2026-12-14.
     /// </summary>
     public const string NearCommand = "near_command";
+    /// <summary>
+    /// type_text of text the planner wrote itself (args.composed) that is longer than
+    /// chat.compose_confirm_over_words: Understand marks it args.confirm_text, and the question is whether
+    /// to type it. Added 2026-12-21 (talk and act).
+    /// </summary>
+    public const string WrittenText = "written_text";
     /// <summary>Dropped: kind none.</summary>
     public const string KindNone = "kind_none";
     /// <summary>Dropped: below <see cref="SafetyOptions.AskAt"/>.</summary>
@@ -151,6 +157,8 @@ public sealed class SafetyGate
     {
         if (intent.Kind != IntentKind.Command) return Judge(intent);
         if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
+        // 22 Dec 2026: the yes was to the plan as read out; a risky step a repair added since asks again.
+        if (IsFlag(intent, AddedStepArg) && RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
         return new(GateDecision.Run, null);
     }
 
@@ -160,6 +168,7 @@ public sealed class SafetyGate
         if (intent.Kind != IntentKind.Command) return null;
         if (IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
         if (intent.Args[NearHeardArg] is not null) return GateReasons.NearCommand;
+        if (intent.Action == IntentAction.TypeText && IsFlag(intent, ConfirmTextArg)) return GateReasons.WrittenText;
         if (intent.Action == IntentAction.CloseWindow) return GateReasons.CloseWindow;
         // A key a person pressed a button for (feedback panel's delete, 15 Dec 2026): the press is the yes.
         if (intent.Action == IntentAction.PressKeys && IsRiskyChord(intent) && intent.Source != IntentSource.Pointer) return GateReasons.RiskyKeys;
@@ -204,6 +213,14 @@ public sealed class SafetyGate
 
     /// <summary>The intent arg Block 5 sets when it is unsure: text or a command.</summary>
     public const string TypeOrDoArg = "type_or_do";
+
+    /// <summary>The intent arg Understand sets on written text long enough to ask about first (SlmEscalation.ConfirmTextArg).</summary>
+    public const string ConfirmTextArg = "confirm_text";
+
+    /// <summary>The intent arg Understand sets on a step planned after the plan was read out (SlmEscalation.AddedArg).</summary>
+    public const string AddedStepArg = "plan_added";
+
+    private static bool IsFlag(Intent intent, string arg) => intent.Args[arg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
     /// <summary>Block 6b's pick (args.source "slm").</summary>
     public static bool IsSlm(Intent intent) => intent.Args["source"] is JsonValue source && source.TryGetValue<string>(out var s) && s == "slm";

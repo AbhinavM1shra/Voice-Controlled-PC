@@ -17,7 +17,7 @@ namespace Assistant.Understand.Commands;
 /// for a run of its words. "click sand" then finds Send. The exact-words rule keeps
 /// example E a question: "sent" is literally in "Sent Items", so Send gets no sound bonus.
 /// </summary>
-public sealed class LevenshteinControlMatcher(double partialNameFactor, double? phoneticScore = null) : IControlMatcher
+public sealed class LevenshteinControlMatcher(double partialNameFactor, double? phoneticScore = null, Func<string?, double>? sourceFactor = null) : IControlMatcher
 {
     public IReadOnlyList<ControlScore> Rank(string spoken, IReadOnlyList<ControlInfo> controls)
     {
@@ -29,6 +29,14 @@ public sealed class LevenshteinControlMatcher(double partialNameFactor, double? 
         {
             scores = scores
                 .Select((s, i) => s with { Score = Math.Max(s.Score, SoundScore(query, enabled[i].Name, sound)) })
+                .ToList();
+        }
+        // Week 4: a fuzzy match on OCR text counts for less than one on a UI Automation name (OCR
+        // misreads); an exact one counts in full, so "click Blank presentation" still runs.
+        if (sourceFactor is not null)
+        {
+            scores = scores
+                .Select(s => s.Control.Source is { } source && s.Score < 1.0 ? s with { Score = Understand.Score.Round(s.Score * sourceFactor(source)) } : s)
                 .ToList();
         }
         return scores

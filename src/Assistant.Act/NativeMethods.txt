@@ -25,3 +25,5 @@ GetWindowLong
 WindowFromPoint
 GetAncestor
 GetWindowRect
+GetGUIThreadInfo
+MapVirtualKey

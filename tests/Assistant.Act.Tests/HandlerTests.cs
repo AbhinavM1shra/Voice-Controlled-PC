@@ -128,6 +128,56 @@ public class HandlerTests
         Assert.Equal("toggle", Text(outcome.Say, "action"));
     }
 
+    // 19 Dec 2026 (desktop bench all-on6): a button named for what pressing it does ("Turn on now").
+
+    private static JsonObject Label(string state) => new() { ["state"] = state, [FlipLabel.Arg] = "night light" };
+
+    [Fact]
+    public async Task A_label_that_offers_the_opposite_is_there_already_and_not_pressed()
+    {
+        var fake = new FakePlatform();
+        var button = fake.AddControl("Turn off now");
+        button.CanInvoke = true;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, new("c9", "Turn off now", "Button", "Settings"), Label("on"));
+
+        Assert.Equal(ActionStatus.Already, outcome.Status);
+        Assert.Equal(SayKeys.ToggleAlreadyOn, outcome.Say!.Key);
+        Assert.Equal("night light", Text(outcome.Say, "name"));
+        Assert.Empty(button.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_label_that_offers_the_state_is_pressed_once_and_read_again(bool flips)
+    {
+        var fake = new FakePlatform();
+        var button = fake.AddControl("Turn on now");
+        button.CanInvoke = true;
+        button.OnInvoke = () => { if (flips) fake.AddControl("Turn off now"); }; // Windows puts a new button there
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, new("c9", "Turn on now", "Button", "Settings"), Label("on"));
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(flips, outcome.Verified);
+        Assert.Equal(flips ? "on" : null, outcome.StateAfter);
+        Assert.Equal(["Invoke"], button.Calls);
+    }
+
+    [Fact]
+    public async Task A_label_without_the_planners_arg_is_pattern_missing_as_before()
+    {
+        var fake = new FakePlatform();
+        var button = fake.AddControl("Turn on now");
+        button.CanInvoke = true;
+
+        var (outcome, _) = await Run(fake, new ToggleHandler(fake.Platform), IntentAction.Toggle, new("c9", "Turn on now", "Button", "Settings"), new JsonObject { ["state"] = "on" });
+
+        Assert.Equal(ActionErrors.PatternMissing, outcome.Error);
+        Assert.Empty(button.Calls);
+    }
+
     [Fact]
     public async Task Toggle_target_gone()
     {

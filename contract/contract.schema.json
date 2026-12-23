@@ -547,11 +547,31 @@
           ],
           "description": "Whether the cursor is inside a list the assistant started."
         },
+        "open_windows": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "properties": {
+              "app": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "description": "Without the app's name; empty when there is nothing else." },
+              "minimized": { "type": "boolean" },
+              "recent": { "type": "integer", "minimum": 1, "description": "1 for the window used or hidden last before the one in front. Left out when not known to have been used." }
+            },
+            "required": ["app", "title"],
+            "additionalProperties": false
+          },
+          "description": "Optional (19 Dec 2026): the open windows, the one in front first. Block 6b shows them to the model."
+        },
         "minimized_apps": {
           "type": "array",
           "maxItems": 12,
           "items": { "type": "string", "minLength": 1 },
           "description": "Optional (Phase 3): which of open_apps are minimised."
+        },
+        "grid_shown": {
+          "type": "boolean",
+          "description": "Optional (screen perception, Week 3): the mouse grid is on screen, so a spoken number means a grid cell (1-9), not control c<number>. Left out when it is not."
         },
         "open_apps": {
           "type": "array",

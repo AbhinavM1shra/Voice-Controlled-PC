@@ -1,0 +1,57 @@
+# Remarks that must do nothing, with commands that look like them, for working on (19 Dec 2026, form: planner-screens.yaml).
+# The set never to tune on is planner-talk-heldout.yaml.
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: notepad keeps losing my place, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: my handwriting used to be lovely, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: she read me the whole note over the phone, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: we ran out of paper at work again, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: they've moved the bus stop again, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: i was never any good at maths, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: the shopping came to ninety pounds in the end, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: those buttons are tiny, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: he worked it out in his head, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: somebody has made a right mess of these folders, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: i copied her recipe years ago, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: that draft took me three weeks, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: the screen on my phone is cracked, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: i don't understand any of these settings, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: the lights went off in the whole street, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: the news was awful this morning, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: i read a page or two before bed, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: he went back to bed after that, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: the music at the wedding was brilliant, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: google never finds what i want, expect: "none"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: the words are in the wrong place cut all of it, expect: "press_keys:ctrl+a > press_keys:ctrl+x"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: i've finished with notepad now, expect: "window:close"}
+- {category: command, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: i need to know what 45 times 6 is, expect: "press_keys:escape > type_text:=45*6="}
+- {category: command, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: i want a copy of the draft, expect: "ui_select:draft > press_keys:ctrl+c > press_keys:ctrl+v"}
+- {category: command, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: the screen is too dark turn it up, expect: "system_set:brightness"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: go back to the page i was on, expect: "press_keys:alt+left | click:back"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: play the previous song, expect: "system_set:media=previous"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: go back to the last track, expect: "system_set:media=previous"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: go back a tab, expect: "press_keys:ctrl+shift+tab"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: this is too loud, expect: "system_set:volume | system_set:mute=on"}
+# Remarks near the steps added for the screen misses (clearing the screen, going back, quiet, folders).
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: i was looking for my glasses all morning, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: the windows at the front need cleaning, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: it is so quiet without the children, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: he never finishes what he was working on, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: my desk is never clear for long, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: the bill keeps going up every month, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: we were back before it got dark, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: i had no sleep at all last night, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: silence makes me nervous, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: my sister keeps everything in boxes, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: there was a folder of old photos in the loft, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: he made a new life for himself abroad, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: the recipes are all in her head, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: the telly was on mute the whole time, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: the room looked empty without it, expect: "none"}
+- {category: talk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: i put everything away before they came, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: i used to open the shop at seven, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: they shut the post office last week, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: what a noise that dog makes, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: screenshots are always blurry on my phone, expect: "none"}
+- {category: command, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: stop playing, expect: "system_set:media=play_pause"}
+- {category: command, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: screenshot please, expect: "press_keys:shift+win+s"}
+- {category: command, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: silence the laptop, expect: "system_set:mute=on"}
+- {category: command, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: put all the windows away i want the desktop, expect: "press_keys:win+d"}

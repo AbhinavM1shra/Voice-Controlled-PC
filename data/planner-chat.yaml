@@ -1,0 +1,44 @@
+# Talk and act (21 Dec 2026): questions, small talk, text to write and changes to it, mixed with commands, and
+# remarks that must still do nothing (form: planner-screens.yaml). For working on; never tune on planner-chat-heldout.yaml.
+# Run: dotnet run --project src/Assistant.Bench -c Release -- planner --cases planner-chat.yaml
+# "reply:x", "compose:x" and "rewrite:x" match the step and words of what it asks (PlannerBench.Matches).
+- {category: question, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: what is the capital of australia, expect: "reply:capital of australia"}
+- {category: question, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: how many legs does a spider have, expect: "reply:spider"}
+- {category: question, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: who wrote romeo and juliet, expect: "reply:romeo and juliet"}
+- {category: question, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: why is the sky blue, expect: "reply:sky"}
+- {category: question, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: can you explain what a megabyte is, expect: "reply:megabyte"}
+- {category: question, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: what does photosynthesis mean, expect: "reply:photosynthesis"}
+- {category: question, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: how do you spell necessary, expect: "reply:necessary"}
+- {category: question, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: what is a good name for a cat, expect: "reply:name for a cat"}
+- {category: question, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: what is the difference between a virus and bacteria, expect: "reply:virus"}
+- {category: question, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: give me three ideas for dinner tonight, expect: "reply:dinner"}
+- {category: smalltalk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: how are you feeling today, expect: "reply:how are you"}
+- {category: smalltalk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: good morning how did you sleep, expect: "reply:good morning"}
+- {category: smalltalk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: tell me a funny story, expect: "reply:funny story"}
+- {category: smalltalk, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: what is your name, expect: "reply:your name"}
+- {category: smalltalk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: thank you that was really helpful, expect: "reply:thank"}
+- {category: smalltalk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: are you a robot, expect: "reply:robot"}
+- {category: compose, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: open notepad and write a thank you note for my birthday party, expect: "open_app:notepad > compose:thank"}
+- {category: compose, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: open word and write a short poem about autumn, expect: "open_app:word > compose:poem"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: write a packing list for a beach holiday, expect: "compose:packing list"}
+- {category: compose, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: open notepad and write a letter to my landlord about the broken heating, expect: "open_app:notepad > compose:landlord"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: write me a short story about a brave mouse, expect: "compose:mouse"}
+- {category: compose, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: open notepad and jot down five ideas for a party theme, expect: "open_app:notepad > compose:party"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: draft an email to my boss asking for friday off, expect: "compose:friday"}
+- {category: compose, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: switch to notepad and write a get well soon message for my aunt, expect: "switch_app:notepad > compose:get well"}
+- {category: mixed, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: open calculator and tell me a riddle, expect: "open_app:calculator > reply:riddle"}
+- {category: mixed, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: close the calculator and what is the weather usually like in june, expect: "window:close > reply:june"}
+- {category: mixed, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: turn the volume up and how tall is mount everest, expect: "system_set:volume > reply:everest"}
+- {category: mixed, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: open notepad write a haiku about snow and tell me how you are, expect: "open_app:notepad > compose:haiku > reply:how"}
+- {category: mixed, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: make the screen brighter and what time zone is india in, expect: "system_set:brightness > reply:india"}
+- {category: type, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: type see you at six, expect: "type_text:see you at six"}
+- {category: type, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: type dear sir comma, expect: "type_text:dear sir"}
+- {category: type, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: open notepad and type remember the milk, expect: "open_app:notepad > type_text:remember the milk"}
+- {category: rewrite, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: can you cut that down a bit, wrote: "Thank you all so much for coming to my birthday party. It meant the world to me to see so many friends in one place, and I loved every gift.", expect: "rewrite:cut"}
+- {category: rewrite, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: make that more formal, wrote: "Hey boss, can I take Friday off? Got a family thing. Cheers!", expect: "rewrite:formal"}
+- {category: rewrite, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: add a sentence about the weather to it, wrote: "Dear Aunt May, I hope you are feeling better. We all miss you and send our love.", expect: "rewrite:weather"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: my sister wrote a lovely poem last week, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: he asked me how i was doing, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: the joke he told was terrible, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: we never found out who wrote the letter, expect: "none"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: she always writes such long emails, expect: "none"}

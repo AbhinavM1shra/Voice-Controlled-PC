@@ -294,6 +294,9 @@ public class SlmEscalationTests
         var e = run.Pipeline.Escalation;
         Assert.True(e.PassesPreFilter("please send", run.Screen.Current));          // action word
         Assert.True(e.PassesPreFilter("the attachment thing", run.Screen.Current)); // close to "Attach"
+        Assert.True(e.PassesPreFilter("silence everything", run.Screen.Current));   // starts with a goal verb
+        Assert.True(e.PassesPreFilter("stop playing", run.Screen.Current));         // starts with a step the planner can write
+        Assert.True(e.PassesPreFilter("screenshot please", run.Screen.Current));
         Assert.False(e.PassesPreFilter("thanks for the update", run.Screen.Current));
     }
 

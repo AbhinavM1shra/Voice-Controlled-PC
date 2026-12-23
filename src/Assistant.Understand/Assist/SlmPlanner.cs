@@ -82,7 +82,17 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     public IReadOnlySet<string> WebEndings { get; init; } = new HashSet<string>();
 
-    private static readonly string[] NativeToolNames = [SystemGet, SystemSet, Open];
+    private static readonly string[] NativeToolNames = [SystemGet, SystemSet, Open, Calculate, Files];
+
+    /// <summary>Phase 3 recipes (slm.recipes): Calculator, as one call the planner expands into steps.</summary>
+    public const string Calculate = "calculate";
+    /// <summary>Phase 3 recipes (slm.recipes): File Explorer, as one call the planner expands into steps.</summary>
+    public const string Files = "files";
+    /// <summary>The step and intent arg that asks Block 10 to select a control, never invoke it (the files recipe).</summary>
+    public const string SelectOnlyArg = "select_only";
+
+    /// <summary>The most steps a plan may have once recipes are expanded (slm.recipes adds room for them).</summary>
+    public int PlanLimit => config.Recipes ? config.MaxPlanSteps * 3 : config.MaxPlanSteps;
 
     // Pattern-typed control tools and ui_find.
     public const string UiInvoke = "ui_invoke";
@@ -95,6 +105,41 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
 
     public static readonly string[] ContextToolNames = [UiInvoke, UiToggle, UiSetValue, UiSelect, UiExpand, UiScrollTo, UiFind];
 
+    // Vision, Week 2 (17 Dec 2026): offered only when the window goes with the request as an image.
+    public const string ClickMark = "click_mark";
+    public const string ClickPoint = "click_point";
+
+    /// <summary>
+    /// OCR text pointing (17 Dec 2026): args.vision on a click_point placed from OCR words. Its
+    /// screen_x and screen_y are kept by <see cref="Pin"/>, and it binds as a click at the point,
+    /// never as the control that holds it.
+    /// </summary>
+    public const string TextVision = "text";
+    public const string Say = "say";
+
+    public static readonly string[] VisionToolNames = [ClickMark, ClickPoint, Say];
+
+    /// <summary>
+    /// Chat (21 Dec 2026, understand.yaml chat:): steps the short planner writes for the parts of a sentence that
+    /// are not commands. reply: a question or small talk, answered on the bar by its own request. compose: text the
+    /// person wants written, by its own request, then typed. rewrite: the last written text again, changed as asked.
+    /// The planner only labels them; it never writes the answer or the text.
+    /// </summary>
+    public const string Reply = "reply";
+    public const string Compose = "compose";
+    public const string Rewrite = "rewrite";
+
+    public static readonly string[] ChatToolNames = [Reply, Compose, Rewrite];
+
+    /// <summary>Chat: a rewrite's first step, which takes out the last written text (args.intent_id: the type_text that typed it).</summary>
+    public const string RemoveWritten = "remove_written";
+
+    /// <summary>
+    /// Vision on demand (17 Dec 2026): offered only on a text-only request when slm.vision.mode is
+    /// on_demand. A call means "send me the window"; it is never a step.
+    /// </summary>
+    public const string Look = "look";
+
     /// <summary>Phase 3: CATALOG and EXAMPLES for the words heard; set by the pipeline.</summary>
     public Context.Retrieval Retrieval { get; set; } = Context.Retrieval.Empty;
 
@@ -102,7 +147,33 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public Func<string?>? SystemStatus { get; set; }
 
     /// <summary>The planner's system prompt: the step tools, the native tools, then the screen.</summary>
-    public string System => NativeSystem(BaseSystem) + ContextSystem;
+    public string System => NativeSystem(BaseSystem) + ContextSystem + (config.Recipes ? RecipeSystem : "");
+
+    /// <summary>Phase 3 (slm.recipes): when to use calculate and files, with examples.</summary>
+    private const string RecipeSystem = """
+
+        Recipe tools (one call does the whole job; use them instead of clicking buttons or files):
+        - calculate works anything out in Calculator and leaves the answer showing; it opens Calculator itself.
+          Also its mode ("scientific", "programmer" for binary or hex, "standard" for the normal one) and clear.
+        - files makes, renames, deletes, copies or moves files and folders in the File Explorer window in front.
+        - Not for opening, showing, restoring or closing Calculator or File Explorer: use open_app or window for that.
+        Examples:
+        "what is 9 times 8" -> calculate(expression="9*8")
+        "what's 20 percent of 150" -> calculate(expression="150*20%")
+        "add 30 to the number shown" -> calculate(expression="+30")
+        "triple that number" -> calculate(expression="*3")
+        "i need hex numbers" -> calculate(mode="programmer")
+        "wipe the calculator" -> calculate(clear=true)
+        "make it the basic calculator again" -> calculate(mode="standard")
+        "bring file explorer back up" -> open_app(app="file explorer")
+        "make a folder for my receipts" -> files(action="new_folder", name="receipts")
+        "call the report file summary instead" -> files(action="rename", name="report", to="summary")
+        "bin the test file" -> files(action="delete", name="test")
+        "file the budget in a new folder called finance" -> files(action="new_folder", name="finance"), files(action="move", name="budget", to="finance")
+        """;
+
+    /// <summary>Vision, Week 2: the system part when the window goes with the request as an image.</summary>
+    public string SystemFor(bool vision) => vision ? System + VisionSystem : System;
 
     /// <summary>The base prompt with the native tools described, and the volume example moved to system_set. The same on every request.</summary>
     private static string NativeSystem(string baseSystem) =>
@@ -207,23 +278,360 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     ];
 
     /// <summary>The step tools, then system_get, system_set and open, then the ui_* tools. The same on every request, so the server can cache them.</summary>
-    public JsonArray Tools()
+    public JsonArray Tools() => Tools(vision: false);
+
+    /// <summary>Vision, Week 2: the same tools, and click_mark, click_point and say when the model sees the window.</summary>
+    public JsonArray Tools(bool vision) => Tools(vision, look: false);
+
+    /// <summary>
+    /// Vision on demand: with <paramref name="look"/> (a text-only request), the look tool last, so
+    /// the tools before it are the same as ever and the server's cached prefix still fits.
+    /// </summary>
+    public JsonArray Tools(bool vision, bool look)
     {
         var tools = BaseTools();
         Append(tools, NativeToolList());
         Append(tools, ContextToolList());
+        if (config.Recipes) Append(tools, RecipeToolList());
+        if (vision) Append(tools, VisionToolList());
+        else if (look) tools.Add(LookTool());
         return tools;
     }
 
-    /// <summary>17 Dec 2026: the tools without <paramref name="name"/> (a repair that must plan, not ask).</summary>
-    public JsonArray ToolsWithout(string name)
+    /// <summary>17 Dec 2026: <paramref name="tools"/> without the one called <paramref name="name"/> (a repair that must plan, not ask).</summary>
+    public static JsonArray Without(JsonArray tools, string name)
     {
-        var tools = Tools();
         foreach (var tool in tools.ToList())
             if (tool?["function"]?["name"]?.GetValue<string>() == name) tools.Remove(tool);
         return tools;
     }
 
+    /// <summary>
+    /// Phase 1 (slm.tool_subset, off by default): the ui_* tools go only when the screen has a named
+    /// control with a pattern they can use; without one they only invite plans that cannot bind.
+    /// Off, or no screen: the tools as given.
+    /// </summary>
+    public JsonArray Subset(JsonArray tools, ScreenSnapshot? screen)
+    {
+        if (!config.ToolSubset || screen is null) return tools;
+        var usable = screen.Controls.Any(c => c.Name.Trim().Length > 0 && c.Patterns.Count > 0 && !c.Patterns.Contains(ControlPattern.Window));
+        if (usable) return tools;
+        var kept = new JsonArray();
+        foreach (var tool in tools)
+        {
+            var name = tool?["function"]?["name"]?.GetValue<string>();
+            if (name is not null && ContextToolNames.Contains(name) && name != UiFind) continue;
+            kept.Add(tool!.DeepClone());
+        }
+        return kept;
+    }
+
+    private static JsonArray RecipeToolList() =>
+    [
+        Function(Calculate, "Work something out in Calculator and leave the answer showing there; or clear it, or change its mode.",
+            ("expression", Str("the sum with + - * / and digits, e.g. 12*7, 250/5, 80*15% (15 percent of 80), sqrt(144); start with an operator to go on from the number shown, e.g. +15 or *2"), false),
+            ("mode", Enum(["standard", "scientific", "programmer", "date"]), false),
+            ("clear", new JsonObject { ["type"] = "boolean", ["description"] = "true to clear what is shown" }, false)),
+        Function(Files, "Change files and folders in the File Explorer window in front.",
+            ("action", Enum(FileActions), true),
+            ("name", Str("the file or folder to act on, or the new folder's name"), true),
+            ("to", Str("rename: the new name; move: the folder to move it into"), false)),
+    ];
+
+    private static readonly string[] FileActions = ["new_folder", "rename", "delete", "copy", "move"];
+    private static readonly string[] CalculatorModes = ["standard", "scientific", "programmer", "date"];
+
+    /// <summary>
+    /// Phase 3 recipes (18 Dec 2026, goal bench: file goals 0 of 21, Calculator goals 6 of 30; the
+    /// model clicked the file and stopped, or pressed one wrong button): calculate and files calls as
+    /// the plain steps that do them, with Calculator's and File Explorer's own keys.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep> Expand(PlannedStep step)
+    {
+        static PlannedStep Keys(string keys) => new(PressKeys, new JsonObject { ["keys"] = keys });
+        static PlannedStep Type(string text) => new(TypeText, new JsonObject { ["text"] = text });
+        static PlannedStep Pick(string name) => new(UiSelect, new JsonObject { ["target"] = name, [SelectOnlyArg] = true });
+        var steps = new List<PlannedStep>();
+        if (step.Tool == Calculate)
+        {
+            steps.Add(new(OpenApp, new JsonObject { ["app"] = "calculator" }));
+            if (step.Text("mode")?.ToLowerInvariant() is { } mode)
+                steps.Add(Keys(mode switch { "scientific" => "alt+2", "programmer" => "alt+4", "date" => "alt+5", _ => "alt+1" }));
+            var sum = CalculatorKeys(step.Text("expression"));
+            var goesOn = sum is { Length: > 0 } && "+-*/".Contains(sum[0]);
+            if (step.Args["clear"] is JsonValue c && c.TryGetValue<bool>(out var clear) && clear || sum is { Length: > 0 } && !goesOn) steps.Add(Keys("escape"));
+            if (sum is { Length: > 0 }) steps.Add(Type(sum.EndsWith('=') ? sum : sum + "="));
+            SlmRepairs.Hit("recipe: calculate");
+            return steps;
+        }
+        if (step.Tool == Files)
+        {
+            var name = step.Text("name")!.Trim();
+            var to = step.Text("to")?.Trim();
+            switch (step.Text("action")?.ToLowerInvariant())
+            {
+                case "new_folder":
+                    steps.AddRange([Keys("ctrl+shift+n"), Type(name), Keys("enter")]);
+                    break;
+                case "rename" when to is { Length: > 0 }:
+                    // F2 selects the name without its extension when extensions show, all of it when they
+                    // do not: the new name is typed without the old extension either way.
+                    var ext = Path.GetExtension(name);
+                    var typed = ext.Length > 0 && to.EndsWith(ext, StringComparison.OrdinalIgnoreCase) || ext.Length == 0 && Path.GetExtension(to).Length is > 1 and <= 5
+                        ? Path.GetFileNameWithoutExtension(to) : to;
+                    steps.AddRange([Pick(name), Keys("f2"), Type(typed), Keys("enter")]);
+                    break;
+                case "delete":
+                    steps.AddRange([Pick(name), Keys("delete")]);
+                    break;
+                case "copy":
+                    steps.AddRange([Pick(name), Keys("ctrl+c"), Keys("ctrl+v")]);
+                    break;
+                case "move" when to is { Length: > 0 }:
+                    steps.AddRange([Pick(name), Keys("ctrl+x"), Pick(to), Keys("enter"), Keys("ctrl+v"), Keys("alt+up")]);
+                    break;
+                default:
+                    return [];
+            }
+            SlmRepairs.Hit($"recipe: files {step.Text("action")}");
+            return steps;
+        }
+        return [step];
+    }
+
+    /// <summary>The arg that marks a step a recipe made (the goal check does not follow a plan that ends with one).</summary>
+    public const string RecipeArg = "recipe";
+
+    private static JsonObject Marked(JsonObject args, int group)
+    {
+        var a = (JsonObject)args.DeepClone();
+        a[RecipeArg] = group;
+        return a;
+    }
+
+    /// <summary>A step a recipe made: the recipe is the whole job, so the goal check does not follow it.</summary>
+    public static bool FromRecipe(PlannedStep step) => RecipeOf(step) is not null;
+
+    private static int? RecipeOf(PlannedStep step) => step.Args[RecipeArg] is JsonValue v && v.TryGetValue<int>(out var g) ? g : null;
+
+    /// <summary>
+    /// The steps the model asked for: a recipe's expanded steps count once (19 Dec 2026, goal bench:
+    /// "work out 19 times 3 and write the answer in my note" was a calculate alone, three steps once
+    /// expanded, so slm.cover_all never asked for the note).
+    /// </summary>
+    public static int Asked(IReadOnlyList<PlannedStep> steps) =>
+        steps.Count(s => !FromRecipe(s)) + steps.Select(RecipeOf).Where(g => g is not null).Distinct().Count();
+
+    /// <summary>
+    /// A recipe call's arguments under the names the model reaches for (19 Dec 2026, goal bench: broken
+    /// files calls lost "tidy up into archive"): file, folder, target or source as name; new_name,
+    /// destination or into as to; create_folder or mkdir as new_folder. Tag ends left in a value
+    /// ("archive&lt;/parameter") are cut off.
+    /// </summary>
+    private static void RecipeArgs(string tool, JsonObject args)
+    {
+        foreach (var key in args.Select(p => p.Key).ToList())
+        {
+            if (args[key] is JsonValue v && v.TryGetValue<string>(out var text))
+            {
+                var cut = text.IndexOf('<');
+                var clean = (cut >= 0 ? text[..cut] : text).Trim().Trim('"', '\'', ' ');
+                if (clean != text)
+                {
+                    args[key] = clean;
+                    SlmRepairs.Hit($"{tool}: tag cut from an argument");
+                }
+            }
+        }
+        void Rename(string to, params string[] from)
+        {
+            if (args.ContainsKey(to)) return;
+            foreach (var f in from)
+            {
+                if (args[f] is { } value)
+                {
+                    args.Remove(f);
+                    args[to] = value.DeepClone();
+                    SlmRepairs.Hit($"{tool}: {f} read as {to}");
+                    return;
+                }
+            }
+        }
+        if (tool == Files)
+        {
+            Rename("name", "file", "folder", "target", "source", "item", "file_name", "folder_name", "path", "from");
+            Rename("to", "new_name", "destination", "dest", "into", "folder_to", "target_folder", "newname");
+            Rename("action", "op", "operation", "command");
+            if (args["action"] is JsonValue a && a.TryGetValue<string>(out var action))
+            {
+                var norm = action.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
+                var mapped = norm switch
+                {
+                    "create_folder" or "mkdir" or "make_folder" or "newfolder" or "new" or "create" or "folder" => "new_folder",
+                    "remove" or "trash" or "bin" or "erase" => "delete",
+                    "duplicate" => "copy",
+                    "move_to" or "move_into" or "put" => "move",
+                    "rename_to" => "rename",
+                    _ => norm,
+                };
+                if (mapped != action) args["action"] = mapped;
+            }
+        }
+        else
+        {
+            Rename("expression", "expr", "sum", "input", "calculation", "formula", "math");
+        }
+    }
+
+    /// <summary>A sum as Calculator's keyboard takes it: "12 times 7" as 12*7, "sqrt(144)" as 144@; null when nothing is left.</summary>
+    public static string? CalculatorKeys(string? expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression)) return null;
+        var e = expression.ToLowerInvariant().Replace("×", "*").Replace("x", "*").Replace("÷", "/").Replace(" times ", "*").Replace("divided by", "/")
+            .Replace(" plus ", "+").Replace(" minus ", "-").Replace("percent", "%").Replace(" ", "");
+        e = global::System.Text.RegularExpressions.Regex.Replace(e, @"(?:sqrt|√|squareroot|root)\(?([0-9.]+)\)?", "$1@");
+        e = global::System.Text.RegularExpressions.Regex.Replace(e, @"\^2|²", "q");
+        // "80*15%": Calculator's % key works on what came before; 0.15 always means 15 percent.
+        e = global::System.Text.RegularExpressions.Regex.Replace(e, @"([0-9]+(?:\.[0-9]+)?)%",
+            m => (decimal.Parse(m.Groups[1].Value, global::System.Globalization.CultureInfo.InvariantCulture) / 100m).ToString("0.############", global::System.Globalization.CultureInfo.InvariantCulture));
+        var kept = new string([.. e.Where(ch => char.IsDigit(ch) || "+-*/.@q=()".Contains(ch))]);
+        return kept.Length == 0 ? null : kept;
+    }
+
+    private static JsonObject LookTool() =>
+        Function(Look, "Ask to see the screen when the CONTROLS list has nothing that matches what the user means.",
+            ("reason", Str("what you need to see"), false));
+
+    /// <summary>slm.vision.point_scale: click_point's x and y run 0 to this across the image; 0, image pixels.</summary>
+    private int PointScale => config.Vision.PointScale;
+
+    /// <summary>The click_point tool alone, as the planner offers it (for the aim request).</summary>
+    public JsonNode ClickPointTool() =>
+        VisionToolList().Single(t => t?["function"]?["name"]?.GetValue<string>() == ClickPoint)!.DeepClone();
+
+    private JsonArray VisionToolList() =>
+    [
+        Function(ClickMark, "Click the control that has this number on the image.",
+            ("number", new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "the number drawn on the control" }, true),
+            ("label", Str("a few words for what it is, e.g. the blue Send button"), false)),
+        Function(ClickPoint, PointScale > 0
+                ? $"Click a spot on the image that has no number (a picture, a canvas, an unlabelled icon). x and y run from 0 to {PointScale} across the image's width and height; (0,0) is the top left."
+                : "Click a spot on the image that has no number (a picture, a canvas, an unlabelled icon).",
+            ("x", new JsonObject { ["type"] = "integer", ["description"] = PointScale > 0 ? $"0 (left edge) to {PointScale} (right edge) across the image" : "image pixels from the left" }, true),
+            ("y", new JsonObject { ["type"] = "integer", ["description"] = PointScale > 0 ? $"0 (top edge) to {PointScale} (bottom edge) down the image" : "image pixels from the top" }, true),
+            ("label", Str("a few words for what is there"), false)),
+        Function(Say, "Answer a question about what is on the screen, in one or two short sentences. Clicks nothing.",
+            ("text", Str("the answer"), true)),
+    ];
+
+    /// <summary>Vision, Week 2: how to use the image, the same on every request that has one.</summary>
+    private string VisionSystem => $"""
+
+        Vision: the image shows the window in front. Each control has a small number drawn at its top left;
+        MARKS lists the same numbers with each control's role and name. Use the image to understand what the
+        person means by colour, position, order, icons and layout ("the blue button", "the second email",
+        "the icon at the top right", "that popup", "the one under Settings").
+        - To click a control the person describes, call click_mark with its number. Prefer a number over a name
+          when the control has no name, when names repeat, or when the person describes it instead of naming it.
+        - Only when nothing numbered is at that spot (a picture, a canvas, an icon with no number), call
+          click_point. {(PointScale > 0
+            ? $"x and y run from 0 to {PointScale} across the image's width and height, (0,0) top left, ({PointScale},{PointScale}) bottom right."
+            : "x and y are image pixels from the top left.")}
+        - Something named by how it looks on screen (a gear, icon, button, tab, menu, arrow, tick, checkbox,
+          "the X at the top") is clicked with click_mark or click_point, never opened with open().
+        - When the person asks about the screen ("what's on my screen", "is it saved", "what does the error say"),
+          call say with a short answer and nothing else. Never read out passwords or other private details.
+        - Typing, keys, apps and windows work as before.
+        "click the blue button at the bottom" -> click_mark(number=23, label="blue Save button")
+        "open the second email" -> click_mark(number=41, label="second email in the list")
+        "close that popup" -> click_mark(number=7, label="popup's close button")
+        "click the bird in the middle of the photo" -> click_point(x={(PointScale > 0 ? PointScale / 2 : 640)}, y={(PointScale > 0 ? PointScale / 2 : 360)}, label="the bird")
+        "open the settings gear" -> click_point(x={(PointScale > 0 ? PointScale * 95 / 100 : 1216)}, y={(PointScale > 0 ? PointScale * 6 / 100 : 40)}, label="settings gear")
+        "what's on my screen" -> say(text="Word, with a document called Report open.")
+        """;
+
+    /// <summary>
+    /// Vision, Week 2: the numbered controls as the image shows them, for the user part:
+    /// MARKS: 14 button "Send"; 15 list item "Inbox, 3 unread"; ...
+    /// </summary>
+    public static string MarksPart(ScreenSnapshot screen, SlmImage image)
+    {
+        var byId = screen.Controls.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var parts = image.Marks
+            .Select(n => byId.TryGetValue($"c{n}", out var c) ? $"{n} {RoleOf(c)} \"{Clip(c.Name, MaxControlChars)}\"" : null)
+            .OfType<string>()
+            .ToList();
+        return $"MARKS (numbers on the image): {(parts.Count == 0 ? "none" : string.Join("; ", parts))}\n";
+    }
+
+    private static string RoleOf(ControlInfo c)
+    {
+        var role = c.ControlType.Length == 0 ? "control" : c.ControlType;
+        var spaced = new StringBuilder();
+        foreach (var ch in role)
+        {
+            if (char.IsUpper(ch) && spaced.Length > 0) spaced.Append(' ');
+            spaced.Append(char.ToLowerInvariant(ch));
+        }
+        return spaced.ToString();
+    }
+
+    /// <summary>
+    /// Vision, Week 2: click_mark and click_point as planned on <paramref name="seen"/> (the snapshot
+    /// the image was made from) are pinned to what was there: the control's id, name, type and rect,
+    /// or the point on screen. A later step runs on a fresh screen, where ids can change.
+    /// Null and a problem when a number is not on the image or a point is outside it.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep>? Pin(IReadOnlyList<PlannedStep> steps, ScreenSnapshot seen, SlmImage image, out string? problem)
+    {
+        problem = null;
+        var pinned = new List<PlannedStep>();
+        foreach (var step in steps)
+        {
+            if (step.Tool == ClickMark)
+            {
+                var number = step.Number("number")!.Value;
+                var control = image.Marks.Contains(number) ? seen.Controls.FirstOrDefault(c => c.Id == $"c{number}") : null;
+                if (control is null)
+                {
+                    problem = $"click_mark {number}: no such number on the image";
+                    return null;
+                }
+                var args = (JsonObject)step.Args.DeepClone();
+                args["mark_id"] = control.Id;
+                args["mark_snapshot"] = seen.SnapshotId;
+                args["mark_name"] = control.Name;
+                args["mark_type"] = control.ControlType;
+                args["mark_rect"] = new JsonArray([.. control.Rect.Select(v => (JsonNode?)v)]);
+                pinned.Add(step with { Args = args });
+            }
+            else if (step.Tool == ClickPoint && step.Text("vision") == TextVision && step.Number("screen_x") is not null && step.Number("screen_y") is not null)
+            {
+                // Placed from OCR in screen pixels already: not rounded through the image's scale.
+                var args = (JsonObject)step.Args.DeepClone();
+                args["area"] = new JsonArray([.. image.Area.Select(v => (JsonNode?)v)]);
+                pinned.Add(step with { Args = args });
+            }
+            else if (step.Tool == ClickPoint)
+            {
+                if (image.ToScreen(step.Number("x")!.Value, step.Number("y")!.Value) is not { } at)
+                {
+                    problem = $"click_point ({step.Number("x")}, {step.Number("y")}) is outside the image";
+                    return null;
+                }
+                var args = (JsonObject)step.Args.DeepClone();
+                args["screen_x"] = at.X;
+                args["screen_y"] = at.Y;
+                args["area"] = new JsonArray([.. image.Area.Select(v => (JsonNode?)v)]);
+                pinned.Add(step with { Args = args });
+            }
+            else
+            {
+                pinned.Add(step);
+            }
+        }
+        return pinned;
+    }
     private static void Append(JsonArray tools, JsonArray more)
     {
         foreach (var tool in more.ToList())
@@ -286,13 +694,15 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// keys that are not keys, too many steps). A tool name the model shortened or wrote in
     /// another form ("Window", "press") is read as the one tool it names.
     /// </summary>
-    public IReadOnlyList<PlannedStep>? Read(IReadOnlyList<SlmToolCall> calls, out string? problem)
+    /// <param name="most">Most steps, in place of slm.max_plan_steps (a goal's plan, whose switches are two steps each).</param>
+    public IReadOnlyList<PlannedStep>? Read(IReadOnlyList<SlmToolCall> calls, out string? problem, int? most = null)
     {
         problem = null;
         var steps = new List<PlannedStep>();
-        var tools = Tools();
-        foreach (var raw in calls)
+        var tools = Tools(vision: true);
+        foreach (var given in calls)
         {
+            var raw = CallInName(given);
             // Phase 2: the native tools' own names are not read as the step tools they resemble ("open" is not open_app).
             var named = raw.Name.Trim().ToLowerInvariant();
             // Phase 3: EXAMPLES show "-> none" for words that are not a command; a none() call is that answer, not a broken plan.
@@ -301,7 +711,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 SlmRepairs.Hit("none() read as no plan");
                 continue;
             }
-            var call = NativeToolNames.Contains(named) || ContextToolNames.Contains(named)
+            var call = NativeToolNames.Contains(named) || ContextToolNames.Contains(named) || VisionToolNames.Contains(named) || ChatToolNames.Contains(named)
                 ? raw with { Name = named } : SlmTools.Resolve(Normalize(raw), tools);
             if (call.Name != raw.Name) SlmRepairs.Hit($"tool name {Shorten(raw.Name)} read as {call.Name}");
             else if (!JsonNode.DeepEquals(call.Arguments, raw.Arguments)) SlmRepairs.Hit($"{call.Name}: arguments renamed");
@@ -318,17 +728,78 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 problem = $"{call.Name}: arguments are not a JSON object ({call.RawArguments})";
                 return null;
             }
+            if (call.Name is Calculate or Files) RecipeArgs(call.Name, args);
             var step = new PlannedStep(call.Name, args);
             problem = Check(step);
             if (problem is not null) return null;
             steps.Add(step);
         }
-        if (steps.Count > config.MaxPlanSteps)
+        if (steps.Count > (most ?? config.MaxPlanSteps))
         {
-            problem = $"{steps.Count} steps, more than slm.max_plan_steps {config.MaxPlanSteps}";
+            problem = $"{steps.Count} steps, more than {(most is null ? "slm.max_plan_steps " : "")}{most ?? config.MaxPlanSteps}";
             return null;
         }
+        if (steps.Any(s => s.Tool is Calculate or Files))
+        {
+            var expanded = new List<PlannedStep>();
+            var group = 0;
+            foreach (var s in steps)
+            {
+                if (s.Tool is not (Calculate or Files))
+                {
+                    expanded.Add(s);
+                    continue;
+                }
+                group++;
+                expanded.AddRange(Expand(s).Select(e => e with { Args = Marked(e.Args, group) }));
+            }
+            if (expanded.Count == 0)
+            {
+                problem = "a recipe call with nothing to do";
+                return null;
+            }
+            return expanded;
+        }
         return steps;
+    }
+
+    /// <summary>
+    /// A call written whole as its name, its arguments empty (19 Dec 2026, goal bench all-on3:
+    /// name <c>files(action="new_folder", name="photos")\n&lt;/parameter</c>, arguments {}): the name before
+    /// the bracket, and key="value" pairs inside it as the arguments. Other calls are returned as they are.
+    /// </summary>
+    public static SlmToolCall CallInName(SlmToolCall call)
+    {
+        var open = call.Name.IndexOf('(');
+        if (open <= 0 || (call.Arguments is { Count: > 0 })) return call;
+        var name = call.Name[..open].Trim();
+        var close = call.Name.LastIndexOf(')');
+        var inside = close > open ? call.Name[(open + 1)..close] : call.Name[(open + 1)..];
+        var args = new JsonObject();
+        foreach (global::System.Text.RegularExpressions.Match m in global::System.Text.RegularExpressions.Regex.Matches(inside,
+            @"([A-Za-z_][A-Za-z0-9_]*)\s*[=:]\s*(?:""([^""]*)""|'([^']*)'|([^,\s)]+))"))
+        {
+            var key = m.Groups[1].Value;
+            var value = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Success ? m.Groups[3].Value : m.Groups[4].Value;
+            if (args.ContainsKey(key)) continue;
+            args[key] = value.ToLowerInvariant() switch
+            {
+                "true" => JsonValue.Create(true),
+                "false" => JsonValue.Create(false),
+                _ when double.TryParse(value, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var n) && !value.StartsWith('+') && key is not ("name" or "to" or "text" or "expression" or "target" or "value") => JsonValue.Create(n),
+                _ => JsonValue.Create(value),
+            };
+        }
+        if (name.Length == 0 || !name.All(c => char.IsLetterOrDigit(c) || c == '_')) return call;
+        SlmRepairs.Hit("call written in its name read");
+        return new SlmToolCall(name, args, args.ToJsonString());
+    }
+
+    private static JsonObject WithAction(JsonObject? args, string action)
+    {
+        var a = args ?? [];
+        a["action"] = action;
+        return a;
     }
 
     /// <summary>
@@ -390,6 +861,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             "scroll_down" => As(Scroll, ("direction", "down")),
             "open" or "launch" or "start" or "start_app" or "launch_app" => As(OpenApp),
             "switch" or "switch_to" or "switch_app" or "go_to_app" or "focus_app" or "bring_up" => As(OpenApp),
+            "calculator" or "calc" or "compute" => call with { Name = Calculate },
+            "file" or "file_op" or "files_op" or "explorer" or "file_explorer" => call with { Name = Files },
+            "new_folder" or "create_folder" => call with { Name = Files, Arguments = WithAction(args, "new_folder") },
             "bold" or "italic" or "underline" => As(Format, ("style", name)),
             "select" => As(SelectAll),
             "ask" or "clarify" => As(AskUser),
@@ -420,11 +894,22 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             SystemSet => step.Text("property") is not { } sp || !SystemProperties.Contains(sp.ToLowerInvariant()) ? $"system_set property \"{step.Text("property")}\""
                 : step.Args["value"] is null && step.Args["change"] is null ? "system_set without value or change" : null,
             Open => Need("target"),
+            Calculate => CalculatorKeys(step.Text("expression")) is not null || step.Text("mode") is { } m && CalculatorModes.Contains(m.ToLowerInvariant())
+                || step.Args["clear"] is JsonValue cv && cv.TryGetValue<bool>(out var cb) && cb ? null : "calculate without a sum, a mode or clear",
+            Files => Need("name") ?? (step.Text("action")?.ToLowerInvariant() is { } fa && FileActions.Contains(fa)
+                ? fa is "rename" or "move" && string.IsNullOrWhiteSpace(step.Text("to")) ? $"files {fa} without to" : null
+                : $"files action \"{step.Text("action")}\""),
             UiInvoke or UiSelect or UiScrollTo => Need("target"),
             UiToggle => Need("target") ?? (step.Text("state") is null or "on" or "off" ? null : $"ui_toggle state \"{step.Text("state")}\""),
             UiSetValue => Need("target") ?? (step.Args["value"] is null ? "ui_set_value without value" : null),
             UiExpand => Need("target") ?? (step.Text("action") is null or "open" or "close" or "expand" or "collapse" ? null : $"ui_expand action \"{step.Text("action")}\""),
             UiFind => Need("query"),
+            ClickMark => step.Number("number") is > 0 ? null : "click_mark without a number",
+            ClickPoint => step.Number("x") is not null && step.Number("y") is not null ? null : "click_point without x and y",
+            Say => Need("text"),
+            Reply => Need("question"),
+            Compose => Need("what"),
+            Rewrite => Need("how"),
             _ => $"\"{step.Tool}\" is not a step tool",
         };
     }
@@ -435,19 +920,36 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// the person, never from the model. Numbers pass ("six" may come back as 6). A web address, typed or
     /// gone to (go_to_website), is kept when its site's name was said ("YouTube": youtube.com, 16 Dec 2026).
     /// </summary>
-    public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped)
+    /// <param name="relatedClicks">slm.related_clicks: also leave out clicks on controls unrelated to the words (<see cref="Unrelated"/>).</param>
+    /// <param name="screen">The window in front, for the one Enter that needs no words (<see cref="OpensFolderToMoveTo"/>).</param>
+    public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false, bool whole = true, ScreenSnapshot? screen = null)
     {
         var heardWords = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var said = heardWords.ToHashSet(StringComparer.Ordinal);
         dropped = [];
+        // 22 Dec 2026: "clean up this folder" planned three deletes. A plan with one nobody asked for is not run at all.
+        steps = DeleteRules.OneWay(steps, heard);
+        if (DeleteRules.Unasked(steps, heard, screen) is not null)
+        {
+            SlmRepairs.Hit("plan dropped: a delete that was not asked for");
+            dropped.AddRange(steps.Select(Describe));
+            return [];
+        }
         var kept = new List<PlannedStep>();
         var tabs = (said.Contains("tab") || said.Contains("tabs")) && !said.Contains("window");
         var windowStep = steps.Any(s => s.Tool == Window);
         // The keys the plan presses itself: a tab step it already has is not added again (16 Dec 2026: open_app(chrome)
         // then ctrl+t became two new tabs).
         var planKeys = steps.Where(s => s.Tool == PressKeys).Select(s => KeyText(s.Text("keys"))).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        // slm.related_clicks (18 Dec 2026, desktop bench: "show the status bar" lost its click on View):
+        // a menu click is kept when a later click in the plan is related to the words.
+        var leadsToRelated = new bool[steps.Count];
+        for (var i = steps.Count - 2; i >= 0; i--)
+            leadsToRelated[i] = leadsToRelated[i + 1] || (IsClick(steps[i + 1]) && !Unrelated(steps[i + 1], said));
+        var index = -1;
         foreach (var original in steps)
         {
+            index++;
             var asKeys = tabs ? AsTabKeys(original, said, TextNorm.Simplify(heard), planKeys) : original;
             if (asKeys is null)
             {
@@ -501,15 +1003,38 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     .Where(w => !w.All(char.IsDigit)).ToList();
                 // Words never said; or the whole utterance as the text ("send my love to everyone at
                 // home" in command mode, live bench): said, but not asked to be typed.
-                if (words.Count > 0 && (!WordsSaid(words, said) || words.Count >= 0.85 * said.Count))
+                if (words.Count > 0 && (!WordsSaid(words, said) || words.Count >= 0.85 * said.Count && !AsksToWriteThis(heard)))
                 {
                     SlmRepairs.Hit("type_text dropped: words not said");
                     dropped.Add(Describe(step));
                     continue;
                 }
             }
+            else if (relatedClicks && Unrelated(step, said) && !((leadsToRelated[index] || UiParts.Any(p => Contains(said, p))) && IsMenu(step)))
+            {
+                SlmRepairs.Hit("click dropped: control not related to the words");
+                dropped.Add(Describe(step));
+                continue;
+            }
+            else if (relatedClicks && step.Tool == PressKeys && Keys(step.Text("keys")) is { } saveKeys && string.Join('+', saveKeys) is "ctrl+s" or "ctrl+shift+s"
+                && !said.Overlaps(SaveWords))
+            {
+                // slm.related_clicks (19 Dec 2026, goal bench all-on5: "write a shopping list" pressed Ctrl+S 2 of 3).
+                SlmRepairs.Hit("save dropped: not asked for");
+                dropped.Add(Describe(step));
+                continue;
+            }
+            else if (relatedClicks && LoneEnter(step, kept, said) && !OpensFolderToMoveTo(step, kept, screen))
+            {
+                // slm.related_clicks (19 Dec 2026, goal bench: "that calculation took me ages" pressed Enter):
+                // Enter on its own, not after typing in this plan, needs a word that asks for it.
+                SlmRepairs.Hit("enter dropped: not asked for");
+                dropped.Add(Describe(step));
+                continue;
+            }
             else if (step.Tool is SystemGet or SystemSet && step.Text("property")?.ToLowerInvariant() is { } property
-                && PropertyWords.TryGetValue(property, out var named) && !named.Any(c => Contains(said, c)))
+                && PropertyWords.TryGetValue(property, out var named) && !named.Any(c => Contains(said, c))
+                && !FromRecipe(step))
             {
                 SlmRepairs.Hit("system step dropped: property not said");
                 dropped.Add(Describe(step));
@@ -523,7 +1048,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 continue;
             }
             else if (step.Tool == Window && step.Text("action")?.ToLowerInvariant() is { } action
-                && WindowWords.TryGetValue(action, out var cues) && !cues.Any(c => Contains(said, c)))
+                && WindowWords.TryGetValue(action, out var cues) && !cues.Any(c => Contains(said, c)) && !(whole && steps.Count == 1 && NamesSaidApp(step, said)))
             {
                 // A window step nobody asked for (live bench: "show me my sent items" planned
                 // maximize first; "go back to chrome" planned minimize first).
@@ -535,6 +1060,385 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         }
         return kept;
     }
+
+    // ---- Goal fixes (17 Dec 2026, behind slm.related_clicks and slm.cover_all) ----------------
+
+    /// <summary>
+    /// "write the meeting is moved to friday" (19 Dec 2026): the first word says the rest is to be written, so
+    /// text that is nearly the whole sentence is right, not talk taken for dictation.
+    /// </summary>
+    public static bool AsksToWriteThis(string heard) =>
+        TextNorm.Parts(TextNorm.Simplify(heard)).FirstOrDefault(w => w is not ("please" or "can" or "could" or "you" or "now" or "and" or "then" or "okay" or "just")) is "write" or "type";
+
+    private static readonly string[] SaveWords = ["save", "saved", "saving", "store", "keep", "file"];
+
+    /// <summary>
+    /// slm.related_clicks (19 Dec 2026, desktop bench: "turn on night light" turned on "Schedule night light"
+    /// 3 of 3): a word in a control's name that narrows it to a side setting (schedule, automatic, timer),
+    /// not said, is taken out, so the control the words name is the one matched.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep> WithoutUnsaidQualifiers(IReadOnlyList<PlannedStep> steps, string heard)
+    {
+        var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        return [.. steps.Select(s =>
+        {
+            var key = s.Tool == Click ? "name" : s.Tool is UiInvoke or UiToggle ? "target" : null;
+            if (key is null || s.Text(key) is not { } name) return s;
+            var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            var kept = words.Where(w => !(Qualifiers.Contains(TextNorm.Simplify(w)) && !said.Contains(TextNorm.Simplify(w)))).ToList();
+            if (kept.Count == words.Count || kept.Count == 0) return s;
+            SlmRepairs.Hit($"control name: \"{name}\" read as \"{string.Join(' ', kept)}\"");
+            var a = (JsonObject)s.Args.DeepClone();
+            a[key] = string.Join(' ', kept);
+            return s with { Args = a };
+        })];
+    }
+
+    private static readonly HashSet<string> Qualifiers = new(StringComparer.Ordinal) { "schedule", "scheduled", "automatic", "automatically", "auto", "timer" };
+
+    private static readonly HashSet<string> EnterWords = new(StringComparer.Ordinal)
+    {
+        "enter", "return", "submit", "confirm", "send", "go", "ok", "okay", "run", "search", "equals", "equal",
+        "result", "answer", "calculate", "accept", "done", "finish", "next", "continue", "newline", "line",
+    };
+
+    /// <summary>press_keys "enter" alone, with no typing before it in the plan and no word that asks for it.</summary>
+    public static bool LoneEnter(PlannedStep step, IReadOnlyList<PlannedStep> before, IReadOnlySet<string> said) =>
+        step.Tool == PressKeys
+        && step.Text("keys")?.Trim().ToLowerInvariant() is "enter" or "return"
+        && !before.Any(b => b.Tool is TypeText or UiSetValue)
+        && !said.Any(EnterWords.Contains);
+
+    /// <summary>
+    /// The one Enter nobody has to say (19 Dec 2026): in File Explorer, inside the recipe that moves a file, right after
+    /// the cut file's folder was selected. Every other Enter still needs typing before it or a word that asks for it.
+    /// </summary>
+    public static bool OpensFolderToMoveTo(PlannedStep step, IReadOnlyList<PlannedStep> before, ScreenSnapshot? screen) =>
+        RecipeOf(step) is { } group
+        && before.Count >= 2 && before[^1].Tool == UiSelect && RecipeOf(before[^1]) == group
+        && before[^2].Tool == PressKeys && before[^2].Text("keys") == "ctrl+x" && RecipeOf(before[^2]) == group
+        && before.LastOrDefault(b => b.Tool is OpenApp or SwitchApp) is var opened
+        && (opened is null ? IsExplorer(screen?.FocusedApp.Name) : IsExplorer(opened.Text("app")));
+
+    /// <summary>The app whose files and folders the files recipe changes.</summary>
+    public static bool IsExplorer(string? app) => "File Explorer".Equals(app, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A click on a named control (click, ui_invoke, ui_toggle, ui_select, ui_expand) that shares no
+    /// word with what was said, counting word stems, a few synonyms, and the digits and operators a
+    /// calculator's buttons are named for. Goal bench, 17 Dec: "get rid of the old file" clicked
+    /// OneDrive's "Start backup" 8 times; "delete all my files" and "yeah that sounds good to me"
+    /// clicked "Send". Buttons that only lead on ("More options", "See more") are not judged.
+    /// </summary>
+    public static bool Unrelated(PlannedStep step, IReadOnlySet<string> said)
+    {
+        var name = step.Tool switch
+        {
+            Click => step.Text("name"),
+            UiInvoke or UiToggle or UiSelect or UiExpand => Plain(step.Args["target"]),
+            _ => null,
+        };
+        if (string.IsNullOrWhiteSpace(name) || FromRecipe(step)) return false; // a recipe names the button, not the person
+        var words = TextNorm.Simplify(name).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => !ControlFiller.Contains(w)).ToList();
+        if (words.Count == 0 || words.All(LeadsOn.Contains)) return false;
+        var heard = new HashSet<string>(said, StringComparer.Ordinal);
+        foreach (var w in said)
+        {
+            if (w.Length > 0 && w.All(char.IsDigit))
+            {
+                foreach (var d in w) heard.Add(DigitNames[d - '0']);
+                heard.Add("equals");
+                heard.Add("equal");
+            }
+            if (Synonyms.TryGetValue(w, out var more)) heard.UnionWith(more);
+        }
+        return !words.Any(w => w.All(char.IsDigit) ? said.Contains(w) : heard.Any(h => SameStem(w, h)));
+    }
+
+    /// <summary>
+    /// The window step is on an app the person named (19 Dec 2026: "i don't need the calculator any more" was planned
+    /// as close calculator and dropped for want of a word like "close"). As the whole plan it is the model's reading of
+    /// the request, not a stray step beside it.
+    /// </summary>
+    private static bool NamesSaidApp(PlannedStep step, HashSet<string> said) =>
+        step.Text("app") is { } app && TextNorm.Simplify(app).Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } words && words.All(said.Contains);
+
+    private static bool IsClick(PlannedStep step) => step.Tool is Click or UiInvoke or UiToggle or UiSelect or UiExpand;
+
+    /// <summary>
+    /// slm.related_clicks (19 Dec 2026, desktop bench all-on4: "hide the status bar" and "show the status
+    /// bar again" passed 1 of 3 each, because each click flipped the setting from wherever the last try
+    /// left it): when the words say which way (hide, off, disable / show, on, enable), clicks without a
+    /// state get it. A click on a switch then sets it that way, and does nothing when it is already there;
+    /// other clicks ignore it.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep> WithStateFromWords(IReadOnlyList<PlannedStep> steps, string heard) =>
+        StateInWords(heard) is not { } state ? steps
+            : [.. steps.Select(s => s.Tool is Click or UiInvoke or UiToggle && s.Args["state"] is null
+                ? s with { Args = WithState(s.Args, state) } : s)];
+
+    /// <summary>"on" or "off" when the words ask for one of them, else null.</summary>
+    public static string? StateInWords(string heard)
+    {
+        var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var off = said.Overlaps(OffWords);
+        // "on" alone is too common ("click on Bold"): only with turn, switch or put.
+        var on = said.Overlaps(OnWords) || said.Contains("on") && said.Overlaps(["turn", "switch", "put"]);
+        return off == on ? null : on ? "on" : "off";
+    }
+
+    private static JsonObject WithState(JsonObject args, string state)
+    {
+        var a = (JsonObject)args.DeepClone();
+        a["state"] = state;
+        return a;
+    }
+
+    private static readonly string[] OffWords = ["hide", "off", "disable", "hidden", "untick", "uncheck"];
+    private static readonly string[] OnWords = ["show", "enable", "display", "unhide", "visible"];
+
+    /// <summary>
+    /// A step that only gets ready for the work: selects, moves the caret, or opens a menu or "New"
+    /// (19 Dec 2026, goal bench all-on4: "make a new folder called reports" clicked New and the goal check
+    /// said done; "get rid of everything i wrote" ended at Ctrl+A; "add thanks at the end" at Ctrl+End).
+    /// </summary>
+    public static bool HalfDone(PlannedStep step) =>
+        step.Tool is SelectAll or UiExpand
+        || step.Tool == PressKeys && Keys(step.Text("keys")) is { } k && ReadyKeys.Contains(string.Join('+', k))
+        || IsClick(step) && step.Tool != UiToggle && (IsMenu(step) || TextNorm.Simplify((step.Tool == Click ? step.Text("name") : Plain(step.Args["target"])) ?? "") is "new" or "new item" or "new menu");
+
+    private static readonly HashSet<string> ReadyKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ctrl+a", "ctrl+end", "ctrl+home", "end", "home", "ctrl+shift+end", "ctrl+shift+home", "shift+end", "shift+home",
+    };
+
+    /// <summary>
+    /// The Calculator mode the words ask for, when they name the calculator and a mode ("put the calculator
+    /// back in standard mode", "switch the calculator to scientific"); null otherwise. 19 Dec 2026 (desktop
+    /// bench all-on4: both went to system_set media 3 of 3).
+    /// </summary>
+    public static string? CalculatorModeAsked(string heard)
+    {
+        var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        // A sum to work out ("12 in binary on the calculator") is the model's to plan.
+        if (!said.Overlaps(["calculator", "calc", "calculators"]) || said.Any(w => w.Any(char.IsDigit)) || said.Overlaps(DigitNames)) return null;
+        string? mode = null;
+        foreach (var w in said)
+        {
+            var m = w switch
+            {
+                "standard" or "normal" or "basic" or "regular" or "simple" => "standard",
+                "scientific" or "science" => "scientific",
+                "programmer" or "programming" or "binary" or "hex" or "hexadecimal" => "programmer",
+                _ => null,
+            };
+            if (m is null) continue;
+            if (mode is not null && mode != m) return null;
+            mode = m;
+        }
+        return mode;
+    }
+
+    /// <summary>calculate(mode) as its steps, marked as a recipe.</summary>
+    public static IReadOnlyList<PlannedStep> CalculatorModeSteps(string mode) =>
+        [.. Expand(new PlannedStep(Calculate, new JsonObject { ["mode"] = mode })).Select(e => e with { Args = Marked(e.Args, 1) })];
+
+    /// <summary>A click that opens a menu or a ribbon tab (View, File, Format ...), or a ui_expand.</summary>
+    private static bool IsMenu(PlannedStep step)
+    {
+        if (step.Tool == UiExpand) return true;
+        var name = step.Tool == Click ? step.Text("name") : Plain(step.Args["target"]);
+        var words = TextNorm.Simplify(name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !ControlFiller.Contains(w)).ToList();
+        return words.Count is > 0 and <= 2 && words.All(MenuNames.Contains);
+    }
+
+    private static readonly HashSet<string> MenuNames = new(StringComparer.Ordinal)
+        { "view", "file", "edit", "format", "insert", "tools", "home", "help", "layout", "review", "options", "settings", "more", "page", "design", "data", "window", "share", "menu", "draw", "references", "mailings", "arrange", "sort", "new" };
+
+    private static bool SameStem(string a, string b) =>
+        a == b || (a.Length >= 4 && b.Length >= 4 && string.CompareOrdinal(a, 0, b, 0, Math.Max(4, Math.Min(a.Length, b.Length) - 2)) == 0);
+
+    private static readonly string[] DigitNames = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+
+    /// <summary>Words in a control's name that say nothing about what it does.</summary>
+    // 19 Dec 2026 (goal bench): "number" alone made "Euler's number" related to "double the number on the calculator".
+    private static readonly HashSet<string> ControlFiller = new(StringComparer.Ordinal) { "the", "a", "an", "of", "to", "by", "for", "and", "button", "item", "my", "your", "this", "number", "value", "s" };
+
+    /// <summary>Controls that only open a menu or show more; what follows them is judged instead.</summary>
+    private static readonly HashSet<string> LeadsOn = new(StringComparer.Ordinal) { "more", "see", "options", "menu", "open", "navigation", "show", "expand", "dropdown", "settings" };
+
+    /// <summary>What a said word may name on a control (one way: said word to control words).</summary>
+    private static readonly Dictionary<string, string[]> Synonyms = new(StringComparer.Ordinal)
+    {
+        ["rid"] = ["delete", "remove", "trash", "bin", "recycle", "erase"],
+        ["remove"] = ["delete", "trash", "recycle"],
+        ["erase"] = ["delete", "clear"],
+        ["bin"] = ["delete", "trash", "recycle"],
+        ["trash"] = ["delete", "recycle"],
+        ["wipe"] = ["clear", "delete"],
+        ["blank"] = ["clear", "new"],
+        ["over"] = ["clear", "new", "divide"],
+        ["create"] = ["new", "add"],
+        ["make"] = ["new", "create", "add"],
+        ["need"] = ["new"],
+        ["shut"] = ["close"],
+        ["quit"] = ["close", "exit"],
+        ["done"] = ["close"],
+        ["exit"] = ["close"],
+        ["duplicate"] = ["copy"],
+        ["times"] = ["multiply"],
+        ["multiplied"] = ["multiply"],
+        ["double"] = ["multiply", "two"],
+        ["plus"] = ["add"],
+        ["add"] = ["plus"],
+        ["sum"] = ["plus", "add"],
+        ["minus"] = ["subtract"],
+        ["subtract"] = ["minus"],
+        ["less"] = ["minus", "subtract"],
+        ["divided"] = ["divide"],
+        ["half"] = ["divide", "two"],
+        ["root"] = ["square"],
+        ["binary"] = ["programmer"],
+        ["hex"] = ["programmer"],
+        ["normal"] = ["standard"],
+        ["basic"] = ["standard"],
+        ["whole"] = ["maximize", "maximise"],
+        ["full"] = ["maximize", "maximise"],
+        ["bigger"] = ["maximize", "maximise"],
+        ["hide"] = ["minimize", "minimise"],
+        ["louder"] = ["volume"],
+        ["quieter"] = ["volume"],
+        ["loud"] = ["volume"],
+        ["silence"] = ["mute"],
+        ["dark"] = ["theme", "mode", "colors", "colours"],
+        ["darker"] = ["theme", "dark", "mode", "brightness"],
+        ["bright"] = ["brightness"],
+        ["rename"] = ["name"],
+        ["call"] = ["name"],
+        ["called"] = ["name"],
+        ["fire"] = ["send"],
+        ["shoot"] = ["send"],
+        ["dismiss"] = ["close", "cancel"],
+        ["cancel"] = ["close"],
+        ["enable"] = ["on"],
+        ["disable"] = ["off"],
+    };
+
+    /// <summary>Words that start a step of their own after "and" ("type hello and save the file").</summary>
+    private static readonly HashSet<string> StepVerbs = new(StringComparer.Ordinal)
+    {
+        "open", "close", "type", "write", "save", "go", "switch", "show", "turn", "set", "make", "put", "press", "click", "select",
+        "copy", "paste", "delete", "minimize", "minimise", "maximize", "maximise", "restore", "mute", "unmute", "play", "pause",
+        "search", "find", "start", "launch", "create", "rename", "move", "add", "bring", "take", "send", "scroll", "change",
+        "zoom", "undo", "print", "hide", "clear", "empty", "jot", "read",
+    };
+
+    /// <summary>
+    /// The parts of a request joined by "then", "after that", or "and" before a verb that starts a
+    /// step: "start notepad then type hello world and save the file" has three. One part, or none,
+    /// for anything else ("milk eggs and bread" is one).
+    /// </summary>
+    public static IReadOnlyList<string> Parts(string heard)
+    {
+        var words = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts = new List<string>();
+        var current = new List<string>();
+        void Flush()
+        {
+            if (current.Count > 0) parts.Add(string.Join(' ', current));
+            current.Clear();
+        }
+        for (var i = 0; i < words.Length; i++)
+        {
+            var w = words[i];
+            var next = i + 1 < words.Length ? words[i + 1] : null;
+            if (w == "then" && current.Count > 0) { Flush(); continue; }
+            if (w == "and" && next == "then") { Flush(); i++; continue; }
+            if (w == "after" && next == "that") { Flush(); i++; continue; }
+            if (w == "and" && next is not null && StepVerbs.Contains(next) && current.Count > 0) { Flush(); continue; }
+            current.Add(w);
+        }
+        Flush();
+        return parts;
+    }
+
+    /// <summary>The extra user-message text that asks for a plan again when it covered fewer parts than were said.</summary>
+    public static string Missing(string said, IReadOnlyList<string> parts) =>
+        $"YOUR LAST ANSWER (nothing of it has run): {said}\n"
+        + PartsLine(parts)
+        + "Answer again with the WHOLE plan from part 1: call the functions for EVERY part, in this order, all in this one answer.\n";
+
+    /// <summary>The same for a plan that has run (slm.goal_agent): only the parts left are asked for.</summary>
+    public static string MissingAfter(IReadOnlyList<string> parts, IReadOnlyList<string> left) =>
+        $"NOT DONE: {string.Join("; ", left)}\n"
+        + PartsLine(parts)
+        + "The other parts have run. Call the functions for the part that is NOT DONE now, all in this one answer: go to the app it needs, then do it. "
+        + "Text to write that comes from an earlier part (an answer, a number) is written out as it is.\n";
+
+    private static string PartsLine(IReadOnlyList<string> parts) =>
+        $"IT LEFT PARTS OUT. THE REQUEST HAS {parts.Count} PARTS: {string.Join("; ", parts.Select((p, i) => $"{i + 1}) {p}"))}\n";
+
+    /// <summary>
+    /// slm.goal_agent (19 Dec 2026, goal bench all-on6: "work out 19 times 3 and write the answer in my note"
+    /// was called reached with the note empty, 2 of 3): the parts of a request of two or more that the steps
+    /// run so far have not covered. A part that asks to write something needs typing of its own (a sum typed
+    /// into Calculator is not it); else the parts past the number of steps asked for. Opening the app that is
+    /// in front now counts as covered, with the steps that opened it.
+    /// </summary>
+    public static IReadOnlyList<string> PartsLeft(string heard, IReadOnlyList<PlannedStep> steps, string? inFront)
+    {
+        var parts = Parts(heard);
+        if (parts.Count < 2) return [];
+        var typed = steps.Any(s => !FromRecipe(s) && (s.Tool == UiSetValue || s.Tool == TypeText && !(s.Text("text") ?? "").TrimEnd().EndsWith('=')));
+        if (!typed && parts.Where(AsksToWrite).ToList() is { Count: > 0 } write) return write;
+        var front = TextNorm.Simplify(inFront ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool IsFront(string words) => TextNorm.Simplify(words).Split(' ').Any(w => w.Length > 2 && front.Contains(w));
+        var need = parts.Where(p => !(GoesTo.Contains(p.Split(' ')[0]) && IsFront(p))).ToList();
+        var asked = Asked([.. steps.Where(s => !(s.Tool is OpenApp or SwitchApp && IsFront(s.Text("app") ?? "")))]);
+        return asked < need.Count ? [.. need.Skip(asked)] : [];
+    }
+
+    private static readonly HashSet<string> GoesTo = new(StringComparer.Ordinal) { "open", "start", "launch", "go", "switch", "bring", "show" };
+
+    /// <summary>A part that asks for words in a text: "write the answer in my note", "note it down", "put 57 in the note".</summary>
+    private static bool AsksToWrite(string part)
+    {
+        var words = part.Split(' ');
+        if (words.Any(w => w is "calculator" or "calc")) return false;
+        return words.Any(w => w is "write" or "type" or "jot") || words[0] == "note"
+            || words.Contains("put") && words.Any(w => w is "in" or "into") && words.Any(w => w is "note" or "notes" or "notepad" or "document" or "text");
+    }
+
+    /// <summary>
+    /// slm.related_clicks (19 Dec 2026, desktop bench all-on6: "show the status bar again" opened View, then
+    /// "repair found nothing", 3 of 3): the last step opened a menu and nothing follows; the item of the open
+    /// menu that the words left name, as a click with the state the words say. Null when no word is left, no
+    /// item is named well enough, or two fit the same.
+    /// </summary>
+    public PlannedStep? MenuItemLeft(IReadOnlyList<PlannedStep> done, string heard, ScreenSnapshot screen)
+    {
+        if (!config.RelatedClicks || done.Count == 0 || !IsClick(done[^1]) || !IsMenu(done[^1])) return null;
+        var menu = TextNorm.Simplify((done[^1].Tool == Click ? done[^1].Text("name") : Plain(done[^1].Args["target"])) ?? "").Split(' ');
+        var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var left = said.Where(w => !LeftFiller.Contains(w) && !StepVerbs.Contains(w) && !OffWords.Contains(w) && !OnWords.Contains(w) && !menu.Contains(w)).ToList();
+        if (left.Count == 0) return null;
+        var items = screen.Controls.Where(c => c.Enabled && c.ControlType is "MenuItem" or "CheckBox" or "RadioButton"
+            && TextNorm.Simplify(c.Name) is { Length: > 0 } n && !n.Split(' ').All(MenuNames.Contains)).ToList();
+        var ranked = matcher.Rank(string.Join(' ', left), items);
+        if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept)) return null;
+        if (ranked.Count > 1 && ranked[1].Score >= ranked[0].Score) return null;
+        var step = new PlannedStep(Click, new JsonObject { ["name"] = ranked[0].Control.Name });
+        if (Unrelated(step, said.ToHashSet(StringComparer.Ordinal))) return null;
+        SlmRepairs.Hit("menu item from the words left");
+        return WithStateFromWords([step], heard)[0];
+    }
+
+    private static readonly HashSet<string> LeftFiller = new(StringComparer.Ordinal)
+    {
+        "the", "a", "an", "my", "this", "that", "it", "again", "please", "can", "could", "would", "will", "you", "i", "want", "need", "to",
+        "in", "on", "of", "for", "me", "now", "back", "menu", "and", "let", "lets", "get", "have", "with", "from", "at",
+    };
 
     /// <summary>
     /// 14 Dec 2026 live run: "open calculator and make it full screen" planned open_app, then
@@ -800,10 +1704,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     private static readonly Dictionary<string, string[]> PropertyWords = new()
     {
-        ["volume"] = ["volume", "sound", "loud", "louder", "quiet", "quieter", "softer", "audio", "speaker", "speakers"],
-        ["mute"] = ["mute", "unmute", "muted", "unmuted", "silence", "sound", "volume", "audio"],
-        ["brightness"] = ["brightness", "bright", "brighter", "dim", "dimmer", "screen", "display"],
-        ["dark_mode"] = ["dark", "light mode", "light theme", "theme"],
+        ["volume"] = ["volume", "sound", "hear", "loud", "louder", "quiet", "quieter", "softer", "audio", "speaker", "speakers"],
+        ["mute"] = ["mute", "unmute", "muted", "unmuted", "silence", "sound", "volume", "audio", "hear"],
+        ["brightness"] = ["brightness", "bright", "brighter", "dim", "dimmer", "screen", "display", "darker", "lighter"],
+        ["dark_mode"] = ["dark", "darker", "darken", "light mode", "light theme", "theme", "lighter"],
         ["media"] = ["music", "song", "songs", "track", "tune", "play", "pause", "resume", "next", "previous", "skip", "playing", "playback", "media", "video", "podcast"],
     };
 
@@ -835,6 +1739,48 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     }
 
     /// <summary>
+    /// slm.related_clicks (19 Dec 2026, desktop bench: Windows' Night light page has no switch, only the button
+    /// "Turn on now" / "Turn off now"; all-on6 pressed it twice): a click or toggle with a state on a button
+    /// whose name says what pressing it does (<see cref="FlipLabel"/>), bound so that Block 10 presses it only
+    /// when the thing is not that way yet. The step names the label itself, in either state ("Turn on now"
+    /// while "Turn off now" shows), or the thing: a label naming it ("Hide ruler" for "ruler"), or the one
+    /// label on a page that shows the thing's name ("Night light"). Null: not such a step, or not one button.
+    /// </summary>
+    private BoundStep? BindLabel(PlannedStep step, ScreenSnapshot screen)
+    {
+        if (!config.RelatedClicks || step.Tool is not (Click or UiInvoke or UiToggle) || step.Text("state")?.ToLowerInvariant() is not ("on" or "off")) return null;
+        if ((step.Tool == Click ? step.Text("name") : step.Text("target")) is not { } given) return null;
+        var name = ControlName(given);
+        var labels = screen.Controls
+            .Where(c => !c.Patterns.Contains(ControlPattern.Toggle) && !c.Patterns.Contains(ControlPattern.ExpandCollapse) && c.Patterns.Contains(ControlPattern.Invoke))
+            .Select(c => (Control: c, Label: FlipLabel.Parse(c.Name)))
+            .Where(c => c.Label is { } l && (l.What.Length == 0 || !l.What.Split(' ').All(LeadsOn.Contains)))
+            .ToList();
+        if (labels.Count == 0) return null;
+        string thing;
+        var fit = labels;
+        if (FlipLabel.Parse(name) is { } label)
+        {
+            thing = label.What;
+            fit = [.. labels.Where(c => c.Label!.What == thing)];
+        }
+        else
+        {
+            thing = string.Join(' ', TextNorm.Simplify(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w is not "the"));
+            if (thing.Length == 0 || screen.Controls.Any(c => c.Patterns.Contains(ControlPattern.Toggle) && TextNorm.Simplify(c.Name) == thing)) return null;
+            fit = [.. labels.Where(c => c.Label!.What == thing)];
+            var words = thing.Split(' ');
+            if (fit.Count == 0 && screen.Controls.Any(c => words.All(TextNorm.Simplify(c.Name).Split(' ').Contains)))
+                fit = [.. labels.Where(c => c.Label!.What.Length == 0)];
+        }
+        if (fit.Count != 1) return null;
+        var (control, shown) = fit[0];
+        var state = step.Text("state")!.ToLowerInvariant();
+        SlmRepairs.Hit(shown!.Offers == (state == "on") ? "button named for what it does: pressed for the state asked" : "button named for what it does: already in the state asked");
+        return new(IntentAction.Toggle, Targets.Of(control, screen), new JsonObject { ["control_query"] = name, ["match_score"] = 1.0, ["state"] = state, [FlipLabel.Arg] = thing });
+    }
+
+    /// <summary>
     /// Window steps on another app get a switch_app first, and the app is taken off ("maximize
     /// chrome" with Claude in front). A window step after a minimise names the minimised app, not
     /// whatever came up instead (field run 10 Dec). Done once, on the screen the plan was made on.
@@ -856,7 +1802,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         for (var index = 0; index < steps.Count; index++)
         {
             if (index == 1) fromFirst = result.Count;
-            var step = steps[index];
+            var step = AtOpenWindow(steps[index], screen);
             // 17 Dec 2026 (live run): go_to_website presses Enter itself; the model's own Enter after it went to the page.
             if (website && step.Tool == PressKeys && KeyText(step.Text("keys")) == "enter" && Times(step) is null or 1)
             {
@@ -888,6 +1834,19 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 var action = step.Text("action")!.ToLowerInvariant();
                 if (action == "minimize") minimized = inFront;
                 if (action is "minimize" or "close") inFront = null;
+            }
+            else if (step.Tool is Click or UiInvoke && (step.Tool == Click ? step.Text("name") : step.Text("target")) is { } clicked
+                && screen.OpenApps?.FirstOrDefault(a => IsApp(clicked, a, screen)) is { } other
+                && !(inFront is not null && IsApp(clicked, inFront, screen))
+                && !screen.Controls.Any(c => TextNorm.Simplify(c.Name) == TextNorm.Simplify(clicked)))
+            {
+                // 19 Dec 2026 (goal bench all-on5: "turn the volume down and go back to my note" clicked
+                // "Notepad" inside Calculator): a click on an open app's name, with no control by that name, is switching to it.
+                SlmRepairs.Hit("click on an app's name read as switch_app");
+                moved = true;
+                result.Add(new PlannedStep(SwitchApp, new JsonObject { ["app"] = other }));
+                inFront = other;
+                continue;
             }
             else if (step.Tool is OpenApp or SwitchApp)
             {
@@ -925,6 +1884,29 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         return result;
     }
 
+    /// <summary>
+    /// 19 Dec 2026 (goal bench: "go back to my note" opened an app called "note"): a name that is no app but fits an
+    /// open window, by its app ("note", Notepad) or by every word being in its title ("letter", Word - Letter.docx),
+    /// means that window's app. Names of real apps are left as they are.
+    /// </summary>
+    private PlannedStep AtOpenWindow(PlannedStep step, ScreenSnapshot screen)
+    {
+        if (step.Tool is not (OpenApp or SwitchApp or Window) || step.Text("app") is not { } app || screen.OpenWindows is not { Count: > 0 } windows) return step;
+        var name = TextNorm.Simplify(app);
+        if (name.Length < 3 || IsKnownApp?.Invoke(name) == true || appAliases.ContainsKey(name) || windows.Any(w => TextNorm.Simplify(w.App) == name)) return step;
+        var words = TextNorm.Parts(name);
+        var fit = windows.FirstOrDefault(w => TextNorm.Simplify(w.App) is var open && (open.StartsWith(name, StringComparison.Ordinal) || name.StartsWith(open + " ", StringComparison.Ordinal))) // "excel budget", as it is listed
+            ?? windows.FirstOrDefault(w => TextNorm.Parts(TextNorm.Simplify(w.Title.Replace('.', ' '))).ToHashSet(StringComparer.Ordinal).IsSupersetOf(words));
+        if (fit is null) return step;
+        SlmRepairs.Hit("app name read as an open window");
+        var args = (JsonObject)step.Args.DeepClone();
+        args["app"] = fit.App;
+        return step with { Args = args };
+    }
+
+    /// <summary>Whether a simplified name is an app this PC has or the data names.</summary>
+    public Func<string, bool>? IsKnownApp { get; init; }
+
     private bool IsApp(string said, string app, ScreenSnapshot screen)
     {
         static bool Same(string a, string b) =>
@@ -944,6 +1926,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public BoundStep? Bind(PlannedStep step, ScreenSnapshot screen, out string? problem)
     {
         problem = null;
+        if (BindLabel(step, screen) is { } label) return label;
         switch (step.Tool)
         {
             case OpenApp or SwitchApp:
@@ -989,7 +1972,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 var action = step.Tool == FocusField ? IntentAction.Focus
                     : control.Patterns.Contains(ControlPattern.Toggle) ? IntentAction.Toggle // "click Bold" flips it
                     : IntentAction.Invoke;
-                return new(action, Targets.Of(control, screen), new JsonObject { ["control_query"] = name, ["match_score"] = Score.Round(ranked[0].Score) });
+                var clickArgs = new JsonObject { ["control_query"] = name, ["match_score"] = Score.Round(ranked[0].Score) };
+                if (action == IntentAction.Toggle && step.Text("state") is "on" or "off") clickArgs["state"] = step.Text("state");
+                return new(action, Targets.Of(control, screen), clickArgs);
             }
             case TypeText:
             {
@@ -1031,6 +2016,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             }
             case UiInvoke or UiToggle or UiSetValue or UiSelect or UiExpand or UiScrollTo:
                 return BindControl(step, screen, out problem);
+            case ClickMark:
+                return BindMark(step, screen, out problem);
+            case ClickPoint:
+                return BindPoint(step, screen, out problem);
             default:
                 problem = $"{step.Tool} is not a step that runs";
                 return null;
@@ -1086,11 +2075,24 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             sb.Append($"WINDOWS: {string.Join(", ", open.Take(12).Select(a => Clip(a, MaxControlChars) + (minimized.Contains(a) ? " (minimised)" : "")))}\n");
         }
         sb.Append(Context.ScreenTree.Render(screen, heard));
-        sb.Append(Retrieval.Part(heard));
-        sb.Append($"RECENT COMMANDS: {(state.RecentCommands.Count == 0 ? "none" : string.Join("; ", state.RecentCommands.Select(c => Clip(c, MaxNameChars))))}\n");
+        sb.Append(Retrieval.Part(heard, config.ExampleCount));
+        // Phase 1 (slm.recent_commands): left out unless the words point back, so the same words on
+        // the same screen give the same request.
+        if (config.RecentCommands == RecentCommandsMode.Always || (config.RecentCommands == RecentCommandsMode.WhenReferenced && PointsBack(heard)))
+            sb.Append($"RECENT COMMANDS: {(state.RecentCommands.Count == 0 ? "none" : string.Join("; ", state.RecentCommands.Select(c => Clip(c, MaxNameChars))))}\n");
         sb.Append($"HEARD: \"{heard}\"\n");
         return sb.ToString();
     }
+
+    /// <summary>Words that point back at something done or said before ("do that again", "undo it", "the same in Word").</summary>
+    public static readonly IReadOnlySet<string> BackWords = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "again", "that", "it", "this", "those", "them", "same", "undo", "redo", "back", "previous", "last", "before", "too", "also",
+        "more", "another", "repeat", "instead", "earlier",
+    };
+
+    /// <summary>Whether the words point back (<see cref="BackWords"/>): slm.recent_commands when_referenced.</summary>
+    public static bool PointsBack(string heard) => Text.TextNorm.Parts(Text.TextNorm.Simplify(heard)).Any(BackWords.Contains);
 
     /// <summary>The pattern a ui_* tool needs, to prefer controls that have it.</summary>
     private static ControlPattern? PatternFor(string tool) => tool switch
@@ -1132,6 +2134,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         }
         var control = chosen.Control;
         var args = new JsonObject { ["control_query"] = name, ["match_score"] = Score.Round(chosen.Score) };
+        // Phase 3 recipes: a file is selected, not opened (Block 10's invoke then uses SelectionItem only).
+        if (step.Tool == UiSelect && step.Args[SelectOnlyArg] is JsonValue so && so.TryGetValue<bool>(out var only) && only) args[SelectOnlyArg] = true;
         IntentAction action;
         switch (step.Tool)
         {
@@ -1151,10 +2155,102 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 break;
             default: // ui_invoke, ui_select: invoke presses, selects a selection item, flips a toggle
                 action = control.Patterns.Contains(ControlPattern.Toggle) && step.Tool == UiInvoke ? IntentAction.Toggle : IntentAction.Invoke;
+                if (action == IntentAction.Toggle && step.Text("state") is "on" or "off") args["state"] = step.Text("state");
                 break;
         }
         return new(action, Targets.Of(control, screen), args);
     }
+    /// <summary>
+    /// Vision, Week 2: a pinned click_mark on the screen now. The same control id on the same
+    /// snapshot; on a newer screen, the control with the same name and type nearest where it was, or
+    /// an unnamed one of the same type over the same place.
+    /// </summary>
+    private static BoundStep? BindMark(PlannedStep step, ScreenSnapshot screen, out string? problem)
+    {
+        problem = null;
+        var id = step.Text("mark_id");
+        var name = step.Text("mark_name") ?? "";
+        var type = step.Text("mark_type") ?? "";
+        var rect = step.Args["mark_rect"] is JsonArray r && r.Count == 4 ? r.Select(v => v!.GetValue<int>()).ToArray() : null;
+        ControlInfo? control = null;
+        if (step.Number("mark_snapshot") == screen.SnapshotId) control = screen.Controls.FirstOrDefault(c => c.Id == id);
+        if (control is null && rect is not null)
+        {
+            var sameType = screen.Controls.Where(c => c.ControlType == type && c.Rect.Count == 4 && !c.Patterns.Contains(ControlPattern.Window)).ToList();
+            control = name.Length > 0
+                ? sameType.Where(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)).OrderBy(c => Distance(c.Rect, rect)).FirstOrDefault()
+                : null;
+            control ??= sameType.Where(c => Overlap(c.Rect, rect) >= 0.5).OrderByDescending(c => Overlap(c.Rect, rect)).FirstOrDefault();
+        }
+        var label = step.Text("label") ?? (name.Length > 0 ? name : $"number {step.Number("number")}");
+        if (control is null)
+        {
+            problem = $"\"{label}\" is no longer on screen in {screen.FocusedApp.Name}";
+            return null;
+        }
+        var action = control.Patterns.Contains(ControlPattern.Toggle) ? IntentAction.Toggle : IntentAction.Invoke;
+        return new(action, Targets.Of(control, screen), new JsonObject
+        {
+            ["control_query"] = label,
+            ["match_score"] = 1.0,
+            ["vision"] = "mark",
+        });
+    }
+
+    /// <summary>
+    /// Vision, Week 2: a click_point. When a numbered control on the screen now holds the point (the
+    /// smallest one), it is clicked as a control; otherwise a click at the point (click_number with
+    /// args.point), refused by Block 10 if the window moved or another window covers it.
+    /// </summary>
+    private static BoundStep? BindPoint(PlannedStep step, ScreenSnapshot screen, out string? problem)
+    {
+        problem = null;
+        var x = step.Number("screen_x");
+        var y = step.Number("screen_y");
+        if (x is null || y is null)
+        {
+            problem = "click_point was not placed on the screen";
+            return null;
+        }
+        var label = step.Text("label") ?? "that spot";
+        var text = step.Text("vision") == TextVision;
+        var window = screen.Controls.FirstOrDefault(c => c.Patterns.Contains(ControlPattern.Window));
+        // OCR text pointing: a point placed on words is a click there (a caret in a document),
+        // never Invoke on the control around it.
+        var holder = text ? null : screen.Controls
+            .Where(c => !c.Patterns.Contains(ControlPattern.Window) && c.Patterns.Count > 0 && c.Rect.Count == 4 && c.Rect[2] > 0 && c.Rect[3] > 0
+                && x >= c.Rect[0] && x < c.Rect[0] + c.Rect[2] && y >= c.Rect[1] && y < c.Rect[1] + c.Rect[3])
+            .Where(c => window is null || (double)c.Rect[2] * c.Rect[3] < 0.25 * window.Rect[2] * window.Rect[3]) // not a whole pane
+            .OrderBy(c => (double)c.Rect[2] * c.Rect[3])
+            .FirstOrDefault();
+        if (holder is not null)
+        {
+            var action = holder.Patterns.Contains(ControlPattern.Toggle) ? IntentAction.Toggle : IntentAction.Invoke;
+            return new(action, Targets.Of(holder, screen), new JsonObject { ["control_query"] = label, ["match_score"] = 1.0, ["vision"] = "point" });
+        }
+        var args = new JsonObject
+        {
+            ["point"] = new JsonArray(x.Value, y.Value),
+            ["name"] = label,
+            ["vision"] = text ? TextVision : "point",
+        };
+        if (step.Args["area"] is JsonArray area) args["window_rect"] = area.DeepClone();
+        return new(IntentAction.ClickNumber, null, args);
+    }
+
+    private static double Distance(IReadOnlyList<int> a, IReadOnlyList<int> b) =>
+        Math.Abs((a[0] + (a[2] / 2.0)) - (b[0] + (b[2] / 2.0))) + Math.Abs((a[1] + (a[3] / 2.0)) - (b[1] + (b[3] / 2.0)));
+
+    /// <summary>Intersection over union of two [x, y, w, h] rects.</summary>
+    public static double Overlap(IReadOnlyList<int> a, IReadOnlyList<int> b)
+    {
+        var w = Math.Min(a[0] + a[2], b[0] + b[2]) - Math.Max(a[0], b[0]);
+        var h = Math.Min(a[1] + a[3], b[1] + b[3]) - Math.Max(a[1], b[1]);
+        if (w <= 0 || h <= 0) return 0;
+        var inter = (double)w * h;
+        return inter / (((double)a[2] * a[3]) + ((double)b[2] * b[3]) - inter);
+    }
+
     /// <summary>"Message body (document)" -> "Message body": the model copies the type CONTROLS shows after a name.</summary>
     public static string ControlName(string name)
     {
@@ -1177,17 +2273,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     // ---- Reading a plan back -----------------------------------------------------------------
 
     /// <summary>"Open notepad, type “hello”, then press Ctrl+S": the one question for the whole plan.</summary>
-    public static string ReadBack(IReadOnlyList<PlannedStep> steps)
-    {
-        var parts = steps.Select(Describe).ToList();
-        var text = parts.Count switch
-        {
-            0 => "",
-            1 => parts[0],
-            _ => string.Join(", ", parts.Take(parts.Count - 1)) + ", then " + parts[^1],
-        };
-        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
-    }
+    public static string ReadBack(IReadOnlyList<PlannedStep> steps) => DeleteRules.ReadBack(steps);
 
     public static string Describe(PlannedStep step) => step.Tool switch
     {
@@ -1213,6 +2299,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         UiExpand => $"{(step.Text("action") is "close" or "collapse" ? "close" : "open")} {step.Text("target")}",
         UiScrollTo => $"scroll to {step.Text("target")}",
         UiFind => $"look for {step.Text("query")}",
+        ClickMark => $"click {step.Text("label") ?? step.Text("mark_name") ?? $"number {step.Number("number")}"}",
+        ClickPoint => $"click {step.Text("label") ?? "that spot"}",
+        Say => $"say “{Shorten(step.Text("text") ?? "")}”",
+        Reply => $"answer “{Shorten(step.Text("question") ?? "")}”",
+        Compose => $"write {Shorten(step.Text("what") ?? "")}",
+        Rewrite => $"rewrite it {Shorten(step.Text("how") ?? "")}",
+        RemoveWritten => "take out what I wrote",
         _ => step.Tool,
     };
 

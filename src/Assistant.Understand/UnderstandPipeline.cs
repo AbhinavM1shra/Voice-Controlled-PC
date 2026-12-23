@@ -72,24 +72,44 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly IControlMatcher _matcher;
     private readonly InlineCommands _inline;
 
+    /// <summary>
+    /// OCR text pointing (17 Dec 2026): the words OCR last read in the window a snapshot shows, or
+    /// null when there is none, so "click the second results" in a text field is judged a command
+    /// only when results is on screen. Set by the host; memory only.
+    /// </summary>
+    public Func<ScreenSnapshot, IReadOnlyList<SlmTextLine>?>? ScreenText
+    {
+        get => _router.ScreenText;
+        set => _router.ScreenText = value;
+    }
+
+    /// <summary>The website in the browser window a snapshot shows ("mail.google.com"), for formatting.yaml modes; null: not known. Set by the host.</summary>
+    public Func<ScreenSnapshot, string?>? Site
+    {
+        get => _router.Site;
+        set => (_router.Site, _dictation.Site) = (value, value);
+    }
+
     /// <param name="assist">The SLM for block 6b; null means grammar only.</param>
     /// <param name="phrases">Where wordings the user said yes to are kept (<see cref="Learn"/>); null: in memory only.</param>
     public UnderstandPipeline(UnderstandData data, IClock clock, Sequence? intentIds = null, IControlMatcher? matcher = null,
         ILanguageAssist? assist = null, PersonalPhrases? phrases = null)
     {
         _phrases = phrases ?? new PersonalPhrases(null);
+        History = new DictationHistory(data.Config.Dictation.History);
         var t0 = data.Config.Thresholds;
-        matcher ??= new LevenshteinControlMatcher(t0.PartialNameFactor, t0.PhoneticScore);
+        matcher ??= new LevenshteinControlMatcher(t0.PartialNameFactor, t0.PhoneticScore, data.Config.Perception.FactorFor);
         _matcher = matcher;
         Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance, matcher);
         _clock = clock;
         _intentIds = intentIds ?? new Sequence();
         _config = data.Config;
-        _router = new ModeRouter(data.Config, data.Commands);
+        State.ModeFollowsFocus = data.Config.Routing.ModeFollowsFocus;
+        _router = new ModeRouter(data.Config, data.Commands) { Modes = data.Formatting.Modes };
         var t = data.Config.Thresholds;
         _commands = new CommandEngine(
             data.Config,
-            matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore),
+            matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore, data.Config.Perception.FactorFor),
             new ListStateMachine(data.Config));
         _inline = new InlineCommands(data.Commands, data.Config);
         _dictation = new DictationEngine(data.Config, data.Formatting, _inline);
@@ -124,6 +144,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     public PipelineState State { get; } = new();
 
+    /// <summary>The last dictations (20 Dec 2026): what "type that again" types. The host may give one that is kept on disk.</summary>
+    public DictationHistory History { get; init; }
+
     /// <summary>Block 6b. <c>Escalation.Enabled = false</c> is grammar only.</summary>
     public SlmEscalation Escalation { get; }
 
@@ -131,6 +154,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
     {
         var steps = Steps(speech, screen);
+        Remember([.. steps.Select(s => s.Intent)], screen);
         var results = new List<(ModeDecision decision, Intent? intent)>(steps.Count);
         foreach (var step in steps)
         {
@@ -149,7 +173,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, intent));
                 continue;
             }
-            if (Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
+            // "Think more" (21 Dec 2026): a yes or no to "Should I think more?" goes to the model's side whatever the grammar made of it.
+            if (!Escalation.AnswersThinkOffer(words) && Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
             {
                 Escalation.ReportNotAsked(intent, why);
                 results.Add((decision, intent));
@@ -165,7 +190,64 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, planned));
             }
         }
+        State.Said(speech, [.. results.Select(r => r.intent)]);
         return results;
+    }
+
+    /// <summary>
+    /// A type_text intent's args.text. Read alone: args carry more than <see cref="DictationArgs"/> names (would_drop with
+    /// --feedback, over_selection), which reading the whole of it refuses.
+    /// </summary>
+    private static string? TypedText(Intent typed) => typed.Args["text"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+
+    /// <summary>One utterance's dictation, its parts joined as they were typed, for <see cref="History"/>. Never from a password field.</summary>
+    private void Remember(IReadOnlyList<Intent?> intents, ScreenSnapshot screen)
+    {
+        if (screen.FocusedField?.IsPassword == true) return;
+        var text = new System.Text.StringBuilder();
+        var typed = false;
+        foreach (var intent in intents)
+        {
+            if (intent is { Kind: IntentKind.Dictation, Action: IntentAction.TypeText } && intent.Args["recovery"]?.GetValue<string>() != RecoveryCommands.TypeAgain
+                && TypedText(intent) is { Length: > 0 } part)
+            {
+                if (text.Length > 0 && text[^1] != '\n') text.Append(' ');
+                text.Append(part);
+                typed = true;
+            }
+            else if (typed && intent?.Action is IntentAction.NewLine or IntentAction.NewParagraph)
+            {
+                text.Append(intent!.Action == IntentAction.NewLine ? "\n" : "\n\n");
+            }
+        }
+        if (typed) History.Add(screen.FocusedApp.Name, text.ToString().TrimEnd('\n'));
+    }
+
+    /// <summary>
+    /// The last dictation once more, for the shortcut (<paramref name="source"/> key) and "type that
+    /// again"; null when there is none.
+    /// </summary>
+    public Intent? TypeAgain(SpeechResult said, ScreenSnapshot screen, IntentSource source = IntentSource.Speech)
+    {
+        if (History.Last is not { } last) return null;
+        var words = said with
+        {
+            Text = last.Text,
+            Words = [.. last.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => new WordInfo(w, null, null, null))],
+        };
+        var args = IntentArgs.From(new DictationArgs
+        {
+            Text = last.Text,
+            Verbatim = last.Text,
+            Removed = [],
+            Highlight = [],
+            Format = screen.FocusedField?.Kind ?? FieldKind.Other,
+        });
+        args["recovery"] = RecoveryCommands.TypeAgain;
+        var typed = IntentFactory.Make(said, screen, _intentIds.Next(), _clock, IntentKind.Dictation, IntentAction.TypeText,
+            Targets.FocusedField(screen), args, said.Confidence, Timing.Span(said, Enumerable.Range(0, said.Words.Count))) with { Source = source };
+        State.Retyped(words, typed); // "scratch that" takes it away again
+        return typed;
     }
 
     public void Prewarm(ScreenSnapshot screen) => _ = Escalation.Prewarm(screen, State);
@@ -236,6 +318,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             State.Apply(intent, screen);
             Changed(intent, before);
         }
+        if (next.Intents.Count == 0 && next.Notice is not null) State.SaidFailed(result.UtteranceId);
         return next;
     }
 
@@ -400,6 +483,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         speech = speech with { Confidence = ModeRouter.RecoveryConfidence(speech, route.Normalized) };
         var match = route.Match!;
         var span = Timing.Span(speech, route.Body.Skip(match.Start).Take(match.End - match.Start).Select(t => t.WordIndex));
+        if (recovery == RecoveryCommands.TypeAgain)
+        {
+            return [new(route.Decision, TypeAgain(speech, screen) ?? Nothing(route, speech, screen, ReasonNothingHeard, span), null)];
+        }
         if (recovery == RecoveryCommands.TypeThat)
         {
             if (State.LastHeard is not { } heard) return [new(route.Decision, Nothing(route, speech, screen, ReasonNothingHeard, span), null)];
@@ -545,7 +632,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 if (step.Intent is { } done)
                 {
                     before = done;
-                    if (done.Action == IntentAction.TypeText && IntentArgs.Read<DictationArgs>(done.Args).Text is { Length: > 0 } t) typedEnd = t;
+                    if (done.Action == IntentAction.TypeText && TypedText(done) is { Length: > 0 } t) typedEnd = t;
                 }
                 // A recovered intent's removed[] points into its own earlier words, not this utterance's.
                 if (step is { Intent: { } intent, Recovered: null }) ShiftWordIndices(intent, offset);

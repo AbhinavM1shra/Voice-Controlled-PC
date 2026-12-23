@@ -146,6 +146,21 @@
   args: { state: "off" }
   valid_states: [any]
 
+# Screen perception, Week 3 (16 Dec 2026): the mouse grid, 3 x 3 over the window in front. While it
+# is shown (screen.snapshot grid_shown), a bare number zooms into that cell and "click <number>"
+# clicks its centre (click_number with args.grid). "hide grid" takes it down like "hide numbers".
+- id: show_grid
+  patterns: ["show grid", "show the grid", "grid on", "mouse grid"]
+  action: show_numbers
+  args: { state: "on", style: "grid" }
+  valid_states: [any]
+
+- id: hide_grid
+  patterns: ["hide grid", "hide the grid", "grid off", "cancel grid"]
+  action: show_numbers
+  args: { state: "off" }
+  valid_states: [any]
+
 - id: maximize_window
   patterns: ["maximise <this>", "maximize <this>", "maximise window", "maximize window"]
   action: maximize_window
@@ -260,6 +275,16 @@
   action: type_text
   target: focused_field
   args: { recovery: type_that }
+  valid_states: [any]
+
+# type_again (20 Dec 2026): the last dictation once more, exactly as it was typed, even when commands
+# came in between or it never arrived. The same as the shortcut (understand.yaml dictation.type_last_key).
+- id: type_again
+  patterns: ["type that again", "type it again", "paste that again", "paste it again",
+             "type the last dictation", "paste the last dictation", "paste last dictation"]
+  action: type_text
+  target: focused_field
+  args: { recovery: type_again }
   valid_states: [any]
 
 - id: make_that_a_command

@@ -135,6 +135,8 @@ public static class SayKeys
     public const string BlockedKeysHeld = "blocked.keys_held";
     /// <summary>{}</summary>
     public const string BlockedTerminalEnter = "blocked.terminal_enter";
+    /// <summary>{chars}: 20 Dec 2026. Nothing in front takes text (the desktop, the taskbar), so the dictation was put on the clipboard.</summary>
+    public const string TypedToClipboard = "typed.to_clipboard";
     /// <summary>{name}</summary>
     public const string FailedTargetGone = "failed.target_gone";
     /// <summary>{name}</summary>
@@ -246,6 +248,12 @@ public static class SayKeys
     public const string NumbersShown = "numbers.shown";
     /// <summary>{}</summary>
     public const string NumbersHidden = "numbers.hidden";
+    /// <summary>{} (Week 3): the mouse grid is shown over the window in front.</summary>
+    public const string GridShown = "grid.shown";
+    /// <summary>{number} (Week 3): the grid zoomed into cell number.</summary>
+    public const string GridZoomed = "grid.zoomed";
+    /// <summary>{number} (Week 3): the centre of grid cell number was clicked.</summary>
+    public const string GridClicked = "grid.clicked";
     /// <summary>{app}</summary>
     public const string WindowMaximized = "window.maximized";
     /// <summary>{app}: back to its normal size (from maximised or minimised).</summary>

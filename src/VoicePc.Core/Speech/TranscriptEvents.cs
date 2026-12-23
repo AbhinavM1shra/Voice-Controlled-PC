@@ -43,6 +43,12 @@ public sealed record Transcript
     public float GainDb { get; init; }
 
     /// <summary>
+    /// True when the text came from the decode Layer 3 started during the end-of-speech pause
+    /// (<see cref="UtterancePausing"/>); <see cref="DecodeTime"/> is then only what was left to wait.
+    /// </summary>
+    public bool EarlyDecode { get; init; }
+
+    /// <summary>
     /// Set when Layer 3's voice gate dropped the utterance as most likely someone else's voice (or
     /// too unclear to act on): why, in a few words. <see cref="Text"/> is then empty, so Part 2
     /// treats it as no speech; <see cref="IgnoredText"/> keeps what was heard, if it was decoded.

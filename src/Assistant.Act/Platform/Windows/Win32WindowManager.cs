@@ -143,6 +143,20 @@ internal sealed class Win32WindowManager : IWindowManager
 
     public uint ClipboardSequence() => PInvoke.GetClipboardSequenceNumber();
 
+    string IWindowManager.ClassName(nint window) => window == 0 ? "" : ClassName(Hwnd(window));
+
+    public unsafe string FocusedClass()
+    {
+        var info = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };
+        return PInvoke.GetGUIThreadInfo(0, ref info) && !info.hwndFocus.IsNull ? ClassName(info.hwndFocus) : "";
+    }
+
+    public nint RootOwner(nint window)
+    {
+        var root = PInvoke.GetAncestor(Hwnd(window), GET_ANCESTOR_FLAGS.GA_ROOTOWNER);
+        return root.IsNull ? window : Handle(root);
+    }
+
     private static void TapAlt()
     {
         Span<INPUT> inputs =
@@ -369,8 +383,17 @@ internal static class MarkedInput
     public static INPUT Key(VIRTUAL_KEY key, KEYBD_EVENT_FLAGS flags) => new()
     {
         type = INPUT_TYPE.INPUT_KEYBOARD,
-        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = key, dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
+        Anonymous = new INPUT._Anonymous_e__Union { ki = new KEYBDINPUT { wVk = key, wScan = ScanOf(key), dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
     };
+
+    /// <summary>
+    /// Letters, digits, Ctrl and Shift carry their scan code, as a real key press does: Chromium apps read
+    /// the key from it, and without one VS Code's terminal does not see Ctrl+V as paste (20 Dec 2026, from Hex).
+    /// </summary>
+    private static ushort ScanOf(VIRTUAL_KEY key) =>
+        key is VIRTUAL_KEY.VK_CONTROL or VIRTUAL_KEY.VK_SHIFT || (ushort)key is (>= '0' and <= '9') or (>= 'A' and <= 'Z')
+            ? (ushort)PInvoke.MapVirtualKey((uint)key, MAP_VIRTUAL_KEY_TYPE.MAPVK_VK_TO_VSC)
+            : (ushort)0;
 
     public static INPUT Unicode(char character, KEYBD_EVENT_FLAGS flags) => new()
     {
@@ -473,6 +496,24 @@ internal sealed class Win32Pointer : IPointer
         {
             return false;
         }
+    }
+
+    /// <summary>DWM's extended frame bounds (no invisible borders), clipped to the monitor the window is mostly on.</summary>
+    public unsafe IReadOnlyList<int>? VisibleRect(nint window)
+    {
+        RECT frame;
+        var hr = PInvoke.DwmGetWindowAttribute(new HWND((void*)window), DWMWINDOWATTRIBUTE.DWMWA_EXTENDED_FRAME_BOUNDS, &frame, (uint)sizeof(RECT));
+        int[] rect = hr.Succeeded ? [frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top] : WindowRect(window) is { } r ? [.. r] : [];
+        if (!ScreenRect.IsUsable(rect)) return null;
+        var monitors = Displays.All();
+        var index = ScreenRect.MonitorOf(rect, monitors);
+        if (index < 0) return rect;
+        var m = monitors[index].Bounds;
+        var x0 = Math.Max(rect[0], m[0]);
+        var y0 = Math.Max(rect[1], m[1]);
+        var x1 = Math.Min(rect[0] + rect[2], m[0] + m[2]);
+        var y1 = Math.Min(rect[1] + rect[3], m[1] + m[3]);
+        return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : rect;
     }
 
     public unsafe IReadOnlyList<int>? WindowRect(nint window) =>

@@ -1,0 +1,371 @@
+{
+  "type": "screen.snapshot",
+  "v": 1,
+  "t_ms": 0,
+  "snapshot_id": 0,
+  "focused_app": {
+    "process": "Notepad.exe",
+    "name": "Notepad",
+    "window_title": "note.txt - Notepad"
+  },
+  "focused_field": {
+    "name": "Text editor",
+    "control_type": "Document",
+    "kind": "plain_text",
+    "is_password": false
+  },
+  "list_state": "none",
+  "controls": [
+    {
+      "id": "c1",
+      "name": "note.txt - Notepad",
+      "control_type": "Window",
+      "automation_id": "",
+      "rect": [
+        49,
+        105,
+        465,
+        610
+      ],
+      "patterns": [
+        "window"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "c2",
+      "name": "Text editor",
+      "control_type": "Document",
+      "automation_id": "",
+      "rect": [
+        0,
+        100,
+        900,
+        500
+      ],
+      "patterns": [
+        "value",
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c3",
+      "name": "Headings",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        238,
+        146,
+        56,
+        32
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c4",
+      "name": "More options",
+      "control_type": "Button",
+      "automation_id": "OverflowButton",
+      "rect": [
+        294,
+        146,
+        32,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c5",
+      "name": "Writing tools",
+      "control_type": "Button",
+      "automation_id": "RewriteDropDownButton",
+      "rect": [
+        342,
+        146,
+        56,
+        32
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c6",
+      "name": "View",
+      "control_type": "MenuItem",
+      "automation_id": "View",
+      "rect": [
+        160,
+        146,
+        50,
+        32
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c7",
+      "name": "View",
+      "control_type": "Button",
+      "automation_id": "ContentButton",
+      "rect": [
+        160,
+        146,
+        50,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c8",
+      "name": "Add New Tab",
+      "control_type": "Button",
+      "automation_id": "AddButton",
+      "rect": [
+        300,
+        120,
+        32,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c9",
+      "name": "What's new",
+      "control_type": "Button",
+      "automation_id": "FREButton",
+      "rect": [
+        402,
+        147,
+        30,
+        30
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c10",
+      "name": "Close Tab",
+      "control_type": "Button",
+      "automation_id": "CloseButton",
+      "rect": [
+        215,
+        118,
+        32,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c11",
+      "name": "Edit",
+      "control_type": "MenuItem",
+      "automation_id": "Edit",
+      "rect": [
+        108,
+        146,
+        44,
+        32
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c12",
+      "name": "Edit",
+      "control_type": "Button",
+      "automation_id": "ContentButton",
+      "rect": [
+        108,
+        146,
+        44,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c13",
+      "name": "User avatar",
+      "control_type": "Button",
+      "automation_id": "AvatarButton",
+      "rect": [
+        436,
+        146,
+        30,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c14",
+      "name": "Minimize",
+      "control_type": "Button",
+      "automation_id": "Minimize-Restore",
+      "rect": [
+        369,
+        106,
+        47,
+        29
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "title_bar"
+    },
+    {
+      "id": "c15",
+      "name": "File",
+      "control_type": "MenuItem",
+      "automation_id": "File",
+      "rect": [
+        59,
+        146,
+        41,
+        32
+      ],
+      "patterns": [
+        "invoke",
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c16",
+      "name": "File",
+      "control_type": "Button",
+      "automation_id": "ContentButton",
+      "rect": [
+        59,
+        146,
+        41,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c17",
+      "name": "Settings",
+      "control_type": "Button",
+      "automation_id": "SettingsButton",
+      "rect": [
+        470,
+        146,
+        30,
+        32
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c18",
+      "name": "Maximize",
+      "control_type": "Button",
+      "automation_id": "Maximize-Restore",
+      "rect": [
+        416,
+        106,
+        46,
+        29
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "title_bar"
+    },
+    {
+      "id": "c19",
+      "name": "Close",
+      "control_type": "Button",
+      "automation_id": "Close",
+      "rect": [
+        462,
+        106,
+        47,
+        29
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "title_bar"
+    },
+    {
+      "id": "c20",
+      "name": "System",
+      "control_type": "MenuItem",
+      "automation_id": "",
+      "rect": [
+        56,
+        112,
+        22,
+        22
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    }
+  ]
+}

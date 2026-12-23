@@ -24,7 +24,8 @@ public sealed class TalkKeyHook : IDisposable
     private readonly LowLevelKeyboardHook hook;
     private readonly Timer watchdog;
 
-    public TalkKeyHook(ActivationController activation, PushToTalkOptions? options = null)
+    /// <param name="shortcut">A global shortcut watched by the same hook (<see cref="ShortcutPressed"/>); null: none.</param>
+    public TalkKeyHook(ActivationController activation, PushToTalkOptions? options = null, KeyShortcut? shortcut = null)
     {
         this.activation = activation;
         key = new PushToTalkKey(options);
@@ -32,12 +33,33 @@ public sealed class TalkKeyHook : IDisposable
         key.Released += OnReleased;
         key.Interrupted += OnInterrupted;
         key.DoubleTapped += OnDoubleTapped;
+        key.DiscardAsked += time => DiscardAsked?.Invoke(time);
         key.KeyUpLost += time => KeyUpLost?.Invoke(time);
         // Before the hook starts, so not even the first presses can set off Sticky Keys or Filter Keys.
         shortcuts = new ShiftShortcutGuard(key.Options.VirtualKey);
         try
         {
-            hook = new LowLevelKeyboardHook(e => key.OnKey(e));
+            hook = new LowLevelKeyboardHook(e =>
+            {
+                if (shortcut is not null)
+                {
+                    var (mine, fired) = shortcut.OnKey(e);
+                    if (fired)
+                    {
+                        ShortcutPressed?.Invoke();
+                    }
+                    if (mine)
+                    {
+                        return true;
+                    }
+                }
+                bool swallow = key.OnKey(e);
+                if (!e.IsUp && !e.Injected && e.VirtualKey != key.Options.VirtualKey)
+                {
+                    UserKeyDown?.Invoke(e);
+                }
+                return swallow;
+            });
         }
         catch
         {
@@ -46,6 +68,18 @@ public sealed class TalkKeyHook : IDisposable
         }
         watchdog = new Timer(_ => key.CheckStuck(MonoClock.Now), null, TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500));
     }
+
+    /// <summary>
+    /// A key other than the talk key went down on a physical keyboard (not SendInput, so neither this
+    /// app's typing nor another tool's): the user is typing. Raised on the hook thread; keep it short.
+    /// </summary>
+    public event Action<KeyEvent>? UserKeyDown;
+
+    /// <summary>A key during a long press asked to discard it; a second one will. Raised on the hook thread; keep it short.</summary>
+    public event Action<TimeSpan>? DiscardAsked;
+
+    /// <summary>The shortcut was pressed. Raised on the hook thread; keep it short.</summary>
+    public event Action? ShortcutPressed;
 
     /// <summary>The watchdog released the talk key because its key-up never arrived (for the console; raised on a timer thread).</summary>
     public event Action<TimeSpan>? KeyUpLost;

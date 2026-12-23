@@ -13,9 +13,12 @@ using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
+using Assistant.Understand.Dictation;
+using Assistant.Understand.Dictation.Formatting;
 using Assistant.Understand.Feedback;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Focus;
+using VoicePc.Platform.Windows.Input;
 using VoicePc.Routing;
 
 namespace Assistant.Voice;
@@ -26,7 +29,9 @@ namespace Assistant.Voice;
 /// block 6b's menu is sent ahead; Part 2 makes the mode.decision and intent; Block 9 gates it and
 /// Block 10 acts. Focus changes keep Part 2's listening mode, and so Block 2's end-of-speech pause,
 /// current before anyone speaks. One utterance at a time, in order; the one exception is "stop" or
-/// "cancel" said alone while an action runs, which goes to Block 8 at once to cancel it. Block 11: with a
+/// "cancel" said alone while an action runs or Part 2 is still working out the last utterance, which
+/// goes to Block 8 at once to cancel it. Anything heard before a stop (or before the user took the
+/// mouse or keyboard back, <see cref="TakeoverWatch"/>) and not yet sent is dropped. Block 11: with a
 /// <see cref="BarFeed"/>, the partner's status bar shows all of it, and its stop and mode buttons
 /// come back here as intents (source pointer) on Block 8.
 /// </summary>
@@ -58,6 +63,19 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly ConcurrentDictionary<int, SegmentAudio> _audio = new();
     /// <summary>Screen perception (16 Dec 2026): OCR of a window; null when no engine is available.</summary>
     private readonly IScreenTextReader? _ocr;
+    private readonly IScreenImager? _imager;
+    // Vision, Week 2: the last image sent to 6b for each utterance (sizes only go to the log).
+    private readonly ConcurrentDictionary<int, SlmImage> _looked = new();
+    // Vision aim: the aim requests made for each utterance (counts and time only go to the log).
+    private readonly ConcurrentDictionary<int, (int Aims, long Ms, int Failed)> _aimed = new();
+    private readonly ConcurrentDictionary<int, (int Anchors, int Ambiguous, long Ms)> _anchored = new();
+    // Vision fast click: single clicks that skipped the planner, per utterance (a count only goes to the log).
+    private readonly ConcurrentDictionary<int, int> _fastClicks = new();
+    /// <summary>Vision on demand: how each utterance's 6b planning used the image, for the log.</summary>
+    private readonly ConcurrentDictionary<int, SlmEscalation.VisionDecision> _visionDecided = new();
+
+    /// <summary>Talk and act, step 7: answers read aloud (chat.speak or --speak); null when off.</summary>
+    private readonly SpokenAnswers? _spoken;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
@@ -72,6 +90,17 @@ public sealed class VoiceSession : IAsyncDisposable
     private int _lastUtteranceId;
     private int _lastSnapshotId;
     private int _acting; // > 0 while the worker waits for Block 10 to finish an action
+    /// <summary>Busy while the worker reads the screen and Part 2 (maybe block 6b) works out an utterance or a plan's next step.</summary>
+    private readonly BusyCount _understanding = new();
+    /// <summary>
+    /// Goes up at every stop (spoken, the bar's button, or the user taking over). Each utterance and
+    /// each plan step remembers the value from when it was heard; if it has gone up since, its
+    /// intents are not sent: a slow answer (block 6b, OCR) can never act after a stop.
+    /// </summary>
+    private int _stopGeneration;
+    /// <summary>The user taking the mouse or keyboard back while an utterance is handled; null when --takeover-px 0.</summary>
+    private readonly TakeoverWatch? _takeover;
+    private LowLevelMouseHook? _mouseHook;
     private readonly ConcurrentDictionary<int, Task<ActionResult>> _stoppedAtOnce = new();
     // Block 6b field data (Phase 0, 10 Dec 2026), names only: the repair rules that fired since the
     // last log line, each plan step sent (until its result), and each utterance's plan tool names.
@@ -92,7 +121,7 @@ public sealed class VoiceSession : IAsyncDisposable
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
         WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
         FeedbackLog? feedback = null, DocumentTracker? tracker = null, IScreenTextReader? ocr = null,
-        Assistant.Vision.VisionPhrases? visionPhrases = null, Assistant.Vision.VisionLane? vision = null)
+        Assistant.Vision.VisionPhrases? visionPhrases = null, Assistant.Vision.VisionLane? vision = null, IScreenImager? imager = null)
     {
         _bar = bar;
         _visionPhrases = visionPhrases;
@@ -100,7 +129,9 @@ public sealed class VoiceSession : IAsyncDisposable
         _feedback = feedback;
         _tracker = feedback is null ? null : tracker;
         _ocr = ocr;
+        _imager = imager;
         Options = options;
+        _takeover = options.TakeoverPixels > 0 && options.WavPath is null ? new TakeoverWatch(options.TakeoverPixels) : null;
         _data = data;
         _pipeline = pipeline;
         _screen = screen;
@@ -120,7 +151,20 @@ public sealed class VoiceSession : IAsyncDisposable
             speech.SetMode(mode);
             bar?.ModeChanged(mode, pipeline.State.ChosenMode is not null);
         });
-        pipeline.Escalation.Log += message => Print($"  (6b: {message})");
+        pipeline.Escalation.Log += message =>
+        {
+            Print($"  (6b: {message})");
+            // 21 Dec 2026: with --log-words the planner's answers (in these lines) go beside its prompts, to see why a
+            // sentence became a command, an answer or nothing.
+            if (_promptLog is not null)
+            {
+                try
+                {
+                    File.AppendAllText(_promptLog, $"---- {DateTimeOffset.Now:HH:mm:ss} {message}\n");
+                }
+                catch (IOException) { } // the log is a development aid
+            }
+        };
         _onRepair = _repairs.Enqueue;
         SlmRepairs.Fired += _onRepair;
         bus.IntentPublished += intent =>
@@ -147,6 +191,178 @@ public sealed class VoiceSession : IAsyncDisposable
             Print($"  Block 6b asks: {question}");
             bar?.Notice(utteranceId, question);
         };
+        // Vision, Week 2: 6b sees the window in front, numbered as "show numbers" numbers it.
+        if (imager is not null && !options.NoVision) pipeline.Escalation.Look = LookAsync;
+        // Vision on demand (17 Dec 2026): the OCR words alone, with no picture, for clicks on text.
+        if (!options.NoVision) pipeline.Escalation.ReadText = ReadTextAsync;
+        pipeline.Escalation.VisionDecided += (utteranceId, decision) => _visionDecided[utteranceId] = decision;
+        // OCR text pointing: Block 5 checks pointed-at words against the last OCR read.
+        pipeline.ScreenText = TextOnScreen;
+        pipeline.Escalation.Said += (utteranceId, answer) =>
+        {
+            Print($"  Block 6b says: {answer}");
+            bar?.Notice(utteranceId, answer);
+        };
+        // Talk and act (21 Dec 2026): the planner's answer to a question, held long enough to read, and its
+        // notes while it writes ("Writing...") or when a written text could not be typed.
+        if ((options.Speak || data.Config.Chat.Speak) && options.WavPath is null) _spoken = new SpokenAnswers();
+        pipeline.Escalation.Answered += (utteranceId, answer) =>
+        {
+            Print($"  Answer: {answer}");
+            bar?.Notice(utteranceId, answer, hold: AnswerHold(answer));
+            if (_spoken is { } voice) _ = voice.SpeakAsync(answer);
+        };
+        pipeline.Escalation.ChatNotice += (utteranceId, note) =>
+        {
+            Print($"  ({note})");
+            bar?.Notice(utteranceId, note);
+        };
+        pipeline.Escalation.Looked += (utteranceId, image) =>
+        {
+            _looked[utteranceId] = image;
+            Print($"  (6b sees the window: {image.Width}x{image.Height}, {image.Marks.Count} numbers, {image.Jpeg.Length / 1024} KB, {image.CaptureMs} ms)");
+        };
+        pipeline.Escalation.Aimed += (utteranceId, aims, ms, failed) =>
+        {
+            _aimed.AddOrUpdate(utteranceId, (aims, ms, failed), (_, was) => (was.Aims + aims, was.Ms + ms, was.Failed + failed));
+            Print($"  (6b aimed {aims} click{(aims == 1 ? "" : "s")} in {ms} ms{(failed > 0 ? $", {failed} failed" : "")})");
+        };
+        pipeline.Escalation.FastClicked += utteranceId => _fastClicks.AddOrUpdate(utteranceId, 1, (_, n) => n + 1);
+        pipeline.Escalation.TextAnchored += (utteranceId, anchors, ambiguous, ms) =>
+        {
+            _anchored.AddOrUpdate(utteranceId, (anchors, ambiguous, ms), (_, was) => (was.Anchors + anchors, was.Ambiguous + ambiguous, was.Ms + ms));
+            Print($"  (6b placed {anchors} point{(anchors == 1 ? "" : "s")} from OCR text{(ambiguous > 0 ? $", {ambiguous} ambiguous" : "")}, {ms} ms)");
+        };
+    }
+
+    /// <summary>
+    /// Vision, Week 2: the snapshot's window as a JPEG with each control's number drawn on it (the
+    /// numbers are the control ids, as the numbers overlay shows them). The window is the one the
+    /// snapshot was read from, else the window in front when it is the same app.
+    /// </summary>
+    private async Task<SlmImage?> LookAsync(ScreenSnapshot snapshot, CancellationToken cancel)
+    {
+        if (_imager is null) return null;
+        var window = _screen.WindowOf(snapshot.SnapshotId);
+        if (window == 0)
+        {
+            var windows = _windows.Platform.Windows;
+            var front = windows.Foreground();
+            var process = Path.GetFileNameWithoutExtension(snapshot.FocusedApp.Process);
+            if (front == 0 || !string.Equals(windows.ProcessName(windows.ProcessIdOf(front)), process, StringComparison.OrdinalIgnoreCase)) return null;
+            window = front;
+        }
+        var vision = _data.Config.Slm.Vision;
+        var marks = ImageMarks.Pick(snapshot, vision.MaxMarks);
+        // OCR text pointing (17 Dec 2026): the same window read with OCR alongside the capture, so
+        // block 6b can place "the word Accuracy" by where OCR saw it.
+        var watch = Stopwatch.StartNew();
+        var reading = OcrForLook(window, snapshot);
+        var image = await _imager.CaptureAsync(window, marks, vision.MaxImageWidth, vision.JpegQuality, cancel).ConfigureAwait(false);
+        var (text, textMs) = await TextForLook(reading, window, watch).ConfigureAwait(false);
+        return new SlmImage(image.Jpeg, image.Width, image.Height, image.Area, image.Scale, snapshot.SnapshotId)
+        {
+            Marks = image.Marks,
+            CaptureMs = image.CaptureMs + image.EncodeMs,
+            PointScale = vision.PointScale,
+            Text = text,
+            TextMs = textMs,
+        };
+    }
+
+    /// <summary>
+    /// Vision on demand (17 Dec 2026): the snapshot's window read with OCR (the last read when it is
+    /// fresh, as <see cref="LookAsync"/> takes it) and no picture: an <see cref="SlmImage"/> with no
+    /// JPEG, the OCR area as its area at scale 1. Null when OCR is off or found no words in time.
+    /// </summary>
+    private async Task<SlmImage?> ReadTextAsync(ScreenSnapshot snapshot, CancellationToken cancel)
+    {
+        var window = _screen.WindowOf(snapshot.SnapshotId);
+        if (window == 0)
+        {
+            var windows = _windows.Platform.Windows;
+            var front = windows.Foreground();
+            var process = Path.GetFileNameWithoutExtension(snapshot.FocusedApp.Process);
+            if (front == 0 || !string.Equals(windows.ProcessName(windows.ProcessIdOf(front)), process, StringComparison.OrdinalIgnoreCase)) return null;
+            window = front;
+        }
+        var watch = Stopwatch.StartNew();
+        if (OcrForLook(window, snapshot) is not { } reading) return null;
+        var (text, textMs) = await TextForLook(reading, window, watch).WaitAsync(cancel).ConfigureAwait(false);
+        var area = reading.Cached?.Area ?? (reading.Reading is { IsCompletedSuccessfully: true } done ? done.Result.Area : null);
+        if (text.Count == 0 || area is not { Count: 4 }) return null;
+        return new SlmImage([], area[2], area[3], area, 1, snapshot.SnapshotId)
+        {
+            PointScale = _data.Config.Slm.Vision.PointScale,
+            Text = text,
+            TextMs = textMs,
+        };
+    }
+
+    /// <summary>
+    /// OCR for <see cref="LookAsync"/>: the last read when it is of the same window and controls
+    /// within perception.cache_ms (Cached), else a new read limited to perception.timeout_ms, as
+    /// <see cref="OcrFuseAsync"/> does. Null when OCR is off. A new read is kept as the last read.
+    /// </summary>
+    private (ScreenTextRead? Cached, Task<ScreenTextRead>? Reading)? OcrForLook(nint window, ScreenSnapshot snapshot)
+    {
+        if (!OcrOn) return null;
+        var perception = _data.Config.Perception;
+        var key = OcrTrigger.ScreenKey(window, snapshot);
+        lock (_ocrGate)
+        {
+            if (_lastOcr is { } last && last.Key == key && _clock.NowMs - last.AtMs <= perception.CacheMs) return (last.Read, null);
+        }
+        var limit = new CancellationTokenSource(perception.TimeoutMs);
+        var reading = Task.Run(async () =>
+        {
+            try
+            {
+                var read = await _ocr!.ReadAsync(window, 1, limit.Token).ConfigureAwait(false);
+                Remember(key, read);
+                return read;
+            }
+            finally
+            {
+                limit.Dispose();
+            }
+        });
+        return (null, reading);
+    }
+
+    /// <summary>
+    /// The OCR words for the image, in screen pixels (WinRtOcrReader gives physical screen rects,
+    /// not image ones), and the read's time. Empty when OCR is off, failed, read another window, or
+    /// is not done in time: perception.timeout_ms, and never past slm.vision.capture_timeout_ms less
+    /// a margin, so a slow read cannot cost the image itself (the read goes on and is cached).
+    /// </summary>
+    private async Task<(IReadOnlyList<SlmTextLine> Text, long Ms)> TextForLook((ScreenTextRead? Cached, Task<ScreenTextRead>? Reading)? ocr, nint window, Stopwatch watch)
+    {
+        if (ocr is not { } o) return ([], 0);
+        ScreenTextRead? read = o.Cached;
+        if (read is null && o.Reading is { } reading)
+        {
+            var budget = Math.Min(_data.Config.Perception.TimeoutMs, _data.Config.Slm.Vision.CaptureTimeoutMs - 40) - watch.ElapsedMilliseconds;
+            try
+            {
+                read = budget > 0 ? await reading.WaitAsync(TimeSpan.FromMilliseconds(budget)).ConfigureAwait(false) : null;
+            }
+            catch (Exception)
+            {
+                read = null; // OCR is an aid here: any failure leaves the image without words
+            }
+            if (read is null)
+            {
+                _ = reading.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                Print($"  (OCR for the image: not ready in time, {watch.ElapsedMilliseconds} ms; 6b points without it)");
+                return ([], 0);
+            }
+        }
+        if (read is null || (read.Window != 0 && read.Window != window)) return ([], 0);
+        var lines = read.Lines
+            .Select(l => new SlmTextLine(l.Text, l.Rect, [.. l.Words.Select(w => new SlmTextWord(w.Text, w.Rect))]))
+            .ToList();
+        return (lines, o.Cached is null ? watch.ElapsedMilliseconds : 0);
     }
 
     public VoiceOptions Options { get; set; }
@@ -187,6 +403,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             Times(s.UtteranceId).SpeechStartMs = s.TMs;
             StartScreenRead(s.UtteranceId);
+            ReadSite();
         };
         _speech.OnSpeechEnded += e =>
         {
@@ -208,11 +425,25 @@ public sealed class VoiceSession : IAsyncDisposable
         };
         _speech.OnFinal += speech =>
         {
+            // Step 7 (21 Dec 2026): while an answer is read aloud the microphone hears the assistant itself.
+            // "stop" ends the reading; anything else heard then is not acted on.
+            if (_spoken is { IsSpeaking: true } voice)
+            {
+                if (IsStopWords(speech.Text, _data.Commands)) voice.Stop();
+                _reads.TryRemove(speech.UtteranceId, out _);
+                _times.TryRemove(speech.UtteranceId, out _);
+                Print($"#{speech.UtteranceId} (heard while an answer was read aloud: not acted on)");
+                return;
+            }
             // "stop" while an action runs (review issue 6): straight to Block 8 like the bar's stop
             // button, not behind the action on the worker. Everything else still waits its turn.
-            if (StopsAtOnce(speech, acting: Volatile.Read(ref _acting) > 0, asking: _bus.Pending is not null, _data.Commands))
+            // Also while Part 2 is still working out the last utterance (block 6b can take seconds),
+            // so a stop said then stops it before its intents are sent.
+            var busy = Volatile.Read(ref _acting) > 0 || _understanding.IsBusy;
+            if (StopsAtOnce(speech, acting: busy, asking: _bus.Pending is not null, _data.Commands))
                 _stoppedAtOnce[speech.UtteranceId] = StopAtOnceAsync(speech);
-            Post(() => HeardAsync(speech));
+            var heardIn = Volatile.Read(ref _stopGeneration);
+            Post(() => HeardAsync(speech, heardIn));
         };
         _speech.OnNoSpeech += none => Post(() =>
         {
@@ -224,6 +455,18 @@ public sealed class VoiceSession : IAsyncDisposable
         });
         _speech.OnPartial += partial => Print($"  ... {partial.Text}");
         _speech.OnNotice += notice => Print($"  ({notice})");
+        // 20 Dec 2026. Both come on the keyboard hook's thread, so the work goes elsewhere at once.
+        _speech.OnDiscardAsked += () => ThreadPool.QueueUserWorkItem(_ =>
+            _bar?.Notice(Volatile.Read(ref _lastUtteranceId), PressAgainToDiscard, warning: true, TimeSpan.FromSeconds(_data.Config.Dictation.ConfirmCancelWithinS)));
+        _speech.OnTypeLast += () => ThreadPool.QueueUserWorkItem(_ => TypeLastPressed());
+        _speech.OnUserKey += () => Volatile.Write(ref _lastUserKey, Environment.TickCount64);
+        if (_data.Config.Dictation.LearnCorrections && Options.WavPath is null)
+        {
+            _corrections = new CorrectionWatch(() => UiaWatchedField.Focused(_windows.Platform.Tree), Learn);
+            _speech.OnUserKey += _corrections.OnKey;
+            _speech.OnSpeechStarted += _ => _corrections.Finish();
+        }
+        if (_data.Formatting.Modes.Any(m => m.Sites.Count > 0)) _pipeline.Site = SiteOf;
         _bus.ResultPublished += result =>
         {
             // Each plan step's outcome as its own log line (Phase 0, 10 Dec 2026). Step 1's line
@@ -234,11 +477,16 @@ public sealed class VoiceSession : IAsyncDisposable
                 _log.Write(VoiceLog.StepEntry(planned, result, first ? [] : DrainRepairs()));
             }
             // "stop" ends every queued 6b plan: no later step is sent.
-            if (result.Action == IntentAction.Stop && _pipeline.Escalation.ForgetAll() > 0) Print("  (Block 6b: stop: the rest of the plan is dropped)");
+            if (result.Action == IntentAction.Stop)
+            {
+                Interlocked.Increment(ref _stopGeneration);
+                if (_pipeline.Escalation.ForgetAll() > 0) Print("  (Block 6b: stop: the rest of the plan is dropped)");
+            }
             // Block 6b's planner queue: each step's result sends the next step, bound to a fresh screen.
             if (_pipeline.Escalation.IsQueued(result.IntentId))
             {
-                if (result.Status != ActionStatus.NeedsConfirm) Post(() => NextStepAsync(result));
+                var stepOf = Volatile.Read(ref _stopGeneration);
+                if (result.Status != ActionStatus.NeedsConfirm) Post(() => NextStepAsync(result, stepOf));
             }
             if (result.IntentId == _askedIntentId && result.Status == ActionStatus.Dropped && result.Say is null)
             {
@@ -255,6 +503,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
         Post(FocusMovedAsync); // the mode before the first word
         _worker = Task.Run(WorkAsync);
+        StartTakeoverWatch();
         _speech.Start();
         _focus = new FocusWatcher();
         _focus.Changed += _ => Post(FocusMovedAsync);
@@ -264,6 +513,57 @@ public sealed class VoiceSession : IAsyncDisposable
 
     /// <summary>Runs on the session's worker, after anything queued before it.</summary>
     public void Post(Func<Task> work) => _work.Writer.TryWrite(work);
+
+    // ---- Stops and takeover ------------------------------------------------------------------
+
+    /// <summary>True when a stop came after <paramref name="generation"/> was read.</summary>
+    private bool StoppedSince(int generation) => Volatile.Read(ref _stopGeneration) != generation;
+
+    /// <summary>The physical keyboard (through the talk-key hook) and a mouse hook feed the takeover watch.</summary>
+    private void StartTakeoverWatch()
+    {
+        if (_takeover is null) return;
+        _takeover.TookOver += why => _ = Task.Run(() => TookOverAsync(why));
+        _speech.OnUserKey += () => _takeover.OnKey(injected: false);
+        try
+        {
+            _mouseHook = new LowLevelMouseHook(e =>
+            {
+                if (!_takeover.Armed) return;
+                if (e.Kind == MouseHookKind.Move) _takeover.OnMouseMove(e.Dx, e.Dy, e.Injected);
+                else _takeover.OnMouseButton(e.Injected);
+            });
+            Print($"  Takeover: while what you said is being done, moving the mouse more than {_takeover.TolerancePixels} px, clicking or typing stops it (--takeover-px).");
+        }
+        catch (Exception e)
+        {
+            Print($"  (no mouse hook, {e.Message}: only the keyboard stops an action you take over)");
+        }
+    }
+
+    /// <summary>
+    /// The user moved the mouse, clicked or typed while an utterance was being handled: stop what
+    /// runs (as the stop button does) and let nothing more of it run.
+    /// </summary>
+    private async Task TookOverAsync(string why)
+    {
+        try
+        {
+            Interlocked.Increment(ref _stopGeneration);
+            Print("");
+            Print($"  (you took control: {why}; stopped, and nothing more of what you said runs)");
+            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Paused: you took control.");
+            if (Volatile.Read(ref _acting) > 0 || _pipeline.Escalation.ForgetAll() > 0)
+            {
+                var stop = Pressed(IntentAction.Stop, [], Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
+                Report(await _bus.Publish(stop).ConfigureAwait(false));
+            }
+        }
+        catch (Exception e)
+        {
+            Print($"  ! takeover: {e.GetType().Name}: {e.Message}");
+        }
+    }
 
     /// <summary>Waits for the replayed file's last utterance to be handled (WAV replay only).</summary>
     public async Task DrainAsync()
@@ -284,7 +584,11 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             catch (Exception e)
             {
+                // 17 Dec 2026: an exception here used to end the utterance with nothing done, nothing
+                // on the bar and no log line: the "sometimes nothing happens" with no trace.
                 Print($"  ! {e.GetType().Name}: {e.Message}");
+                _log.Write(VoiceLog.ErrorEntry(Volatile.Read(ref _lastUtteranceId), e));
+                _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Something went wrong, so nothing more was done. Say it again.");
             }
         }
     }
@@ -303,6 +607,7 @@ public sealed class VoiceSession : IAsyncDisposable
             try
             {
                 var snapshot = CaptureSafely();
+                RefreshTextRead(snapshot);
                 // Week 2: a window UI Automation says little about (few named controls, or unnamed
                 // buttons) is read with OCR too, while the user is still speaking.
                 if (AutoOcrWhy(snapshot) is { } why && await OcrFuseAsync(snapshot, why, Times(utteranceId)).ConfigureAwait(false) is { } fused)
@@ -327,8 +632,93 @@ public sealed class VoiceSession : IAsyncDisposable
     /// <summary>Week 2: why to OCR this snapshot at the start of speech (<see cref="OcrTrigger"/>), or null.</summary>
     private string? AutoOcrWhy(ScreenSnapshot snapshot)
     {
-        if (_ocr is null || Options.NoOcr || _mode.Current == Mode.Dictation || OnOwnConsole() is not null) return null;
-        return OcrTrigger.Why(snapshot, _screen.UnnamedCount(snapshot.SnapshotId));
+        if (!OcrOn || _mode.Current == Mode.Dictation || OnOwnConsole() is not null) return null;
+        var p = _data.Config.Perception;
+        return OcrTrigger.Why(snapshot, _screen.UnnamedCount(snapshot.SnapshotId), p.AlwaysFor, p.SparseBelow, p.UnnamedAtLeast);
+    }
+
+    /// <summary>OCR may add targets: a reader, not --no-ocr, perception.enabled.</summary>
+    private bool OcrOn => _ocr is not null && !Options.NoOcr && _data.Config.Perception.Enabled;
+
+    /// <summary>Week 4: the last OCR read, for a snapshot of the same window showing the same controls soon after.</summary>
+    private (string Key, long AtMs, ScreenTextRead Read)? _lastOcr;
+    private readonly Lock _ocrGate = new();
+
+    /// <summary>
+    /// OCR text pointing (17 Dec 2026): the last OCR read of any window, whatever its controls, so
+    /// Block 5 can check that "click the second results" names words on screen. Memory only.
+    /// </summary>
+    private ScreenTextRead? _lastText;
+    private long _lastTextAtMs;
+    private int _textReading; // 1 while a read for text pointing runs
+
+    /// <summary>How old the last read may be for Block 5's check (the words in a document rarely move far).</summary>
+    private const long TextReadMaxAgeMs = 60_000;
+
+    /// <summary>A new read is started at the start of speech when the last read of that window is older than this.</summary>
+    private const long TextReadRefreshMs = 8_000;
+
+    /// <summary>Keeps <paramref name="read"/> as the last read (for the cache and for Block 5's check).</summary>
+    private void Remember(string key, ScreenTextRead read)
+    {
+        lock (_ocrGate)
+        {
+            _lastOcr = (key, _clock.NowMs, read);
+            _lastText = read;
+            _lastTextAtMs = _clock.NowMs;
+        }
+    }
+
+    /// <summary>
+    /// The words of the last OCR read when it is of the window <paramref name="snapshot"/> shows and
+    /// recent, in screen pixels; null otherwise. For <see cref="UnderstandPipeline.ScreenText"/>.
+    /// </summary>
+    private IReadOnlyList<SlmTextLine>? TextOnScreen(ScreenSnapshot snapshot)
+    {
+        var window = _screen.WindowOf(snapshot.SnapshotId);
+        ScreenTextRead? read;
+        lock (_ocrGate)
+        {
+            read = _lastText;
+            if (read is null || _clock.NowMs - _lastTextAtMs > TextReadMaxAgeMs) return null;
+        }
+        if (window == 0 || read.Window != window) return null;
+        return [.. read.Lines.Select(l => new SlmTextLine(l.Text, l.Rect, [.. l.Words.Select(w => new SlmTextWord(w.Text, w.Rect))]))];
+    }
+
+    /// <summary>
+    /// OCR text pointing: while a text field (not a password) has focus, the window is read with OCR
+    /// in the background at the start of speech, at most every few seconds, so that Block 5 can
+    /// tell "click the second results" (a command) from text that happens to start with "click".
+    /// Nothing waits for it; a read that is not done in time leaves Block 5 without it.
+    /// </summary>
+    private void RefreshTextRead(ScreenSnapshot snapshot)
+    {
+        if (!OcrOn || snapshot.FocusedField is not { IsPassword: false } || OnOwnConsole() is not null) return;
+        var window = _screen.WindowOf(snapshot.SnapshotId);
+        if (window == 0) return;
+        lock (_ocrGate)
+        {
+            if (_lastText is { } last && last.Window == window && _clock.NowMs - _lastTextAtMs < TextReadRefreshMs) return;
+        }
+        if (Interlocked.Exchange(ref _textReading, 1) == 1) return;
+        var key = OcrTrigger.ScreenKey(window, snapshot);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var limit = new CancellationTokenSource(_data.Config.Perception.TimeoutMs);
+                Remember(key, await _ocr!.ReadAsync(window, 1, limit.Token).ConfigureAwait(false));
+            }
+            catch (Exception)
+            {
+                // an aid only: Block 5 then judges from the words alone
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _textReading, 0);
+            }
+        });
     }
 
     /// <summary>
@@ -338,18 +728,44 @@ public sealed class VoiceSession : IAsyncDisposable
     /// </summary>
     private async Task<ScreenSnapshot?> OcrFuseAsync(ScreenSnapshot snapshot, string trigger, UtteranceTimes times)
     {
-        if (_ocr is null || Options.NoOcr) return null;
+        if (!OcrOn) return null;
         var window = _screen.WindowOf(snapshot.SnapshotId);
         if (window == 0) return null;
+        var perception = _data.Config.Perception;
         var watch = Stopwatch.StartNew();
+        var key = OcrTrigger.ScreenKey(window, snapshot);
         try
         {
-            var read = await _ocr.ReadAsync(window, 1, CancellationToken.None).ConfigureAwait(false);
+            ScreenTextRead? read = null;
+            var cached = false;
+            lock (_ocrGate)
+            {
+                if (_lastOcr is { } last && last.Key == key && _clock.NowMs - last.AtMs <= perception.CacheMs)
+                {
+                    read = last.Read;
+                    cached = true;
+                }
+            }
+            if (read is null)
+            {
+                // Week 4: a slow read is dropped, so a command never waits long on OCR.
+                using var limit = new CancellationTokenSource(perception.TimeoutMs);
+                var reading = _ocr!.ReadAsync(window, 1, limit.Token);
+                read = await reading.WaitAsync(TimeSpan.FromMilliseconds(perception.TimeoutMs)).ConfigureAwait(false);
+                Remember(key, read);
+            }
             if (_screen.Fuse(snapshot.SnapshotId, read) is not { } fused) return null;
-            var use = new OcrUse(trigger, read.Lines.Count, fused.Fused.Named, fused.Fused.Added, fused.Fused.Covered, read.CaptureMs, read.OcrMs, watch.ElapsedMilliseconds);
+            var use = new OcrUse(cached ? trigger + "_cached" : trigger, read.Lines.Count, fused.Fused.Named, fused.Fused.Added, fused.Fused.Covered,
+                cached ? 0 : read.CaptureMs, cached ? 0 : read.OcrMs, watch.ElapsedMilliseconds);
             times.Ocr = use;
-            Print($"  (OCR, {trigger}: {use.Lines} lines; named {use.Named} unnamed controls, added {use.Added} text targets, {use.Covered} words already known; {use.TotalMs} ms)");
+            Print($"  (OCR, {use.Trigger}: {use.Lines} lines; named {use.Named} unnamed controls, added {use.Added} text targets, {use.Covered} words already known; {use.TotalMs} ms)");
             return fused.Snapshot;
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+        {
+            times.Ocr = new OcrUse(trigger + "_timeout", 0, 0, 0, 0, 0, 0, watch.ElapsedMilliseconds);
+            Print($"  (OCR, {trigger}: slower than {perception.TimeoutMs} ms, went on without it)");
+            return null;
         }
         catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.ExternalException or ArgumentException)
         {
@@ -436,7 +852,8 @@ public sealed class VoiceSession : IAsyncDisposable
 
     // ---- One utterance ---------------------------------------------------------------------
 
-    private async Task HeardAsync(SpeechResult speech)
+    /// <param name="heardIn">The stop generation when the words were heard: after a later stop none of their intents run.</param>
+    private async Task HeardAsync(SpeechResult speech, int heardIn)
     {
         var times = Times(speech.UtteranceId);
         _times.TryRemove(speech.UtteranceId, out _);
@@ -509,13 +926,34 @@ public sealed class VoiceSession : IAsyncDisposable
             return;
         }
 
+        // 20 Dec 2026: "... stop dictation" ends hands-free listening; what came before it is handled as usual.
+        if (speech.Activation == Contracts.Activation.HandsFree && StopPhrase.Strip(speech, _data.Config.Dictation.StopPhrases) is { } before)
+        {
+            _speech.SetHandsFree(false);
+            Print($"  (\"stop dictation\": hands-free off; hold {_speech.TalkKeyName} to talk)");
+            _bar?.Notice(speech.UtteranceId, "Hands-free is off.");
+            if (before.Words.Count == 0)
+            {
+                _reads.TryRemove(speech.UtteranceId, out _);
+                times.ActionDoneMs = _clock.NowMs;
+                _log.Write(VoiceLog.Entry(speech, [], [], times, Options.LogWords));
+                return;
+            }
+            speech = before;
+        }
+
         // Vision lane (Step 2): "click this", "scroll here" said alone, with --gesture: the pointer decides what they mean.
         var deictic = _vision?.MatchDeixis(speech);
 
+        // The held rest of a list goes only with its question: a question no longer open leaves nothing to wait for.
+        DropHeldIfUnasked("the question was not answered");
+        // From here until its last part has run, the user taking the mouse or keyboard stops it.
+        using var watching = _takeover?.Arm();
+        using var understanding = _understanding.Enter(); // a "stop" said meanwhile goes straight to Block 8
         var (snapshot, readMs, waitMs) = await SnapshotFor(speech.UtteranceId).ConfigureAwait(false);
         // Week 2: "click Programmer" and nothing on screen is called that: read the window with OCR
         // and try once more, before Block 6b is asked to guess.
-        if (deictic is null && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null) && _ocr is not null && !Options.NoOcr
+        if (deictic is null && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null) && OcrOn && _data.Config.Perception.SecondChance
             && OnOwnConsole() is null && _pipeline.MissesControl(speech, snapshot)
             && await OcrFuseAsync(snapshot, OcrTrigger.SecondChance, times).ConfigureAwait(false) is { } retried)
         {
@@ -537,7 +975,7 @@ public sealed class VoiceSession : IAsyncDisposable
         // they named was only text on the page; "click Nike" right after worked, as only a command's miss read the page
         // with OCR. Block 6b's first step not on screen gets the same second chance, once.
         if (pointing is null && PlanMissedScreen(results) is { } missed && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null)
-            && _ocr is not null && !Options.NoOcr && OnOwnConsole() is null
+            && OcrOn && _data.Config.Perception.SecondChance && OnOwnConsole() is null
             && await OcrFuseAsync(snapshot, OcrTrigger.SecondChance, times).ConfigureAwait(false) is { } withText)
         {
             snapshot = withText;
@@ -546,6 +984,7 @@ public sealed class VoiceSession : IAsyncDisposable
             _pipeline.NotSent(missed.IntentId);
             results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
         }
+        understanding.Dispose();
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results);
         var actions = new List<ActionResult>();
@@ -553,12 +992,17 @@ public sealed class VoiceSession : IAsyncDisposable
         var windowChanged = false;
         var seen = snapshot; // the screen the last command was read on
         ScreenSnapshot? changedFrom = null; // the window a command that ran moved away from
+        int? heldFrom = null;            // Week 4: an earlier part of this utterance is waiting for a yes
+        var held = new List<Intent>();
+        var notRun = new List<string>(); // parts not sent: a stop (or the user taking over) came after the words
+        var notAskedWhy = new List<string>(); // 21 Dec 2026: why the model was not asked, for the log (no words)
         for (var index = 0; index < results.Count; index++)
         {
             var (decision, understood) = results[index];
             var intent = understood;
             string? notAsked = null;
             if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
+            if (notAsked is not null) notAskedWhy.Add(notAsked);
             foreach (var line in BlockLines.Part2(decision, intent, notAsked)) Print(line);
             if (Options.Json)
             {
@@ -568,6 +1012,13 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print(intent is null ? "(none)" : ContractJson.Serialize(intent, Options.Pretty));
             }
             if (intent is null || !Options.Act) continue;
+            if (heldFrom is not null && intent.Kind != IntentKind.None)
+            {
+                // 16 Dec 2026 (log: "new tab" ran while the "delete" before it waited for a yes): the
+                // parts after a question wait for the answer, in order; a no drops them.
+                held.Add(intent);
+                continue;
+            }
             if (windowChanged && intent.Kind == IntentKind.Command)
             {
                 // "switch to notepad and close it": close is read again on the window now in front
@@ -591,6 +1042,14 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print($"  (next command read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\", snapshot {fresh.SnapshotId}" +
                       $"{(rebound.Target?.Name != intent.Target?.Name ? $": target \"{rebound.Target?.Name}\"" : "")})");
                 intent = rebound;
+            }
+            if (StoppedSince(heardIn))
+            {
+                // Idea from Opensky (16 Dec 2026): what was worked out after a stop must not act.
+                notRun.Add(ContractEnum.ToWire(intent.Action));
+                refused.Add($"{ContractEnum.ToWire(intent.Action)}: stopped before it ran");
+                _pipeline.NotSent(intent.IntentId);
+                continue;
             }
             if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
             {
@@ -624,30 +1083,35 @@ public sealed class VoiceSession : IAsyncDisposable
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status == ActionStatus.Done) changedFrom = seen;
             Report(result);
+            if (snapshot.FocusedField?.IsPassword != true && LostWords(intent, result, _data.Config.Dictation.TypeLastKey) is { } lost)
+            {
+                Print($"  ({lost})");
+                _bar?.Warn(speech.UtteranceId, lost);
+            }
+            if (WhyNothing(intent) is { } nothing)
+            {
+                Print($"  ({nothing})");
+                _bar?.Warn(speech.UtteranceId, nothing);
+            }
             // 16 Dec 2026 (as Voice Access does): a number said takes the numbers down; "show numbers" brings them back.
             // Week 2: numbers drawn for a "which one?" go once anything else is done.
             if (_windows.Platform.Overlay is { IsShown: true } shown && result.Status == ActionStatus.Done
-                && (result.Action == IntentAction.ClickNumber || (shown.Subset is not null && result.Action is not (IntentAction.AskUser or IntentAction.ShowNumbers))))
+                && ((result.Action == IntentAction.ClickNumber && result.StateAfter != "zoomed") || (shown.Subset is not null && result.Action is not (IntentAction.AskUser or IntentAction.ShowNumbers))))
             {
                 shown.Hide();
             }
             if (intent.Kind == IntentKind.Clarify && result.Status == ActionStatus.Done) ShowChoices(intent, snapshot);
-            if (result.Status == ActionStatus.NeedsConfirm && results.Skip(index + 1).Any(r => r.intent is { Kind: not IntentKind.None }))
-            {
-                // 14 Dec 2026: "close calculator, start a new tab": the close asked, and the new tab
-                // went to Calculator before the yes. The rest of the list waits for the answer.
-                _held.AddRange(results.Skip(index + 1).Select(r => r.intent).OfType<Intent>());
-                _heldFor = result.IntentId;
-                Print($"  (the rest of the list, {_held.Count} more, waits for the answer)");
-                break;
-            }
+            if (result.Status == ActionStatus.NeedsConfirm && result.Say?.Key != SayKeys.ConfirmPlanStep) heldFrom = result.IntentId;
         }
+        await AfterDictationAsync(speech, snapshot, results, actions, heardIn).ConfigureAwait(false);
+        if (notRun.Count > 0) Print($"  (not run, stopped after these words were heard: {string.Join(", ", notRun)})");
         // The held rest of a list goes only with its question (a clear new command, a no, the 10 s):
         // stray words from the room leave both waiting (14 Dec 2026).
-        if (_held.Count > 0 && _bus.Pending?.IntentId != _heldFor)
+        DropHeldIfUnasked("their question is gone");
+        if (heldFrom is { } askedId && held.Count > 0)
         {
-            Print($"  (the {_held.Count} held command{(_held.Count == 1 ? "" : "s")} of the last list dropped: their question is gone)");
-            _held.Clear();
+            _held = (askedId, held, heardIn);
+            Print($"  ({held.Count} more part{(held.Count == 1 ? "" : "s")} of what you said wait{(held.Count == 1 ? "s" : "")} for your answer)");
         }
         times.ActionDoneMs = _clock.NowMs;
         if (_mode.Update(snapshot)) Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)})");
@@ -657,7 +1121,13 @@ public sealed class VoiceSession : IAsyncDisposable
               $"-> intent {VoiceLog.Ms(UtteranceTimes.Between(times.TranscriptMs, times.IntentMs))} " +
               $"-> action done {VoiceLog.Ms(UtteranceTimes.Between(times.IntentMs, times.ActionDoneMs))}");
         _planTools.TryRemove(speech.UtteranceId, out var planTools);
-        var logged = VoiceLog.Entry(speech, results, actions, times, Options.LogWords, refused, VoiceLog.Slm(planTools, DrainRepairs()));
+        _looked.TryRemove(speech.UtteranceId, out var looked);
+        _visionDecided.TryRemove(speech.UtteranceId, out var decided);
+        var logged = VoiceLog.Entry(speech, results, actions, times, Options.LogWords, refused, VoiceLog.Slm(planTools, DrainRepairs(), looked is not null || decided is not null
+            ? VoiceLog.Vision(looked, _aimed.TryRemove(speech.UtteranceId, out var aim) ? aim : null,
+                _fastClicks.TryRemove(speech.UtteranceId, out var fast) ? fast : 0,
+                _anchored.TryRemove(speech.UtteranceId, out var anchored) ? anchored : null, decided)
+            : null, SlmModel(results), notAskedWhy));
         if (pointing is not null)
         {
             // Vision lane: the pointing verb (no words), and a vision.deixis line per pointing word.
@@ -825,6 +1295,36 @@ public sealed class VoiceSession : IAsyncDisposable
     public static bool ThumbsUpAnswers(string? reason) =>
         reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys);
 
+    /// <summary>
+    /// 17 Dec 2026: when block 6b was asked and gave nothing to run, why, in words for the bar. The bar
+    /// used to say only "Heard ... Say 'type that' to type it", so a model that timed out or a plan
+    /// that could not be used looked like the words had not been understood, or like nothing at all.
+    /// </summary>
+    public static string? WhyNothing(Intent intent)
+    {
+        if (intent.Kind != IntentKind.None || intent.Args["reason"] is not JsonValue r || !r.TryGetValue<string>(out var reason)) return null;
+        var kind = intent.Args[SlmEscalation.RejectedKindArg] is JsonValue k && k.TryGetValue<string>(out var kk) ? kk : null;
+        // "Think more" (21 Dec 2026): the offer to think it over goes after the reason.
+        var offer = intent.Args[SlmEscalation.ThinkOfferedArg] is not null ? $" {SlmEscalation.ThinkOfferLine}" : "";
+        return reason switch
+        {
+            SlmEscalation.ReasonUnavailable when kind == SlmEscalation.RejectedKind.Error => "Something went wrong working that out, so nothing was done. Say it again.",
+            SlmEscalation.ReasonUnavailable => "The language model did not answer in time, so nothing was done. Say it again.",
+            SlmEscalation.ReasonInvalid when kind == SlmEscalation.RejectedKind.NotOnScreen => "Couldn't find that on the screen, so nothing was done.",
+            SlmEscalation.ReasonInvalid when kind == SlmEscalation.RejectedKind.CutOff => "Didn't get that, so nothing was done. Try saying it another way.",
+            SlmEscalation.ReasonInvalid => "Couldn't work out the steps for that, so nothing was done. Try saying it another way.",
+            _ => null,
+        } is { } why ? why + offer : null;
+    }
+
+    /// <summary>Talk and act (21 Dec 2026): an answer stays on the bar 4 s plus a third of a second a word, at most 20 s.</summary>
+    public static TimeSpan AnswerHold(string answer) =>
+        TimeSpan.FromSeconds(Math.Min(20, 4 + answer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length / 3.0));
+
+    /// <summary>Two models (17 Dec 2026): the model block 6b used for this utterance (its intent's args.model), or null when 6b was not asked.</summary>
+    private static string? SlmModel(IReadOnlyList<(ModeDecision decision, Intent? intent)> results) =>
+        results.Select(r => r.intent).FirstOrDefault(i => i?.Args["source"]?.GetValue<string>() == "slm")?.Args["model"]?.GetValue<string>();
+
     /// <summary>The repair rules that fired since the last log line took them.</summary>
     private List<string> DrainRepairs()
     {
@@ -881,21 +1381,43 @@ public sealed class VoiceSession : IAsyncDisposable
     /// when the step ran, so a new window has drawn its controls), then send the next step, a
     /// repair, or say where the plan stopped.
     /// </summary>
-    private async Task NextStepAsync(ActionResult result)
+    /// <param name="stepOf">The stop generation when the step's result came: after a later stop nothing more is sent.</param>
+    private async Task NextStepAsync(ActionResult result, int stepOf)
     {
+        using var watching = _takeover?.Arm();
         if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
-        var snapshot = CaptureSafely();
-        Prepare(snapshot);
-        var last = snapshot;
-        // 17 Dec 2026: a step whose control is not drawn yet (a website loading) has the screen read again until it is.
-        var next = await _pipeline.NextStepAsync(result, snapshot, default, _ =>
+        if (StoppedSince(stepOf))
         {
-            var again = CaptureSafely();
-            Prepare(again);
-            last = again;
-            return Task.FromResult(again);
-        }).ConfigureAwait(false);
-        if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop, last));
+            _pipeline.Escalation.ForgetAll();
+            Print("  (Block 6b: stopped, so the next step is not asked for)");
+            return;
+        }
+        PlanNext next;
+        try
+        {
+            var snapshot = CaptureSafely();
+            Prepare(snapshot);
+            var last = snapshot;
+            using var thinking = _understanding.Enter();
+            // 17 Dec 2026: a step whose control is not drawn yet (a website loading) has the screen read again until it is.
+            next = await _pipeline.NextStepAsync(result, snapshot, default, _ =>
+            {
+                var again = CaptureSafely();
+                Prepare(again);
+                last = again;
+                return Task.FromResult(again);
+            }).ConfigureAwait(false);
+            if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop, last));
+        }
+        catch (Exception e)
+        {
+            // 17 Dec 2026: the rest of a plan used to vanish without a word when this threw.
+            _pipeline.Escalation.ForgetAll();
+            Print($"  ! Block 6b, next step: {e.GetType().Name}: {e.Message}");
+            _log.Write(VoiceLog.ErrorEntry(result.UtteranceId, e));
+            _bar?.Notice(result.UtteranceId, "Stopped: something went wrong before the next step.", warning: true);
+            return;
+        }
         if (next.Notice is { } notice)
         {
             Print($"  Block 6b: {notice}");
@@ -905,14 +1427,21 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             Print($"  Block 6b: {said}"); // Phase 4
         }
-        await SendStepsAsync(next.Intents, "next step").ConfigureAwait(false);
+        await SendStepsAsync(next.Intents, "next step", stepOf).ConfigureAwait(false);
     }
 
     /// <summary>Sends a plan's next intents through Block 8, one at a time, never onto this console.</summary>
-    private async Task SendStepsAsync(IReadOnlyList<Intent> intents, string what)
+    private async Task SendStepsAsync(IReadOnlyList<Intent> intents, string what, int stepOf)
     {
         foreach (var intent in intents)
         {
+            if (StoppedSince(stepOf))
+            {
+                _pipeline.Escalation.ForgetAll();
+                _pipeline.NotSent(intent.IntentId);
+                Print($"  (Block 6b: stopped, so the {what} is not sent: {ContractEnum.ToWire(intent.Action)})");
+                return;
+            }
             Print($"  Block 6b  {what}: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}");
             if (Options.Json)
             {
@@ -960,64 +1489,10 @@ public sealed class VoiceSession : IAsyncDisposable
         };
     }
 
-    /// <summary>Hands the answer to Block 8; the result it gave, or null when nothing was waiting.</summary>
-    /// <summary>The rest of a spoken list, after a part of it asked: run once the yes has acted.</summary>
-    private readonly List<Intent> _held = [];
-
-    /// <summary>The intent whose question the held commands wait on.</summary>
-    private int _heldFor;
-
     /// <summary>
-    /// The answer to a list part's question came: after a yes that acted, the held commands run in
-    /// order, each read again on the window now in front, stopping again at the next question;
-    /// after a no or a failure they are dropped.
+    /// Hands the answer to Block 8; the result it gave, or null when nothing was waiting. The parts of a list held
+    /// for the answer are dropped with a no; after a yes the caller runs them (<see cref="RunHeldAsync"/>).
     /// </summary>
-    private async Task RunHeldAsync(ActionResult answered, List<ActionResult> results)
-    {
-        if (_held.Count == 0) return;
-        if (answered.Status is not (ActionStatus.Done or ActionStatus.Already))
-        {
-            Print($"  (the rest of the list, {_held.Count} more, dropped: {ContractEnum.ToWire(answered.Status)})");
-            _held.Clear();
-            return;
-        }
-        while (_held.Count > 0)
-        {
-            var intent = _held[0];
-            _held.RemoveAt(0);
-            await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
-            var fresh = CaptureSafely();
-            Prepare(fresh);
-            intent = intent.Kind == IntentKind.Command ? _pipeline.Rebind(intent, fresh) : intent;
-            Print($"  (held command {ContractEnum.ToWire(intent.Action)}, read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\")");
-            if (ActsOnForeground(intent.Action) && OnOwnConsole() is not null)
-            {
-                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
-                _pipeline.NotSent(intent.IntentId);
-                continue;
-            }
-            Interlocked.Increment(ref _acting);
-            ActionResult result;
-            try
-            {
-                result = await _bus.Publish(intent).ConfigureAwait(false);
-            }
-            finally
-            {
-                Interlocked.Decrement(ref _acting);
-            }
-            Settle(result);
-            results.Add(result);
-            Report(result);
-            if (result.Status == ActionStatus.NeedsConfirm)
-            {
-                _heldFor = result.IntentId;
-                if (_held.Count > 0) Print($"  (the rest of the list, {_held.Count} more, waits for the answer)");
-                return;
-            }
-        }
-    }
-
     private async Task<ActionResult?> AnswerAsync(bool yes)
     {
         if (!yes)
@@ -1029,6 +1504,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 Report(rejected);
             }
             _askedIntentId = null;
+            DropHeld("you said no");
             return rejected;
         }
         var asked = _bus.Pending; // a near miss's yes teaches its wording (15 Dec 2026)
@@ -1056,7 +1532,93 @@ public sealed class VoiceSession : IAsyncDisposable
             return confirmed;
         }
         Print("  (nothing is waiting for a yes any more)");
+        DropHeld("the question had expired");
         return null;
+    }
+
+    /// <summary>
+    /// The parts of an utterance after one that asked first, waiting for the answer (14 Dec 2026: "close calculator,
+    /// start a new tab": the close asked, and the new tab went to Calculator before the yes), and the stop
+    /// generation the words were heard in.
+    /// </summary>
+    private (int AskedIntentId, List<Intent> Intents, int Generation)? _held;
+
+    /// <summary>Drops the held parts, saying why; Part 2's state goes back to before them.</summary>
+    private void DropHeld(string why)
+    {
+        if (_held is not { } held) return;
+        _held = null;
+        NotRun(held.Intents, why);
+    }
+
+    /// <summary>Drops the held parts when the question they wait on is not the one open now.</summary>
+    private void DropHeldIfUnasked(string why)
+    {
+        if (_held is { } held && _bus.Pending?.IntentId != held.AskedIntentId) DropHeld(why);
+    }
+
+    private void NotRun(IEnumerable<Intent> intents, string why)
+    {
+        var dropped = intents.ToList();
+        foreach (var intent in dropped) _pipeline.NotSent(intent.IntentId);
+        Print($"  (not run, {why}: {string.Join(", ", dropped.Select(i => ContractEnum.ToWire(i.Action)))})");
+    }
+
+    /// <summary>
+    /// The answer to a list part's question came: after a yes that acted, the held parts run in order, each read
+    /// again on the window now in front, and one that asks first holds the rest again. After a failure, or a stop
+    /// or takeover since the words were heard, they are dropped.
+    /// </summary>
+    private async Task RunHeldAsync(ActionResult answered, List<ActionResult> results)
+    {
+        if (_held is not { } held || held.AskedIntentId != answered.IntentId) return;
+        if (_bus.Pending?.IntentId == held.AskedIntentId) return; // the same question again: they go on waiting
+        _held = null;
+        if (answered.Status is not (ActionStatus.Done or ActionStatus.Already))
+        {
+            NotRun(held.Intents, $"the step before did not work ({ContractEnum.ToWire(answered.Status)})");
+            return;
+        }
+        for (var i = 0; i < held.Intents.Count; i++)
+        {
+            // The yes, and the step it answered, came after the words: a new window gets a moment to draw.
+            await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+            // 17 Dec 2026 (review): a stop or a takeover since the words were heard drops what waited.
+            if (StoppedSince(held.Generation))
+            {
+                NotRun(held.Intents.Skip(i), "stopped since");
+                return;
+            }
+            var fresh = CaptureSafely();
+            Prepare(fresh);
+            var intent = held.Intents[i].Kind == IntentKind.Command ? _pipeline.Rebind(held.Intents[i], fresh) : held.Intents[i];
+            Print($"  (held command {ContractEnum.ToWire(intent.Action)}, read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\")");
+            if (ActsOnForeground(intent.Action) && OnOwnConsole() is not null)
+            {
+                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
+                _pipeline.NotSent(intent.IntentId);
+                continue;
+            }
+            Interlocked.Increment(ref _acting);
+            ActionResult result;
+            try
+            {
+                result = await _bus.Publish(intent).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _acting);
+            }
+            Settle(result);
+            results.Add(result);
+            Report(result);
+            if (result.Status == ActionStatus.NeedsConfirm && i + 1 < held.Intents.Count)
+            {
+                _held = (result.IntentId, held.Intents.Skip(i + 1).ToList(), held.Generation);
+                Print($"  ({held.Intents.Count - i - 1} more wait for your answer)");
+                return;
+            }
+        }
     }
 
     // ---- Block 11's buttons ------------------------------------------------------------------
@@ -1076,6 +1638,175 @@ public sealed class VoiceSession : IAsyncDisposable
         }
         if (await AnswerAsync(yes).ConfigureAwait(false) is { } given) await RunHeldAsync(given, []).ConfigureAwait(false);
     });
+
+    // ---- After a dictation (20 Dec 2026) -----------------------------------------------------------
+
+    private CorrectionWatch? _corrections;
+    private readonly CorrectionPairs _pairs = new(CorrectionPairs.DefaultPath);
+    private long _lastUserKey;
+
+    /// <summary>How long a key can still keep Enter from being pressed (dictation.press_enter_in).</summary>
+    private static readonly TimeSpan EnterDelay = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// The utterance ended with dictated words that arrived: the field is watched for corrections, and
+    /// in the apps of dictation.press_enter_in Enter is pressed unless the user touches a key first.
+    /// Enter only for push-to-talk: hands-free speech ends at every pause.
+    /// </summary>
+    private async Task AfterDictationAsync(SpeechResult speech, ScreenSnapshot snapshot,
+        IReadOnlyList<(ModeDecision decision, Intent? intent)> results, List<ActionResult> actions, int heardIn)
+    {
+        if (results.Count == 0 || results[^1].intent is not { Kind: IntentKind.Dictation, Action: IntentAction.TypeText } last) return;
+        if (actions.Count == 0 || actions[^1] is not { Status: ActionStatus.Done } done || done.IntentId != last.IntentId) return;
+        if (snapshot.FocusedField is { IsPassword: true }) return;
+        var process = Path.GetFileNameWithoutExtension(snapshot.FocusedApp.Process);
+        if (_data.Config.Dictation.PressEnterIn.Contains(process) && speech.Activation == Contracts.Activation.PushToTalk)
+        {
+            var typedAt = Environment.TickCount64;
+            var window = _windows.Platform.Windows.Foreground();
+            await Task.Delay(EnterDelay).ConfigureAwait(false);
+            if (Volatile.Read(ref _lastUserKey) >= typedAt || StoppedSince(heardIn) || _windows.Platform.Windows.Foreground() != window)
+            {
+                Print("  (Enter not pressed: a key was pressed, or another window came in front)");
+                return;
+            }
+            var enter = Pressed(IntentAction.PressKeys, new JsonObject { ["keys"] = new JsonArray("enter") }, speech.UtteranceId, snapshot.SnapshotId, _clock.NowMs)
+                with { Source = IntentSource.Speech };
+            var result = await _bus.Publish(enter).ConfigureAwait(false);
+            actions.Add(result);
+            Report(result);
+            return; // sent: there is nothing left to correct
+        }
+        if (snapshot.FocusedField?.Kind is not FieldKind.Terminal && last.Args["text"]?.GetValue<string>() is { } text) _ = _corrections?.Typed(text);
+    }
+
+    /// <summary>The user changed dictated words: a fix made twice becomes vocabulary. Never logs the words.</summary>
+    private void Learn(string before, string inserted, string after)
+    {
+        var found = Corrections.Find(before, inserted, after);
+        if (found.Count == 0) return;
+        foreach (var fix in _pairs.Record(found))
+        {
+            if (!_data.Formatting.User.Add(fix.Term, [fix.Heard], learned: true)) continue;
+            Print($"  (learnt a word from your corrections: \"vocabulary\" lists them)");
+            _bar?.Notice(Volatile.Read(ref _lastUtteranceId), $"Learnt “{fix.Term}”.");
+        }
+    }
+
+    private Task<string?> _site = Task.FromResult<string?>(null);
+
+    /// <summary>At the start of speech in a browser: the page's host, for formatting.yaml modes. In the background.</summary>
+    private void ReadSite()
+    {
+        if (_pipeline.Site is null) return;
+        var window = _windows.Platform.Windows.Foreground();
+        _site = Task.Run(() =>
+        {
+            try
+            {
+                return DictationMode.Browsers.Contains(_windows.Platform.Windows.ProcessName(_windows.Platform.Windows.ProcessIdOf(window)))
+                    ? DictationMode.HostOf(_windows.Platform.Tree.PageAddress(window)) : null;
+            }
+            catch (Exception)
+            {
+                return null; // the window went, or the browser does not answer: the app's own mode
+            }
+        });
+    }
+
+    /// <summary>The last site read; waits a moment for one still being read.</summary>
+    private string? SiteOf(ScreenSnapshot screen) => _site.Wait(TimeSpan.FromMilliseconds(150)) ? _site.Result : null;
+
+    /// <summary>vocabulary; vocabulary add Raunak = rownak, ronak; remove Raunak; import file; export file.</summary>
+    public Task VocabularyAsync(string arg)
+    {
+        var user = _data.Formatting.User;
+        var parts = arg.Split(' ', 2, StringSplitOptions.TrimEntries);
+        var rest = parts.Length > 1 ? parts[1].Trim('"') : "";
+        try
+        {
+            switch (parts[0].ToLowerInvariant())
+            {
+                case "add" when rest.Split('=', 2, StringSplitOptions.TrimEntries) is var add && add[0].Length is > 0 and <= UserVocabulary.MaxTermChars:
+                    var spellings = add.Length > 1 ? add[1].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+                    Print(user.Add(add[0], spellings) ? $"  Vocabulary: {add[0]} added." : $"  Vocabulary: {add[0]} was there already.");
+                    break;
+                case "remove" when rest.Length > 0:
+                    Print(user.Remove(rest) ? $"  Vocabulary: {rest} removed." : $"  Vocabulary: no {rest} among your own words.");
+                    break;
+                case "import" when rest.Length > 0:
+                    if (new FileInfo(rest).Length > HexWords.MaxBytes) throw new InvalidDataException("The file is larger than 8 MB.");
+                    var read = HexWords.Read(File.ReadAllBytes(rest));
+                    var added = read.Terms.Count(t => user.Add(t.Term, t.SoundsLike));
+                    Print($"  Vocabulary: {added} of {read.Terms.Count} words were new{(read.Skipped.Count > 0 ? $"; {read.Skipped.Count} entries skipped:" : ".")}");
+                    foreach (var why in read.Skipped.Take(10)) Print($"    {why}");
+                    break;
+                case "export" when rest.Length > 0:
+                    using (var file = new StreamWriter(new FileStream(rest, FileMode.CreateNew))) file.Write(HexWords.Write(user.Terms)); // never over another file
+                    Print($"  Vocabulary: {user.Terms.Count} words written to {Path.GetFullPath(rest)}.");
+                    break;
+                case "":
+                    Print($"  Your own words ({user.Terms.Count}; {_data.Formatting.Vocabulary.Count} more in data\\formatting.yaml):");
+                    foreach (var t in user.Terms) Print($"    {t.Term}{(t.SoundsLike.Count > 0 ? $" (heard as {string.Join(", ", t.SoundsLike)})" : "")}{(t.Learned ? ", learnt" : "")}");
+                    if (user.Problem is { } problem) Print($"    {problem}");
+                    break;
+                default:
+                    Print("  vocabulary | vocabulary add Raunak = rownak, ronak | remove <word> | import <file.hexwords> | export <file.hexwords>");
+                    break;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            Print($"  Vocabulary: {e.Message}");
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>A key during a long press of the talk key (dictation.confirm_cancel).</summary>
+    public const string PressAgainToDiscard = "Press again to discard what you said.";
+
+    /// <summary>The type-last shortcut (dictation.type_last_key): the last dictation into the window in front.</summary>
+    public void TypeLastPressed() => Post(async () =>
+    {
+        var id = Volatile.Read(ref _lastUtteranceId);
+        Print("");
+        Print("  (the shortcut: type the last dictation again)");
+        var snapshot = _screen.CaptureFocus();
+        var pressed = new SpeechResult
+        {
+            TMs = _clock.NowMs, UtteranceId = Math.Max(1, id), Text = "", Confidence = 1, Words = [], Activation = Contracts.Activation.PushToTalk,
+            EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 0, LatencyMs = 0, Model = "",
+        };
+        if (!Options.Act) return;
+        if (OnOwnConsole() is not null || _pipeline.TypeAgain(pressed, snapshot, IntentSource.Key) is not { } intent)
+        {
+            _bar?.Notice(id, OnOwnConsole() is null ? "Nothing dictated yet." : "Not typed: the voice console is in front.");
+            return;
+        }
+        Report(await _bus.Publish(intent).ConfigureAwait(false));
+    });
+
+    /// <summary>history: the last dictations; history clear: forgets them.</summary>
+    public Task HistoryAsync(string arg)
+    {
+        if (arg == "clear")
+        {
+            _pipeline.History.Clear();
+            Print("  History: cleared.");
+            return Task.CompletedTask;
+        }
+        var entries = _pipeline.History.Entries;
+        Print(entries.Count == 0 ? "  History: nothing dictated yet." : $"  History ({entries.Count}, newest first; \"history clear\" forgets them):");
+        for (var i = 0; i < entries.Count; i++) Print($"    {i + 1}. {entries[i].At.ToLocalTime():HH:mm} {entries[i].App}: {entries[i].Text.Replace("\n", " / ")}");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What to tell the user when dictated words did not arrive; null when they did, or when the bar already says where they are.</summary>
+    public static string? LostWords(Intent intent, ActionResult result, string shortcut) =>
+        intent is { Kind: IntentKind.Dictation, Action: IntentAction.TypeText } && result.Status is ActionStatus.Blocked or ActionStatus.Failed
+            && result.Say?.Key != SayKeys.TypedToClipboard
+            ? $"Not typed. Say \"type that again\"{(shortcut.Length > 0 ? $" or press {VoicePc.Activation.Input.KeyShortcut.Parse(shortcut).Name}" : "")} where you want it."
+            : null;
 
     /// <summary>
     /// Feedback experiment 1: the panel's 🗑 on a typed word. On the session's worker, in order with
@@ -1404,7 +2135,10 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _spoken?.Dispose();
         _focus?.Dispose();
+        _mouseHook?.Dispose();
+        _corrections?.Dispose();
         SlmRepairs.Fired -= _onRepair;
         await _speech.DisposeAsync().ConfigureAwait(false);
         _work.Writer.TryComplete();

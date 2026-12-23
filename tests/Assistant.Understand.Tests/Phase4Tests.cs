@@ -45,9 +45,9 @@ public class Phase4Tests
         }
     }
 
-    private static async Task<(Run Run, Intent Intent)> Say(Answers assist, string line, FakeApp app = FakeApp.Word)
+    private static async Task<(Run Run, Intent Intent)> Say(Answers assist, string line, FakeApp app = FakeApp.Word, UnderstandData? data = null)
     {
-        var run = new Run(app: app, assist: assist);
+        var run = new Run(app: app, assist: assist, data: data);
         run.Screen.SetFieldFocused(false);
         var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
         var intent = Assert.Single(results).intent!;
@@ -87,7 +87,7 @@ public class Phase4Tests
 
         Assert.Empty(next.Intents);
         Assert.Single(assist.Requests); // typing again could double the text
-        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text.", next.Notice);
+        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text. Should I think more about it? Say yes.", next.Notice);
         Assert.Equal(SayKeys.PlanStopped, next.Say!.Key);
         Assert.Equal(2, next.Say.Args["step"]!.GetValue<int>());
         Assert.Equal(3, next.Say.Args["of"]!.GetValue<int>());
@@ -138,7 +138,7 @@ public class Phase4Tests
     {
         var hold = new TaskCompletionSource();
         var assist = new Answers([Call("open_app", """{"app":"calculator"}"""), Call("window", """{"action":"maximize"}""")]) { Hold = hold };
-        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95");
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95", data: Run.PlannerOnly); // slm.cover_all waits for the whole plan
 
         Assert.Equal(IntentAction.OpenApp, first.Action);
         Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
@@ -163,7 +163,7 @@ public class Phase4Tests
             Hold = hold,
             FirstStreamed = Call("open_app", """{"app":"calculator"}"""),
         };
-        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95");
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95", data: Run.PlannerOnly);
         Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
 
         var waiting = Next(run, Result(first, ActionStatus.Done));
@@ -247,14 +247,14 @@ public class Phase4Tests
             Hold = hold,
             FirstStreamed = Call("open_app", """{"app":"calculator"}"""),
         };
-        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95");
+        var (run, first) = await Say(assist, "bring up the calculator for me and make it really big | 0.95", data: Run.PlannerOnly);
         Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
         hold.SetResult();
 
         var end = await Next(run, Result(first, ActionStatus.Done));
 
         Assert.Empty(end.Intents);
-        Assert.Equal("Only step 1 ran: the rest of the plan started with another step.", end.Notice);
+        Assert.Equal($"Only step 1 ran: the rest of the plan started with another step. {SlmEscalation.ThinkOfferLine}", end.Notice);
         Assert.Equal(new PlanStop(first.IntentId, 1, 1, "open_app", "rest_other_start"), end.Stop);
     }
 
@@ -420,7 +420,7 @@ public class AskedForTests
     public async Task A_plan_that_only_opened_the_page_for_a_state_plans_the_rest(string words, int calls)
     {
         var assist = new Answers([SlmTools.Call("open", JsonValue.Create("""{"target":"night light"}"""))], []);
-        var run = new Run(app: FakeApp.Outlook, assist: assist);
+        var run = new Run(app: FakeApp.Outlook, assist: assist, data: Run.PlannerOnly);
         run.Screen.SetFieldFocused(false);
         var first = Assert.Single(await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current)).intent!;
         Assert.Equal(IntentAction.Open, first.Action);
@@ -458,7 +458,7 @@ public class MenuFollowUpTests
     public async Task A_menu_opened_for_a_part_of_the_window_is_followed_up(string words, int calls)
     {
         var assist = new Answers([SlmTools.Call("click", JsonValue.Create("""{"name":"Send"}"""))], []);
-        var run = new Run(app: FakeApp.Outlook, assist: assist);
+        var run = new Run(app: FakeApp.Outlook, assist: assist, data: Run.PlannerOnly);
         run.Screen.SetFieldFocused(false);
         var first = Assert.Single(await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current)).intent!;
         var done = new ActionResult

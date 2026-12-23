@@ -244,3 +244,40 @@ vocabulary:
   - { written: ChatGPT, spoken: [chat gpt, chat g p t] }
   - { written: .NET, spoken: [dot net] }
   - { written: C#, spoken: [c sharp, see sharp] }
+
+# Tech terms (20 Dec 2026; the list and its rules come from Hex, MIT, (c) 2026 Christopher Langton).
+# Letters said one by one join into a term ("a p i" -> API), and a word that is never English gets its
+# usual spelling ("github" -> GitHub). Never in code fields and terminals. enabled: false turns it off.
+tech_terms:
+  enabled: true
+  terms: [API, AWS, CI, CI/CD, CLI, CPU, CSS, DNS, GIF, GPU, GitHub, GitLab, HTML, HTTP, HTTPS, IDE, IP, JSON, JWT,
+    JavaScript, LLM, MCP, PDF, PR, QA, SDK, SQL, SSH, SSL, TCP, TLS, TOML, TUI, TypeScript, UDP, UI, URL, UUID, UX,
+    VPN, YAML, iOS, iPadOS, macOS, npm]
+  # Also ordinary words or commands ("id", "ram", "cd"): only from letters said one by one.
+  letters_only: [CD, ID, OS, RAM]
+  plurals: [API, CD, CLI, CPU, GIF, GPU, ID, IP, JWT, LLM, PDF, PR, SDK, TUI, UI, URL, UUID, VPN]
+  # Real words that are only written as the term when the term is on screen too.
+  on_screen:
+    - { written: SQL, spoken: [sequel] }
+    - { written: JSON, spoken: [jason] }
+    - { written: GIF, spoken: [jif] }
+    - { written: YAML, spoken: [yamel, yammel] }
+
+# Dictation modes (20 Dec 2026): how dictation is written in some apps (process names) or on some
+# websites (hosts, read from the browser's page address; that address is only read when a mode names
+# a site). The first mode that fits counts, a site before an app; where none fits, understand.yaml
+# dictation_style decides, as before. "clean mode" / "verbatim mode" said aloud still win.
+#   style: clean (fillers and repeats go, numbers and names formatted) or verbatim (as spoken);
+#          left out: as dictation_style says.
+#   full_stop: false   no full stop added or kept at the end (say "full stop" to get one)
+#   capital: false     the first word gets no capital ("git status"); API, iPhone and I keep theirs
+# Set modes: [] to turn them off.
+modes:
+  - { name: terminal, apps: [WindowsTerminal, cmd, powershell, pwsh, conhost, OpenConsole, alacritty, wezterm-gui, mintty],
+      style: verbatim, full_stop: false, capital: false }
+  - { name: code, apps: [Code, devenv, cursor, rider64, idea64, pycharm64], style: verbatim }
+  - { name: email, apps: [OUTLOOK, olk, thunderbird], sites: [mail.google.com, outlook.live.com, outlook.office.com], style: clean }
+  - { name: chat, apps: [slack, ms-teams, Teams, Discord, WhatsApp, Telegram], sites: [web.whatsapp.com, app.slack.com,
+      teams.microsoft.com, discord.com, web.telegram.org], style: clean }
+  # Notes word for word: empty, so note apps stay clean as they were. For example apps: [Obsidian, ONENOTE].
+  - { name: notes, apps: [], style: verbatim }

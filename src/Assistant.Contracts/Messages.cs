@@ -160,6 +160,17 @@ public sealed record ControlInfo(
     public double? SourceConfidence { get; init; }
 }
 
+/// <summary>One open window: the app, and the title without the app's name ("" when there is nothing else). Minimized is left out when it is not.</summary>
+public sealed record OpenWindow(string App, string Title)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Minimized { get; init; }
+
+    /// <summary>1 for the window used or hidden last before the one in front, 2 for the one before it. Left out when it is not known to have been used.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Recent { get; init; }
+}
+
 /// <summary>screen.snapshot: what is on screen right now.</summary>
 public sealed record ScreenSnapshot : IContractMessage
 {
@@ -183,6 +194,20 @@ public sealed record ScreenSnapshot : IContractMessage
     /// <summary>Optional (Phase 3, 10 Dec 2026): which of <see cref="OpenApps"/> are minimised.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? MinimizedApps { get; init; }
+
+    /// <summary>
+    /// Optional (19 Dec 2026, the short planner): the open windows, the one in front first, at most 10. Block 6b
+    /// shows them to the model so "go back to my note" can name the app that has the note.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OpenWindow>? OpenWindows { get; init; }
+
+    /// <summary>
+    /// Optional (screen perception, Week 3, 16 Dec 2026): true while the mouse grid is on screen: a
+    /// spoken number then means grid cell 1-9, not control c&lt;number&gt;. Left out otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? GridShown { get; init; }
 }
 
 // ---- Inside Part 2 (logs only, but tests assert on it) -------------------------------------

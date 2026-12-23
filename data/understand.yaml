@@ -356,9 +356,12 @@ capitalize:
 # words or phrases always asks first, at any confidence ("click send" -> "Send?"). Whole words
 # only: "Sent Items" and "PayPal" do not match. close_window and risky keys always ask too.
 # "don't save": the "Save changes?" prompt's button that throws the work away (Word, Notepad, Excel).
+# 18 Dec 2026 (desktop bench: "could you shut this notepad tab for me" clicked a tab's Close without a
+# question; goal bench: OneDrive's "Start backup" was planned): close and backup ask first too.
 risk_words: [send, delete, remove, discard, erase, wipe, pay, buy, purchase, order, checkout,
              check out, submit, sign out, log out, logout, sign off, uninstall, reset, publish,
-             post, transfer, unsubscribe, empty trash, empty recycle bin, "don't save", do not save]
+             post, transfer, unsubscribe, empty trash, empty recycle bin, "don't save", do not save,
+             close, start backup, back up, backup]
 
 # Block 6b: in command mode, when the grammar gives kind none, ask a small on-device language
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.
@@ -369,10 +372,94 @@ slm:
   # steps run one at a time, each on a fresh screen, with one repair if a step fails. When the server
   # has no tool_model (Phi-4-mini is served), 6b picks one command from a numbered menu with model instead.
   model: phi-4-mini             # the menu model: an alias, looked up in /models
-  tool_model: qwen3-4b          # looked up in /models: OpenVINO/Qwen3-4B-int8-ov (the default since 17 Dec 2026) or -int4-ov
+  # Looked up in /models, best first: the first one served plans from text. Two models instead
+  # (17 Dec 2026, measured mixed: Qwen3-4B missed "make the text bigger"): tool_model: qwen3-4b, qwen3.5-4b
+  # with ovms-gpu.ps1 -Model Both; text then goes to Qwen3-4B and pictures to slm.vision.model.
+  # qwen3-4b is OpenVINO/Qwen3-4B-int8-ov (ovms-gpu.ps1's choice since 17 Dec 2026 when Qwen3.5-4B is not downloaded) or -int4-ov.
+  tool_model: qwen3.5-4b, qwen3-4b
   tool_timeout_ms: 4000         # a tool-call answer is JSON, not one token (field runs: 0.6-2 s warm)
   cold_tool_timeout_ms: 15000   # until the server has answered once: the first request compiles the model on the GPU (third run, 10 Dec: 4 s timed out)
-  max_plan_steps: 8             # more steps than this reject the whole plan
+  max_plan_steps: 10             # more steps than this reject the whole plan
+  # 17 Dec 2026 (log: 6b waited 20-50 s for a server that had stopped answering, and every command
+  # said meanwhile queued behind it): a warm planner request with no first call by this time fails
+  # (an image adds vision.extra_timeout_ms; a cold server gets cold_tool_timeout_ms instead) ...
+  first_call_timeout_ms: 10000
+  # ... and one utterance (or one plan step) never spends more than this in block 6b in all: OCR,
+  # the plan, a second plan with the image, aims, one corrected answer. Then nothing is done and
+  # the bar says the model took too long.
+  plan_budget_ms: 15000
+  # Phase 1 of "Reliable planning with Qwen3.5-4B" (17 Dec 2026). plan_cache and tool_subset are off until the
+  # benches show they help; related_clicks, cover_all, goal_agent and recipes are on since 19 Dec 2026 (goal bench all-on7: 98 of 126): dotnet run --project src/Assistant.Bench -c Release -- planner|goals --set <key>=<value>
+  plan_cache: false             # a plan that ran to the end is used again for the same words on the same kind of screen, with no model call
+  example_count: 3              # plan examples (data/plan-examples.yaml, nearest by BM25) sent with each request, 0 to 8
+  tool_subset: false            # the ui_* tools only when the screen has named controls they can use
+  recent_commands: always       # always | when_referenced (only when the words point back: "again", "that", "undo") | never
+  related_clicks: true          # goal fixes: a click on a control that shares no word with what was said is left out ("Start backup" for "get rid of the old file")
+  cover_all: true               # goal fixes: a plan with fewer steps than the parts said ("open notepad then type hello and save") is asked for once more
+  stream_lines: true            # v2 (21 Dec 2026, from Qwen-Agent): the plan is streamed and a safe first line starts while the rest is written
+  # 21 Dec 2026: the short planner may think before its steps. off | capped (at most think_tokens of thinking, then its
+  # notes go with a second request that does not think) | full. Thinking requests are not streamed. Being measured.
+  think: off
+  think_tokens: 160
+  think_for: talk               # talk: only words that look like a question, small talk or a request to write | all
+  think_timeout_ms: 30000       # added to the planner's time limit when it thinks
+  # 21 Dec 2026: the planner is told the last 3 things said and what came of them ("open notepad" - open notepad),
+  # so "type hello in it" knows what "it" is. 0: only the last command, and only when the words say "that" or "it".
+  recent_said: 3
+  step_results: true            # 21 Dec 2026, from Qwen-Agent: a repair or goal check is told what each step did ("now on", "no change was seen"), not only which ran
+  goal_agent: false             # Phase 2 (off again 19 Dec 2026: every plan waited for a second look, ~3 s -> ~7 s): after a plan runs, the model looks at the screen and says done or calls the next steps
+  # 19 Dec 2026: how the model is asked. v1: tool calls, about 4,500 tokens, 2.2-2.4 s a plan on Qwen3.5-4B. v2: the short
+  # planner, about 900 tokens and one line per step, about 0.7 s a plan (planner bench). Requests with a picture are v1 in both.
+  planner: v2
+  short_controls: 20            # v2: at most this many controls are sent, the ones that fit the words first, 0 to 60
+  short_examples: 10            # v2: solved requests nearest to the words (data/short-examples.yaml) sent besides the fixed ones, 0 to 20
+  # 22 Dec 2026: words that name an outcome or a situation ("i'm on a plane now") and not a step get a path of their own:
+  # when the plan for a command comes to nothing, a yes/no check, a goal page, and rules on what may run without asking. Off until tried.
+  goal_lane: true
+  goal_lane_second_look: false  # goal plans only: a look at the screen after the steps, as goal_agent; not measured
+  goal_rounds: 3                # at most this many such looks per utterance, 1 to 6
+  recipes: true                 # Phase 3: calculate and files tools, expanded into Calculator's and File Explorer's own keys
+  sampling:
+    # Greedy (temperature 0) until 17 Dec. Qwen3.5's model card for non-thinking use: temperature 0.7,
+    # top_p 0.8, top_k 20, presence_penalty 1.5. Unset ones are not sent (the server's own).
+    temperature: 0
+  vision:
+    # Vision plan, Week 2 (17 Dec 2026): with a model that reads images, 6b is shown the window in
+    # front with a number on every control (as "show numbers" draws them), and may click by number
+    # (click_mark), at a point with no control (click_point), or answer a question in words (say).
+    # The image stays in memory: it is never written to disk or logged.
+    enabled: true
+    # Vision on demand (17 Dec 2026): an image costs 2-4 s more per request on Qwen3.5-4B and loses
+    # the server's cached prompt, so it goes only when it is needed:
+    #   on_demand: a click on words OCR read is placed with no model; the image goes when the words
+    #              need eyes (a visual_cues word, a click on something that is no control and no OCR
+    #              text, a screen_questions question), when the model calls look, or once to retry a
+    #              plan whose control is not on screen. Everything else is planned from text.
+    #   always:    every 6b request carries the image (before 17 Dec).   off: never (--no-vision).
+    mode: on_demand
+    model: qwen3.5-4b           # requests with a picture go to this served model; not served: no vision, 6b plans from text
+    visual_cues: [icon, gear, logo, picture, image, photo, thumbnail,
+                  red, green, blue, yellow, orange, purple, grey, gray, black, white, colour, color,
+                  arrow, tick, checkmark, checkbox, toggle, avatar,
+                  top left, top right, bottom left, bottom right, corner, on the left, on the right,
+                  the one, that one, this one, looks like, shaped]
+    screen_questions: ["what's on the screen", what is on the screen, "what's on screen", what is on screen,
+                       "what's on my screen", what is on my screen, what does it say, what does this say,
+                       what does that say, read the, read me the, read out, read what, what is this,
+                       "what's this", what is that, "what's that", what do you see, what can you see,
+                       describe the screen]
+    click_match: 0.6            # on_demand: a single click whose object matches a control this well (0-1) is planned from text
+    models: [qwen3.5, qwen3-vl, gui-owl]   # served model ids containing one of these read images
+    max_image_width: 1280       # scaled down to this (never up): fewer image tokens, faster
+    jpeg_quality: 75
+    max_marks: 80               # controls numbered on the image, nearest the focus first
+    capture_timeout_ms: 500     # capture and marking slower than this: plan from text instead
+    extra_timeout_ms: 4000      # added to tool_timeout_ms when an image goes with the request
+    aim: true                   # each click_point (and a click_mark of a number not on the image, with a label) is re-aimed by a short image-only request
+    aim_timeout_ms: 6000        # an aim slower than this keeps the planner's own point
+    fast_click: true            # a plain single click ("click the blue tick") skips the planner: the aim alone points; a failed aim falls back to the planner
+    click_verbs: [click, tap, press, hit, select, choose, double-click, put the cursor, place the cursor, move the cursor, put the caret]   # a single click starts with one of these (after an optional routing.request_openers); multi-word verbs work
+    point_scale: 1000           # click_point x and y run 0-1000 across the image (Qwen3.5/Qwen3-VL answer so even when asked for pixels); 0 = image pixels
   openvino_endpoint: http://127.0.0.1:8000/v1   # OpenVINO Model Server (ovms.exe --rest_port 8000), OpenAI API under /v1.
                                 # 127.0.0.1, not localhost: .NET tries IPv6 first and loses ~2 s per connection
                                 # (the code rewrites localhost anyway).
@@ -422,7 +509,7 @@ slm:
   # Command ids never put on the menu: a wrong guess would be disruptive, and people say these
   # phrases exactly anyway.
   menu_exclude: [pause_listening, stop, command_mode, dictation_mode, default_mode, clean_mode, verbatim_mode,
-                 type_that, make_that_a_command, scratch_that,
+                 type_that, type_again, make_that_a_command, scratch_that,
                  # 2026-12-09 (issue 5): one menu number cannot carry the keys or the number to click.
                  press_keys, click_number, number_short]
 
@@ -442,10 +529,30 @@ routing:
   # stays text). A request form with a verb but no such object asks "Do that, or type it?".
   command_verbs: [open, close, shut, minimise, minimize, maximise, maximize, restore, switch, launch, quit, exit, go, hide, show, toggle, turn, collapse, expand]
   object_words: [window, tab, tabs, app, application, program, status bar, toolbar, menu, menu bar, ribbon, sidebar, side bar, panel, pane, title bar, address bar, search bar]
+  # Goal fixes (17 Dec 2026): with Notepad in front, "get rid of everything i wrote" and "silence everything" were typed. On since 19 Dec 2026.
+  goals_in_text_fields: true    # a goal verb first, then a goal object or an app anywhere: a command for the planner
+  # 21 Dec 2026: the mode no longer follows focus. Command mode from the start, in a text field too; only
+  # "dictation mode" / "command mode" switch (and "default mode" goes back to command mode), and the choice
+  # stays when focus moves. "type ..." still types its words in command mode. true = the old way (a focused
+  # text field means dictation mode).
+  mode_follows_focus: false
   request_openers: [could you, can you, would you, will you, could you please, can you please, would you please, please, kindly]
   request_closers: [for me, please, for me please, again, now, for me again]
   window_words: [window, app, this, it]
   max_command_words: 8
+
+perception:
+  # Screen perception (Week 4, 16 Dec 2026): when the window is also read with OCR, and how much
+  # its text counts. Tune these from the field test (scripts/field_report.py on voice-log.jsonl).
+  enabled: true                 # false = never add OCR text to the targets (as --no-ocr)
+  second_chance: true           # "click X" that fits nothing: OCR the window and try once more
+  sparse_below: 8               # fewer named clickable controls than this: OCR while you speak
+  unnamed_at_least: 3           # this many clickable controls with no name: OCR, to name them
+  always_for: []                # processes always read with OCR, e.g. [mspaint.exe]
+  ocr_factor: 0.85              # a fuzzy match on OCR text is worth this much of a UIA one (exact: full)
+  uia_ocr_factor: 0.95          # the same for an unnamed control OCR named
+  timeout_ms: 800               # an OCR read slower than this is dropped; the command goes on without it
+  cache_ms: 2000                # the same window, same controls, read again within this: reuse the last read
 
 matching:
   # Tolerant command matching (15 Dec 2026). "Start a numbered list." was typed, not run: the
@@ -480,3 +587,84 @@ matching:
   # the wording in %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv, so it runs without asking next time.
   near_miss_extra_words: 2
   near_miss_words_over: 2       # at most routing.max_command_words + this many words
+
+# Blocks 9 + 10 (Phase 1 of "Reliable planning with Qwen3.5-4B", 17 Dec 2026): off until a bench shows it helps.
+act:
+  check_keys: false             # press_keys reads the window, focus, value and clipboard before and after; a change marks it checked
+
+# Dictation (20 Dec 2026), from ideas in the open-source app Hex: how speech is recorded and how the
+# words get into the app. Each line is a switch; leaving one out gives the value shown here.
+dictation:
+  # The talk key is released: this much silence (silence before the release counts) ends listening at
+  # once; while speech goes on, listening runs at most 300 ms more. 60 to 300; 150 is the old value.
+  release_pad_ms: 100
+  # Text longer than paste_over_chars goes in through the clipboard (Ctrl+V, or Ctrl+Shift+V in a
+  # terminal) and the clipboard is put back after. Short text is typed. Never in a password field, nor
+  # when the clipboard holds something that could not be put back. Processes are named without .exe.
+  paste: true
+  paste_over_chars: 40
+  paste_always_in: []
+  paste_never_in: [mintty]
+  check_target: true            # words are never typed at the desktop or taskbar: they go on the clipboard and the bar says so
+  return_to_app: true           # another window came in front while you spoke: the one you spoke at is brought back first
+  press_enter_in: []            # press Enter after a push-to-talk dictation in these apps, e.g. [slack]; any key within half a second skips it
+  # At the end of hands-free speech these end hands-free listening, and are not typed ([]: off).
+  stop_phrases: [stop dictation]
+  # Other apps' sound while you speak: duck (down to duck_to of their volume), mute or off.
+  quiet_audio: duck
+  duck_to: 0.2
+  pause_media: false            # also pause music and videos while you speak, and start them again after
+  keep_awake: true              # the PC does not go to sleep while you speak
+  # Cancelling a recording longer than this needs a second press within confirm_cancel_within_s.
+  confirm_cancel: true
+  confirm_cancel_after_s: 15
+  confirm_cancel_within_s: 3
+  # "type that again" and type_last_key type the last dictation again. The last `history` dictations are
+  # kept in memory only; history_on_disk also writes the words to a file only you can read, under
+  # %LOCALAPPDATA%\VoiceAccess, for history_days days.
+  history: 20
+  history_on_disk: false
+  history_days: 7
+  type_last_key: "ctrl+alt+v"   # "" for none
+  # A word you correct the same way twice after dictating becomes vocabulary (only the two words are
+  # kept, in %LOCALAPPDATA%\VoiceAccess\vocabulary.json and correction-pairs.json).
+  learn_corrections: true
+  # Decode a long utterance piece by piece at its pauses (0.4 s or longer, 5 s or more apart) while you
+  # are still speaking. 20 Dec 2026, 12 spoken clips of 11-14 s: text 357 ms after the key is let go instead
+  # of 847 ms, the same words, but full stops and commas differ in 11 of the 12, so it is off. With pauses of
+  # 0.8 s or more the utterance ends there anyway, and it makes no difference.
+  decode_while_speaking: false
+
+# Talk and act in one sentence (21 Dec 2026). The planner can also answer a question ("what's the capital
+# of France"), write text it thinks up ("open notepad and write a thank-you note for my birthday party")
+# and change what it just wrote ("make it shorter"). Leaving a line out gives the value shown here.
+chat:
+  enabled: true                 # false: the planner only plans steps, as before
+  address_word: computer        # hands-free: say this to talk to the assistant (step 5)
+  follow_on_s: 8                # hands-free: after an answer, this many seconds need no address word
+  # 21 Dec 2026 (run log: hands-free questions with no "computer" were held back): hands-free questions are
+  # answered without the address word too. true = only with "computer" first or within follow_on_s of an answer.
+  hands_free_needs_address: false
+  # 21 Dec 2026 (chat bench, 70 sentences: the same answers with them on or off): the rules that change the planner's
+  # answer after it comes (text that describes text becomes compose, a typed-back question becomes reply, ...) are off.
+  repairs: false
+  question_min_confidence: 0.3  # a question-shaped sentence goes to the model from this speech confidence (below slm.min_confidence)
+  history_turns: 6              # questions and answers kept for follow-up questions (in memory only)
+  history_idle_min: 10          # forgotten after this many minutes without a question
+  answer_max_tokens: 200
+  answer_timeout_ms: 8000
+  compose_max_tokens: 400
+  compose_timeout_ms: 15000
+  compose_default_words: 120    # length of written text when no length is said
+  compose_confirm_over_words: 0 # ask before typing written text longer than this (0: never ask)
+  rewrite_within_min: 5         # "make it shorter" changes text written this recently, in the same window
+  temperature: 0.7
+  speak: false                  # also say answers aloud (step 7)
+  # 21 Dec 2026: saying "think more" ("think harder", "think about it again", ...) answers the last thing said again with
+  # the model thinking first. Its answer comes when it is ready; commands keep working meanwhile (a little slower).
+  think_more_tokens: 4096       # most thinking tokens (about 20 a second here); 0 turns "think more" off
+  think_more_timeout_ms: 300000 # give up after 5 minutes
+  think_more_within_min: 10     # only for something said in the last 10 minutes
+  # After a command or question that could not be done or answered, the bar asks "Should I think more about it? Say
+  # yes." A yes (or "think more") within this many seconds thinks it over; "no" or anything else goes on. 0: never asks.
+  think_offer_s: 30

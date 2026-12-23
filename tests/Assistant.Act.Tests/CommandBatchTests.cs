@@ -54,6 +54,9 @@ public class CommandBatchTests
         // Ctrl+Shift+N opens a window: the check after it looks for a new title.
         if (keys is ["ctrl", "shift", "n"]) fake.Input.OnPress = _ => { fake.Windows.Remove(1); fake.Windows.Add(1, 100, "OUTLOOK", "New window"); };
 
+        // Win+D puts the windows away: the check after it looks for that.
+        if (keys is ["win", "d"]) fake.Input.OnPress = _ => { foreach (var w in fake.Windows.TopLevelWindows()) fake.Windows.Minimized.Add(w.Handle); };
+
         var result = await Valid(run.Executor.Run(Keys(keys)));
 
         Assert.Equal(ActionStatus.Done, result.Status);

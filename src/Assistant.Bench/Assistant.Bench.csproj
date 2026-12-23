@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 0 of "Reliable planning with Qwen3.5-4B" (17 Dec 2026): the benches that measure the
+       planner. planner: the model alone on harness screens, each request asked N times (how often
+       the same words give the same plan). desktop and goals: the real pipeline on the real desktop
+       (Part 2 + Blocks 8-10, typed words instead of speech), the end state read back from Windows.
+       A test tool; nothing else references it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Assistant.Perception (Windows.Media.Ocr) needs a versioned Windows TFM, as Assistant.Voice. -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Assistant.Bench</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
+    <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+    <ProjectReference Include="..\Assistant.Perception\Assistant.Perception.csproj" />
+    <ProjectReference Include="..\Assistant.Harness\Assistant.Harness.csproj" />
+    <!-- For Block 12's app index (AppIndex.cs, linked below): the Start-menu scan and app names. -->
+    <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Assistant.Voice\AppIndex.cs" Link="Linked\AppIndex.cs" />
+  </ItemGroup>
+
+</Project>

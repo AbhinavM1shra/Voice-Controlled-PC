@@ -148,7 +148,7 @@ public class PracticeRunTests
     {
         var slm = Run.Data.Config.Slm;
         Assert.True(slm.Enabled);
-        Assert.Equal("qwen3-4b", slm.ToolModel);
+        Assert.Equal(["qwen3.5-4b", "qwen3-4b"], slm.ToolModels); // one model by default (17 Dec 2026: two models measured mixed)
         Assert.IsType<OpenVinoAssist>(LanguageAssist.Create(slm));
         Assert.IsType<NullAssist>(LanguageAssist.Create(slm with { Enabled = false }));
     }

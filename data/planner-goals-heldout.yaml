@@ -1,0 +1,28 @@
+# Held out: other ways to clear or restore the screen, mute everything, tidy files into a folder, and open-then-close plans,
+# on the real apps' screens with an ordinary desktop's windows. Written on 19 Dec 2026 before the work on them was started
+# (form: planner-screens.yaml). Never tune on these and keep them out of short-examples.yaml; report their score on its own.
+- {category: clear, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Claude, Excel - rota], say: i don't want to see any windows, expect: "press_keys:win+d"}
+- {category: clear, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Spotify], say: take me to the desktop, expect: "press_keys:win+d"}
+- {category: clear, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Claude], say: put all of these windows away, expect: "press_keys:win+d"}
+- {category: clear, on: settings-display, open: [Settings - Settings, Google Chrome - News, Notepad - note.txt], say: i need to see my wallpaper get everything out of the way, expect: "press_keys:win+d"}
+- {category: clear, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News, Claude], say: minimize all of them, expect: "press_keys:win+d"}
+- {category: back, on: calculator, open: [Calculator - Calculator, Claude, Google Chrome - News, Notepad - note.txt (hidden)], say: get me back to what i was doing, expect: "open_app:notepad"}
+- {category: back, on: browser, open: [Google Chrome - New Tab, Claude, Word - Letter.docx (hidden)], say: show me the window i put away, expect: "open_app:word"}
+- {category: back, on: notepad, open: [Notepad - note.txt, Excel - rota, Claude], say: go back to the window i had before, expect: "open_app:excel"}
+- {category: back, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Spotify], say: i want the last thing i was looking at, expect: "open_app:word"}
+- {category: back, on: settings-display, open: [Settings - Settings, Claude, Excel - rota (hidden)], say: where did my other window go bring it up again, expect: "open_app:excel"}
+- {category: mute, on: notepad, open: [Notepad - note.txt, Spotify, Google Chrome - News], say: shush, expect: "system_set:mute=on"}
+- {category: mute, on: browser, open: [Google Chrome - New Tab, Spotify, Claude], say: i don't want to hear a thing, expect: "system_set:mute=on"}
+- {category: mute, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Spotify], say: no more noise please, expect: "system_set:mute=on"}
+- {category: mute, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News, Claude], say: make the computer quiet i'm on the phone, expect: "system_set:mute=on | system_set:volume"}
+- {category: mute, on: settings-display, open: [Settings - Settings, Google Chrome - News, Spotify (hidden)], say: stop all the sounds, expect: "system_set:mute=on"}
+- {category: tidy, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News, Claude], say: file the draft away under finished, expect: "press_keys:ctrl+shift+n > type_text:=finished > press_keys:enter > ui_select:draft > press_keys:ctrl+x > ui_select:finished > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: tidy, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News, Claude], say: i want the plan kept in a folder named holidays, expect: "press_keys:ctrl+shift+n > type_text:=holidays > press_keys:enter > ui_select:plan > press_keys:ctrl+x > ui_select:holidays > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: tidy, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News, Claude], say: create a folder called taxes, expect: "press_keys:ctrl+shift+n > type_text:=taxes > press_keys:enter"}
+- {category: tidy, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News, Claude], say: make me a folder for letters and move the draft there, expect: "press_keys:ctrl+shift+n > type_text:=letters > press_keys:enter > ui_select:draft > press_keys:ctrl+x > ui_select:letters > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: tidy, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News, Claude], say: sort the old file into a folder called leftovers, expect: "press_keys:ctrl+shift+n > type_text:=leftovers > press_keys:enter > ui_select:old > press_keys:ctrl+x > ui_select:leftovers > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: open_close, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Claude], say: make a new tab and close it straight after, expect: "press_keys:ctrl+t > press_keys:ctrl+w"}
+- {category: open_close, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Claude], say: start excel and then close it, expect: "open_app:excel > window:close"}
+- {category: open_close, on: browser, open: [Google Chrome - New Tab, Excel - rota, Claude], say: open paint and shut it again, expect: "open_app:paint > window:close"}
+- {category: open_close, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: bring up word maximize it and then close it, expect: "open_app:word > window:maximize > window:close"}
+- {category: open_close, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Spotify], say: close this tab and open another, expect: "press_keys:ctrl+w > press_keys:ctrl+t"}

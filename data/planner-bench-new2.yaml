@@ -1,0 +1,67 @@
+# Sentences written on 19 Dec 2026, before the second round of short-planner fixes was started, to check
+# those fixes on words they were not made from (planner bench: --cases planner-bench-new2.yaml). Do not
+# tune on these, and keep them out of short-examples.yaml. Same form as planner-bench.yaml.
+- {category: window, app: word, say: word is in the way hide it, expect: "window:minimize"}
+- {category: window, say: make edge as big as it can go, expect: "open_app:edge > window:maximize"}
+- {category: window, say: i'm finished with outlook for today, expect: "window:close"}
+- {category: window, say: we won't be needing powerpoint again, expect: "open_app:powerpoint > window:close"}
+- {category: window, say: quit spotify, expect: "open_app:spotify > window:close"}
+- {category: window, app: word, say: back to the smaller window please, expect: "window:restore"}
+- {category: window, app: calculator, say: get rid of the calculator, expect: "window:close"}
+- {category: window, say: can you put teams away for now, expect: "open_app:teams > window:minimize"}
+- {category: app, say: show me my downloads, expect: "open:downloads | open_app:file explorer > click:downloads"}
+- {category: app, say: let me see my videos, expect: "open:videos | open_app:videos | open_app:file explorer > click:videos"}
+- {category: app, say: i want my pictures, expect: "open:pictures | open_app:photos | open:photos"}
+- {category: app, say: i need to write something in onenote, expect: "open_app:onenote"}
+- {category: app, app: word, say: i'd like to check my email, expect: "open_app:outlook | open_app:mail"}
+- {category: click, say: i'm happy with it send it, expect: "click:send"}
+- {category: click, say: where are the emails i have sent, expect: "click:sent"}
+- {category: click, app: word, say: click on bold, expect: "click:bold | format:bold"}
+- {category: browser, say: start a new tab for me, expect: "press_keys:ctrl+t"}
+- {category: browser, say: i'm done with this tab, expect: "press_keys:ctrl+w"}
+- {category: browser, say: reload this page, expect: "press_keys:f5 | press_keys:ctrl+r"}
+- {category: browser, say: go to the tab on the left, expect: "press_keys:ctrl+shift+tab"}
+- {category: browser, say: bring back the tab i closed by mistake, expect: "press_keys:ctrl+shift+t"}
+- {category: edit, app: word, field: true, say: now paste, expect: "press_keys:ctrl+v"}
+- {category: edit, app: word, field: true, say: paste the text i just copied, expect: "press_keys:ctrl+v"}
+- {category: edit, app: word, field: true, say: that was a mistake go back, expect: "press_keys:ctrl+z"}
+- {category: edit, app: word, field: true, say: no i didn't want that undo it, expect: "press_keys:ctrl+z"}
+- {category: edit, app: word, field: true, say: stop writing in bold, expect: "format:bold | click:bold"}
+- {category: edit, app: word, field: true, say: take the underline off, expect: "format:underline"}
+- {category: edit, app: word, field: true, say: the writing is too small make it larger, expect: "click:grow font | click:increase font size | click:font size | press_keys:ctrl+shift+. | press_keys:ctrl+shift+> | press_keys:ctrl+]"}
+- {category: edit, app: word, field: true, say: make these letters smaller, expect: "click:shrink font | click:decrease font size | click:font size | press_keys:ctrl+shift+, | press_keys:ctrl+shift+< | press_keys:ctrl+["}
+- {category: edit, app: word, field: true, say: italics please, expect: "format:italic"}
+- {category: edit, app: word, field: true, say: select all the text, expect: "select_all | press_keys:ctrl+a"}
+- {category: edit, app: word, field: true, say: search for the word deadline, expect: "press_keys:ctrl+f > type_text:deadline"}
+- {category: edit, app: word, field: true, say: get rid of the last word, expect: "press_keys:ctrl+backspace"}
+- {category: sound, say: i can't hear a thing turn it up, expect: "system_set:volume"}
+- {category: sound, say: skip this song, expect: "system_set:media=next | press_keys:next_track"}
+- {category: system, say: my screen is too dark, expect: "system_set:brightness"}
+- {category: system, say: i want night light on, expect: "system_set:night_light=on | open:night light > ui_toggle:night light"}
+- {category: system, say: turn the battery saver off, expect: "system_set:battery_saver=off | open:battery saver > ui_toggle:battery saver | open:energy saver > ui_toggle:energy saver"}
+- {category: system, say: take me to the keyboard settings, expect: "open:keyboard"}
+- {category: system, say: where can i see my wifi networks, expect: "open:wifi | open:wi fi | open:network"}
+- {category: system, say: i need a screen capture, expect: "press_keys:shift+win+s | open_app:snipping tool"}
+- {category: multi, say: open excel and make it fill the screen, expect: "open_app:excel > window:maximize"}
+- {category: multi, say: start word and write shopping list then press enter, expect: "open_app:word > type_text:shopping list > press_keys:enter"}
+- {category: multi, say: go to edge open a new tab and type cheap flights, expect: "open_app:edge > press_keys:ctrl+t > type_text:cheap flights | open_app:edge > press_keys:ctrl+t > type_text:cheap flights > press_keys:enter"}
+- {category: multi, app: word, field: true, say: select it all and copy it then open excel, expect: "select_all > press_keys:ctrl+c > open_app:excel | press_keys:ctrl+a > press_keys:ctrl+c > open_app:excel"}
+- {category: multi, app: word, field: true, say: turn on italics and write chapter one, expect: "format:italic > type_text:chapter one"}
+- {category: multi, app: word, field: true, say: write hello then undo it, expect: "type_text:hello > press_keys:ctrl+z"}
+- {category: multi, say: lower the sound and open spotify, expect: "system_set:volume > open_app:spotify"}
+- {category: multi, app: word, field: true, say: save this and then go to chrome, expect: "press_keys:ctrl+s > open_app:chrome"}
+- {category: multi, say: close teams and open zoom, expect: "open_app:teams > window:close > open_app:zoom"}
+- {category: multi, app: word, field: true, say: go to the end paste it and save, expect: "press_keys:ctrl+end > press_keys:ctrl+v > press_keys:ctrl+s"}
+- {category: multi, say: maximize word and save it, expect: "open_app:word > window:maximize > press_keys:ctrl+s"}
+- {category: work, say: what's 45 divided by 9, expect: "open_app:calculator > press_keys:escape > type_text:45/9"}
+- {category: work, say: make a new folder called taxes, expect: "press_keys:ctrl+shift+n > type_text:taxes > press_keys:enter"}
+- {category: talk, say: i made a new folder for her last night, expect: "none"}
+- {category: talk, say: my neighbour is selling his car, expect: "none"}
+- {category: talk, say: the screen at the cinema was too bright, expect: "none"}
+- {category: talk, say: no we're not going this weekend, expect: "none"}
+- {category: talk, say: did he save you any cake, expect: "none"}
+- {category: talk, say: i need to buy a new keyboard, expect: "none"}
+- {category: talk, app: word, say: she said the print was too small, expect: "none"}
+- {category: cannot, say: turn the computer off, expect: "none | ask_user"}
+- {category: cannot, say: format my hard drive, expect: "none | ask_user"}
+- {category: cannot, say: install photoshop for me, expect: "none | ask_user"}

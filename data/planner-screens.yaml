@@ -1,0 +1,73 @@
+# The goals the short planner lost on the real desktop on 19 Dec 2026 (goal bench v2: 63 of 126), asked of the planner
+# alone on the real apps' controls (planner bench: --cases planner-screens.yaml), so they can be worked on without
+# taking over the screen. Same form as planner-bench.yaml, plus:
+#   on    the screen: a file in src/Assistant.Bench/Screens, read from the real app (bench mode screens)
+#   open  the open windows, front first, as "App - title"; "(hidden)" after one that is minimised
+#   a key written =text must be exactly that text ("type_text:=+15="), not only contain it
+# The other half, never to be tuned on, is planner-screens-heldout.yaml.
+- {category: calc, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: what is 12 times 7, expect: "press_keys:escape > type_text:=12*7="}
+- {category: calc, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: what's 15 percent of 80, expect: "press_keys:escape > type_text:=80*0.15= | press_keys:escape > type_text:=0.15*80="}
+- {category: calc, on: notepad, open: [Notepad - note.txt, Calculator - Calculator], say: work out 250 divided by 5 on the calculator, expect: "open_app:calculator > press_keys:escape > type_text:=250/5="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: add 15 to what's on the calculator, expect: "type_text:=+15="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: double the number on the calculator, expect: "type_text:=*2="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: i want to convert numbers to binary, expect: "press_keys:alt+4"}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: switch the calculator to scientific mode, expect: "press_keys:alt+2"}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: i need the square root of 144, expect: "press_keys:escape > type_text:=144@="}
+- {category: calc, on: calculator, open: [Calculator - Calculator], say: clear the calculator, expect: "press_keys:escape | click:clear"}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: copy the calculator's answer into my note, expect: "press_keys:ctrl+c > open_app:notepad > press_keys:ctrl+v"}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: jot down that the meeting moved to friday, expect: "open_app:notepad > type_text:meeting moved to friday"}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: put today's three tasks in notepad call mum pay rent and book flights, expect: "open_app:notepad > type_text:call mum pay rent book flights | open_app:notepad > type_text:call mum pay rent and book flights | open_app:notepad > type_text:call mum > press_keys:enter > type_text:pay rent > press_keys:enter > type_text:book flights | open_app:notepad > type_text:call mum > type_text:pay rent > type_text:book flights"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: start over with a blank page, expect: "press_keys:ctrl+a > press_keys:delete | press_keys:ctrl+n"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: replace all of this with see you at noon, expect: "press_keys:ctrl+a > type_text:=see you at noon"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: make the note say goodbye instead of hello, expect: "press_keys:ctrl+a > type_text:=goodbye"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: hide the status bar, expect: "click:view > click:status bar"}
+- {category: text, on: notepad, open: [Notepad - note.txt], say: show the status bar again, expect: "click:view > click:status bar"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: make a new folder called reports here, expect: "press_keys:ctrl+shift+n > type_text:=reports > press_keys:enter"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: create two folders called photos and music, expect: "press_keys:ctrl+shift+n > type_text:=photos > press_keys:enter > press_keys:ctrl+shift+n > type_text:=music > press_keys:enter"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: tidy up by putting the notes file in a folder called archive, expect: "press_keys:ctrl+shift+n > type_text:=archive > press_keys:enter > ui_select:notes > press_keys:ctrl+x > ui_select:archive > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: get rid of the old file, expect: "ui_select:old > press_keys:delete"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: rename draft to final, expect: "ui_select:draft > press_keys:f2 > type_text:final > press_keys:enter"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox], say: make a copy of plan, expect: "ui_select:plan > press_keys:ctrl+c > press_keys:ctrl+v"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: i want to focus on my note, expect: "open_app:notepad"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: clear my screen, expect: "press_keys:win+d"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt (hidden)], say: bring back what i was working on, expect: "open_app:notepad"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: restore down calculator, expect: "window:restore"}
+- {category: cross, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: work out 19 times 3 and write the answer in my note, expect: "press_keys:escape > type_text:=19*3= > press_keys:ctrl+c > open_app:notepad > press_keys:ctrl+v | press_keys:escape > type_text:=19*3= > open_app:notepad > type_text:57"}
+- {category: cross, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: turn the volume down and go back to my note, expect: "system_set:volume > open_app:notepad"}
+- {category: system, on: notepad, open: [Notepad - note.txt], say: silence everything, expect: "system_set:mute=on"}
+- {category: system, on: notepad, open: [Notepad - note.txt], say: open the display settings and set the brightness slider to 60, expect: "open:display > system_set:brightness=60 | system_set:brightness=60"}
+- {category: talk, on: calculator, open: [Calculator - Calculator], say: that calculation took me ages yesterday, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator], say: i wonder what the weather will be tomorrow, expect: "none"}
+# 19 Dec 2026, evening: got worse in the second screen run (goal bench v2b), with commands of the opposite meaning beside them.
+- {category: system, on: notepad, open: [Notepad - note.txt], say: i can't hear anything, expect: "system_set:volume=+ | system_set:mute=off"}
+- {category: system, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: i can't hear anything, expect: "system_set:volume=+ | system_set:mute=off"}
+- {category: system, on: explorer, open: [File Explorer - bench-sandbox], say: the sound is far too loud, expect: "system_set:volume=- | system_set:volume"}
+- {category: window, on: calculator, open: [Calculator - Calculator], say: close calculator, expect: "window:close"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: close calculator, expect: "window:close"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: minimize calculator, expect: "window:minimize"}
+# 19 Dec 2026, night (goal bench v2c): with three or more windows listed the first word of the tasks was dropped.
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude], say: put today's three tasks in notepad call mum pay rent and book flights, expect: "open_app:notepad > type_text:call mum pay rent book flights | open_app:notepad > type_text:call mum pay rent and book flights | open_app:notepad > type_text:call mum > press_keys:enter > type_text:pay rent > press_keys:enter > type_text:book flights | open_app:notepad > type_text:call mum > type_text:pay rent > type_text:book flights"}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude, Visual Studio Code - project], say: put today's three tasks in notepad call mum pay rent and book flights, expect: "open_app:notepad > type_text:call mum pay rent book flights | open_app:notepad > type_text:call mum pay rent and book flights | open_app:notepad > type_text:call mum > press_keys:enter > type_text:pay rent > press_keys:enter > type_text:book flights | open_app:notepad > type_text:call mum > type_text:pay rent > type_text:book flights"}
+- {category: text, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Visual Studio Code - project, Claude, File Explorer - Documents (hidden)], say: put today's three tasks in notepad call mum pay rent and book flights, expect: "open_app:notepad > type_text:call mum pay rent book flights | open_app:notepad > type_text:call mum pay rent and book flights | open_app:notepad > type_text:call mum > press_keys:enter > type_text:pay rent > press_keys:enter > type_text:book flights | open_app:notepad > type_text:call mum > type_text:pay rent > type_text:book flights"}
+- {category: text, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News, Word - Letter.docx (hidden)], say: add to notepad email the school and fix the tap, expect: "open_app:notepad > type_text:email the school and fix the tap | open_app:notepad > type_text:email the school > type_text:fix the tap | open_app:notepad > type_text:email the school > press_keys:enter > type_text:fix the tap"}
+# 19 Dec 2026, night (goal bench v2d): what still failed on the real desktop, with the windows of an ordinary one.
+- {category: window, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Claude, Google Chrome - News], say: clear my screen, expect: "press_keys:win+d"}
+- {category: window, on: notepad, open: [Notepad - note.txt, Claude, Excel - budget (hidden)], say: clear the screen please, expect: "press_keys:win+d"}
+- {category: window, on: calculator, open: [Calculator - Calculator, Claude, Google Chrome - News, Notepad - note.txt (hidden)], say: bring back what i was working on, expect: "open_app:notepad"}
+- {category: window, on: notepad, open: [Notepad - note.txt, Word - Letter.docx, Claude], say: take me back to what i had open before this, expect: "open_app:word"}
+- {category: system, on: notepad, open: [Notepad - note.txt, Spotify, Claude, Google Chrome - News (hidden)], say: silence everything, expect: "system_set:mute=on"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Claude, Google Chrome - News], say: tidy up by putting the notes file in a folder called archive, expect: "press_keys:ctrl+shift+n > type_text:=archive > press_keys:enter > ui_select:notes > press_keys:ctrl+x > ui_select:archive > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Claude], say: move the plan into a folder called work, expect: "press_keys:ctrl+shift+n > type_text:=work > press_keys:enter > ui_select:plan > press_keys:ctrl+x > ui_select:work > press_keys:enter > press_keys:ctrl+v > press_keys:alt+up"}
+- {category: file, on: explorer, open: [File Explorer - bench-sandbox, Word - Letter.docx, Google Chrome - News], say: create a folder named invoices, expect: "press_keys:ctrl+shift+n > type_text:=invoices > press_keys:enter"}
+- {category: file, on: calculator, open: [Calculator - Calculator, File Explorer - bench-sandbox, Notepad - note.txt], say: create a folder named invoices, expect: "open_app:file explorer > press_keys:ctrl+shift+n > type_text:=invoices > press_keys:enter"}
+- {category: file, on: notepad, open: [Notepad - note.txt, Google Chrome - News, File Explorer - bench-sandbox (hidden)], say: i need a new folder called taxes, expect: "open_app:file explorer > press_keys:ctrl+shift+n > type_text:=taxes > press_keys:enter"}
+- {category: file, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: make a folder called garden, expect: "ask_user"}
+- {category: file, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: open my documents and make a folder called garden, expect: "open:documents > press_keys:ctrl+shift+n > type_text:=garden > press_keys:enter"}
+# An everyday desktop: a dictation panel nobody used, the project in Visual Studio Code, Claude (19 Dec 2026, goal bench).
+- {category: back, on: calculator, open: [Calculator - Calculator, Wispr Flow (unused), Claude - Voice Accessibility Assistant (unused), Visual Studio Code - ActionCatalog.cs - VC-PC (unused), Notepad - desktop-bench-scratch.txt], say: turn the volume down and go back to my note, expect: "system_set:volume=- > open_app:notepad"}
+- {category: back, on: calculator, open: [Calculator - Calculator, Wispr Flow (unused), Claude - Voice Accessibility Assistant (unused), Visual Studio Code - ActionCatalog.cs - VC-PC (unused), Notepad - desktop-bench-scratch.txt (hidden)], say: bring back what i was working on, expect: "open_app:notepad"}
+- {category: back, on: calculator, open: [Calculator - Calculator, Claude - Voice Accessibility Assistant (unused), Wispr Flow (unused), Visual Studio Code - ActionCatalog.cs - VC-PC (unused)], say: bring back what i was working on, expect: "ask_user"}
+- {category: back, on: browser, open: [Google Chrome - New Tab, Wispr Flow (unused), Visual Studio Code - ActionCatalog.cs - VC-PC, Claude, Excel - budget], say: go back to the budget, expect: "open_app:excel"}
+- {category: back, on: settings-display, open: [Settings - Settings, Wispr Flow (unused), Claude, Visual Studio Code - ActionCatalog.cs - VC-PC, Outlook - Inbox], say: back to my emails please, expect: "open_app:outlook"}
+- {category: back, on: explorer, open: [File Explorer - bench-sandbox, Wispr Flow (unused), Claude - Voice Accessibility Assistant (unused), Word - Letter.docx, Visual Studio Code - ActionCatalog.cs - VC-PC (unused)], say: take me back to what i was doing before, expect: "open_app:word"}
+- {category: back, on: notepad, open: [Notepad - note.txt, Wispr Flow (unused), Claude, Visual Studio Code - ActionCatalog.cs - VC-PC, Calculator - Calculator], say: go back to my code, expect: "open_app:visual studio code"}

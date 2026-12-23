@@ -94,7 +94,7 @@ public static class Bench
         foreach (var row in rows)
         {
             var clock = new SystemClock();
-            var screen = new FakeScreenModel(clock, row.App.Equals("word", StringComparison.OrdinalIgnoreCase) ? FakeApp.Word : FakeApp.Outlook);
+            var screen = new FakeScreenModel(clock, row.App.ToLowerInvariant() switch { "word" => FakeApp.Word, "calculator" => FakeApp.Calculator, _ => FakeApp.Outlook });
             screen.SetFieldFocused(!row.Mode.Equals("command", StringComparison.OrdinalIgnoreCase));
             if (ContractEnum.TryParse<ListState>(row.List, out var list) && list != ListState.None) screen.SetListState(list);
             var speechSource = new FakeSpeechSource(clock);

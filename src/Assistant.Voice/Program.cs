@@ -71,6 +71,7 @@ const string Usage = """
                          timings and counts (no words); for measuring the screen perception layer
       --no-ocr           never add OCR text to what the commands can click (sparse windows and the
                          second try after "click X" finds nothing are off)
+      --no-vision        never show the window to the language model, even one that reads images
       --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
                          OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
       --gesture          gesture control: the camera, a head pointer, face gestures, two blinks to click, hand
@@ -84,6 +85,10 @@ const string Usage = """
       --gesture-record   with one of those: also write the gesture stream (numbers only, never images)
       --gesture-window   with a camera mode: a live view of the camera with the hand's points and the
                          gesture read, for testing (in memory only, hidden from screenshots)
+      --takeover-px <n>  while what you said is being done, moving the mouse more than n pixels,
+                         clicking or typing stops it (default 10; 0: off)
+      --no-early-decode  decode only after the end-of-speech pause (by default decoding starts during it)
+      --speak            read the answers to questions aloud (also chat.speak: true in understand.yaml)
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -92,6 +97,9 @@ const string Usage = """
       apps [name]       Block 12: the installed apps, or what one name opens
       report            feedback mode: words typed, coloured and corrected so far (also printed at quit)
       act on|off, screen, json on|off, hands-free on|off, help, quit
+      history [clear]   the last dictations (say "type that again" or press Ctrl+Alt+V for the last one)
+      vocabulary        your own words; also: add Raunak = rownak, remove, import and export (.hexwords files)
+      chat [clear]      questions and answers kept for follow-ups; clear: forget them
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
       vision            with --gesture: frames a second, ms per model and its device, CPU, the pointer
       vision <command>  with --gesture: a vision command typed as said (vision calibrate, vision dwell on)
@@ -142,23 +150,46 @@ if (options.ReplayAudio is { } replayAudio)
 if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
 // Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
 if (options.Feedback) data = FeedbackLog.TypingUnsure(data);
+// 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".
+var ownWords = new Assistant.Understand.Dictation.Formatting.UserVocabulary(Assistant.Understand.Dictation.Formatting.UserVocabulary.DefaultPath);
+data = data with { Formatting = data.Formatting with { User = ownWords } };
+if (ownWords.Problem is { } ownWordsProblem) Console.WriteLine($"  Vocabulary: {ownWordsProblem}");
 var assist = LanguageAssist.Create(data.Config.Slm);
 if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
 var screen = new LiveScreenModel(windows, clock);
 var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
 var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
+// Phase 1 (17 Dec 2026, act.check_keys, off by default): press_keys reads the screen before and after.
+// 20 Dec 2026 (understand.yaml dictation): long text is pasted, never at the desktop, and into the window spoken at.
+var dictation = data.Config.Dictation;
+var insertion = new Assistant.Act.Platform.TextInsertion(new Win32Clipboard())
+{
+    Paste = dictation.Paste,
+    PasteOverChars = dictation.PasteOverChars,
+    PasteAlwaysIn = dictation.PasteAlwaysIn,
+    PasteNeverIn = dictation.PasteNeverIn,
+    CheckTarget = dictation.CheckTarget,
+    ReturnToApp = dictation.ReturnToApp,
+};
 using var executor = new Executor(new SafetyGate(safety),
-    HandlerSet.Create(windows.Platform, apps.Apps, capabilities), screen, clock);
+    HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys, Insertion = insertion }, apps.Apps, capabilities), screen, clock,
+    new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3) });
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
 // Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
-var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath));
+var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath))
+{
+    History = new Assistant.Understand.Dictation.DictationHistory(data.Config.Dictation.History,
+        data.Config.Dictation.HistoryOnDisk ? Assistant.Understand.Dictation.DictationHistory.DefaultPath : null, data.Config.Dictation.HistoryDays),
+};
 // Block 6b also sees the volume and brightness, and can look for a control that is off screen.
 var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
 status.Refresh();
 pipeline.Escalation.SystemStatus = status.Line;
 pipeline.Escalation.Search = screen;
+// Phase 1 (17 Dec 2026, slm.plan_cache, off by default): plans that ran to the end, on this PC only.
+if (data.Config.Slm.PlanCache) pipeline.Escalation.Plans = new PlanCache(PlanCache.DefaultPath);
 
 // Screen perception (16 Dec 2026): the OCR engine, NPU TextRecognizer when Windows serves it to this app, else Windows OCR.
 var (ocr, ocrNotes) = await Assistant.Perception.ScreenTextReaders.BestAsync(CancellationToken.None);
@@ -174,6 +205,12 @@ try
         WavPath = options.WavPath,
         TalkKey = options.TalkKey,
         LiveCaptions = options.LiveCaptions,
+        EarlyDecode = options.EarlyDecode,
+        DecodeWhileSpeaking = data.Config.Dictation.DecodeWhileSpeaking,
+        ReleasePad = TimeSpan.FromMilliseconds(data.Config.Dictation.ReleasePadMs),
+        ConfirmDiscardAfter = data.Config.Dictation.ConfirmCancel ? TimeSpan.FromSeconds(data.Config.Dictation.ConfirmCancelAfterS) : null,
+        ConfirmDiscardWithin = TimeSpan.FromSeconds(data.Config.Dictation.ConfirmCancelWithinS),
+        TypeLastKey = data.Config.Dictation.TypeLastKey,
         FixedHotwords = apps.DisplayNames,
         // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
@@ -219,7 +256,7 @@ VoiceSession? visionSession = null;
 var vision = options.Gesture.On ? StartVision() : null;
 await using var visionLane = vision;
 await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker, ocr,
-    visionPhrases, vision);
+    visionPhrases, vision, new Assistant.Perception.MarkedCapture());
 visionSession = session;
 ListenOnce? listenOnce = null;
 if (vision is not null)
@@ -278,6 +315,10 @@ await using var panel = tracker is null || !options.Act ? null
 using var markHotkey = tracker is null || !options.Act ? null : MarkHotkey.Register(data.Config.Feedback.MarkHotkey, session.FeedbackMarkPressed);
 // Vision lane: the camera hotkey (gesture.hotkey, Ctrl+Alt+X), with --gesture only.
 using var cameraHotkey = vision is null ? null : MarkHotkey.Register(Hotkey.Parse(vision.Config.Hotkey), () => vision.HotkeyPressed());
+// 20 Dec 2026: other apps' sound goes down while the user speaks. Never for a replayed file.
+using var quietAudio = options.WavPath is not null || QuietAudioWhileSpeaking.IsOff(dictation) ? null
+    : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), QuietAudioWhileSpeaking.DefaultJournal, why => session.Print($"  (other apps' sound: {why})"));
+if (quietAudio is not null) speech.OnEvent += quietAudio.On;
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
 Console.WriteLine($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
@@ -297,6 +338,15 @@ await using var cacheLog = cacheReader is null ? null
 cacheLog?.Start(CacheLog.Every);
 Console.WriteLine($"  Screen: {(perMonitorDpi ? "per-monitor DPI aware" : "NOT per-monitor DPI aware: numbers and clicks may be off on scaled screens")}; numbers overlay ready (say \"show numbers\")");
 foreach (var note in ocrNotes) Console.WriteLine($"  OCR: {note}");
+// Two models (17 Dec 2026): "Planner: qwen3-4b; Vision: qwen3.5-4b on demand".
+static string Short(string? id) => id is null ? "?" : id.Split('/')[^1].Replace("-int4-ov", "", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();
+var planner = (assist as OpenAiCompatibleAssist)?.ToolModelId;
+var seeing = ((ILanguageAssist)assist).VisionModel;
+var visionMode = data.Config.Slm.Vision.Mode == VisionMode.Always ? "always" : "on demand";
+Console.WriteLine($"  Planner: {(planner is null ? "not served yet" : Short(planner))}; " + (options.NoVision || !data.Config.Slm.Vision.Enabled || data.Config.Slm.Vision.Mode == VisionMode.Off
+    ? "Vision: off (block 6b plans from text)"
+    : seeing is not null ? $"Vision: {Short(seeing)} {visionMode}"
+    : $"Vision: {visionMode}, but {data.Config.Slm.Vision.Model} is not served yet (6b plans from text)"));
 if (options.OcrMeasure) Console.WriteLine("  --ocr-measure: each utterance also OCRs the window in front; timings go to the log as \"ocr\" lines");
 Console.WriteLine($"  Log: {options.LogPath ?? "(none)"}{(options.LogWords ? " (with words: development only)" : " (no words)")}");
 if (cacheLog is not null) Console.WriteLine($"  Model cache log: {cacheLog.Folder} (sizes only, no words; one line per session in {CacheLog.SessionsFile}). Type cache to see it now");
@@ -373,6 +423,19 @@ while (!quit.Task.IsCompleted)
             case "cache":
                 if (cacheLog is null) session.Print("  (no model cache log: --log none, or no local model server)");
                 else _ = Task.Run(async () => session.Print($"  {CacheLog.Describe(await cacheLog.SampleAsync())}"));
+                break;
+            case "history":
+                session.Post(() => session.HistoryAsync(arg));
+                break;
+            case "chat":
+                if (arg == "clear") pipeline.Escalation.History.Clear();
+                session.Print(arg == "clear" ? "  (chat history cleared)"
+                    : pipeline.Escalation.History.Turns is { Count: > 0 } turns
+                        ? string.Join('\n', turns.Select(t => $"  You: {t.User}\n  Me: {t.Assistant}"))
+                        : "  (no chat history)");
+                break;
+            case "vocabulary" or "vocab":
+                session.Post(() => session.VocabularyAsync(arg));
                 break;
             case "json":
                 session.Options = session.Options with { Json = arg != "off" };

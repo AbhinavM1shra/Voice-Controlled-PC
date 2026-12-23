@@ -52,6 +52,15 @@ public sealed record PushToTalkOptions
     /// another key went down and took over the repeating, falls back to <see cref="MaxHold"/>.
     /// </summary>
     public TimeSpan RepeatSilence { get; init; } = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>
+    /// 20 Dec 2026: once a press has lasted this long, another key no longer throws away what was said at
+    /// once: the first one asks (<see cref="PushToTalkKey.DiscardAsked"/>), a second within
+    /// <see cref="ConfirmDiscardWithin"/> discards. Null: the first key always discards.
+    /// </summary>
+    public TimeSpan? ConfirmDiscardAfter { get; init; }
+
+    public TimeSpan ConfirmDiscardWithin { get; init; } = TimeSpan.FromSeconds(3);
 }
 
 /// <summary>
@@ -81,6 +90,8 @@ public sealed class PushToTalkKey
     private TimeSpan lastDownSeen; // the press or its latest auto-repeat
     private bool sawRepeat;        // auto-repeat seen for this press (and no other key since)
     private TimeSpan? lastTapEnd;
+    private TimeSpan? discardAsked; // a key asked to discard this long press
+    private int otherKeyDown;       // the last other key that went down and has not come up: its auto-repeat is not a second press
 
     public PushToTalkKey(PushToTalkOptions? options = null)
     {
@@ -95,6 +106,9 @@ public sealed class PushToTalkKey
 
     /// <summary>The user typed during the press (a physical key other than a modifier): the press is over and what it captured should be dropped.</summary>
     public event Action<TimeSpan>? Interrupted;
+
+    /// <summary>Another key during a long press: nothing is discarded unless one comes again (<see cref="PushToTalkOptions.ConfirmDiscardAfter"/>).</summary>
+    public event Action<TimeSpan>? DiscardAsked;
 
     public event Action<TimeSpan>? DoubleTapped;
 
@@ -143,6 +157,8 @@ public sealed class PushToTalkKey
                         downTime = time;
                         lastDownSeen = time;
                         sawRepeat = false;
+                        discardAsked = null;
+                        otherKeyDown = 0;
                         bool shift = leftShift || rightShift; // the talk key itself never counts as Shift
                         raise = () => Pressed?.Invoke(time, shift);
                     }
@@ -171,6 +187,11 @@ public sealed class PushToTalkKey
             else
             {
                 TrackShift(e);
+                bool repeated = !e.IsUp && otherKeyDown == e.VirtualKey;
+                if (e.IsUp && otherKeyDown == e.VirtualKey)
+                {
+                    otherKeyDown = 0;
+                }
                 if (!e.IsUp && held)
                 {
                     sawRepeat = false; // the new key takes over the repeating; only MaxHold applies now
@@ -180,7 +201,17 @@ public sealed class PushToTalkKey
                 if (!e.IsUp && !e.Injected && !KeyNames.IsModifier(e.VirtualKey) && e.VirtualKey is not (0x00 or 0xFF))
                 {
                     lastTapEnd = null; // keys between two taps make them two separate taps
-                    if (talking)
+                    otherKeyDown = e.VirtualKey;
+                    if (talking && options.ConfirmDiscardAfter is { } confirmAfter && time - downTime > confirmAfter
+                        && (repeated || discardAsked is not { } asked || time - asked > options.ConfirmDiscardWithin))
+                    {
+                        if (!repeated)
+                        {
+                            discardAsked = time;
+                            raise = () => DiscardAsked?.Invoke(time);
+                        }
+                    }
+                    else if (talking)
                     {
                         talking = false;
                         raise = () => Interrupted?.Invoke(time);

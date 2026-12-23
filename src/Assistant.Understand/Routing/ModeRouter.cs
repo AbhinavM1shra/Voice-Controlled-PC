@@ -1,4 +1,5 @@
 using Assistant.Contracts;
+using Assistant.Understand.Assist;
 using Assistant.Understand.Config;
 using Assistant.Understand.Text;
 
@@ -80,6 +81,10 @@ public sealed class ModeRouter
         _near = new NearPhrases(_appNames, config.DeicticWords, config.Thresholds.NearPhraseAccept, config.Thresholds.NearPhraseLead);
         Tolerant = config.Matching.Enabled ? new TolerantMatcher(config.Matching, commands.Commands) : null;
     }
+
+    /// <summary>formatting.yaml modes, and the website in front (asked only in a browser, when a mode names a site).</summary>
+    public IReadOnlyList<Dictation.Formatting.DictationMode> Modes { get; init; } = [];
+    public Func<ScreenSnapshot, string?>? Site { get; set; }
 
     /// <summary>Tolerant command matching (understand.yaml matching); null when it is off.</summary>
     public TolerantMatcher? Tolerant { get; }
@@ -276,9 +281,51 @@ public sealed class ModeRouter
         if (words.Count < 2) return FieldCall.Text;
         var shortEnough = words.Count <= routing.MaxCommandWords;
         if (shortEnough && SystemSetting(words)) return FieldCall.Command;
+        if (TextPointing(words, screen) is var pointing and not FieldCall.Text) return pointing;
+        if (routing.GoalsInTextFields && words.Count <= routing.MaxCommandWords + 4 && Goal(words)) return FieldCall.Command;
         if (!routing.CommandVerbs.Contains(words[0])) return FieldCall.Text;
         if (shortEnough && EndsAtObject(words, screen)) return FieldCall.Command;
         return request && words.Count <= routing.MaxCommandWords + 4 ? FieldCall.Ask : FieldCall.Text;
+    }
+
+    /// <summary>
+    /// OCR text pointing (17 Dec 2026): the words OCR last read in the window in front of
+    /// <paramref name="ScreenSnapshot"/>, or null when there is no read of it. Set by the host;
+    /// memory only.
+    /// </summary>
+    public Func<ScreenSnapshot, IReadOnlyList<SlmTextLine>?>? ScreenText { get; set; }
+
+    /// <summary>Most words a pointed-at target may have and still be a command in a text field.</summary>
+    private const int MaxPointedWords = 6;
+
+    /// <summary>
+    /// OCR text pointing in a text field: "click the word Accuracy", "put the cursor after the word
+    /// Costs", "click the second results" ends at its object, a place in the text on screen. A
+    /// command when the words start with a slm.vision.click_verbs verb (after the request opener
+    /// already taken off), say they mean text (a cue word, a quote, a relation, an ordinal or a line),
+    /// nothing else follows ("and", "then"), and the target is on screen in the last OCR read.
+    /// With no read to check, only words that name text outright ("the word X", a cursor verb) count.
+    /// A bare "click Accuracy" is not judged here.
+    /// 17 Dec 2026 (review): only click and cursor verbs make it a command outright. With an
+    /// everyday verb ("select the word carefully", "tap the word twice", "choose the first report")
+    /// it is dictation, unless the target is on screen in the OCR read: then Block 9 asks first.
+    /// </summary>
+    private FieldCall TextPointing(IReadOnlyList<string> words, ScreenSnapshot screen)
+    {
+        var verb = _config.Slm.Vision.ClickVerbs
+            .Select(v => v.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .OrderByDescending(v => v.Length)
+            .FirstOrDefault(v => v.Length < words.Count && v.Select((p, i) => words[i] == p).All(x => x));
+        if (verb is null) return FieldCall.Text;
+        var rest = words.Skip(verb.Length).ToList();
+        if (rest.Any(w => w is "and" or "then")) return FieldCall.Text;
+        if (TextAnchor.Parse(string.Join(' ', rest)) is not { Explicit: true } request || request.Target.Count > MaxPointedWords) return FieldCall.Text;
+        var cursor = verb.Any(w => w is "cursor" or "caret");
+        if (cursor) request = request with { NamesText = true };
+        var sure = cursor || verb.Any(w => w is "click");
+        if (ScreenText?.Invoke(screen) is { Count: > 0 } lines)
+            return TextAnchor.Resolve(request, lines, null, TextAnchor.ContentOf(screen)) is null ? FieldCall.Text : sure ? FieldCall.Command : FieldCall.Ask;
+        return request.NamesText && sure ? FieldCall.Command : FieldCall.Text;
     }
 
     /// <summary>Takes a request form's opening and ending off <paramref name="words"/>; true if there was one.</summary>
@@ -325,6 +372,32 @@ public sealed class ModeRouter
         var field = screen.FocusedField?.Name;
         return screen.Controls.Any(c => c.Enabled && c.Name.Length > 0 && c.Name != field && TextNorm.Parts(c.Name) is { Count: > 0 } name
             && EndsWith(rest, string.Join(' ', name)));
+    }
+
+    /// <summary>
+    /// routing.goals_in_text_fields (17 Dec 2026, goal bench: with Notepad in front "get rid of
+    /// everything i wrote", "silence everything" and "give the calculator the whole screen" were typed
+    /// into the note): a goal verb first, then a goal object or an app named anywhere after it.
+    /// </summary>
+    private bool Goal(IReadOnlyList<string> words)
+    {
+        var verb = _config.Routing.GoalVerbs
+            .Select(v => v.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(v => v.Length < words.Count && v.Select((p, i) => words[i] == p).All(x => x))
+            .OrderByDescending(v => v.Length)
+            .FirstOrDefault();
+        if (verb is null) return false;
+        var rest = words.Skip(verb.Length).ToList();
+        return _config.Routing.GoalObjects.Any(o => Holds(rest, o)) || _appNames.Any(app => app.Length > 0 && Holds(rest, app));
+    }
+
+    private static bool Holds(IReadOnlyList<string> words, string phrase)
+    {
+        var parts = phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return false;
+        for (var i = 0; i + parts.Length <= words.Count; i++)
+            if (parts.Select((p, j) => words[i + j] == p).All(x => x)) return true;
+        return false;
     }
 
     private static bool EndsWith(IReadOnlyList<string> words, string phrase)
@@ -478,6 +551,7 @@ public sealed class ModeRouter
     public DictationStyle ResolveStyle(ScreenSnapshot screen, PipelineState state)
     {
         if (state.StyleOverrides.TryGetValue(screen.FocusedApp.Process, out var chosen)) return chosen;
+        if (Dictation.Formatting.DictationMode.For(Modes, screen, Site)?.Style is { } style) return style;
         var rules = _config.DictationStyle;
         if (rules.Verbatim.Contains(screen)) return DictationStyle.Verbatim;
         if (rules.Clean.Contains(screen)) return DictationStyle.Clean;

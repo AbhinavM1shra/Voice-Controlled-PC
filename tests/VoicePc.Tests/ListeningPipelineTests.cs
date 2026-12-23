@@ -101,6 +101,93 @@ public class ListeningPipelineTests
     }
 
     [Test]
+    public void ThePauseHintCarriesTheAudioTheUtteranceEndsWith()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0)));
+
+        var pausing = h.Events.OfType<UtterancePausing>().Single();
+        var segment = h.Segments.Single();
+        Assert.That(h.Events.IndexOf(pausing), Is.LessThan(h.Events.FindIndex(e => e is UtteranceEnded)));
+        Assert.That(pausing.Preview.Id, Is.EqualTo(segment.Id));
+        Assert.That(pausing.Preview.Samples, Is.EqualTo(segment.Samples));
+        Assert.That(pausing.Preview.VoicedSpans, Is.EqualTo(segment.VoicedSpans));
+        Assert.That(pausing.Preview.SpeechLevelDbfs, Is.EqualTo(segment.SpeechLevelDbfs));
+        // Sent once the 150 ms trailing padding is heard, so about 150 ms before the 300 ms pause ends.
+        Assert.That((pausing.Time - segment.SpeechEnd).TotalMilliseconds, Is.InRange(150, 150 + FrameMs));
+        Assert.That((segment.EmittedAt - pausing.Time).TotalMilliseconds, Is.InRange(150 - FrameMs, 150 + FrameMs));
+    }
+
+    [Test]
+    public void SpeakingAgainAfterThePauseHintGetsANewHintAtTheNextPause()
+    {
+        // Dictation (800 ms pause): a 600 ms breath passes the hint point (500 ms) but does not end the utterance.
+        var h = new Harness();
+        h.Activation.SetMode(RecognitionMode.Dictation, Harness.At(0));
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.6), Tone(0.4), Quiet(1.5)));
+
+        var hints = h.Events.OfType<UtterancePausing>().ToList();
+        var segment = h.Segments.Single();
+        Assert.That(hints, Has.Count.EqualTo(2));
+        Assert.That(hints[0].Preview.Samples.Length, Is.LessThan(segment.Samples.Length)); // stale: the user went on
+        Assert.That(hints[1].Preview.Samples, Is.EqualTo(segment.Samples));
+    }
+
+    [Test]
+    public void ShortBreathsInDictationGetNoPauseHint()
+    {
+        var h = new Harness();
+        h.Activation.SetMode(RecognitionMode.Dictation, Harness.At(0));
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.3), Tone(0.4), Quiet(1.5)));
+
+        Assert.That(h.Events.OfType<UtterancePausing>().Count(), Is.EqualTo(1)); // only the final pause
+    }
+
+    [Test]
+    public void ALongUtteranceIsHandedOverInPiecesAtItsPauses()
+    {
+        var audio = TestAudio.Concat(Quiet(1.0), Tone(3), Quiet(0.5), Tone(3), Quiet(0.5), Tone(2), Quiet(0.5), Tone(4), Quiet(0.5), Tone(1), Quiet(1.5));
+        List<SpeechEvent> Hear(bool on)
+        {
+            var h = new Harness(new ListeningOptions { DecodeWhileSpeaking = on });
+            h.Activation.SetMode(RecognitionMode.Dictation, Harness.At(0));
+            h.Activation.SetHandsFree(true, Harness.At(0));
+            h.Feed(audio);
+            return h.Events;
+        }
+
+        var events = Hear(true);
+        var pieces = events.OfType<UtteranceChunk>().ToList();
+        var segment = events.OfType<UtteranceEnded>().Single().Segment;
+        Assert.That(pieces, Has.Count.EqualTo(2)); // after 6.5 s and 13.5 s: the other pauses come too soon after one
+        Assert.That(pieces[0].Start, Is.EqualTo(0));
+        Assert.That(pieces[1].Start, Is.EqualTo(pieces[0].Preview.Samples.Length));
+        foreach (var p in pieces)
+        {
+            Assert.That(segment.Samples.Take(p.Preview.Samples.Length).ToArray(), Is.EqualTo(p.Preview.Samples));
+        }
+        Assert.That(Hear(false).OfType<UtteranceChunk>(), Is.Empty);
+    }
+
+    [Test]
+    public void ThePauseHintCanBeTurnedOff()
+    {
+        var h = new Harness(new ListeningOptions { EarlyDecode = false });
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0)));
+
+        Assert.That(h.Events.OfType<UtterancePausing>(), Is.Empty);
+        Assert.That(h.Segments, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public void NothingIsHeardWhileTheGateIsClosed()
     {
         var h = new Harness();
@@ -155,8 +242,47 @@ public class ListeningPipelineTests
 
         var seg = h.Segments.Single();
         Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Released));
-        // Closed once 150 ms of silence followed the word, well before the 300 ms command pause.
+        // Closed once 100 ms of silence (ReleasePad) followed the word, well before the 300 ms command pause.
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(100, 100 + 1.5 * FrameMs));
+    }
+
+    [Test]
+    public void TheReleasePadIsASetting()
+    {
+        var h = new Harness(new ListeningOptions { ReleasePad = TimeSpan.FromMilliseconds(150) });
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(1.3));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.25), Quiet(1.0)));
+
+        var seg = h.Segments.Single();
         Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(150, 150 + 2 * FrameMs));
+    }
+
+    [Test]
+    public void SilenceBeforeTheReleaseCountsSoListeningEndsAtTheRelease()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(1.75)); // the word ended 250 ms earlier
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0)));
+
+        var ended = h.Events.OfType<ListeningEnded>().Single();
+        Assert.That((ended.End - Harness.At(1.75)).TotalMilliseconds, Is.InRange(0, 2 * FrameMs));
+    }
+
+    [Test]
+    public void AShortGapInsideAWordAtTheReleaseIsNotTheEnd()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(1.52));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(0.06), Tone(0.15), Quiet(1.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(Sec(seg.SpeechEnd), Is.EqualTo(1.71).Within(2 * FrameMs / 1000)); // "ap-ple" is kept whole
     }
 
     [Test]

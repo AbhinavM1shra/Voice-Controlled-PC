@@ -122,7 +122,7 @@ public static class PlanScore
     public static string Answer(PlanCheck check) => check.Verdict switch
     {
         PlanCheck.Plan or PlanCheck.Searches => string.Join("; ", Steps(check.Steps)),
-        PlanCheck.NotACommand => "nothing: no tool call",
+        PlanCheck.NotACommand => $"nothing: {check.Problem ?? "no tool call"}",
         PlanCheck.Asks => $"asks: {check.Problem}",
         PlanCheck.Rejected => $"nothing: rejected ({check.Problem})",
         PlanCheck.NoAnswer => $"no answer ({check.Problem})",

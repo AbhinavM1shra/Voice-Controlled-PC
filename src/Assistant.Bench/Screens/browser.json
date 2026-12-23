@@ -1,0 +1,800 @@
+{
+  "type": "screen.snapshot",
+  "v": 1,
+  "t_ms": 0,
+  "snapshot_id": 0,
+  "focused_app": {
+    "process": "chrome.exe",
+    "name": "Google Chrome",
+    "window_title": "New Tab - Google Chrome"
+  },
+  "focused_field": {
+    "name": "Address and search bar",
+    "control_type": "Edit",
+    "kind": "plain_text",
+    "is_password": false
+  },
+  "list_state": "none",
+  "controls": [
+    {
+      "id": "c1",
+      "name": "New Tab - Google Chrome",
+      "control_type": "Window",
+      "automation_id": "",
+      "rect": [
+        10,
+        10,
+        1050,
+        880
+      ],
+      "patterns": [
+        "window"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "c2",
+      "name": "Ask about files",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        472,
+        431,
+        147,
+        40
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c3",
+      "name": "Chrome Legacy Window",
+      "control_type": "Pane",
+      "automation_id": "642",
+      "rect": [
+        17,
+        97,
+        1037,
+        787
+      ],
+      "patterns": [
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c4",
+      "name": "New Tab",
+      "control_type": "Document",
+      "automation_id": "RootWebArea",
+      "rect": [
+        17,
+        97,
+        1037,
+        787
+      ],
+      "patterns": [
+        "value",
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c5",
+      "name": "More actions for Web Store shortcut",
+      "control_type": "Button",
+      "automation_id": "actionMenuButton",
+      "rect": [
+        506,
+        517,
+        28,
+        28
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c6",
+      "name": "Ask Google",
+      "control_type": "ComboBox",
+      "automation_id": "input",
+      "rect": [
+        215,
+        359,
+        504,
+        56
+      ],
+      "patterns": [
+        "expand_collapse",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c7",
+      "name": "Web Store",
+      "control_type": "Hyperlink",
+      "automation_id": "",
+      "rect": [
+        424,
+        513,
+        112,
+        112
+      ],
+      "patterns": [
+        "invoke",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c8",
+      "name": "Add shortcut",
+      "control_type": "Button",
+      "automation_id": "addShortcut",
+      "rect": [
+        536,
+        513,
+        112,
+        112
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c9",
+      "name": "Create images",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        315,
+        431,
+        144,
+        40
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c10",
+      "name": "Brainstorm",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        632,
+        431,
+        125,
+        40
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c11",
+      "name": "Search by voice",
+      "control_type": "Button",
+      "automation_id": "voiceSearchButton",
+      "rect": [
+        723,
+        369,
+        27,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c12",
+      "name": "Search by image",
+      "control_type": "Button",
+      "automation_id": "lensSearchButton",
+      "rect": [
+        763,
+        369,
+        27,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c13",
+      "name": "Ask AI Mode in Google Search",
+      "control_type": "Button",
+      "automation_id": "composeButton",
+      "rect": [
+        806,
+        369,
+        93,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c14",
+      "name": "Enhance your search with tabs, files, or an AI tool",
+      "control_type": "Button",
+      "automation_id": "entrypoint",
+      "rect": [
+        173,
+        369,
+        36,
+        36
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c15",
+      "name": "Address and search bar",
+      "control_type": "Edit",
+      "automation_id": "view_1012",
+      "rect": [
+        175,
+        61,
+        694,
+        24
+      ],
+      "patterns": [
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c16",
+      "name": "New Tab",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        295,
+        10,
+        28,
+        41
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c17",
+      "name": "Gmail",
+      "control_type": "Hyperlink",
+      "automation_id": "",
+      "rect": [
+        893,
+        117,
+        35,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c18",
+      "name": "Close",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        261,
+        17,
+        26,
+        26
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "navigation"
+    },
+    {
+      "id": "c19",
+      "name": "Search icon",
+      "control_type": "Document",
+      "automation_id": "view_1011",
+      "rect": [
+        143,
+        61,
+        24,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c20",
+      "name": "Search for Images",
+      "control_type": "Hyperlink",
+      "automation_id": "",
+      "rect": [
+        942,
+        117,
+        43,
+        24
+      ],
+      "patterns": [
+        "invoke",
+        "value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c21",
+      "name": "AI Mode button, press Enter to ask AI Mode",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        877,
+        61,
+        87,
+        24
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c22",
+      "name": "New Tab",
+      "control_type": "TabItem",
+      "automation_id": "view_20",
+      "rect": [
+        45,
+        10,
+        256,
+        41
+      ],
+      "patterns": [
+        "selection_item"
+      ],
+      "enabled": true,
+      "landmark": "navigation",
+      "state": "selected"
+    },
+    {
+      "id": "c23",
+      "name": "Reload",
+      "control_type": "Button",
+      "automation_id": "view_1003",
+      "rect": [
+        95,
+        56,
+        34,
+        34
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "menu"
+    },
+    {
+      "id": "c24",
+      "name": "Google apps",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        1000,
+        109,
+        40,
+        40
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c25",
+      "name": "Customize Chrome",
+      "control_type": "Button",
+      "automation_id": "customizeButton",
+      "rect": [
+        873,
+        836,
+        166,
+        32
+      ],
+      "patterns": [
+        "toggle",
+        "scroll"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "unchecked"
+    },
+    {
+      "id": "c26",
+      "name": "Minimize",
+      "control_type": "Button",
+      "automation_id": "view_1",
+      "rect": [
+        917,
+        11,
+        45,
+        39
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c27",
+      "name": "Menu containing hidden bookmarks",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        1004,
+        96,
+        28,
+        28
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c28",
+      "name": "You",
+      "control_type": "Button",
+      "automation_id": "view_1018",
+      "rect": [
+        978,
+        56,
+        34,
+        34
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c29",
+      "name": "Tab search",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        31,
+        87,
+        28,
+        28
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c30",
+      "name": "Tab groups",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        23,
+        96,
+        28,
+        28
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c31",
+      "name": "Maximize",
+      "control_type": "Button",
+      "automation_id": "view_2",
+      "rect": [
+        962,
+        11,
+        46,
+        39
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c32",
+      "name": "Tab groups",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        31,
+        57,
+        28,
+        28
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "content",
+      "state": "collapsed"
+    },
+    {
+      "id": "c33",
+      "name": "Close this view",
+      "control_type": "Button",
+      "automation_id": "",
+      "rect": [
+        6,
+        96,
+        22,
+        22
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c34",
+      "name": "Chrome",
+      "control_type": "Button",
+      "automation_id": "view_1007",
+      "rect": [
+        1014,
+        56,
+        34,
+        34
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c35",
+      "name": "Split View Resize Handle (draggable)",
+      "control_type": "Slider",
+      "automation_id": "",
+      "rect": [
+        17,
+        84,
+        4,
+        24
+      ],
+      "patterns": [
+        "value",
+        "range_value"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c36",
+      "name": "Extensions",
+      "control_type": "Button",
+      "automation_id": "view_1006",
+      "rect": [
+        17,
+        50,
+        28,
+        28
+      ],
+      "patterns": [
+        "expand_collapse"
+      ],
+      "enabled": true,
+      "landmark": "menu",
+      "state": "collapsed"
+    },
+    {
+      "id": "c37",
+      "name": "Close",
+      "control_type": "Button",
+      "automation_id": "view_4",
+      "rect": [
+        1008,
+        11,
+        46,
+        39
+      ],
+      "patterns": [
+        "invoke"
+      ],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c38",
+      "name": "Gmail",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        893,
+        122,
+        35,
+        15
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c39",
+      "name": "Images",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        942,
+        122,
+        43,
+        15
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c40",
+      "name": "AI Mode",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        836,
+        378,
+        51,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c41",
+      "name": "Create images",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        355,
+        442,
+        82,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c42",
+      "name": "Ask about files",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        513,
+        442,
+        84,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c43",
+      "name": "Brainstorm",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        672,
+        442,
+        63,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c44",
+      "name": "Web Store",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        450,
+        592,
+        60,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c45",
+      "name": "Add shortcut",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        554,
+        592,
+        75,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    },
+    {
+      "id": "c46",
+      "name": "Customize Chrome",
+      "control_type": "Text",
+      "automation_id": "",
+      "rect": [
+        913,
+        843,
+        110,
+        18
+      ],
+      "patterns": [],
+      "enabled": true,
+      "landmark": "content"
+    }
+  ]
+}

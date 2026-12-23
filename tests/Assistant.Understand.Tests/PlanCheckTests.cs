@@ -77,7 +77,7 @@ public class PlanCheckTests
     [Fact]
     public async Task More_steps_than_max_plan_steps_are_rejected()
     {
-        var calls = Enumerable.Range(0, 9).Select(_ => Call("press_keys", """{"keys":"ctrl+t"}""")).ToArray();
+        var calls = Enumerable.Range(0, 11).Select(_ => Call("press_keys", """{"keys":"ctrl+t"}""")).ToArray();
         var (check, _) = await Check("open lots of tabs", new Answer(calls));
 
         Assert.Equal(PlanCheck.Rejected, check.Verdict);

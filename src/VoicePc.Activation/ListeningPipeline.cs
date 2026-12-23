@@ -25,6 +25,8 @@ public sealed class ListeningPipeline : IDisposable
     private readonly List<ActivationInput> pendingInputs = [];
     private readonly long lookbackSamples;
     private readonly long trailingPadSamples;
+    private readonly long releasePadSamples;
+    private readonly long earlyDecodeLeadSamples;
 
     // Gate inputs as applied on the audio timeline.
     private bool talkKeyHeld;
@@ -55,6 +57,7 @@ public sealed class ListeningPipeline : IDisposable
     // Utterances.
     private long nextUtteranceId = 1;
     private OpenUtterance? current;
+    private bool pausingPublished; // an UtterancePausing went out for the current stretch of silence
     private TimeSpan? lastSpeechEnd;
     private TimeSpan? firstFrameTime;
     private TimeSpan latestAudioTime;
@@ -76,6 +79,8 @@ public sealed class ListeningPipeline : IDisposable
             vad.OnsetLagFrames * SpeechAudio.FrameSize, vad.HangoverFrames * SpeechAudio.FrameSize);
         lookbackSamples = SpeechAudio.TimeToSamples(this.options.TalkKeyLookback);
         trailingPadSamples = SpeechAudio.TimeToSamples(this.options.Endpointer.TrailingPadding);
+        releasePadSamples = SpeechAudio.TimeToSamples(this.options.ReleasePad);
+        earlyDecodeLeadSamples = SpeechAudio.TimeToSamples(this.options.EarlyDecodeLead);
         mode = activation.Mode;
     }
 
@@ -331,9 +336,55 @@ public sealed class ListeningPipeline : IDisposable
             if (current is not null)
             {
                 StreamUpTo((index + 1) * SpeechAudio.FrameSize);
+                MaybePublishChunk((index + 1) * SpeechAudio.FrameSize, pause);
+                MaybePublishPausing((index + 1) * SpeechAudio.FrameSize, pause);
             }
             nextVadFrame = index + 1;
         }
+    }
+
+    /// <summary>
+    /// Once per stretch of silence inside an open utterance, when the pause is close enough to its end,
+    /// publishes what the utterance will be if it ends there (<see cref="UtterancePausing"/>), so Layer 3
+    /// can decode it during the rest of the pause.
+    /// </summary>
+    private void MaybePublishPausing(long now, long pause)
+    {
+        long silence = endpointer.SilenceSamples;
+        if (silence == 0)
+        {
+            pausingPublished = false; // speaking again: the next pause gets its own early decode
+            return;
+        }
+        if (!options.EarlyDecode || pausingPublished || current is null || silence >= pause
+            || silence < Math.Max(trailingPadSamples, pause - earlyDecodeLeadSamples))
+        {
+            return;
+        }
+        if (endpointer.PreviewPauseClose(now) is { } preview)
+        {
+            pausingPublished = true;
+            publish(new UtterancePausing(Now, BuildSegment(preview, Now)));
+        }
+    }
+
+    /// <summary>At a pause inside a long utterance, hands what is new in it to Layer 3 (<see cref="UtteranceChunk"/>).</summary>
+    private void MaybePublishChunk(long now, long pause)
+    {
+        long silence = endpointer.SilenceSamples;
+        if (!options.DecodeWhileSpeaking || current is null || silence < SpeechAudio.TimeToSamples(options.ChunkPause) || silence >= pause
+            || endpointer.PreviewPauseClose(now) is not { } preview)
+        {
+            return;
+        }
+        int from = current.ChunkedTo;
+        if (preview.EndSample - current.StartSample - from < SpeechAudio.TimeToSamples(options.ChunkMin))
+        {
+            return;
+        }
+        var segment = BuildSegment(preview, Now);
+        current.ChunkedTo = segment.Samples.Length;
+        publish(new UtteranceChunk(Now, segment, from));
     }
 
     private void CountFrame(ReadOnlySpan<float> samples, bool speech)
@@ -366,7 +417,7 @@ public sealed class ListeningPipeline : IDisposable
         bool userFinished = endpointer.State switch
         {
             Endpointer.Phase.Idle => true,
-            Endpointer.Phase.Speaking => endpointer.SilenceSamples >= trailingPadSamples,
+            Endpointer.Phase.Speaking => endpointer.SilenceSamples > 0 && endpointer.SilenceSamples >= releasePadSamples,
             _ => false, // a candidate may still become an utterance before the deadline
         };
         if (userFinished || frame.EndTime >= deadline)
@@ -402,6 +453,7 @@ public sealed class ListeningPipeline : IDisposable
             ? TimeSpan.Zero
             : speechStart - (lastSpeechEnd ?? firstFrameTime ?? speechStart);
         sessionUtterances++;
+        pausingPublished = false;
         current = new OpenUtterance(nextUtteranceId++, activationId, opened.UtteranceStart, startTime, speechStart, pauseBefore,
             sessionTrigger, sessionTrigger == ActivationTrigger.PushToTalk && shiftAtPress, mode, opened.ContinuesPrevious,
             float.IsNaN(noiseFloorDb) ? -120f : noiseFloorDb);
@@ -436,6 +488,17 @@ public sealed class ListeningPipeline : IDisposable
             return;
         }
         StreamUpTo(closed.EndSample);
+        var segment = BuildSegment(closed, Now);
+        lastSpeechEnd = segment.SpeechEnd;
+        current = null;
+        pausingPublished = false;
+        publish(new UtteranceEnded(segment.EmittedAt, segment));
+    }
+
+    /// <summary>The segment for the open utterance cut as <paramref name="closed"/> says (its audio must already be streamed).</summary>
+    private AudioSegment BuildSegment(UtteranceClosed closed, TimeSpan emittedAt)
+    {
+        var current = this.current!;
         var ring = front.Ring;
         int length = (int)Math.Clamp(closed.EndSample - current.StartSample, 0, current.Audio.Count);
         float[] samples = current.Audio.GetRange(0, length).ToArray();
@@ -484,11 +547,9 @@ public sealed class ListeningPipeline : IDisposable
             SpeechLevelDbfs = voicedCount > 0 ? SpeechAudio.ToDbfs(Math.Sqrt(voicedSquares / voicedCount)) : -120f,
             PeakDbfs = SpeechAudio.ToDbfs(peak),
             NoiseFloorDbfs = current.NoiseFloorDbfs,
-            EmittedAt = Now,
+            EmittedAt = emittedAt,
         };
-        lastSpeechEnd = segment.SpeechEnd;
-        current = null;
-        publish(new UtteranceEnded(segment.EmittedAt, segment));
+        return segment;
     }
 
     private void Meter(AudioFrame frame)
@@ -526,5 +587,6 @@ public sealed class ListeningPipeline : IDisposable
         public float NoiseFloorDbfs { get; } = noiseFloorDbfs;
         public List<float> Audio { get; } = new(SpeechAudio.SampleRate * 4);
         public long CoveredEnd { get; set; } = startSample;
+        public int ChunkedTo { get; set; }
     }
 }

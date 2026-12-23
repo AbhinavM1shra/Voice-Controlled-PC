@@ -84,7 +84,7 @@ public class PlanScoreTests
     {
         Assert.True(await Right("I'll call you back after lunch. => none", "Sure, talk later."));
         // Every step left out (never said): nothing runs.
-        Assert.True(await Right("Can you hear me okay? => none", Call("system_get", """{"property":"volume"}""")));
+        Assert.True(await Right("Can you hear me okay? => none", Call("system_get", """{"property":"brightness"}""")));
         Assert.False(await Right("I'll call you back after lunch. => none", Call("press_keys", """{"keys":"ctrl+w"}""")));
     }
 

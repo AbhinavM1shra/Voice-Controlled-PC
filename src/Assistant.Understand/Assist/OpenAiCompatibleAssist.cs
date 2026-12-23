@@ -27,6 +27,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     // One request at a time (field run 10 Dec 2026, third run): a prewarm and a real request in
     // flight together were the last thing OVMS logged before it stopped answering. A prewarm
     // never waits (it is skipped while anything runs); a real request waits its turn.
+    private readonly HttpClient _slowHttp;
+
     private readonly SemaphoreSlim _one = new(1, 1);
 
     protected OpenAiCompatibleAssist(SlmConfig config, HttpMessageHandler? handler = null)
@@ -35,6 +37,9 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         _http = handler is null ? new HttpClient() : new HttpClient(handler);
         // Each caller sets its own limit; this only stops a request no caller is waiting for any more.
         _http.Timeout = TimeSpan.FromSeconds(Math.Max(Math.Max(5, config.TimeoutMs / 1000.0 * 2), config.ColdToolTimeoutMs / 1000.0 + 5));
+        // "Think more" (21 Dec 2026): an answer that thinks first may take minutes; its caller's token is its only limit.
+        _slowHttp = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        _slowHttp.Timeout = Timeout.InfiniteTimeSpan;
         BeginCheck();
     }
 
@@ -53,6 +58,31 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     public string? ToolModelId { get; private set; }
 
     public bool SupportsTools => _available && ToolModelId is not null;
+
+    /// <summary>
+    /// Two models (17 Dec 2026): the runtime's id for slm.vision.model when the server serves it and it
+    /// reads images (slm.vision.models); with vision.model empty, the tool model when it reads images.
+    /// Null: no request carries a picture.
+    /// </summary>
+    public string? VisionModelId { get; private set; }
+
+    /// <summary>Vision, Week 2: a served model reads images (slm.vision.model), so requests may carry the window.</summary>
+    public bool SupportsVision => SupportsTools && VisionModelId is not null;
+
+    /// <summary>The served vision model, for the log (null when none).</summary>
+    public string? VisionModel => SupportsVision ? VisionModelId : null;
+
+    /// <summary>The served model one tool request goes to: the vision model when it carries a picture, else the tool model.</summary>
+    public string? ModelFor(SlmToolRequest request) =>
+        request.Image is { HasPicture: true } && SupportsVision ? VisionModelId : ToolModelId;
+
+    /// <summary>The user message: text, or text and the image (OpenAI content parts) when one is sent and the model reads it.</summary>
+    private JsonNode UserContent(SlmToolRequest request) =>
+        request.Image is { HasPicture: true } image && SupportsVision
+            ? new JsonArray(
+                new JsonObject { ["type"] = "text", ["text"] = request.UserPrompt },
+                new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = image.DataUrl } })
+            : JsonValue.Create(request.UserPrompt)!;
 
     /// <summary>
     /// True while requests ask for token probabilities (the confidence of a pick). A refusal (400 or
@@ -118,7 +148,11 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             // OVMS answers /models at once but lists the model only once it is loaded (a few
             // seconds on the GPU); until then a question gets 404. An empty list is not "up".
             if (ids.Count == 0) { MarkDown("the server lists no model yet (still loading)"); return; }
-            ToolModelId = _config.ToolModel.Length > 0 ? PickModel(ids, _config.ToolModel) : null;
+            ToolModelId = _config.ToolModels.Select(alias => PickModel(ids, alias)).FirstOrDefault(id => id is not null);
+            // Two models (17 Dec 2026): pictures go to slm.vision.model when it is served and reads images.
+            VisionModelId = _config.Vision.Model.Length > 0
+                ? PickModel(ids, _config.Vision.Model) is { } seeing && _config.Vision.Reads(seeing) ? seeing : null
+                : _config.Vision.Reads(ToolModelId) ? ToolModelId : null;
             // Only the tool model served (OVMS runs one model at a time here): the menu asks it too.
             ModelId = PickModel(ids, _config.Model) ?? ToolModelId ?? _config.Model;
             _available = true;
@@ -152,7 +186,8 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     public async Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct)
     {
         if (!_available || BaseUrl is null) return null;
-        if (!await EnterAsync(request.Ask == SlmAsk.Prewarm, ct).ConfigureAwait(false)) return null;
+        var beside = request.Ask == SlmAsk.Remark; // one word, sent while the plan is being written: not queued behind it
+        if (!beside && !await EnterAsync(request.Ask == SlmAsk.Prewarm, ct).ConfigureAwait(false)) return null;
         var watch = Stopwatch.StartNew();
         try
         {
@@ -177,7 +212,58 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         }
         finally
         {
-            _one.Release();
+            if (!beside) _one.Release();
+        }
+    }
+
+    /// <summary>
+    /// Chat (21 Dec 2026): an answer or a written text from the planning model. No tools, thinking off, the
+    /// temperature asked for, no stop at a new line. It does not take the one request slot: it runs beside
+    /// the plan (OVMS batches the two), so the next command is not held up by a long text.
+    /// </summary>
+    public async Task<SlmReply?> ChatAsync(Chat.SlmChatRequest request, CancellationToken ct)
+    {
+        var model = ToolModelId ?? (ModelId.Length > 0 ? ModelId : null);
+        if (!_available || BaseUrl is null || model is null) return null;
+        var watch = Stopwatch.StartNew();
+        var messages = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt });
+        foreach (var (user, assistant) in request.Turns)
+        {
+            messages.Add(new JsonObject { ["role"] = "user", ["content"] = user });
+            messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = assistant });
+        }
+        messages.Add(new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt });
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            ["temperature"] = request.Temperature,
+            ["max_tokens"] = request.MaxTokens,
+            ["messages"] = messages,
+        };
+        if (request.Think is { } think) return await ThinkAnswerAsync(body, request, think, model, watch, ct).ConfigureAwait(false);
+        ThinkingOff(body);
+        try
+        {
+            using var response = await _http.PostAsJsonAsync($"{BaseUrl}/chat/completions", body, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+            Usage.Count(PromptTokens(json), CachedTokens(json));
+            var choice = json?["choices"]?[0];
+            if (choice?["message"]?["content"] is not JsonValue v || !v.TryGetValue<string>(out var text)) return null;
+            IsWarm = true;
+            return new SlmReply(text, null)
+            {
+                Model = model,
+                LatencyMs = watch.ElapsedMilliseconds,
+                ConfidenceUnknown = true,
+                Cut = choice["finish_reason"] is JsonValue f && f.TryGetValue<string>(out var finish) && finish == "length",
+                CompletionTokens = json?["usage"]?["completion_tokens"] is JsonValue ct2 && ct2.TryGetValue<int>(out var written) ? written : null,
+            };
+        }
+        catch (HttpRequestException e)
+        {
+            LastError = $"chat: {e.Message}";
+            return null;
         }
     }
 
@@ -221,21 +307,34 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
     public async Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
     {
         if (!_available || BaseUrl is null || ToolModelId is null) return null;
-        if (!await EnterAsync(request.Prewarm, ct).ConfigureAwait(false)) return null;
+        var beside = request.Beside && request.ReadLines is not null;
+        if (!beside && !await EnterAsync(request.Prewarm, ct).ConfigureAwait(false)) return null;
         var watch = Stopwatch.StartNew();
+        if (request.ReadLines is not null)
+        {
+            try
+            {
+                return await LinesAsync(request, watch, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!beside) _one.Release();
+            }
+        }
         var body = new JsonObject
         {
-            ["model"] = ToolModelId,
+            ["model"] = ModelFor(request),
             ["temperature"] = 0,
             ["max_tokens"] = request.MaxTokens,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
-                new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
+                new JsonObject { ["role"] = "user", ["content"] = UserContent(request) }),
             ["tools"] = request.Tools.DeepClone(),
             // Phase 4: a named tool, which the server enforces.
             ["tool_choice"] = request.ToolChoice is { Length: > 0 } named ? new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = named } } : "auto",
         };
-        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+        ThinkingOff(body);
+        if (request.Sample) Sampling(body, _config.Sampling);
         if (request.Stream)
         {
             try
@@ -268,7 +367,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             var content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
             return new SlmToolReply(calls, content)
             {
-                Model = ToolModelId,
+                Model = ModelFor(request)!,
                 LatencyMs = watch.ElapsedMilliseconds,
                 PromptTokens = PromptTokens(json),
             };
@@ -284,6 +383,299 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         }
     }
 
+
+    /// <summary>The short planner's request (slm.planner: v2): example turns, no tools, the answer read as step lines.</summary>
+    private async Task<SlmToolReply?> LinesAsync(SlmToolRequest request, Stopwatch watch, CancellationToken ct)
+    {
+        var messages = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt });
+        foreach (var (user, assistant) in request.Turns)
+        {
+            messages.Add(new JsonObject { ["role"] = "user", ["content"] = user });
+            messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = assistant });
+        }
+        messages.Add(new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt });
+        var body = new JsonObject
+        {
+            ["model"] = ModelFor(request),
+            ["temperature"] = 0,
+            ["max_tokens"] = request.MaxTokens,
+            ["messages"] = messages,
+        };
+        ThinkingOff(body);
+        if (request.Sample) Sampling(body, _config.Sampling);
+        if (request.Think is { } think) return await ThinkLinesAsync(body, request, think, watch, ct).ConfigureAwait(false);
+        try
+        {
+            string content;
+            bool cut;
+            int? promptTokens;
+            long? firstLineMs = null;
+            if (request.ReadFirstLine is not null && request.OnCall is not null || request.StopWhen is not null)
+            {
+                // slm.stream_lines (21 Dec 2026): the first line can start while the rest is written.
+                (content, cut, promptTokens, firstLineMs) = await StreamLinesAsync(body, request, watch, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                using var response = await _http.PostAsJsonAsync($"{BaseUrl}/chat/completions", body, ct).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+                Usage.Count(PromptTokens(json), CachedTokens(json));
+                if (json?["choices"]?[0]?["message"] is not { } message) return null;
+                content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
+                // Out of room: the line it was writing is never acted on.
+                cut = json["choices"]![0]!["finish_reason"] is JsonValue f && f.TryGetValue<string>(out var why) && why == "length";
+                promptTokens = json["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p) ? p : null;
+            }
+            IsWarm = true;
+            content = (cut ? V2.ShortPlanner.WholeLines(content) : content).Trim();
+            var reply = new SlmToolReply(request.ReadLines!(content), content)
+            {
+                Model = body["model"]!.GetValue<string>(),
+                LatencyMs = watch.ElapsedMilliseconds,
+                FirstCallMs = firstLineMs ?? watch.ElapsedMilliseconds,
+                Cut = cut,
+                PromptTokens = promptTokens,
+            };
+            Dump(body, reply);
+            return reply;
+        }
+        catch (HttpRequestException e)
+        {
+            MarkDown(e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// "Think more" (21 Dec 2026): an answer with thinking on, in up to <paramref name="think"/> tokens more than the
+    /// answer's own. If the thinking is cut there, a second request without thinking gets its notes so far and answers.
+    /// Only the answer comes back.
+    /// </summary>
+    private async Task<SlmReply?> ThinkAnswerAsync(JsonObject body, Chat.SlmChatRequest request, int think, string model, Stopwatch watch, CancellationToken ct)
+    {
+        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = true };
+        body["max_tokens"] = request.MaxTokens + think;
+        try
+        {
+            var (json, message) = await PostChatAsync(body, ct, _slowHttp).ConfigureAwait(false);
+            if (message is null) return null;
+            var cut = Finished(json, "length");
+            var (thoughts, answer, closed) = SplitThinking(message, cut);
+            var tokens = Tokens(json, "completion_tokens");
+            if (answer.Length == 0 || !closed)
+            {
+                var again = body.DeepClone().AsObject();
+                ThinkingOff(again);
+                again["max_tokens"] = request.MaxTokens;
+                var last = again["messages"]!.AsArray()[^1]!.AsObject();
+                last["content"] = $"{last["content"]!.GetValue<string>()}\n\nYour notes so far: {thoughts.Trim()}\nNow give only your answer.";
+                (json, message) = await PostChatAsync(again, ct, _slowHttp).ConfigureAwait(false);
+                if (message is null) return null;
+                answer = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text.Trim() : "";
+                cut = Finished(json, "length");
+                tokens += Tokens(json, "completion_tokens");
+            }
+            IsWarm = true;
+            return new SlmReply(answer, null)
+            {
+                Model = model,
+                LatencyMs = watch.ElapsedMilliseconds,
+                ConfidenceUnknown = true,
+                Cut = cut,
+                CompletionTokens = tokens,
+                Thought = true,
+            };
+        }
+        catch (HttpRequestException e)
+        {
+            LastError = $"chat: {e.Message}";
+            return null;
+        }
+    }
+
+    private static bool Finished(JsonObject? json, string reason) =>
+        json?["choices"]?[0]?["finish_reason"] is JsonValue f && f.TryGetValue<string>(out var why) && why == reason;
+
+    /// <summary>
+    /// slm.think (21 Dec 2026): the short planner's request with thinking on, not streamed. Capped (think &gt; 0):
+    /// the first request may write at most that many tokens; if the thinking (or the steps after it) is cut there,
+    /// a second request without thinking gets its notes so far after the user part and writes the steps.
+    /// </summary>
+    private async Task<SlmToolReply?> ThinkLinesAsync(JsonObject body, SlmToolRequest request, int think, Stopwatch watch, CancellationToken ct)
+    {
+        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = true };
+        body["max_tokens"] = think > 0 ? think : request.MaxTokens + 4096;
+        try
+        {
+            var (json, message) = await PostChatAsync(body, ct, _slowHttp).ConfigureAwait(false);
+            if (message is null) return null;
+            var cut = json!["choices"]![0]!["finish_reason"] is JsonValue f && f.TryGetValue<string>(out var why) && why == "length";
+            var (thoughts, answer, closed) = SplitThinking(message, cut);
+            var tokens = Tokens(json, "completion_tokens");
+            var promptTokens = Tokens(json, "prompt_tokens");
+            var thinkCut = false;
+            if (cut || !closed && answer.Length == 0)
+            {
+                // Out of room while thinking or writing the steps: the notes so far go with a request that does not think.
+                thinkCut = true;
+                var again = body.DeepClone().AsObject();
+                ThinkingOff(again);
+                again["max_tokens"] = request.MaxTokens;
+                var messages = again["messages"]!.AsArray();
+                var last = messages[^1]!.AsObject();
+                last["content"] = $"{last["content"]!.GetValue<string>()}\n\nYour notes so far: {thoughts.Trim()}\nNow write only the steps.";
+                (json, message) = await PostChatAsync(again, ct, _slowHttp).ConfigureAwait(false);
+                if (message is null) return null;
+                answer = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
+                cut = json!["choices"]![0]!["finish_reason"] is JsonValue f2 && f2.TryGetValue<string>(out var why2) && why2 == "length";
+                tokens = tokens + Tokens(json, "completion_tokens");
+            }
+            IsWarm = true;
+            answer = (cut ? V2.ShortPlanner.WholeLines(answer) : answer).Trim();
+            var reply = new SlmToolReply(request.ReadLines!(answer), answer)
+            {
+                Model = body["model"]!.GetValue<string>(),
+                LatencyMs = watch.ElapsedMilliseconds,
+                FirstCallMs = watch.ElapsedMilliseconds,
+                Cut = cut,
+                PromptTokens = promptTokens,
+                CompletionTokens = tokens,
+                Thought = true,
+                ThinkCut = thinkCut,
+            };
+            Dump(body, reply);
+            return reply;
+        }
+        catch (HttpRequestException e)
+        {
+            MarkDown(e.Message);
+            return null;
+        }
+    }
+
+    private async Task<(JsonObject? Json, JsonObject? Message)> PostChatAsync(JsonObject body, CancellationToken ct, HttpClient? http = null)
+    {
+        using var response = await (http ?? _http).PostAsJsonAsync($"{BaseUrl}/chat/completions", body, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+        Usage.Count(PromptTokens(json), CachedTokens(json));
+        return (json, json?["choices"]?[0]?["message"] as JsonObject);
+    }
+
+    private static int? Tokens(JsonObject? json, string name) =>
+        json?["usage"]?[name] is JsonValue t && t.TryGetValue<int>(out var n) ? n : null;
+
+    /// <summary>
+    /// A thinking answer's notes and steps: the server's reasoning_content when it splits them, else the text before and
+    /// after "&lt;/think&gt;" (the template opens the thinking itself, so the answer may hold only the closing tag).
+    /// Closed: the thinking ended. With no tag at all, text cut off (<paramref name="cut"/>) is thinking that never ended.
+    /// </summary>
+    public static (string Thoughts, string Answer, bool Closed) SplitThinking(JsonObject message, bool cut)
+    {
+        var content = message["content"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
+        if (message["reasoning_content"] is JsonValue r && r.TryGetValue<string>(out var reasoning) && reasoning.Length > 0)
+            return (reasoning, content.Trim(), content.Trim().Length > 0);
+        var end = content.IndexOf("</think>", StringComparison.Ordinal);
+        if (end < 0)
+            return content.Contains("<think>", StringComparison.Ordinal) || cut ? (content.Replace("<think>", "", StringComparison.Ordinal), "", false) : ("", content.Trim(), true);
+        return (content[..end].Replace("<think>", "", StringComparison.Ordinal), content[(end + "</think>".Length)..].Trim(), true);
+    }
+
+    /// <summary>
+    /// slm.stream_lines (21 Dec 2026, from Qwen-Agent, which reads tool calls out of a reply still streaming): the
+    /// short planner's answer streamed. When its first whole line is written, <see cref="SlmToolRequest.ReadFirstLine"/>
+    /// reads it, and a call it gives goes to <see cref="SlmToolRequest.OnCall"/> while the model writes the rest.
+    /// Returns the whole text as the unstreamed request does; FirstLineMs is when the first line was whole.
+    /// </summary>
+    private async Task<(string Content, bool Cut, int? PromptTokens, long? FirstLineMs)> StreamLinesAsync(JsonObject body, SlmToolRequest request,
+        Stopwatch watch, CancellationToken ct)
+    {
+        body["stream"] = true;
+        body["stream_options"] = new JsonObject { ["include_usage"] = true };
+        using var message = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/chat/completions") { Content = JsonContent.Create(body) };
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var lines = new StreamReader(stream);
+        var content = new System.Text.StringBuilder();
+        var cut = false;
+        int? promptTokens = null;
+        long? firstLineMs = null;
+        while (await lines.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+        {
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            var data = line[5..].Trim();
+            if (data == "[DONE]") break;
+            JsonObject? chunk;
+            try
+            {
+                chunk = JsonNode.Parse(data) as JsonObject;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                continue;
+            }
+            if (chunk?["usage"]?["prompt_tokens"] is JsonValue pt && pt.TryGetValue<int>(out var p))
+            {
+                promptTokens = p;
+                Usage.Count(p, CachedTokens(chunk));
+            }
+            // The last chunk (usage) has "choices": [].
+            var choice = chunk?["choices"] is JsonArray { Count: > 0 } choices ? choices[0] : null;
+            if (choice?["delta"]?["content"] is JsonValue c && c.TryGetValue<string>(out var text)) content.Append(text);
+            if (choice?["finish_reason"] is JsonValue f && f.TryGetValue<string>(out var why) && why == "length") cut = true;
+            if (firstLineMs is null && FirstWholeLine(content.ToString()) is { } first)
+            {
+                firstLineMs = watch.ElapsedMilliseconds;
+                // A line the caller cannot use alone waits for the whole answer, as before.
+                if (request.ReadFirstLine?.Invoke(first) is { } call) request.OnCall?.Invoke(call);
+            }
+            // slm.goal_lane: nothing more is needed; leaving the stream ends the request on the server.
+            if (request.StopWhen is { } enough && enough(content.ToString())) return (V2.ShortPlanner.WholeLines(content.ToString()), false, promptTokens, firstLineMs);
+        }
+        return (content.ToString(), cut, promptTokens, firstLineMs);
+    }
+
+    /// <summary>The first line of a streaming answer that is not empty and has its end written; null until there is one.</summary>
+    public static string? FirstWholeLine(string text)
+    {
+        var start = 0;
+        while (text.IndexOf('\n', start) is >= 0 and var end)
+        {
+            var line = text[start..end].Trim();
+            if (line.Length > 0) return line;
+            start = end + 1;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// For measuring only: with the environment variable ASSISTANT_SLM_DUMP set to a folder, each planner request
+    /// and its answer are written there. Off when unset; the files hold what was said and what is on screen.
+    /// </summary>
+    private static void Dump(JsonObject body, SlmToolReply reply)
+    {
+        if (Environment.GetEnvironmentVariable("ASSISTANT_SLM_DUMP") is not { Length: > 0 } folder) return;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var file = new JsonObject
+            {
+                ["request"] = body.DeepClone(),
+                ["answer"] = reply.Content,
+                ["calls"] = new JsonArray([.. reply.Calls.Select(c => (JsonNode?)$"{c.Name}({c.RawArguments})")]),
+                ["prompt_tokens"] = reply.PromptTokens,
+                ["first_call_ms"] = reply.FirstCallMs,
+                ["total_ms"] = reply.LatencyMs,
+            };
+            File.WriteAllText(Path.Combine(folder, $"{DateTime.Now:HHmmss-fff}.json"), file.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (IOException)
+        {
+            // Measuring only.
+        }
+    }
 
     /// <summary>
     /// Phase 3: the tool request streamed. Each call goes to the request's OnCall as soon as it is
@@ -312,7 +704,22 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             while (!reader.Finished)
             {
                 var read = lines.ReadLineAsync(ct).AsTask();
-                // The budget counts from the last complete call (before the first: the caller's timeout).
+                if (request.FirstCallMs > 0 && reader.Completed.Count == 0)
+                {
+                    // Before the first call: a server that sends nothing usable in time has failed, so
+                    // the utterance (and every one queued behind it) is not held for the whole limit.
+                    var left = request.FirstCallMs - watch.ElapsedMilliseconds;
+                    if (left <= 0 || await Task.WhenAny(read, Task.Delay((int)left, ct)).ConfigureAwait(false) != read)
+                    {
+                        if (reader.Content.Trim().Length > 0)
+                        {
+                            cut = true; // the model is answering in words, not calls: what it said so far
+                            break;
+                        }
+                        throw new TimeoutException($"no tool call within {request.FirstCallMs} ms");
+                    }
+                }
+                // The budget counts from the last complete call (before the first: FirstCallMs, else the caller's timeout).
                 if (request.StepBudgetMs > 0 && reader.Completed.Count > 0)
                 {
                     var left = request.StepBudgetMs - (watch.ElapsedMilliseconds - lastProgress);
@@ -337,15 +744,17 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             }
             IsWarm = true;
             Usage.Count(reader.PromptTokens, reader.CachedTokens);
-            return new SlmToolReply([.. reader.Completed], reader.Content)
+            var answer = new SlmToolReply([.. reader.Completed], reader.Content)
             {
-                Model = ToolModelId!,
+                Model = body["model"]!.GetValue<string>(),
                 LatencyMs = watch.ElapsedMilliseconds,
                 PromptTokens = reader.PromptTokens,
                 Cut = cut,
                 FirstCallMs = firstCall,
                 Error = reader.Error,
             };
+            Dump(body, answer);
+            return answer;
         }
         catch (HttpRequestException e)
         {
@@ -353,6 +762,28 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             return null;
         }
     }
+    /// <summary>
+    /// Thinking off, on every request (tool calls, menu picks, the start-up test question): Qwen3 and
+    /// Qwen3.5 think by default, and a short answer then comes back empty (17 Dec 2026, Qwen3.5-4B:
+    /// "What is 2 + 3?" answered "" until this went on the menu path too). A template that has no
+    /// thinking (Phi-4-mini) ignores it.
+    /// </summary>
+    /// <summary>
+    /// Phase 1 (17 Dec 2026), slm.sampling: the planner's temperature, and top_p, top_k and
+    /// presence_penalty when set (OVMS takes all four on chat completions). Unset: as before.
+    /// </summary>
+    internal static void Sampling(JsonObject body, SamplingConfig sampling)
+    {
+        body["temperature"] = sampling.Temperature;
+        if (sampling.TopP is { } topP) body["top_p"] = topP;
+        if (sampling.TopK is { } topK) body["top_k"] = topK;
+        if (sampling.PresencePenalty is { } presence) body["presence_penalty"] = presence;
+        if (sampling.Seed is { } seed) body["seed"] = seed;
+    }
+
+    internal static void ThinkingOff(JsonObject body) =>
+        body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+
     /// <summary>The server's JSON, and whether it was asked for (and accepted) logprobs.</summary>
     private async Task<(JsonObject? Json, bool WithLogprobs)> ChatAsync(SlmRequest request, CancellationToken ct)
     {
@@ -362,9 +793,11 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             ["temperature"] = 0,
             ["max_tokens"] = request.MaxTokens,
             ["messages"] = new JsonArray(
-                new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
-                new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }),
+                [new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt },
+                .. request.Turns.SelectMany(t => new JsonNode[] { new JsonObject { ["role"] = "user", ["content"] = t.User }, new JsonObject { ["role"] = "assistant", ["content"] = t.Assistant } }),
+                new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt }]),
         };
+        ThinkingOff(body);
         if (request.MaxTokens > 1) body["stop"] = new JsonArray("\n");
         // The menu asked of the tool model (Qwen3 served alone): thinking off, as in CallToolsAsync.
         // With it on, Qwen3's first tokens open a think block and a one-token answer is junk
@@ -399,12 +832,13 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         $"{(_available ? "available" : "not available")}, endpoint {BaseUrl ?? "(not found)"}, " +
         $"{(LogprobsSupported ? "token probabilities on (or not yet tried)" : "no token probabilities (picks have unknown confidence)")}" +
         (LogprobsSupported && LogprobsRefusalsInARow > 0 ? $", {LogprobsRefusalsInARow} logprobs refusal(s) in a row" : "") +
-        (ToolModelId is { } tool ? $", planning with {tool}"
+        (ToolModelId is { } tool ? $", planning with {tool}" + (VisionModelId is { } seeing && seeing != tool ? $", seeing with {seeing}" : "")
             : $", but {_config.ToolModel} is not served: the menu is used") +
         (LastError.Length > 0 ? $", last error: {LastError}" : "");
 
     public void Dispose()
     {
+        _slowHttp.Dispose();
         _http.Dispose();
         GC.SuppressFinalize(this);
     }

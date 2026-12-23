@@ -92,8 +92,22 @@ public sealed record FormattingRules
     // ---- vocabulary
     public IReadOnlyList<VocabularyEntry> Vocabulary { get; init; } = [];
 
+    /// <summary>modes (20 Dec 2026): how dictation is written in some apps and websites.</summary>
+    public IReadOnlyList<DictationMode> Modes { get; init; } = [];
+
+    /// <summary>The user's own words (20 Dec 2026): learnt from corrections or imported. The host gives the one kept on disk.</summary>
+    public UserVocabulary User { get; init; } = new();
+
+    /// <summary>tech_terms (20 Dec 2026): "a p i" -> API, "github" -> GitHub; none when switched off.</summary>
+    public IReadOnlyList<TechTerm> TechTerms { get; init; } = [];
+    public IReadOnlyList<ScreenTerm> ScreenTerms { get; init; } = [];
+
     /// <summary>The words to send to the recogniser as hotwords while dictating: every written form.</summary>
-    public IReadOnlyList<string> Hotwords => Enabled ? Vocabulary.Select(v => v.Written).Distinct(StringComparer.Ordinal).ToList() : [];
+    public IReadOnlyList<string> Hotwords => Enabled ? Vocabulary.Select(v => v.Written).Concat(User.Terms.Select(t => t.Term)).Distinct(StringComparer.Ordinal).ToList() : [];
+
+    /// <summary>One vocabulary entry with the keys it matches by.</summary>
+    public static VocabularyEntry Entry(string written, IEnumerable<string> spoken) => new(written,
+        spoken.Append(written).SelectMany(p => new[] { VocabularyKeys.Key(p), VocabularyKeys.PlainKey(p) }).Where(k => k.Length >= 2).Distinct(StringComparer.Ordinal).ToList());
 
     /// <summary>data/formatting.yaml next to understand.yaml; <see cref="Off"/> when there is none.</summary>
     public static FormattingRules Load(string directory)
@@ -175,9 +189,21 @@ public sealed record FormattingRules
             SingleLineFields = Set(dto.Lists.SingleLineFields),
             Vocabulary = dto.Vocabulary
                 .Where(v => !string.IsNullOrWhiteSpace(v.Written))
-                .Select(v => new VocabularyEntry(v.Written.Trim(),
-                    v.Spoken.Append(v.Written).SelectMany(p => new[] { VocabularyKeys.Key(p), VocabularyKeys.PlainKey(p) }).Where(k => k.Length >= 2).Distinct(StringComparer.Ordinal).ToList()))
+                .Select(v => Entry(v.Written.Trim(), v.Spoken))
                 .ToList(),
+            TechTerms = !dto.TechTerms.Enabled ? [] : [.. dto.TechTerms.Terms.Select(t => new TechTerm(t, true, dto.TechTerms.Plurals.Contains(t))),
+                .. dto.TechTerms.LettersOnly.Select(t => new TechTerm(t, false, dto.TechTerms.Plurals.Contains(t)))],
+            Modes = [.. dto.Modes.Select(m => new DictationMode(m.Name,
+                m.Apps.Select(Config.DictationYaml.Process).Where(a => a.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                [.. m.Sites.Select(s => s.Trim().ToLowerInvariant()).Where(s => s.Length > 0)],
+                m.Style switch
+                {
+                    null => null,
+                    "clean" => Contracts.DictationStyle.Clean,
+                    "verbatim" => Contracts.DictationStyle.Verbatim,
+                    _ => throw new InvalidDataException($"formatting.yaml modes {m.Name}: style must be clean or verbatim."),
+                }, m.FullStop, m.Capital))],
+            ScreenTerms = !dto.TechTerms.Enabled ? [] : [.. dto.TechTerms.OnScreen.Select(t => new ScreenTerm(t.Written, Set(t.Spoken)))],
         };
     }
 
@@ -207,6 +233,27 @@ public sealed record FormattingRules
         public List<VocabularyDto> Vocabulary { get; set; } = [];
         public Dictionary<string, string> Titles { get; set; } = [];
         public EmailDto Email { get; set; } = new();
+        public TechTermsDto TechTerms { get; set; } = new();
+        public List<ModeDto> Modes { get; set; } = [];
+    }
+
+    private sealed class ModeDto
+    {
+        public string Name { get; set; } = "";
+        public List<string> Apps { get; set; } = [];
+        public List<string> Sites { get; set; } = [];
+        public string? Style { get; set; }
+        public bool FullStop { get; set; } = true;
+        public bool Capital { get; set; } = true;
+    }
+
+    private sealed class TechTermsDto
+    {
+        public bool Enabled { get; set; } = true;
+        public List<string> Terms { get; set; } = [];
+        public List<string> LettersOnly { get; set; } = [];
+        public List<string> Plurals { get; set; } = [];
+        public List<VocabularyDto> OnScreen { get; set; } = [];
     }
 
     private sealed class NumbersDto

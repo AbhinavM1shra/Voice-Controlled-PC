@@ -95,6 +95,11 @@ public sealed record VoiceOptions
     /// when "click X" finds nothing). --ocr-measure and the "ocr" console command still work.
     /// </summary>
     public bool NoOcr { get; init; }
+    /// <summary>--no-vision (vision, Week 2): block 6b never sends the window as an image, even to a model that reads images.</summary>
+    public bool NoVision { get; init; }
+
+    /// <summary>Talk and act (21 Dec 2026): read answers aloud (--speak), as chat.speak in understand.yaml does.</summary>
+    public bool Speak { get; init; }
     /// <summary>--mic-mode: Windows capture processing (speech, communications, default, raw); null: speech.</summary>
     public string? MicMode { get; init; }
     /// <summary>
@@ -102,6 +107,14 @@ public sealed record VoiceOptions
     /// nothing vision-related loads (no camera, no models, no threads, no commands).
     /// </summary>
     public Assistant.Vision.GestureFlag Gesture { get; init; } = Assistant.Vision.GestureFlag.None;
+    /// <summary>
+    /// --takeover-px (idea from Opensky, 16 Dec 2026): while an utterance is handled, moving the
+    /// physical mouse more than this many pixels, clicking or typing stops it. 0 turns it off.
+    /// Opensky's Windows default is 10; raise it for a shaky hand or a drifting joystick.
+    /// </summary>
+    public int TakeoverPixels { get; init; } = 10;
+    /// <summary>--no-early-decode: decode only once the end-of-speech pause is over (as before 16 Dec 2026).</summary>
+    public bool EarlyDecode { get; init; } = true;
 
     public static VoiceOptions Parse(IReadOnlyList<string> args)
     {
@@ -144,6 +157,10 @@ public sealed record VoiceOptions
                 "--mic-mode" => options with { MicMode = MicModeName(Value()) },
                 "--ocr-measure" => options with { OcrMeasure = true },
                 "--no-ocr" => options with { NoOcr = true },
+                "--takeover-px" => options with { TakeoverPixels = Pixels(Value()) },
+                "--no-early-decode" => options with { EarlyDecode = false },
+                "--no-vision" => options with { NoVision = true },
+                "--speak" => options with { Speak = true },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
@@ -161,6 +178,11 @@ public sealed record VoiceOptions
         float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 60
             ? value
             : throw new ArgumentException($"{option} needs a number of dB from 0 to 60, not {text}.");
+
+    private static int Pixels(string text) =>
+        int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 500
+            ? value
+            : throw new ArgumentException($"--takeover-px needs a whole number of pixels from 0 (off) to 500, not {text}.");
 
     private static string MicModeName(string text) => text.ToLowerInvariant() switch
     {
@@ -306,6 +328,8 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
                 ["screen_wait"] = times.ScreenWaitMs,
             },
         };
+        // Phase 0 of "Reliable planning with Qwen3.5-4B" (17 Dec 2026): what came of the utterance, in one word.
+        entry["outcome"] = Outcome(actions);
         // Actions not run because the console was in front (10 Dec): action and reason, no words.
         if (times.Ocr is { } ocr) entry["ocr"] = ocr.ToJson();
         if (refused is { Count: > 0 }) entry["refused"] = new JsonArray(refused.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
@@ -317,16 +341,89 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     }
 
     /// <summary>
+    /// Phase 0 (17 Dec 2026): what came of one utterance, for counting reliability from the field log.
+    /// failed: a step failed, was blocked or is not supported. dropped: a step was dropped, cancelled
+    /// or timed out (a no to Block 9, a stop). asked: Block 9's question is still open. checked:
+    /// every step done and read back. unchecked: every step done, at least one not read back. none:
+    /// nothing ran (kind none, nothing understood, or no intent).
+    /// </summary>
+    public static string Outcome(IReadOnlyList<ActionResult> actions)
+    {
+        if (actions.Count == 0) return "none";
+        if (actions.Any(a => a.Status is ActionStatus.Failed or ActionStatus.Blocked or ActionStatus.NotSupported)) return "failed";
+        if (actions.Any(a => a.Status is ActionStatus.Dropped or ActionStatus.Cancelled or ActionStatus.Timeout)) return "dropped";
+        // A question answered yes shows as needs_confirm, then the step's own result.
+        var last = actions.GroupBy(a => a.IntentId).Select(g => g.Last()).ToList();
+        if (last.Any(a => a.Status == ActionStatus.NeedsConfirm)) return "asked";
+        return last.All(a => a.Verified == true) ? "checked" : "unchecked";
+    }
+
+    /// <summary>
     /// Block 6b's field data for one utterance (Phase 0, 10 Dec 2026): the step tool names of its
     /// plan and the SlmRepairs rules that fired while it was handled. Null when there is neither.
     /// </summary>
-    public static JsonObject? Slm(IReadOnlyList<string>? planTools, IReadOnlyList<string> repairs)
+    public static JsonObject? Slm(IReadOnlyList<string>? planTools, IReadOnlyList<string> repairs, JsonObject? vision = null, string? model = null,
+        IReadOnlyList<string>? notAsked = null)
     {
-        if (planTools is null && repairs.Count == 0) return null;
+        if (planTools is null && repairs.Count == 0 && vision is null && model is null && notAsked is not { Count: > 0 }) return null;
         var slm = new JsonObject();
+        // 21 Dec 2026: why the words were not sent to the model (speech confidence, pre-filter, mode): no words.
+        if (notAsked is { Count: > 0 }) slm["not_asked"] = new JsonArray(notAsked.Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
         if (planTools is not null) slm["plan_tools"] = new JsonArray(planTools.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
         if (repairs.Count > 0) slm["repairs"] = new JsonArray(repairs.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
+        if (vision is not null) slm["vision"] = vision;
+        // Two models (17 Dec 2026): the served model 6b used ("ocr" for a click placed from OCR alone).
+        if (model is not null) slm["model"] = model;
         return slm;
+    }
+
+    /// <summary>
+    /// Vision, Week 2: what was sent to the model as an image, for the log. Sizes, counts and times
+    /// only: never the image. Vision on demand (17 Dec 2026): mode, needs_eyes_reason, image_sent and
+    /// looks_requested, also when no image went (<paramref name="image"/> null).
+    /// </summary>
+    public static JsonObject Vision(Assistant.Understand.Assist.SlmImage? image, (int Aims, long Ms, int Failed)? aim = null, int fastClicks = 0,
+        (int Anchors, int Ambiguous, long Ms)? anchored = null, Assistant.Understand.Assist.SlmEscalation.VisionDecision? decided = null)
+    {
+        var vision = new JsonObject();
+        if (decided is not null)
+        {
+            vision["mode"] = decided.Mode switch
+            {
+                Assistant.Understand.Config.VisionMode.Always => "always",
+                Assistant.Understand.Config.VisionMode.Off => "off",
+                _ => "on_demand",
+            };
+            vision["needs_eyes_reason"] = decided.NeedsEyesReason;
+            vision["image_sent"] = decided.ImageSent;
+            if (decided.LooksRequested > 0) vision["looks_requested"] = decided.LooksRequested;
+        }
+        if (image is not null)
+        {
+            vision["width"] = image.Width;
+            vision["height"] = image.Height;
+            vision["marks"] = image.Marks.Count;
+            vision["kb"] = (int)Math.Round(image.Jpeg.Length / 1024.0);
+            vision["capture_ms"] = image.CaptureMs;
+        }
+        // Vision aim (17 Dec 2026): counts and time only, never the words or the points.
+        if (aim is { } a)
+        {
+            vision["aims"] = a.Aims;
+            vision["aim_ms"] = a.Ms;
+            vision["aim_failed"] = a.Failed;
+        }
+        // Vision fast click: single clicks that skipped the planner (a count, no words).
+        if (fastClicks > 0) vision["fast_clicks"] = fastClicks;
+        // OCR text pointing (17 Dec 2026): points placed from OCR words, how many had several
+        // places to choose from, and the OCR read plus placing time. Counts only, never the words.
+        if (anchored is { } t)
+        {
+            vision["text_anchors"] = t.Anchors;
+            vision["text_ambiguous"] = t.Ambiguous;
+        }
+        if (anchored is not null || image?.Text.Count > 0) vision["text_ms"] = (image?.TextMs ?? 0) + (anchored?.Ms ?? 0);
+        return vision;
     }
 
     /// <summary>
@@ -429,6 +526,30 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         ["reason"] = intent?.Args["reason"]?.DeepClone(),
         ["source"] = intent?.Args["source"]?.DeepClone(),
         ["intent_conf"] = intent?.Confidence,
+        // Week 4, for the field report: how well the control name matched, and whether the control
+        // was read off the screen (ocr, uia_ocr) or came from UI Automation (null). No words.
+        ["match_score"] = intent?.Args["match_score"]?.DeepClone(),
+        ["control_source"] = intent?.Args[Assistant.Understand.Commands.CommandEngine.ControlSourceArg]?.DeepClone(),
+        // 17 Dec 2026: why block 6b gave nothing to run, in one word (timeout, bad_call, not_said, ...). No words.
+        ["slm_rejected_kind"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.RejectedKindArg]?.DeepClone(),
+        // 21 Dec 2026, chat: a question answered after its plan came to nothing (the old reason), and a hands-free
+        // question that was held back (no address word, no recent answer), so the log can tell it from an answer.
+        ["chat_from"] = intent?.Args["chat_from"]?.DeepClone(),
+        ["chat_held"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.ChatHeldArg]?.DeepClone(),
+    };
+
+    /// <summary>
+    /// 17 Dec 2026: an exception that ended an utterance or a plan step, as its own line: the type
+    /// and where it was thrown (method names only). The message is left out: it can hold words.
+    /// </summary>
+    public static JsonObject ErrorEntry(int utteranceId, Exception e) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["kind"] = "error",
+        ["utterance_id"] = utteranceId,
+        ["error"] = e.GetType().Name,
+        ["at"] = e.TargetSite is { } site ? $"{site.DeclaringType?.Name}.{site.Name}" : null,
     };
 
     public void Write(JsonObject entry)

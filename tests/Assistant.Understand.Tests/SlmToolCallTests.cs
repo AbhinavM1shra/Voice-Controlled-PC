@@ -70,11 +70,11 @@ public class SlmToolCallTests
     // ---- The default --------------------------------------------------------
 
     [Fact]
-    public void Understand_yaml_plans_with_qwen3_and_a_plan_cap_of_8()
+    public void Understand_yaml_plans_with_qwen3_and_a_plan_cap_of_10()
     {
         var slm = Run.Data.Config.Slm;
-        Assert.Equal("qwen3-4b", slm.ToolModel);
-        Assert.Equal(8, slm.MaxPlanSteps);
+        Assert.Equal(["qwen3.5-4b", "qwen3-4b"], slm.ToolModels); // one model by default (17 Dec 2026: two models measured mixed)
+        Assert.Equal(10, slm.MaxPlanSteps);
         Assert.Equal("phi-4-mini", slm.Model); // the menu model stays
     }
 
@@ -96,7 +96,7 @@ public class SlmToolCallTests
     public async Task One_unsure_word_no_longer_keeps_a_clear_sentence_from_the_model()
     {
         var assist = Calling(Call("open_app", """{"app":"Word"}"""));
-        var (_, intent) = await CommandMode(assist)
+        var (_, intent) = await CommandMode(assist, Run.PlannerOnly)
             .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 go:1.0 down:1.0 a:1.0 bit:1.0 | 0.29");
 
         Assert.Single(assist.Asks);
@@ -383,17 +383,112 @@ public class SlmToolCallTests
     }
 
     [Fact]
-    public async Task Ovms_keeps_chat_template_kwargs_and_its_menu_request_is_unchanged()
+    public async Task The_menu_request_turns_thinking_off_as_the_tool_path_does()
     {
-        // Phi-4-mini serves the menu: its request is as it always was.
-        var server = new FakeServer { Models = """{"data":[{"id":"OpenVINO/Phi-4-mini-instruct-int4-ov"}]}""" };
+        // 17 Dec 2026: Qwen3.5-4B thinks by default, so a menu pick (and the start-up test question)
+        // came back "" when only the tool path turned thinking off. A template with no thinking (Phi-4-mini) ignores it.
+        var server = new FakeServer();
         using var assist = await Connected(server);
 
         await assist.CompleteAsync(new SlmRequest("system", "menu", 1, "go down", "no_match", []), CancellationToken.None);
+        await assist.CallToolsAsync(Ask, CancellationToken.None);
 
-        var menu = Assert.Single(server.Requests);
+        Assert.Equal(2, server.Requests.Count);
+        var (menu, tools) = (server.Requests[0], server.Requests[1]);
         Assert.Null(menu["reasoning_effort"]);
-        Assert.Null(menu["chat_template_kwargs"]);
+        Assert.False(menu["chat_template_kwargs"]!["enable_thinking"]!.GetValue<bool>());
+        Assert.Equal(tools["chat_template_kwargs"]!.ToJsonString(), menu["chat_template_kwargs"]!.ToJsonString());
+    }
+
+    // ---- Two models (17 Dec 2026): Qwen3-4B plans from text, Qwen3.5-4B reads the window ------
+
+    private const string BothServed = """{"data":[{"id":"OpenVINO/Qwen3-4B-int4-ov"},{"id":"OpenVINO/Qwen3.5-4B-int4-ov"}]}""";
+
+    private static async Task<OpenVinoAssist> ConnectedTwoModels(FakeServer server)
+    {
+        var shipped = Run.Data.Config.Slm with { OpenVinoEndpoint = "http://localhost:8000/v1", ToolModel = "qwen3-4b, qwen3.5-4b" };
+        var assist = new OpenVinoAssist(shipped, server);
+        Assert.True(await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
+        return assist;
+    }
+
+    private static readonly SlmImage Picture = new([1, 2, 3], 640, 400, [0, 0, 1280, 800], 0.5, 1);
+
+    private static JsonNode? UserContentOf(JsonObject body) => body["messages"]![1]!["content"];
+
+    [Fact]
+    public async Task With_both_served_text_goes_to_qwen3_and_a_picture_to_qwen35()
+    {
+        var server = new FakeServer { Models = BothServed };
+        using var assist = await ConnectedTwoModels(server);
+
+        Assert.Equal("OpenVINO/Qwen3-4B-int4-ov", assist.ToolModelId);
+        Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", assist.VisionModelId);
+        Assert.True(assist.SupportsVision);
+        await assist.CallToolsAsync(Ask, CancellationToken.None);
+        await assist.CallToolsAsync(Ask with { Image = Picture }, CancellationToken.None);
+        await assist.CallToolsAsync(Ask with { Image = Picture with { Jpeg = [] } }, CancellationToken.None); // OCR words only: text
+
+        Assert.Equal("OpenVINO/Qwen3-4B-int4-ov", server.Requests[0]["model"]!.GetValue<string>());
+        Assert.IsType<JsonValue>(UserContentOf(server.Requests[0]), exactMatch: false);
+        Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", server.Requests[1]["model"]!.GetValue<string>());
+        Assert.IsType<JsonArray>(UserContentOf(server.Requests[1]));
+        Assert.Equal("OpenVINO/Qwen3-4B-int4-ov", server.Requests[2]["model"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task With_only_qwen3_served_there_is_no_vision_and_nothing_carries_a_picture()
+    {
+        var server = new FakeServer();
+        using var assist = await ConnectedTwoModels(server);
+
+        Assert.Equal("OpenVINO/Qwen3-4B-int4-ov", assist.ToolModelId);
+        Assert.Null(assist.VisionModelId);
+        Assert.False(assist.SupportsVision);
+        await assist.CallToolsAsync(Ask with { Image = Picture }, CancellationToken.None);
+        var body = Assert.Single(server.Requests);
+        Assert.Equal("OpenVINO/Qwen3-4B-int4-ov", body["model"]!.GetValue<string>());
+        Assert.IsType<JsonValue>(UserContentOf(body), exactMatch: false);
+    }
+
+    [Fact]
+    public async Task With_only_qwen35_served_it_plans_and_sees_as_one_model()
+    {
+        var server = new FakeServer { Models = """{"data":[{"id":"OpenVINO/Qwen3.5-4B-int4-ov"}]}""" };
+        using var assist = await ConnectedTwoModels(server);
+
+        Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", assist.ToolModelId);
+        Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", assist.VisionModelId);
+        await assist.CallToolsAsync(Ask, CancellationToken.None);
+        await assist.CallToolsAsync(Ask with { Image = Picture }, CancellationToken.None);
+        Assert.All(server.Requests, b => Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", b["model"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task The_shipped_config_is_one_model_even_with_both_served()
+    {
+        // Shipped tool_model: qwen3.5-4b, qwen3-4b with both served: everything on Qwen3.5-4B.
+        var server = new FakeServer { Models = BothServed };
+        var single = Run.Data.Config.Slm with { OpenVinoEndpoint = "http://localhost:8000/v1" };
+        using var assist = new OpenVinoAssist(single, server);
+        Assert.True(await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", assist.ToolModelId);
+        Assert.Equal("OpenVINO/Qwen3.5-4B-int4-ov", assist.VisionModelId);
+    }
+
+    [Fact]
+    public async Task A_vision_model_that_reads_no_images_is_not_used()
+    {
+        var server = new FakeServer { Models = BothServed };
+        var wrong = Run.Data.Config.Slm with
+        {
+            OpenVinoEndpoint = "http://localhost:8000/v1",
+            Vision = Run.Data.Config.Slm.Vision with { Model = "qwen3-4b" },
+        };
+        using var assist = new OpenVinoAssist(wrong, server);
+        Assert.True(await assist.WaitForCheckAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(assist.SupportsVision);
     }
 
     [Fact]

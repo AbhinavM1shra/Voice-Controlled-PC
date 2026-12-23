@@ -67,6 +67,8 @@ public interface IUiElement
 
     /// <summary>The Value pattern's text, or null: no Value pattern.</summary>
     string? Value => null;
+    /// <summary>20 Dec 2026: the text in it, at most this many characters (Text pattern, else the value); null: none.</summary>
+    string? ReadText(int maxChars) => Value;
     /// <summary>Sets the Value pattern's text; false: no Value pattern, or it is read-only.</summary>
     bool TrySetValue(string text) => false;
     /// <summary>The RangeValue pattern's (value, minimum, maximum), or null.</summary>
@@ -93,6 +95,8 @@ public interface IUiTree
     IUiElement? FocusedElement();
     /// <summary>The first matching descendant, preferring one that is on screen.</summary>
     IUiElement? FindFirst(IUiElement root, ElementQuery query);
+    /// <summary>20 Dec 2026: the address of the page in a browser window (its document's value), or null.</summary>
+    string? PageAddress(nint window) => null;
     /// <summary>The first descendant that can scroll vertically.</summary>
     IUiElement? FindFirstScrollable(IUiElement root);
 }
@@ -126,6 +130,14 @@ public interface IWindowManager
     bool BringToFront(nint window);
     void PostClose(nint window);
     uint ClipboardSequence();
+
+    // 20 Dec 2026 (dictation targets). Defaults: not known.
+    /// <summary>The window's class ("Progman": the desktop), or "".</summary>
+    string ClassName(nint window) => "";
+    /// <summary>The class of the control with the keyboard in the window in front, or "".</summary>
+    string FocusedClass() => "";
+    /// <summary>The window at the top of its chain of owners: a dialog's main window, or the window itself.</summary>
+    nint RootOwner(nint window) => window;
 
     /// <summary>
     /// The window the user sees in front (14 Dec 2026): <see cref="Foreground"/> while it is shown,
@@ -257,6 +269,16 @@ public interface INumberOverlay
 
     /// <summary>The numbers a "which one?" question showed, or null when all are shown (or none).</summary>
     IReadOnlyCollection<int>? Subset => null;
+
+    /// <summary>
+    /// Week 3: draws the mouse grid, each cell's outline with its number in the middle, replacing
+    /// what is shown. <see cref="Show(IReadOnlyList{ValueTuple{int, IReadOnlyList{int}}})"/> and
+    /// <see cref="Hide"/> end grid mode.
+    /// </summary>
+    void ShowGrid(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells) => Show(cells);
+
+    /// <summary>The overlay shows the mouse grid (not control numbers).</summary>
+    bool GridShown => false;
 }
 
 /// <summary>
@@ -293,6 +315,9 @@ public interface IPointer
 
     /// <summary>Moves the pointer there and lets <paramref name="button"/> go.</summary>
     bool Up(int x, int y, string button) => false;
+
+    /// <summary>Week 3: the part of the window that can be seen (its frame without the invisible resize borders, inside its monitor), or null.</summary>
+    IReadOnlyList<int>? VisibleRect(nint window) => WindowRect(window);
 }
 
 /// <summary>Everything a handler may touch.</summary>
@@ -303,6 +328,19 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
 
     /// <summary>Clicks by position (Week 2); null: text OCR read cannot be clicked (not_supported).</summary>
     public IPointer? Pointer { get; init; }
+
+    /// <summary>The mouse grid's state (Week 3); null: "show grid" is not_supported.</summary>
+    public MouseGrid? Grid { get; init; }
+
+    /// <summary>
+    /// Phase 1 of "Reliable planning with Qwen3.5-4B" (17 Dec 2026; understand.yaml act.check_keys,
+    /// off by default): press_keys reads the window in front, its title, the window count, the
+    /// focused control and its value, and the clipboard before and after; a change marks it checked.
+    /// </summary>
+    public bool CheckKeys { get; init; }
+
+    /// <summary>How words go in (20 Dec 2026, understand.yaml dictation); null: key by key into whatever is in front.</summary>
+    public TextInsertion? Insertion { get; init; }
 
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()
