@@ -489,6 +489,10 @@ your program's main window, so that it can be used by voice. The build copies `d
 your program; the program should ask Windows for per-monitor DPI (v2) in its manifest. Numbers, dates and the order of words
 in the engine never follow Windows' regional settings (`CultureTests` checks the compiled code).
 
+The user's own words, corrections, phrases, short names for apps and the list of what was said are in one `UserFiles`. A
+program that shows them, or makes more than one engine, gives each engine the same one (`EngineHost.Files`); without it the
+engine makes its own. [The app's README](src/Assistant.App/README.md) says what is in each file.
+
 `tools/console-check/console_check.py` records what the console does (flags, a start with every typed command, clips from
 `recordings/`) and compares two builds, for changes that must not be noticed.
 

@@ -197,6 +197,43 @@ public sealed class ActivityTests : IDisposable
             saved: new AppSettings { KeepsActivity = true });
     }
 
+    /// <summary>Then "Keep this list" is off, but the user has not turned it off.</summary>
+    [Fact]
+    public void Settings_that_can_not_be_read_do_not_delete_the_list()
+    {
+        File.WriteAllText(File_, "{\"id\":\"a\",\"at\":\"2026-12-24T09:00:00+05:30\",\"did\":\"Opened Word\",\"heard\":\"open word\"}\n");
+        File.WriteAllText(Path.Combine(_folder, "settings.json"), "{ not json");
+        Page((page, _) =>
+        {
+            var keep = Look.All<CheckBox>(page).Single();
+            Assert.False(keep.IsChecked);
+            Assert.True(File.Exists(File_));
+            Toggle(keep); // and it is all there again
+            Wait(() => Rows(page).Count == 1);
+            Assert.Equal("Opened Word", Rows(page)[0].Title);
+        });
+        Assert.True(File.Exists(File_));
+    }
+
+    [Fact]
+    public void Ten_thousand_lines_do_not_hold_up_the_window() => Page((page, list) =>
+    {
+        for (var i = 0; i < 199; i++) Put(list, $"{i}");
+        Wait(() => Rows(page).Count == 100);
+        list.Keep(true, 90);
+        list.Saved.Wait();
+        list.Keep(true, 30); // reads nothing, but looks at each line
+        for (var i = 200; i < 10_000; i++) Put(list, $"{i}", heard: i == 5000 ? "zebra" : "um");
+        var longest = TimeSpan.Zero;
+        Look.All<TextBox>(page).First().Text = "zebra";
+        for (var watch = System.Diagnostics.Stopwatch.StartNew(); Rows(page).Count != 1; watch.Restart())
+        {
+            Stage.Wait();
+            longest = watch.Elapsed > longest ? watch.Elapsed : longest;
+        }
+        Assert.True(longest < TimeSpan.FromSeconds(1), $"{longest.TotalMilliseconds:0} ms");
+    });
+
     private static List<SettingsRow> Rows(DependencyObject page) => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is ActivityRow)];
 
     private static SettingsRow Row(DependencyObject page, string title) => Look.All<SettingsRow>(page).Single(r => r.Title == title);

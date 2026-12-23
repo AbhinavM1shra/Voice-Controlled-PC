@@ -49,7 +49,8 @@ internal sealed class LiveSettings
         {
             if (e.PropertyName == nameof(Choice.Selected)) KeepActivity();
         };
-        voice.Activity.Keep(_now.KeepsActivity, _now.ActivityDays);
+        // Off deletes the file. When the settings could not be read, that is not what the user has chosen.
+        if (_now.KeepsActivity || file.Problem is null) voice.Activity.Keep(_now.KeepsActivity, _now.ActivityDays);
         var window = Dispatcher.CurrentDispatcher;
         voice.Changed += () => window.BeginInvoke(Follow);
         voice.MicrophonesChanged += () => window.BeginInvoke(OfferMicrophones);

@@ -14,9 +14,6 @@ internal sealed class ActivityViewModel : Observable
     /// <summary>So many lines are drawn at first, and with each "Show more". The search looks at all of them.</summary>
     public const int AtOnce = 100;
 
-    /// <summary>A longer list than this is searched on another thread.</summary>
-    private const int Quick = 2000;
-
     private readonly IActivity _activity;
     private readonly ConnectedSettings _settings;
     private readonly Dispatcher _window = Dispatcher.CurrentDispatcher;
@@ -142,8 +139,9 @@ internal sealed class ActivityViewModel : Observable
     private async void Look()
     {
         var look = ++_looks;
-        var (all, text, kind) = (_activity.Now, SearchText, Filter.Selected.Name);
-        var found = all.Count <= Quick ? Find() : await Task.Run(Find);
+        var (text, kind) = (SearchText, Filter.Selected.Name);
+        // The list of 90 days can have tens of thousands of lines, and the window goes on meanwhile.
+        var found = _activity.IsPretend ? Find() : await Task.Run(Find);
         if (look != _looks) return; // there is another one already
         // While the user reads further down nothing goes at the end for what comes at the top.
         if (First is { } first && IsReading() && found.FindIndex(l => l.Id == first) is var more and > 0) _most += more;
@@ -152,7 +150,7 @@ internal sealed class ActivityViewModel : Observable
 
         List<ActivityLine> Find() =>
         [
-            .. all.Where(l => kind switch
+            .. _activity.Now.Where(l => kind switch
             {
                 "Commands" => !l.IsDictation,
                 "Dictation" => l.IsDictation,

@@ -2,7 +2,7 @@
 
 The app: its main window and set-up, made from the design in [design/ui-v8](../../design/ui-v8), and voice control
 behind them ([Assistant.Engine](../Assistant.Engine)). The voice console runs the same engine, for testing. Not every
-page is connected yet: [the brief](../../docs/ui-stage-3-brief.md) says which are.
+page is connected yet: [the brief](../../docs/ui-stage-4-brief.md) says which are.
 
 ## Start it
 
@@ -17,6 +17,7 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 | `--no-act` | It shows what it would do, and does nothing |
 | `--no-slm-start` | It doesn't start the model server for longer requests |
 | `--settings <file>` | It keeps the settings in this file, and not in yours |
+| `--user-folder <folder>` | It keeps the settings and all your files (below) in this folder. Use it for tests |
 | `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
 
 Closing the window only hides it. The app stays near the clock: click its icon to open the window, or right-click it and
@@ -29,8 +30,25 @@ something was not done, brings it back. Pause does the same as saying "go to sle
 Our own windows can be used by voice like any other app's: "click General", "show numbers", "scroll down", "close this
 window" (it hides, after a yes) and "open voice control".
 
-What you set is in `%LOCALAPPDATA%\VoiceAccess\settings.json`, next to your phrases and words: plain text, with nothing
-that was said. A file that can't be read is kept as `settings.broken.json`, and Home says so.
+## Your files
+
+They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git. The console uses those marked with *, too.
+
+| File | What is in it |
+|---|---|
+| `settings.json` | What you set on the pages. Nothing that was said |
+| `vocabulary.json` * | Your words, what they sound like, and whether they were learned |
+| `correction-pairs.json` * | What you have corrected so far: two short pieces of text each, never a sentence |
+| `personal_phrases.tsv` * | Other ways to say a command, which you said yes to |
+| `app-names.json` * | Your short names for apps |
+| `activity.jsonl` | What you said and what was done, with the text of dictations. Only while "Keep this list" is on |
+| `vision-profile.dat` * | How your head moves, for "Face and hands". Only numbers, encrypted |
+| `quietened.json` * | Only while other apps are made quieter for you: how loud they were |
+
+A file that can't be read is kept (`settings.broken.json`, and `.bad` behind the name of the others), and the page says so.
+
+The list on Activity is in memory, for the last 200 things you said. It never has what is said while a password box has the
+keyboard or while it is paused. The log in `logs/` has no words at all.
 
 When something in voice control breaks, Home and the icon say so, and "Try again" on Home starts it again. An error in a window is
 only a message: voice goes on. After the PC was asleep, the microphone, the talk key, the model server and the camera (when it
@@ -39,7 +57,8 @@ it, which no other program gets.
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
-In the app, what is not connected yet is turned off and says "Coming later". With `--pretend` all of it can be tried.
+In the app, what is not connected yet is turned off and says "Coming later". General, Dictation, Your words and Activity
+work. With `--pretend` all of it can be tried.
 
 ## Look at one screen
 
@@ -85,10 +104,10 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 
 | What | Where |
 |---|---|
-| What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), and the one place that uses the engine | [Engine](Engine) |
+| What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), your words ([IYourWords.cs](Engine/IYourWords.cs)) and what was done ([IActivity.cs](Engine/IActivity.cs)), and the one place that uses the engine | [Engine](Engine) |
 | The whole app: its window, its icon, hiding and quitting | [LiveApp.cs](LiveApp.cs), [Tray](Tray) |
 | The settings: the file, and what they do | [Saved](Saved), [LiveSettings.cs](LiveSettings.cs) |
-| What is turned off because it is not connected yet | [Later.cs](Later.cs) |
+| What is turned off, hidden or said in other words in the real app | [Later.cs](Later.cs) |
 | Everything that is made up: for --pretend, the pictures and the tests, and for the pages that are not connected yet | [Pretend](Pretend) |
 | What the pages show and do | [ViewModels](ViewModels) |
 | The pages of the main window | [Pages](Pages) |
