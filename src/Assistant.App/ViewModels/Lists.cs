@@ -40,13 +40,17 @@ internal sealed class CorrectionRow(Correction correction) : ItemRow<Correction>
     public Switch Use { get; } = new(true);
 }
 
-/// <summary>An app and the short name that opens it.</summary>
-/// <param name="Color">The colour of its tile. These are the apps' own colours, so they are not in the theme.</param>
-internal sealed record AppName(string Name, string Say, string Color)
+/// <summary>An app and the user's short name for it.</summary>
+/// <param name="isPretend">In the design the short name alone opens the app; really it takes "open" or "switch to".</param>
+internal sealed class AppRow(AppName app, bool isPretend) : ItemRow<AppName>(app)
 {
-    public string Letter => Name[..1];
+    public string Name => Item.Name;
 
-    public string Help => $"Say “{Say}”";
+    public string Letter => Item.Letter;
+
+    public string Color => Item.Color;
+
+    public string Help => !Item.IsInstalled ? "It is no longer on this PC" : isPretend ? Item.Help : $"Say “open {Item.Say}”";
 }
 
 /// <summary>Another way to say a command, that the user said yes to.</summary>

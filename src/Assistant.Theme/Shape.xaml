@@ -31,6 +31,7 @@
   <sys:Double x:Key="Size.Slider">180</sys:Double>
   <sys:Double x:Key="Size.Question">400</sys:Double>
   <sys:Double x:Key="Size.TabWide">112</sys:Double>
+  <sys:Double x:Key="Size.ListHeight">200</sys:Double>
   <sys:Double x:Key="Gap.Lines">2</sys:Double>
   <sys:Double x:Key="Gap.Label">4</sys:Double>
   <sys:Double x:Key="Gap.Tick">6</sys:Double>

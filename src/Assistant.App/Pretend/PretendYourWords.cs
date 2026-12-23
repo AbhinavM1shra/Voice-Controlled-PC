@@ -15,7 +15,8 @@ internal sealed class PretendYourWords : IYourWords
     [new("Dipika", "Deepika", "You corrected this twice", "Name")],
     [new("Ramon", "Rahul", "You fixed this 3 times"), new("Preyavi", "Priya", "You fixed this 3 times")],
     [new("Buddha", "B402", "You fixed this once")],
-    [new("Start a new numbered list", "Starts a numbered list"), new("Make it louder", "Turns the volume up")]);
+    [new("Start a new numbered list", "Starts a numbered list"), new("Make it louder", "Turns the volume up")],
+    [new("Outlook", "mail", "#005eb0"), new("Word", "Word", "#394edb"), new("Teams", "Teams", "#6d35e0"), new("Chrome", "browser", "#0b6a5b")]);
 
     public event Action? Changed;
 
@@ -52,6 +53,16 @@ internal sealed class PretendYourWords : IYourWords
     public void Remove(Phrase phrase)
     {
         Now = Now with { Phrases = [.. Now.Phrases.Where(p => p != phrase)] };
+        Changed?.Invoke();
+    }
+
+    public Task<IReadOnlyList<string>> InstalledAppsAsync() => Task.FromResult<IReadOnlyList<string>>([.. Now.Apps.Select(a => a.Name)]);
+
+    public Task<string?> SetAsync(AppName? old, AppName now) => Task.FromResult<string?>(null);
+
+    public void Remove(AppName app)
+    {
+        Now = Now with { Apps = [.. Now.Apps.Where(a => a != app)] };
         Changed?.Invoke();
     }
 

@@ -1,3 +1,4 @@
+using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Dictation.Formatting;
@@ -16,6 +17,7 @@ public sealed class UserFiles
     private readonly Lazy<UserVocabulary> _words;
     private readonly Lazy<CorrectionPairs> _corrections;
     private readonly Lazy<PersonalPhrases> _phrases;
+    private readonly Lazy<AppShortNames> _apps;
     private readonly Lock _gate = new();
     private DictationHistory? _history;
 
@@ -41,6 +43,12 @@ public sealed class UserFiles
             phrases.Changed += OnChanged;
             return phrases;
         });
+        _apps = new(() =>
+        {
+            var apps = new AppShortNames(In(AppShortNames.FileName));
+            apps.Changed += OnChanged;
+            return apps;
+        });
     }
 
     public string? Folder { get; }
@@ -54,6 +62,9 @@ public sealed class UserFiles
     /// <summary>Other ways to say a command, which the user said yes to.</summary>
     public PersonalPhrases Phrases => _phrases.Value;
 
+    /// <summary>The user's short names for apps. A change counts from the engine's next start.</summary>
+    public AppShortNames Apps => _apps.Value;
+
     /// <summary>Something in one of them changed, by voice or by the program. Raised on any thread.</summary>
     public event Action? Changed;
 
@@ -61,7 +72,8 @@ public sealed class UserFiles
     public Task Saved => Task.WhenAll(
         _words.IsValueCreated ? Words.Saved : Task.CompletedTask,
         _corrections.IsValueCreated ? Corrections.Saved : Task.CompletedTask,
-        _phrases.IsValueCreated ? Phrases.Saved : Task.CompletedTask);
+        _phrases.IsValueCreated ? Phrases.Saved : Task.CompletedTask,
+        _apps.IsValueCreated ? Apps.Saved : Task.CompletedTask);
 
     /// <summary>The last dictations, for "type that again": the same ones for each engine, so it also works after a new start.</summary>
     internal DictationHistory HistoryFor(DictationConfig config)

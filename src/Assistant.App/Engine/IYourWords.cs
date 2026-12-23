@@ -6,10 +6,11 @@ namespace Assistant.App.Engine;
 /// <param name="Fixes">What it changes by itself, because it learned that from the user's corrections.</param>
 /// <param name="Learning">What it would learn when it is corrected once more. In the real app the same as <paramref name="Corrections"/>.</param>
 /// <param name="Phrases">Other ways to say a command. The last one first.</param>
+/// <param name="Apps">Short names for apps, in the order they were added.</param>
 /// <param name="Problem">Why a file of theirs could not be read; null: nothing is wrong.</param>
-internal sealed record YourLists(IReadOnlyList<Word> Words, IReadOnlyList<Correction> Corrections, IReadOnlyList<Correction> Fixes, IReadOnlyList<Correction> Learning, IReadOnlyList<Phrase> Phrases, string? Problem = null)
+internal sealed record YourLists(IReadOnlyList<Word> Words, IReadOnlyList<Correction> Corrections, IReadOnlyList<Correction> Fixes, IReadOnlyList<Correction> Learning, IReadOnlyList<Phrase> Phrases, IReadOnlyList<AppName> Apps, string? Problem = null)
 {
-    public static YourLists Empty { get; } = new([], [], [], [], []);
+    public static YourLists Empty { get; } = new([], [], [], [], [], []);
 }
 
 /// <summary>A name or word it should know.</summary>
@@ -29,6 +30,16 @@ internal sealed record Correction(string Wrong, string Right, string Help, strin
 /// <summary>Another way to say a command, that the user said yes to.</summary>
 /// <param name="Does">What it does, in plain words.</param>
 internal sealed record Phrase(string Say, string Does);
+
+/// <summary>An app and the user's short name for it.</summary>
+/// <param name="Color">The colour of its tile. Only pretend data has it, and there it is the app's own; empty: one of the theme's.</param>
+/// <param name="IsInstalled">False: it is no longer on this PC.</param>
+internal sealed record AppName(string Name, string Say, string Color = "", bool IsInstalled = true)
+{
+    public string Letter => Name[..1].ToUpperInvariant();
+
+    public string Help => $"Say “{Say}”";
+}
 
 /// <summary>What is in a file with a list of words.</summary>
 /// <param name="New">What can be added.</param>
@@ -72,6 +83,16 @@ internal interface IYourWords
     void Undo(Correction fix);
 
     void Remove(Phrase phrase);
+
+    /// <summary>The names of all apps on this PC, in the order of the alphabet. It takes a moment.</summary>
+    Task<IReadOnlyList<string>> InstalledAppsAsync();
+
+    /// <summary>Gives an app a short name.</summary>
+    /// <param name="old">The one this is a change of; null: a new one.</param>
+    /// <returns>Why not, for the user to read; null: it is done.</returns>
+    Task<string?> SetAsync(AppName? old, AppName now);
+
+    void Remove(AppName app);
 
     /// <summary>Looks into a file with a list of words. Nothing is added.</summary>
     Task<WordList> ReadAsync(string path);

@@ -75,7 +75,7 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public Task<MicrophoneHears?> TestMicrophoneAsync() => Hears.Task;
 
-    public IYourWords YourWords { get; init; } = new RealYourWords(new Voice.UserFiles(null), _ => { });
+    public IYourWords YourWords { get; init; } = new RealYourWords(new Voice.UserFiles(null), _ => { }, () => Voice.AppIndex.Build([], new Dictionary<string, string>()));
 
     public bool IsPretend => false;
 }

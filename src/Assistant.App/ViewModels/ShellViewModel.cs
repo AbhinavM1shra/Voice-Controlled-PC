@@ -27,7 +27,7 @@ internal sealed class ShellViewModel : Observable
         Voice = new VoiceViewModel(voice);
         var settings = live?.Shown ?? new ConnectedSettings(app);
         settings.Appearance.PropertyChanged += (_, _) => look(Enum.Parse<Appearance>(settings.Appearance.Selected.Name));
-        _words = new YourWordsViewModel(app, voice.YourWords);
+        _words = new YourWordsViewModel(voice.YourWords);
         Version = $"Version {(isReal ? AppInfo.Version : app.Version)}";
         Groups =
         [

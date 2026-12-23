@@ -51,8 +51,9 @@ internal sealed class EngineParts
         // Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
         if (options.Feedback) data = FeedbackLog.TypingUnsure(data);
         // 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".
-        var ownWords = (files ?? new UserFiles(UserFile.DefaultFolder)).Words;
-        data = data with { Formatting = data.Formatting with { User = ownWords } };
+        files ??= new UserFiles(UserFile.DefaultFolder);
+        var ownWords = files.Words;
+        data = data with { Formatting = data.Formatting with { User = ownWords }, Config = data.Config with { AppAliases = files.Apps.With(data.Config.AppAliases) } };
         if (ownWords.Problem is { } ownWordsProblem) print($"  Vocabulary: {ownWordsProblem}");
         return data;
     }

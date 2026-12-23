@@ -60,19 +60,31 @@
         </t:Columns>
       </t:Stack>
     </TabItem>
-    <TabItem Header="Apps" app:Later.IsHidden="True">
+    <TabItem Header="Apps">
       <t:Stack Gap="{DynamicResource Gap.Page}">
-        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Say the short name to open the app." TextWrapping="Wrap" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding AppsHelp}" TextWrapping="Wrap" />
         <t:Card Title="Your apps">
           <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Apps}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Style="{DynamicResource SettingsRow.App}" Title="{Binding Name}" Help="{Binding Help}">
                   <t:SettingsRow.Lead>
-                    <t:AppTile Background="{Binding Color}" Content="{Binding Letter}" />
+                    <t:AppTile Content="{Binding Letter}">
+                      <t:AppTile.Style>
+                        <Style TargetType="{x:Type t:AppTile}" BasedOn="{StaticResource {x:Type t:AppTile}}">
+                          <Setter Property="Background" Value="{Binding Color, FallbackValue={x:Null}}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Color}" Value="">
+                              <Setter Property="Background" Value="{DynamicResource Brush.Primary.Base}" />
+                              <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.OnPrimary}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </t:AppTile.Style>
+                    </t:AppTile>
                   </t:SettingsRow.Lead>
                   <t:Controls Gap="{DynamicResource Gap.Ideas}">
-                    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Edit" app:NotYet.Tip="True" />
+                    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Edit" app:NotYet.WithoutCommand="True" Command="{Binding DataContext.EditApp, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
                     <Button Style="{DynamicResource Button.Remove}" AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}" Command="{Binding DataContext.RemoveApp, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                   </t:Controls>
                 </t:SettingsRow>
@@ -80,7 +92,7 @@
             </ItemsControl.ItemTemplate>
           </t:Repeater>
         </t:Card>
-        <Button Style="{DynamicResource Button.Secondary}" Content="Add an app" app:NotYet.Tip="True" />
+        <Button Style="{DynamicResource Button.Secondary}" Content="Add an app" app:NotYet.WithoutCommand="True" Command="{Binding AddApp}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
       </t:Stack>
     </TabItem>
     <TabItem Header="Fixes">

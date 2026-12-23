@@ -1,24 +1,23 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Assistant.App.Dialogs;
 using Assistant.App.Engine;
-using Assistant.App.Pretend;
 
 namespace Assistant.App.ViewModels;
 
 /// <summary>Your words: its four tabs, and the lists in them.</summary>
 internal sealed class YourWordsViewModel : Observable
 {
-    private readonly PretendApp _app;
     private readonly IYourWords _lists;
     private int _tab;
     private string _newWord = "", _newSound = "", _whyNot = "", _copySays = "", _importSays = "";
 
-    public YourWordsViewModel(PretendApp app, IYourWords lists)
+    public YourWordsViewModel(IYourWords lists)
     {
-        (_app, _lists) = (app, lists);
+        _lists = lists;
         Add = new RelayCommand(AddNewWord);
         RemoveWord = new RelayCommand<WordRow>(w => lists.Remove(w.Item));
         AddSuggestion = new RelayCommand<CorrectionRow>(c => lists.Learn(c.Item));
@@ -28,7 +27,12 @@ internal sealed class YourWordsViewModel : Observable
             Import = new RelayCommand<DependencyObject>(ImportList);
             SaveCopy = new RelayCommand<DependencyObject>(SaveList);
         }
-        RemoveApp = RemoveFrom.List(Apps);
+        if (!lists.IsPretend)
+        {
+            AddApp = new RelayCommand<DependencyObject>(from => OpenAppName(from, null));
+            EditApp = new RelayCommand<Button>(from => OpenAppName(from, ((AppRow)from.DataContext).Item));
+        }
+        RemoveApp = new RelayCommand<AppRow>(a => lists.Remove(a.Item));
         RemoveFix = new RelayCommand<CorrectionRow>(f => lists.Undo(f.Item));
         AlwaysDoThis = lists.IsPretend ? null : new RelayCommand<CorrectionRow>(c => lists.Learn(c.Item));
         StopLearning = new RelayCommand<CorrectionRow>(c => lists.Forget(c.Item));
@@ -120,7 +124,16 @@ internal sealed class YourWordsViewModel : Observable
 
     // Apps, fixes and phrases
 
-    public ObservableCollection<AppName> Apps => _app.Apps;
+    public ObservableCollection<AppRow> Apps { get; } = [];
+
+    /// <summary>Above the list. In the design the short name alone opens the app.</summary>
+    public string AppsHelp => IsPretend ? "Say the short name to open the app." : "Say “open” or “switch to” and the short name.";
+
+    /// <summary>Opens the window to give an app a name; null with pretend data.</summary>
+    public ICommand? AddApp { get; }
+
+    /// <summary>The same for a name that is there, from the button in its row.</summary>
+    public ICommand? EditApp { get; }
 
     public ICommand RemoveApp { get; }
 
@@ -151,6 +164,7 @@ internal sealed class YourWordsViewModel : Observable
         Fixes.Follow(_lists.Now.Fixes, Key, c => new CorrectionRow(c));
         Learning.Follow(_lists.Now.Learning, Key, c => new CorrectionRow(c));
         Phrases.Follow(_lists.Now.Phrases, p => p.Say, p => new PhraseRow(p));
+        Apps.Follow(_lists.Now.Apps, a => a.Say, a => new AppRow(a, IsPretend));
         Changed(nameof(Problem));
 
         static string Key(Correction c) => c.Wrong + "=" + c.Right;
@@ -165,6 +179,9 @@ internal sealed class YourWordsViewModel : Observable
         if (whyNot is null) (NewWord, NewSound) = ("", "");
         WhyNot = whyNot ?? "";
     }
+
+    private void OpenAppName(DependencyObject from, AppName? app) =>
+        DialogWindow.Show(from, "app-name", new AppNameView { DataContext = new AppNameViewModel(_lists, app) }, AppNameView.Size);
 
     private async void ImportList(DependencyObject from)
     {

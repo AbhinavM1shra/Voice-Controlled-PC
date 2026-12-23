@@ -241,14 +241,6 @@ internal sealed class PretendApp
 
     public PretendYourWords YourWords { get; } = new();
 
-    public ObservableCollection<AppName> Apps { get; } =
-    [
-        new("Outlook", "mail", "#005eb0"),
-        new("Word", "Word", "#394edb"),
-        new("Teams", "Teams", "#6d35e0"),
-        new("Chrome", "browser", "#0b6a5b"),
-    ];
-
     public IReadOnlyList<Gesture> FaceSigns { get; } =
     [
         new("Smile", "Start listening", true),

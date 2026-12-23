@@ -228,6 +228,85 @@ public sealed class YourWordsTests : IDisposable
         Assert.Equal("{ not json", File.ReadAllText(Path.Combine(_folder, "vocabulary.json.bad")));
     }
 
+    private static readonly AppIndex Installed = AppIndex.Build(["Outlook", "Google Chrome", "Spotify"], new Dictionary<string, string> { ["Outlook"] = "o.lnk", ["Google Chrome"] = "c.lnk", ["Spotify"] = "s.lnk" });
+
+    [Fact]
+    public void An_app_gets_a_short_name() => Page((page, files) =>
+    {
+        files.Apps.Set(null, new("Winamp", "music"));
+        Wait(() => Apps().Count == 1);
+        Assert.Equal("It is no longer on this PC", Apps()[0].Help);
+        Assert.Contains(Look.All<TextBlock>(page), t => t.Text == "Say “open” or “switch to” and the short name.");
+
+        OnTop(window =>
+        {
+            var (search, say) = (Look.All<TextBox>(window).ElementAt(0), Look.All<TextBox>(window).ElementAt(1));
+            var list = Look.All<ListBox>(window).Single();
+            Wait(() => list.Items.Count == 3);
+            Assert.Equal("Google Chrome|Outlook|Spotify", string.Join('|', list.Items.Cast<string>()));
+            Assert.True(search.IsKeyboardFocused);
+            Assert.False(Called(window, "Save").IsEnabled);
+            Press(System.Windows.Input.Key.Down);
+            Press(System.Windows.Input.Key.Down);
+            Assert.Equal("Outlook", list.SelectedItem);
+            search.Text = "spot";
+            Assert.Equal((1, "Spotify"), (list.Items.Count, list.SelectedItem));
+            search.Text = "nothing like it";
+            Assert.Contains(Look.All<TextBlock>(window), t => t.Text == "No app has this name");
+            search.Text = "out";
+            say.Text = "spotify";
+            Click(Called(window, "Save"));
+            Wait(() => Notes(window).Count == 1);
+            Assert.Equal("“spotify” opens Spotify already.", Notes(window)[0].Text);
+            say.Text = "mail";
+            Assert.Empty(Notes(window));
+            Click(Called(window, "Save"));
+            Wait(() => Apps().Count == 2);
+        }, () => Click(Called(page, "Add an app")));
+        Assert.Equal(("Outlook", "Say “open mail”"), (Apps()[1].Title, Apps()[1].Help));
+
+        OnTop(window =>
+        {
+            Assert.Contains(Look.All<TextBlock>(window), t => t.Text == "Edit Outlook");
+            Wait(() => Look.All<ListBox>(window).Single().SelectedItem is "Outlook");
+            Assert.Equal("mail", Look.All<TextBox>(window).ElementAt(1).Text);
+            Look.All<TextBox>(window).ElementAt(1).Text = "post";
+            Click(Called(window, "Save"));
+            Wait(() => Apps()[1].Help == "Say “open post”");
+        }, () => Click(Look.All<Button>(Apps()[1]).Single(b => Equals(b.Content, "Edit"))));
+        Click(Look.All<Button>(page).Single(b => NameOf(b) == "Remove Winamp"));
+        Wait(() => Apps().Count == 1);
+        Assert.Equal([new("Outlook", "post")], files.Apps.All);
+
+        List<SettingsRow> Apps() => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is AppRow)];
+    }, "settings/12-your-words-apps");
+
+    /// <summary>The engine reads the names when it starts, so it starts again: once for several, and not for a word.</summary>
+    [Fact]
+    public async Task Another_short_name_is_one_quiet_new_start()
+    {
+        var files = new UserFiles(null);
+        var engines = 0;
+        var voice = new RealVoice((_, print) =>
+        {
+            engines++;
+            return Made(print, _ => Task.CompletedTask);
+        }, new VoiceSettings(), files: files) { Quiet = TimeSpan.FromMilliseconds(100), IsBusy = _ => false };
+        files.Apps.Set(null, new("Outlook", "mail")); // before the start: nothing to start again
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        files.Words.Add("Raunak", []);
+        await Task.Delay(300);
+        Assert.Equal(1, engines);
+        files.Apps.Set(null, new("Spotify", "music"));
+        files.Apps.Set(null, new("Google Chrome", "browser"));
+        await Until(() => engines == 2 && voice.Now is { State: VoiceState.Ready, IsRestarting: false });
+        await Task.Delay(300);
+        Assert.Equal(2, engines);
+        Assert.Null(voice.Now.WentBack);
+        await voice.StopAsync();
+    }
+
     private static List<SettingsRow> Rows(DependencyObject page) => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is WordRow)];
 
     private static List<SettingsRow> Suggested(DependencyObject page) => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is CorrectionRow)];
@@ -261,7 +340,7 @@ public sealed class YourWordsTests : IDisposable
     private void Page(Action<Pages.SettingsPage, UserFiles> check, string screen = "settings/06-your-words")
     {
         var files = new UserFiles(_folder);
-        var lists = new RealYourWords(files, why => Assert.Fail(why));
+        var lists = new RealYourWords(files, why => Assert.Fail(why), () => Installed);
         Wpf.Run(() =>
         {
             var voice = new FakeVoice(VoiceState.Ready) { YourWords = lists };

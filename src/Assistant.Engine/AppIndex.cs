@@ -38,6 +38,9 @@ public sealed class AppIndex
     /// <summary>Name -> shortcut, for Block 10's open_app and switch_app.</summary>
     public InstalledApps Apps { get; }
 
+    /// <summary>The name of each app that can be started, for a list to choose from.</summary>
+    public IReadOnlyList<string> Names => [.. Apps.All.Select(a => a.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
+
     /// <summary>Apps that can be started (a shortcut or an AppID).</summary>
     public int Count { get; }
 

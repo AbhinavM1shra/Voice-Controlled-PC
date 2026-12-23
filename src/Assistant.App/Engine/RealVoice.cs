@@ -19,6 +19,7 @@ internal sealed class RealVoice : IVoice
 
     private readonly Func<VoiceSettings, Action<string>, VoiceEngine> _make;
     private readonly EngineTurn? _turn;
+    private readonly UserFiles _files;
     private readonly RealYourWords _yourWords;
     private readonly IMicrophones? _microphones;
     private readonly Lock _gate = new();
@@ -26,6 +27,8 @@ internal sealed class RealVoice : IVoice
     private VoiceEngine _engine;
     /// <summary>What <see cref="_engine"/> was made with.</summary>
     private VoiceSettings _running;
+    /// <summary>The short names for apps that <see cref="_engine"/> was made with: it reads them only at its start.</summary>
+    private int _appNames;
     private VoiceSettings _wanted;
     private WentBack? _wentBack;
     private bool _restarting;
@@ -40,7 +43,9 @@ internal sealed class RealVoice : IVoice
     /// <param name="microphones">Windows' microphones, for the list on the page. Null in tests: none are known.</param>
     public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null, UserFiles? files = null, IMicrophones? microphones = null)
     {
-        _yourWords = new RealYourWords(files ?? new UserFiles(null), Keep);
+        _files = files ?? new UserFiles(null);
+        _yourWords = new RealYourWords(_files, Keep);
+        _files.Changed += OnFiles;
         _microphones = microphones;
         if (microphones is not null)
         {
@@ -48,6 +53,7 @@ internal sealed class RealVoice : IVoice
             microphones.Ready.ContinueWith(_ => OnMicrophones(), TaskScheduler.Default);
         }
         (_make, _turn, _running, _wanted) = (make, turn, settings, settings);
+        _appNames = -1; // none has started yet
         // From now on, so that a console that starts now finds it.
         _turn?.Take();
         _engine = make(settings, Keep);
@@ -171,25 +177,40 @@ internal sealed class RealVoice : IVoice
 
     public void Use(VoiceSettings settings)
     {
-        int change;
-        bool restart;
-        lock (_gate)
-        {
-            _wanted = settings;
-            change = ++_changes;
-            restart = settings.NeedsRestartFrom(_running);
-        }
+        lock (_gate) _wanted = settings;
         Do(() =>
         {
             ApplyAtOnce(settings);
             return Task.CompletedTask;
         });
-        if (!restart) return;
+        RestartSoon();
+    }
+
+    // The user has given an app another short name, or taken one away.
+    private void OnFiles()
+    {
+        if (_appNames >= 0 && _files.Apps.Version != _appNames) RestartSoon();
+    }
+
+    /// <summary>A new start when one is needed, once for all changes that come within <see cref="Quiet"/>.</summary>
+    private void RestartSoon()
+    {
+        int change;
+        lock (_gate) change = ++_changes;
+        if (!NeedsRestart) return;
         _ = Task.Run(async () =>
         {
             await Task.Delay(Quiet).ConfigureAwait(false);
             if (change == Volatile.Read(ref _changes)) Do(() => RestartAsync());
         });
+    }
+
+    private bool NeedsRestart
+    {
+        get
+        {
+            lock (_gate) return _wanted.NeedsRestartFrom(_running) || (_appNames >= 0 && _files.Apps.Version != _appNames);
+        }
     }
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [.. _engine.WhatCanISay().Select(g => new SayGroup(g.Title, [.. g.Items.Select(i => new SayItem(i.Words, i.Note))]))];
@@ -271,14 +292,14 @@ internal sealed class RealVoice : IVoice
         var before = _running;
         WentBack? back = null;
         // Changed back meanwhile, or it does not run: then "Try again" takes the new settings.
-        if (!(anyway || Wanted.NeedsRestartFrom(before)) || _engine.State != EngineState.Ready) return;
+        if (!(anyway || NeedsRestart) || _engine.State != EngineState.Ready) return;
         lock (_gate) _restarting = true;
         Update(_engine);
         try
         {
             // What no longer answers may also never end what it does.
             await IdleAsync(anyway ? TimeSpan.FromSeconds(10) : Timeout.InfiniteTimeSpan).ConfigureAwait(false);
-            if (!(anyway || Wanted.NeedsRestartFrom(before)) || IsStopping) return;
+            if (!(anyway || NeedsRestart) || IsStopping) return;
             var paused = _engine.Paused;
             await _engine.DisposeAsync().ConfigureAwait(false);
             if (!Renew(Wanted)) return;
@@ -327,6 +348,8 @@ internal sealed class RealVoice : IVoice
         engine.Changed += () => Update(engine);
         Update(engine);
         if (!await IsMyTurnAsync(engine).ConfigureAwait(false)) return;
+        // Before it reads them: a change from here on needs another start.
+        lock (_gate) _appNames = _files.Apps.Version;
         try
         {
             await engine.StartAsync().ConfigureAwait(false);

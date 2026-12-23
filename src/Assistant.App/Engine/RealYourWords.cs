@@ -1,4 +1,5 @@
 using Assistant.Understand;
+using Assistant.Understand.Commands;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Dictation.Formatting;
 using Assistant.Voice;
@@ -13,14 +14,19 @@ internal sealed class RealYourWords : IYourWords
     private readonly Lock _gate = new();
     /// <summary>The commands. They are read once, the first time they are needed.</summary>
     private readonly Lazy<UnderstandData> _data = new(() => UnderstandData.Load());
+    /// <summary>The apps on this PC. They are looked for once, and again when the user is about to choose one.</summary>
+    private Lazy<AppIndex> _apps;
+    private readonly Func<AppIndex> _look;
     private Task _work = Task.CompletedTask;
     private YourLists _now = YourLists.Empty;
     private bool _looks;
 
     /// <param name="note">Gets what went wrong.</param>
-    public RealYourWords(UserFiles files, Action<string> note)
+    /// <param name="apps">Looks for the apps on this PC. The tests have their own.</param>
+    public RealYourWords(UserFiles files, Action<string> note, Func<AppIndex>? apps = null)
     {
-        (_files, _note) = (files, note);
+        (_files, _note, _look) = (files, note, apps ?? AppIndex.Scan);
+        _apps = new Lazy<AppIndex>(_look);
         files.Changed += Look;
         Look();
     }
@@ -58,6 +64,33 @@ internal sealed class RealYourWords : IYourWords
     public void Undo(Correction fix) => Do(() => _files.Words.RemoveSpelling(fix.Right, fix.Wrong));
 
     public void Remove(Phrase phrase) => Do(() => _files.Phrases.Remove(phrase.Say));
+
+    public Task<IReadOnlyList<string>> InstalledAppsAsync()
+    {
+        // Again each time: one may have been installed since.
+        var apps = new Lazy<AppIndex>(_look);
+        lock (_gate) _apps = apps;
+        Look();
+        return Task.Run<IReadOnlyList<string>>(() => [.. apps.Value.Names.Order(StringComparer.CurrentCultureIgnoreCase)]);
+    }
+
+    public Task<string?> SetAsync(AppName? old, AppName now) => DoAsync(() =>
+    {
+        var before = old is null ? null : _files.Apps.All.FirstOrDefault(n => n.App == old.Name && n.Say == old.Say);
+        if (AppNameRules.WhyNot(now.Say, now.Name, _files.Apps.All.Where(n => n != before), Apps, _data.Value) is { } why) return why;
+        _files.Apps.Set(before, new AppShortName(now.Name, now.Say.Trim()));
+        return null;
+    });
+
+    public void Remove(AppName app) => Do(() => _files.Apps.Remove(new AppShortName(app.Name, app.Say)));
+
+    private AppIndex Apps
+    {
+        get
+        {
+            lock (_gate) return _apps.Value;
+        }
+    }
 
     // Not one after another with the rest: a file can be on a slow drive.
     public Task<WordList> ReadAsync(string path) => Task.Run(() =>
@@ -128,7 +161,10 @@ internal sealed class RealYourWords : IYourWords
         return new YourLists([.. terms.Reverse().Select(AsWord)], once,
             [.. terms.Reverse().Where(t => t.Learned).SelectMany(t => t.SoundsLike.Select(s => new Correction(s, t.Term, "Learned from your corrections")))], once,
             [.. _files.Phrases.Load().Reverse().DistinctBy(p => p.Phrase, StringComparer.OrdinalIgnoreCase).Select(p => new Phrase(p.Phrase, DoesTheSameAs(p.CommandId)))],
-            _files.Words.Problem is null ? null : $"Your words could not be read, so this list starts empty. When you add one, the old file is kept as {UserVocabulary.FileName}.bad.");
+            // The apps on this PC are only looked for when there is a name to check: that takes a moment.
+            [.. _files.Apps.All.Select(n => new AppName(n.App, n.Say, IsInstalled: AppNameRules.IsInstalled(n.App, Apps)))],
+            _files.Words.Problem is not null ? $"Your words could not be read, so this list starts empty. When you add one, the old file is kept as {UserVocabulary.FileName}.bad."
+                : _files.Apps.CouldNotBeRead ? $"Your short names for apps could not be read, so that list starts empty. When you add one, the old file is kept as {AppShortNames.FileName}.bad." : null);
 
         bool IsLearned(CorrectionPairs.Seen c) => terms.Any(t => t.Term.Equals(c.Term, StringComparison.OrdinalIgnoreCase) && t.SoundsLike.Contains(c.Heard, StringComparer.OrdinalIgnoreCase));
     }
