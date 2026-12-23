@@ -25,6 +25,20 @@ public class VoiceTests
         { nameof(VoiceState.Broken), Engine, "Voice control has stopped", Engine },
     };
 
+    /// <summary>Also when a double tap of the talk key turned it on.</summary>
+    [Fact]
+    public void Home_does_not_ask_for_the_talk_key_when_it_listens_without() => Wpf.Run(() =>
+    {
+        var voice = new FakeVoice(VoiceState.Ready);
+        using var stage = Home(voice);
+        foreach (var (on, text) in ((bool, string)[])[(true, "Just say what you need. You don’t have to hold Right Shift."), (false, "Hold Right Shift and say what you need.")])
+        {
+            voice.Now = voice.Now with { HandsFree = on };
+            Stage.Wait();
+            Assert.Contains(text, Look.All<TextBlock>(stage.View).Select(t => t.Text));
+        }
+    });
+
     [Theory]
     [MemberData(nameof(States))]
     public void Home_says_how_it_is_going(string state, string words, string title, string text) => Wpf.Run(() =>
