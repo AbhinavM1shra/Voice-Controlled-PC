@@ -173,7 +173,7 @@ public sealed class YourWordsTests : IDisposable
         try
         {
             Files.Open = (_, _) => path;
-            foreach (var press in (string[])["Cancel", "Add 15 words"])
+            foreach (var press in (string[])["Cancel", "Add"])
             {
                 var shown = false;
                 OnTop(window =>

@@ -5,9 +5,11 @@ using System.Windows.Interop;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform;
 using Assistant.Act.Platform.Windows;
+using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Saved;
+using Assistant.App.ViewModels;
 using Assistant.App.Screens;
 using Assistant.App.SetUp;
 using Assistant.Contracts;
@@ -43,6 +45,29 @@ public class OwnVoiceTests
     [InlineData("settings/04-general", "click dark", IntentAction.Invoke, "Dark", "RadioButton")]
     [InlineData("settings/03-features", "click longer requests", IntentAction.Toggle, "Longer requests", "CheckBox")]
     [InlineData("settings/06-your-words", "click home", IntentAction.Invoke, "Home", "RadioButton")]
+    // Stage 4: the pages that work now, and the windows they open.
+    [InlineData("settings/04-general", "click change", IntentAction.Invoke, "Change", "Button")]
+    [InlineData("settings/04-general", "click test", IntentAction.Invoke, "Test", "Button")]
+    [InlineData("settings/04-general", "click sounds", IntentAction.Toggle, "Sounds", "CheckBox")]
+    [InlineData("settings/05-dictation", "click learn names you correct", IntentAction.Toggle, "Learn names you correct", "CheckBox")]
+    [InlineData("settings/06-your-words", "click add", IntentAction.Invoke, "Add", "Button")]
+    [InlineData("settings/06-your-words", "click name or word", IntentAction.Invoke, "Name or word", "Edit")]
+    [InlineData("settings/06-your-words", "click import", IntentAction.Invoke, "Import", "Button")]
+    [InlineData("settings/06-your-words", "click apps", IntentAction.Invoke, "Apps", "TabItem")]
+    [InlineData("settings/12-your-words-apps", "click add an app", IntentAction.Invoke, "Add an app", "Button")]
+    [InlineData("settings/02-activity", "click keep this list", IntentAction.Toggle, "Keep this list", "CheckBox")]
+    [InlineData("settings/02-activity", "click save", IntentAction.Invoke, "Save", "Button")]
+    [InlineData("settings/02-activity", "click delete", IntentAction.Invoke, "Delete", "Button")]
+    [InlineData("talk-key", "click right control", IntentAction.Invoke, "Right Control", "RadioButton")]
+    [InlineData("talk-key", "click caps lock", IntentAction.Invoke, "Caps Lock", "RadioButton")]
+    [InlineData("talk-key", "click F9", IntentAction.Invoke, "F9", "RadioButton")]
+    [InlineData("talk-key", "click save", IntentAction.Invoke, "Save", "Button")]
+    [InlineData("app-name", "click short name", IntentAction.Invoke, "Short name", "Edit")]
+    [InlineData("app-name", "click search your apps", IntentAction.Invoke, "Search your apps", "Edit")]
+    [InlineData("app-name", "click spotify", IntentAction.Invoke, "Spotify", "ListItem")]
+    [InlineData("app-name", "click cancel", IntentAction.Invoke, "Cancel", "Button")]
+    [InlineData("import", "click add", IntentAction.Invoke, "Add", "Button")]
+    [InlineData("edit", "click how it sounds", IntentAction.Invoke, "How it sounds", "Edit")]
     public void Each_sentence_finds_its_control(string page, string said, IntentAction action, string? name, string? type)
     {
         var intent = Understand(page, said);
@@ -132,7 +157,8 @@ public class OwnVoiceTests
             Wpf.Run(() =>
             {
                 var voice = new FakeVoice(VoiceState.Ready);
-                var window = new MainWindow(new MainView(page, new PretendApp(), voice, new LiveSettings(SettingsFile.Open(Path.Combine(folder, "settings.json")), voice)));
+                Window window = page.StartsWith("settings/", StringComparison.Ordinal)
+                    ? new MainWindow(new MainView(page, new PretendApp(), voice, new LiveSettings(SettingsFile.Open(Path.Combine(folder, "settings.json")), voice))) : OnTop(page);
                 // Null while a tip is open, and one of the test before can still be there.
                 Hands.InWindow(window, () => LiveAppTests.Until(() => OwnWindowReader.Read(new WindowInteropHelper(window).Handle) is { } all && (read = all) == all));
             });
@@ -153,5 +179,20 @@ public class OwnVoiceTests
             EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 800, LatencyMs = 100, Model = "typed",
         };
         return new UnderstandPipeline(Data.Value, new SystemClock()).Process(speech, screen).intent!;
+    }
+
+    /// <summary>The windows of the real app that open on top. They are not in the design.</summary>
+    internal static DialogWindow OnTop(string name)
+    {
+        var lists = new RealYourWords(new Voice.UserFiles(null), _ => { }, () => AppIndex.Build(["Outlook", "Spotify"], new Dictionary<string, string> { ["Outlook"] = "o.lnk", ["Spotify"] = "s.lnk" }));
+        DialogView view = name switch
+        {
+            "talk-key" => new TalkKeyView { DataContext = new TalkKeyViewModel(new Choice([.. TalkKeys.All.Select(k => (k, TalkKeys.NameOf(k)))], "RightShift"), TalkKeys.All) },
+            "app-name" => new AppNameView { DataContext = new AppNameViewModel(lists, null) },
+            "import" => new ImportView { DataContext = new ImportViewModel(new WordList([new Word("Raunak", "rownak")], [new LeftOut("will", "“will” is an everyday word, so this would change it everywhere.")])) },
+            "edit" => new EditWordView { DataContext = new EditWordViewModel(new Word("Raunak", "rownak"), lists) },
+            _ => throw new ArgumentException(name),
+        };
+        return new DialogWindow(name, view, new System.Windows.Size(560, 640));
     }
 }

@@ -73,9 +73,9 @@ public sealed class UserFile(string path)
             else
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!);
-                File.WriteAllText(Path + ".tmp", text, new UTF8Encoding(false));
                 Patiently(() =>
                 {
+                    File.WriteAllText(Path + ".tmp", text, new UTF8Encoding(false));
                     File.Move(Path + ".tmp", Path, overwrite: true);
                     return true;
                 });
@@ -88,18 +88,22 @@ public sealed class UserFile(string path)
         if (Interlocked.Exchange(ref _problem, problem) != problem) ProblemChanged?.Invoke();
     }
 
-    /// <summary>Another program, such as one that looks for viruses or makes a backup, can have a file open for a moment.</summary>
+    /// <summary>
+    /// Another program, such as one that looks for viruses or makes a backup, can have a file open for a moment. It tries for
+    /// about two seconds, so never on a thread that somebody waits for.
+    /// </summary>
     public static T Patiently<T>(Func<T> work)
     {
+        const int Tries = 10;
         for (var tries = 1; ; tries++)
         {
             try
             {
                 return work();
             }
-            catch (Exception e) when (tries < 6 && (e is IOException or UnauthorizedAccessException))
+            catch (Exception e) when (tries < Tries && (e is UnauthorizedAccessException or (IOException and not (FileNotFoundException or DirectoryNotFoundException))))
             {
-                Thread.Sleep(40);
+                Thread.Sleep(40 * tries);
             }
         }
     }

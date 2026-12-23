@@ -117,6 +117,15 @@ internal sealed class Choice : Setting
 
         public string Name => name;
 
+        /// <summary>How people say it, when that is not how it is written: "Right Control" for "Right Ctrl". A screen reader says it, too.</summary>
+        public string Spoken
+        {
+            get => _spoken ?? Name;
+            set => _spoken = value;
+        }
+
+        private string? _spoken;
+
         public bool IsSelected
         {
             get => choice.Selected == this;

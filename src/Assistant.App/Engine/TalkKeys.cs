@@ -45,6 +45,9 @@ internal static partial class TalkKeys
     [DllImport("user32.dll", EntryPoint = "VkKeyScanExW", CharSet = CharSet.Unicode)]
     private static extern short VkKeyScanEx(char c, nint layout);
 
+    /// <summary>As people say it: "Right Control".</summary>
+    public static string SpokenNameOf(string key) => NameOf(key).Replace("Ctrl", "Control", StringComparison.Ordinal);
+
     [GeneratedRegex("(?<=[a-z])(?=[A-Z])")]
     private static partial Regex Words();
 }

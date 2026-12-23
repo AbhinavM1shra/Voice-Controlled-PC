@@ -18,8 +18,6 @@ internal sealed class ImportViewModel(WordList list)
 
     public bool HasLeftOut => list.LeftOut.Count > 0;
 
-    public string Add => $"Add {Count(list.New.Count)}";
-
     /// <summary>The user pressed Add.</summary>
     public bool IsWanted { get; set; }
 

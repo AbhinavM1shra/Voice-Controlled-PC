@@ -27,7 +27,7 @@
     </t:Card>
     <t:Buttons HorizontalAlignment="Right">
       <Button Style="{DynamicResource Button.Secondary}" Content="Cancel" Click="OnCancel" />
-      <Button Style="{DynamicResource Button.Primary}" Content="{Binding Add}" IsDefault="True" Click="OnAdd" app:Row.IsThere="{Binding HasNew}" />
+      <Button Style="{DynamicResource Button.Primary}" Content="Add" IsDefault="True" Click="OnAdd" app:Row.IsThere="{Binding HasNew}" />
     </t:Buttons>
   </t:Stack>
 </d:DialogView>

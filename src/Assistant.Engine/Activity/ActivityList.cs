@@ -295,9 +295,10 @@ public sealed class ActivityList : IDisposable
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path!))!);
-        File.WriteAllText(_path + ".tmp", string.Concat(all.Select(e => JsonSerializer.Serialize(e, Json) + "\n")));
+        var lines = string.Concat(all.Select(e => JsonSerializer.Serialize(e, Json) + "\n"));
         UserFile.Patiently(() =>
         {
+            File.WriteAllText(_path + ".tmp", lines);
             File.Move(_path + ".tmp", _path!, overwrite: true);
             return true;
         });

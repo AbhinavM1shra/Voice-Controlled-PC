@@ -12,7 +12,7 @@
           <t:SettingsRow Title="Microphone" app:Later.Works="True" Help="The one it listens to" app:Row.Says="{Binding Microphone.Says}">
             <t:Controls>
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/13-test-your-microphone" Command="{Binding TestMicrophone}" app:Row.CanChange="{Binding Microphone.CanChange}" />
-              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" ToolTip="{Binding Microphone.Selected}" app:Row.CanChange="{Binding Microphone.CanChange}" />
+              <ComboBox Width="{DynamicResource Size.DropDown}" app:Later.IsWide="True" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" ToolTip="{Binding Microphone.Selected}" app:Row.CanChange="{Binding Microphone.CanChange}" />
             </t:Controls>
           </t:SettingsRow>
           <t:SettingsRow Title="Talk key" app:Later.Works="True" Help="Hold it, speak, then let go" app:Row.Says="{Binding TalkKey.Says}">

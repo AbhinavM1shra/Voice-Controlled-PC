@@ -94,4 +94,20 @@ public sealed class UserFilesTests : IDisposable
         await file.Written;
         Assert.Equal((null, "y", 2), (file.Problem, file.Read(), told));
     }
+
+    /// <summary>Something that looks for viruses holds the new file for most of a second.</summary>
+    [Fact]
+    public async Task A_file_that_is_held_for_a_moment_is_written_after_that()
+    {
+        var file = new UserFile(Path.Combine(_folder, "a.txt"));
+        file.Write("one");
+        await file.Written;
+        using (new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            file.Write("two");
+            await Task.Delay(700);
+        }
+        await file.Written;
+        Assert.Equal((null, "two"), (file.Problem, file.Read()));
+    }
 }

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using Assistant.App.Pages;
 using Assistant.Theme;
 
@@ -29,6 +30,12 @@ internal static class Later
     /// <summary><c>app:Later.Help="…"</c> on a row: its small text in the real app, where the design's would not be true.</summary>
     public static readonly DependencyProperty HelpProperty = DependencyProperty.RegisterAttached("Help", typeof(string), typeof(Later));
 
+    /// <summary><c>app:Later.IsWide="True"</c> on a drop-down: in the real app its choices are longer than in the design. One that is still too long ends in "…".</summary>
+    public static readonly DependencyProperty IsWideProperty = DependencyProperty.RegisterAttached("IsWide", typeof(bool), typeof(Later));
+
+    public static bool GetIsWide(DependencyObject o) => (bool)o.GetValue(IsWideProperty);
+    public static void SetIsWide(DependencyObject o, bool value) => o.SetValue(IsWideProperty, value);
+
     public static string? GetHelp(DependencyObject o) => (string?)o.GetValue(HelpProperty);
     public static void SetHelp(DependencyObject o, string? value) => o.SetValue(HelpProperty, value);
 
@@ -54,6 +61,14 @@ internal static class Later
     {
         foreach (var part in Inside(page).ToList())
         {
+            if (GetIsWide(part) && part is ComboBox list)
+            {
+                list.SetResourceReference(FrameworkElement.WidthProperty, "Size.DropDownWide");
+                var text = new FrameworkElementFactory(typeof(TextBlock));
+                text.SetBinding(TextBlock.TextProperty, new Binding());
+                text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+                list.ItemTemplate = new DataTemplate { VisualTree = text };
+            }
             if (GetHelp(part) is { } help && part is SettingsRow says) Row.SetHelp(says, help);
             if (GetIsHidden(part) && part is UIElement hidden) hidden.Visibility = Visibility.Collapsed;
             else if (part is SettingsRow row && !GetWorks(row))
