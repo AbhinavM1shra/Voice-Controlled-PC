@@ -25,7 +25,7 @@ internal sealed class ShellViewModel : Observable
         // In the real app, what is not connected yet is turned off, and nothing is made up.
         var isReal = live is not null;
         Voice = new VoiceViewModel(voice);
-        var settings = live?.Shown ?? new ConnectedSettings(app);
+        var settings = Settings = live?.Shown ?? new ConnectedSettings(app);
         settings.Appearance.PropertyChanged += (_, _) => look(Enum.Parse<Appearance>(settings.Appearance.Selected.Name));
         _words = new YourWordsViewModel(voice.YourWords);
         Version = $"Version {(isReal ? AppInfo.Version : app.Version)}";
@@ -42,7 +42,7 @@ internal sealed class ShellViewModel : Observable
                 new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, live) })),
                 new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => Part(new DictationPage { DataContext = new DictationViewModel(app, settings) })),
                 new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => Part(new YourWordsPage { DataContext = _words })),
-                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => Example(new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(app) })),
+                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => Part(new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(settings, Voice, live) })),
             ]),
             new("Keep it safe",
             [
@@ -67,6 +67,9 @@ internal sealed class ShellViewModel : Observable
 
     /// <summary>What the pages show. The windows that open on top need it too.</summary>
     public PretendApp App { get; }
+
+    /// <summary>The settings on the pages. The windows that open on top need them too.</summary>
+    public ConnectedSettings Settings { get; }
 
     /// <summary>How voice control is doing.</summary>
     public VoiceViewModel Voice { get; }

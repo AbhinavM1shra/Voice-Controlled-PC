@@ -11,7 +11,7 @@
         <TextBlock Style="{DynamicResource Text.Page}" Text="Change gestures" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Six are on to start with. Fewer means fewer accidents." TextWrapping="Wrap" />
       </t:Stack>
-      <Button Style="{DynamicResource Button.Secondary}" Content="Put back as they were" app:NotYet.Tip="True" />
+      <Button Style="{DynamicResource Button.Secondary}" Content="Put back as they were" Command="{Binding PutBack}" />
     </t:Controls>
     <t:Columns>
       <t:Column>

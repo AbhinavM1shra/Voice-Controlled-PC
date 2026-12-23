@@ -16,8 +16,9 @@ public sealed class HeadPointerDriver : IDisposable
     private readonly IClock _clock;
     private readonly ProfileStore _store;
     private readonly Func<IReadOnlyList<ControlRef>> _controls;
-    private readonly HeadSmoother _yaw;
-    private readonly HeadSmoother _pitch;
+    private HeadSmoother _yaw;
+    private HeadSmoother _pitch;
+    private volatile HeadSmoother[]? _steadied;
     private readonly Snapper _snapper;
     private readonly Dwell _dwell;
     private readonly CursorMover _cursor;
@@ -92,6 +93,13 @@ public sealed class HeadPointerDriver : IDisposable
     /// <summary>Each cursor move: when, where, the control there (Step 7 keeps them in the pointer history).</summary>
     public event Action<long, int, int, ControlRef?>? Moved;
 
+    /// <summary>pointer.steadiness, while it runs: 0 to 1.</summary>
+    public void Steady(double steadiness)
+    {
+        var pointer = _config.Pointer with { Steadiness = steadiness };
+        _steadied = [new HeadSmoother(pointer), new HeadSmoother(pointer)];
+    }
+
     /// <summary>The next face centres the pointer ("recenter", "pointer on").</summary>
     public void Recenter() => _recenter = true;
 
@@ -156,6 +164,10 @@ public sealed class HeadPointerDriver : IDisposable
             _calibration?.Add(null, result.DoneTMs);
             Show(screen, cameraFace: false);
             return;
+        }
+        if (_steadied is [var yaw1, var pitch1])
+        {
+            (_yaw, _pitch, _steadied) = (yaw1, pitch1, null);
         }
         var pose = face.Pose;
         if (_prompt is not null)

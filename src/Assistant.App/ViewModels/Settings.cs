@@ -42,7 +42,7 @@ internal sealed class Switch(bool isOn) : Setting
 }
 
 /// <summary>A setting from 0 to 100.</summary>
-internal sealed class Level(double value) : Observable
+internal sealed class Level(double value) : Setting
 {
     private double _value = value;
 

@@ -42,6 +42,9 @@ public sealed class Camera : IAsyncDisposable
     /// <summary>What was opened, for vision.session (the configured name, not the device's).</summary>
     public VisionCamera Info { get; private set; } = null!;
 
+    /// <summary>The name in gesture.camera.name (or the app's setting) when no camera has it: then the one in front is used. Null: it was there.</summary>
+    public string? Missing { get; private set; }
+
     public long Arrived => Interlocked.Read(ref _arrived);
 
     public long Dropped => Interlocked.Read(ref _dropped);
@@ -91,12 +94,18 @@ public sealed class Camera : IAsyncDisposable
 
     private MediaFrameSourceGroup Pick(List<MediaFrameSourceGroup> groups)
     {
-        if (string.Equals(_config.Name, "front", StringComparison.OrdinalIgnoreCase))
-        {
-            return groups.FirstOrDefault(g => g.SourceInfos.Any(s => IsColour(s) && s.DeviceInformation?.EnclosureLocation?.Panel == Panel.Front))
-                ?? groups[0];
-        }
-        return groups.FirstOrDefault(g => g.DisplayName.Contains(_config.Name, StringComparison.OrdinalIgnoreCase)) ?? groups[0];
+        var (index, missing) = Choose(_config.Name, [.. groups.Select(g => (g.DisplayName, g.SourceInfos.Any(s => IsColour(s) && s.DeviceInformation?.EnclosureLocation?.Panel == Panel.Front)))]);
+        Missing = missing ? _config.Name : null;
+        return groups[index];
+    }
+
+    /// <summary>Which camera a name means, and whether it is there: "front", or a part of its name. When it is missing it is the one in front.</summary>
+    public static (int Index, bool Missing) Choose(string name, IReadOnlyList<(string Name, bool IsFront)> cameras)
+    {
+        var front = Math.Max(0, cameras.ToList().FindIndex(c => c.IsFront));
+        if (string.Equals(name, "front", StringComparison.OrdinalIgnoreCase)) return (front, false);
+        var named = cameras.ToList().FindIndex(c => c.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+        return named >= 0 ? (named, false) : (front, true);
     }
 
     private static bool IsColour(MediaFrameSourceInfo info) =>

@@ -36,6 +36,12 @@ internal sealed class LiveSettings
             OneOf(Shown.Editors, s => ConnectedSettings.Styles[s.TidyEditors ? 0 : 1], (s, style) => s with { TidyEditors = style.Id == ConnectedSettings.Styles[0] }),
             OneOf(Shown.LargeNumbers, s => ConnectedSettings.Numbers[s.IndianNumbers ? 1 : 0], (s, number) => s with { IndianNumbers = number.Id == ConnectedSettings.Numbers[1] }),
             OnOff(Shown.LearnNames, s => s.LearnCorrections, (s, on) => s with { LearnCorrections = on }),
+            OneOf(Shown.Camera, s => s.Camera, (s, camera) => s with { Camera = camera.Id }),
+            OnOff(Shown.CameraOffWhenAway, s => s.CameraOffWhenAway, (s, on) => s with { CameraOffWhenAway = on }),
+            OnOff(Shown.PointWithHead, s => s.PointWithHead, (s, on) => s with { PointWithHead = on }),
+            OnOff(Shown.FaceGestures, s => s.FaceGestures, (s, on) => s with { FaceGestures = on }),
+            OnOff(Shown.HandGestures, s => s.HandGestures, (s, on) => s with { HandGestures = on }),
+            OnOff(Shown.ClickByHolding, s => s.ClickByHolding, (s, on) => s with { ClickByHolding = on }),
             OnOff(Shown.Dictation, s => s.Dictation, (s, on) => s with { Dictation = on }),
             OnOff(Shown.ListsByVoice, s => s.ListsByVoice, (s, on) => s with { ListsByVoice = on }),
             OnOff(Shown.ClickThis, s => s.ClickThis, (s, on) => s with { ClickThis = on }),
@@ -44,6 +50,19 @@ internal sealed class LiveSettings
             OnOff(Shown.LongerRequests, s => s.LongerRequests, (s, on) => s with { LongerRequests = on }),
             OnOff(Shown.FaceAndHands, s => s.FaceAndHands, (s, on) => s with { FaceAndHands = on }),
         ];
+        Shown.Steadiness.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Level.Value)) Change(s => s with { Steadiness = (int)Math.Round(Shown.Steadiness.Value) });
+        };
+        foreach (var gesture in Shown.Gestures.All) gesture.Use.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) Change(s => s with { Gestures = Shown.Gestures.On });
+        };
+        Shown.PointWithHead.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) SayWhatNeedsTheHead();
+        };
+        SayWhatNeedsTheHead();
         Shown.KeepActivity.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Switch.IsOn)) KeepActivity();
@@ -58,6 +77,8 @@ internal sealed class LiveSettings
         voice.Changed += () => window.BeginInvoke(Follow);
         voice.MicrophonesChanged += () => window.BeginInvoke(OfferMicrophones);
         OfferMicrophones();
+        voice.CamerasChanged += () => window.BeginInvoke(OfferCameras);
+        OfferCameras();
         file.Changed += () => window.BeginInvoke(() => ProblemChanged?.Invoke());
     }
 
@@ -152,6 +173,44 @@ internal sealed class LiveSettings
         setting.Says = _missing = missing;
     }
 
+    // As with the microphones: the chosen one is in the list also while it isn't there.
+    private void OfferCameras()
+    {
+        if (_voice.Cameras is not { } there) return;
+        _following = true;
+        try
+        {
+            var chosen = _now.Voice.Camera;
+            Shown.Camera.Offer([("", ConnectedSettings.FrontCamera), .. there.Select(c => (c, c)), .. chosen.Length > 0 && !there.Contains(chosen) ? ((string, string)[])[(chosen, chosen)] : []]);
+        }
+        finally
+        {
+            _following = false;
+        }
+        SayWhereTheCameraIs();
+    }
+
+    private void SayWhereTheCameraIs()
+    {
+        if (_voice.Cameras is not { } there || Shown.Camera.Says == StartsAgain) return;
+        var chosen = _now.Voice.Camera;
+        Shown.Camera.Says = there.Count == 0 ? "No camera found" : chosen.Length > 0 && !there.Contains(chosen) ? $"“{chosen}” isn’t connected, so it uses the one in front" : "";
+    }
+
+    private void SayWhatNeedsTheHead()
+    {
+        var head = Shown.PointWithHead.IsOn;
+        (Shown.ClickByHolding.CanChange, Shown.ClickByHolding.Says) = (head, head ? "" : NeedsHead);
+        (Shown.Steadiness.CanChange, Shown.Steadiness.Says) = (head, head ? "" : NeedsHead);
+    }
+
+    private const string NeedsHead = "Only when you point with your head";
+
+    /// <summary>Opens or closes the window with the camera's picture.</summary>
+    public void ShowCamera(bool on) => _voice.ShowCamera(on);
+
+    public void SetUpFace() => _voice.SetUpFace();
+
     private static bool IsSame(MicrophoneChoice one, MicrophoneChoice other) => one.Id.Equals(other.Id, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"Test" next to the microphone: listens for a moment, and says in the row what it heard.</summary>
@@ -203,16 +262,24 @@ internal sealed class LiveSettings
         return new Part(shown, s => $"“{shown.Options.FirstOrDefault(o => o.Id == get(s))?.Name}”", s => shown.SelectId(get(s)), NeedsRestart(s => set(s, new Choice.Option(shown, "another", "another"))));
     }
 
-    // Asked of the settings themselves, which know it.
-    private static bool NeedsRestart(Func<VoiceSettings, VoiceSettings> change) => change(new VoiceSettings()).NeedsRestartFrom(new VoiceSettings());
+    // Asked of the settings themselves, which know it: without the camera, and with it.
+    private static bool NeedsRestart(Func<VoiceSettings, VoiceSettings> change) =>
+        ((VoiceSettings[])[new VoiceSettings(), new VoiceSettings(FaceAndHands: true)]).Any(s => change(s).NeedsRestartFrom(s));
 
     /// <summary>The user has changed a setting.</summary>
     private void Use(Setting shown, Func<VoiceSettings, VoiceSettings> change)
     {
         if (_following) return;
         shown.Says = "";
-        Save(_now with { Voice = change(_now.Voice) });
+        Change(change);
         SayWhereTheMicrophoneIs();
+        SayWhereTheCameraIs();
+    }
+
+    private void Change(Func<VoiceSettings, VoiceSettings> change)
+    {
+        if (_following) return;
+        Save(_now with { Voice = change(_now.Voice) });
         _voice.Use(_now.Voice);
     }
 

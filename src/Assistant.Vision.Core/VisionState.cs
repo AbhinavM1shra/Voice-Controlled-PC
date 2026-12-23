@@ -21,10 +21,10 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
     public bool GesturesOn { get; private set; } = true;
 
     /// <summary>The head pointer moves the cursor ("pointer off" or the silent open mouth pause it). Always false with --gesture=hands: there is none.</summary>
-    public bool PointerOn { get; private set; } = flag.Mode != GestureMode.Hands;
+    public bool PointerOn { get; private set; } = flag.Mode != GestureMode.Hands && flag.Choices is null or { Head: true };
 
     /// <summary>Dwell clicks (off by default: "dwell on").</summary>
-    public bool DwellOn { get; private set; } = config.Dwell.Enabled;
+    public bool DwellOn { get; private set; } = flag.Choices?.Dwell ?? config.Dwell.Enabled;
 
     public GestureFlag Flag { get; } = flag;
 
@@ -37,13 +37,30 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
     /// <summary>The same in the app, which has a switch for it.</summary>
     public const string OffInApp = "Face and hands is off. You can turn it on in Features.";
 
-    // The app's answers: nobody there knows what --gesture is.
-    private VisionReply NotOn() => new(OffInApp, false, true);
+    /// <summary>In the app, when the head doesn't move the pointer.</summary>
+    public const string HeadOffInApp = "Pointing with your head is off. You can turn it on in Face and hands.";
+
+    /// <summary>The app: the user has a switch for pointing with the head, and this is how it stands now. Null: the console.</summary>
+    private bool? _headChosen = flag.Choices?.Head;
+
+    /// <summary>The switches on the page "Face and hands" that count while it runs.</summary>
+    public void Use(LaneChoices choices)
+    {
+        // Turned on it points at once; paused by voice or by a gesture it stays paused until then.
+        if (choices.Head != _headChosen) PointerOn = choices.Head;
+        if (choices.Dwell != _dwellChosen) DwellOn = choices.Dwell;
+        (_headChosen, _dwellChosen) = (choices.Head, choices.Dwell);
+    }
+
+    private bool? _dwellChosen = flag.Choices?.Dwell;
 
     /// <summary>Applies a voice command (or the hotkey, as camera on / off). Recenter and calibrate only answer here: the lane does them.</summary>
     public VisionReply Apply(VisionCommand command)
     {
-        if (Flag is { Choices: not null, Camera: false }) return NotOn();
+        // The app's answers: nobody there knows what --gesture is.
+        if (Flag is { Choices: not null, Camera: false }) return new(OffInApp, false, true);
+        if (_headChosen == false && command is VisionCommand.PointerOn or VisionCommand.PointerOff or VisionCommand.Recenter or VisionCommand.DwellOn
+            || Flag is { Choices: not null, Head: false } && command == VisionCommand.Calibrate) return new(HeadOffInApp, false, true);
         switch (command)
         {
             case VisionCommand.CameraOn:
@@ -81,6 +98,7 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
             case VisionCommand.Calibrate:
                 if (!Flag.Head) return Flag.Camera ? NoHead() : new("Nothing to calibrate with --gesture=mouse.", false, true);
                 if (!CameraOn) return new("The camera is off: say \"camera on\" first.", false, true);
+                if (_headChosen == false) return new("Do what the middle of the screen says.", false);
                 return new("Calibration: look at each blue dot until its ring is full: the centre, then the four corners.", false);
             case VisionCommand.DwellOn:
                 if (!Flag.Head) return new($"No dwell clicks with {Flag.Text}.", false, true);

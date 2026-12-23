@@ -126,6 +126,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// <param name="begin">Tests: what to start instead of the real parts.</param>
     internal VoiceEngine(VoiceOptions options, EngineHost host, Func<VoiceOptions, StopList, CancellationToken, Task<EngineParts?>>? begin)
     {
+        _gestures = options.Gestures;
         _options = options.Gestures is { } gestures ? options with { Gesture = options.Gesture with { Choices = gestures.ForTheLane } } : options;
         HandsFree = options.HandsFree;
         _host = host;
@@ -395,7 +396,35 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     }
 
     /// <summary>What the user has chosen about pointing and gestures, while it runs. Not for what needs other models: that is read at the start.</summary>
-    public void SetGestures(GestureChoices choices) => _parts?.Vision?.Use(choices.ForTheLane);
+    public void SetGestures(GestureChoices choices)
+    {
+        if (_parts?.Vision is not { } vision) return; // the next start has them
+        lock (_gate)
+        {
+            if (choices == _gestures) return;
+            _gestures = choices;
+        }
+        vision.Use(choices.ForTheLane);
+    }
+
+    private GestureChoices? _gestures;
+
+    /// <summary>The window with the camera's picture is open.</summary>
+    public bool IsCameraShown => _parts?.Vision?.IsShown == true;
+
+    /// <summary>Opens or closes the window with the camera's picture; <see cref="Changed"/> says when that is done. Only with the camera's gestures.</summary>
+    public void ShowCamera(bool on)
+    {
+        if (_parts?.Vision is { } vision) Task.Run(() => vision.Show(on));
+    }
+
+    /// <summary>Measures the user's head and face again, and turns the camera on for it. False: there is no camera to do it with.</summary>
+    public bool SetUpFace()
+    {
+        if (_parts?.Vision is not { Flag.Camera: true } vision) return false;
+        Task.Run(vision.SetUp);
+        return true;
+    }
 
     /// <summary>What can be said now, as the bar's own "What can I say" lists it. Empty while the engine does not run.</summary>
     public IReadOnlyList<SayableGroup> WhatCanISay() => _parts is { } parts
@@ -474,6 +503,8 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     }
 
     void IBarOwner.OnBarChanged() => Changed?.Invoke();
+
+    internal void OnCameraShown() => Changed?.Invoke();
 
     void IBarOwner.OnBarClosed()
     {

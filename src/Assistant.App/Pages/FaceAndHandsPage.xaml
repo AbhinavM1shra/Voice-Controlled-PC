@@ -4,47 +4,47 @@
                 xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
-                Title="Face and hands">
+                Title="Face and hands" Message="{Binding Message}">
   <t:Columns>
     <t:Column>
       <t:Card Title="Camera">
         <t:RowList>
-          <t:SettingsRow Title="Camera" Help="No images are saved">
+          <t:SettingsRow Title="Camera" app:Later.Works="True" Help="No images are saved" app:Row.Says="{Binding Camera.Says}">
             <t:Controls>
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/14-test-your-camera" />
-              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Camera.Options}" SelectedItem="{Binding Camera.Selected}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Test" app:Go.To="set-up/14-test-your-camera" app:Later.IsOff="True" />
+              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding Camera.Options}" SelectedItem="{Binding Camera.Selected}" app:Later.IsWide="True" app:Row.CanChange="{Binding Camera.CanChange}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Turn off when no one’s there" Help="After 5 minutes">
+          <t:SettingsRow Title="Turn off when no one’s there" app:Later.Works="True" Help="After 5 minutes">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding CameraOffWhenAway.IsOn}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Show what the camera sees" Help="A small window, to help you practise">
-            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Show" app:NotYet.Tip="True" />
+          <t:SettingsRow Title="Show what the camera sees" app:Later.Works="True" Help="A small window, to help you practise">
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding ShowName}" app:NotYet.WithoutCommand="True" Command="{Binding ShowOrHideCamera}" app:Row.CanChange="{Binding CanUseCamera}" />
           </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Buttons>
         <Button Style="{DynamicResource Button.Primary}" Content="Change gestures" app:Go.To="settings/16-change-gestures" />
-        <Button Style="{DynamicResource Button.Secondary}" Content="Set up again" app:NotYet.Tip="True" />
+        <Button Style="{DynamicResource Button.Secondary}" Content="Set up again" app:NotYet.WithoutCommand="True" Command="{Binding SetUpAgain}" app:Row.CanChange="{Binding CanSetUp}" />
       </t:Buttons>
     </t:Column>
     <t:Column>
       <t:Card Title="What you use">
         <t:RowList>
-          <t:SettingsRow Title="Point with your head" Help="Move your head to move the pointer">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding PointWithHead.IsOn}" />
+          <t:SettingsRow Title="Point with your head" app:Later.Works="True" Help="Move your head to move the pointer" app:Row.Says="{Binding PointWithHead.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding PointWithHead.IsOn}" app:Row.CanChange="{Binding PointWithHead.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Face gestures" Help="Smile, raise your eyebrows and more">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceGestures.IsOn}" />
+          <t:SettingsRow Title="Face gestures" app:Later.Works="True" Help="Smile, raise your eyebrows and more" app:Row.Says="{Binding FaceGestures.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceGestures.IsOn}" app:Row.CanChange="{Binding FaceGestures.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Hand gestures" Help="Yes, no, scroll and change app">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding HandGestures.IsOn}" />
+          <t:SettingsRow Title="Hand gestures" app:Later.Works="True" Help="Yes, no, scroll and change app" app:Row.Says="{Binding HandGestures.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding HandGestures.IsOn}" app:Row.CanChange="{Binding HandGestures.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Click by holding still" Help="Clicks after 1 second on the same button">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ClickByHolding.IsOn}" />
+          <t:SettingsRow Title="Click by holding still" app:Later.Works="True" Help="Clicks after 1 second on the same button" app:Row.Says="{Binding ClickByHolding.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ClickByHolding.IsOn}" app:Row.CanChange="{Binding ClickByHolding.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Steadiness" Help="Higher is steadier but slower">
-            <Slider Width="{DynamicResource Size.Slider}" Maximum="100" Value="{Binding Steadiness.Value}" />
+          <t:SettingsRow Title="Steadiness" app:Later.Works="True" Help="Higher is steadier but slower" app:Row.Says="{Binding Steadiness.Says}">
+            <Slider Width="{DynamicResource Size.Slider}" Maximum="100" Value="{Binding Steadiness.Value}" app:Row.CanChange="{Binding Steadiness.CanChange}" />
           </t:SettingsRow>
         </t:RowList>
       </t:Card>

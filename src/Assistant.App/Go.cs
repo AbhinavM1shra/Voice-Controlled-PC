@@ -55,7 +55,7 @@ internal static class Go
 
         DialogView? view = screen switch
         {
-            "settings/16-change-gestures" => new GesturesView { DataContext = new GesturesViewModel(shell.App) },
+            "settings/16-change-gestures" => new GesturesView { DataContext = new GesturesViewModel(shell.Settings.Gestures) },
             "settings/17-about" => new AboutView { DataContext = new AboutViewModel(shell.App) },
             _ => null,
         };

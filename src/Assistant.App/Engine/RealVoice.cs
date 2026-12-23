@@ -22,6 +22,7 @@ internal sealed class RealVoice : IVoice
     private readonly UserFiles _files;
     private readonly RealYourWords _yourWords;
     private readonly IMicrophones? _microphones;
+    private readonly ICameras? _cameras;
     private readonly Lock _gate = new();
     private readonly Queue<string> _lines = new();
     private VoiceEngine _engine;
@@ -42,12 +43,15 @@ internal sealed class RealVoice : IVoice
     /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
     /// <param name="files">What the user has added and taught, for each engine and for our pages. Null in tests: only in memory.</param>
     /// <param name="microphones">Windows' microphones, for the list on the page. Null in tests: none are known.</param>
-    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null, UserFiles? files = null, IMicrophones? microphones = null)
+    /// <param name="cameras">The same with the cameras.</param>
+    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null, UserFiles? files = null, IMicrophones? microphones = null, ICameras? cameras = null)
     {
         _files = files ?? new UserFiles(null);
         _yourWords = new RealYourWords(_files, Keep);
         _files.Changed += OnFiles;
         Activity = new RealActivity(_files);
+        _cameras = cameras;
+        if (cameras is not null) cameras.Changed += () => CamerasChanged?.Invoke();
         _microphones = microphones;
         if (microphones is not null)
         {
@@ -75,7 +79,7 @@ internal sealed class RealVoice : IVoice
         var ours = Dispatcher.CurrentDispatcher;
         var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
         var files = new UserFiles(folder);
-        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones())
+        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
         };
@@ -89,7 +93,7 @@ internal sealed class RealVoice : IVoice
         if (!startModelServer) options.Add("--no-slm-start");
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
-        if (s.FaceAndHands) options.Add("--gesture");
+        if (s.UsesCamera) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
         var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Gestures = Gestures(s), Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
             Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) }, new EngineHost { Print = print, Window = window, Files = files });
@@ -99,7 +103,11 @@ internal sealed class RealVoice : IVoice
         return engine;
     }
 
-    private static GestureChoices Gestures(VoiceSettings s) => new(Pointing: s.ClickThis);
+    private static GestureChoices Gestures(VoiceSettings s) => new(Pointing: s.ClickThis)
+    {
+        Head = s.PointWithHead, Face = s.FaceGestures, Hands = s.HandGestures, On = s.Gestures, ClickByHolding = s.ClickByHolding, Steadiness = s.Steadiness,
+        Camera = s.Camera, CameraOffWhenAway = s.CameraOffWhenAway,
+    };
 
     public IParts Parts { get; } = new RealParts();
 
@@ -242,6 +250,22 @@ internal sealed class RealVoice : IVoice
 
     private void OnMicrophones() => MicrophonesChanged?.Invoke();
 
+    public IReadOnlyList<string>? Cameras => _cameras?.Now;
+
+    public event Action? CamerasChanged;
+
+    public void ShowCamera(bool on) => Do(() =>
+    {
+        _engine.ShowCamera(on);
+        return Task.CompletedTask;
+    });
+
+    public void SetUpFace() => Do(() =>
+    {
+        _engine.SetUpFace();
+        return Task.CompletedTask;
+    });
+
     public IYourWords YourWords => _yourWords;
 
     public IActivity Activity { get; }
@@ -264,6 +288,7 @@ internal sealed class RealVoice : IVoice
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 _turn?.Dispose();
                 _microphones?.Dispose();
+                _cameras?.Dispose();
                 await _yourWords.SavedAsync().ConfigureAwait(false);
             });
         }
@@ -449,7 +474,7 @@ internal sealed class RealVoice : IVoice
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack);
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown);
     }
 
     private void Keep(string line)

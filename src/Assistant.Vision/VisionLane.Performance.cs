@@ -77,7 +77,7 @@ public sealed partial class VisionLane
             return;
         }
         var idleMs = (long)(_config.Camera.IdleOffMinutes * 60_000);
-        if (CameraRunning && _clock.NowMs - Volatile.Read(ref _lastFaceMs) > idleMs)
+        if (_choices.OffWhenAway && CameraRunning && _clock.NowMs - Volatile.Read(ref _lastFaceMs) > idleMs)
         {
             VisionReply reply;
             lock (_gate) reply = State.IdleOff();

@@ -37,7 +37,16 @@ public sealed partial class VisionLane
         if (_config.Hands.SeenHoldMs > 0) _seen = new HandSeen(_config.Hands.MinScore, _config.Hands.SeenHoldMs);
         // The touchpad gestures (scroll, tabs, apps, Task View, the desktop, back, forward), at the pointer: with
         // --gesture=all the head moves it (21 Dec 2026, the user's ask: the head pointer and hand gestures together).
-        _touchpad = new TouchpadGestures(_config.Hands);
+        // What is off also may not keep its place: the L of the zoom is close to one finger pointing.
+        var config = Flag.Choices is null ? _config.Hands : _config.Hands with
+        {
+            Zoom = _config.Hands.Zoom && _choices.Allows(Gestures.ThumbAndFinger),
+            CopyPaste = _config.Hands.CopyPaste && (_choices.Allows(Gestures.Rock) || _choices.Allows(Gestures.CallMe)),
+            OneFinger = _config.Hands.OneFinger && _choices.Allows(Gestures.OneFinger),
+            Wag = _config.Hands.Wag && _choices.Allows(Gestures.OneFinger),
+            MuteHoldMs = _choices.Allows(Gestures.LittleFinger) ? _config.Hands.MuteHoldMs : 0,
+        };
+        _touchpad = new TouchpadGestures(config);
         _thumbs = new ThumbRules(_config.Hands);
     }
 
@@ -97,7 +106,7 @@ public sealed partial class VisionLane
         }
         var pointer = Pointer();
         ControlRef? target;
-        if (_head is { } head)
+        if (_head is { } head && _choices.Head)
         {
             target = State.PointerOn ? head.Target : null;
             if (e.Action == HandAction.Click && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)

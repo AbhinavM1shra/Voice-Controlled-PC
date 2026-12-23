@@ -22,7 +22,7 @@ public class SettingsTests
     public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s is { IsSheet: false, IsBuilt: true }).Select(s => s.Name)];
 
     // The buttons without a link that the brief does want to work: the lists, and the two of "Edit a word".
-    private static readonly string[] Working = ["Button / Add", "Button / Ignore", "Button / Edit"];
+    private static readonly string[] Working = ["Button / Put back as they were", "Button / Add", "Button / Ignore", "Button / Edit"];
 
     /// <summary>Every text, button, switch, drop-down, chip and icon: its place, size, font, colour and state.</summary>
     [Theory]
@@ -313,9 +313,9 @@ public class SettingsTests
         var (a, b) = (new PretendApp(), new PretendApp());
         a.HandsFree.IsOn = true;
         a.YourWords.Remove(a.YourWords.Now.Words[0]);
-        a.FaceSigns[0].Use.IsOn = false;
+        a.Gestures.Face[0].Use.IsOn = false;
         Assert.False(b.HandsFree.IsOn);
         Assert.Equal((3, 4), (a.YourWords.Now.Words.Count, b.YourWords.Now.Words.Count));
-        Assert.Equal(6, b.FaceSigns.Concat(b.HandSigns).Concat(b.MoreHandSigns).Count(g => g.Use.IsOn));
+        Assert.Equal(6, b.Gestures.All.Count(g => g.Use.IsOn));
     }
 }

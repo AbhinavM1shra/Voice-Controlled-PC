@@ -265,6 +265,9 @@ public sealed class GestureCalibration
         Done = gestures.Count == 0;
     }
 
+    /// <summary>The ones it asks for.</summary>
+    public IReadOnlyList<FaceGestureDef> Gestures => _gestures;
+
     private int Steps => _gestures.Count * _config.GestureRepeats * 2;
 
     private FaceGestureDef Gesture => _gestures[Math.Min(_step / (_config.GestureRepeats * 2), _gestures.Count - 1)];

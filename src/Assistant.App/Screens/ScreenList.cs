@@ -42,7 +42,7 @@ internal static class ScreenList
         Main("settings/13-your-words-fixes"),
         Main("settings/14-your-words-my-phrases"),
         new("settings/15-edit-a-word", 560, 560, () => new EditWordView { DataContext = EditWord(new PretendApp().YourWords) }),
-        new("settings/16-change-gestures", 1280, 800, () => new GesturesView { DataContext = new GesturesViewModel(new PretendApp()) }),
+        new("settings/16-change-gestures", 1280, 800, () => new GesturesView { DataContext = new GesturesViewModel(new GestureSwitches()) }),
         new("settings/17-about", 640, 560, () => new AboutView { DataContext = new AboutViewModel(new PretendApp()) }),
 
         SetUp("set-up/01-welcome"),

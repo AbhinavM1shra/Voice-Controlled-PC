@@ -48,10 +48,10 @@ public sealed record GestureFlag(GestureMode Mode, bool Record)
     public bool Camera => Mode is GestureMode.Face or GestureMode.All or GestureMode.Hands;
 
     /// <summary>The head pointer, its calibration, the face mesh and face gestures run (--gesture, --gesture=face).</summary>
-    public bool Head => Mode is GestureMode.Face or GestureMode.All;
+    public bool Head => Mode is GestureMode.Face or GestureMode.All && Choices is null or { Head: true } or { Face: true };
 
     /// <summary>Hand gestures run (--gesture, --gesture=hands).</summary>
-    public bool Hands => Mode is GestureMode.All or GestureMode.Hands;
+    public bool Hands => Mode is GestureMode.All or GestureMode.Hands && Choices is null or { Hands: true };
 
     /// <summary>The flag: "--gesture" (also for --gesture=all), "--gesture=face", "--gesture=mouse", "--gesture=hands", or "" when off.</summary>
     public string Text => Mode switch

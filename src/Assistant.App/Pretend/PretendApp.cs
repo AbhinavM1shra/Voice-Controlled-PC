@@ -230,33 +230,5 @@ internal sealed class PretendApp
 
     public PretendYourWords YourWords { get; } = new();
 
-    public IReadOnlyList<Gesture> FaceSigns { get; } =
-    [
-        new("Smile", "Start listening", true),
-        new("Raise your eyebrows", "Click", true),
-        new("Blink twice", "Click", false),
-        new("Open your mouth", "Pause or resume pointing", false),
-        new("Tilt your head", "Scroll", false),
-        new("Mouth to the left", "Right-click", false),
-        new("Mouth to the right", "Double-click", false),
-    ];
-
-    public IReadOnlyList<Gesture> HandSigns { get; } =
-    [
-        new("Thumbs up", "Yes. Louder if nothing’s being asked", true),
-        new("Thumbs down", "No. Quieter if nothing’s being asked", true),
-        new("One finger", "Point up or down to scroll", true),
-        new("Three fingers", "Swipe left or right to change app", true),
-        new("Two fingers", "Point sideways to change tab, up or down for top or end", false),
-    ];
-
-    public IReadOnlyList<Gesture> MoreHandSigns { get; } =
-    [
-        new("Four fingers", "Up shows open windows, down shows the desktop", false),
-        new("Thumb to the side", "Left goes back, right goes forward", false),
-        new("Rock sign", "Copy", false),
-        new("Call me sign", "Paste", false),
-        new("Little finger", "Mute, or sound on again", false),
-        new("Thumb and finger", "Open or close to zoom in Maps and Photos", false),
-    ];
+    public GestureSwitches Gestures { get; } = new();
 }

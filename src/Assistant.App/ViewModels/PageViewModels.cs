@@ -96,21 +96,56 @@ internal sealed class DictationViewModel(PretendApp app, ConnectedSettings setti
 }
 
 /// <summary>Face and hands: the camera, and what it follows.</summary>
-internal sealed class FaceAndHandsViewModel(PretendApp app)
+internal sealed class FaceAndHandsViewModel : Observable
 {
-    public Choice Camera => app.Camera;
+    private readonly ConnectedSettings _settings;
+    private readonly VoiceViewModel? _voice;
 
-    public Switch CameraOffWhenAway => app.CameraOffWhenAway;
+    /// <param name="voice">The engine; null with pretend data.</param>
+    /// <param name="live">The real settings; null with pretend data.</param>
+    public FaceAndHandsViewModel(ConnectedSettings settings, VoiceViewModel? voice, LiveSettings? live)
+    {
+        (_settings, _voice) = (settings, live is null ? null : voice);
+        if (live is null || voice is null) return;
+        ShowOrHideCamera = new RelayCommand(() => live.ShowCamera(!voice.Now.IsCameraShown));
+        SetUpAgain = new RelayCommand(live.SetUpFace);
+        foreach (var each in (Setting[])[FaceAndHands, PointWithHead, FaceGestures, HandGestures]) each.PropertyChanged += (_, _) => Changed("");
+        voice.PropertyChanged += (_, _) => Changed("");
+    }
 
-    public Switch PointWithHead => app.PointWithHead;
+    private Switch FaceAndHands => _settings.FaceAndHands;
 
-    public Switch FaceGestures => app.FaceGestures;
+    /// <summary>At the top of the page, when nothing on it does anything now.</summary>
+    public string Message => _voice is null ? "" : !FaceAndHands.IsOn ? "Face and hands is off. You can turn it on in Features."
+        : !(PointWithHead.IsOn || FaceGestures.IsOn || HandGestures.IsOn) ? "Pointing, face gestures and hand gestures are all off, so the camera stays off." : "";
 
-    public Switch HandGestures => app.HandGestures;
+    /// <summary>The camera can be used now.</summary>
+    public bool CanUseCamera => _voice is null || Message.Length == 0 && _voice.Now is { IsRunning: true, IsRestarting: false };
 
-    public Switch ClickByHolding => app.ClickByHolding;
+    /// <summary>There is a face to set up.</summary>
+    public bool CanSetUp => _voice is null || CanUseCamera && (PointWithHead.IsOn || FaceGestures.IsOn);
 
-    public Level Steadiness => app.Steadiness;
+    public Choice Camera => _settings.Camera;
+
+    public Switch CameraOffWhenAway => _settings.CameraOffWhenAway;
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? ShowOrHideCamera { get; }
+
+    public string ShowName => _voice?.Now.IsCameraShown == true ? "Hide" : "Show";
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? SetUpAgain { get; }
+
+    public Switch PointWithHead => _settings.PointWithHead;
+
+    public Switch FaceGestures => _settings.FaceGestures;
+
+    public Switch HandGestures => _settings.HandGestures;
+
+    public Switch ClickByHolding => _settings.ClickByHolding;
+
+    public Level Steadiness => _settings.Steadiness;
 }
 
 /// <summary>Features: how large each part is, and which are used.</summary>
@@ -220,13 +255,15 @@ internal sealed class ProfileViewModel(PretendApp app)
 }
 
 /// <summary>Change gestures: which ones are on.</summary>
-internal sealed class GesturesViewModel(PretendApp app)
+internal sealed class GesturesViewModel(GestureSwitches gestures)
 {
-    public IReadOnlyList<Gesture> Face => app.FaceSigns;
+    public IReadOnlyList<Gesture> Face => gestures.Face;
 
-    public IReadOnlyList<Gesture> Hands => app.HandSigns;
+    public IReadOnlyList<Gesture> Hands => gestures.Hands;
 
-    public IReadOnlyList<Gesture> More => app.MoreHandSigns;
+    public IReadOnlyList<Gesture> More => gestures.More;
+
+    public ICommand PutBack { get; } = new RelayCommand(gestures.PutBack);
 }
 
 /// <summary>About.</summary>

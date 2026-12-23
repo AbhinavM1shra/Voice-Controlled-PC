@@ -17,3 +17,9 @@ Nobody could answer, so I chose what is easiest to undo. For each: the question,
    who has turned lists off. To change: remove `ListsEnabled` from `FeatureChoices.In`.
 4. **"Point and say click this" is on at first**, as in the design. It costs about 1% of one processor core: the window is only
    read when somebody begins to speak. To change: the first value of `VoiceSettings.ClickThis`.
+5. **Face gestures without pointing by head**: a raised eyebrow then clicks where the mouse is. Before, in the console, a paused
+   pointer meant no click at all; there it stays like that. To change: `VisionLane.Handle`.
+6. **What the bar says about your hand**: in the app only for gestures that are on, and without numbers ("One finger: point up /
+   down to scroll"). The console still says everything.
+7. **Saying "dwell on" or "pointer off"** changes it until the next start, but not the switch on the page. To change: the lane
+   would have to tell the app, as hands-free does.

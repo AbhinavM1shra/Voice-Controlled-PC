@@ -162,6 +162,15 @@ internal sealed class SettingsFile
                 Dictation = Bool(all, "dictation", first.Voice.Dictation),
                 ListsByVoice = Bool(all, "listsByVoice", first.Voice.ListsByVoice),
                 ClickThis = Bool(all, "clickThis", first.Voice.ClickThis),
+                PointWithHead = Bool(all, "pointWithHead", first.Voice.PointWithHead),
+                FaceGestures = Bool(all, "faceGestures", first.Voice.FaceGestures),
+                HandGestures = Bool(all, "handGestures", first.Voice.HandGestures),
+                // A name that this version doesn't know is left out, and what is off stays off.
+                Gestures = Text(all, "gestures") is { } gestures ? string.Join(' ', GestureList.All.Where(gestures.Split(' ').Contains)) : first.Voice.Gestures,
+                ClickByHolding = Bool(all, "clickByHolding", first.Voice.ClickByHolding),
+                Steadiness = Number(all, "steadiness") is { } steadiness and >= 0 and <= 100 ? steadiness : first.Voice.Steadiness,
+                Camera = Text(all, "camera") ?? first.Voice.Camera,
+                CameraOffWhenAway = Bool(all, "cameraOffWhenAway", first.Voice.CameraOffWhenAway),
             },
             Window = all["window"] is JsonObject w && Number(w, "x") is { } x && Number(w, "y") is { } y && Number(w, "width") is { } width and > 0 && Number(w, "height") is { } height and > 0
                 ? new WindowPlace(x, y, width, height, Number(w, "percent") is { } percent and >= 50 and <= 1000 ? percent : 100, Bool(w, "maximised", false)) : null,
@@ -190,6 +199,14 @@ internal sealed class SettingsFile
         all["dictation"] = settings.Voice.Dictation;
         all["listsByVoice"] = settings.Voice.ListsByVoice;
         all["clickThis"] = settings.Voice.ClickThis;
+        all["pointWithHead"] = settings.Voice.PointWithHead;
+        all["faceGestures"] = settings.Voice.FaceGestures;
+        all["handGestures"] = settings.Voice.HandGestures;
+        all["gestures"] = settings.Voice.Gestures;
+        all["clickByHolding"] = settings.Voice.ClickByHolding;
+        all["steadiness"] = settings.Voice.Steadiness;
+        all["camera"] = settings.Voice.Camera;
+        all["cameraOffWhenAway"] = settings.Voice.CameraOffWhenAway;
         all["knowsTheIcon"] = settings.KnowsTheIcon;
         all["keepActivity"] = settings.KeepsActivity;
         all["activityDays"] = settings.ActivityDays;

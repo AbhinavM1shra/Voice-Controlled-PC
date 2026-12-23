@@ -145,12 +145,13 @@ public sealed partial class VisionLane : IAsyncDisposable
         _mouse = new Ticker("Vision mouse samples", PointsOnly ? PointsOnlyHz : _config.Deixis.SampleHz, SampleMouse);
         // Step 3: the camera and the models (not with --gesture=mouse).
         if (!Flag.Camera) return;
-        _engine = new VisionEngine(_config, Flag.Hands, _clock, _root, faceMesh: Flag.Head);
+        _engine = new VisionEngine(_config, Flag.Hands, _clock, _root, faceMesh: Flag.Head) { CameraChoice = CameraOf(_choices), HandsOn = _choices.Hands };
         _engine.Failed += message => _say(message, true);
         // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
         if (Flag.Head)
         {
             _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
+            if (_choices.Steadiness is { } steadiness) _head.Steady(steadiness);
             _head.CalibrationEnded += HeadCalibrated;
             _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
             // Step 9: the head pointer moves as soon as the face is done, before the hand models.
@@ -168,7 +169,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         }
         // Step 9: step-downs, Parakeet's slowdown, the idle camera.
         StartPerformance();
-        if (State.CameraOn) SwitchCamera(on: true, "start");
+        if (State.CameraOn && !NoCamera) SwitchCamera(on: true, "start");
     }
 
     /// <summary>Opens or closes the camera off the caller's thread, one switch after another; a failure turns it off and says why.</summary>
@@ -185,6 +186,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     {
                         await engine.StartAsync(_stop.Token).ConfigureAwait(false);
                         CameraOpened();
+                        if (engine.MissingCamera is { } missing) _say($"“{missing}” isn’t connected, so it uses the camera in front.", true);
                         FirstRunCalibration();
                     }
                     else
@@ -243,8 +245,78 @@ public sealed partial class VisionLane : IAsyncDisposable
 
     private volatile LaneChoices _choices;
 
-    /// <summary>The user has chosen something else, in the app. What needs other models has to start again for it.</summary>
-    public void Use(LaneChoices choices) => _choices = choices;
+    /// <summary>
+    /// The user has chosen something else, in the app. Everything counts at once, except for what needs models that were not
+    /// loaded (<see cref="GestureFlag.Head"/>, <see cref="GestureFlag.Hands"/>): for that the lane has to start again. Any thread.
+    /// </summary>
+    public void Use(LaneChoices choices)
+    {
+        var before = _choices;
+        _choices = choices;
+        if (_engine is not { } engine) return;
+        lock (_gate) State.Use(choices);
+        if (_head is { } head)
+        {
+            (head.PointerOn, head.DwellOn) = (State.PointerOn, State.DwellOn);
+            if (choices.Head && !before.Head) head.Recenter();
+            if (choices.Steadiness is { } steadiness && steadiness != before.Steadiness) head.Steady(steadiness);
+        }
+        engine.HandsOn = choices.Hands;
+        StartFaceGestures();
+        StartHandGestures();
+        if (choices.Camera == before.Camera) return;
+        engine.CameraChoice = CameraOf(choices);
+        if (!State.CameraOn) return;
+        SwitchCamera(on: false, "another camera");
+        SwitchCamera(on: true, "another camera");
+    }
+
+    private CameraConfig CameraOf(LaneChoices choices) => choices.Camera is { Length: > 0 } name ? _config.Camera with { Name = name } : _config.Camera;
+
+    /// <summary>What the user sees of the camera changed: the window with its picture was opened or closed. Any thread.</summary>
+    public event Action? ShownChanged;
+
+    /// <summary>The window with the camera's picture is open.</summary>
+    public bool IsShown => _window is not null;
+
+    /// <summary>Opens or closes the window with the camera's picture. Opened, it also turns the camera on. Any thread.</summary>
+    public void Show(bool on)
+    {
+        if (_engine is not { } engine || on == IsShown) return;
+        LiveWindow? closes = null;
+        lock (_gate)
+        {
+            if (on)
+            {
+                var window = new LiveWindow();
+                window.Closed += () => Task.Run(() => Show(false));
+                _window = window;
+                engine.FrameShown = window.PushFrame;
+            }
+            else
+            {
+                engine.FrameShown = null;
+                (closes, _window) = (_window, null);
+            }
+        }
+        closes?.Dispose();
+        ShownChanged?.Invoke();
+        if (on && !State.CameraOn) Command(VisionCommand.CameraOn, "shown in the app");
+    }
+
+    /// <summary>"Set up again" in the app: calibrates, and turns the camera on for it when it is off. Any thread.</summary>
+    public void SetUp()
+    {
+        if (State.CameraOn || !Flag.Head)
+        {
+            Command(VisionCommand.Calibrate, "set up again");
+            return;
+        }
+        _calibrateWhenOpen = true;
+        Command(VisionCommand.CameraOn, "set up again");
+    }
+
+    private volatile bool _calibrateWhenOpen;
 
     /// <summary>
     /// Resolves each pointing word from the pointer samples around it and plans the intents, against the utterance's
@@ -304,6 +376,9 @@ public sealed partial class VisionLane : IAsyncDisposable
                 case VisionCommand.Recenter:
                     head.Recenter();
                     break;
+                case VisionCommand.Calibrate when !_choices.Head:
+                    CalibrateGestures(); // the head moves nothing, so only the face is of interest
+                    break;
                 case VisionCommand.Calibrate:
                     head.Calibrate();
                     break;
@@ -321,7 +396,15 @@ public sealed partial class VisionLane : IAsyncDisposable
     /// </summary>
     private void FirstRunCalibration()
     {
-        if (_firstRunAsked || _head is not { FirstRun: true, Calibrating: false } head) return;
+        if (_calibrateWhenOpen)
+        {
+            _calibrateWhenOpen = false;
+            _firstRunAsked = true;
+            Command(VisionCommand.Calibrate, "set up again");
+            return;
+        }
+        // Face gestures alone work without it.
+        if (_firstRunAsked || !_choices.Head || _head is not { FirstRun: true, Calibrating: false } head) return;
         _firstRunAsked = true;
         _log.Write(Session(VisionEvent.Change, "first run: calibrate"));
         _say("First run: " + State.Apply(VisionCommand.Calibrate).Say, false);
@@ -329,6 +412,16 @@ public sealed partial class VisionLane : IAsyncDisposable
     }
 
     private bool _firstRunAsked;
+
+    /// <summary>For tests: everything is there, but the camera is never opened. They give the pictures' results themselves (<see cref="Feed"/>).</summary>
+    internal bool NoCamera { get; init; }
+
+    /// <summary>For tests: one frame's result, as the camera's thread gives it.</summary>
+    internal void Feed(FrameResult result)
+    {
+        if (!State.PointerOn) _head?.OnFrame(result); // the real pointer stays where it is
+        OnGestureFrame(result);
+    }
 
     /// <summary>The camera hotkey: camera on when off, off when on.</summary>
     public VisionReply HotkeyPressed() =>

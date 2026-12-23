@@ -209,6 +209,7 @@ internal sealed class EngineParts
             // the smile opens the microphone for one utterance.
             vision.Publish = session.PublishVisionAsync;
             vision.PublishNow = session.PublishVisionNowAsync;
+            vision.ShownChanged += engine.OnCameraShown;
             vision.Answer = session.GestureAnswerAsync;
             speech.OnSpeechStarted += _ => vision.SpeechStarted();
             speech.OnSpeechEnded += _ => vision.SpeechEnded();

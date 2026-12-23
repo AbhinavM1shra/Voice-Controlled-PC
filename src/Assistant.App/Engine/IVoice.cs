@@ -28,8 +28,9 @@ internal enum VoiceState
 /// <param name="IsBarShown">The status bar is on the screen.</param>
 /// <param name="HandsFree">It listens without the talk key. A double tap of that key changes it, too.</param>
 /// <param name="IsRestarting">It starts again with another setting, or waits until nothing is going on to do so.</param>
+/// <param name="IsCameraShown">The window with the camera's picture is open. The user can close it, too.</param>
 /// <param name="WentBack">The last time it did not start with a new setting. Another one each time that happens.</param>
-internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null)
+internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null, bool IsCameraShown = false)
 {
     /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
     public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed or VoiceState.Broken);
@@ -78,13 +79,47 @@ internal sealed record VoiceSettings(bool HandsFree = false, bool IgnoreOthers =
     /// <summary>"Click this" clicks what the pointer is on. It needs no camera.</summary>
     public bool ClickThis { get; init; } = true;
 
+    /// <summary>The head moves the pointer. This and the next two are for <see cref="FaceAndHands"/>; all three off is the same as that off.</summary>
+    public bool PointWithHead { get; init; } = true;
+
+    public bool FaceGestures { get; init; } = true;
+
+    public bool HandGestures { get; init; } = true;
+
+    /// <summary>The gestures that are on, by the engine's names for them, with a space between.</summary>
+    public string Gestures { get; init; } = GestureList.AtFirst;
+
+    /// <summary>Holding the pointer still with the head clicks.</summary>
+    public bool ClickByHolding { get; init; }
+
+    /// <summary>Of the pointer that the head moves: 0 to 100.</summary>
+    public int Steadiness { get; init; } = 70;
+
+    /// <summary>The camera's name; empty: the one in front.</summary>
+    public string Camera { get; init; } = "";
+
+    /// <summary>The camera goes off after 5 minutes without anybody.</summary>
+    public bool CameraOffWhenAway { get; init; } = true;
+
+    /// <summary>The camera is used, and for this.</summary>
+    public (bool Face, bool Hands) CameraFor => FaceAndHands ? (PointWithHead || FaceGestures, HandGestures) : (false, false);
+
+    public bool UsesCamera => CameraFor is not (false, false);
+
     /// <summary>The settings that count at once are these, and those that are only read at the start are the other's.</summary>
-    public VoiceSettings StartedAs(VoiceSettings other) => other with
+    public VoiceSettings StartedAs(VoiceSettings other)
     {
-        HandsFree = HandsFree, LongerRequests = LongerRequests, IsBarShown = IsBarShown, Sounds = Sounds,
-        // Next to the camera's gestures it is a switch; without them it is all that runs, or nothing does.
-        ClickThis = FaceAndHands && other.FaceAndHands ? ClickThis : other.ClickThis,
-    };
+        var same = other with { HandsFree = HandsFree, LongerRequests = LongerRequests, IsBarShown = IsBarShown, Sounds = Sounds };
+        // Only for a face or a hand that it didn't look for before it needs other models.
+        if (CameraFor != other.CameraFor) return same;
+        same = same with
+        {
+            FaceAndHands = FaceAndHands, PointWithHead = PointWithHead, FaceGestures = FaceGestures, HandGestures = HandGestures, Gestures = Gestures,
+            ClickByHolding = ClickByHolding, Steadiness = Steadiness, Camera = Camera, CameraOffWhenAway = CameraOffWhenAway,
+        };
+        // Next to the camera's gestures "click this" is a switch; without them it is all that runs, or nothing does.
+        return UsesCamera ? same with { ClickThis = ClickThis } : same;
+    }
 
     public bool NeedsRestartFrom(VoiceSettings running) => this != StartedAs(running);
 }
@@ -162,6 +197,18 @@ internal interface IVoice
 
     /// <summary><see cref="Microphones"/> are others. Raised on any thread.</summary>
     event Action? MicrophonesChanged;
+
+    /// <summary>The cameras that are there now, by Windows' names; null: not known yet.</summary>
+    IReadOnlyList<string>? Cameras { get; }
+
+    /// <summary><see cref="Cameras"/> are others. Raised on any thread.</summary>
+    event Action? CamerasChanged;
+
+    /// <summary>Opens or closes a small window with what the camera sees. <see cref="VoiceNow.IsCameraShown"/> says when that is done.</summary>
+    void ShowCamera(bool on);
+
+    /// <summary>Measures again how the user moves head and face. The screen says what to do.</summary>
+    void SetUpFace();
 
     /// <summary>
     /// Listens to how loud the microphone is, for up to 5 seconds. What is said meanwhile is not recorded, and nothing is done

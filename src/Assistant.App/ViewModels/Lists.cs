@@ -79,9 +79,65 @@ internal sealed class PhraseRow(Phrase phrase) : ItemRow<Phrase>(phrase)
 }
 
 /// <summary>A face or hand gesture that can be turned off.</summary>
-internal sealed record Gesture(string Name, string Does, bool StartsOn)
+/// <param name="Id">The engine's name for it.</param>
+internal sealed record Gesture(string Id, string Name, string Does, bool StartsOn)
 {
     public Switch Use { get; } = new(StartsOn);
+}
+
+/// <summary>All gestures, each with its switch, as the window "Change gestures" shows them.</summary>
+/// <param name="isReal">Then the words are what the app does, where the design's are not quite that.</param>
+internal sealed class GestureSwitches(bool isReal = false)
+{
+    public IReadOnlyList<Gesture> Face { get; } =
+    [
+        new("smile", "Smile", "Start listening", true),
+        new("raise_eyebrows", "Raise your eyebrows", "Click", true),
+        new("double_blink", "Blink twice", "Click", false),
+        new("open_mouth", "Open your mouth", "Pause or resume pointing", false),
+        new("tilt", "Tilt your head", "Scroll", false),
+        new("mouth_left", "Mouth to the left", "Right-click", false),
+        new("mouth_right", "Mouth to the right", "Double-click", false),
+    ];
+
+    public IReadOnlyList<Gesture> Hands { get; } =
+    [
+        // A question about something risky wants a spoken yes.
+        new("thumbs_up", "Thumbs up", isReal ? "Yes, but not to anything risky. Louder if nothing’s being asked" : "Yes. Louder if nothing’s being asked", true),
+        new("thumbs_down", "Thumbs down", "No. Quieter if nothing’s being asked", true),
+        new("one_finger", "One finger", "Point up or down to scroll", true),
+        new("three_fingers", "Three fingers", "Swipe left or right to change app", true),
+        new("two_fingers", "Two fingers", "Point sideways to change tab, up or down for top or end", false),
+    ];
+
+    public IReadOnlyList<Gesture> More { get; } =
+    [
+        new("four_fingers", "Four fingers", "Up shows open windows, down shows the desktop", false),
+        new("thumb_sideways", "Thumb to the side", "Left goes back, right goes forward", false),
+        new("rock_sign", "Rock sign", "Copy", false),
+        new("call_me", "Call me sign", "Paste", false),
+        new("little_finger", "Little finger", "Mute, or sound on again", false),
+        new("thumb_and_finger", "Thumb and finger", "Open or close to zoom in Maps and Photos", false),
+    ];
+
+    public IEnumerable<Gesture> All => [.. Face, .. Hands, .. More];
+
+    /// <summary>The names of those that are on, with a space between.</summary>
+    public string On
+    {
+        get => string.Join(' ', All.Where(g => g.Use.IsOn).Select(g => g.Id));
+        set
+        {
+            var on = value.Split(' ');
+            foreach (var gesture in All) gesture.Use.IsOn = on.Contains(gesture.Id);
+        }
+    }
+
+    /// <summary>The six that are on at first, and only those.</summary>
+    public void PutBack()
+    {
+        foreach (var gesture in All) gesture.Use.IsOn = gesture.StartsOn;
+    }
 }
 
 /// <summary>One thing that set-up checks.</summary>

@@ -70,6 +70,20 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
         MicrophonesChanged?.Invoke();
     }
 
+    public IReadOnlyList<string>? Cameras { get; private set; }
+
+    public event Action? CamerasChanged;
+
+    public void PlugInCameras(params string[] cameras)
+    {
+        Cameras = cameras;
+        CamerasChanged?.Invoke();
+    }
+
+    public void ShowCamera(bool on) => Asked.Add(on ? "show the camera" : "hide the camera");
+
+    public void SetUpFace() => Asked.Add("set up the face");
+
     /// <summary>What the next test of the microphone says.</summary>
     public TaskCompletionSource<MicrophoneHears?> Hears { get; set; } = new();
 

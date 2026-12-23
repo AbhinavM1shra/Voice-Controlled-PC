@@ -58,6 +58,7 @@ public sealed class VisionEngine : IAsyncDisposable
     public VisionEngine(GestureConfig config, bool hands, IClock clock, string root, bool faceMesh = true)
     {
         _config = config;
+        CameraChoice = config.Camera;
         _hands = hands;
         _faceMesh = faceMesh;
         _clock = clock;
@@ -100,6 +101,15 @@ public sealed class VisionEngine : IAsyncDisposable
     /// <summary>Someone is speaking now (set by the lane): at step-down 1 and up, frames come at performance.speech_fps then.</summary>
     public Func<bool>? Speaking { get; set; }
 
+    /// <summary>The camera that opens next: gesture.camera, or what the user has chosen in the app.</summary>
+    public CameraConfig CameraChoice { get; set; }
+
+    /// <summary>The camera that was asked for is not there, so the one in front is used; null: it is there.</summary>
+    public string? MissingCamera => _camera?.Missing;
+
+    /// <summary>False: the hand models are loaded, but don't run (the user has turned hand gestures off meanwhile).</summary>
+    public volatile bool HandsOn = true;
+
     /// <summary>Step 9's level: 1 fewer frames while speaking, 2 also blendshapes every other frame, 3 also no hands.</summary>
     public int StepDown
     {
@@ -136,7 +146,7 @@ public sealed class VisionEngine : IAsyncDisposable
                 }
                 if (_hands) _hand = new HandTracker(models.PalmDetector!, models.HandLandmarks!, models.Embedder, models.Classifier, _config.Hands);
             }
-            _camera = await Vision.Camera.OpenAsync(_config.Camera, _clock, cancel).ConfigureAwait(false);
+            _camera = await Vision.Camera.OpenAsync(CameraChoice, _clock, cancel).ConfigureAwait(false);
             _face?.Reset();
             _presence?.Reset();
             _hand?.Reset();
@@ -226,7 +236,7 @@ public sealed class VisionEngine : IAsyncDisposable
             Notify(FaceObserved, new FrameResult(frame.TMs, _clock.NowMs, face, null) { FacesSeen = facesSeen });
             try
             {
-                if (_hand is not null && _stepDown < 3) hand = _hand.Process(frame);
+                if (_hand is not null && HandsOn && _stepDown < 3) hand = _hand.Process(frame);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {

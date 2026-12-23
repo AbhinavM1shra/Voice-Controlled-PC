@@ -19,7 +19,6 @@ public sealed class LaterTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("settings/07-face-and-hands")]
     [InlineData("settings/08-permissions")]
     [InlineData("settings/09-privacy")]
     [InlineData("settings/10-updates")]
@@ -36,6 +35,7 @@ public sealed class LaterTests : IDisposable
     [Theory]
     [InlineData("settings/01-home", "")]
     [InlineData("settings/03-features", "Longer requests|Face and hands|Dictation|Point and say “click this”|Lists and bold by voice")]
+    [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
     [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]
     [InlineData("settings/06-your-words", "Words|Apps|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]
@@ -43,13 +43,15 @@ public sealed class LaterTests : IDisposable
     public void Of_the_other_pages_only_what_is_connected_works(string screen, string works) => Real(screen, stage =>
     {
         var page = Look.All<Pages.SettingsPage>(stage.View).Single();
-        Assert.Empty(Look.All<Note>(page));
+        // With face and hands off, that is why its buttons are.
+        var note = Look.All<Note>(page).SingleOrDefault()?.Text;
+        Assert.Equal(screen == "settings/07-face-and-hands" ? "Face and hands is off. You can turn it on in Features." : null, note);
         Assert.Equal(works, string.Join('|', Controls(page).Where(c => c is { IsEnabled: true, IsVisible: true }).Select(Hands.NameOf)));
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
         Assert.Equal(screen == "settings/06-your-words", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
         var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept").ToList();
-        Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)), Hands.NameOf(c)));
+        Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));
         Assert.All(rows, r => Assert.DoesNotContain(Controls(r), c => c.IsEnabled));
     });
 

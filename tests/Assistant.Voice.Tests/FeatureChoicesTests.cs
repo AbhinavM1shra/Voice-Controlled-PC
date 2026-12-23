@@ -132,6 +132,7 @@ public sealed class FeatureChoicesTests : IDisposable
     {
         await using (var lane = Lane(new GestureFlag(GestureMode.Mouse, false) { Choices = new LaneChoices() }, log: false))
         {
+            var since = System.Diagnostics.Stopwatch.StartNew();
             lane.Start();
             await Task.Delay(400);
             Assert.InRange(lane.Live!.Reads, 0, 1);
@@ -141,7 +142,7 @@ public sealed class FeatureChoicesTests : IDisposable
             lane.SpeechStarted();
             lane.Live.WaitForRead(TimeSpan.FromSeconds(10));
             Assert.Equal(before + 1, lane.Live.Reads);
-            Assert.InRange(lane.History.Count, 5, 60);
+            Assert.InRange(lane.History.Count, 5, 10 + (int)(since.Elapsed.TotalSeconds * 25)); // about 20 a second
         }
         Assert.Empty(Directory.GetFiles(_folder));
     }

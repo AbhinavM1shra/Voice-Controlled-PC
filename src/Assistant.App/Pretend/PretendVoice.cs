@@ -61,6 +61,22 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
         remove { }
     }
 
+    public IReadOnlyList<string>? Cameras => null;
+
+    public event Action? CamerasChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public void ShowCamera(bool on)
+    {
+    }
+
+    public void SetUpFace()
+    {
+    }
+
     public Task<MicrophoneHears?> TestMicrophoneAsync() => Task.FromResult<MicrophoneHears?>(null);
 
     public IYourWords YourWords => app.YourWords;

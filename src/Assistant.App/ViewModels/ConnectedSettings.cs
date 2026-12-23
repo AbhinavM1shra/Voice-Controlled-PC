@@ -11,6 +11,9 @@ internal sealed class ConnectedSettings
     /// <summary>The first in the list of microphones. It is saved as nothing.</summary>
     public const string DefaultMicrophone = "Windows’ default";
 
+    /// <summary>The first in the list of cameras. It is saved as nothing.</summary>
+    public const string FrontCamera = "The one in front";
+
     /// <summary>Why "Delete after" can't be changed while the list isn't kept.</summary>
     public const string OnlyWhenKept = "When the list is kept";
 
@@ -24,6 +27,8 @@ internal sealed class ConnectedSettings
         TalkKey = new Choice(app.TalkKey);
         (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
         (KeepActivity, DeleteAfter) = (app.KeepActivity, app.DeleteAfter);
+        (Camera, CameraOffWhenAway, PointWithHead, FaceGestures, HandGestures) = (app.Camera, app.CameraOffWhenAway, app.PointWithHead, app.FaceGestures, app.HandGestures);
+        (ClickByHolding, Steadiness, Gestures) = (app.ClickByHolding, app.Steadiness, app.Gestures);
         (Dictation, ListsByVoice, ClickThis) = (app.Dictation, app.ListsByVoice, app.ClickThis);
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (app.HandsFree, app.IgnoreOthers, app.Sounds, app.LongerRequests, app.FaceAndHands);
     }
@@ -41,6 +46,9 @@ internal sealed class ConnectedSettings
         LearnNames = new Switch(voice.LearnCorrections);
         KeepActivity = new Switch(saved.KeepsActivity);
         DeleteAfter = new Choice([.. AppSettings.ActivityChoices.Select(d => ($"{d}", $"{d} days"))], $"{saved.ActivityDays}") { CanChange = saved.KeepsActivity, Says = saved.KeepsActivity ? "" : OnlyWhenKept };
+        Camera = new Choice([("", FrontCamera), .. voice.Camera.Length > 0 ? ((string, string)[])[(voice.Camera, voice.Camera)] : []], voice.Camera);
+        (CameraOffWhenAway, PointWithHead, FaceGestures, HandGestures) = (new Switch(voice.CameraOffWhenAway), new Switch(voice.PointWithHead), new Switch(voice.FaceGestures), new Switch(voice.HandGestures));
+        (ClickByHolding, Steadiness, Gestures) = (new Switch(voice.ClickByHolding), new Level(voice.Steadiness), new GestureSwitches(isReal: true) { On = voice.Gestures });
         (Dictation, ListsByVoice, ClickThis) = (new Switch(voice.Dictation), new Switch(voice.ListsByVoice), new Switch(voice.ClickThis));
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (new Switch(voice.HandsFree), new Switch(voice.IgnoreOthers), new Switch(voice.Sounds), new Switch(voice.LongerRequests), new Switch(voice.FaceAndHands));
     }
@@ -70,6 +78,23 @@ internal sealed class ConnectedSettings
 
     /// <summary>How long the list is kept: "30 days".</summary>
     public Choice DeleteAfter { get; }
+
+    public Choice Camera { get; }
+
+    public Switch CameraOffWhenAway { get; }
+
+    public Switch PointWithHead { get; }
+
+    public Switch FaceGestures { get; }
+
+    public Switch HandGestures { get; }
+
+    public GestureSwitches Gestures { get; }
+
+    /// <summary>This and the next one are about the pointer that the head moves.</summary>
+    public Switch ClickByHolding { get; }
+
+    public Level Steadiness { get; }
 
     public Switch Dictation { get; }
 

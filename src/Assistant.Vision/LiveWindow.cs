@@ -55,6 +55,9 @@ public sealed class LiveWindow : IDisposable
     private nint _hwnd;
     private Bitmap? _back;
 
+    /// <summary>The user has closed it. On its own thread.</summary>
+    public event Action? Closed;
+
     public LiveWindow()
     {
         _current = this;
@@ -312,6 +315,7 @@ public sealed class LiveWindow : IDisposable
                     lock (window._gate) window._closed = true;
                 }
                 ShowWindow(hwnd, SwHide);
+                _current?.Closed?.Invoke();
                 return 0;
             case WmEraseBkgnd:
                 return 1;

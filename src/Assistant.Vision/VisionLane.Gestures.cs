@@ -49,12 +49,13 @@ public sealed partial class VisionLane
     private void StartFaceGestures()
     {
         if (_engine is null || !Flag.Head) return;
-        if (_config.Face.DoubleBlink.Enabled) _blink = new DoubleBlink(_config.Face.DoubleBlink, _config.Face);
+        _blink = _config.Face.DoubleBlink.Enabled && _choices.Allows(Gestures.BlinkTwice) ? new DoubleBlink(_config.Face.DoubleBlink, _config.Face) : null;
         try
         {
             var gestures = FaceGestureSet.Load(_config.Face, Path.Combine(_root, "data", "gestures.yaml") is var p && File.Exists(p) ? p : null);
-            if (gestures.Count == 0) return;
-            _faces = new FaceGestures(gestures, _config.Face, _config.Calibration) { Ranges = _head?.Profile?.Gestures };
+            // One that is off is not looked for at all, so it can't keep another one waiting either.
+            gestures = [.. gestures.Where(g => _choices.Allows(Gestures.Of(g)))];
+            _faces = gestures.Count == 0 ? null : new FaceGestures(gestures, _config.Face, _config.Calibration) { Ranges = _head?.Profile?.Gestures };
         }
         catch (Exception e) when (e is InvalidDataException or IOException)
         {
@@ -79,14 +80,14 @@ public sealed partial class VisionLane
         var calibrating = _gestureCalibration is not null || _head?.Calibrating == true;
         Record(result, speaking, gesturesOn, calibrating);
         if (_head is { } head && (_faces is not null || _blink is not null)) OnFaceFrame(result, _faces, head, speaking, gesturesOn);
-        if (_hands is { } hands && !calibrating)
+        if (_hands is { } hands && !calibrating && _choices.Hands)
         {
             // A face in view (with --gesture=hands, the face detector's last check): someone is at the PC, facing it.
             // With --gesture=hands a face seen in the last hands.face_grace_ms counts: the raised hand often hides it.
             if (result.FacePresent) _faceSeenTMs = result.FrameTMs;
             var face = result.FacePresent || !_config.Hands.NeedFace || result.FrameTMs - _faceSeenTMs <= _config.Hands.FaceGraceMs;
             var whyNot = HandGestures.WhyNot(gesturesOn, face, _config.Hands, _input.Since(_clock.NowMs));
-            var handEvents = hands.Update(result.Hand, whyNot, result.FrameTMs);
+            var handEvents = hands.Update(OfThoseOn(result.Hand), whyNot, result.FrameTMs);
             Thumbs(result.Hand, hands.Label, whyNot, result.FrameTMs);
             foreach (var e in handEvents)
             {
@@ -98,11 +99,29 @@ public sealed partial class VisionLane
             // --gesture=hands: the touchpad gestures, and what the camera sees, on the console when it changes.
             if (_touchpad is { } pad)
             {
-                foreach (var e in pad.Update(result.Hand, whyNot, result.FrameTMs)) HandleTouchpad(e);
+                foreach (var e in pad.Update(result.Hand, whyNot, result.FrameTMs))
+                {
+                    if (_choices.Allows(Gestures.Of(e.Action))) HandleTouchpad(e);
+                }
             }
-            if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen) _say($"Hand: {seen}", false);
+            if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen && Mentioned(seen, result.Hand) is { } line) _say(line, false);
             ShowLive(result.Hand, whyNot);
         }
+    }
+
+    /// <summary>A thumb up or down that is turned off is a hand in no pose.</summary>
+    private HandObservation? OfThoseOn(HandObservation? hand) =>
+        hand is not null && Gestures.Of(hand.Gesture) is { } gesture && !_choices.Allows(gesture) ? hand with { Gesture = "None", GestureScore = 0 } : hand;
+
+    /// <summary>What the camera sees of the hand, as the console says it. The app only says what the hand can do now, without numbers.</summary>
+    private string? Mentioned(string seen, HandObservation? hand)
+    {
+        if (Flag.Choices is null) return $"Hand: {seen}";
+        var gesture = Gestures.Of(_touchpad?.Seen ?? FingerPose.None) ?? (hand is null || hand.GestureScore < _config.Hands.MinScore ? null : Gestures.Of(hand.Gesture));
+        if (gesture is null || !_choices.Allows(gesture)) return null;
+        var number = seen.IndexOf(" (0.", StringComparison.Ordinal);
+        var words = number < 0 ? seen : seen[..number];
+        return char.ToUpperInvariant(words[0]) + words[1..];
     }
 
     /// <summary>--gesture-window: what the gestures make of this frame's hand.</summary>
@@ -149,6 +168,7 @@ public sealed partial class VisionLane
             FingerPose.Call => string.Create(CultureInfo.InvariantCulture, $"\"Call me\" sign: paste at {_config.Hands.PasteHoldMs / 1000.0:0.0} s"),
             _ => HandSeen.Describe(hand, _config.Hands.MinScore) is var d ? char.ToUpperInvariant(d[0]) + d[1..] : "",
         };
+        if (Gestures.Of(pose) is { } gesture && !_choices.Allows(gesture)) seen = $"{char.ToUpperInvariant(HandSeen.Describe(hand, _config.Hands.MinScore)[0])}{HandSeen.Describe(hand, _config.Hands.MinScore)[1..]}: turned off";
         var heldBack = whyNot switch
         {
             null => null,
@@ -187,6 +207,12 @@ public sealed partial class VisionLane
         }
         var next = $"Now the face gestures, {_config.Calibration.GestureRepeats} times each: do what the middle of the screen says.";
         _say(calibrated ? $"{line} {next}" : $"{line.Replace(" Say \"calibrate\" to try again.", "", StringComparison.Ordinal)} {next} Afterwards, say \"calibrate\" to try the head again.", warning);
+        CalibrateGestures();
+    }
+
+    private void CalibrateGestures()
+    {
+        if (_faces is null) return;
         _gestureCalibration = new GestureCalibration(_faces.Gestures, _config.Calibration, _clock.NowMs);
         _faces.Reset();
         _say(_gestureCalibration.Prompt, false);
@@ -234,11 +260,19 @@ public sealed partial class VisionLane
             _say($"Gesture calibration stopped: {failed}. Say \"calibrate\" to try again.", true);
             return;
         }
-        _faces!.Ranges = calibration.Ranges;
+        if (_faces is not { } faces1) return; // turned off meanwhile
+        // Those that are turned off were not asked for, and keep what they had.
+        var asked = calibration.Gestures.Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
+        var ranges = new Dictionary<string, GestureRange>(calibration.Ranges, StringComparer.Ordinal);
+        foreach (var (id, range) in _head?.Profile?.Gestures ?? new Dictionary<string, GestureRange>())
+        {
+            if (!asked.Contains(id)) ranges[id] = range;
+        }
+        faces1.Ranges = ranges;
         var skipped = calibration.Skipped.Count == 0 ? "" : $" Too small to use, so left out: {string.Join(", ", calibration.Skipped.Select(id => id.Replace('_', ' ')))}.";
         try
         {
-            if (_head is { } head) head.SaveProfile((head.Profile ?? HeadProfile.Default(_config.Calibration)) with { Gestures = calibration.Ranges });
+            if (_head is { } head) head.SaveProfile((head.Profile ?? HeadProfile.Default(_config.Calibration)) with { Gestures = ranges });
             _say("Face gestures calibrated." + skipped, calibration.Skipped.Count > 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
@@ -260,6 +294,7 @@ public sealed partial class VisionLane
         var now = _clock.NowMs;
         if (g.Action == FaceAction.TogglePointer)
         {
+            if (!_choices.Head) return;
             VisionReply reply;
             lock (_gate) reply = State.TogglePointer();
             head.PointerOn = State.PointerOn;
@@ -270,8 +305,10 @@ public sealed partial class VisionLane
             LogGesture(e, action, null, null);
             return;
         }
-        var target = State.PointerOn ? head.Target : null;
-        if (g.Clicks && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)
+        // Without pointing by head the mouse is the pointer, and it is still: a moving one holds gestures back (UserInput).
+        var mouse = _choices.Head ? null : Cursor.Position();
+        var target = mouse is { } on1 ? _live?.At(on1.X, on1.Y) : State.PointerOn ? head.Target : null;
+        if (_choices.Head && g.Clicks && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)
         {
             LogGesture(e with { Outcome = GestureOutcome.Suppressed }, action, null, blocked);
             return;
