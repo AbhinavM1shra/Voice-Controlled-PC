@@ -8,8 +8,12 @@ namespace Assistant.Voice.Tests;
 /// Stage 2 of the new UI (23 Dec 2026): the engine's life without a microphone. What it starts is made up here, except in
 /// the last two tests.
 /// </summary>
+[Collection(LogSessionTests)]
 public class EngineTests
 {
+    /// <summary>Starting the real parts begins a new log session, which the tests of the logs compare: never at the same time.</summary>
+    public const string LogSessionTests = "log session";
+
     private readonly List<string> _printed = [];
     private readonly List<EngineState> _states = [];
 

@@ -73,14 +73,19 @@ public sealed class ActLog(string path)
 
 /// <summary>
 /// What ties log lines to a run (practice-run gap 10, 10 Dec 2026): the wall-clock time of each line
-/// (local, ISO 8601 with the offset) and one id per process, shared by act-log.jsonl and
-/// voice-log.jsonl. t_ms restarts with every run; these do not.
+/// (local, ISO 8601 with the offset) and one id per run, shared by act-log.jsonl and
+/// voice-log.jsonl. t_ms restarts with every run; these do not. A program that starts the voice engine again begins a new
+/// run (23 Dec 2026): the engine's clock and its numbers start at the beginning too.
 /// </summary>
 public static class LogSession
 {
     /// <summary>This run's id: its start time and 4 random hex digits ("20261210-103801-4f2a").</summary>
-    public static string Id { get; } =
-        $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):x4}";
+    public static string Id { get; private set; } = NewId();
+
+    /// <summary>A new run starts now: a new id for everything written from here on.</summary>
+    public static void Begin() => Id = NewId();
+
+    private static string NewId() => $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):x4}";
 
     /// <summary>Now, as written in the logs: "2026-12-10T10:38:12.345+05:30".</summary>
     public static string Now() => Format(DateTimeOffset.Now);

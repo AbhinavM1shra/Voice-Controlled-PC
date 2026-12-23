@@ -61,6 +61,7 @@ internal sealed class EngineParts
     public static async Task<EngineParts> StartAsync(VoiceEngine engine, VoiceOptions options, OwnConsole.Snapshot? ownConsole, StopList started, CancellationToken stop)
     {
         Action<string> print = engine.Print;
+        LogSession.Begin();
         // Screen perception (16 Dec 2026): per-monitor DPI aware v2 before any window or UI Automation
         // thread exists, so UIA rects, clicks, captures and the numbers overlay are all physical pixels.
         // The host asks for it first thing (its manifest, or this same call); here it is only checked.

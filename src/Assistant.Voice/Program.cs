@@ -94,6 +94,7 @@ const string Usage = """
       history [clear]   the last dictations (say "type that again" or press Ctrl+Alt+V for the last one)
       vocabulary        your own words; also: add Raunak = rownak, remove, import and export (.hexwords files)
       chat [clear]      questions and answers kept for follow-ups; clear: forget them
+      restart           stop everything and start it again, with the same options and what was switched since
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
       vision            with --gesture: frames a second, ms per model and its device, CPU, the pointer
       vision <command>  with --gesture: a vision command typed as said (vision calibrate, vision dwell on)
@@ -150,13 +151,8 @@ if (options.CheckSlm)
 
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-await using var engine = new VoiceEngine(options, new EngineHost { Print = Console.WriteLine, Console = ownConsole });
-// The bar's close button is "Close voice control", and the partner's own app ends with it: so does this one
-// (the microphone, the talk key and a model server this console started all stop).
-engine.BarClosed += () =>
-{
-    if (quit.TrySetResult()) Console.WriteLine("  (Block 11: the bar was closed: voice control stops)");
-};
+var engine = NewEngine();
+await using var stopAtTheEnd = new StopAtTheEnd(() => engine);
 try
 {
     await engine.StartAsync();
@@ -167,12 +163,7 @@ catch (Exception e) when (engine.Started.Starting == EngineProblemKind.MissingMo
     return 1;
 }
 var parts = engine.Parts;
-Console.WriteLine(options.WavPath is not null
-    ? "Replaying the file..."
-    : options.HandsFree
-        ? "Listening hands-free. Speak. Type help and Enter here for commands; quit (or the bar's X) ends it."
-        : $"Hold {parts.Speech.TalkKeyName} and speak (double tap it for hands-free). Type help and Enter here for commands; quit (or the bar's X) ends it.");
-if (!options.Act) Console.WriteLine("--no-act: Part 2 only, nothing is done.");
+SayItListens();
 
 if (options.WavPath is not null)
 {
@@ -205,6 +196,25 @@ while (!quit.Task.IsCompleted)
             case "act":
                 engine.SetActing(arg != "off");
                 engine.Print(arg != "off" ? "  (acting)" : "  (Part 2 only)");
+                break;
+            case "restart":
+                engine.Print("  (stopping, to start again)");
+                options = engine.Options;
+                var longerRequests = engine.LongerRequests;
+                await engine.DisposeAsync();
+                engine = NewEngine();
+                engine.SetLongerRequests(longerRequests);
+                try
+                {
+                    await engine.StartAsync();
+                }
+                catch (Exception) when (engine.Problem is { } problem)
+                {
+                    Console.Error.WriteLine(problem.Text);
+                    return 1;
+                }
+                parts = engine.Parts;
+                SayItListens();
                 break;
             case "screen":
                 parts.Session.Post(parts.Session.ShowScreenAsync);
@@ -277,6 +287,28 @@ while (!quit.Task.IsCompleted)
 quit.TrySetResult();
 return 0;
 
+VoiceEngine NewEngine()
+{
+    var made = new VoiceEngine(options, new EngineHost { Print = Console.WriteLine, Console = ownConsole });
+    // The bar's close button is "Close voice control", and the partner's own app ends with it: so does this one
+    // (the microphone, the talk key and a model server this console started all stop).
+    made.BarClosed += () =>
+    {
+        if (quit.TrySetResult()) Console.WriteLine("  (Block 11: the bar was closed: voice control stops)");
+    };
+    return made;
+}
+
+void SayItListens()
+{
+    Console.WriteLine(options.WavPath is not null
+        ? "Replaying the file..."
+        : options.HandsFree
+            ? "Listening hands-free. Speak. Type help and Enter here for commands; quit (or the bar's X) ends it."
+            : $"Hold {parts.Speech.TalkKeyName} and speak (double tap it for hands-free). Type help and Enter here for commands; quit (or the bar's X) ends it.");
+    if (!options.Act) Console.WriteLine("--no-act: Part 2 only, nothing is done.");
+}
+
 // --slm: is the model there, does it answer? Starts it for the check (and stops it after) if need be.
 static async Task<int> CheckSlmAsync(ILanguageAssist assist, SlmConfig config, bool start)
 {
@@ -324,4 +356,10 @@ static async Task<int> CheckSlmAsync(ILanguageAssist assist, SlmConfig config, b
     {
         server?.Dispose();
     }
+}
+
+/// <summary>Stops the engine that runs when the console ends: after a restart that is another one than at the start.</summary>
+file sealed class StopAtTheEnd(Func<VoiceEngine> engine) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync() => engine().DisposeAsync();
 }

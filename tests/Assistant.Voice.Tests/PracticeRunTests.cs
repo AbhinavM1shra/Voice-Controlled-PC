@@ -16,6 +16,7 @@ namespace Assistant.Voice.Tests;
 /// can I say" and the other dropped commands said out loud (gaps 1 and 3), and logs a run can be
 /// told apart by (gap 10).
 /// </summary>
+[Collection(EngineTests.LogSessionTests)]
 public class PracticeRunTests
 {
     private static readonly TimeSpan Now = TimeSpan.FromSeconds(100);
@@ -211,6 +212,18 @@ public class PracticeRunTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Every_start_of_the_engine_is_a_run_of_its_own()
+    {
+        // 23 Dec 2026: the engine can start again in the same program, and then t_ms and the ids start at the beginning too.
+        string Session() => VoiceLog.Entry(Heard("open notepad"), [], [], new UtteranceTimes(), logWords: false)["session"]!.GetValue<string>();
+        var first = Session();
+        Assert.Equal(first, Session());
+        LogSession.Begin();
+        Assert.NotEqual(first, Session());
+        Assert.Matches(@"^\d{8}-\d{6}-[0-9a-f]{4}$", Session());
     }
 
     [Fact]
