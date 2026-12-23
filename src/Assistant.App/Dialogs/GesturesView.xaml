@@ -16,7 +16,7 @@
     <t:Columns>
       <t:Column>
         <t:Card Title="Face">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Face}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Face}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Name}" Help="{Binding Does}">
@@ -24,12 +24,12 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
       </t:Column>
       <t:Column>
         <t:Card Title="Hands">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Hands}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Hands}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Name}" Help="{Binding Does}">
@@ -37,12 +37,12 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
       </t:Column>
       <t:Column>
         <t:Card Title="More hand signs">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding More}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding More}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Name}" Help="{Binding Does}">
@@ -50,7 +50,7 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
       </t:Column>
     </t:Columns>

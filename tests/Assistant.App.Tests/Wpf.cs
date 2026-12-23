@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Assistant.Theme;
 
@@ -22,6 +25,9 @@ internal static class Wpf
         {
             try
             {
+                MoveToHiddenDesktop();
+                // Nobody looks at it, and setting up the graphics chip for each window takes longer than drawing it.
+                RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
                 // Closing a test's window must not end the app for the tests after it.
                 App = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 App.Load(Appearance.Light);
@@ -38,4 +44,31 @@ internal static class Wpf
         thread.Start();
         return ready.Task.GetAwaiter().GetResult();
     }
+
+    /// <summary>
+    /// The tests open real windows and give them the keyboard. On a Windows desktop of their own they do that out of sight,
+    /// and without taking the keyboard from whoever uses this PC.
+    /// </summary>
+    private static void MoveToHiddenDesktop()
+    {
+        const uint everything = 0x10000000;
+        var desktop = CreateDesktopW($"assistant-app-tests-{Environment.ProcessId}", null, 0, 0, everything, 0);
+        // .NET has made a hidden window for COM on this thread already, and a thread with a window can't move.
+        CoUninitialize();
+        var moved = desktop != 0 && SetThreadDesktop(desktop);
+        Marshal.ThrowExceptionForHR(CoInitializeEx(0, 2));
+        if (!moved) throw new InvalidOperationException("The tests could not get a Windows desktop of their own.");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint CreateDesktopW(string name, string? device, nint mode, int flags, uint access, nint security);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetThreadDesktop(nint desktop);
+
+    [DllImport("ole32.dll")]
+    private static extern void CoUninitialize();
+
+    [DllImport("ole32.dll")]
+    private static extern int CoInitializeEx(nint reserved, int kind);
 }

@@ -11,7 +11,7 @@
         <ControlTemplate TargetType="{x:Type p:SettingsPage}">
           <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
             <t:Stack Margin="32" Gap="20">
-              <TextBlock x:Name="Words" Style="{DynamicResource Text.Page}" Text="{TemplateBinding Title}" AutomationProperties.HeadingLevel="Level1" />
+              <t:Words x:Name="Words" Style="{DynamicResource Text.Page}" Text="{TemplateBinding Title}" AutomationProperties.HeadingLevel="Level1" />
               <ContentPresenter />
             </t:Stack>
           </ScrollViewer>

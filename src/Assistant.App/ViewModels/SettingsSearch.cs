@@ -16,6 +16,8 @@ internal sealed record SearchResult(PageItem Page, SettingsRow Row)
 
     /// <summary>For screen readers: the page helps to tell "Microphone" and "Microphone" apart.</summary>
     public string Name => $"{Title}, {PageTitle}";
+
+    public override string ToString() => Name;
 }
 
 /// <summary>

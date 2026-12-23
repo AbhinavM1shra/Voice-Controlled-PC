@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using Assistant.Theme;
 
 namespace Assistant.App.Dialogs;
 
@@ -30,6 +32,8 @@ public class DialogView : ContentControl
         set => SetValue(HasOnlyCloseProperty, value);
     }
 
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Pane);
+
     internal TitleBar TitleBar
     {
         get
@@ -38,6 +42,9 @@ public class DialogView : ContentControl
             return (TitleBar)GetTemplateChild("Bar");
         }
     }
+
+    /// <summary>What is under the title bar.</summary>
+    internal FrameworkElement? Inside => GetTemplateChild("Inside") as FrameworkElement;
 
     /// <summary>Closes the window around it. In a picture there is none.</summary>
     protected void Close() => Window.GetWindow(this)?.Close();

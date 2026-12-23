@@ -1,8 +1,11 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Assistant.App.Pretend;
 using Assistant.App.ViewModels;
+using Assistant.Theme;
 
 namespace Assistant.App;
 
@@ -16,6 +19,7 @@ public partial class MainView : UserControl
     internal const string Home = "settings/01-home";
 
     private readonly ShellViewModel _shell;
+    private PageItem? _foundOn;
 
     /// <param name="screen">The page to open, by its file name in design/ui-v8.</param>
     public MainView(string screen = Home) : this(screen, new PretendApp())
@@ -28,6 +32,11 @@ public partial class MainView : UserControl
         _shell = new ShellViewModel(app, look => ((App)Application.Current).Theme.Appearance = look);
         InitializeComponent();
         DataContext = _shell;
+        _shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.Current)) GoToPage();
+        };
+        Loaded += (_, _) => GoToPage();
         if (!_shell.Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of the main window.", nameof(screen));
     }
 
@@ -42,10 +51,27 @@ public partial class MainView : UserControl
         Search.SelectAll();
     }
 
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Pane);
+
+    // A page that opens gets the keyboard, at its first control. It has to be drawn before.
+    private void GoToPage()
+    {
+        var page = _shell.Current;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            // On a low screen the menu scrolls: the page that is open has to be in view there too.
+            (Keys.First(Menu, item => item is RadioButton { DataContext: PageItem of } && of == page) as FrameworkElement)?.BringIntoView();
+            // The search goes to the setting itself, and not to the top of its page.
+            if (IsLoaded && page == _shell.Current && page != _foundOn) Keys.GoTo(Keys.First(page.View));
+            _foundOn = null;
+        });
+    }
+
     /// <summary>Opens the page of a setting and scrolls until the setting is in view.</summary>
     internal void Open(SearchResult result)
     {
         _shell.SearchText = "";
+        _foundOn = result.Page == _shell.Current ? null : result.Page;
         _shell.Open(result.Page);
         // The page has to be laid out before it knows its tabs, and where its rows are.
         UpdateLayout();
@@ -58,8 +84,9 @@ public partial class MainView : UserControl
         result.Row.BringIntoView(new Rect(0, -room, result.Row.ActualWidth, result.Row.ActualHeight + 2 * room));
         // The scrolling itself waits for this; the focus would stop it halfway.
         UpdateLayout();
-        // To the setting's own control, so it can be changed right away.
-        result.Row.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        // To the setting's own control, so it can be changed right away. Some have none: then to the page.
+        Keys.GoTo(Keys.First(result.Row) ?? Keys.First(result.Page.View));
+        Announce.Say(this, result.Name);
     }
 
     private void OnSearchKey(object sender, KeyEventArgs e)
@@ -82,7 +109,12 @@ public partial class MainView : UserControl
             default:
                 return;
         }
-        if (Results.SelectedItem is not null) Results.ScrollIntoView(Results.SelectedItem);
+        if (Results.SelectedItem is SearchResult selected)
+        {
+            Results.ScrollIntoView(selected);
+            // The keyboard stays in the box, so a screen reader doesn't notice this by itself.
+            if (Found.IsOpen) Announce.Say(Search, selected.Name);
+        }
         e.Handled = true;
     }
 

@@ -283,17 +283,15 @@ public class SettingsTests
     [Fact]
     public void Esc_closes_a_window_on_top() => Wpf.Run(() =>
     {
-        var window = new DialogWindow("settings/16-change-gestures", (DialogView)ScreenList.Find("settings/16-change-gestures")!.Draw!())
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false,
-        };
+        var window = WindowFor("settings/16-change-gestures");
         var closed = false;
         window.Closed += (_, _) => closed = true;
-        window.Show();
-        Stage.Wait();
-        Assert.Equal(("Change gestures", ResizeMode.CanResize), (window.Title, window.ResizeMode));
-        Press(window, Key.Escape);
-        Assert.True(closed);
+        InWindow(window, () =>
+        {
+            Assert.Equal(("Change gestures", ResizeMode.CanResize), (window.Title, window.ResizeMode));
+            Press(Key.Escape);
+            Assert.True(closed);
+        });
     });
 
     [Fact]

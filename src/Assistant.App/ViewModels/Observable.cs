@@ -22,16 +22,16 @@ internal abstract class Observable : INotifyPropertyChanged
 }
 
 /// <summary>A button's action.</summary>
-internal sealed class RelayCommand(Action run) : ICommand
+/// <param name="can">Only for keys: they do nothing when it says no. A button is not told, and would stay as it is.</param>
+internal sealed class RelayCommand(Action run, Func<bool>? can = null) : ICommand
 {
-    // It can always run, so nobody has to hear about a change.
     public event EventHandler? CanExecuteChanged
     {
         add { }
         remove { }
     }
 
-    public bool CanExecute(object? parameter) => true;
+    public bool CanExecute(object? parameter) => can?.Invoke() ?? true;
 
     public void Execute(object? parameter) => run();
 }

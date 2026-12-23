@@ -8,19 +8,19 @@
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Controls>
       <TextBox t:Stack.Fill="True" t:Ui.Hint="Search what it did" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-      <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Filter.Options}" />
+      <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Filter.Options}" />
     </t:Controls>
     <t:Columns SideWidth="{DynamicResource Size.SideColumn}">
       <t:Column>
         <t:Card Title="Today">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Today}" t:Ui.Hint="Nothing found">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Today}" t:Ui.Hint="Nothing found">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
                   <Grid>
                     <!-- Either what can be done with it, or why nothing can. -->
                     <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Note}" />
-                    <ItemsControl ItemsSource="{Binding Buttons}" Focusable="False">
+                    <t:Repeater ItemsSource="{Binding Buttons}" Focusable="False">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                           <t:Controls />
@@ -31,12 +31,12 @@
                           <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding}" app:NotYet.Tip="True" />
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    </t:Repeater>
                   </Grid>
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
       </t:Column>
       <t:Column>

@@ -8,12 +8,12 @@
              Other="Choose features" OtherTo="set-up/06-choose-features"
              Main="Use recommended" MainTo="set-up/07-installing">
   <t:Card>
-    <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Checked}">
+    <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Checked}">
       <ItemsControl.ItemTemplate>
         <DataTemplate>
           <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    </t:Repeater>
   </t:Card>
 </s:SetUpPage>

@@ -30,6 +30,7 @@ internal sealed class SetUpViewModel : Observable
             if (word.Length > 0 && !Words.Contains(word, StringComparer.OrdinalIgnoreCase)) Words.Add(word);
             NewWord = "";
         });
+        EnterWord = new RelayCommand(() => AddWord.Execute(null), () => NewWord.Trim().Length > 0);
         RemoveWord = RemoveFrom.List(Words);
         LongerRequests.PropertyChanged += (_, _) => Changed(nameof(Download));
         Practice.PropertyChanged += (_, _) => Changed(nameof(Clicked));
@@ -129,6 +130,9 @@ internal sealed class SetUpViewModel : Observable
     }
 
     public ICommand AddWord { get; }
+
+    /// <summary>The Enter key in the box. It adds a word only when there is one.</summary>
+    public ICommand EnterWord { get; }
 
     public ObservableCollection<string> Words => App.FirstWords;
 

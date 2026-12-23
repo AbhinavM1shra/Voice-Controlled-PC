@@ -9,13 +9,13 @@
              MovesOnTo="set-up/05-pc-check-done" MovesOnAfter="2.2">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Card>
-      <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Checking}">
+      <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Checking}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      </t:Repeater>
     </t:Card>
     <ProgressBar Maximum="100" Value="40" AutomationProperties.Name="Checking your PC" />
   </t:Stack>

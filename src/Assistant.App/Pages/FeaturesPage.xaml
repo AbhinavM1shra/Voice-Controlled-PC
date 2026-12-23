@@ -29,7 +29,7 @@
       <t:Card Title="Size and place">
         <t:RowList>
           <t:SettingsRow Title="Longer requests version" Help="Smaller is faster">
-            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Version.Options}" />
+            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Version.Options}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Where they’re kept" Help="{Binding Place}">
             <t:Controls>

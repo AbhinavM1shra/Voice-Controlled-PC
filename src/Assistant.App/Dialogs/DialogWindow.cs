@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
 using Assistant.App.Screens;
 using Assistant.App.ViewModels;
+using Assistant.Theme;
 
 namespace Assistant.App.Dialogs;
 
@@ -17,12 +19,14 @@ internal sealed class DialogWindow : Window
         (Width, Height) = (Math.Min(design.Width, SystemParameters.WorkArea.Width), Math.Min(design.Height, SystemParameters.WorkArea.Height));
         Title = view.WindowTitle;
         ResizeMode = view.HasOnlyClose ? ResizeMode.NoResize : ResizeMode.CanResize;
-        if (!view.HasOnlyClose) (MinWidth, MinHeight) = (960, 640);
+        if (!view.HasOnlyClose) (MinWidth, MinHeight) = (Math.Min(960, Width), Math.Min(640, Height));
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SetResourceReference(BackgroundProperty, "Brush.Surface.Canvas");
         Content = view;
         WindowFrame.Attach(this, view, view.TitleBar);
         InputBindings.Add(new KeyBinding(new RelayCommand(Close), Key.Escape, ModifierKeys.None));
+        AutomationProperties.SetIsDialog(this, true);
+        Loaded += (_, _) => Keys.GoTo(Keys.First(view.Inside));
     }
 
     public string Screen { get; }

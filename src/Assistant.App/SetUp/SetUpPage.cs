@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using Assistant.Theme;
 
 namespace Assistant.App.SetUp;
 
@@ -86,6 +88,8 @@ public class SetUpPage : ContentControl
         get => (string?)GetValue(MainToProperty);
         set => SetValue(MainToProperty, value);
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Pane);
 
     /// <summary>The page opens this screen by itself...</summary>
     public string? MovesOnTo { get; set; }

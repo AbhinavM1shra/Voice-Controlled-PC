@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using Assistant.Theme;
 
 namespace Assistant.App.Pages;
 
@@ -10,6 +12,9 @@ public class SettingsPage : ContentControl
 
     // WPF looks for a style by the exact type, so without this the pages made from this class would have none.
     public SettingsPage() => SetResourceReference(StyleProperty, typeof(SettingsPage));
+
+    // A screen reader says the page's name when the keyboard goes there.
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Pane);
 
     /// <summary>The large words at the top; empty on Home, which has a banner.</summary>
     public string Title

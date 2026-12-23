@@ -1,8 +1,10 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Assistant.App.Pretend;
 using Assistant.App.ViewModels;
+using Assistant.Theme;
 
 namespace Assistant.App.SetUp;
 
@@ -34,7 +36,11 @@ public partial class SetUpView : UserControl
         if (!Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of set-up.", nameof(screen));
         _timer.Tick += (_, _) => Open(_setUp.Current!.MovesOnTo!);
         // Only a page that somebody looks at moves on by itself, and not a picture.
-        Loaded += (_, _) => Watch();
+        Loaded += (_, _) =>
+        {
+            Watch();
+            GoToPage();
+        };
         Unloaded += (_, _) => _timer.Stop();
     }
 
@@ -55,8 +61,24 @@ public partial class SetUpView : UserControl
         Other.Visibility = Show(page.Other);
         Main.Visibility = Show(page.Main);
         Watch();
+        if (IsLoaded) GoToPage();
 
         static Visibility Show(string? words) => words is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Pane);
+
+    // A page that opens gets the keyboard, at its first control. It has to be drawn before. Enter is the coloured button
+    // at the bottom, so a page that has only smaller buttons, or nothing at all, starts there.
+    private void GoToPage()
+    {
+        var page = _setUp.Current!;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (!IsLoaded || page != _setUp.Current) return;
+            Keys.GoTo(Keys.First(page, control => control is not Button) ?? (Main.IsVisible ? Main : Other.IsVisible ? Other : null));
+            Announce.Say(this, $"{page.Heading}. {page.Subheading}");
+        });
     }
 
     private void Watch()

@@ -8,10 +8,10 @@
              BackTo="set-up/11-permissions"
              Other="Not now" OtherTo="set-up/13-test-your-microphone"
              Main="Next" MainTo="set-up/13-test-your-microphone">
-  <t:Stack Gap="{DynamicResource Gap.Page}">
-    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Say “allow” and the number on screen" t:Ui.Help="The number changes each time, so a video can’t say it for you" IsChecked="{Binding Answer.Options[0].IsSelected}" GroupName="Answer" />
-    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Raise your eyebrows and hold for 3 seconds" t:Ui.Help="If speaking is hard. Needs the camera" IsChecked="{Binding Answer.Options[1].IsSelected}" GroupName="Answer" />
-    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="{Binding TalkKey, StringFormat=Hold {0} for 3 seconds}" t:Ui.Help="If you can press a key" IsChecked="{Binding Answer.Options[2].IsSelected}" GroupName="Answer" />
+  <t:Stack Gap="{DynamicResource Gap.Page}" t:Keys.Arrows="Choose">
+    <RadioButton Style="{DynamicResource OptionCard}" t:Ui.Title="Say “allow” and the number on screen" t:Ui.Help="The number changes each time, so a video can’t say it for you" IsChecked="{Binding Answer.Options[0].IsSelected}" GroupName="Answer" />
+    <RadioButton Style="{DynamicResource OptionCard}" t:Ui.Title="Raise your eyebrows and hold for 3 seconds" t:Ui.Help="If speaking is hard. Needs the camera" IsChecked="{Binding Answer.Options[1].IsSelected}" GroupName="Answer" />
+    <RadioButton Style="{DynamicResource OptionCard}" t:Ui.Title="{Binding TalkKey, StringFormat=Hold {0} for 3 seconds}" t:Ui.Help="If you can press a key" IsChecked="{Binding Answer.Options[2].IsSelected}" GroupName="Answer" />
     <t:Note Text="Windows asks you once to allow this. Passwords are never filled in for you." />
   </t:Stack>
 </s:SetUpPage>

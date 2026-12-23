@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -47,13 +48,22 @@ internal static class Hands
     /// <summary>The button with these words.</summary>
     public static Button Called(DependencyObject view, string words) => Look.All<Button>(view).Single(b => Equals(b.Content, words));
 
-    /// <summary>Shows a real window, but outside the screen and without taking the keyboard from whoever uses this PC.</summary>
-    public static void OffScreen(Window window, Action check)
+    /// <summary>The window that a screen of the design belongs in.</summary>
+    public static Window WindowFor(string name) => ScreenList.Find(name)!.Draw!() switch
     {
-        (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated, window.ShowInTaskbar) = (WindowStartupLocation.Manual, -20000, -20000, false, false);
+        MainView view => new MainWindow(view),
+        SetUpView view => new SetUpWindow(view),
+        DialogView view => new DialogWindow(name, view),
+        var other => throw new ArgumentException($"{name} is a {other.GetType().Name}"),
+    };
+
+    /// <summary>Shows a real window, with the keyboard. Nobody sees it: see <see cref="Wpf"/>.</summary>
+    public static void InWindow(Window window, Action check)
+    {
         try
         {
             window.Show();
+            window.Activate();
             Stage.Wait();
             check();
         }
@@ -64,10 +74,10 @@ internal static class Hands
     }
 
     /// <summary>
-    /// Presses a key in a window. The keys that are held with it are set for this thread only, so the real keyboard and
-    /// other programs notice nothing.
+    /// Presses a key in the window that has the keyboard, the way WPF gets it from Windows. The keys that are held with it are
+    /// set for this thread only, so the real keyboard and other programs notice nothing.
     /// </summary>
-    public static void Press(Window window, Key key, ModifierKeys held = ModifierKeys.None)
+    public static void Press(Key key, ModifierKeys held = ModifierKeys.None)
     {
         const byte down = 0x80;
         var before = new byte[256];
@@ -80,16 +90,25 @@ internal static class Hands
             now[code] = now[left] = held.HasFlag(modifier) ? down : (byte)0;
             now[left + 1] = 0;
         }
+        var source = Keyboard.PrimaryDevice.ActiveSource;
+        Assert.True(source is not null, "no window has the keyboard");
         try
         {
             Assert.True(SetKeyboardState(now));
-            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+            foreach (var part in (RoutedEvent[])[Keyboard.PreviewKeyDownEvent, Keyboard.PreviewKeyUpEvent])
+                InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = part });
         }
         finally
         {
             SetKeyboardState(before);
         }
+        Stage.Wait();
     }
+
+    /// <summary>What a screen reader and our voice commands call the control that has the keyboard.</summary>
+    public static string Focused => Keyboard.FocusedElement is UIElement element ? NameOf(element) : "nothing";
+
+    public static string NameOf(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element)?.GetName() ?? element.GetType().Name;
 
     [DllImport("user32.dll")]
     private static extern bool GetKeyboardState(byte[] state);

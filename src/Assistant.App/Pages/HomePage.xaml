@@ -3,7 +3,8 @@
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                 xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
-                xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme">
+                xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+                AutomationProperties.Name="Home">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Banner>
       <t:Stack Gap="{DynamicResource Gap.Buttons}">

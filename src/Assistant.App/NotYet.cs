@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using Assistant.Theme;
 
 namespace Assistant.App;
 
@@ -36,6 +37,7 @@ internal static class NotYet
         if (Current is not null) Current.IsOpen = false;
         var tip = Current = new ToolTip { Content = Words, PlacementTarget = button, Placement = PlacementMode.Bottom };
         Open(tip);
+        Announce.Say(button, Words);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) =>
         {

@@ -116,15 +116,21 @@ internal sealed class Stage : IDisposable
         VisualTreeHelper.SetRootDpi(view, new DpiScale(scale, scale));
         _window.RootVisual = view;
         VisualTreeHelper.SetRootDpi(view, new DpiScale(scale, scale));
+        Resize(width, height);
+    }
+
+    /// <summary>Lays the view out again for another size.</summary>
+    public void Resize(double width, double height)
+    {
         Arrange();
         Wait();
         Arrange();
 
         void Arrange()
         {
-            view.Measure(new Size(width, height));
-            view.Arrange(new Rect(0, 0, width, height));
-            view.UpdateLayout();
+            View.Measure(new Size(width, height));
+            View.Arrange(new Rect(0, 0, width, height));
+            View.UpdateLayout();
         }
     }
 

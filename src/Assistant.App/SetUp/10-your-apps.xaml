@@ -11,7 +11,7 @@
              Other="Skip" OtherTo="set-up/11-permissions"
              Main="Next" MainTo="set-up/11-permissions">
   <t:Stack Gap="{DynamicResource Gap.Page}">
-    <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
+    <t:Repeater ItemsSource="{Binding Apps}" Focusable="False">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <t:Tiles />
@@ -24,7 +24,7 @@
           </ToggleButton>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    </t:Repeater>
     <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add another app" HorizontalAlignment="Center" app:NotYet.Tip="True" />
   </t:Stack>
 </s:SetUpPage>

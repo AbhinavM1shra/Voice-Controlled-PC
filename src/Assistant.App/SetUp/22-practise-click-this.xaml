@@ -13,7 +13,7 @@
     <t:SayThis Words="“Click this”" />
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
-        <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Controls}">
+        <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Controls}" t:Keys.Arrows="Choose">
           <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="Bold" GroupName="Practice" IsChecked="{Binding Practice.Options[0].IsSelected}" />
           <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="Italic" GroupName="Practice" IsChecked="{Binding Practice.Options[1].IsSelected}" />
           <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="List" GroupName="Practice" IsChecked="{Binding Practice.Options[2].IsSelected}" />

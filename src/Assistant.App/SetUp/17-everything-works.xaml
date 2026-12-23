@@ -10,12 +10,12 @@
              Other="Skip practice" OtherTo="set-up/26-ready"
              Main="Practise" MainTo="set-up/18-practise-a-command-waiting">
   <t:Card>
-    <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Ready}">
+    <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Ready}">
       <ItemsControl.ItemTemplate>
         <DataTemplate>
           <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    </t:Repeater>
   </t:Card>
 </s:SetUpPage>

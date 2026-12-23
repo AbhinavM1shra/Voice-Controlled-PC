@@ -12,8 +12,8 @@
             <Border Background="{DynamicResource Brush.Tint.Primary}" CornerRadius="{DynamicResource Corner.Card}" />
             <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
             <t:Stack Gap="2" Margin="24,16">
-              <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="Say" TextAlignment="Center" />
-              <TextBlock x:Name="Words" Style="{DynamicResource Text.Page}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{TemplateBinding Words}" TextAlignment="Center" TextWrapping="Wrap" />
+              <t:Words Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="Say" TextAlignment="Center" />
+              <t:Words x:Name="Words" Style="{DynamicResource Text.Page}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{TemplateBinding Words}" TextAlignment="Center" TextWrapping="Wrap" />
             </t:Stack>
           </Grid>
           <ControlTemplate.Triggers>
@@ -36,7 +36,7 @@
           <Grid SnapsToDevicePixels="True">
             <Border Background="{DynamicResource Brush.Surface.Container}" CornerRadius="{DynamicResource Corner.Choice}" Effect="{DynamicResource Shadow.Card}" />
             <Border Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Strong}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Choice}" />
-            <TextBlock Style="{DynamicResource Text.Title}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <t:Words Style="{DynamicResource Text.Title}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Grid>
         </ControlTemplate>
       </Setter.Value>
@@ -50,11 +50,15 @@
         <ControlTemplate TargetType="{x:Type t:DoneLine}">
           <t:Stack Orientation="Horizontal" Gap="8" Centre="True">
             <t:Icon x:Name="Sign" Width="24" Height="24" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
-            <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
+            <t:Words Style="{DynamicResource Text.Label}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
           </t:Stack>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsProblem" Value="False">
+              <Setter TargetName="Sign" Property="AutomationProperties.Name" Value="Done" />
+            </Trigger>
             <Trigger Property="IsProblem" Value="True">
               <Setter TargetName="Sign" Property="Data" Value="{DynamicResource Icon.ErrorFilled}" />
+              <Setter TargetName="Sign" Property="AutomationProperties.Name" Value="Problem" />
               <Setter TargetName="Sign" Property="Foreground" Value="{DynamicResource Brush.Status.Error}" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -72,9 +76,9 @@
             <Grid Width="20" Height="20">
               <Ellipse Fill="{DynamicResource Brush.Tint.Primary}" />
               <Ellipse Stroke="{DynamicResource Brush.Contrast.Line}" />
-              <TextBlock Style="{DynamicResource Text.Number}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{TemplateBinding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <t:Words Style="{DynamicResource Text.Number}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{TemplateBinding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
-            <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
+            <t:Words t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
           </t:Stack>
         </ControlTemplate>
       </Setter.Value>
@@ -91,10 +95,10 @@
             <Border BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Choice}" />
             <t:Stack Orientation="Horizontal" Gap="16" Centre="True" Margin="20,16">
               <t:Stack t:Stack.Fill="True" Gap="2">
-                <TextBlock Style="{DynamicResource Text.Label}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
-                <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextWrapping="Wrap" />
+                <t:Words Style="{DynamicResource Text.Label}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+                <t:Words Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextWrapping="Wrap" />
               </t:Stack>
-              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Note}" />
+              <t:Words Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Note}" />
               <t:Icon Data="{DynamicResource Icon.Lock}" Foreground="{DynamicResource Brush.Text.Tertiary}" />
             </t:Stack>
           </Grid>
@@ -111,8 +115,8 @@
           <Grid SnapsToDevicePixels="True">
             <t:Stack Orientation="Horizontal" Gap="14" Centre="True" Margin="0,11">
               <t:Icon Width="24" Height="24" Data="{TemplateBinding Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" />
-              <TextBlock Style="{DynamicResource Text.Label}" Width="170" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
-              <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Result}" TextWrapping="Wrap" />
+              <t:Words Style="{DynamicResource Text.Label}" Width="170" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+              <t:Words t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Result}" TextWrapping="Wrap" />
               <t:Icon x:Name="Done" Width="24" Height="24" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" Visibility="Collapsed" />
             </t:Stack>
             <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Border.Default}" Visibility="Collapsed" />
@@ -120,10 +124,12 @@
           <ControlTemplate.Triggers>
             <Trigger Property="IsDone" Value="True">
               <Setter TargetName="Done" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Done" Property="AutomationProperties.Name" Value="Done" />
             </Trigger>
             <Trigger Property="IsProblem" Value="True">
               <Setter TargetName="Done" Property="Visibility" Value="Visible" />
               <Setter TargetName="Done" Property="Data" Value="{DynamicResource Icon.ErrorFilled}" />
+              <Setter TargetName="Done" Property="AutomationProperties.Name" Value="Problem" />
               <Setter TargetName="Done" Property="Foreground" Value="{DynamicResource Brush.Status.Error}" />
             </Trigger>
             <Trigger Property="t:RowList.HasLine" Value="True">
@@ -148,8 +154,8 @@
                 <t:Icon Width="32" Height="32" Data="{TemplateBinding Icon}" Foreground="{DynamicResource Brush.Primary.OnTonal}" />
               </Grid>
               <t:Stack t:Stack.Fill="True" Gap="2">
-                <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
-                <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Does}" TextWrapping="Wrap" />
+                <t:Words Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+                <t:Words Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Does}" TextWrapping="Wrap" />
               </t:Stack>
             </t:Stack>
           </Border>
@@ -186,8 +192,8 @@
                 <t:Icon x:Name="Picture" Width="24" Height="24" Data="{DynamicResource Icon.Mic}" Foreground="{DynamicResource Brush.Primary.OnPrimary}" />
               </Grid>
               <t:Stack t:Stack.Fill="True" Gap="2">
-                <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextTrimming="CharacterEllipsis" />
+                <t:Words Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis" />
+                <t:Words Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextTrimming="CharacterEllipsis" />
               </t:Stack>
               <t:SoundBars x:Name="Sound" />
               <t:Chip Content="{TemplateBinding Mode}" />

@@ -24,7 +24,7 @@ public class SetUpTests
         var window = new SetUpWindow(new SetUpView());
         var closed = false;
         window.Closed += (_, _) => closed = true;
-        OffScreen(window, () =>
+        InWindow(window, () =>
         {
             var view = window.View;
             var steps = Look.All<StepBar>(view).ToList();
@@ -78,7 +78,7 @@ public class SetUpTests
     public void Open_home_goes_back_to_the_main_window_that_is_there() => Wpf.Run(() =>
     {
         var main = new MainWindow(new MainView("settings/04-general"));
-        OffScreen(main, () =>
+        InWindow(main, () =>
         {
             var show = Windows.ShowOnTop;
             SetUpWindow? setUp = null;
@@ -106,7 +106,7 @@ public class SetUpTests
     public void A_page_that_moves_on_stops_when_somebody_leaves_it() => Wpf.Run(() =>
     {
         var window = new SetUpWindow(new SetUpView("set-up/18-practise-a-command-waiting"));
-        OffScreen(window, () =>
+        InWindow(window, () =>
         {
             Click(Called(window.View, "Skip"));
             Assert.Equal("set-up/21-practise-numbers", window.View.SetUp.CurrentScreen);
@@ -141,7 +141,7 @@ public class SetUpTests
     public void The_window_keeps_its_size() => Wpf.Run(() =>
     {
         var window = new SetUpWindow(new SetUpView());
-        OffScreen(window, () =>
+        InWindow(window, () =>
         {
             Assert.Equal((960, Math.Min(760, SystemParameters.WorkArea.Height), ResizeMode.CanMinimize, "Set up Voice control"), (window.Width, window.Height, window.ResizeMode, window.Title));
             Assert.Equal(["Minimise", "Close"], Look.All<Button>(window.View.TitleBar).Select(AutomationProperties.GetName));
@@ -160,7 +160,7 @@ public class SetUpTests
     public void No_password_is_kept(string name, string button) => Wpf.Run(() =>
     {
         var window = new SetUpWindow(new SetUpView(name));
-        OffScreen(window, () =>
+        InWindow(window, () =>
         {
             var view = window.View;
             var typed = new string('q', 7);
@@ -219,7 +219,6 @@ public class SetUpTests
     {
         using var stage = Open("set-up/09-your-words");
         var box = Look.All<TextBox>(stage.View).Single();
-        Assert.Equal(Key.Enter, Assert.IsType<KeyBinding>(Assert.Single(box.InputBindings)).Key);
         foreach (var word in (string[])["Sreelakshmi", "  ", "priya"])
         {
             box.Text = word;
@@ -286,7 +285,7 @@ public class SetUpTests
     });
 
     /// <summary>Lets the program run on until something is true, but not longer than a few seconds.</summary>
-    private static void Until(Func<bool> done)
+    internal static void Until(Func<bool> done)
     {
         var watch = Stopwatch.StartNew();
         while (!done())

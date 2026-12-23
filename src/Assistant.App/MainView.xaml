@@ -17,11 +17,11 @@
   <DockPanel KeyboardNavigation.TabNavigation="Local">
     <app:TitleBar x:Name="Bar" DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="4" />
 
-    <!-- The menu. Tab goes into it once; the arrow keys move inside it. -->
-    <Border x:Name="Menu" DockPanel.Dock="Left" t:Ui.IsCompact="{Binding IsMenuHidden}"
+    <!-- The menu. Tab goes to the page that is open; the arrow keys go to the others, and Enter opens one. -->
+    <t:Part x:Name="Menu" DockPanel.Dock="Left" t:Ui.IsCompact="{Binding IsMenuHidden}"
             Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"
-            KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabIndex="1" AutomationProperties.Name="Menu">
-      <Border.Style>
+            KeyboardNavigation.TabNavigation="Local" t:Keys.Arrows="Move" KeyboardNavigation.TabIndex="1" AutomationProperties.Name="Menu">
+      <t:Part.Style>
         <Style TargetType="{x:Type Border}">
           <Setter Property="Width" Value="{DynamicResource Size.SideMenu}" />
           <Style.Triggers>
@@ -30,10 +30,16 @@
             </DataTrigger>
           </Style.Triggers>
         </Style>
-      </Border.Style>
-      <DockPanel Margin="8,8,7,8" LastChildFill="False">
+      </t:Part.Style>
+      <!-- From top to bottom, also for screen readers. On a very low screen the pages in the middle scroll. -->
+      <Grid Margin="8,8,7,8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <!-- The height is the two lines of words, so the menu doesn't move up when they are hidden. -->
-        <t:Stack DockPanel.Dock="Top" Orientation="Horizontal" Gap="10" Margin="8,8,8,16" MinHeight="35">
+        <t:Stack Orientation="Horizontal" Gap="10" Margin="8,8,8,16" MinHeight="35">
           <t:AppMark />
           <StackPanel VerticalAlignment="Center">
             <StackPanel.Style>
@@ -49,43 +55,45 @@
             <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding Version}" />
           </StackPanel>
         </t:Stack>
-        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="0,7,0,0">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.Name="Pages">
+          <t:Repeater ItemsSource="{Binding Groups}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <t:Stack Gap="4" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <t:Stack Gap="2">
+                  <!-- With the menu hidden the words go but their room stays, so the icons don't move. -->
+                  <Border x:Name="Heading" Padding="16,8,16,4" ClipToBounds="True">
+                    <TextBlock x:Name="Words" Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding Heading}" />
+                  </Border>
+                  <t:Repeater ItemsSource="{Binding Pages}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <t:Stack Gap="2" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                  </t:Repeater>
+                </t:Stack>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding Heading}" Value="{x:Null}">
+                    <Setter TargetName="Heading" Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding DataContext.IsMenuHidden, RelativeSource={RelativeSource AncestorType=app:MainView}}" Value="True">
+                    <Setter TargetName="Words" Property="Visibility" Value="Hidden" />
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </t:Repeater>
+        </ScrollViewer>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="0,7,0,0">
           <ContentPresenter Content="{Binding Profile}" />
         </Border>
-        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Groups}" Focusable="False">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <t:Stack Gap="4" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <t:Stack Gap="2">
-                <!-- With the menu hidden the words go but their room stays, so the icons don't move. -->
-                <Border x:Name="Heading" Padding="16,8,16,4" ClipToBounds="True">
-                  <TextBlock x:Name="Words" Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding Heading}" />
-                </Border>
-                <ItemsControl ItemsSource="{Binding Pages}" Focusable="False">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <t:Stack Gap="2" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                </ItemsControl>
-              </t:Stack>
-              <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Heading}" Value="{x:Null}">
-                  <Setter TargetName="Heading" Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding DataContext.IsMenuHidden, RelativeSource={RelativeSource AncestorType=app:MainView}}" Value="True">
-                  <Setter TargetName="Words" Property="Visibility" Value="Hidden" />
-                </DataTrigger>
-              </DataTemplate.Triggers>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </DockPanel>
-    </Border>
+      </Grid>
+    </t:Part>
 
     <Border DockPanel.Dock="Top" Height="{DynamicResource Size.TopBar}" Background="{DynamicResource Brush.Surface.Container}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2"
             BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">

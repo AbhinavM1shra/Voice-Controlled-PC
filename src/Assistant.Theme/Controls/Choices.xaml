@@ -109,8 +109,17 @@
        CheckBox (any of these). -->
   <Style x:Key="ChoiceCard" TargetType="{x:Type ToggleButton}">
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Choice}" />
+    <!-- The space bar turns it on or off. Enter is for the main button of the window. -->
+    <Setter Property="KeyboardNavigation.AcceptsReturn" Value="False" />
     <Setter Property="AutomationProperties.Name" Value="{Binding Path=(t:Ui.Title), RelativeSource={RelativeSource Self}}" />
-    <Setter Property="AutomationProperties.HelpText" Value="{Binding Path=(t:Ui.Help), RelativeSource={RelativeSource Self}}" />
+    <Setter Property="AutomationProperties.HelpText">
+      <Setter.Value>
+        <MultiBinding StringFormat="{}{0} {1}">
+          <Binding Path="(t:Ui.Help)" RelativeSource="{RelativeSource Self}" />
+          <Binding Path="(t:Ui.Note)" RelativeSource="{RelativeSource Self}" TargetNullValue="" />
+        </MultiBinding>
+      </Setter.Value>
+    </Setter>
     <Setter Property="Background" Value="{DynamicResource Brush.Surface.Container}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
     <Setter Property="Padding" Value="20,16" />
@@ -158,10 +167,22 @@
     </Setter>
   </Style>
 
+  <!-- A choice card that is one of a group, on a RadioButton. -->
+  <Style x:Key="OptionCard" TargetType="{x:Type RadioButton}" BasedOn="{StaticResource ChoiceCard}">
+    <Style.Triggers>
+      <!-- Tab goes to the selected one of the group, and the arrow keys to the others: see Keys. -->
+      <Trigger Property="IsChecked" Value="False">
+        <Setter Property="IsTabStop" Value="False" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- "Top / Bottom": an ItemsControl with this style around two to four RadioButtons with the ChoiceButton style. -->
   <!-- An app to choose: its tile is the Content, Ui.Title and Ui.Help are its words. -->
   <Style x:Key="AppCard" TargetType="{x:Type ToggleButton}">
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Choice}" />
+    <!-- The space bar turns it on or off. Enter is for the main button of the window. -->
+    <Setter Property="KeyboardNavigation.AcceptsReturn" Value="False" />
     <Setter Property="AutomationProperties.Name" Value="{Binding Path=(t:Ui.Title), RelativeSource={RelativeSource Self}}" />
     <Setter Property="AutomationProperties.HelpText" Value="{Binding Path=(t:Ui.Help), RelativeSource={RelativeSource Self}}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
@@ -209,7 +230,6 @@
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Inner}" />
     <Setter Property="Height" Value="64" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-    <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type RadioButton}">
@@ -238,9 +258,17 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+    <Style.Triggers>
+      <!-- Tab goes to the selected one of the group, and the arrow keys to the others: see Keys. -->
+      <Trigger Property="IsChecked" Value="False">
+        <Setter Property="IsTabStop" Value="False" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <Style x:Key="ChoiceBar" TargetType="{x:Type ItemsControl}">
+    <Setter Property="t:Keys.Arrows" Value="Choose" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding Path=(t:Ui.RowTitle), RelativeSource={RelativeSource Self}}" />
     <!-- Its items have a Name and an IsSelected. -->
     <Setter Property="ItemTemplate">
       <Setter.Value>
@@ -305,6 +333,10 @@
       </Setter.Value>
     </Setter>
     <Style.Triggers>
+      <!-- Tab goes to the selected one of the group, and the arrow keys to the others: see Keys. -->
+      <Trigger Property="IsChecked" Value="False">
+        <Setter Property="IsTabStop" Value="False" />
+      </Trigger>
       <Trigger Property="IsChecked" Value="True">
         <Setter Property="Background" Value="{DynamicResource Brush.Primary.Base}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.OnPrimary}" />
@@ -322,6 +354,7 @@
     <Setter Property="Height" Value="{DynamicResource Size.MenuItem}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
     <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True" />
+    <Setter Property="AutomationProperties.HelpText" Value=" " />
     <Setter Property="ToolTipService.IsEnabled" Value="{Binding Path=(t:Ui.IsCompact), RelativeSource={RelativeSource Self}}" />
     <Setter Property="ToolTipService.Placement" Value="Right" />
     <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
@@ -384,6 +417,10 @@
       </Setter.Value>
     </Setter>
     <Style.Triggers>
+      <!-- Tab goes to the selected one of the group, and the arrow keys to the others: see Keys. -->
+      <Trigger Property="IsChecked" Value="False">
+        <Setter Property="IsTabStop" Value="False" />
+      </Trigger>
       <Trigger Property="IsChecked" Value="True">
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.OnTonal}" />
@@ -403,7 +440,8 @@
               <RowDefinition />
             </Grid.RowDefinitions>
             <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Default}" />
-            <StackPanel Orientation="Horizontal" IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+            <!-- Tab goes to the open one and then into its page; the arrow keys open the others. -->
+            <StackPanel Orientation="Horizontal" IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" />
             <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" Margin="0,20,0,0" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2"
                               KeyboardNavigation.TabNavigation="Local" />
           </Grid>

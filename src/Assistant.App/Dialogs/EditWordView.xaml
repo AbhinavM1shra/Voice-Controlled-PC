@@ -17,7 +17,7 @@
     </t:Stack>
     <t:Stack Gap="{DynamicResource Gap.Label}">
       <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="What it is" />
-      <ItemsControl Style="{DynamicResource ChoiceBar}" t:Ui.RowTitle="What it is" ItemsSource="{Binding Kind.Options}" />
+      <t:Repeater Style="{DynamicResource ChoiceBar}" t:Ui.RowTitle="What it is" ItemsSource="{Binding Kind.Options}" />
     </t:Stack>
     <t:Card>
       <t:Controls Gap="{DynamicResource Gap.Buttons}">

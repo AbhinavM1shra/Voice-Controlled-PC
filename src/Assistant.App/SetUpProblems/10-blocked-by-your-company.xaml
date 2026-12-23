@@ -9,12 +9,12 @@
              Other="Carry on" OtherTo="set-up/13-test-your-microphone"
              Main="Copy details for IT" MainTo="set-up/11-permissions">
   <t:Card>
-    <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Blocked}">
+    <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Blocked}">
       <ItemsControl.ItemTemplate>
         <DataTemplate>
           <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" IsProblem="{Binding IsProblem}" />
         </DataTemplate>
       </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    </t:Repeater>
   </t:Card>
 </s:SetUpPage>

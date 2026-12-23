@@ -13,11 +13,11 @@
             <t:Stack x:Name="Column" Width="{DynamicResource Size.SetupColumn}" Margin="0,32,0,24" Gap="{DynamicResource Gap.Page}" VerticalAlignment="Top">
               <ContentPresenter x:Name="Picture" ContentSource="Picture" HorizontalAlignment="Center" />
               <t:Stack Gap="{DynamicResource Gap.Buttons}" Margin="0,0,0,4">
-                <TextBlock Style="{DynamicResource Text.Greeting}" Text="{TemplateBinding Heading}" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
-                <TextBlock Style="{DynamicResource Text.Subject}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Subheading}" TextAlignment="Center" TextWrapping="Wrap" />
+                <t:Words Style="{DynamicResource Text.Greeting}" Text="{TemplateBinding Heading}" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                <t:Words Style="{DynamicResource Text.Subject}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Subheading}" TextAlignment="Center" TextWrapping="Wrap" />
               </t:Stack>
               <ContentPresenter />
-              <TextBlock x:Name="Remark" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Remark}" TextAlignment="Center" TextWrapping="Wrap" />
+              <t:Words x:Name="Remark" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Remark}" TextAlignment="Center" TextWrapping="Wrap" />
             </t:Stack>
           </ScrollViewer>
           <ControlTemplate.Triggers>

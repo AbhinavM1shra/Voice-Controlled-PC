@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -15,6 +16,9 @@ public sealed class Icon : Control
         get => (Geometry?)GetValue(DataProperty);
         set => SetValue(DataProperty, value);
     }
+
+    // Only an icon that says something the words next to it don't say has a name.
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Image);
 }
 
 /// <summary>The app's mark: a microphone on the main colour. The style "AppMark.Small" is for the title bar.</summary>
@@ -30,6 +34,8 @@ public sealed class Card : ContentControl
         get => (System.Windows.Media.Effects.Effect?)GetValue(ShadowProperty);
         set => SetValue(ShadowProperty, value);
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Group);
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(Card));
 

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 
 namespace Assistant.Theme;
@@ -42,6 +43,8 @@ public sealed class StepBar : Control
     }
 
     public IReadOnlyList<Step>? Steps => (IReadOnlyList<Step>?)GetValue(StepsProperty);
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.Text);
 
     private static void Update(DependencyObject o, DependencyPropertyChangedEventArgs e)
     {

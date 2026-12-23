@@ -9,14 +9,14 @@
     <TabItem Header="Words">
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <t:Buttons>
-          <TextBox t:Stack.Fill="True" t:Ui.Hint="Name or word" Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnNewWordKey" />
-          <TextBox t:Stack.Fill="True" t:Ui.Hint="How it sounds, if it’s unusual" Text="{Binding NewSound, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnNewWordKey" />
+          <TextBox t:Stack.Fill="True" t:Ui.Hint="Name or word" Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}" t:Keys.Enter="{Binding Add}" />
+          <TextBox t:Stack.Fill="True" t:Ui.Hint="How it sounds, if it’s unusual" Text="{Binding NewSound, UpdateSourceTrigger=PropertyChanged}" t:Keys.Enter="{Binding Add}" />
           <Button Style="{DynamicResource Button.Primary}" Content="Add" Command="{Binding Add}" />
         </t:Buttons>
         <t:Columns>
           <t:Column>
             <t:Card Title="Your words">
-              <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Words}" t:Ui.Hint="Nothing here yet">
+              <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Words}" t:Ui.Hint="Nothing here yet">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <t:SettingsRow Title="{Binding Text}" Help="{Binding Help}">
@@ -27,23 +27,23 @@
                     </t:SettingsRow>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              </t:Repeater>
             </t:Card>
           </t:Column>
           <t:Column>
             <t:Card Title="Suggested">
-              <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Suggestions}" t:Ui.Hint="Nothing here yet">
+              <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Suggestions}" t:Ui.Hint="Nothing here yet">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <t:SettingsRow Title="{Binding Text}" Help="{Binding Help}">
                       <t:Controls>
-                        <Button Style="{DynamicResource Button.SecondarySmall}" Content="Ignore" Command="{Binding DataContext.IgnoreSuggestion, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                        <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add" Command="{Binding DataContext.AddSuggestion, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                        <Button Style="{DynamicResource Button.SecondarySmall}" Content="Ignore" t:Keys.KeepsPlace="True" Command="{Binding DataContext.IgnoreSuggestion, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                        <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add" t:Keys.KeepsPlace="True" Command="{Binding DataContext.AddSuggestion, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                       </t:Controls>
                     </t:SettingsRow>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              </t:Repeater>
             </t:Card>
             <t:Card Title="Take your words with you">
               <t:RowList>
@@ -63,7 +63,7 @@
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Say the short name to open the app." TextWrapping="Wrap" />
         <t:Card Title="Your apps">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Apps}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Apps}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Style="{DynamicResource SettingsRow.App}" Title="{Binding Name}" Help="{Binding Help}">
@@ -77,7 +77,7 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
         <Button Style="{DynamicResource Button.Secondary}" Content="Add an app" app:NotYet.Tip="True" />
       </t:Stack>
@@ -86,7 +86,7 @@
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="It learned these from your corrections. Remove any that are wrong." TextWrapping="Wrap" />
         <t:Card Title="Changes these for you">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Fixes}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Fixes}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
@@ -97,10 +97,10 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
         <t:Card Title="Still learning">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Learning}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Learning}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
@@ -111,7 +111,7 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
         <t:Card Title="Never changes">
           <t:RowList>
@@ -126,7 +126,7 @@
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Things you said yes to. It won’t ask about these again." TextWrapping="Wrap" />
         <t:Card Title="Your way of saying things">
-          <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Phrases}" t:Ui.Hint="Nothing here yet">
+          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Phrases}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Title}" Help="{Binding Does}">
@@ -134,7 +134,7 @@
                 </t:SettingsRow>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          </t:Repeater>
         </t:Card>
       </t:Stack>
     </TabItem>

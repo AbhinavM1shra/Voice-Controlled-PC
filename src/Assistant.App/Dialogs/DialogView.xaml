@@ -13,7 +13,7 @@
           <DockPanel Background="{TemplateBinding Background}" KeyboardNavigation.TabNavigation="Local">
             <app:TitleBar x:Name="Bar" DockPanel.Dock="Top" Title="{TemplateBinding WindowTitle}" HasOnlyClose="{TemplateBinding HasOnlyClose}"
                           KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" />
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+            <ScrollViewer x:Name="Inside" VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
               <ContentPresenter Margin="32" />
             </ScrollViewer>
           </DockPanel>

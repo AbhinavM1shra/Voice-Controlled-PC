@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Assistant.Theme;
 
@@ -21,6 +22,8 @@ public partial class TitleBar : UserControl
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PartPeer(this, AutomationControlType.TitleBar);
 
     /// <summary>For small windows: no buttons to minimise or maximise.</summary>
     public bool HasOnlyClose

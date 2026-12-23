@@ -12,16 +12,13 @@
              Main="Next" MainTo="set-up/10-your-apps">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Buttons>
-      <TextBox t:Stack.Fill="True" t:Ui.Hint="Type a name or word" Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}">
-        <TextBox.InputBindings>
-          <KeyBinding Key="Enter" Command="{Binding AddWord}" />
-        </TextBox.InputBindings>
-      </TextBox>
+      <!-- With an empty box Enter is the button "Next". -->
+    <TextBox t:Stack.Fill="True" t:Ui.Hint="Type a name or word" Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}" t:Keys.Enter="{Binding EnterWord}" />
       <Button Style="{DynamicResource Button.Primary}" Content="Add" Command="{Binding AddWord}" />
     </t:Buttons>
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
-        <ItemsControl ItemsSource="{Binding Words}" Focusable="False">
+        <t:Repeater ItemsSource="{Binding Words}" Focusable="False">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <t:Flow />
@@ -32,7 +29,7 @@
               <t:RemovableChip Content="{Binding}" RemoveCommand="{Binding DataContext.RemoveWord, RelativeSource={RelativeSource AncestorType=ItemsControl}}" RemoveParameter="{Binding}" />
             </DataTemplate>
           </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        </t:Repeater>
         <t:Controls>
           <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import a list" app:NotYet.Tip="True" />
           <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="A text or Excel file, one word on each line" TextWrapping="Wrap" />

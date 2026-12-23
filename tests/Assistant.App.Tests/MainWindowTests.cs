@@ -196,7 +196,7 @@ public class MainWindowTests
         Assert.Equal((960, 640), (window.MinWidth, window.MinHeight));
         Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
         Assert.Equal(AppInfo.Name, window.Title);
-        Press(window, Key.F, ModifierKeys.Control);
+        Press(Key.F, ModifierKeys.Control);
         Assert.Equal("Search", Assert.IsType<TextBox>(FocusManager.GetFocusedElement(window)).Name);
     }));
 
@@ -289,6 +289,6 @@ public class MainWindowTests
     private static void InWindow(Action<MainWindow, MainView> check)
     {
         var window = new MainWindow(new MainView());
-        OffScreen(window, () => check(window, window.View));
+        Hands.InWindow(window, () => check(window, window.View));
     }
 }

@@ -61,7 +61,7 @@ public class ProblemTests
     public void Ctrl_Shift_D_opens_a_problem_from_the_main_window() => Wpf.Run(() =>
     {
         var main = new MainWindow(new MainView());
-        OffScreen(main, () =>
+        InWindow(main, () =>
         {
             var opened = OpenFromList(main, 5, out var names);
             Assert.Equal(
@@ -78,7 +78,7 @@ public class ProblemTests
     public void Ctrl_Shift_D_in_set_up_stays_in_the_same_window() => Wpf.Run(() =>
     {
         var setUp = new SetUpWindow(new SetUpView());
-        OffScreen(setUp, () =>
+        InWindow(setUp, () =>
         {
             Assert.Empty(OpenFromList(setUp, 10, out _));
             Assert.Equal("set-up-problems/10-blocked-by-your-company", setUp.View.SetUp.CurrentScreen);
@@ -112,10 +112,10 @@ public class ProblemTests
                 else first.Close();
             };
             // Without Shift, or with another letter, nothing happens.
-            Press(window, Key.D, ModifierKeys.Control);
-            Press(window, Key.S, ModifierKeys.Control | ModifierKeys.Shift);
+            Press(Key.D, ModifierKeys.Control);
+            Press(Key.S, ModifierKeys.Control | ModifierKeys.Shift);
             Assert.Empty(seen);
-            Press(window, Key.D, ModifierKeys.Control | ModifierKeys.Shift);
+            Press(Key.D, ModifierKeys.Control | ModifierKeys.Shift);
         }
         finally
         {
@@ -130,11 +130,11 @@ public class ProblemTests
     {
         Assert.DoesNotContain(typeof(App).Assembly.GetTypes(), t => t.Name.Contains("ProblemList", StringComparison.Ordinal));
         foreach (var window in (Window[])[new MainWindow(new MainView()), new SetUpWindow(new SetUpView())])
-            OffScreen(window, () =>
+            InWindow(window, () =>
             {
                 var opened = new List<string>();
                 using var catching = new Catch(opened, []);
-                Press(window, Key.D, ModifierKeys.Control | ModifierKeys.Shift);
+                Press(Key.D, ModifierKeys.Control | ModifierKeys.Shift);
                 Assert.Empty(opened);
             });
     });

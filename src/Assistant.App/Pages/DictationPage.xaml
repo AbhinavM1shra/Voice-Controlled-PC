@@ -9,10 +9,10 @@
       <t:Card Title="How it types">
         <t:RowList>
           <t:SettingsRow Title="Email, documents and web" Help="Tidy leaves out “um” and follows you when you correct yourself">
-            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Documents.Options}" />
+            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Documents.Options}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Code editors and terminals" Help="Types exactly what you say">
-            <ItemsControl Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Editors.Options}" />
+            <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Editors.Options}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Large numbers" Help="Rupee amounts always use lakhs and crores">
             <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding LargeNumbers.Options}" SelectedItem="{Binding LargeNumbers.Selected}" />
