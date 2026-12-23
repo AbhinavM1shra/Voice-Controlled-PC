@@ -228,6 +228,9 @@ internal interface IVoice
     /// <summary>The app's parts on this PC.</summary>
     IParts Parts { get; }
 
+    /// <summary>What Windows lets it do; null with pretend data.</summary>
+    IPermissions? Permissions { get; }
+
     /// <summary>There is no engine: its buttons say that they don't work.</summary>
     bool IsPretend { get; }
 }

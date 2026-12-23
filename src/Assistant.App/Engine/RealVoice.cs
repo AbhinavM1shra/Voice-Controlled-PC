@@ -111,6 +111,8 @@ internal sealed class RealVoice : IVoice
 
     public IParts Parts { get; } = new RealParts();
 
+    public IPermissions Permissions { get; } = new RealPermissions();
+
     /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
     public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : NothingToPlay;
 

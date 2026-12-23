@@ -342,23 +342,27 @@ public sealed class ActivityTests : IDisposable
 
         public override DateTimeOffset GetUtcNow() => Now;
 
-        public void Tick() => _timers.ForEach(t => t());
+        public void Tick() => _timers.ToList().ForEach(t => t());
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            _timers.Add(() => callback(state));
-            return new Timer();
+            var tick = () => callback(state);
+            _timers.Add(tick);
+            return new Timer(() => _timers.Remove(tick));
         }
 
-        private sealed class Timer : ITimer
+        /// <summary>It really ends: a list that was closed must not go on deleting old lines from the file of the next one.</summary>
+        private sealed class Timer(Action end) : ITimer
         {
             public bool Change(TimeSpan dueTime, TimeSpan period) => true;
 
-            public void Dispose()
-            {
-            }
+            public void Dispose() => end();
 
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            public ValueTask DisposeAsync()
+            {
+                end();
+                return ValueTask.CompletedTask;
+            }
         }
     }
 }

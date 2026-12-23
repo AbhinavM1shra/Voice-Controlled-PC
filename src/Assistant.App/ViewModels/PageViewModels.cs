@@ -201,13 +201,61 @@ internal sealed class FeaturesViewModel : Observable
 }
 
 /// <summary>Permissions: what it may do, and when it asks.</summary>
-internal sealed class PermissionsViewModel(PretendApp app)
+/// <param name="permissions">What Windows says; null with pretend data, where everything is allowed.</param>
+internal sealed class PermissionsViewModel(PretendApp app, IPermissions? permissions = null) : Observable
 {
+    private Permissions _now = permissions is null ? new(Permission.Allowed, Permission.Allowed) : new(Permission.Unknown, Permission.Unknown);
+
+    /// <summary>Asks Windows again: the page is shown, or the user comes back to it from Windows Settings.</summary>
+    public async Task LookAsync()
+    {
+        if (permissions is null) return;
+        _now = await permissions.LookAsync();
+        Changed("");
+    }
+
+    public PermissionState Microphone => new(_now.Microphone, "To hear you", "Turned off in Windows, so it can’t hear you");
+
+    public PermissionState Camera => new(_now.Camera, "Only for face and hands", "Turned off in Windows, so it can’t see you");
+
+    /// <summary>A program can't use the windows of one with more rights than it has: Windows doesn't let it.</summary>
+    public string OtherApps => permissions is null || _now.IsAdministrator ? "So it can do what you say" : "Not in windows that run as administrator";
+
+    /// <summary>The right page of Windows Settings; null with pretend data.</summary>
+    public ICommand? ChangeMicrophone { get; } = permissions is null ? null : new RelayCommand(() => Windows.OpenSettings("privacy-microphone"));
+
+    public ICommand? ChangeCamera { get; } = permissions is null ? null : new RelayCommand(() => Windows.OpenSettings("privacy-webcam"));
+
     public Switch AnswerWithoutMouse => app.AnswerWithoutMouse;
 
     public Choice HowToAllow => app.HowToAllow;
 
     public Choice OtherAppsAsk => app.OtherAppsAsk;
+}
+
+/// <summary>One line about what Windows allows.</summary>
+/// <param name="help">The small text while it is allowed.</param>
+/// <param name="off">The same when it is turned off.</param>
+internal sealed class PermissionState(Permission now, string help, string off)
+{
+    public bool IsAllowed => now == Permission.Allowed;
+
+    public bool IsNotAllowed => now is Permission.TurnedOff or Permission.BlockedByCompany;
+
+    public string Words => now switch
+    {
+        Permission.Allowed => "Always allowed",
+        Permission.TurnedOff => "Turned off",
+        Permission.BlockedByCompany => "Blocked",
+        _ => "",
+    };
+
+    public string Help => now switch
+    {
+        Permission.TurnedOff => off,
+        Permission.BlockedByCompany => "Blocked by your company. Only they can allow it",
+        _ => help,
+    };
 }
 
 /// <summary>Privacy: what it keeps, and what leaves this PC.</summary>

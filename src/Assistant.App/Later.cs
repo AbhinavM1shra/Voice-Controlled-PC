@@ -30,6 +30,12 @@ internal static class Later
     /// <summary><c>app:Later.Help="…"</c> on a row: its small text in the real app, where the design's would not be true.</summary>
     public static readonly DependencyProperty HelpProperty = DependencyProperty.RegisterAttached("Help", typeof(string), typeof(Later));
 
+    /// <summary><c>app:Later.Title="…"</c> on a row: its title in the real app.</summary>
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.RegisterAttached("Title", typeof(string), typeof(Later));
+
+    public static string? GetTitle(DependencyObject o) => (string?)o.GetValue(TitleProperty);
+    public static void SetTitle(DependencyObject o, string? value) => o.SetValue(TitleProperty, value);
+
     /// <summary><c>app:Later.IsWide="True"</c> on a drop-down: in the real app its choices are longer than in the design. One that is still too long ends in "…".</summary>
     public static readonly DependencyProperty IsWideProperty = DependencyProperty.RegisterAttached("IsWide", typeof(bool), typeof(Later));
 
@@ -69,6 +75,7 @@ internal static class Later
                 text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
                 list.ItemTemplate = new DataTemplate { VisualTree = text };
             }
+            if (GetTitle(part) is { } title && part is SettingsRow named) named.Title = title;
             if (GetHelp(part) is { } help && part is SettingsRow says) Row.SetHelp(says, help);
             if (GetIsHidden(part) && part is UIElement hidden) hidden.Visibility = Visibility.Collapsed;
             else if (part is SettingsRow row && !GetWorks(row))

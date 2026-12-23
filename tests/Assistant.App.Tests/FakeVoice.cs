@@ -96,5 +96,15 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public IParts Parts { get; init; } = new RealParts(new Voice.PartsOnDisk(Path.GetTempPath(), Path.GetTempPath(), Path.GetTempPath()));
 
+    /// <summary>What Windows says the next time it is asked.</summary>
+    public Permissions Allows { get; set; } = new(Permission.Allowed, Permission.Allowed);
+
+    public IPermissions? Permissions => new FakePermissions(this);
+
+    private sealed class FakePermissions(FakeVoice voice) : IPermissions
+    {
+        public Task<Permissions> LookAsync() => Task.FromResult(voice.Allows);
+    }
+
     public bool IsPretend => false;
 }

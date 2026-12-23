@@ -83,6 +83,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IActivity Activity { get; } = new PretendActivity();
 
+    public IPermissions? Permissions => null;
+
     public IParts Parts { get; } = new PretendParts();
 
     public bool IsPretend => true;

@@ -9,25 +9,27 @@
     <t:Column>
       <t:Card Title="What this PC lets it do">
         <t:RowList>
-          <t:SettingsRow Title="Microphone" Help="To hear you">
+          <t:SettingsRow Title="Microphone" app:Later.Works="True" Help="{Binding Microphone.Help}">
             <t:Controls>
-              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
-              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always allowed" />
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" app:Row.IsThere="{Binding Microphone.IsAllowed}" />
+              <t:Icon Data="{DynamicResource Icon.ErrorFilled}" Foreground="{DynamicResource Brush.Status.Error}" app:Row.IsThere="{Binding Microphone.IsNotAllowed}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Microphone.Words}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.WithoutCommand="True" Command="{Binding ChangeMicrophone}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Camera" Help="Only for face and hands">
+          <t:SettingsRow Title="Camera" app:Later.Works="True" Help="{Binding Camera.Help}">
             <t:Controls>
-              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
-              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always allowed" />
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+              <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" app:Row.IsThere="{Binding Camera.IsAllowed}" />
+              <t:Icon Data="{DynamicResource Icon.ErrorFilled}" Foreground="{DynamicResource Brush.Status.Error}" app:Row.IsThere="{Binding Camera.IsNotAllowed}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Camera.Words}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.WithoutCommand="True" Command="{Binding ChangeCamera}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Click and type in other apps" Help="So it can do what you say">
+          <t:SettingsRow Title="Click and type in other apps" app:Later.Works="True" Help="{Binding OtherApps}">
             <t:Controls>
               <t:Icon Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
               <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always allowed" />
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:NotYet.Tip="True" app:Later.IsHidden="True" />
             </t:Controls>
           </t:SettingsRow>
         </t:RowList>
@@ -52,19 +54,19 @@
     <t:Column>
       <t:Card Title="It always asks you first">
         <t:RowList>
-          <t:SettingsRow Title="Send, delete, pay, sign out or uninstall" Help="Needs your voice or a click, not a thumbs up">
+          <t:SettingsRow Title="Send, delete, pay, sign out or uninstall" app:Later.Works="True" app:Later.Title="Buttons like Send, Delete, Pay, Sign out or Uninstall" Help="Needs your voice or a click, not a thumbs up">
             <t:Controls Gap="{DynamicResource Gap.Tick}">
               <t:Icon Style="{DynamicResource Icon16}" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Status.Success}" />
               <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always asks" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Close a window" Help="You could lose work that isn’t saved">
+          <t:SettingsRow Title="Close a window" app:Later.Works="True" app:Later.Title="Close a window or a tab" Help="You could lose work that isn’t saved">
             <t:Controls Gap="{DynamicResource Gap.Tick}">
               <t:Icon Style="{DynamicResource Icon16}" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Status.Success}" />
               <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always asks" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Anything it isn’t sure it heard" Help="You can also say “stop” at any time">
+          <t:SettingsRow Title="Anything it isn’t sure it heard" app:Later.Works="True" app:Later.Title="A command it isn’t sure it heard" app:Later.Help="It asks, or does nothing. You can say “stop” at any time" Help="You can also say “stop” at any time">
             <t:Controls Gap="{DynamicResource Gap.Tick}">
               <t:Icon Style="{DynamicResource Icon16}" Data="{DynamicResource Icon.CheckOutlined}" Foreground="{DynamicResource Brush.Status.Success}" />
               <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always asks" />

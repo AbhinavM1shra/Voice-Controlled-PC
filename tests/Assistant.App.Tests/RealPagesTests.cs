@@ -25,7 +25,7 @@ public sealed class RealPagesTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     public static TheoryData<string> Places =>
-        ["settings/02-activity", "settings/03-features", "settings/04-general", "settings/05-dictation", "settings/06-your-words", "settings/07-face-and-hands", "settings/12-your-words-apps", "settings/13-your-words-fixes", "settings/14-your-words-my-phrases", "talk-key", "app-name", "import", "edit", "gestures"];
+        ["settings/02-activity", "settings/03-features", "settings/04-general", "settings/05-dictation", "settings/06-your-words", "settings/07-face-and-hands", "settings/08-permissions", "settings/12-your-words-apps", "settings/13-your-words-fixes", "settings/14-your-words-my-phrases", "talk-key", "app-name", "import", "edit", "gestures"];
 
     [Theory]
     [MemberData(nameof(Places))]
