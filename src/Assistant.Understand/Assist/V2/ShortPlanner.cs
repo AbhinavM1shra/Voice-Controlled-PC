@@ -64,6 +64,8 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
         Steps:
         open NAME - an app, or a folder of theirs (documents, downloads, pictures, music folder); also goes to a window under "Also open", hidden or not, by its app
+        site NAME - go to a website: its name or address as they said it (reddit, bbc.co.uk)
+        search WORDS - look it up on the website in front, else on the web
         last_app - back to the app they had in front before this one, or the one they hid, when they do not say which
         minimize NAME (hide it), maximize NAME (fill the screen), restore NAME (restore down, back to its normal size), close NAME (shut it) - that app's window. No NAME: the window in front
         click NAME - press something listed in "On screen", by its exact name
@@ -98,6 +100,8 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
         Steps on the PC:
         open NAME - an app, or a folder of theirs (documents, downloads, pictures, music folder); also goes to a window under "Also open", hidden or not, by its app. Only an app they name or the request needs; never to answer or to write
+        site NAME - go to a website: its name or address as they said it (reddit, bbc.co.uk)
+        search WORDS - look it up on the website in front, else on the web
         last_app - back to the app they had in front before this one, or the one they hid, when they do not say which
         minimize NAME (hide it), maximize NAME (fill the screen), restore NAME (restore down, back to its normal size), close NAME (shut it) - that app's window. No NAME: the window in front
         click NAME - press something listed in "On screen", by its exact name
@@ -353,6 +357,9 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
     private static readonly string[] MediaWords = ["play", "pause", "stop"]; // before StepWords, which is made from it
 
+    /// <summary>What people say for a step whose own word they do not use ("visit github.com": site).</summary>
+    private static readonly string[] SaidWords = [.. MediaWords, "visit"];
+
     /// <summary>
     /// The words that name a step on the page (<see cref="System"/>): what each line starts with, and what its key
     /// combinations do ("redo", "print", "screenshot"), with the words the media step is also taken by. A short
@@ -377,7 +384,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
     private static HashSet<string> ReadStepWords(bool withKeys)
     {
-        var words = new HashSet<string>(withKeys ? MediaWords : [], StringComparer.Ordinal);
+        var words = new HashSet<string>(withKeys ? SaidWords : [], StringComparer.Ordinal);
         foreach (var line in System.Split('\n').Select(l => l.Trim()).SkipWhile(l => l != "Steps:").Skip(1).TakeWhile(l => l.Length > 0))
         {
             var keys = line.StartsWith("keys ", StringComparison.Ordinal);
@@ -594,6 +601,9 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         var space = line.IndexOf(' ');
         var verb = (space < 0 ? line : line[..space]).TrimEnd(':').ToLowerInvariant();
         var rest = space < 0 ? "" : line[(space + 1)..].Trim();
+        // 23 Dec 2026 (bench, Qwen3-4B int8): a stray sign where the answer should end ("keys ctrl+v\u0752", "media next" and a
+        // note) in up to 8 of 64 answers. What these steps take is plain letters and digits, so nothing of theirs is lost.
+        if (PlainSteps.Contains(verb)) rest = rest.TrimEnd(Stray(rest)).Trim();
         var name = Name(rest);
         // "setting volume 50", "set mute on": the word before the step word.
         if (verb is "setting" or "set" && name.Split(' ')[0].ToLowerInvariant() is "volume" or "brightness" or "mute" or "media") return Line(rest);
@@ -662,6 +672,12 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
                 return [Call(SlmPlanner.Files, ("action", verb), ("name", Unquoted(name)))];
             case "rename" or "move" when name.Split('>', 2) is [var from, var to] && from.Trim().Length > 0 && to.Trim().Length > 0:
                 return [Call(SlmPlanner.Files, ("action", verb), ("name", Unquoted(from.Trim())), ("to", Unquoted(to.Trim())))];
+            // Websites (23 Dec 2026): the planner's go_to_website and search_page, which had no step word here ("go to
+            // youtube" was none, "open the bbc website" an app called "bbc website"; planner-web.yaml, 0 of 13).
+            case "site" or "website" or "visit" when name.Length > 0:
+                return [Call(SlmPlanner.GoToWebsite, ("address", name))];
+            case "search" when Query(rest) is { Length: > 0 } query:
+                return [Call(SlmPlanner.SearchPage, ("query", query))];
             case "ask":
                 return [Call(SlmPlanner.AskUser, ("question", rest.Length > 0 ? rest : "What should I do?"))];
             case "reply" or "answer" when ChatOn && rest.Length > 0:
@@ -702,6 +718,14 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
     /// <summary>A control or app name without the role the list shows after it ("Send (button)") or quotes.</summary>
     private static string Name(string text) => Unquoted(Role().Replace(text.Trim(), ""));
+
+    /// <summary>The steps that take a key, a style, a number or on/off: never the person's own words, which may be in any script.</summary>
+    private static readonly HashSet<string> PlainSteps = new(StringComparer.Ordinal) { "keys", "style", "media", "volume", "brightness", "mute", "scroll", "read" };
+
+    private static char[] Stray(string text) => [.. text.Where(c => !char.IsAscii(c)).Distinct()];
+
+    /// <summary>"for running shoes": the words to look for, without the "for" the model sometimes keeps.</summary>
+    private static string Query(string text) => Unquoted(text.StartsWith("for ", StringComparison.OrdinalIgnoreCase) ? text[4..] : text);
 
     private static string Unquoted(string text) =>
         text.Length > 1 && text[0] == '"' && text[^1] == '"' ? text[1..^1].Trim() : text.Trim();

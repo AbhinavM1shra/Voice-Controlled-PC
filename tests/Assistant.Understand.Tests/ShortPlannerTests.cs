@@ -189,7 +189,8 @@ public class ShortPlannerTests
         Assert.EndsWith("Said: turn it down a bit", one.UserPrompt, StringComparison.Ordinal);
         Assert.Contains("Send (button)", one.UserPrompt, StringComparison.Ordinal);
         // About 4 characters a token: the first planner's request is about 4,500 tokens.
-        Assert.True(one.SystemPrompt.Length + one.UserPrompt.Length + one.Turns.Sum(t => t.User.Length + t.Assistant.Length) < 6000);
+        // 6000 until 23 Dec 2026; the two website steps and their example are about 200 more (the median answer took no longer).
+        Assert.InRange(one.SystemPrompt.Length + one.UserPrompt.Length + one.Turns.Sum(t => t.User.Length + t.Assistant.Length), 1, 6300);
     }
 
     [Fact]

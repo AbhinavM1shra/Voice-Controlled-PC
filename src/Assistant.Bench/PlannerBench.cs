@@ -121,6 +121,7 @@ public static class PlannerBench
         var pipeline = new UnderstandPipeline(data, new ScriptedClock(10_000), assist: assist);
         if (c.Wrote is { Length: > 0 } wrote) pipeline.Escalation.ShortPlanner.JustWrote = _ => wrote;
         var planner = pipeline.Escalation.Planner;
+        words = Assistant.Understand.Text.SpokenAddress.Join(words, planner.WebEndings); // "amazon dot in" is amazon.in before block 6b asks
         var config = data.Config.Slm;
         var before = SlmRepairs.Total;
         var watch = Stopwatch.StartNew();
@@ -307,6 +308,7 @@ public static class PlannerBench
         SlmPlanner.SystemSet => $"{s.Text("property")}={Value(s, "value") ?? Value(s, "change")}",
         SlmPlanner.SystemGet => s.Text("property"),
         SlmPlanner.Open => s.Text("target"),
+        SlmPlanner.SearchPage => s.Text("query"),
         SlmPlanner.Reply => s.Text("question"),
         SlmPlanner.Compose => s.Text("what"),
         SlmPlanner.Rewrite => s.Text("how"),

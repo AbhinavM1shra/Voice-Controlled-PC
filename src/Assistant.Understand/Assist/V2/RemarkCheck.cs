@@ -18,6 +18,9 @@ public static class RemarkCheck
 
     public static readonly IReadOnlyList<(string User, string Assistant)> Turns =
     [
+        // 23 Dec 2026: "go to youtube" was a sure no. First in the list, where they change the rest least: of the 776 bench
+        // sentences (Qwen3-4B int8) 13 requests are stopped instead of 23, and as many remarks as before go through (88, 87).
+        ("go to reddit", "yes"), ("the news site was slow this morning", "no"),
         ("open the letter", "yes"), ("my sister opened a shop in town", "no"),
         ("it's too bright in here for my eyes", "yes"), ("the garden looks so bright this time of year", "no"),
         ("i can't hear the video", "yes"), ("the neighbours had a party last night", "no"),

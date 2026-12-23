@@ -1211,7 +1211,7 @@ public sealed partial class SlmEscalation
                 }
                 // 17 Dec 2026 (live run): open_app("Flipkart") failed, and the repair planned it again. Said plainly, for any name.
                 var problem = noApp
-                    ? $"{SlmPlanner.Describe(failed)} did not work: no app called \"{failed.Text("app")}\" is installed on this PC. If it is a website, go_to_website opens it"
+                    ? $"{SlmPlanner.Describe(failed)} did not work: no app called \"{failed.Text("app")}\" is installed on this PC. If it is a website, {(Short(image: null) ? "the site step" : SlmPlanner.GoToWebsite)} opens it"
                     : $"{SlmPlanner.Describe(failed)} did not work ({why})";
                 return await RepairAsync(run, problem, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             default:

@@ -40,6 +40,18 @@
 - {say: "go down a page", steps: "scroll down 5"}
 - {say: "up a bit", steps: "scroll up 2"}
 - {say: "look for the word invoice", steps: "keys ctrl+f\ntype invoice"}
+# Websites (23 Dec 2026): the site and search steps.
+- {say: "go to reddit", steps: "site reddit"}
+- {say: "take me to the netflix site", steps: "site netflix"}
+- {say: "open the guardian website", steps: "site guardian"}
+- {say: "head over to ebay.co.uk", steps: "site ebay.co.uk"}
+- {say: "go to ebay and look for a second hand bike", steps: "site ebay\nsearch second hand bike", core: true}
+- {say: "open firefox and go to reddit", steps: "open firefox\nsite reddit"}
+- {say: "fresh tab and then go to netflix", steps: "keys ctrl+t\nsite netflix"}
+- {say: "search for train times to leeds", steps: "search train times to leeds"}
+- {say: "look up bus times for tomorrow", steps: "search bus times for tomorrow"}
+- {say: "the netflix site keeps crashing", steps: "none"}
+- {say: "i looked for a bike on ebay last week", steps: "none"}
 - {say: "cancel what i just did", steps: "keys ctrl+z", core: true}
 - {say: "oops i didn't want that", steps: "keys ctrl+z"}
 - {say: "do it again i didn't mean to undo", steps: "keys ctrl+y"}
