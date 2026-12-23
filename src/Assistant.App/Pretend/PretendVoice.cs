@@ -33,6 +33,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
     }
 
+    public Task<CheckResult?> CheckAsync() => Task.FromResult<CheckResult?>(null);
+
     public IReadOnlyList<string> Lines => [];
 
     public void Note(string line)

@@ -41,6 +41,11 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void WokeUp() => Asked.Add("check");
 
+    /// <summary>What the next check finds.</summary>
+    public TaskCompletionSource<CheckResult?> Finds { get; set; } = new();
+
+    public Task<CheckResult?> CheckAsync() => Finds.Task;
+
     public IReadOnlyList<string> Lines => Noted;
 
     public List<string> Noted { get; } = [];

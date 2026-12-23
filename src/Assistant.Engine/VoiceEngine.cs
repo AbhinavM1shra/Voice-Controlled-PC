@@ -450,6 +450,9 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
 
     internal bool LongerRequests => _longerRequests;
 
+    /// <summary>Longer requests are on, and their model has answered since the start. Before that <see cref="CheckAsync"/> can't tell.</summary>
+    public bool AsksTheModel => _longerRequests && _parts?.Slm.HasAnswered == true;
+
     internal EngineHost Host => _host;
 
     /// <summary>What was started, in order, and what was stopped.</summary>

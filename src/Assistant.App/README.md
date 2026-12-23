@@ -31,6 +31,17 @@ something was not done, brings it back. Pause does the same as saying "go to sle
 Our own windows can be used by voice like any other app's: "click General", "show numbers", "scroll down", "close this
 window" (it hides, after a yes) and "open voice control".
 
+### What the pages change
+
+Everything goes through [LiveSettings.cs](LiveSettings.cs): it saves the setting, gives it to the engine, and says in the row when
+something is the matter. Most settings count at once. The rest needs a new start of the engine, about 5 seconds, which waits
+until nobody speaks: `VoiceSettings.StartedAs` in [IVoice.cs](Engine/IVoice.cs) says which. Face and hands only starts again for a
+face or a hand that it didn't look for before; single gestures, the camera and steadiness count at once.
+
+What the page Permissions promises is held to what the engine does by a test
+([SafetyLinesTests.cs](../../tests/Assistant.Voice.Tests/SafetyLinesTests.cs)). A new package has to be added to
+[Licences.cs](ViewModels/Licences.cs), or a test fails.
+
 ## Your files
 
 They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git. The console uses those marked with *, too.
@@ -58,8 +69,8 @@ it, which no other program gets.
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
-In the app, what is not connected yet is turned off and says "Coming later". General, Dictation, Your words and Activity
-work. With `--pretend` all of it can be tried.
+In the app, what is not connected yet is turned off and says "Coming later". All pages work, except for downloads (Features),
+answering Windows' own questions (Permissions) and updates. With `--pretend` all of it can be tried.
 
 ## Look at one screen
 

@@ -15,9 +15,6 @@ internal static class Later
 {
     public const string Words = "Coming later";
 
-    /// <summary>At the top of a page with nothing connected.</summary>
-    public const string Message = Words + ". This page shows examples and changes nothing yet.";
-
     /// <summary><c>app:Later.Works="True"</c> on a row: this one is connected, or only says something that is true.</summary>
     public static readonly DependencyProperty WorksProperty = DependencyProperty.RegisterAttached("Works", typeof(bool), typeof(Later));
 
@@ -53,14 +50,6 @@ internal static class Later
 
     public static bool GetIsHidden(DependencyObject o) => (bool)o.GetValue(IsHiddenProperty);
     public static void SetIsHidden(DependencyObject o, bool value) => o.SetValue(IsHiddenProperty, value);
-
-    /// <summary>Turns off everything on a page, with a message at its top.</summary>
-    public static SettingsPage TurnOff(SettingsPage page)
-    {
-        page.Message = Message;
-        if (page.Content is UIElement content) content.IsEnabled = false;
-        return page;
-    }
 
     /// <summary>Turns off what is not marked as working. A page's rows are all in its XAML file, so this finds each of them.</summary>
     public static SettingsPage TurnOffTheRest(SettingsPage page)

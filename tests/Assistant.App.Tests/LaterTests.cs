@@ -19,19 +19,8 @@ public sealed class LaterTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("settings/10-updates")]
-    public void A_page_with_nothing_connected_says_so_and_is_off(string screen) => Real(screen, stage =>
-    {
-        var page = Look.All<Pages.SettingsPage>(stage.View).Single();
-        Assert.Equal("Coming later. This page shows examples and changes nothing yet.", Look.All<Note>(page).First().Text);
-        Assert.NotEmpty(Controls(page));
-        Assert.All(Controls(page), c => Assert.False(c.IsEnabled, AutomationProperties.GetName(c)));
-        // The arrow keys can still scroll it.
-        Assert.True(Look.All<ScrollViewer>(page).First(s => s.Name == "Scroller").Focusable);
-    });
-
-    [Theory]
-    [InlineData("settings/01-home", "")]
+    [InlineData("settings/01-home", "Check again|Add names|Set up")]
+    [InlineData("settings/10-updates", "Open")]
     [InlineData("settings/03-features", "Longer requests|Face and hands|Dictation|Point and say “click this”|Lists and bold by voice")]
     [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
     [InlineData("settings/08-permissions", "Change|Change")]
@@ -63,7 +52,7 @@ public sealed class LaterTests : IDisposable
         Assert.DoesNotContain("Longer requests", texts);
         Assert.Empty(Look.All<ProgressBar>(stage.View));
         Assert.Contains($"Version {typeof(App).Assembly.GetName().Version!.ToString(3)}", texts);
-        Assert.All((string[])["Practise again", "Check again"], words =>
+        Assert.All((string[])["Practise again"], words =>
         {
             var button = Hands.Called(stage.View, words);
             Assert.Equal((false, (object)"Coming later", true), (button.IsEnabled, button.ToolTip, ToolTipService.GetShowOnDisabled(button)));

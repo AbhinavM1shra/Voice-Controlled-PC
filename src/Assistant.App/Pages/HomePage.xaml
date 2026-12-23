@@ -26,7 +26,7 @@
         </t:Buttons>
         <t:Buttons Margin="{DynamicResource Pad.Above}" Style="{StaticResource WhenStarted}">
           <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" app:Later.IsOff="True" />
-          <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.Tip="True" app:Later.IsOff="True" />
+          <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.WithoutCommand="True" Command="{Binding Voice.CheckAgain}" app:Row.CanChange="{Binding Voice.CanCheck}" />
         </t:Buttons>
       </t:Stack>
     </t:Banner>
@@ -35,11 +35,11 @@
       <t:Column>
         <t:Card Title="Get more from it">
           <t:RowList>
-            <t:SettingsRow Title="Add names it should know" Help="It gets names wrong more than other words">
+            <t:SettingsRow Title="Add names it should know" app:Later.Works="True" Help="It gets names wrong more than other words">
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add names" app:Go.To="settings/06-your-words" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Use your face and hands" Help="Optional. Needs a camera">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="Use your face and hands" app:Later.Works="True" Help="Optional. Needs a camera">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:NotYet.WithoutCommand="True" Command="{Binding SetUpFace}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

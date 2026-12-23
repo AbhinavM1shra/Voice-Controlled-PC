@@ -24,6 +24,6 @@
         </t:SettingsRow>
       </t:RowList>
     </t:Card>
-    <Button Style="{DynamicResource Button.Secondary}" Content="See all licences" app:NotYet.Tip="True" />
+    <Button Style="{DynamicResource Button.Secondary}" Content="See all licences" app:NotYet.WithoutCommand="True" Command="{Binding SeeLicences}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
   </t:Stack>
 </d:DialogView>

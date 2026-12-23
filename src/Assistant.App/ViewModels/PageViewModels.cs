@@ -15,16 +15,21 @@ internal sealed class HomeViewModel : Observable
     private readonly LiveSettings? _live;
 
     /// <param name="live">The real settings; null with pretend data.</param>
-    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live)
+    /// <param name="open">Opens another page.</param>
+    public HomeViewModel(PretendApp app, VoiceViewModel voice, LiveSettings? live, Action<string> open)
     {
         (_app, Voice, _live) = (app, voice, live);
         if (live is null) return;
+        SetUpFace = new RelayCommand(() => open("settings/07-face-and-hands"));
         live.ProblemChanged += () => Changed("");
         // The window can stay open the whole day.
         new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => Changed(nameof(Greeting)), Dispatcher.CurrentDispatcher).Start();
     }
 
     public VoiceViewModel Voice { get; }
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? SetUpFace { get; }
 
     /// <summary>What went wrong with the settings, if anything did.</summary>
     public string? Problem => _live?.Problem;
@@ -316,8 +321,10 @@ internal sealed class PrivacyViewModel : Observable
 }
 
 /// <summary>Updates: new versions, and help.</summary>
-internal sealed class UpdatesViewModel(PretendApp app)
+internal sealed class UpdatesViewModel(PretendApp app, bool isReal = false)
 {
+    public string AboutHelp => isReal ? $"Version {AppInfo.Version}, languages and licences" : "Version, languages and licences";
+
     public string Version => $"Version {app.Version}. {app.LastCheck}";
 
     public Switch UpdateByItself => app.UpdateByItself;
@@ -360,7 +367,10 @@ internal sealed class GesturesViewModel(GestureSwitches gestures)
 }
 
 /// <summary>About.</summary>
-internal sealed class AboutViewModel(PretendApp app)
+internal sealed class AboutViewModel(PretendApp app, bool isReal = false)
 {
-    public string Version => $"Version {app.Version}. Works in {app.Language}. Speech and camera stay on this PC.";
+    public string Version => $"Version {(isReal ? AppInfo.Version : app.Version)}. Works in {app.Language}. Speech and camera stay on this PC.";
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? SeeLicences { get; } = !isReal ? null : new RelayCommand<DependencyObject>(from => DialogWindow.Show(from, "licences", new LicencesView(), LicencesView.Size));
 }

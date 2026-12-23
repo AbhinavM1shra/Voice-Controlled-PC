@@ -192,9 +192,10 @@ public class OwnVoiceTests
             "import" => new ImportView { DataContext = new ImportViewModel(new WordList([new Word("Raunak", "rownak")], [new LeftOut("will", "“will” is an everyday word, so this would change it everywhere.")])) },
             "edit" => new EditWordView { DataContext = new EditWordViewModel(new Word("Raunak", "rownak"), lists) },
             "gestures" => new GesturesView { DataContext = new GesturesViewModel(new GestureSwitches(isReal: true)) },
+            "licences" => new LicencesView(),
             _ => throw new ArgumentException(name),
         };
         // As the app opens them.
-        return new DialogWindow(name switch { "edit" => "settings/15-edit-a-word", "gestures" => "settings/16-change-gestures", _ => name }, view, view switch { TalkKeyView => TalkKeyView.Size, AppNameView => AppNameView.Size, ImportView => ImportView.Size, _ => null });
+        return new DialogWindow(name switch { "edit" => "settings/15-edit-a-word", "gestures" => "settings/16-change-gestures", _ => name }, view, view switch { TalkKeyView => TalkKeyView.Size, AppNameView => AppNameView.Size, ImportView => ImportView.Size, LicencesView => LicencesView.Size, _ => null });
     }
 }

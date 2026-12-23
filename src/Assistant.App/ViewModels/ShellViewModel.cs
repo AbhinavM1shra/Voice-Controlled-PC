@@ -33,7 +33,7 @@ internal sealed class ShellViewModel : Observable
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live) })),
+                new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live, screen => Open(screen)) })),
                 new("Activity", "settings/02-activity", "Icon.History", () => Part(new ActivityPage { DataContext = new ActivityViewModel(voice.Activity, settings) })),
             ]),
             new("Set it up",
@@ -48,7 +48,7 @@ internal sealed class ShellViewModel : Observable
             [
                 new("Permissions", "settings/08-permissions", "Icon.Shield", () => Part(new PermissionsPage { DataContext = new PermissionsViewModel(app, voice.Permissions) })),
                 new("Privacy", "settings/09-privacy", "Icon.Lock", () => Part(new PrivacyPage { DataContext = new PrivacyViewModel(app, settings, voice, live) })),
-                new("Updates", "settings/10-updates", "Icon.Update", () => Example(new UpdatesPage { DataContext = new UpdatesViewModel(app) })),
+                new("Updates", "settings/10-updates", "Icon.Update", () => Part(new UpdatesPage { DataContext = new UpdatesViewModel(app, isReal) })),
             ]),
         ];
         // Nobody signs in yet, so there is no person to show.
@@ -60,9 +60,8 @@ internal sealed class ShellViewModel : Observable
         _current.IsCurrent = true;
         ToggleMenu = new RelayCommand(() => IsMenuHidden = !IsMenuHidden);
 
-        // A page of which a part works, and one that only shows how it will be.
+        // What is not connected yet is turned off, and says so.
         SettingsPage Part(SettingsPage page) => isReal ? Later.TurnOffTheRest(page) : page;
-        SettingsPage Example(SettingsPage page) => isReal ? Later.TurnOff(page) : page;
     }
 
     /// <summary>What the pages show. The windows that open on top need it too.</summary>

@@ -18,6 +18,7 @@ internal sealed class VoiceViewModel : Observable
         Now = voice.Now;
         TryAgain = new RelayCommand(voice.TryAgain);
         PauseOrResume = new RelayCommand(() => voice.Pause(!Now.IsPaused));
+        CheckAgain = voice.IsPretend ? null : new RelayCommand(() => _ = CheckAsync());
         ShowOrHideBar = new RelayCommand(() => voice.ShowBar(!Now.IsBarShown));
         var window = Dispatcher.CurrentDispatcher;
         // Never Invoke: whoever brings the news would wait for the window.
@@ -41,6 +42,7 @@ internal sealed class VoiceViewModel : Observable
     public string Text => Now switch
     {
         { Words.Length: > 0 } => Now.Words,
+        { IsRunning: true } when _checked.Length > 0 => _checked,
         { State: VoiceState.Starting } => "This takes a few seconds.",
         { State: VoiceState.Ready, HandsFree: true } => $"Just say what you need. You don’t have to hold {Now.TalkKey}.",
         { State: VoiceState.Ready } => $"Hold {Now.TalkKey} and say what you need.",
@@ -63,6 +65,46 @@ internal sealed class VoiceViewModel : Observable
 
     public ICommand PauseOrResume { get; }
 
+    /// <summary>Uses each part once and says how it went, on Home. Null with pretend data.</summary>
+    public ICommand? CheckAgain { get; }
+
+    public bool CanCheck => !_checking && Now is { IsRunning: true, IsRestarting: false };
+
+    /// <summary>The check is over, and <see cref="Text"/> says how it went.</summary>
+    public event Action? HasChecked;
+
+    private string _checked = "";
+    private bool _checking;
+
+    private async Task CheckAsync()
+    {
+        if (!CanCheck) return;
+        (_checking, _checked) = (true, "Checking. This takes a few seconds.");
+        Changed("");
+        var found = await _voice.CheckAsync();
+        (_checking, _checked) = (false, found is null ? "" : Words(found));
+        Changed("");
+        if (found is not null) HasChecked?.Invoke();
+    }
+
+    private static string Words(CheckResult found)
+    {
+        var each = string.Join(" ", (string[])
+        [
+            $"Microphone: {(found.Microphone ? "works" : "doesn’t answer")}.",
+            $"Talk key: {(found.TalkKey ? "works" : "doesn’t answer")}.",
+            $"Longer requests: {found.LongerRequests switch { true => "work", false => "don’t answer", _ => "not in use" }}.",
+            .. found.Camera switch
+            {
+                Permission.Allowed => (string[])["Camera: allowed."],
+                Permission.TurnedOff => ["Camera: turned off in Windows."],
+                Permission.BlockedByCompany => ["Camera: blocked by your company."],
+                _ => [],
+            },
+        ]);
+        return found.AllAnswer ? each : $"{each} It starts again to fix that.";
+    }
+
     public string BarName => Now.IsBarShown ? "Hide the bar" : "Show the bar";
 
     public ICommand ShowOrHideBar { get; }
@@ -75,6 +117,8 @@ internal sealed class VoiceViewModel : Observable
     private void Refresh()
     {
         if (Now == _voice.Now) return;
+        // It said how it was then. A new start is another moment.
+        if (!_checking && Now.State != _voice.Now.State) _checked = "";
         Now = _voice.Now;
         // Everything here comes from it.
         Changed("");

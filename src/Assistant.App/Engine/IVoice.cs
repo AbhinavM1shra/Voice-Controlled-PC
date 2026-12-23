@@ -141,6 +141,16 @@ internal enum MicrophoneHears
     Nothing,
 }
 
+/// <summary>What "Check again" found. Each part was really used a moment ago.</summary>
+/// <param name="Microphone">It gives sound.</param>
+/// <param name="TalkKey">A tap of the key arrives.</param>
+/// <param name="LongerRequests">The language model answers; null: longer requests are off.</param>
+/// <param name="Camera">What Windows says about the camera. It is not opened for this.</param>
+internal sealed record CheckResult(bool Microphone, bool TalkKey, bool? LongerRequests, Permission Camera)
+{
+    public bool AllAnswer => Microphone && TalkKey && LongerRequests != false;
+}
+
 /// <summary>Things to say that belong together.</summary>
 internal sealed record SayGroup(string Title, IReadOnlyList<SayItem> Items);
 
@@ -173,6 +183,12 @@ internal interface IVoice
 
     /// <summary>The PC was asleep. The engine is checked, and starts again when a part of it no longer answers.</summary>
     void WokeUp();
+
+    /// <summary>
+    /// Uses each part once and says which of them answer, within half a minute. When one doesn't, the engine starts again, as after
+    /// sleep. Null: voice control does not run.
+    /// </summary>
+    Task<CheckResult?> CheckAsync();
 
     /// <summary>The last lines the engine has printed, the oldest first. They hold spoken words: never write them to a file.</summary>
     IReadOnlyList<string> Lines { get; }

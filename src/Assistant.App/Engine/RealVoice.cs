@@ -197,6 +197,18 @@ internal sealed class RealVoice : IVoice
         });
     }
 
+    public Task<CheckResult?> CheckAsync() => Task.Run<CheckResult?>(async () =>
+    {
+        var engine = _engine;
+        if (IsStopping || engine.State != EngineState.Ready) return null;
+        var silent = await Check(engine).ConfigureAwait(false);
+        var camera = (await Permissions.LookAsync().ConfigureAwait(false)).Camera;
+        if (IsStopping || engine != _engine) return null; // another one runs by now
+        if (silent.Count > 0) Do(() => RestartAsync(anyway: true));
+        // The engine's own names for its parts.
+        return new CheckResult(!silent.Contains("the microphone"), !silent.Contains("the talk key"), engine.AsksTheModel ? !silent.Contains("the language model") : null, camera);
+    });
+
     public void Note(string line) => Keep(line);
 
     /// <summary>

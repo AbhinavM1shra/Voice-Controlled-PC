@@ -1,0 +1,136 @@
+using System.Text.RegularExpressions;
+using System.Windows.Controls;
+using Assistant.App.Dialogs;
+using Assistant.App.Engine;
+using Assistant.App.Screens;
+using Assistant.App.ViewModels;
+using Assistant.Theme;
+using Assistant.Voice;
+using static Assistant.App.Tests.Hands;
+
+namespace Assistant.App.Tests;
+
+/// <summary>Part A, step 6: "Check again" and "Set up" on Home, and About with the licences.</summary>
+public sealed class HomeTests() : PageTest("settings/01-home")
+{
+    [Theory]
+    [InlineData(true, true, true, nameof(Permission.Allowed), "Microphone: works. Talk key: works. Longer requests: work. Camera: allowed.")]
+    [InlineData(true, true, null, nameof(Permission.TurnedOff), "Microphone: works. Talk key: works. Longer requests: not in use. Camera: turned off in Windows.")]
+    [InlineData(false, true, false, nameof(Permission.BlockedByCompany), "Microphone: doesn’t answer. Talk key: works. Longer requests: don’t answer. Camera: blocked by your company. It starts again to fix that.")]
+    [InlineData(true, false, null, nameof(Permission.Unknown), "Microphone: works. Talk key: doesn’t answer. Longer requests: not in use. It starts again to fix that.")]
+    public void Check_again_says_each_result(bool microphone, bool key, bool? model, string camera, string words) => Page((page, voice) =>
+    {
+        var check = Called(page, "Check again");
+        Click(check);
+        Assert.Equal((false, true), (check.IsEnabled, Says(page, "Checking. This takes a few seconds.")));
+        voice.Finds.SetResult(new CheckResult(microphone, key, model, Enum.Parse<Permission>(camera)));
+        Wait(() => Says(page, words));
+        Assert.True(check.IsEnabled);
+        // The next news is about another moment.
+        voice.Now = voice.Now with { State = VoiceState.Paused, IsPaused = true };
+        Stage.Wait();
+        voice.Now = voice.Now with { State = VoiceState.Ready, IsPaused = false };
+        Stage.Wait();
+        Assert.True(Says(page, "Hold Right Shift and say what you need."));
+    });
+
+    [Fact]
+    public void It_can_only_be_checked_while_it_runs() => Page((page, voice) =>
+    {
+        Assert.True(Called(page, "Check again").IsEnabled);
+        voice.Now = voice.Now with { IsRestarting = true };
+        Stage.Wait();
+        Assert.False(Called(page, "Check again").IsEnabled);
+        voice.Now = voice.Now with { IsRestarting = false, State = VoiceState.Starting };
+        Stage.Wait();
+        Assert.False(Called(page, "Check again").IsEnabled);
+    });
+
+    /// <summary>A part that doesn't answer is what a new start helps against, as after sleep.</summary>
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("the microphone", 2)]
+    public async Task The_engine_starts_again_when_a_part_does_not_answer(string silent, int starts)
+    {
+        var started = 0;
+        var voice = new RealVoice((_, print) =>
+        {
+            started++;
+            return VoiceTests.Made(print, _ => Task.CompletedTask);
+        }, new VoiceSettings()) { IsBusy = _ => false, Check = _ => Task.FromResult<IReadOnlyList<string>>(silent.Length > 0 ? [silent] : []) };
+        Assert.Null(await voice.CheckAsync()); // it doesn't run yet
+        voice.Start();
+        await VoiceTests.Until(() => voice.Now.State == VoiceState.Ready);
+        var found = (await voice.CheckAsync())!;
+        Assert.Equal((silent.Length == 0, true, (bool?)null), (found.Microphone, found.TalkKey, found.LongerRequests));
+        await VoiceTests.Until(() => started == starts && voice.Now is { State: VoiceState.Ready, IsRestarting: false });
+        await voice.StopAsync();
+        Assert.Equal(starts, started);
+    }
+
+    [Fact]
+    public void Set_up_opens_the_page_face_and_hands()
+    {
+        MainView? main = null;
+        Page((page, _) =>
+        {
+            Click(Called(page, "Set up"));
+            Stage.Wait();
+            Assert.Equal("settings/07-face-and-hands", main!.Shell.Current.Screen);
+        }, opened: (view, _) => main = view);
+    }
+
+    [Fact]
+    public void About_has_the_real_version_and_every_licence()
+    {
+        var show = Windows.ShowOnTop;
+        var opened = new List<string>();
+        try
+        {
+            Windows.ShowOnTop = window =>
+            {
+                opened.Add(window.Title);
+                InWindow(window, () =>
+                {
+                    var texts = Look.All<TextBlock>((System.Windows.DependencyObject)window.Content).Select(t => t.Text).ToList();
+                    if (window.Title == "About")
+                    {
+                        Assert.Contains(texts, t => t.StartsWith($"Version {AppInfo.Version}.", StringComparison.Ordinal));
+                        Assert.Contains("Parakeet TDT 0.6B v2 by NVIDIA", texts);
+                        Click(Called((System.Windows.FrameworkElement)window.Content, "See all licences"));
+                        return;
+                    }
+                    foreach (var made in Licences.Models.Concat(Licences.Libraries)) Assert.Contains(made.Name, texts);
+                    Assert.Contains(texts, t => t.Contains("creativecommons.org/licenses/by/4.0", StringComparison.Ordinal) && t.Contains("NVIDIA", StringComparison.Ordinal));
+                    Assert.Contains(texts, t => t.Contains("Permission is hereby granted, free of charge", StringComparison.Ordinal));
+                });
+            };
+            Page((page, _) => Click(Called(page, "Open")), other: "settings/10-updates");
+            Assert.Equal(["About", "Licences"], opened);
+        }
+        finally
+        {
+            Windows.ShowOnTop = show;
+        }
+    }
+
+    /// <summary>A package that is added later has to be in the list.</summary>
+    [Fact]
+    public void Every_package_has_its_maker_in_the_licences()
+    {
+        var names = new Dictionary<string, string>
+        {
+            ["FlaUI.UIA3"] = "FlaUI", ["Microsoft.Windows.CsWin32"] = "C#/Win32", ["NAudio.Core"] = "NAudio", ["NAudio.Wasapi"] = "NAudio", ["OpenVINO.CSharp.API"] = "OpenVINO.CSharp.API",
+            ["OpenVINO.runtime.win"] = "OpenVINO", ["YamlDotNet"] = "YamlDotNet", ["org.k2fsa.sherpa.onnx"] = "sherpa-onnx",
+            ["System.Drawing.Common"] = ".NET and WPF", ["System.Management"] = ".NET and WPF", ["System.Security.Cryptography.ProtectedData"] = ".NET and WPF",
+        };
+        var used = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src"), "*.csproj", SearchOption.AllDirectories)
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), "PackageReference Include=\"([^\"]+)\"").Select(m => m.Groups[1].Value)).Distinct().ToList();
+        Assert.NotEmpty(used);
+        Assert.All(used, package => Assert.Contains(names.GetValueOrDefault(package, package), Licences.Libraries.Select(l => l.Name)));
+        Assert.All(Licences.Models.Concat(Licences.Libraries), made => Assert.Contains(made.Licence, Licences.Texts.Select(t => t.Name)));
+        Assert.All(Licences.Texts, text => Assert.InRange(text.Text.Length, 300, 20_000));
+    }
+
+    private static bool Says(System.Windows.DependencyObject page, string words) => Look.All<TextBlock>(page).Any(t => t.IsVisible && t.Text == words);
+}

@@ -1,0 +1,5 @@
+The speech model "parakeet-tdt-0.6b-v2" was made by NVIDIA and is shared under the Creative Commons Attribution 4.0 International licence. The whole licence is at https://creativecommons.org/licenses/by/4.0/legalcode
+
+The model is at https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+
+It was changed: the k2-fsa project converted it to ONNX with smaller numbers (int8), for sherpa-onnx. NVIDIA has not approved this app or the change. The model comes without any warranty.

@@ -24,6 +24,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Licences\*.txt" LogicalName="Assistant.App.Licences.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Assistant.Engine\Assistant.Engine.csproj" />
     <ProjectReference Include="..\Assistant.Theme\Assistant.Theme.csproj" />
   </ItemGroup>
