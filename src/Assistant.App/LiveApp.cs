@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Saved;
@@ -20,7 +21,9 @@ internal sealed class LiveApp
     private readonly Action<bool> _end;
     private readonly MainWindow _window;
     private readonly TrayIcon _tray;
+    private readonly WakeWatch _wake;
     private bool _quitting;
+    private bool _sayingAnError;
 
     /// <param name="copy">Tells when the app is opened again.</param>
     /// <param name="end">Ends the program. False: the engine has not stopped in time, and the program has to end anyway.</param>
@@ -44,6 +47,12 @@ internal sealed class LiveApp
         State.PropertyChanged += (_, _) => ShowState();
         ShowState();
         Colors.Changed += OnColorsChanged;
+        _wake = new WakeWatch(_voice.WokeUp);
+        Application.Current.DispatcherUnhandledException += OnWindowError;
+        Application.Current.SessionEnding += OnWindowsEnds;
+#if DEBUG
+        LinesWindow.Attach(_window, _voice);
+#endif
         var ours = _window.Dispatcher;
         if (_copy is not null) _copy.Opened += () => ours.BeginInvoke(Open);
         _voice.OpenAsked += () => ours.BeginInvoke(Open);
@@ -51,6 +60,12 @@ internal sealed class LiveApp
 
     /// <summary>The engine gets this long to stop.</summary>
     public TimeSpan LongestStop { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>The same when Windows shuts down: it waits only a few seconds for any program.</summary>
+    public TimeSpan LongestStopWithWindows { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>How an error is shown. The tests put something else here, so that no message appears.</summary>
+    internal static Action<string> Tell { get; set; } = words => MessageBox.Show(words, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
 
     internal MainWindow Window => _window;
 
@@ -75,15 +90,55 @@ internal sealed class LiveApp
     public async void Quit()
     {
         if (_quitting) return;
+        var stopped = Leave();
+        _end(await Task.WhenAny(stopped, Task.Delay(LongestStop)) == stopped);
+    }
+
+    /// <summary>Takes everything from the screen and begins to stop the rest; done when it has stopped.</summary>
+    private Task Leave()
+    {
         _quitting = true;
         RememberPlace();
         // Whoever opens the app again from here on gets a new one.
         _copy?.Dispose();
         Colors.Changed -= OnColorsChanged;
+        Application.Current.DispatcherUnhandledException -= OnWindowError;
+        Application.Current.SessionEnding -= OnWindowsEnds;
+        _wake.Dispose();
         _tray.Dispose();
         foreach (var window in Application.Current.Windows.Cast<Window>().ToList()) window.Hide();
-        var stopped = Task.WhenAll(_voice.StopAsync(), _settings.Saved);
-        _end(await Task.WhenAny(stopped, Task.Delay(LongestStop)) == stopped);
+        return Task.WhenAll(_voice.StopAsync(), _settings.Saved);
+    }
+
+    /// <summary>
+    /// Windows shuts down, or the user signs out. When this returns the app ends, whatever is left: Windows takes the model server
+    /// and the keyboard hook away with it. Until then the window's thread goes on, because the engine may need it to stop.
+    /// </summary>
+    internal void OnWindowsEnds(object sender, SessionEndingCancelEventArgs e)
+    {
+        if (_quitting) return;
+        var stopped = Leave();
+        var waiting = new DispatcherFrame();
+        _ = Task.WhenAny(stopped, Task.Delay(LongestStopWithWindows)).ContinueWith(_ => waiting.Continue = false, TaskScheduler.Default);
+        Dispatcher.PushFrame(waiting);
+    }
+
+    /// <summary>An error in a window: it is said, and voice goes on. Only one message at a time, because one error can bring many.</summary>
+    private void OnWindowError(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        _voice.Note($"  ! in a window: {e.Exception}");
+        if (_sayingAnError) return;
+        _sayingAnError = true;
+        try
+        {
+            var voice = State.IsRunning ? $" {AppInfo.Name} is still on." : "";
+            Tell($"Something went wrong in this window.{voice}{Environment.NewLine}{Environment.NewLine}{e.Exception.Message}");
+        }
+        finally
+        {
+            _sayingAnError = false;
+        }
     }
 
     /// <summary>What the pages show that are not connected yet. The person in the design is not among it: nobody is signed in.</summary>
@@ -127,6 +182,7 @@ internal sealed class LiveApp
             VoiceState.Paused => (TrayState.Paused, "paused"),
             VoiceState.Starting => (TrayState.Paused, "starting…"),
             VoiceState.CantHear => (TrayState.Wrong, "it can’t hear you"),
+            VoiceState.Broken => (TrayState.Wrong, "it has stopped"),
             _ => (TrayState.Wrong, "it didn’t start"),
         };
         _tray.Show(state, $"{AppInfo.Name}: {words}");

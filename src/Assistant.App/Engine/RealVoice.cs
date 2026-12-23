@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Threading;
 using Assistant.Voice;
 
@@ -25,6 +26,7 @@ internal sealed class RealVoice : IVoice
     private VoiceSettings _wanted;
     private WentBack? _wentBack;
     private bool _restarting;
+    private int _checking;
     private int _changes;
     private Task _work = Task.CompletedTask;
     private bool _stopping;
@@ -73,6 +75,12 @@ internal sealed class RealVoice : IVoice
     /// <summary>Two changes within this time are one new start.</summary>
     public TimeSpan Quiet { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long after waking up the engine is checked.</summary>
+    internal TimeSpan AfterSleep { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>Which parts no longer answer. The tests say it themselves.</summary>
+    internal Func<VoiceEngine, Task<IReadOnlyList<string>>> Check { get; init; } = engine => engine.CheckAsync();
+
     /// <summary>Whether something is going on that a new start would cut off. The tests say it themselves.</summary>
     internal Func<VoiceEngine, bool> IsBusy { get; init; } = engine => engine.IsBusy;
 
@@ -82,7 +90,6 @@ internal sealed class RealVoice : IVoice
 
     public event Action? OpenAsked;
 
-    /// <summary>The engine's last lines, the oldest first.</summary>
     public IReadOnlyList<string> Lines
     {
         get
@@ -95,9 +102,48 @@ internal sealed class RealVoice : IVoice
 
     public void TryAgain() => Do(async () =>
     {
-        if (Now.State != VoiceState.Failed) return; // pressed twice
-        if (Renew(Wanted)) await StartAsync().ConfigureAwait(false);
+        if (Now.State is not (VoiceState.Failed or VoiceState.Broken)) return; // pressed twice
+        var paused = Now.IsPaused; // it stays quiet when the user had asked for that
+        await _engine.DisposeAsync().ConfigureAwait(false);
+        if (!Renew(Wanted)) return;
+        await StartAsync().ConfigureAwait(false);
+        if (paused) _engine.SetPaused(true);
     });
+
+    public void WokeUp()
+    {
+        // Windows can say it more than once.
+        if (Interlocked.Exchange(ref _checking, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                // Windows, the microphone and the graphics chip need a moment themselves.
+                await Task.Delay(AfterSleep).ConfigureAwait(false);
+                if (Now.State == VoiceState.Broken) TryAgain();
+                var engine = _engine;
+                if (IsStopping || engine.State != EngineState.Ready) return;
+                var silent = await Check(engine).ConfigureAwait(false);
+                if (silent.Count > 0 && engine == _engine) Do(() => RestartAsync(anyway: true));
+            }
+            catch (Exception e)
+            {
+                Note($"  ! the check after sleep: {e.GetType().Name}: {e.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref _checking, 0);
+            }
+        });
+    }
+
+    public void Note(string line) => Keep(line);
+
+    /// <summary>
+    /// An error on a thread that nothing has caught; the windows' own thread is not one of them. Without this it would end the
+    /// app. Now it is said on Home and in the icon, and the engine is stopped.
+    /// </summary>
+    public void OnError(Exception e) => _engine.OnError(e);
 
     public void Pause(bool on) => Do(() =>
     {
@@ -126,7 +172,7 @@ internal sealed class RealVoice : IVoice
         _ = Task.Run(async () =>
         {
             await Task.Delay(Quiet).ConfigureAwait(false);
-            if (change == Volatile.Read(ref _changes)) Do(RestartAsync);
+            if (change == Volatile.Read(ref _changes)) Do(() => RestartAsync());
         });
     }
 
@@ -183,23 +229,25 @@ internal sealed class RealVoice : IVoice
     /// Stops the engine and starts one with the settings that are wanted now. When that one does not start, the settings before
     /// it come back, with the reason.
     /// </summary>
-    private async Task RestartAsync()
+    /// <param name="anyway">Also with the same settings: a part of the engine no longer answers.</param>
+    private async Task RestartAsync(bool anyway = false)
     {
         var before = _running;
         WentBack? back = null;
         // Changed back meanwhile, or it does not run: then "Try again" takes the new settings.
-        if (!Wanted.NeedsRestartFrom(before) || _engine.State != EngineState.Ready) return;
+        if (!(anyway || Wanted.NeedsRestartFrom(before)) || _engine.State != EngineState.Ready) return;
         lock (_gate) _restarting = true;
         Update(_engine);
         try
         {
-            await IdleAsync().ConfigureAwait(false);
-            if (!Wanted.NeedsRestartFrom(before) || IsStopping) return;
+            // What no longer answers may also never end what it does.
+            await IdleAsync(anyway ? TimeSpan.FromSeconds(10) : Timeout.InfiniteTimeSpan).ConfigureAwait(false);
+            if (!(anyway || Wanted.NeedsRestartFrom(before)) || IsStopping) return;
             var paused = _engine.Paused;
             await _engine.DisposeAsync().ConfigureAwait(false);
             if (!Renew(Wanted)) return;
             await StartAsync().ConfigureAwait(false);
-            if (_engine is { State: EngineState.Failed, Problem: var problem })
+            if (_engine is { State: EngineState.Failed, Problem: var problem } && _running.NeedsRestartFrom(before))
             {
                 lock (_gate) _wanted = _wanted with { IgnoreOthers = before.IgnoreOthers, FaceAndHands = before.FaceAndHands };
                 if (!Renew(Wanted)) return;
@@ -217,10 +265,11 @@ internal sealed class RealVoice : IVoice
         }
     }
 
-    /// <summary>Nobody speaks, and nothing is being done or asked, for a third of a second.</summary>
-    private async Task IdleAsync()
+    /// <summary>Nobody speaks, and nothing is being done or asked, for a third of a second; or it has taken too long.</summary>
+    private async Task IdleAsync(TimeSpan longest)
     {
-        for (var quiet = 0; quiet < 3 && !IsStopping && _engine.State == EngineState.Ready; quiet = IsBusy(_engine) ? 0 : quiet + 1)
+        var since = Stopwatch.StartNew();
+        for (var quiet = 0; quiet < 3 && !IsStopping && (longest == Timeout.InfiniteTimeSpan || since.Elapsed < longest) && _engine.State == EngineState.Ready; quiet = IsBusy(_engine) ? 0 : quiet + 1)
             await Task.Delay(100).ConfigureAwait(false);
     }
 
@@ -279,13 +328,22 @@ internal sealed class RealVoice : IVoice
             _work = Task.Run(async () =>
             {
                 await before.ConfigureAwait(false);
-                if (!IsStopping) await work().ConfigureAwait(false);
+                try
+                {
+                    if (!IsStopping) await work().ConfigureAwait(false);
+                }
+                catch (Exception e)
+                {
+                    // What is asked after this must still be done.
+                    Note($"  ! {e.GetType().Name}: {e.Message}");
+                }
             });
         }
     }
 
     private void Update(VoiceEngine engine)
     {
+        bool broken;
         lock (_gate)
         {
             // What an engine says while it stops is no news: it stops because the app ends, or another one takes its place.
@@ -296,9 +354,12 @@ internal sealed class RealVoice : IVoice
             // What it has changed itself is wanted by the user, also after a new start.
             if (now.HandsFree != Now.HandsFree) _wanted = _wanted with { HandsFree = now.HandsFree };
             if (now.IsBarShown != Now.IsBarShown && now.IsRunning) _wanted = _wanted with { IsBarShown = now.IsBarShown };
+            broken = now.State == VoiceState.Broken && Now.State != VoiceState.Broken;
             Now = now;
         }
         Changed?.Invoke();
+        // "It has stopped" is to be true of all of it: the talk key belongs to the other programs again.
+        if (broken) Do(() => engine.DisposeAsync().AsTask());
     }
 
     private VoiceNow Look(VoiceEngine engine)
@@ -308,12 +369,13 @@ internal sealed class RealVoice : IVoice
         {
             // With a new setting: the old one is tried next, and only when that fails too it is worth saying.
             EngineState.Failed => _restarting ? VoiceState.Starting : VoiceState.Failed,
+            EngineState.Ready when problem is { Kind: EngineProblemKind.Stopped } => _restarting ? VoiceState.Starting : VoiceState.Broken,
             EngineState.Ready when problem is not null => VoiceState.CantHear,
             EngineState.Ready when engine.Paused => VoiceState.Paused,
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack);
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack);
     }
 
     private void Keep(string line)

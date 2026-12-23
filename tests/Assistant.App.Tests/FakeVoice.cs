@@ -39,6 +39,14 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void TryAgain() => Asked.Add("try again");
 
+    public void WokeUp() => Asked.Add("check");
+
+    public IReadOnlyList<string> Lines => Noted;
+
+    public List<string> Noted { get; } = [];
+
+    public void Note(string line) => Noted.Add(line);
+
     public void Pause(bool on) => Asked.Add(on ? "pause" : "resume");
 
     /// <summary>The settings it was given, in order.</summary>

@@ -236,6 +236,52 @@ public class EngineTests
         Assert.Equal(problem is null ? null : new EngineProblem(EngineProblemKind.NoMicrophone, problem), EngineParts.MicrophoneProblem(new CaptureStatus(state, "Microphone", null, detail)));
 
     [Fact]
+    public void The_end_of_his_part_with_an_error_is_not_the_same_as_no_microphone()
+    {
+        Assert.Equal(new EngineProblem(EngineProblemKind.Stopped, "It no longer listens. Pipeline error: no memory"),
+            EngineParts.MicrophoneProblem(new CaptureStatus(MicrophoneState.Stopped, null, null, "Pipeline error: no memory")));
+        Assert.Null(EngineParts.MicrophoneProblem(new CaptureStatus(MicrophoneState.Stopped, "a.wav", null, "End of file")));
+    }
+
+    [Fact]
+    public async Task An_error_that_nothing_caught_is_its_problem_until_it_stops()
+    {
+        var printed = new List<string>();
+        var engine = new VoiceEngine(new VoiceOptions { LogPath = null, StartSlm = false }, new EngineHost { Print = printed.Add }, (_, _, _) => Task.FromResult<EngineParts?>(null));
+        await engine.StartAsync();
+        engine.OnError(new InvalidOperationException("The disk is full."));
+        Assert.Equal((EngineState.Ready, new EngineProblem(EngineProblemKind.Stopped, "There was an error. The disk is full.")), (engine.State, engine.Problem));
+        Assert.Contains("InvalidOperationException", Assert.Single(printed));
+        Assert.Empty(await engine.CheckAsync()); // it has no parts here
+        await engine.DisposeAsync();
+    }
+
+    /// <summary>After sleep: a tap of the talk key arrives, or it doesn't. The tap is made up here.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_talk_key_answers_when_a_tap_of_it_arrives(bool arrives)
+    {
+        var activation = new VoicePc.Activation.ActivationController();
+        var tapped = new List<int>();
+        Assert.Equal(arrives, await TalkKeyCheck.ArrivesAsync(activation, "F9", key =>
+        {
+            tapped.Add(key);
+            if (!arrives) return;
+            activation.TalkKeyDown(TimeSpan.Zero, false);
+            activation.TalkKeyUp(TimeSpan.Zero);
+        }));
+        Assert.Equal([0x78], tapped);
+
+        // Held by the user: that is an answer, too. And Caps Lock is never tapped, because it would change what is typed.
+        activation.TalkKeyDown(TimeSpan.Zero, false);
+        Assert.True(await TalkKeyCheck.ArrivesAsync(activation, "F9", tapped.Add));
+        activation.TalkKeyUp(TimeSpan.Zero);
+        Assert.True(await TalkKeyCheck.ArrivesAsync(activation, "CapsLock", tapped.Add));
+        Assert.Single(tapped);
+    }
+
+    [Fact]
     public async Task What_was_switched_is_in_the_options_for_the_next_engine()
     {
         var engine = Engine((_, _) => Task.CompletedTask, new VoiceOptions { TalkKey = "F9" });

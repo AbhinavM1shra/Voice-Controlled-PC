@@ -22,6 +22,7 @@ public class VoiceTests
         { nameof(VoiceState.CantHear), Engine, "It can’t hear you", Engine },
         { nameof(VoiceState.Paused), "", "Paused", "Say “wake up” or press Resume." },
         { nameof(VoiceState.Failed), Engine, "Voice control didn’t start", Engine },
+        { nameof(VoiceState.Broken), Engine, "Voice control has stopped", Engine },
     };
 
     [Theory]
@@ -38,7 +39,7 @@ public class VoiceTests
         var texts = Look.All<TextBlock>(stage.View).Select(t => t.Text).ToList();
         Assert.Contains(title, texts);
         Assert.Contains(text, texts);
-        var failed = state == nameof(VoiceState.Failed);
+        var failed = state is nameof(VoiceState.Failed) or nameof(VoiceState.Broken);
         Assert.Equal(failed ? ["Try again"] : ["Practise again", "Check again"], Look.All<Button>(stage.View).Select(b => b.Content as string).Where(c => c?.EndsWith(" again", StringComparison.Ordinal) == true));
         if (failed) Click(Called(stage.View, "Try again"));
         Assert.Equal(failed ? ["try again"] : [], voice.Asked);
@@ -164,6 +165,106 @@ public class VoiceTests
         Assert.Equal("", voice.Now.Words);
         await voice.StopAsync();
         Assert.Equal([EngineState.Failed, EngineState.Stopped], engines.Select(e => e.State));
+    }
+
+    /// <summary>Step 7: what nothing in the engine has caught.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_error_while_it_runs_is_said_and_a_new_engine_helps(bool whileItStarts)
+    {
+        var engines = new List<VoiceEngine>();
+        var goOn = new TaskCompletionSource();
+        var voice = new RealVoice((_, print) =>
+        {
+            engines.Add(Made(print, _ => goOn.Task));
+            return engines[^1];
+        }, new VoiceSettings());
+        voice.Start();
+        await Until(() => engines[0].State == EngineState.Starting);
+        if (!whileItStarts)
+        {
+            goOn.SetResult();
+            await Until(() => voice.Now.State == VoiceState.Ready);
+        }
+        voice.OnError(new InvalidOperationException("The disk is full."));
+        if (whileItStarts) goOn.SetResult();
+        await Until(() => voice.Now.State == VoiceState.Broken);
+        Assert.Equal("There was an error. The disk is full.", voice.Now.Words);
+        Assert.False(voice.Now.IsRunning);
+        // All of it is stopped, so that the talk key and the microphone are free.
+        await Until(() => engines[0].State == EngineState.Stopped);
+        Assert.Equal(VoiceState.Broken, voice.Now.State);
+        Assert.Contains(voice.Lines, l => l.Contains("InvalidOperationException", StringComparison.Ordinal));
+
+        voice.TryAgain();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        Assert.Equal((2, ""), (engines.Count, voice.Now.Words));
+        await voice.StopAsync();
+        voice.OnError(new InvalidOperationException("Too late.")); // no news any more
+        Assert.Equal(VoiceState.Ready, voice.Now.State);
+    }
+
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("the microphone", 2)]
+    public async Task After_sleep_it_starts_again_only_when_a_part_does_not_answer(string silent, int expected)
+    {
+        var engines = new List<VoiceEngine>();
+        var checks = 0;
+        var checking = new TaskCompletionSource();
+        var voice = new RealVoice((_, print) =>
+        {
+            engines.Add(Made(print, _ => Task.CompletedTask));
+            return engines[^1];
+        }, new VoiceSettings())
+        {
+            AfterSleep = TimeSpan.FromMilliseconds(20),
+            IsBusy = _ => false,
+            Check = async _ =>
+            {
+                checks++;
+                await checking.Task;
+                return silent.Length == 0 ? [] : [silent];
+            },
+        };
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        voice.WokeUp();
+        voice.WokeUp(); // Windows says it twice
+        await Until(() => checks > 0);
+        checking.SetResult();
+        await Until(() => engines.Count == expected && voice.Now is { State: VoiceState.Ready, IsRestarting: false });
+        await Task.Delay(100);
+        Assert.Equal((1, expected), (checks, engines.Count));
+        Assert.Null(voice.Now.WentBack); // the settings are the same as before
+
+        // The next time the PC sleeps it is checked again.
+        await Until(() =>
+        {
+            voice.WokeUp();
+            return checks > 1;
+        });
+        await voice.StopAsync();
+    }
+
+    [Fact]
+    public async Task What_broke_while_the_PC_slept_starts_again_by_itself()
+    {
+        var engines = new List<VoiceEngine>();
+        var voice = new RealVoice((_, print) =>
+        {
+            engines.Add(Made(print, _ => Task.CompletedTask));
+            return engines[^1];
+        }, new VoiceSettings()) { AfterSleep = TimeSpan.FromMilliseconds(20) };
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        voice.OnError(new InvalidOperationException("The device was removed."));
+        await Until(() => voice.Now.State == VoiceState.Broken);
+        voice.WokeUp();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        Assert.Equal(2, engines.Count);
+        await voice.StopAsync();
     }
 
     [Fact]

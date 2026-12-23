@@ -34,6 +34,7 @@ internal sealed class VoiceViewModel : Observable
         VoiceState.Ready => "Everything’s working",
         VoiceState.CantHear => "It can’t hear you",
         VoiceState.Paused => "Paused",
+        VoiceState.Broken => $"{AppInfo.Name} has stopped",
         _ => $"{AppInfo.Name} didn’t start",
     };
 
@@ -46,7 +47,8 @@ internal sealed class VoiceViewModel : Observable
         _ => "",
     };
 
-    public bool HasFailed => Now.State == VoiceState.Failed;
+    /// <summary>It doesn't run, and "Try again" can help.</summary>
+    public bool HasFailed => Now.State is VoiceState.Failed or VoiceState.Broken;
 
     public ICommand TryAgain { get; }
 

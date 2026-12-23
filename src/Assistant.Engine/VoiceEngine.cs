@@ -25,6 +25,8 @@ public enum EngineProblemKind
     BrokenSettings,
     /// <summary>Windows gives no sound: no microphone, or it is blocked. The engine runs on and tries again every few seconds.</summary>
     NoMicrophone,
+    /// <summary>It ran, and something in it has ended with an error. It says it is <see cref="EngineState.Ready"/>, but only a new engine helps.</summary>
+    Stopped,
     Other,
 }
 
@@ -323,6 +325,27 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     public void SetPaused(bool on) => _parts?.Session.PausePressed(on);
 
     /// <summary>
+    /// After the PC was asleep: uses each part once and says which of them no longer answer ("the microphone"); empty when all do.
+    /// It takes up to 20 seconds, and the engine can be used meanwhile; while the PC is locked it waits. A new engine is what helps.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> CheckAsync(CancellationToken stop = default)
+    {
+        if (_parts is not { } parts) return [];
+        try
+        {
+            while (!IsStopping && !TalkKeyCheck.CanTell(parts.Windows)) await Task.Delay(1000, stop).ConfigureAwait(false);
+            if (IsStopping) return [];
+            var silent = await parts.CheckAsync(_options, _longerRequests, stop).ConfigureAwait(false);
+            if (!IsStopping) Print(silent.Count == 0 ? "  (checked: everything answers)" : $"  (checked: no answer from {string.Join(" and ", silent)})");
+            return IsStopping ? [] : silent;
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            return []; // it stops
+        }
+    }
+
+    /// <summary>
     /// Shows the status bar or takes it away; the engine runs on. Also before the start. A question, and a warning that something
     /// was not done, bring it back. Nothing happens without a bar (<see cref="VoiceOptions.Bar"/>).
     /// </summary>
@@ -445,6 +468,16 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
             Problem = problem;
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// An error on one of the engine's threads that nothing in it has caught. The program around it finds out about it, and
+    /// says it here. What still works after it is not known, so the engine should be stopped.
+    /// </summary>
+    public void OnError(Exception e)
+    {
+        Print($"  ! nothing has caught this: {e}");
+        OnMicrophone(new EngineProblem(EngineProblemKind.Stopped, $"There was an error. {e.Message}"));
     }
 
     /// <summary>Hands-free was turned on or off, by whoever did it.</summary>

@@ -132,6 +132,7 @@ public class LiveAppTests
         { nameof(VoiceState.CantHear), nameof(TrayState.Wrong), "it can’t hear you" },
         { nameof(VoiceState.Paused), nameof(TrayState.Paused), "paused" },
         { nameof(VoiceState.Failed), nameof(TrayState.Wrong), "it didn’t start" },
+        { nameof(VoiceState.Broken), nameof(TrayState.Wrong), "it has stopped" },
     };
 
     [Theory]
@@ -235,6 +236,105 @@ public class LiveAppTests
     }, new TaskCompletionSource().Task);
 
     /// <summary>Explorer may not be there yet, or start again.</summary>
+    /// <summary>Step 7: Windows shuts down, or the user signs out.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void When_Windows_ends_it_stops_and_does_not_wait_long(bool stops) => Live((app, voice, windows, _) =>
+    {
+        app.Open();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        app.OnWindowsEnds(app, null!);
+        Assert.InRange(watch.ElapsedMilliseconds, stops ? 0 : 280, 3000);
+        Assert.Equal("stop", voice.Asked[^1]);
+        Assert.False(windows.IsThere || app.Window.IsVisible);
+        app.OnWindowsEnds(app, null!); // once is enough
+        Assert.Single(voice.Asked, "stop");
+    }, stops ? null : new TaskCompletionSource().Task);
+
+    [Fact]
+    public void An_error_in_a_window_is_said_and_voice_goes_on()
+    {
+        var tell = LiveApp.Tell;
+        var told = new List<string>();
+        try
+        {
+            Live((app, voice, _, ended) =>
+            {
+                app.Open();
+                LiveApp.Tell = words =>
+                {
+                    told.Add(words);
+                    // While the message is open, the same thing goes wrong again.
+                    if (told.Count == 1) Break("again");
+                };
+                Break("The list is empty.");
+                Assert.Equal([$"Something went wrong in this window. {Name} is still on.{Environment.NewLine}{Environment.NewLine}The list is empty."], told);
+                Assert.Equal(2, voice.Noted.Count);
+                Assert.DoesNotContain("stop", voice.Asked);
+                Assert.Empty(ended);
+                Assert.True(app.Window.IsVisible);
+                Break("Later.");
+                Assert.Equal(2, told.Count);
+
+                void Break(string why)
+                {
+                    app.Window.Dispatcher.BeginInvoke(new Action(() => throw new InvalidOperationException(why)));
+                    Stage.Wait();
+                }
+            });
+        }
+        finally
+        {
+            LiveApp.Tell = tell;
+        }
+    }
+
+    [Fact]
+    public void Windows_says_when_the_PC_woke_up() => Wpf.Run(() =>
+    {
+        var woke = 0;
+        using (var watch = new WakeWatch(() => woke++))
+        {
+            Hands.SendMessage(watch.Handle, WakeWatch.PowerChange, 0xA, 0); // the battery
+            Hands.SendMessage(watch.Handle, WakeWatch.PowerChange, 4, 0); // it goes to sleep
+            Assert.Equal(0, woke);
+            Hands.SendMessage(watch.Handle, WakeWatch.PowerChange, WakeWatch.ResumeAutomatic, 0);
+            Assert.Equal(1, woke);
+        }
+    });
+
+#if DEBUG
+    [Fact]
+    public void Ctrl_Shift_L_shows_the_last_lines() => Live((app, voice, _, _) =>
+    {
+        app.Open();
+        var show = Windows.Show;
+        var opened = new List<Window>();
+        try
+        {
+            Windows.Show = opened.Add;
+            voice.Note("the first line");
+            var key = app.Window.InputBindings.OfType<System.Windows.Input.KeyBinding>().Single(b => b is { Key: System.Windows.Input.Key.L, Modifiers: System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift });
+            key.Command.Execute(null);
+            Hands.InWindow(Assert.Single(opened), () =>
+            {
+                var lines = Assert.Single(Look.All<System.Windows.Controls.TextBox>(opened[0]));
+                Assert.Equal("the first line", lines.Text);
+                Assert.True(lines.IsReadOnly);
+                voice.Note("the second line");
+                Until(() => lines.Text.EndsWith("the second line", StringComparison.Ordinal));
+                key.Command.Execute(null); // it is open already
+            });
+            Assert.Single(opened);
+        }
+        finally
+        {
+            Windows.Show = show;
+        }
+    });
+#endif
+
     [Fact]
     public void The_icon_is_offered_again_until_windows_has_it()
     {
@@ -308,7 +408,7 @@ public class LiveAppTests
         {
             var voice = new FakeVoice(VoiceState.Ready) { Stopping = stopping ?? Task.CompletedTask };
             var ended = new List<bool>();
-            var app = new LiveApp(voice, new LiveSettings(settings ?? SettingsFile.Open(NoFile()), voice), null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500) };
+            var app = new LiveApp(voice, new LiveSettings(settings ?? SettingsFile.Open(NoFile()), voice), null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500), LongestStopWithWindows = TimeSpan.FromMilliseconds(300) };
             try
             {
                 check(app, voice, windows, ended);

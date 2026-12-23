@@ -30,6 +30,7 @@ internal sealed class EngineParts
     public required VoicePcSpeechSource Speech { get; init; }
     public required VoiceSession Session { get; init; }
     public required SlmWatch Slm { get; init; }
+    public required Assistant.Act.Platform.IWindowManager Windows { get; init; }
     /// <summary>The model server, when this engine started it.</summary>
     public required SlmServer? SlmServer { get; init; }
     /// <summary>The model server that starts when longer requests are turned on; null when there is nothing to start later.</summary>
@@ -286,6 +287,15 @@ internal sealed class EngineParts
             : "  Block 5 near-command match: off");
         stop.ThrowIfCancellationRequested();
         session.Start();
+        if (options.WavPath is null)
+        {
+            // The speech goes on until the engine stops. When it ends before that, nothing is heard any more.
+            _ = speech.Finished.ContinueWith(_ =>
+            {
+                // It may have said why itself.
+                if (!engine.IsStopping && engine.Problem?.Kind != EngineProblemKind.Stopped) engine.OnMicrophone(new EngineProblem(EngineProblemKind.Stopped, "It no longer listens."));
+            }, TaskScheduler.Default);
+        }
         // Vision lane: started last, so stopped first: a pinch drag still holding the mouse button lets go while the session can still act.
         if (vision is not null) started.Add("held mouse button", async () => await vision.ReleaseHeldButtonAsync().ConfigureAwait(false));
         return new EngineParts
@@ -297,6 +307,7 @@ internal sealed class EngineParts
             Speech = speech,
             Session = session,
             Slm = slm,
+            Windows = windows.Platform.Windows,
             SlmServer = slmServer,
             LateModelServer = late,
             CacheLog = cacheLog,
@@ -375,10 +386,61 @@ internal sealed class EngineParts
     }
 
     /// <summary>No sound from the microphone, in his words; null when it gives sound, starts or stops.</summary>
-    internal static EngineProblem? MicrophoneProblem(CaptureStatus status) => status.State
-        is MicrophoneState.NoDevice or MicrophoneState.AccessDenied or MicrophoneState.Reconnecting
-            ? new EngineProblem(EngineProblemKind.NoMicrophone, status.Detail ?? "The microphone gives no sound.")
-            : null;
+    internal static EngineProblem? MicrophoneProblem(CaptureStatus status) => status switch
+    {
+        { State: MicrophoneState.NoDevice or MicrophoneState.AccessDenied or MicrophoneState.Reconnecting } => new EngineProblem(EngineProblemKind.NoMicrophone, status.Detail ?? "The microphone gives no sound."),
+        // His bar says "Voice control stopped" for the same: his part has ended with an error, and does not start again by itself.
+        { State: MicrophoneState.Stopped, Detail: { Length: > 0 } why and not "End of file" } => new EngineProblem(EngineProblemKind.Stopped, $"It no longer listens. {why}"),
+        _ => null,
+    };
+
+    /// <summary>
+    /// After the PC was asleep: what no longer answers, in words for a person. Each part is really used: a sound level comes from
+    /// the microphone, a tap of the talk key arrives, the model answers a question, and the camera gives new pictures.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> CheckAsync(VoiceOptions options, bool longerRequests, CancellationToken stop)
+    {
+        var heard = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Hear(SpeechEvent e)
+        {
+            if (e is InputLevel) heard.TrySetResult();
+        }
+        Speech.OnEvent += Hear;
+        try
+        {
+            var microphone = Within(heard.Task, 10);
+            var talkKey = TalkKeyCheck.ArrivesAsync(Speech.Activation, options.TalkKey);
+            // Only when it has answered before: otherwise it may not be on this PC, or still be starting.
+            var model = longerRequests && Slm.HasAnswered ? AnswersAsync() : Task.FromResult(true);
+            var camera = Vision is { State.CameraOn: true, Engine: { } pictures } ? MovesOnAsync(() => pictures.Frames, 10) : Task.FromResult(true);
+            return
+            [
+                .. await microphone.ConfigureAwait(false) ? [] : (string[])["the microphone"],
+                .. await talkKey.ConfigureAwait(false) ? [] : (string[])["the talk key"],
+                .. await model.ConfigureAwait(false) ? [] : (string[])["the language model"],
+                .. await camera.ConfigureAwait(false) ? [] : (string[])["the camera"],
+            ];
+        }
+        finally
+        {
+            Speech.OnEvent -= Hear;
+        }
+
+        async Task<bool> AnswersAsync() => SlmServer is not { HasExited: true } && (await Slm.TestAsync(TimeSpan.FromSeconds(20)).WaitAsync(stop).ConfigureAwait(false)).Answered;
+
+        async Task<bool> Within(Task what, int seconds) => await Task.WhenAny(what, Task.Delay(TimeSpan.FromSeconds(seconds), stop)).ConfigureAwait(false) == what;
+
+        async Task<bool> MovesOnAsync(Func<long> count, int seconds)
+        {
+            var before = count();
+            for (var i = 0; i < seconds * 10; i++)
+            {
+                await Task.Delay(100, stop).ConfigureAwait(false);
+                if (count() != before) return true;
+            }
+            return false;
+        }
+    }
 
     // The same control in the words of the parts that act.
     internal static Assistant.Act.Platform.HostControl Seen(WindowControl c) => new(c.Name, c.ControlType, c.AutomationId, [c.Rect.X, c.Rect.Y, c.Rect.Width, c.Rect.Height],

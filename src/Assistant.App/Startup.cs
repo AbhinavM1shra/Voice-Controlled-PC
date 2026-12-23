@@ -57,6 +57,11 @@ public static class Startup
         if (options.Pretend) return app.Run(new MainWindow(new MainView()));
 
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        System.Runtime.ExceptionServices.ExceptionHandling.SetUnhandledExceptionHandler(e =>
+        {
+            voice!.OnError(e);
+            return true;
+        });
         new LiveApp(voice!, new LiveSettings(settings!, voice!), copy, stopped =>
         {
             // Windows ends the model server with this process, however it ends (SlmServer's job).

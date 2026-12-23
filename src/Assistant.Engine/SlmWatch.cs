@@ -25,6 +25,9 @@ public sealed class SlmWatch : IAsyncDisposable
     private Task? _loop;
     private bool? _wasUp;
 
+    /// <summary>The model has answered at least once.</summary>
+    public bool HasAnswered { get; private set; }
+
     /// <summary>The model started (true) or stopped (false) answering: for the bar.</summary>
     public event Action<bool>? Changed;
 
@@ -47,6 +50,7 @@ public sealed class SlmWatch : IAsyncDisposable
     {
         var up = _assist is OpenAiCompatibleAssist o ? await o.WaitForCheckAsync(wait).ConfigureAwait(false) : _assist.IsAvailable;
         _wasUp = up;
+        HasAnswered |= up;
         return up;
     }
 
@@ -152,6 +156,7 @@ public sealed class SlmWatch : IAsyncDisposable
                     var up = await runtime.WaitForCheckAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
                     if (up == _wasUp) continue;
                     _wasUp = up;
+                    HasAnswered |= up;
                     Changed?.Invoke(up);
                     _print(up
                         ? $"  (Block 6b: the model answers now: {runtime.Model}; {(await TestAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false)).Line})"

@@ -29,6 +29,16 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
     }
 
+    public void WokeUp()
+    {
+    }
+
+    public IReadOnlyList<string> Lines => [];
+
+    public void Note(string line)
+    {
+    }
+
     public void Pause(bool on)
     {
     }

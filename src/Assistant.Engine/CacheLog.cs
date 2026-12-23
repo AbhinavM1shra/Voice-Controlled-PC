@@ -177,7 +177,9 @@ public sealed class CacheLog : IAsyncDisposable
 public sealed class CacheReader(int port, SlmUsage usage) : IDisposable
 {
     private const double Mb = 1024 * 1024;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+    // Windows tries for 2 s when nobody listens at the port yet, and a close waits for that. A server on this PC that listens
+    // is there at once.
+    private readonly HttpClient _http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromMilliseconds(300) }) { Timeout = TimeSpan.FromSeconds(2) };
     private readonly Stopwatch _running = Stopwatch.StartNew();
 
     public async Task<CacheSample> LookAsync()

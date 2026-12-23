@@ -16,6 +16,9 @@ internal enum VoiceState
 
     /// <summary>It did not start.</summary>
     Failed,
+
+    /// <summary>It ran, and has stopped with an error.</summary>
+    Broken,
 }
 
 /// <summary>How it is doing at one moment.</summary>
@@ -29,7 +32,7 @@ internal enum VoiceState
 internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null)
 {
     /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
-    public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed);
+    public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed or VoiceState.Broken);
 }
 
 /// <summary>It did not start with a new setting, and runs with the old one again.</summary>
@@ -76,8 +79,17 @@ internal interface IVoice
     /// <summary>Stops the engine, also one that is still starting; done when it has stopped. Nothing starts after this.</summary>
     Task StopAsync();
 
-    /// <summary>Starts again after a start that failed.</summary>
+    /// <summary>Starts again after a start that failed, or after an error.</summary>
     void TryAgain();
+
+    /// <summary>The PC was asleep. The engine is checked, and starts again when a part of it no longer answers.</summary>
+    void WokeUp();
+
+    /// <summary>The last lines the engine has printed, the oldest first. They hold spoken words: never write them to a file.</summary>
+    IReadOnlyList<string> Lines { get; }
+
+    /// <summary>Adds a line of the app's own to them.</summary>
+    void Note(string line);
 
     /// <summary>True: the same as saying "go to sleep". False: the same as "wake up".</summary>
     void Pause(bool on);
