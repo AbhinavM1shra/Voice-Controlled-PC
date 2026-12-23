@@ -30,6 +30,9 @@ public sealed record AppSet(
 }
 
 /// <summary>Block 6b settings (understand.yaml slm:).</summary>
+/// <summary>slm.think: whether the short planner thinks before its steps.</summary>
+public enum ThinkMode { Off, Capped, Full }
+
 public sealed record SlmConfig
 {
     public bool Enabled { get; init; }
@@ -122,12 +125,49 @@ public sealed record SlmConfig
     /// </summary>
     public bool CoverAll { get; init; } = true;
     /// <summary>
+    /// 21 Dec 2026 (taken from Qwen-Agent, which streams every answer and acts on each call as it completes): the
+    /// short planner's answer is streamed, and its first line starts as soon as it is written when it is a safe step
+    /// (the streamed tool path's early-start rules, and the remark check has said it is a request). The rest of the
+    /// plan is read when the answer ends; with cover_all, a plan that left parts out is asked for once more then.
+    /// </summary>
+    public bool StreamLines { get; init; } = true;
+    /// <summary>
+    /// slm.think (21 Dec 2026): the short planner thinks before it answers. Off (as before), capped (at most
+    /// <see cref="ThinkTokens"/> of thinking; cut there, its notes so far go with a second, unthinking request) or
+    /// full. A thinking request is not streamed.
+    /// </summary>
+    public ThinkMode Think { get; init; } = ThinkMode.Off;
+    /// <summary>slm.think_tokens: with think: capped, the most thinking before the steps are asked for.</summary>
+    public int ThinkTokens { get; init; } = 160;
+    /// <summary>slm.think_for: talk (only words that look like a question, small talk or a request to write) or all.</summary>
+    public bool ThinkForAll { get; init; }
+    /// <summary>slm.think_timeout_ms: added to the planner's time limit when it thinks.</summary>
+    public int ThinkTimeoutMs { get; init; } = 30000;
+    /// <summary>
+    /// slm.recent_said (21 Dec 2026): the short planner is told the last this many sentences and what came of them,
+    /// so "type hello in it" after "open notepad" has its context. 0: only the last command, and only when the words
+    /// point back ("that", "it"), as before.
+    /// </summary>
+    public int RecentSaid { get; init; } = 3;
+    /// <summary>
+    /// 21 Dec 2026 (taken from Qwen-Agent, which gives the model each tool's output): a repair or a goal check is told
+    /// what each step that ran did ("now on", "it was already so", "no change was seen"), not only which steps ran.
+    /// </summary>
+    public bool StepResults { get; init; } = true;
+    /// <summary>
     /// Phase 2 (18 Dec 2026): after a plan has run, the model is shown the screen and says whether the
     /// goal is reached or calls the next steps, up to <see cref="GoalRounds"/> times. On by default since 19 Dec 2026.
     /// </summary>
     public bool GoalAgent { get; init; } = true;
     /// <summary>slm.goal_rounds: most goal checks after one utterance's plan, 1 to 6.</summary>
     public int GoalRounds { get; init; } = 3;
+    /// <summary>
+    /// slm.goal_lane (22 Dec 2026): words that name an outcome or a situation, not a step ("i'm on a plane now"), get a
+    /// request and checks of their own (<see cref="Assist.V2.GoalCheck"/>, <see cref="Assist.V2.GoalRules"/>). Short planner only. Off: nothing changes.
+    /// </summary>
+    public bool GoalLane { get; init; }
+    /// <summary>slm.goal_lane_second_look: after a goal's plan has run, the model looks again as with <see cref="GoalAgent"/>, for goal plans only.</summary>
+    public bool GoalLaneSecondLook { get; init; }
     /// <summary>
     /// Phase 3 (18 Dec 2026): the calculate and files tools, which the planner expands into
     /// Calculator's and File Explorer's own keys. On by default since 19 Dec 2026.
@@ -285,6 +325,13 @@ public sealed record RoutingConfig
     /// the planner. On by default since 19 Dec 2026.
     /// </summary>
     public bool GoalsInTextFields { get; init; } = true;
+    /// <summary>
+    /// routing.mode_follows_focus: true (the old way) makes a focused text field mean dictation mode and no
+    /// field command mode. False (21 Dec 2026, understand.yaml): command mode from the start, whatever has
+    /// focus; only "command mode" / "dictation mode" (and "default mode", back to command) change it, and the
+    /// choice stays when focus moves.
+    /// </summary>
+    public bool ModeFollowsFocus { get; init; } = true;
     /// <summary>Verbs (one or more simplified words) that start a goal said in a text field.</summary>
     public IReadOnlySet<string> GoalVerbs { get; init; } = new HashSet<string>(StringComparer.Ordinal)
         { "get rid of", "start over", "replace", "write", "jot down", "add", "make", "give", "put", "silence", "mute", "clear", "erase", "delete", "remove", "wipe", "undo", "work out", "calculate", "empty", "bring", "move", "copy", "paste" };
@@ -427,6 +474,8 @@ public sealed record UnderstandConfig
     public ActConfig Act { get; init; } = new();
     /// <summary>understand.yaml dictation (20 Dec 2026).</summary>
     public DictationConfig Dictation { get; init; } = new();
+    /// <summary>understand.yaml chat (21 Dec 2026): answers and written text beside the commands.</summary>
+    public ChatConfig Chat { get; init; } = new();
     public required string NumberedMarker { get; init; }
     public required string BulletMarker { get; init; }
 

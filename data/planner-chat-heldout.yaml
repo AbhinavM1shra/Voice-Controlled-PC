@@ -1,0 +1,22 @@
+# Held out (21 Dec 2026): written with planner-chat.yaml before any tuning on it. Never tune on these and keep them
+# out of short-examples.yaml; report their score on its own.
+- {category: question, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: how far away is the moon, expect: "reply:moon"}
+- {category: question, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: what year did the second world war end, expect: "reply:war"}
+- {category: question, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: what is a synonym for happy, expect: "reply:happy"}
+- {category: question, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: can you recommend a good book, expect: "reply:book"}
+- {category: smalltalk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: hello there how is it going, expect: "reply:hello"}
+- {category: smalltalk, on: settings-display, open: [Settings - Settings, Notepad - note.txt, Google Chrome - News], say: do you like music, expect: "reply:music"}
+- {category: compose, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: open notepad and write a birthday message for my grandad, expect: "open_app:notepad > compose:grandad"}
+- {category: compose, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: write a to do list for moving house, expect: "compose:moving"}
+- {category: compose, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: open word and write a short speech for my sisters wedding, expect: "open_app:word > compose:wedding"}
+- {category: compose, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: open notepad and write an apology to my neighbour for the noise, expect: "open_app:notepad > compose:neighbour"}
+- {category: mixed, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: open the calculator and what is the tallest animal, expect: "open_app:calculator > reply:tallest"}
+- {category: mixed, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: mute the sound and tell me something funny, expect: "system_set:mute > reply:funny | press_keys:volume_mute > reply:funny"}
+- {category: mixed, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: open notepad and write a note to the milkman and also how are you, expect: "open_app:notepad > compose:milkman > reply:how"}
+- {category: type, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: type back in five minutes, expect: "type_text:back in five minutes"}
+- {category: rewrite, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: make it sound friendlier, wrote: "Please return the borrowed ladder by Monday. It is needed for work.", expect: "rewrite:friendl"}
+- {category: rewrite, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: shorten that please, wrote: "The meeting on Thursday will start at nine in the main hall. Please bring your laptops, the quarterly figures and any questions you have about the new plan.", expect: "rewrite:short"}
+- {category: talk, on: notepad, open: [Notepad - note.txt, Google Chrome - News, Excel - budget], say: my grandad told the funniest story at dinner, expect: "none"}
+- {category: talk, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt, Excel - budget], say: she wanted to know what the capital of peru was, expect: "none"}
+- {category: talk, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt, Google Chrome - News], say: the speech at the wedding went on for ages, expect: "none"}
+- {category: talk, on: calculator, open: [Calculator - Calculator, Notepad - note.txt, Google Chrome - News], say: i wrote him a note but he never read it, expect: "none"}

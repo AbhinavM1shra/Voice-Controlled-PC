@@ -39,6 +39,12 @@ public interface ILanguageAssist
 
     /// <summary>One chat request with <c>tools</c>; null when there is no answer (unreachable, refused, timed out).</summary>
     Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct) => Task.FromResult<SlmToolReply?>(null);
+
+    /// <summary>
+    /// Chat (21 Dec 2026): free text from the planning model (an answer, a note), with no tools and no step lines.
+    /// Sent beside the planner's requests, not queued behind them. Null: no model, or no answer.
+    /// </summary>
+    Task<SlmReply?> ChatAsync(Chat.SlmChatRequest request, CancellationToken ct) => Task.FromResult<SlmReply?>(null);
 }
 
 /// <summary>A tool-call request: the fixed system part, the live screen part, the functions.</summary>
@@ -51,8 +57,21 @@ public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, Syst
     /// <summary>The short planner (slm.planner: v2): question and answer turns sent between the system part and the user part.</summary>
     public IReadOnlyList<(string User, string Assistant)> Turns { get; init; } = [];
 
-    /// <summary>The short planner: no tools are sent, and this reads the answer's lines as calls. Not streamed: a whole plan is a few tokens.</summary>
+    /// <summary>The short planner: no tools are sent, and this reads the answer's lines as calls. Not streamed unless <see cref="ReadFirstLine"/> is set.</summary>
     public Func<string, IReadOnlyList<SlmToolCall>>? ReadLines { get; init; }
+
+    /// <summary>
+    /// The short planner with slm.stream_lines (21 Dec 2026): the answer is streamed, and its first whole line goes
+    /// through this as soon as it is written; a call it gives goes to <see cref="OnCall"/> before the rest is written.
+    /// Null for a line that must wait for the whole answer.
+    /// </summary>
+    public Func<string, SlmToolCall?>? ReadFirstLine { get; init; }
+
+    /// <summary>
+    /// The short planner's goal page (slm.goal_lane, 22 Dec 2026): the answer is streamed and ends as soon as this says the
+    /// text so far is enough. A plan that began to repeat itself ran to its token limit, 5 s for steps already written.
+    /// </summary>
+    public Func<string, bool>? StopWhen { get; init; }
 
     /// <summary>Ask for a streamed answer; each call is reported to <see cref="OnCall"/> as soon as it is complete.</summary>
     public bool Stream { get; init; }
@@ -77,6 +96,18 @@ public sealed record SlmToolRequest(string SystemPrompt, string UserPrompt, Syst
 
     /// <summary>Phase 1 (17 Dec 2026): a planner request, sent with slm.sampling (others stay greedy).</summary>
     public bool Sample { get; init; }
+
+    /// <summary>
+    /// slm.think (21 Dec 2026), the short planner only: null, no thinking (as before); 0, think as long as it needs;
+    /// N, at most N tokens of thinking, after which its notes go with a second request that does not think.
+    /// </summary>
+    public int? Think { get; init; }
+
+    /// <summary>
+    /// "Think more" (21 Dec 2026): a short plan that may think for minutes runs beside other requests, not in the one
+    /// request slot, so commands said meanwhile are not held up behind it.
+    /// </summary>
+    public bool Beside { get; init; }
 }
 
 /// <summary>
@@ -170,6 +201,14 @@ public sealed record SlmToolReply(IReadOnlyList<SlmToolCall> Calls, string Conte
 
     /// <summary>Phase 3: when the first call was complete (streamed answers only).</summary>
     public long? FirstCallMs { get; init; }
+
+    /// <summary>slm.think: tokens the model wrote (thinking and answer, both requests when the thinking was capped), when the server says.</summary>
+    public int? CompletionTokens { get; init; }
+
+    /// <summary>slm.think: the model thought first; <see cref="ThinkCut"/> when its thinking ran past the cap.</summary>
+    public bool Thought { get; init; }
+
+    public bool ThinkCut { get; init; }
 }
 
 /// <summary>For <c>:slm status</c>.</summary>
@@ -196,6 +235,14 @@ public enum SlmAsk
     Remark,
     /// <summary>Do the words say what is in the window they want (<see cref="V2.WindowGuess"/>)? Answer: yes or no.</summary>
     NamesWindow,
+    /// <summary>slm.goal_lane (<see cref="V2.GoalCheck"/>): do the words leave the steps to the PC? Answer: yes or no.</summary>
+    Goal,
+    /// <summary>slm.goal_lane: do the words tell what is happening to the person now? Answer: yes or no.</summary>
+    GoalNow,
+    /// <summary>slm.goal_lane: is there something the PC can do about it? Answer: yes or no.</summary>
+    GoalHelps,
+    /// <summary>slm.goal_lane: does the finished plan do something about what was said? Answer: yes or no.</summary>
+    GoalServes,
 }
 
 /// <param name="SystemPrompt">The fixed part: the task and the rules. Cacheable.</param>
@@ -226,6 +273,15 @@ public sealed record SlmReply(string Text, double? Probability)
     /// refused logprobs for it): its confidence is unknown, which must not count as sure.
     /// </summary>
     public bool ConfidenceUnknown { get; init; }
+
+    /// <summary>Chat: the answer ran out of room (finish_reason length).</summary>
+    public bool Cut { get; init; }
+
+    /// <summary>Chat: the tokens written (the server's usage.completion_tokens), when it says.</summary>
+    public int? CompletionTokens { get; init; }
+
+    /// <summary>Chat, "think more": the model thought first; <see cref="Text"/> is the answer only.</summary>
+    public bool Thought { get; init; }
 }
 
 /// <summary>

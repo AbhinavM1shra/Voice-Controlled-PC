@@ -74,6 +74,9 @@ public sealed record VoiceOptions
     public bool NoOcr { get; init; }
     /// <summary>--no-vision (vision, Week 2): block 6b never sends the window as an image, even to a model that reads images.</summary>
     public bool NoVision { get; init; }
+
+    /// <summary>Talk and act (21 Dec 2026): read answers aloud (--speak), as chat.speak in understand.yaml does.</summary>
+    public bool Speak { get; init; }
     /// <summary>--mic-mode: Windows capture processing (speech, communications, default, raw); null: speech.</summary>
     public string? MicMode { get; init; }
     /// <summary>
@@ -119,6 +122,7 @@ public sealed record VoiceOptions
                 "--takeover-px" => options with { TakeoverPixels = Pixels(Value()) },
                 "--no-early-decode" => options with { EarlyDecode = false },
                 "--no-vision" => options with { NoVision = true },
+                "--speak" => options with { Speak = true },
                 _ => throw new ArgumentException($"Unknown option {args[i]}."),
             };
         }
@@ -303,10 +307,13 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     /// Block 6b's field data for one utterance (Phase 0, 10 Dec 2026): the step tool names of its
     /// plan and the SlmRepairs rules that fired while it was handled. Null when there is neither.
     /// </summary>
-    public static JsonObject? Slm(IReadOnlyList<string>? planTools, IReadOnlyList<string> repairs, JsonObject? vision = null, string? model = null)
+    public static JsonObject? Slm(IReadOnlyList<string>? planTools, IReadOnlyList<string> repairs, JsonObject? vision = null, string? model = null,
+        IReadOnlyList<string>? notAsked = null)
     {
-        if (planTools is null && repairs.Count == 0 && vision is null && model is null) return null;
+        if (planTools is null && repairs.Count == 0 && vision is null && model is null && notAsked is not { Count: > 0 }) return null;
         var slm = new JsonObject();
+        // 21 Dec 2026: why the words were not sent to the model (speech confidence, pre-filter, mode): no words.
+        if (notAsked is { Count: > 0 }) slm["not_asked"] = new JsonArray(notAsked.Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
         if (planTools is not null) slm["plan_tools"] = new JsonArray(planTools.Select(t => (JsonNode?)JsonValue.Create(t)).ToArray());
         if (repairs.Count > 0) slm["repairs"] = new JsonArray(repairs.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
         if (vision is not null) slm["vision"] = vision;
@@ -434,6 +441,10 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         ["control_source"] = intent?.Args[Assistant.Understand.Commands.CommandEngine.ControlSourceArg]?.DeepClone(),
         // 17 Dec 2026: why block 6b gave nothing to run, in one word (timeout, bad_call, not_said, ...). No words.
         ["slm_rejected_kind"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.RejectedKindArg]?.DeepClone(),
+        // 21 Dec 2026, chat: a question answered after its plan came to nothing (the old reason), and a hands-free
+        // question that was held back (no address word, no recent answer), so the log can tell it from an answer.
+        ["chat_from"] = intent?.Args["chat_from"]?.DeepClone(),
+        ["chat_held"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.ChatHeldArg]?.DeepClone(),
     };
 
     /// <summary>

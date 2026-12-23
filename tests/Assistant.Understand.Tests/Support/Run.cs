@@ -15,11 +15,17 @@ public sealed class Run
 
     /// <summary>
     /// understand.yaml with the first planner (slm.planner: v1) and its goal check on: most planner tests are of its
-    /// requests. The short planner the file turns on is tested in ShortPlannerTests.
+    /// requests. The short planner the file turns on is tested in ShortPlannerTests. The mode follows focus here
+    /// (routing.mode_follows_focus: true; false in understand.yaml since 21 Dec 2026): the routing tests are of
+    /// dictation in a focused field. ModeByVoiceTests covers the shipped setting.
     /// </summary>
     public static readonly UnderstandData Data = File with
     {
-        Config = File.Config with { Slm = File.Config.Slm with { Planner = PlannerVersion.V1, GoalAgent = true } },
+        Config = File.Config with
+        {
+            Slm = File.Config.Slm with { Planner = PlannerVersion.V1, GoalAgent = true },
+            Routing = File.Config.Routing with { ModeFollowsFocus = true },
+        },
     };
 
     /// <summary>

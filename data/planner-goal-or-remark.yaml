@@ -1,0 +1,69 @@
+# Goal or remark? (22 Dec 2026, slm.goal_lane): half are remarks said near the PC, which must do nothing; half are
+# situations and wishes the PC can do something about, which must get a plan or a question. None names a step.
+# "tune" rows are for working on the goal check. Never tune on the "held" rows: score them once, at the end.
+# Run: dotnet run --project src/Assistant.Bench -c Release -- planner --cases planner-goal-or-remark.yaml --repeat 1 --set slm.goal_lane=true
+# Goals expect "any": which plan is right is the abstract bench's question, not this file's.
+# ---- remarks, tune
+- {category: remark-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: i'm popping out for a coffee, expect: none}
+- {category: remark-tune, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: this website is so ugly, expect: none}
+- {category: remark-tune, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt], say: my back is stiff from sitting all day, expect: none}
+- {category: remark-tune, on: notepad, open: [Notepad - note.txt, Excel - budget], say: i spoke to the bank for an hour today, expect: none}
+- {category: remark-tune, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: whoever picked these colours has no taste, expect: none}
+- {category: remark-tune, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: geography was always my weak subject, expect: none}
+- {category: remark-tune, on: settings-display, open: [Settings - Settings, Notepad - note.txt], say: they change the look of this thing every year, expect: none}
+- {category: remark-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: i'm starving, expect: none}
+- {category: remark-tune, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News], say: i must have a hundred folders by now, expect: none}
+- {category: remark-tune, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: the neighbours are drilling again, expect: none}
+- {category: remark-tune, on: notepad, open: [Notepad - note.txt, Excel - budget], say: i'm just waiting for the plumber, expect: none}
+- {category: remark-tune, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: that advert is everywhere at the moment, expect: none}
+- {category: remark-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: my eyes went funny at the optician, expect: none}
+- {category: remark-tune, on: calculator, open: [Calculator - Calculator, Excel - budget], say: everything costs double what it used to, expect: none}
+- {category: remark-tune, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt], say: i've been at this since breakfast, expect: none}
+# ---- goals, tune
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: the glare off this screen is awful, expect: any}
+- {category: goal-tune, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: grandad is asleep in the chair beside me, expect: any}
+- {category: goal-tune, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: i can hardly hear what she is saying in this clip, expect: any}
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Excel - budget], say: the letters on here are a strain to make out, expect: any}
+- {category: goal-tune, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: i'd like to know when the library shuts, expect: any}
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: we're about to take off, expect: any}
+- {category: goal-tune, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News], say: there's hardly any charge left on this laptop, expect: any}
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: my new mouse won't talk to the computer, expect: any}
+- {category: goal-tune, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: these little messages keep jumping up at me, expect: any}
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Excel - budget], say: i have to complain to the council about the bins, expect: any}
+- {category: goal-tune, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: i fancy something relaxing in the background, expect: any}
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: my interview by video begins in ten minutes, expect: any}
+- {category: goal-tune, on: settings-display, open: [Settings - Settings, Notepad - note.txt], say: nothing on the web will load for me, expect: any}
+- {category: goal-tune, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: i want a week of easy dinners worked out, expect: any}
+- {category: goal-tune, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: my boss is walking over and this is private, expect: any}
+# ---- remarks, held
+- {category: remark-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: i'm off to walk the dog, expect: none}
+- {category: remark-held, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: what a cluttered page this is, expect: none}
+- {category: remark-held, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt], say: my fingers are freezing, expect: none}
+- {category: remark-held, on: notepad, open: [Notepad - note.txt, Excel - budget], say: i read that whole report last night, expect: none}
+- {category: remark-held, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: i can't stand that presenter, expect: none}
+- {category: remark-held, on: calculator, open: [Calculator - Calculator, Notepad - note.txt], say: my son is the clever one with numbers, expect: none}
+- {category: remark-held, on: settings-display, open: [Settings - Settings, Notepad - note.txt], say: there's a setting for everything these days, expect: none}
+- {category: remark-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: i could do with a nap, expect: none}
+- {category: remark-held, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News], say: i took most of these pictures in spain, expect: none}
+- {category: remark-held, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: it's chucking it down outside, expect: none}
+- {category: remark-held, on: notepad, open: [Notepad - note.txt, Excel - budget], say: we're having visitors on sunday, expect: none}
+- {category: remark-held, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: this shop used to be much cheaper, expect: none}
+- {category: remark-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: my head was pounding after that call, expect: none}
+- {category: remark-held, on: calculator, open: [Calculator - Calculator, Excel - budget], say: that sum looks about right to me, expect: none}
+- {category: remark-held, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt], say: i've nearly finished my tea, expect: none}
+# ---- goals, held
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: it's pitch dark in here and this screen is dazzling me, expect: any}
+- {category: goal-held, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: i've just walked into the library, expect: any}
+- {category: goal-held, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: the sound in this film is far too faint, expect: any}
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Excel - budget], say: i left my reading glasses at home, expect: any}
+- {category: goal-held, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: i wonder which bus goes to the hospital, expect: any}
+- {category: goal-held, on: explorer, open: [File Explorer - bench-sandbox, Google Chrome - News], say: the charger is broken and i've two hours of work left, expect: any}
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: my speaker isn't showing up on here, expect: any}
+- {category: goal-held, on: browser, open: [Google Chrome - New Tab, Notepad - note.txt], say: i keep getting pinged while i'm trying to think, expect: any}
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Excel - budget], say: the school wants a note about her being ill, expect: any}
+- {category: goal-held, on: browser, open: [Google Chrome - New Tab, Excel - budget], say: we could use some tunes for the washing up, expect: any}
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: i'm giving a talk from this laptop in a minute, expect: any}
+- {category: goal-held, on: settings-display, open: [Settings - Settings, Notepad - note.txt], say: the printer won't do anything i ask, expect: any}
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Google Chrome - News], say: my daughter needs ideas for her science project, expect: any}
+- {category: goal-held, on: notepad, open: [Notepad - note.txt, Excel - budget], say: i mustn't miss the vet on thursday, expect: any}
+- {category: goal-held, on: explorer, open: [File Explorer - bench-sandbox, Notepad - note.txt], say: there's no room left on this machine for anything, expect: any}

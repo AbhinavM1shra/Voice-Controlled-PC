@@ -103,6 +103,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         _clock = clock;
         _intentIds = intentIds ?? new Sequence();
         _config = data.Config;
+        State.ModeFollowsFocus = data.Config.Routing.ModeFollowsFocus;
         _router = new ModeRouter(data.Config, data.Commands) { Modes = data.Formatting.Modes };
         var t = data.Config.Thresholds;
         _commands = new CommandEngine(
@@ -163,7 +164,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, intent));
                 continue;
             }
-            if (Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
+            // "Think more" (21 Dec 2026): a yes or no to "Should I think more?" goes to the model's side whatever the grammar made of it.
+            if (!Escalation.AnswersThinkOffer(words) && Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
             {
                 Escalation.ReportNotAsked(intent, why);
                 results.Add((decision, intent));
@@ -177,6 +179,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, step));
             }
         }
+        State.Said(speech, [.. results.Select(r => r.intent)]);
         return results;
     }
 
@@ -285,6 +288,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         State.Observe(screen);
         var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
         foreach (var intent in next.Intents) State.Apply(intent, screen);
+        if (next.Intents.Count == 0 && next.Notice is not null) State.SaidFailed(result.UtteranceId);
         return next;
     }
 

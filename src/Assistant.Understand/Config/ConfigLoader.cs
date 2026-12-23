@@ -31,6 +31,10 @@ public static class ConfigLoader
 
         var escapeWords = Words(dto.EscapeWords, "escape_words");
         var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
+        // Talk and act (21 Dec 2026): in a text field, a sentence that starts with the address word ("computer, what's
+        // the time") is for the assistant, not text to type, as "command ..." is.
+        var chat = ChatYaml.ToConfig(dto.Chat);
+        if (chat.Enabled && chat.AddressWords is [var address] && !escapeWords.Contains(address)) forceCommandWords.Add(address);
         if (escapeWords.Overlaps(forceCommandWords)) throw new InvalidDataException("escape_words and force_command_words overlap.");
         foreach (var name in dto.Capitalize.Classes.Where(c => !dto.SelfCorrection.ClosedClasses.ContainsKey(c)))
             throw new InvalidDataException($"capitalize.classes: '{name}' is not in self_correction.closed_classes.");
@@ -79,6 +83,7 @@ public static class ConfigLoader
             Perception = Perception(dto.Perception),
             Act = new ActConfig { CheckKeys = dto.Act?.CheckKeys ?? false },
             Dictation = DictationYaml.ToConfig(dto.Dictation),
+            Chat = chat,
             CapitalizeClasses = dto.Capitalize.Classes,
             CapitalizeOnlyNextToNumber = dto.Capitalize.OnlyNextToNumber.Select(TextNorm.Simplify).ToHashSet(StringComparer.Ordinal),
             NumberedMarker = Required(dto.Lists.NumberedMarker, "lists.numbered_marker"),
@@ -100,6 +105,7 @@ public static class ConfigLoader
             RequestOpeners = r.RequestOpeners is null ? defaults.RequestOpeners : Words(r.RequestOpeners, "routing.request_openers"),
             RequestClosers = r.RequestClosers is null ? defaults.RequestClosers : Words(r.RequestClosers, "routing.request_closers"),
             GoalsInTextFields = r.GoalsInTextFields ?? true,
+            ModeFollowsFocus = r.ModeFollowsFocus ?? defaults.ModeFollowsFocus,
             GoalVerbs = r.GoalVerbs is null ? defaults.GoalVerbs : Words(r.GoalVerbs, "routing.goal_verbs"),
             GoalObjects = r.GoalObjects is null ? defaults.GoalObjects : Words(r.GoalObjects, "routing.goal_objects"),
         };
@@ -208,7 +214,27 @@ public static class ConfigLoader
             Sampling = Sampling(s.Sampling),
             RelatedClicks = s.RelatedClicks ?? true,
             CoverAll = s.CoverAll ?? true,
+            StreamLines = s.StreamLines ?? true,
+            Think = s.Think?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "off" or "false" => ThinkMode.Off,
+                "capped" => ThinkMode.Capped,
+                "full" or "on" or "true" => ThinkMode.Full,
+                _ => throw new InvalidDataException($"slm.think must be off, capped or full, not \"{s.Think}\"."),
+            },
+            ThinkTokens = s.ThinkTokens is null ? 160 : s.ThinkTokens is >= 16 and <= 4096 ? s.ThinkTokens.Value : throw new InvalidDataException("slm.think_tokens must be 16 to 4096."),
+            ThinkForAll = s.ThinkFor?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "talk" => false,
+                "all" => true,
+                _ => throw new InvalidDataException($"slm.think_for must be talk or all, not \"{s.ThinkFor}\"."),
+            },
+            ThinkTimeoutMs = s.ThinkTimeoutMs is null ? 30000 : s.ThinkTimeoutMs is >= 0 and <= 300_000 ? s.ThinkTimeoutMs.Value : throw new InvalidDataException("slm.think_timeout_ms must be 0 to 300000."),
+            RecentSaid = s.RecentSaid is null ? 3 : s.RecentSaid is >= 0 and <= 10 ? s.RecentSaid.Value : throw new InvalidDataException("slm.recent_said must be 0 to 10."),
+            StepResults = s.StepResults ?? true,
             GoalAgent = s.GoalAgent ?? true,
+            GoalLane = s.GoalLane ?? false,
+            GoalLaneSecondLook = s.GoalLaneSecondLook ?? false,
             Recipes = s.Recipes ?? true,
             Planner = s.Planner?.Trim().ToLowerInvariant() switch
             {
@@ -345,6 +371,7 @@ public sealed class UnderstandYaml
     public PerceptionYaml? Perception { get; set; }
     public ActYaml? Act { get; set; }
     public DictationYaml? Dictation { get; set; }
+    public ChatYaml? Chat { get; set; }
     public ListsYaml Lists { get; set; } = new();
 }
 
@@ -437,7 +464,16 @@ public sealed class SlmYaml
     public SamplingYaml? Sampling { get; set; }
     public bool? RelatedClicks { get; set; }
     public bool? CoverAll { get; set; }
+    public bool? StreamLines { get; set; }
+    public string? Think { get; set; }
+    public int? ThinkTokens { get; set; }
+    public string? ThinkFor { get; set; }
+    public int? ThinkTimeoutMs { get; set; }
+    public int? RecentSaid { get; set; }
+    public bool? StepResults { get; set; }
     public bool? GoalAgent { get; set; }
+    public bool? GoalLane { get; set; }
+    public bool? GoalLaneSecondLook { get; set; }
     public bool? Recipes { get; set; }
     public string? Planner { get; set; }
     public int? ShortControls { get; set; }
@@ -551,6 +587,7 @@ public sealed class RoutingYaml
     public List<string>? RequestOpeners { get; set; }
     public List<string>? RequestClosers { get; set; }
     public bool? GoalsInTextFields { get; set; }
+    public bool? ModeFollowsFocus { get; set; }
     public List<string>? GoalVerbs { get; set; }
     public List<string>? GoalObjects { get; set; }
 }

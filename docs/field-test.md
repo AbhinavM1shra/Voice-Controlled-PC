@@ -145,6 +145,34 @@ measure the phrase as written. Words in *italics* are notes, not things to say.
 | 99 | scroll down | ☐ | ☐ |
 | 100 | close window *(say yes when asked)* | ☐ | ☐ |
 
+## Talk and act (101–120, 21 Dec 2026)
+
+Hold the talk key unless the row says hands-free. Tick **Wrong** for an answer that is wrong or made up,
+text typed in the wrong place, or text that should have been an answer (and the other way round).
+
+| # | Say | Again | Wrong |
+|---|-----|:-----:|:-----:|
+| 101 | how are you today | ☐ | ☐ |
+| 102 | what's the capital of australia | ☐ | ☐ |
+| 103 | open notepad and write a thank you note for my birthday party | ☐ | ☐ |
+| 104 | make it a bit shorter | ☐ | ☐ |
+| 105 | scratch that | ☐ | ☐ |
+| 106 | write a shopping list for a picnic | ☐ | ☐ |
+| 107 | type see you at six *(typed as said)* | ☐ | ☐ |
+| 108 | open calculator and tell me a joke | ☐ | ☐ |
+| 109 | open word and write a short poem about the rain *(title and lines in Word)* | ☐ | ☐ |
+| 110 | make it more cheerful | ☐ | ☐ |
+| 111 | write a letter to my landlord about the broken heating, with a title | ☐ | ☐ |
+| 112 | what's the weather like today *(should say it can't check)* | ☐ | ☐ |
+| 113 | *in Outlook's message body:* what time is the meeting *(typed, not answered)* | ☐ | ☐ |
+| 114 | *in Outlook's message body:* computer what day is it today *(answered, not typed)* | ☐ | ☐ |
+| 115 | *hands-free:* how are you doing *(no answer)* | ☐ | ☐ |
+| 116 | *hands-free:* computer how are you doing *(answered)* | ☐ | ☐ |
+| 117 | *hands-free, within 8 s:* and what's your name *(answered)* | ☐ | ☐ |
+| 118 | *hands-free:* my sister wrote me a lovely poem *(nothing)* | ☐ | ☐ |
+| 119 | turn the volume down and tell me something interesting | ☐ | ☐ |
+| 120 | close window *(say no when asked, or don't save)* | ☐ | ☐ |
+
 ## After the run
 
 ```

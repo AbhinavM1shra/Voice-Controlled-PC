@@ -175,4 +175,45 @@ public class SlmPlanTests
         Assert.Equal(GateDecision.Run, gate.JudgeApprovedStep(Intents.Command(IntentAction.Invoke, 0.99, Intents.Send, Slm())).Decision);
         Assert.Equal(GateDecision.Drop, gate.JudgeApprovedStep(Intents.Command(IntentAction.Scroll, 0.3, args: Slm())).Decision);
     }
+
+    // ---- deletes (22 Dec 2026) ---------------------------------------------------------------------------------
+
+    private static List<Intent> TwoDeletes(bool added = false)
+    {
+        var file = new IntentTarget("c1", "old.txt", "ListItem", "File Explorer");
+        var plan = Plan((IntentAction.Invoke, file), (IntentAction.PressKeys, null), (IntentAction.Invoke, file with { Name = "plan.txt" }), (IntentAction.PressKeys, null));
+        foreach (var i in plan.Where(i => i.Action == IntentAction.PressKeys)) i.Args["keys"] = new JsonArray("delete");
+        if (added) plan[3].Args[SafetyGate.AddedStepArg] = true;
+        return [.. plan.Select(i => i with { Confidence = 0.95 })];
+    }
+
+    [Fact]
+    public async Task Several_deletes_are_asked_about_once_at_the_first_Delete_key_and_the_file_is_only_selected_before()
+    {
+        var (invoke, keys) = (new FakeHandler(), new FakeHandler());
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, invoke), (IntentAction.PressKeys, keys)), time: new ManualTime());
+        var plan = TwoDeletes();
+        Assert.Equal(ActionStatus.Done, (await t.Executor.Run(plan[0]).WaitAsync(Wait)).Status);
+        var asked = await t.Executor.Run(plan[1]).WaitAsync(Wait);
+        Assert.Equal(ActionStatus.NeedsConfirm, asked.Status);
+        Assert.Equal(GateReasons.RiskyKeys, asked.Say!.Args["reason"]!.GetValue<string>());
+        Assert.Empty(keys.Calls);
+        await t.Executor.Confirm()!.WaitAsync(Wait);
+        foreach (var later in plan.Skip(2)) Assert.Equal(ActionStatus.Done, (await t.Executor.Run(later).WaitAsync(Wait)).Status); // the one yes covers them
+        Assert.Equal(2, keys.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_delete_added_after_the_yes_is_asked_about_again()
+    {
+        var keys = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler()), (IntentAction.PressKeys, keys)), time: new ManualTime());
+        var plan = TwoDeletes(added: true);
+        await t.Executor.Run(plan[0]).WaitAsync(Wait);
+        await t.Executor.Run(plan[1]).WaitAsync(Wait);
+        await t.Executor.Confirm()!.WaitAsync(Wait);
+        await t.Executor.Run(plan[2]).WaitAsync(Wait);
+        Assert.Equal(ActionStatus.NeedsConfirm, (await t.Executor.Run(plan[3]).WaitAsync(Wait)).Status);
+        Assert.Single(keys.Calls);
+    }
 }

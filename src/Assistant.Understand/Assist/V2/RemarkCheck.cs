@@ -27,19 +27,35 @@ public static class RemarkCheck
         ("word is always losing my work", "no"), ("show me what i wrote", "yes"),
     ];
 
+    /// <summary>
+    /// Talk and act (21 Dec 2026): with chat on, a question or small talk for the assistant is answered, so it is a
+    /// "yes" too; only what is told to someone else is a "no". Still one token: request and question both mean keep the plan.
+    /// </summary>
+    public const string ChatSystem = "Someone who cannot use a mouse or keyboard talks to their Windows PC's assistant, and also talks to other people near it. Answer yes when their words are for the assistant: they ask the PC to do something, ask the assistant a question or chat with it (a greeting, how it is, a joke), ask it to write something, or say something is wrong that a step on the PC would put right now. Answer no when they only tell something: a story, an opinion, a complaint about life, what someone did. One word.";
+
+    public static readonly IReadOnlyList<(string User, string Assistant)> ChatTurns =
+    [
+        .. Turns,
+        ("how are you doing today", "yes"), ("my brother is doing well at school", "no"),
+        ("what's the capital of japan", "yes"), ("write a short poem about rain", "yes"),
+    ];
+
     // One token: with more, the server writes on into the next turn ("nouser").
-    public static SlmRequest Request(string heard) => new(System, heard, 1, heard, "", [], SlmAsk.Remark) { Turns = Turns };
+    public static SlmRequest Request(string heard, bool chat = false) =>
+        new(chat ? ChatSystem : System, heard, 1, heard, "", [], SlmAsk.Remark) { Turns = chat ? ChatTurns : Turns };
 
     /// <summary>A "no" the model is sure of. One without a probability counts: the runtime does not report any.</summary>
     public static bool IsRemark(SlmReply? reply) =>
         reply is not null && reply.Text.Trim().TrimEnd('.').Equals("no", StringComparison.OrdinalIgnoreCase) && (reply.Probability ?? 1) >= Sure;
 
     /// <summary>Starts the question. It never fails: an error is no answer.</summary>
-    public static async Task<bool> AskAsync(ILanguageAssist assist, string heard, CancellationToken ct)
+    public static async Task<bool> AskAsync(ILanguageAssist assist, string heard, CancellationToken ct, bool chat = false, Action<SlmReply?>? answered = null)
     {
         try
         {
-            return IsRemark(await assist.CompleteAsync(Request(heard), ct).ConfigureAwait(false));
+            var reply = await assist.CompleteAsync(Request(heard, chat), ct).ConfigureAwait(false);
+            answered?.Invoke(reply); // slm.goal_lane asks for a surer answer than a plan does
+            return IsRemark(reply);
         }
         catch (Exception e) when (e is OperationCanceledException or TimeoutException or HttpRequestException)
         {

@@ -1045,3 +1045,53 @@
   expect: none
   args: { reason: no_control_match }
   note: grammar only (with 6b on it may be asked); 0.88 on text OCR read, x0.85 = 0.74, below control_accept; the same name from UI Automation would run
+
+# ==== S. Talk and act (21 Dec 2026, understand.yaml chat:) =====================================
+# With the SLM: questions and small talk get an answer on the bar and nothing runs (kind none, slm_answers);
+# text to write is typed by a plan. Grammar only, none of these reach a model.
+- id: S01
+  group: S talk and act
+  say: how are you doing today
+  mode: command
+  expect: none
+  args: { reason: slm_answers }
+  escalated: true
+  note: small talk with the talk key held is answered
+- id: S02
+  group: S talk and act
+  say: what is the capital of france
+  mode: command
+  expect: none
+  args: { reason: slm_answers }
+  escalated: true
+- id: S03
+  group: S talk and act
+  say: what is the capital of france
+  mode: dictation
+  expect: dictation
+  escalated: false
+  note: in a text field a question is text, as people dictate questions into emails
+- id: S04
+  group: S talk and act
+  say: computer what is the capital of france
+  mode: dictation
+  expect: none
+  args: { reason: slm_answers }
+  decision: command
+  escalated: true
+  note: the address word (chat.address_word) makes it a question for the assistant
+- id: S05
+  group: S talk and act
+  say: open notepad and write a thank you note for my birthday party
+  mode: command
+  expect: command
+  action: open_app
+  args: { app: notepad }
+  escalated: true
+  note: the plan's second step types the written note
+- id: S06
+  group: S talk and act
+  say: my sister wrote me a lovely poem
+  mode: command
+  expect: not_a_command
+  note: a remark to someone else still does nothing

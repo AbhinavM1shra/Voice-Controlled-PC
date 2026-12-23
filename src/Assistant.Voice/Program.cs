@@ -64,6 +64,7 @@ const string Usage = """
       --takeover-px <n>  while what you said is being done, moving the mouse more than n pixels,
                          clicking or typing stops it (default 10; 0: off)
       --no-early-decode  decode only after the end-of-speech pause (by default decoding starts during it)
+      --speak            read the answers to questions aloud (also chat.speak: true in understand.yaml)
 
     Models: powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive
     While it runs, type in this window and press Enter (the ':' is optional):
@@ -72,6 +73,7 @@ const string Usage = """
       act on|off, screen, json on|off, hands-free on|off, help, quit
       history [clear]   the last dictations (say "type that again" or press Ctrl+Alt+V for the last one)
       vocabulary        your own words; also: add Raunak = rownak, remove, import and export (.hexwords files)
+      chat [clear]      questions and answers kept for follow-ups; clear: forget them
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
     Closing the bar (its X button) quits too.
     """;
@@ -309,6 +311,13 @@ while (!quit.Task.IsCompleted)
                 break;
             case "history":
                 session.Post(() => session.HistoryAsync(arg));
+                break;
+            case "chat":
+                if (arg == "clear") pipeline.Escalation.History.Clear();
+                session.Print(arg == "clear" ? "  (chat history cleared)"
+                    : pipeline.Escalation.History.Turns is { Count: > 0 } turns
+                        ? string.Join('\n', turns.Select(t => $"  You: {t.User}\n  Me: {t.Assistant}"))
+                        : "  (no chat history)");
                 break;
             case "vocabulary" or "vocab":
                 session.Post(() => session.VocabularyAsync(arg));

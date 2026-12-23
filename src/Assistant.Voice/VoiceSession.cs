@@ -61,6 +61,9 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly ConcurrentDictionary<int, int> _fastClicks = new();
     /// <summary>Vision on demand: how each utterance's 6b planning used the image, for the log.</summary>
     private readonly ConcurrentDictionary<int, SlmEscalation.VisionDecision> _visionDecided = new();
+
+    /// <summary>Talk and act, step 7: answers read aloud (chat.speak or --speak); null when off.</summary>
+    private readonly SpokenAnswers? _spoken;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, ScreenRead> _reads = new();
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
@@ -126,7 +129,20 @@ public sealed class VoiceSession : IAsyncDisposable
             speech.SetMode(mode);
             bar?.ModeChanged(mode, pipeline.State.ChosenMode is not null);
         });
-        pipeline.Escalation.Log += message => Print($"  (6b: {message})");
+        pipeline.Escalation.Log += message =>
+        {
+            Print($"  (6b: {message})");
+            // 21 Dec 2026: with --log-words the planner's answers (in these lines) go beside its prompts, to see why a
+            // sentence became a command, an answer or nothing.
+            if (_promptLog is not null)
+            {
+                try
+                {
+                    File.AppendAllText(_promptLog, $"---- {DateTimeOffset.Now:HH:mm:ss} {message}\n");
+                }
+                catch (IOException) { } // the log is a development aid
+            }
+        };
         _onRepair = _repairs.Enqueue;
         SlmRepairs.Fired += _onRepair;
         bus.IntentPublished += intent =>
@@ -164,6 +180,20 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             Print($"  Block 6b says: {answer}");
             bar?.Notice(utteranceId, answer);
+        };
+        // Talk and act (21 Dec 2026): the planner's answer to a question, held long enough to read, and its
+        // notes while it writes ("Writing...") or when a written text could not be typed.
+        if ((options.Speak || data.Config.Chat.Speak) && options.WavPath is null) _spoken = new SpokenAnswers();
+        pipeline.Escalation.Answered += (utteranceId, answer) =>
+        {
+            Print($"  Answer: {answer}");
+            bar?.Notice(utteranceId, answer, hold: AnswerHold(answer));
+            if (_spoken is { } voice) _ = voice.SpeakAsync(answer);
+        };
+        pipeline.Escalation.ChatNotice += (utteranceId, note) =>
+        {
+            Print($"  ({note})");
+            bar?.Notice(utteranceId, note);
         };
         pipeline.Escalation.Looked += (utteranceId, image) =>
         {
@@ -355,6 +385,16 @@ public sealed class VoiceSession : IAsyncDisposable
         };
         _speech.OnFinal += speech =>
         {
+            // Step 7 (21 Dec 2026): while an answer is read aloud the microphone hears the assistant itself.
+            // "stop" ends the reading; anything else heard then is not acted on.
+            if (_spoken is { IsSpeaking: true } voice)
+            {
+                if (IsStopWords(speech.Text, _data.Commands)) voice.Stop();
+                _reads.TryRemove(speech.UtteranceId, out _);
+                _times.TryRemove(speech.UtteranceId, out _);
+                Print($"#{speech.UtteranceId} (heard while an answer was read aloud: not acted on)");
+                return;
+            }
             // "stop" while an action runs (review issue 6): straight to Block 8 like the bar's stop
             // button, not behind the action on the worker. Everything else still waits its turn.
             // Also while Part 2 is still working out the last utterance (block 6b can take seconds),
@@ -872,11 +912,13 @@ public sealed class VoiceSession : IAsyncDisposable
         int? heldFrom = null;            // Week 4: an earlier part of this utterance is waiting for a yes
         var held = new List<Intent>();
         var notRun = new List<string>(); // parts not sent: a stop (or the user taking over) came after the words
+        var notAskedWhy = new List<string>(); // 21 Dec 2026: why the model was not asked, for the log (no words)
         foreach (var (decision, understood) in results)
         {
             var intent = understood;
             string? notAsked = null;
             if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
+            if (notAsked is not null) notAskedWhy.Add(notAsked);
             foreach (var line in BlockLines.Part2(decision, intent, notAsked)) Print(line);
             if (Options.Json)
             {
@@ -974,7 +1016,7 @@ public sealed class VoiceSession : IAsyncDisposable
             ? VoiceLog.Vision(seen, _aimed.TryRemove(speech.UtteranceId, out var aim) ? aim : null,
                 _fastClicks.TryRemove(speech.UtteranceId, out var fast) ? fast : 0,
                 _anchored.TryRemove(speech.UtteranceId, out var anchored) ? anchored : null, decided)
-            : null, SlmModel(results))));
+            : null, SlmModel(results), notAskedWhy)));
     }
 
     /// <summary>
@@ -986,6 +1028,8 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         if (intent.Kind != IntentKind.None || intent.Args["reason"] is not JsonValue r || !r.TryGetValue<string>(out var reason)) return null;
         var kind = intent.Args[SlmEscalation.RejectedKindArg] is JsonValue k && k.TryGetValue<string>(out var kk) ? kk : null;
+        // "Think more" (21 Dec 2026): the offer to think it over goes after the reason.
+        var offer = intent.Args[SlmEscalation.ThinkOfferedArg] is not null ? $" {SlmEscalation.ThinkOfferLine}" : "";
         return reason switch
         {
             SlmEscalation.ReasonUnavailable when kind == SlmEscalation.RejectedKind.Error => "Something went wrong working that out, so nothing was done. Say it again.",
@@ -994,8 +1038,12 @@ public sealed class VoiceSession : IAsyncDisposable
             SlmEscalation.ReasonInvalid when kind == SlmEscalation.RejectedKind.CutOff => "Didn't get that, so nothing was done. Try saying it another way.",
             SlmEscalation.ReasonInvalid => "Couldn't work out the steps for that, so nothing was done. Try saying it another way.",
             _ => null,
-        };
+        } is { } why ? why + offer : null;
     }
+
+    /// <summary>Talk and act (21 Dec 2026): an answer stays on the bar 4 s plus a third of a second a word, at most 20 s.</summary>
+    public static TimeSpan AnswerHold(string answer) =>
+        TimeSpan.FromSeconds(Math.Min(20, 4 + answer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length / 3.0));
 
     /// <summary>Two models (17 Dec 2026): the model block 6b used for this utterance (its intent's args.model), or null when 6b was not asked.</summary>
     private static string? SlmModel(IReadOnlyList<(ModeDecision decision, Intent? intent)> results) =>
@@ -1651,6 +1699,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _spoken?.Dispose();
         _focus?.Dispose();
         _mouseHook?.Dispose();
         _corrections?.Dispose();

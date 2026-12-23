@@ -79,7 +79,7 @@ bool Meta(string command)
             break;
         case "state":
             Console.WriteLine($"  router mode: {pipeline.State.Mode}, listening as: {ContractEnum.ToWire(pipeline.State.ListeningMode(screen.Current))}"
-                + $" ({(pipeline.State.ChosenMode is null ? "from focus" : "chosen by voice")}),"
+                + $" ({(pipeline.State.ChosenMode is not null ? "chosen by voice" : pipeline.State.ModeFollowsFocus ? "from focus" : "the default")}),"
                 + $" style overrides: {string.Join(", ", pipeline.State.StyleOverrides.Select(kv => $"{kv.Key}={kv.Value}"))}");
             break;
         case "slm" when words.Length == 2 && words[1].ToLowerInvariant() is "on" or "off":

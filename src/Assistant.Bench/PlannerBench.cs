@@ -26,6 +26,8 @@ public sealed class PlannerCase
     public string? On { get; set; }
     /// <summary>With On: the open windows, front first, "App - title", "(hidden)" after a minimised one.</summary>
     public List<string> Open { get; set; } = [];
+    /// <summary>Chat (21 Dec 2026): text the assistant has just written in the window in front, for "make it shorter".</summary>
+    public string? Wrote { get; set; }
 
     public FakeApp Screen => App?.ToLowerInvariant() switch
     {
@@ -88,9 +90,28 @@ public static class PlannerBench
     {
         /// <summary>Block 6b would not ask the model about these words (its pre-filter), so in the app nothing happens.</summary>
         public bool Filtered { get; init; }
+
+        /// <summary>slm.think: the model thought first; its thinking hit think_tokens; tokens it wrote.</summary>
+        public bool Thought { get; init; }
+
+        public bool ThinkCut { get; init; }
+
+        public int? CompletionTokens { get; init; }
+
+        /// <summary>For the abstract bench: the answer as written, its calls, and the steps the app would run (null: refused).</summary>
+        public string Text { get; init; } = "";
+
+        public IReadOnlyList<SlmToolCall> Calls { get; init; } = [];
+
+        public IReadOnlyList<PlannedStep>? Steps { get; init; }
+
+        /// <summary>slm.goal_lane: the app's goal path made this plan; <see cref="AsksFirst"/> when it would ask the person before running it.</summary>
+        public bool Goal { get; init; }
+
+        public string? AsksFirst { get; init; }
     }
 
-    private static async Task<Answer> AskAsync(UnderstandData data, ILanguageAssist assist, PlannerCase c, string words, bool look, BenchOptions options)
+    internal static async Task<Answer> AskAsync(UnderstandData data, ILanguageAssist assist, PlannerCase c, string words, bool look, BenchOptions options)
     {
         var clock = new ScriptedClock(9_500);
         var harness = new FakeScreenModel(clock, c.Screen);
@@ -98,6 +119,7 @@ public static class PlannerBench
         var screen = c.On is { } on ? BenchScreens.Load(options.Root, on, c.Open) with { TMs = 9_500, SnapshotId = 900 } : options.Open.Count == 0 ? harness.Current
             : BenchScreens.WithOpen(harness.Current, [harness.Current.FocusedApp.Name, .. options.Open]);
         var pipeline = new UnderstandPipeline(data, new ScriptedClock(10_000), assist: assist);
+        if (c.Wrote is { Length: > 0 } wrote) pipeline.Escalation.ShortPlanner.JustWrote = _ => wrote;
         var planner = pipeline.Escalation.Planner;
         var config = data.Config.Slm;
         var before = SlmRepairs.Total;
@@ -106,7 +128,8 @@ public static class PlannerBench
         {
             try
             {
-                using var cts = new CancellationTokenSource(config.PlanBudgetMs + config.MaxPlanSteps * config.StepBudgetMs);
+                using var cts = new CancellationTokenSource(config.PlanBudgetMs + config.MaxPlanSteps * config.StepBudgetMs
+                    + (pipeline.Escalation.ThinkFor(words) is null ? 0 : config.ThinkTimeoutMs));
                 if (config.Planner == PlannerVersion.V2)
                 {
                     var lines = await assist.CallToolsAsync(pipeline.Escalation.ShortRequest(words, screen, pipeline.State, user.Length == 0 ? null : user), cts.Token);
@@ -139,15 +162,33 @@ public static class PlannerBench
 
         var v2 = config.Planner == PlannerVersion.V2; // Ask then takes only what comes after the screen
         var user = v2 ? "" : planner.User(words, screen, pipeline.State);
-        var remark = v2 && !Assistant.Understand.Assist.V2.ShortPlanner.IsOrder(words, [.. data.Config.Routing.GoalVerbs.Select(v => v.Split(' '))]) ? Assistant.Understand.Assist.V2.RemarkCheck.AskAsync(assist, words, CancellationToken.None) : null;
-        var reply = await Ask(user);
+        // slm.goal_lane: the app's own checks and goal path, not a copy of them.
+        var onlyAsGoal = v2 && pipeline.Escalation.OnlyAsGoal(words, screen) && await pipeline.Escalation.IsGoalAsync(words, null, CancellationToken.None);
+        var (remark, sureNo) = v2 && !onlyAsGoal && !Assistant.Understand.Assist.V2.ShortPlanner.IsOrder(words, [.. data.Config.Routing.GoalVerbs.Select(v => v.Split(' '))]) ? pipeline.Escalation.AskRemarkAsync(words, CancellationToken.None) : (null, null);
+        var reply = onlyAsGoal ? null : await Ask(user);
+        if (onlyAsGoal || reply is not null && !pipeline.Escalation.OnlyAsGoal(words, screen) && await pipeline.Escalation.TakesGoalPathAsync(sureNo, SlmTools.Calls(reply), words, screen, CancellationToken.None))
+        {
+            using var budget = new CancellationTokenSource(config.PlanBudgetMs);
+            var planned = await pipeline.Escalation.AskGoalPlanAsync(words, screen, pipeline.State, watch, budget.Token);
+            watch.Stop();
+            var shown = planned.Steps is null ? $"rejected ({planned.Problem})" : planned.Steps.Count == 0 ? "none" : string.Join(" > ", planned.Steps.Select(Show));
+            var asks = planned.AsksFirst is { } why ? $" [asks first: {why}]" : "";
+            return new Answer(c, words, $"{shown} [goal]{asks}", planned.Steps is not null && planned.AsksFirst is null && c.Expect.Split(" | ").Any(e => Matches(e, planned.Steps)),
+                planned.Steps is not null, watch.ElapsedMilliseconds, null, planned.Reply?.PromptTokens, SlmRepairs.Total - before, planned.Reply is { } gave ? Raw(gave.Calls, gave) : "")
+            { Goal = true, AsksFirst = planned.AsksFirst, Text = planned.Reply?.Content ?? "", Calls = planned.Reply?.Calls ?? [], Steps = planned.Steps };
+        }
         var firstCallMs = reply?.FirstCallMs;
         var steps = Plan(reply, out var calls, out var problem);
         var raw = Raw(calls, reply);
+        var remarkSaid = "";
         if (calls.Count > 0 && remark is not null && await Assistant.Understand.Assist.V2.RemarkCheck.SettleAsync(remark))
         {
-            SlmRepairs.Hit("short planner: a remark, so no steps");
-            (steps, calls) = ([], []);
+            // As Block 6b (21 Dec 2026): with chat on, a reply the planner planned is still answered; the steps go.
+            var replies = data.Config.Chat.Enabled && steps is not null ? steps.Where(s => s.Tool == SlmPlanner.Reply).ToList() : [];
+            SlmRepairs.Hit(replies.Count > 0 ? "short planner: a remark, so no steps; its reply is answered" : "short planner: a remark, so no steps");
+            remarkSaid = replies.Count > 0 && replies.Count < steps!.Count ? " [remark check: steps dropped]" : replies.Count > 0 ? "" : " [remark check]";
+            if (replies.Count > 0) steps = replies;
+            else (steps, calls) = ([], []);
         }
         // Block 6b says it did not get that: nothing runs, but it is not a "none" either.
         if (v2 && reply is { Cut: true })
@@ -165,14 +206,14 @@ public static class PlannerBench
         }
         watch.Stop();
         var plan = steps is null ? $"rejected ({problem})"
-            : steps.Count == 0 ? (reply is null ? "no reply" : calls.Any(x => x.Name == SlmPlanner.Look) ? "look" : "none")
-            : string.Join(" > ", steps.Select(Show));
+            : steps.Count == 0 ? (reply is null ? "no reply" : calls.Any(x => x.Name == SlmPlanner.Look) ? "look" : "none") + remarkSaid
+            : string.Join(" > ", steps.Select(Show)) + remarkSaid;
         var ok = steps is not null && c.Expect.Split(" | ").Any(e => Matches(e, steps));
-        return new Answer(c, words, plan, ok, steps is not null, watch.ElapsedMilliseconds, firstCallMs, reply?.PromptTokens, SlmRepairs.Total - before, raw) { Filtered = !pipeline.Escalation.PassesPreFilter(words, screen) };
+        return new Answer(c, words, plan, ok, steps is not null, watch.ElapsedMilliseconds, firstCallMs, reply?.PromptTokens, SlmRepairs.Total - before, raw) { Filtered = !pipeline.Escalation.PassesPreFilter(words, screen), Thought = reply?.Thought == true, ThinkCut = reply?.ThinkCut == true, CompletionTokens = reply?.CompletionTokens, Text = reply?.Content ?? "", Calls = calls, Steps = reply is null ? null : steps };
     }
 
     /// <summary>The first answer compiles the model on the GPU: not part of any case's time.</summary>
-    private static async Task WarmAsync(UnderstandData data, ILanguageAssist assist)
+    internal static async Task WarmAsync(UnderstandData data, ILanguageAssist assist)
     {
         var pipeline = new UnderstandPipeline(data, new ScriptedClock(10_000), assist: assist);
         var planner = pipeline.Escalation.Planner;
@@ -211,6 +252,7 @@ public static class PlannerBench
             {
                 label = options.Label, category = r.Case.Category, case_say = r.Case.Say, said = r.Words, expected = r.Case.Expect, planned = r.Plan, ok = r.Ok,
                 valid = r.Valid, repaired = r.Repaired, ms = r.Ms, first_call_ms = r.FirstCallMs, prompt_tokens = r.PromptTokens, raw = r.Raw,
+                thought = r.Thought, think_cut = r.ThinkCut, completion_tokens = r.CompletionTokens,
             }));
         }
         var times = runs.Select(r => r.Ms).Order().ToList();
@@ -225,7 +267,8 @@ public static class PlannerBench
             + (withVariants.Count > 0 ? $"; variant agreement {agree} of {withVariants.Count} cases" : "")
             + $"; median {Percentile(times, 50)} ms, p95 {Percentile(times, 95)} ms"
             + (firsts.Count > 0 ? $"; first call median {Percentile(firsts, 50)} ms, p95 {Percentile(firsts, 95)} ms" : "")
-            + $"; invalid {runs.Count(r => !r.Valid)}; no reply {runs.Count(r => r.Plan == "no reply")}; repairs {SlmRepairs.Total}";
+            + $"; invalid {runs.Count(r => !r.Valid)}; no reply {runs.Count(r => r.Plan == "no reply")}; repairs {SlmRepairs.Total}"
+            + (runs.Any(r => r.Thought) ? $"; thought {runs.Count(r => r.Thought)} (cut at the cap {runs.Count(r => r.ThinkCut)}), thinking answers median {Percentile([.. runs.Where(r => r.Thought).Select(r => r.Ms).Order()], 50)} ms, p95 {Percentile([.. runs.Where(r => r.Thought).Select(r => r.Ms).Order()], 95)} ms" : "");
         report.AppendLine();
         report.AppendLine(summary);
         report.AppendLine();
@@ -249,7 +292,7 @@ public static class PlannerBench
 
     // ---- Scoring (as the 10 Dec planner bench) ------------------------------------------------
 
-    private static string Show(PlannedStep s) => s.Tool + (Key(s) is { } k ? $":{k}" : "");
+    internal static string Show(PlannedStep s) => s.Tool + (Key(s) is { } k ? $":{k}" : "");
 
     private static string? Key(PlannedStep s) => s.Tool switch
     {
@@ -264,6 +307,9 @@ public static class PlannerBench
         SlmPlanner.SystemSet => $"{s.Text("property")}={Value(s, "value") ?? Value(s, "change")}",
         SlmPlanner.SystemGet => s.Text("property"),
         SlmPlanner.Open => s.Text("target"),
+        SlmPlanner.Reply => s.Text("question"),
+        SlmPlanner.Compose => s.Text("what"),
+        SlmPlanner.Rewrite => s.Text("how"),
         _ => s.Text("target") ?? s.Text("name"),
     };
 
@@ -278,6 +324,7 @@ public static class PlannerBench
     public static bool Matches(string expected, IReadOnlyList<PlannedStep> steps)
     {
         if (expected == "none") return steps.Count == 0;
+        if (expected == "any") return steps.Count > 0; // planner-goal-or-remark.yaml: a plan or a question, whichever
         var want = expected.Split(" > ");
         if (want.Length != steps.Count) return false;
         for (var i = 0; i < want.Length; i++)

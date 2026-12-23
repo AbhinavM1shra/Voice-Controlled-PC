@@ -214,7 +214,7 @@ public class ShortPlannerTests
         var intent = await Say(assist, "could you start notepad for me and put hello there in it | 0.95", V2);
         Assert.Equal(IntentAction.OpenApp, intent.Action);
         Assert.Single(assist.Requests);
-        Assert.Equal(ShortPlanner.System, assist.Requests[0].SystemPrompt);
+        Assert.Equal(ShortPlanner.ChatSystem, assist.Requests[0].SystemPrompt);
     }
 
     [Fact]

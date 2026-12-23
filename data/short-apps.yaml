@@ -41,7 +41,7 @@
 - app: Notepad
   names: [notepad]
   steps:
-    - "keys ctrl+a, then type TEXT - replace the whole note"
+    - "keys ctrl+a, then type TEXT - only when they say the whole note should say something else"
     - "keys ctrl+a, then keys delete - empty the note"
     - "click View, then click Status bar - show or hide it; the other things in its menus the same way"
   examples:

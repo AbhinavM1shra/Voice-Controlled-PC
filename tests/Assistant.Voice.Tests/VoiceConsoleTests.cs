@@ -13,7 +13,9 @@ internal sealed class FixedClock : IClock
 /// <summary>Screens and typed speech for the console's tests.</summary>
 internal static class Fixtures
 {
-    public static readonly UnderstandData Data = UnderstandData.Load();
+    /// <summary>understand.yaml, with the mode following focus (the old way) as these tests were written for it.</summary>
+    public static readonly UnderstandData Data = UnderstandData.Load() is var file
+        ? file with { Config = file.Config with { Routing = file.Config.Routing with { ModeFollowsFocus = true } } } : null!;
     private static int _ids;
 
     public static ScreenSnapshot Screen(string process = "notepad", FocusedField? field = null) => new()

@@ -13,7 +13,11 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace Assistant.Understand.Assist.V2;
 
 /// <summary>One solved request: what was said and the step lines that do it. Core: sent with every request.</summary>
-public sealed record ShortExample(string Say, string Steps, bool Core = false);
+public sealed record ShortExample(string Say, string Steps, bool Core = false)
+{
+    /// <summary>Uses the chat steps (reply, compose, rewrite): sent only when understand.yaml chat is on.</summary>
+    public bool Chat { get; init; }
+}
 
 /// <summary>
 /// The short planner (slm.planner: v2, 19 Dec 2026). The first planner sent about 4,500 tokens (25 tool
@@ -24,8 +28,19 @@ public sealed record ShortExample(string Say, string Steps, bool Core = false);
 /// The model answers one short line per step ("open notepad", "type hello"), and <see cref="Read"/> turns
 /// the lines into the same step tools as before, so checking, binding, safety and repair are shared.
 /// </summary>
-public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog settings, IReadOnlyList<ShortExample> examples, IReadOnlyList<ShortApp>? apps = null, IReadOnlySet<string>? appNames = null)
+/// <param name="chat">understand.yaml chat: with it on, the step page has reply, compose and rewrite, and the chat examples go too.</param>
+public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog settings, IReadOnlyList<ShortExample> examples, IReadOnlyList<ShortApp>? apps = null, IReadOnlySet<string>? appNames = null,
+    ChatConfig? chat = null)
 {
+    /// <summary>The chat steps are on (understand.yaml chat.enabled).</summary>
+    public bool ChatOn { get; } = chat?.Enabled == true;
+
+    /// <summary>chat.repairs: the chat rules that change the answer after it comes (off: the answer as the model gave it).</summary>
+    private bool Repairs { get; } = chat?.Repairs != false;
+
+    /// <summary>chat.address_word as words (none when chat is off).</summary>
+    private IReadOnlyList<string> Address { get; } = chat?.AddressWords ?? [];
+
     /// <summary>
     /// Room for an answer: a whole plan and, since text to type is the person's own words, some for each word said.
     /// The longest plan in the bench sets was about 20 tokens (12 words said: 60 here). It was 160 for everything, and
@@ -36,8 +51,8 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
     /// <summary>The whole lines of an answer that ran out of room: the last one may say half of what was meant.</summary>
     public static string WholeLines(string answer) => answer.LastIndexOf('\n') is >= 0 and var end ? answer[..end] : "";
 
-    private readonly Bm25<ShortExample> _near = new(examples.Where(e => !e.Core).Select(e => (e, e.Say)));
-    private readonly IReadOnlyList<(string, string)> _core = [.. examples.Where(e => e.Core).Select(e => (Said(e.Say), e.Steps))];
+    private readonly Bm25<ShortExample> _near = new(examples.Where(e => !e.Core && (chat?.Enabled == true || !e.Chat)).Select(e => (e, e.Say)));
+    private readonly IReadOnlyList<(string, string)> _core = [.. examples.Where(e => e.Core && (chat?.Enabled == true || !e.Chat)).Select(e => (Said(e.Say), e.Steps))];
     private readonly IReadOnlyList<ShortApp> _apps = apps ?? [];
 
     /// <summary>The apps whose own steps go with a request: the one in front and any the words name.</summary>
@@ -72,6 +87,50 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         If what they want is in "On screen", click it. Never add a step they did not ask for: to go to another app just open it, and leave the window in front alone.
         """;
 
+    /// <summary>The step page with the chat steps (understand.yaml chat on).</summary>
+    public const string ChatSystem = """
+        You control a Windows PC for someone who cannot use a mouse or keyboard, and you talk with them. They speak. Each part of what they say is one of three things: something to do on the PC, something they say or ask you, or text they want you to write for them. Write one line for each part, in the order said, as few lines as possible, nothing else. A question in the same sentence as a command ("open calculator and what is ...") is a reply line of its own.
+
+        Talking and writing:
+        reply QUESTION - they talk to you: a question however it is asked ("what is ...", "can you tell me ...", "I want to know ..."), a greeting, thanks, small talk. QUESTION is what they said to you, in their words. The answer comes later, not here
+        compose WHAT - they want you to make up text for them: a note, an essay, an email, a poem, a story, a list, a message, ideas, however they ask ("write ...", "can you write me ...", "please draft ..."). WHAT is what to write, in their words. It goes where the cursor is; the text comes later, not here
+        rewrite HOW - change the text you just wrote for them ("You just wrote here"): shorter, longer, friendlier, more formal, add or take out something
+
+        Steps on the PC:
+        open NAME - an app, or a folder of theirs (documents, downloads, pictures, music folder); also goes to a window under "Also open", hidden or not, by its app. Only an app they name or the request needs; never to answer or to write
+        last_app - back to the app they had in front before this one, or the one they hid, when they do not say which
+        minimize NAME (hide it), maximize NAME (fill the screen), restore NAME (restore down, back to its normal size), close NAME (shut it) - that app's window. No NAME: the window in front
+        click NAME - press something listed in "On screen", by its exact name
+        type TEXT - put in their own words exactly as they dictate them ("type see you at six"); never text they ask you to make up, that is compose
+        keys COMBO - ctrl+t new tab, ctrl+w close tab, ctrl+tab next tab, ctrl+shift+tab previous tab, ctrl+shift+t reopen closed tab, alt+left back to the page before, f5 refresh, ctrl+a select all, ctrl+c copy, ctrl+v paste what was copied earlier, ctrl+z undo the last change, ctrl+y redo, ctrl+s save, ctrl+p print, ctrl+f find, ctrl+home top, ctrl+end bottom, ctrl+backspace delete last word, ctrl+e center, enter new line, caps_lock, win+l lock, win+d clears the screen to the desktop (all windows away), win Start, shift+win+s screenshot
+        scroll up N, scroll down N
+        style bold, style italic, style underline - the same step turns it on and turns it off
+        style bigger, style smaller - the size of the letters in a document (a bigger window is maximize, bigger letters on the screen are settings text size)
+        style heading_1, style normal - a title, or back to plain paragraphs
+        settings PAGE - open that page of Windows Settings
+        volume N, brightness N - 0 to 100, or +10, or -10
+        mute on (silence), mute off (they cannot hear it)
+        media play_pause, media next, media previous
+        switch NAME on, switch NAME off - a Windows switch: dark mode, wifi, bluetooth, night light, battery saver, magnifier and others
+        read volume, read brightness - they ask what it is
+        calc SUM - work something out
+        new_folder NAME, delete NAME, copy NAME, rename NAME > NEW, move NAME > FOLDER - their files and folders, whichever app is in front
+        ask QUESTION - they want something done but did not say what or which
+        none - words not meant for you: a remark or a story told to someone else, a complaint, what someone else said or did, how something looks, even when it names something on the screen; or not possible here (shut down, restart, uninstall, erase a disk). A question or anything else said to you is reply, never none
+
+        If what they want is in "On screen", click it. Never add a step they did not ask for: to go to another app just open it, and leave the window in front alone.
+        """;
+
+    /// <summary>
+    /// Chat (21 Dec 2026, chat bench: "can you cut that down a bit" was typed, "shorten that please" made the letters
+    /// smaller): the text this assistant wrote in the window in front within chat.rewrite_within_min, if any. Shown in
+    /// the user part, so "it" and "that" can be the text just written. Set by the host (Block 6b; the bench per case).
+    /// </summary>
+    public Func<ScreenSnapshot, string?>? JustWrote { get; set; }
+
+    /// <summary>The step page sent with every request: <see cref="ChatSystem"/> with chat on, else <see cref="System"/>.</summary>
+    public string SystemPrompt => ChatOn ? ChatSystem : System;
+
     private static string Said(string words) => $"Said: {words}";
 
     /// <summary>The example turns: the fixed ones, those of the app in front or named, then the nearest to the words with the best last, never one with the same words.</summary>
@@ -100,7 +159,11 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         foreach (var app in AppsFor(heard, screen)) sb.Append($"{app.App} steps: {string.Join("; ", app.Steps)}\n");
         var controls = Controls(heard, screen);
         if (controls.Count > 0) sb.Append($"On screen: {string.Join(", ", controls)}\n");
-        if (state.RecentCommands.Count > 0 && SlmPlanner.PointsBack(heard)) sb.Append($"Said before: {SlmPlanner.Clip(state.RecentCommands[^1], SlmPlanner.MaxNameChars)}\n");
+        // slm.recent_said (21 Dec 2026): the last few sentences and what came of them, so "it" and "that" have context.
+        if (config.RecentSaid > 0 && state.RecentSaid is { Count: > 0 } said)
+            sb.Append($"Said just before, oldest first (to understand words like \"it\" or \"that\"; never do these again): {string.Join("; ", said.TakeLast(config.RecentSaid))}\n");
+        else if (state.RecentCommands.Count > 0 && SlmPlanner.PointsBack(heard)) sb.Append($"Said before: {SlmPlanner.Clip(state.RecentCommands[^1], SlmPlanner.MaxNameChars)}\n");
+        if (ChatOn && JustWrote?.Invoke(screen) is { Length: > 0 } wrote) sb.Append($"You just wrote here: \"{SlmPlanner.Clip(wrote, 80)}\"\n");
         if (after is { Length: > 0 }) sb.Append(after.TrimEnd()).Append('\n');
         return sb.Append(Said(heard)).ToString();
     }
@@ -158,9 +221,27 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
     public IReadOnlyList<SlmToolCall> Read(string answer, string heard, ScreenSnapshot? screen = null)
     {
         var calls = OnScreen(Read(answer), screen, heard);
+        // Talk and act (field log, 21 Dec 2026): "write a note to my mum" typed as said. Text that describes text to
+        // write, in a sentence that asks for writing, is written.
+        if (ChatOn && Repairs && calls.Any(c => c.Name == SlmPlanner.TypeText && Chat.ChatPrompts.DescribesText(c.Arguments?["text"]?.GetValue<string>() ?? ""))
+            && Chat.ChatPrompts.Shape(TextNorm.Parts(TextNorm.Simplify(heard)), Address) == "write")
+        {
+            SlmRepairs.Hit("short planner: a description of text to write, typed: written instead");
+            calls = [.. calls.Select(c => c.Name == SlmPlanner.TypeText && Chat.ChatPrompts.DescribesText(c.Arguments?["text"]?.GetValue<string>() ?? "")
+                ? Compose(c.Arguments!["text"]!.GetValue<string>()) : c)];
+        }
+        if (ChatOn && Repairs && calls.Any(c => c.Name == SlmPlanner.Compose)) calls = WritesHere(calls, heard);
         // Typing back nearly all that was said: the model took talk for dictation ("send my love to everyone at home").
         if (calls.Any(c => c.Name == SlmPlanner.TypeText && TypesItAll(c.Arguments?["text"]?.GetValue<string>() ?? "", heard)))
         {
+            // Talk and act (field log, 21 Dec 2026): a question or a request to write, typed back, is what chat is for.
+            var shape = ChatOn && Repairs ? Chat.ChatPrompts.Shape(TextNorm.Parts(TextNorm.Simplify(heard)), Address) : null;
+            if (shape is not null)
+            {
+                SlmRepairs.Hit($"short planner: typed back the whole sentence, read as {(shape == "question" ? "reply" : "compose")}");
+                var args = new JsonObject { [shape == "question" ? "question" : "what"] = heard };
+                return [new SlmToolCall(shape == "question" ? SlmPlanner.Reply : SlmPlanner.Compose, args, args.ToJsonString())];
+            }
             SlmRepairs.Hit("short planner: typed back the whole sentence, read as none");
             return [];
         }
@@ -172,6 +253,24 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
             return [];
         }
         return [.. calls.Select(c => AsSaid(c, heard, calls.Count == 1))];
+    }
+
+    /// <summary>
+    /// slm.stream_lines (21 Dec 2026): the first line of an answer still being written, as a step that may start
+    /// before the rest. Only when reading the line alone, against the screen, gives the very step the line says: a
+    /// step that the screen or the other lines would change (last_app, a window the words do not name, the app
+    /// already in front, a file step, a sentence typed back) waits for the whole answer. The caller decides
+    /// whether the step is safe to start early.
+    /// </summary>
+    public SlmToolCall? FirstLine(string line, string heard, ScreenSnapshot? screen)
+    {
+        // A line that does not start with a step's own word ("hello there") is not a step, whatever Read makes of it.
+        var bare = line.Trim().Trim('`').Trim();
+        if (bare.StartsWith("- ", StringComparison.Ordinal)) bare = bare[2..];
+        if (TextNorm.Parts(bare.ToLowerInvariant()) is not [var verb, ..] || !(StepNames.Contains(verb) || verb == "keys")) return null;
+        if (Read(line) is not [var said] || said.Name is LastWindow or SlmPlanner.Files) return null;
+        return Read(line, heard, screen) is [var read] && read.Guess == GuessedFrom.None && read.Name == said.Name
+            && JsonNode.DeepEquals(read.Arguments, said.Arguments) ? read : null;
     }
 
     /// <summary>The step word for the window before this one; <see cref="OnScreen"/> makes it that window's app.</summary>
@@ -362,6 +461,43 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         return new SlmToolCall(tool, o, o.ToJsonString());
     }
 
+    /// <summary>
+    /// Run log, 21 Dec 2026: "can you please write me an essay on polar bears" opened Wispr Flow (a hidden
+    /// dictation app) and wrote there; "write an essay on polar bears" pressed Ctrl+A first, so the essay would
+    /// replace the page. In a plan that writes, an app the words do not name is not brought forward (the text
+    /// goes where the cursor is), and Ctrl+A is kept only when the words ask to replace or clear.
+    /// </summary>
+    private static List<SlmToolCall> WritesHere(IReadOnlyList<SlmToolCall> calls, string heard)
+    {
+        var said = TextNorm.Parts(TextNorm.Simplify(heard)).ToHashSet(StringComparer.Ordinal);
+        var kept = new List<SlmToolCall>();
+        foreach (var call in calls)
+        {
+            if (call.Name is SlmPlanner.OpenApp or SlmPlanner.SwitchApp
+                && TextNorm.Parts(TextNorm.Simplify(call.Arguments?["app"]?.GetValue<string>() ?? "")) is { Count: > 0 } app && !app.All(said.Contains))
+            {
+                SlmRepairs.Hit("short planner: writing, an app not named is not opened");
+                continue;
+            }
+            if (Pressed(call, "ctrl+a") && !said.Overlaps(ReplaceWords))
+            {
+                SlmRepairs.Hit("short planner: writing, select all not asked for");
+                continue;
+            }
+            kept.Add(call);
+        }
+        return kept;
+    }
+
+    private static readonly HashSet<string> ReplaceWords = new(StringComparer.Ordinal)
+        { "replace", "instead", "clear", "over", "everything", "all", "whole", "erase", "delete", "rewrite" };
+
+    private static SlmToolCall Compose(string what)
+    {
+        var args = new JsonObject { ["what"] = what };
+        return new SlmToolCall(SlmPlanner.Compose, args, args.ToJsonString());
+    }
+
     private static bool TypesItAll(string text, string heard)
     {
         var said = TextNorm.Parts(TextNorm.Simplify(heard));
@@ -528,6 +664,12 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
                 return [Call(SlmPlanner.Files, ("action", verb), ("name", Unquoted(from.Trim())), ("to", Unquoted(to.Trim())))];
             case "ask":
                 return [Call(SlmPlanner.AskUser, ("question", rest.Length > 0 ? rest : "What should I do?"))];
+            case "reply" or "answer" when ChatOn && rest.Length > 0:
+                return [Call(SlmPlanner.Reply, ("question", Unquoted(rest)))];
+            case "compose" when ChatOn && rest.Length > 0:
+                return [Call(SlmPlanner.Compose, ("what", Unquoted(rest)))];
+            case "rewrite" when ChatOn && rest.Length > 0:
+                return [Call(SlmPlanner.Rewrite, ("how", Unquoted(rest)))];
         }
         // "win+l", "enter", "shift+win+s" without the word keys.
         if ((line.Contains('+') || space < 0) && SlmPlanner.Keys(line) is not null) return [KeysCall(line)];
@@ -598,12 +740,13 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         public string Say { get; set; } = "";
         public string Steps { get; set; } = "";
         public bool Core { get; set; }
+        public bool Chat { get; set; }
     }
 
     public static IReadOnlyList<ShortExample> ParseExamples(string yaml) =>
         [.. (new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance).Build().Deserialize<List<Row>>(yaml) ?? [])
             .Where(r => r.Say.Trim().Length > 0 && r.Steps.Trim().Length > 0)
-            .Select(r => new ShortExample(r.Say.Trim(), r.Steps.Trim(), r.Core))];
+            .Select(r => new ShortExample(r.Say.Trim(), r.Steps.Trim(), r.Core) { Chat = r.Chat })];
 
     /// <summary>data/short-examples.yaml next to understand.yaml; none when there is no file.</summary>
     public static IReadOnlyList<ShortExample> LoadExamples(string directory)

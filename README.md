@@ -49,6 +49,11 @@ While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on
 
 ### Dictation
 
+- **Command mode from the start.** The app starts in command mode, in a text box too, and switches
+  only when you say "dictation mode" or "command mode" ("default mode" goes back to command mode).
+  The mode you said stays when you move to another app or field. "literal ..." still types its words
+  in command mode. `routing.mode_follows_focus: true` in `understand.yaml` brings back the old way
+  (a focused text box means dictation mode).
 - Text over 40 characters is pasted through the clipboard, which is put back afterwards; shorter text is
   typed. If another window came in front while you spoke, the one you spoke at is brought back first.
 - **Type that again**, or Ctrl+Alt+V, types the last dictation again. `history` lists the last 20 (in memory only).
@@ -153,6 +158,60 @@ Two models (optional): `-Model Both` serves Qwen3-4B and Qwen3.5-4B from one por
 memory). With `slm.tool_model: qwen3-4b, qwen3.5-4b` the app plans from text on Qwen3-4B and sends
 requests with a picture to `slm.vision.model` (Qwen3.5-4B). It is not the default: measured on
 17 Dec 2026 it was mixed (faster for some commands, but Qwen3-4B planned "make the text bigger" wrongly).
+
+### Talking and writing (chat)
+
+With the language model running, one sentence can hold commands, a question and something to write
+(`chat:` in `data/understand.yaml`; `enabled: false` turns it all off).
+
+- **Questions and small talk** ("how are you", "what's the capital of France") are answered on the
+  bar and nothing is done on the PC. The answer comes from the same model, with up to six earlier
+  questions and answers (kept in memory only, forgotten after ten idle minutes; type `chat` in the
+  console to see them, `chat clear` to forget them). It cannot look anything up live.
+- **Writing** ("open Notepad and write a thank-you note for my birthday party") opens the app and
+  types text the model wrote while it was opening. In Word and Outlook the title is a real Heading 1
+  and lists are real lists; elsewhere it is plain lines. "scratch that" takes it out again.
+- **Changing it** ("make it shorter", "more formal") rewrites the last written text if it is still in
+  the window in front and was written in the last five minutes.
+- **Who is being talked to.** Questions are answered with the talk key held and hands-free. With
+  `chat.hands_free_needs_address: true`, a hands-free question is answered only when it starts with
+  the address word (`chat.address_word`, default "computer"; "hey computer" and "ok computer" count
+  too) or comes within eight seconds of the last answer; commands work as before. A held-back question is logged with `route.chat_held: true`. In
+  dictation mode a question is typed, unless it starts with the address word.
+- `type ...` still types the exact words said; only "write ..." asks the model to write.
+- A question that the planner turns into nothing (or types back, or reads as a setting) is answered
+  instead, and a hands-free question is sent to the model from speech confidence 0.3
+  (`chat.question_min_confidence`) instead of 0.6. Run with `--log-words` to see in
+  `logs\slm-prompts.txt` what the planner answered for each sentence; `slm.not_asked` in the log
+  says why a sentence was not sent to it.
+- Talk counts as a question as well as question words: greetings ("good morning", "hello"), "I want
+  to know ...", "I'd like to know ...", "I wonder ...". Thanks do not ("thanks for the update" is
+  said to people). When the remark check says "not a request" but the planner planned an answer,
+  the answer is given and the steps are dropped.
+- The planner's prompt has three kinds of parts: something to do on the PC, something said or asked
+  to the assistant (`reply`), and text to write (`compose`). It is told what it just wrote in the
+  window in front, for "make it shorter". The rules that used to fix its answer afterwards
+  (`chat.repairs`) are off: on the chat bench they changed nothing.
+- `slm.think` (off, capped, full) lets the planner think first. Measured 21 Dec 2026 on Qwen3.5-4B:
+  no better, and 6 times slower capped (about 7.7 s); full thinking ran past 20 s. It stays off.
+- **"Think more"** ("think harder", "think about it again", "computer, think more"): the last thing said
+  is done again with the model thinking first, for up to 4096 tokens of thinking and five minutes
+  (`chat.think_more_tokens`, `chat.think_more_timeout_ms`). A question that was answered is answered
+  again (the earlier answer is named as one that may be wrong, and leaves the chat history). A sentence
+  that failed, or had no question in it, is planned again with thinking on, and its answers think too.
+  Written text is not thought over: say how to change it. The answer comes on the bar when it is ready;
+  commands said meanwhile still work, as the thinking request does not hold the planner's one slot.
+- **"Should I think more about it? Say yes."** follows on the bar when a plan could not be used, the
+  model did not answer in time, a plan stopped part way, an answer failed, or a sentence said to the PC
+  (talk key held, the address word, a question, an order) came to nothing. "yes" (or "sure", "go ahead",
+  "think more") within 30 s thinks it over; "no" or anything else goes on (`chat.think_offer_s`, 0: never
+  asks). A sentence that fails again after thinking is not offered again.
+- **What was said just before.** The planner is told the last three sentences and what came of them
+  (`"open notepad" - open app notepad; "who wrote hamlet" - answered`), so "type hello in it" knows what
+  "it" is (`slm.recent_said`; 0 for only the last command, and only when the words say "it" or "that").
+
+Benches: `planner --cases planner-chat.yaml` (and `planner-chat-heldout.yaml`), `speed` (how fast the
+model writes: sets `chat.compose_timeout_ms`) and `compose` (30 writing requests checked by rules).
 
 ### Seeing the screen (vision)
 

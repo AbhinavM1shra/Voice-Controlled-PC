@@ -169,3 +169,34 @@
 - {say: "make a folder named recipes", steps: "new_folder recipes"}
 - {say: "start a new tab then shut it", steps: "keys ctrl+t\nkeys ctrl+w"}
 - {say: "shut excel and go back to paint", steps: "close excel\nopen paint"}
+# Chat (21 Dec 2026, understand.yaml chat:): sent only with chat on. reply is something said to the PC that
+# wants an answer; compose is text to write that the person described, not dictated; rewrite changes the
+# last written text. type stays for the exact words said. Keep them apart from planner-chat*.yaml.
+- {say: "open word and write a short poem about the rain", steps: "open word\ncompose short poem about the rain", core: true, chat: true}
+- {say: "how are you doing today", steps: "reply how are you doing today", core: true, chat: true}
+- {say: "close paint and tell me a joke", steps: "close paint\nreply tell me a joke", core: true, chat: true}
+- {say: "write an email to my landlord saying the heater is broken", steps: "compose email to my landlord saying the heater is broken", core: true, chat: true}
+- {say: "make it a bit shorter", steps: "rewrite a bit shorter", core: true, chat: true}
+- {say: "type meeting moved to friday", steps: "type meeting moved to friday", core: true, chat: true}
+- {say: "my brother wrote me a long email", steps: "none", core: true, chat: true}
+- {say: "write a thank you message for my teacher", steps: "compose thank you message for my teacher", chat: true}
+- {say: "put a shopping list for a barbecue in notepad", steps: "open notepad\ncompose shopping list for a barbecue", chat: true}
+- {say: "draft a reply saying i can't make it on friday", steps: "compose reply saying I can't make it on friday", chat: true}
+- {say: "minimize chrome and write a birthday message for my dad", steps: "minimize chrome\ncompose birthday message for my dad", chat: true}
+- {say: "write five names for a bakery in notepad", steps: "open notepad\ncompose five names for a bakery", chat: true}
+- {say: "come up with five names for a bakery", steps: "reply come up with five names for a bakery", chat: true}
+- {say: "open excel and how do i freeze the top row", steps: "open excel\nreply how do i freeze the top row", chat: true}
+- {say: "good morning", steps: "reply good morning", chat: true}
+- {say: "who wrote romeo and juliet", steps: "reply who wrote romeo and juliet", chat: true}
+- {say: "tell me something interesting about octopuses", steps: "reply tell me something interesting about octopuses", chat: true}
+- {say: "what can you do", steps: "reply what can you do", chat: true}
+- {say: "thanks that was helpful", steps: "reply thanks that was helpful", chat: true}
+- {say: "make it more formal", steps: "rewrite more formal", chat: true}
+- {say: "add a line about the cake to it", steps: "rewrite add a line about the cake", chat: true}
+- {say: "type happy birthday dad", steps: "type happy birthday dad", chat: true}
+- {say: "my dad loved the message", steps: "none", chat: true}
+- {say: "she asked me what the time was", steps: "none", chat: true}
+- {say: "computer how long is a marathon", steps: "reply how long is a marathon", chat: true}
+- {say: "computer open notepad and write a shopping list for a picnic", steps: "open notepad\ncompose a shopping list for a picnic", chat: true}
+- {say: "what's the date today", steps: "reply what's the date today", chat: true}
+- {say: "write a note to my mum saying i'll be late", steps: "compose a note to my mum saying i'll be late", chat: true}

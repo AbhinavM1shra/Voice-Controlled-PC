@@ -100,6 +100,21 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public static readonly string[] VisionToolNames = [ClickMark, ClickPoint, Say];
 
     /// <summary>
+    /// Chat (21 Dec 2026, understand.yaml chat:): steps the short planner writes for the parts of a sentence that
+    /// are not commands. reply: a question or small talk, answered on the bar by its own request. compose: text the
+    /// person wants written, by its own request, then typed. rewrite: the last written text again, changed as asked.
+    /// The planner only labels them; it never writes the answer or the text.
+    /// </summary>
+    public const string Reply = "reply";
+    public const string Compose = "compose";
+    public const string Rewrite = "rewrite";
+
+    public static readonly string[] ChatToolNames = [Reply, Compose, Rewrite];
+
+    /// <summary>Chat: a rewrite's first step, which takes out the last written text (args.intent_id: the type_text that typed it).</summary>
+    public const string RemoveWritten = "remove_written";
+
+    /// <summary>
     /// Vision on demand (17 Dec 2026): offered only on a text-only request when slm.vision.mode is
     /// on_demand. A call means "send me the window"; it is never a step.
     /// </summary>
@@ -641,7 +656,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// keys that are not keys, too many steps). A tool name the model shortened or wrote in
     /// another form ("Window", "press") is read as the one tool it names.
     /// </summary>
-    public IReadOnlyList<PlannedStep>? Read(IReadOnlyList<SlmToolCall> calls, out string? problem)
+    /// <param name="most">Most steps, in place of slm.max_plan_steps (a goal's plan, whose switches are two steps each).</param>
+    public IReadOnlyList<PlannedStep>? Read(IReadOnlyList<SlmToolCall> calls, out string? problem, int? most = null)
     {
         problem = null;
         var steps = new List<PlannedStep>();
@@ -657,7 +673,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 SlmRepairs.Hit("none() read as no plan");
                 continue;
             }
-            var call = NativeToolNames.Contains(named) || ContextToolNames.Contains(named) || VisionToolNames.Contains(named)
+            var call = NativeToolNames.Contains(named) || ContextToolNames.Contains(named) || VisionToolNames.Contains(named) || ChatToolNames.Contains(named)
                 ? raw with { Name = named } : SlmTools.Resolve(Normalize(raw), tools);
             if (call.Name != raw.Name) SlmRepairs.Hit($"tool name {Shorten(raw.Name)} read as {call.Name}");
             else if (!JsonNode.DeepEquals(call.Arguments, raw.Arguments)) SlmRepairs.Hit($"{call.Name}: arguments renamed");
@@ -680,9 +696,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             if (problem is not null) return null;
             steps.Add(step);
         }
-        if (steps.Count > config.MaxPlanSteps)
+        if (steps.Count > (most ?? config.MaxPlanSteps))
         {
-            problem = $"{steps.Count} steps, more than slm.max_plan_steps {config.MaxPlanSteps}";
+            problem = $"{steps.Count} steps, more than {(most is null ? "slm.max_plan_steps " : "")}{most ?? config.MaxPlanSteps}";
             return null;
         }
         if (steps.Any(s => s.Tool is Calculate or Files))
@@ -833,6 +849,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             ClickMark => step.Number("number") is > 0 ? null : "click_mark without a number",
             ClickPoint => step.Number("x") is not null && step.Number("y") is not null ? null : "click_point without x and y",
             Say => Need("text"),
+            Reply => Need("question"),
+            Compose => Need("what"),
+            Rewrite => Need("how"),
             _ => $"\"{step.Tool}\" is not a step tool",
         };
     }
@@ -848,6 +867,14 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     {
         var said = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         dropped = [];
+        // 22 Dec 2026: "clean up this folder" planned three deletes. A plan with one nobody asked for is not run at all.
+        steps = DeleteRules.OneWay(steps, heard);
+        if (DeleteRules.Unasked(steps, heard, screen) is not null)
+        {
+            SlmRepairs.Hit("plan dropped: a delete that was not asked for");
+            dropped.AddRange(steps.Select(Describe));
+            return [];
+        }
         var kept = new List<PlannedStep>();
         var tabs = (said.Contains("tab") || said.Contains("tabs")) && !said.Contains("window");
         // slm.related_clicks (18 Dec 2026, desktop bench: "show the status bar" lost its click on View):
@@ -1856,17 +1883,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     // ---- Reading a plan back -----------------------------------------------------------------
 
     /// <summary>"Open notepad, type “hello”, then press Ctrl+S": the one question for the whole plan.</summary>
-    public static string ReadBack(IReadOnlyList<PlannedStep> steps)
-    {
-        var parts = steps.Select(Describe).ToList();
-        var text = parts.Count switch
-        {
-            0 => "",
-            1 => parts[0],
-            _ => string.Join(", ", parts.Take(parts.Count - 1)) + ", then " + parts[^1],
-        };
-        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
-    }
+    public static string ReadBack(IReadOnlyList<PlannedStep> steps) => DeleteRules.ReadBack(steps);
 
     public static string Describe(PlannedStep step) => step.Tool switch
     {
@@ -1893,6 +1910,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         ClickMark => $"click {step.Text("label") ?? step.Text("mark_name") ?? $"number {step.Number("number")}"}",
         ClickPoint => $"click {step.Text("label") ?? "that spot"}",
         Say => $"say “{Shorten(step.Text("text") ?? "")}”",
+        Reply => $"answer “{Shorten(step.Text("question") ?? "")}”",
+        Compose => $"write {Shorten(step.Text("what") ?? "")}",
+        Rewrite => $"rewrite it {Shorten(step.Text("how") ?? "")}",
+        RemoveWritten => "take out what I wrote",
         _ => step.Tool,
     };
 

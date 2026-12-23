@@ -85,7 +85,7 @@ public class Phase4Tests
 
         Assert.Empty(next.Intents);
         Assert.Single(assist.Requests); // typing again could double the text
-        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text.", next.Notice);
+        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text. Should I think more about it? Say yes.", next.Notice);
         Assert.Equal(SayKeys.PlanStopped, next.Say!.Key);
         Assert.Equal(2, next.Say.Args["step"]!.GetValue<int>());
         Assert.Equal(3, next.Say.Args["of"]!.GetValue<int>());

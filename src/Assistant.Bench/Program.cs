@@ -5,6 +5,9 @@ using Assistant.Bench;
 //   dotnet run --project src/Assistant.Bench -c Release -- desktop [--repeat 1]
 //   dotnet run --project src/Assistant.Bench -c Release -- goals   [--repeat 3]
 //   dotnet run --project src/Assistant.Bench -c Release -- screens --only <name>   (BenchScreens.cs: an open window saved as a test screen)
+//   dotnet run --project src/Assistant.Bench -c Release -- speed   [--repeat 3]   (talk and act: how fast the model writes)
+//   dotnet run --project src/Assistant.Bench -c Release -- compose [--repeat 1]   (talk and act: written text checked by rules)
+//   dotnet run --project src/Assistant.Bench -c Release -- abstract [--check] [--answers file.jsonl]   (AbstractBench.cs: goals, not commands, on a pretend PC)
 // Options for every mode:
 //   --label <name>        names the run (reports go to logs/bench/<mode>-<label>.md and .jsonl)
 //   --only <category>     one category of the bench file
@@ -20,7 +23,7 @@ using Assistant.Bench;
 var options = BenchOptions.Parse(args);
 if (options is null)
 {
-    Console.Error.WriteLine("usage: Assistant.Bench planner|desktop|goals|screens [--label name] [--only category] [--cases file] [--repeat n] [--set key=value]...");
+    Console.Error.WriteLine("usage: Assistant.Bench planner|desktop|goals|abstract|screens|speed|compose [--label name] [--only category] [--cases file] [--repeat n] [--set key=value]...");
     return 64;
 }
 Directory.CreateDirectory(options.OutDir);
@@ -31,6 +34,9 @@ return options.Mode switch
     "planner" => await PlannerBench.RunAsync(data, options),
     "desktop" => await DesktopBench.RunAsync(data, options, "desktop-bench.yaml"),
     "goals" => await DesktopBench.RunAsync(data, options, "goal-bench.yaml"),
+    "abstract" => await AbstractBench.RunAsync(data, options),
+    "speed" => await ChatBench.SpeedAsync(data, options),
+    "compose" => await ChatBench.ComposeAsync(data, options),
     _ => 64,
 };
 
@@ -44,6 +50,12 @@ namespace Assistant.Bench
         /// <summary>--open: windows behind the harness screens, as on a real desktop.</summary>
         public IReadOnlyList<string> Open { get; init; } = [];
 
+        /// <summary>abstract: score each row's own plan, with no model.</summary>
+        public bool Check { get; init; }
+
+        /// <summary>abstract: score the answers in this file, with no model.</summary>
+        public string? Answers { get; init; }
+
         public string OutDir => Path.Combine(Root, "logs", "bench");
 
         public string FileSuffix => Label is null ? "" : "-" + Label;
@@ -52,8 +64,9 @@ namespace Assistant.Bench
 
         public static BenchOptions? Parse(string[] args)
         {
-            if (args.Length == 0 || args[0] is not ("planner" or "desktop" or "goals" or "screens")) return null;
-            string? label = null, only = null, cases = null, open = null;
+            if (args.Length == 0 || args[0] is not ("planner" or "desktop" or "goals" or "abstract" or "screens" or "speed" or "compose")) return null;
+            string? label = null, only = null, cases = null, open = null, answers = null;
+            var check = false;
             int? repeat = null;
             var sets = new List<string>();
             for (var i = 1; i < args.Length; i++)
@@ -64,13 +77,15 @@ namespace Assistant.Bench
                     case "--label" when value is not null: label = value; i++; break;
                     case "--only" when value is not null: only = value; i++; break;
                     case "--cases" when value is not null: cases = value; i++; break;
+                    case "--check": check = true; break;
+                    case "--answers" when value is not null: answers = value; i++; break;
                     case "--open" when value is not null: open = value; i++; break;
                     case "--repeat" when int.TryParse(value, out var n) && n > 0: repeat = n; i++; break;
                     case "--set" when value is not null: sets.Add(value); i++; break;
                     default: return null;
                 }
             }
-            return new BenchOptions(args[0], label, only, repeat ?? (args[0] switch { "planner" => 5, "goals" => 3, _ => 1 }), sets, FindRoot()) { Cases = cases, Open = open?.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [] };
+            return new BenchOptions(args[0], label, only, repeat ?? (args[0] switch { "planner" => 5, "goals" => 3, "speed" => 3, _ => 1 }), sets, FindRoot()) { Cases = cases, Check = check, Answers = answers, Open = open?.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [] };
         }
 
         private static string FindRoot()

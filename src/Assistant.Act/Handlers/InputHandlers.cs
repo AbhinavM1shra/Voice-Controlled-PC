@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
 using Assistant.Act.Platform;
 using Assistant.Contracts;
@@ -102,6 +103,10 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var text = context.Arg("text") ?? "";
         var focused = FocusedOrNull();
         var sensitive = context.Screen?.FocusedField?.IsPassword == true || focused?.IsPassword == true;
+        // Talk and act (21 Dec 2026): text the planner wrote, with its layout, goes into Word or Outlook
+        // with the editor's own styles; anywhere else args.text (the same words as plain lines) is typed.
+        if (!sensitive && FormatTarget.IsRich(context) && Blocks(context) is { Count: > 0 } blocks)
+            return Task.FromResult(TypeStyled(context, blocks, focused, cancel));
         // A dictation right after Block 10's own, in the same place, continues it: "Hello." then
         // "How are you." used to come out as "Hello.How are you." (2026-12-09). Never in a password.
         var spaces = !sensitive && text.Length > 0 && context.LastTyped is { } before
@@ -136,6 +141,82 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             LeadingSpaces = spaces,
             LastChar = text.Length > 0 ? text[^1] : null,
         });
+    }
+
+    /// <summary>args.layout: [{style, text}], style heading_1, bullet, numbered or normal; null when absent or empty.</summary>
+    internal static IReadOnlyList<(string Style, string Text)>? Blocks(ActContext context)
+    {
+        if (context.Intent.Args["layout"] is not JsonArray layout) return null;
+        var blocks = new List<(string, string)>();
+        foreach (var node in layout)
+        {
+            if (node is not JsonObject block || block["text"] is not JsonValue t || !t.TryGetValue<string>(out var words) || words.Trim().Length == 0) continue;
+            var style = block["style"] is JsonValue st && st.TryGetValue<string>(out var named) ? named : "normal";
+            blocks.Add((style, words.Trim()));
+        }
+        return blocks.Count > 0 ? blocks : null;
+    }
+
+    /// <summary>
+    /// Each block on a paragraph of its own: a heading with Ctrl+Alt+1, a list item started with "* " or
+    /// "1. " (the editor's auto-format makes the list and carries it on after Enter), anything else with
+    /// Ctrl+Shift+N first (Normal, which also ends a list). The text of a block is pasted when long, as
+    /// dictation is. There is no after-check: the field's text no longer reads as what was sent.
+    /// TextLength counts the characters and the Enters, so "scratch that" takes the text back; it can
+    /// leave an empty list item behind, as Backspace takes away a bullet before the line before it.
+    /// </summary>
+    private ActOutcome TypeStyled(ActContext context, IReadOnlyList<(string Style, string Text)> blocks, IUiElement? focused, CancellationToken cancel)
+    {
+        var input = Platform.Input;
+        var front = Windows.Foreground();
+        var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
+        var typed = 0;
+        var pasted = false;
+        string? before = null;
+        // Something typed here just before: the written text starts on a paragraph of its own.
+        if (context.LastTyped is { } last && StillWhereTyped(context, last, focused))
+        {
+            input.Press(Key.Enter);
+            typed++;
+        }
+        foreach (var (style, words) in blocks)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var list = style is "bullet" or "numbered";
+            if (before is not null)
+            {
+                input.Press(Key.Enter);
+                typed++;
+            }
+            if (!list || before != style)
+            {
+                if (!list || before is "bullet" or "numbered") input.Press(Key.Ctrl, Key.Shift, Key.N);
+                if (style == "heading_1") input.Press(Key.Ctrl, Key.Alt, Key.D1);
+                if (list) input.Type(style == "numbered" ? "1. " : "* ", cancel);
+            }
+            if (Platform.Insertion is { } insertion && insertion.ShouldPaste(words, process) && insertion.TryPaste(words, process, input, cancel)) pasted = true;
+            else input.Type(words, cancel);
+            typed += words.Length;
+            before = style;
+        }
+        // What comes after (dictation, more text) is Normal again, not part of a list or a heading.
+        if (before is not "normal") input.Press(Key.Ctrl, Key.Shift, Key.N);
+        if (pasted) context.Note("pasted");
+        context.Note($"styled: {blocks.Count} blocks");
+        var all = string.Join(' ', blocks.Select(b => b.Text));
+        return new ActOutcome
+        {
+            Status = ActionStatus.Done,
+            Method = ExecMethod.Keyboard,
+            Verified = null,
+            Sensitive = false,
+            Say = Say.Of(SayKeys.Typed, ("chars", typed), ("text", all)),
+            Undo = Undo.Of(IntentAction.Undo),
+            TextLength = typed,
+            TypedInto = focused,
+            LeadingSpaces = 0,
+            LastChar = all.Length > 0 ? all[^1] : null,
+        };
     }
 
     /// <summary>The field typed into, its text before (null: no Value pattern), and what was typed.</summary>
