@@ -3,10 +3,12 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Saved;
 using Assistant.App.Screens;
+using Assistant.App.ViewModels;
 using Assistant.Voice;
 using static Assistant.App.Tests.Hands;
 
@@ -68,6 +70,31 @@ public sealed class RealPagesTests : IDisposable
         });
         Assert.True(closed);
     }
+
+    /// <summary>All eight talk keys, for a keyboard where Right Alt types nothing. A list in a window may scroll, the window itself does not.</summary>
+    [Theory]
+    [InlineData("talk-key")]
+    [InlineData("app-name")]
+    [InlineData("import")]
+    [InlineData("edit")]
+    public void A_window_is_high_enough(string place) => In(place, window =>
+    {
+        var whole = Look.All<ScrollViewer>(window).First();
+        Assert.True(whole.ScrollableHeight == 0, $"{whole.ScrollableHeight:0} too low");
+    });
+
+    [Fact]
+    public void A_window_that_is_too_low_for_what_is_in_it_grows() => Wpf.Run(() =>
+    {
+        var view = new TalkKeyView { DataContext = new TalkKeyViewModel(new Choice([.. TalkKeys.All.Select(k => (k, k))], "F9"), TalkKeys.All) };
+        var window = new DialogWindow("talk-key", view, new Size(560, 300));
+        InWindow(window, () =>
+        {
+            Stage.Wait();
+            Assert.Equal(0, ((ScrollViewer)view.Inside!).ScrollableHeight);
+            Assert.InRange(window.Height, 450, 560);
+        });
+    });
 
     /// <summary>A word that is changed while the engine is on its way from one start to the next is not lost, and the next one has it.</summary>
     [Fact]

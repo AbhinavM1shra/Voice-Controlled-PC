@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Assistant.App.Screens;
 using Assistant.App.ViewModels;
@@ -26,7 +27,21 @@ internal sealed class DialogWindow : Window
         WindowFrame.Attach(this, view, view.TitleBar);
         InputBindings.Add(new KeyBinding(new RelayCommand(Close), Key.Escape, ModifierKeys.None));
         AutomationProperties.SetIsDialog(this, true);
-        Loaded += (_, _) => Keys.GoTo(Keys.First(view.Inside));
+        Loaded += (_, _) =>
+        {
+            if (size is not null && view.Inside is ScrollViewer inside) Grow(inside);
+            Keys.GoTo(Keys.First(view.Inside));
+        };
+    }
+
+    // Large letters in Windows, or a long name, need more room than the size that was chosen here: as much as the screen has.
+    private void Grow(ScrollViewer inside)
+    {
+        if (inside.ScrollableHeight <= 0) return;
+        var more = Math.Min(Math.Ceiling(inside.ScrollableHeight), SystemParameters.WorkArea.Height - Height);
+        if (more <= 0) return;
+        Height += more;
+        Top = Math.Max(SystemParameters.WorkArea.Top, Top - more / 2);
     }
 
     public string Screen { get; }

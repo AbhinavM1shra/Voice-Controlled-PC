@@ -193,6 +193,7 @@ public class OwnVoiceTests
             "edit" => new EditWordView { DataContext = new EditWordViewModel(new Word("Raunak", "rownak"), lists) },
             _ => throw new ArgumentException(name),
         };
-        return new DialogWindow(name, view, new System.Windows.Size(560, 640));
+        // As the app opens them.
+        return new DialogWindow(name == "edit" ? "settings/15-edit-a-word" : name, view, view switch { TalkKeyView => TalkKeyView.Size, AppNameView => AppNameView.Size, ImportView => ImportView.Size, _ => null });
     }
 }
