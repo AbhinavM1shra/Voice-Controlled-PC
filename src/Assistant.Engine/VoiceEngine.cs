@@ -194,7 +194,6 @@ public sealed class VoiceEngine : IAsyncDisposable
 
     private async Task RunStopAsync()
     {
-        if (_parts is { } parts) await parts.BeforeStopAsync().ConfigureAwait(false);
         await _started.StopAsync().ConfigureAwait(false);
         lock (_gate)
         {

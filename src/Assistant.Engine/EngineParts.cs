@@ -37,12 +37,6 @@ internal sealed class EngineParts
     /// <summary>Null without --gesture.</summary>
     public required Assistant.Vision.VisionLane? Vision { get; init; }
 
-    /// <summary>Vision lane: a pinch drag still holding the mouse button lets go while the session can still act.</summary>
-    public async Task BeforeStopAsync()
-    {
-        if (Vision is not null) await Vision.ReleaseHeldButtonAsync().ConfigureAwait(false);
-    }
-
     /// <summary>The settings in data/, with the installed apps, the user's own words, and what the options change in them.</summary>
     public static UnderstandData LoadSettings(VoiceOptions options, AppIndex apps, Action<string> print)
     {
@@ -284,6 +278,8 @@ internal sealed class EngineParts
             : "  Block 5 near-command match: off");
         stop.ThrowIfCancellationRequested();
         session.Start();
+        // Vision lane: started last, so stopped first: a pinch drag still holding the mouse button lets go while the session can still act.
+        if (vision is not null) started.Add("held mouse button", async () => await vision.ReleaseHeldButtonAsync().ConfigureAwait(false));
         return new EngineParts
         {
             Apps = apps,

@@ -64,7 +64,8 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 
 While it runs you can type in its window: `slm [on|off]`, `cache`, `apps [name]`, `act on|off`, `screen`,
 `ocr [x2]`, `json on|off`, `hands-free on|off`, `history [clear]`, `vocabulary`, `chat [clear]`, `report`,
-`help`, `quit`, and with `--gesture` `vision`, `vision <command>` and `vision bench`.
+`restart`, `help`, `quit`, and with `--gesture` `vision`, `vision <command>` and `vision bench`. `restart` stops everything
+and starts it again with the same options and what you switched since, for example after a change in `data/understand.yaml`.
 
 ### Feedback mode
 
@@ -453,6 +454,29 @@ gesture control, loaded only with `--gesture`.
 
 Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
 [CONTRACT-CHANGES.md](CONTRACT-CHANGES.md) lists what was added and why.
+
+### The engine, for any program
+
+Everything above runs in `src/Assistant.Engine`, a library without a console. `Assistant.Voice` is one program on top of it.
+Another one starts it like this:
+
+```csharp
+using Assistant.Voice; // the engine kept the console's namespace
+
+var engine = new VoiceEngine(new VoiceOptions { HandsFree = true }, new EngineHost { Print = line => log.Add(line) });
+engine.Changed += () => Show(engine.State, engine.Problem);   // any thread; Problem says in plain words what is wrong
+engine.BarClosed += () => Quit();                             // the bar's X: you decide what it means
+await engine.StartAsync();                                    // it listens; throws when it can't, and has stopped again
+engine.SetActing(false);                                      // also SetHandsFree, SetLongerRequests
+await engine.DisposeAsync();                                  // stops everything; to start again, make a new engine
+```
+
+`Print` gets every line the console would show, from any thread. Run one engine at a time. The build copies `data/` and the
+model server's script next to your program; the program should ask Windows for per-monitor DPI (v2) in its manifest. Numbers,
+dates and the order of words in the engine never follow Windows' regional settings (`CultureTests` checks the compiled code).
+
+`tools/console-check/console_check.py` records what the console does (flags, a start with every typed command, clips from
+`recordings/`) and compares two builds, for changes that must not be noticed.
 
 ### What it asks about
 

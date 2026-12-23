@@ -501,7 +501,8 @@ def wav(exe, out, name="", clips=CLIPS, idle=20, at_once=3):
                 for clip, name, run in runs:
                     code = run.end(60)
                     # On a busy PC Windows' list of apps can come too late (5 s): other names to listen for, so another run.
-                    if same and not any(" 0 more from the Apps folder" in line for _, line in run.lines):
+                    # And two consoles can still have started in the same instant (take_turns).
+                    if same and not any(" 0 more from the Apps folder" in line or "ort-no-spin.cfg" in line for _, line in run.lines):
                         run.save(out / f"{name}.txt", code)
                         todo.remove(clip)
                     else:
