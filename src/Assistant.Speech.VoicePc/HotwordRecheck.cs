@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using VoicePc.Recognition;
 using VoicePc.Speech;
 
@@ -12,33 +13,66 @@ namespace Assistant.Speech.VoicePc;
 /// the words are the same (ignoring case and punctuation), the boost only cost confidence: each
 /// word keeps the better of its two confidences. If they differ, the boosted result stands as it
 /// is. It never changes the words, so it cannot make a command out of something not heard.
-/// Wraps the partner's recogniser; his code is not changed.
+/// With <paramref name="sideBySideUpTo"/> (understand.yaml speech.recheck_side_by_side) both decodes of a
+/// short clip start together, so an unsure one does not wait for a second decode after the first. A sure
+/// one is given back at once; its second decode is left to finish and is not used.
 /// </summary>
-public sealed class HotwordRecheck(ISegmentRecognizer inner, double recheckBelow, int maxWords = HotwordRecheck.DefaultMaxWords) : ISegmentRecognizer
+/// <param name="inner">The partner's recogniser. With <paramref name="sideBySideUpTo"/> it is called from two threads at once.</param>
+/// <param name="recheckBelow">A boosted decode below this confidence is checked.</param>
+/// <param name="maxWords">Longer utterances are not checked.</param>
+/// <param name="sideBySideUpTo">Audio up to this long is decoded both ways at the same time; null: never.</param>
+public sealed class HotwordRecheck(ISegmentRecognizer inner, double recheckBelow, int maxWords = HotwordRecheck.DefaultMaxWords, TimeSpan? sideBySideUpTo = null)
+    : ISegmentRecognizer
 {
     /// <summary>Commands are short; longer dictation is not decoded twice.</summary>
     public const int DefaultMaxWords = 6;
+
+    /// <summary>
+    /// The audio kept around the speech counts too (about half a second). In the voice log of 17-23 Dec 2026
+    /// about two in three clips up to this long needed the second decode; of longer ones, one in four.
+    /// </summary>
+    public static readonly TimeSpan DefaultSideBySideUpTo = TimeSpan.FromSeconds(3);
+
+    private readonly int _sideBySideSamples = sideBySideUpTo is { } upTo ? (int)(upTo.TotalSeconds * 16000) : 0;
+    private Task<RecognitionResult>? _beside;
 
     public string Name => inner.Name;
 
     public bool SupportsHotwords => inner.SupportsHotwords;
 
-    /// <summary>After each second decode: whether the words were the same, and what it cost.</summary>
+    /// <summary>After each second decode that was needed: whether the words were the same, and how much longer the text took for it.</summary>
     public event Action<bool, TimeSpan>? Rechecked;
 
     public RecognitionResult Recognize(float[] samples, IReadOnlyList<string>? hotwords = null)
     {
+        if (hotwords is not { Count: > 0 }) return inner.Recognize(samples, hotwords);
+        var beside = StartBeside(samples);
         var boosted = inner.Recognize(samples, hotwords);
-        if (hotwords is not { Count: > 0 }) return boosted;
         var words = TranscriptBuilder.Words(boosted);
         if (words.Count is 0 || words.Count > maxWords || !(TranscriptBuilder.Confidence(words) < recheckBelow)) return boosted;
 
-        var plain = inner.Recognize(samples, null);
+        var wait = Stopwatch.StartNew();
+        var plain = beside is null ? inner.Recognize(samples, null) : beside.GetAwaiter().GetResult();
+        var cost = beside is null ? plain.DecodeTime : wait.Elapsed;
         var plainWords = TranscriptBuilder.Words(plain);
         var same = SameWords(words, plainWords);
-        Rechecked?.Invoke(same, plain.DecodeTime);
+        Rechecked?.Invoke(same, cost);
         var merged = same ? Raise(boosted, words.Zip(plainWords, (b, p) => Better(b.Confidence, p.Confidence)).ToList()) : boosted;
-        return merged with { DecodeTime = boosted.DecodeTime + plain.DecodeTime };
+        return merged with { DecodeTime = boosted.DecodeTime + cost };
+    }
+
+    /// <summary>
+    /// Starts the decode without hotwords on a thread of its own, for a short clip. Null when it is off, the
+    /// clip is long, or the last clip's is still running (then this clip is decoded one way after the other,
+    /// so there are never more than two decodes at once).
+    /// </summary>
+    private Task<RecognitionResult>? StartBeside(float[] samples)
+    {
+        if (samples.Length > _sideBySideSamples || _beside is { IsCompleted: false }) return null;
+        _beside = Task.Factory.StartNew(() => inner.Recognize(samples, null), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        // Nobody may ask for it: a failure then counts as seen.
+        _beside.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return _beside;
     }
 
     /// <summary>The same words in the same order, ignoring case and punctuation.</summary>
@@ -90,5 +124,9 @@ public sealed class HotwordRecheck(ISegmentRecognizer inner, double recheckBelow
 
     private static string Key(string word) => new(word.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
-    public void Dispose() => inner.Dispose();
+    public void Dispose()
+    {
+        if (_beside is { } beside) Task.WhenAny(beside).GetAwaiter().GetResult(); // it uses the recogniser
+        inner.Dispose();
+    }
 }

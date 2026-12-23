@@ -214,6 +214,7 @@ try
         FixedHotwords = apps.DisplayNames,
         // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
         HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
+        RecheckSideBySide = data.Config.Speech.RecheckSideBySide,
         // Feedback experiment 1: in dictation, also decode without hotwords, to compare.
         DecodeWithoutHotwords = options.Feedback,
         // Feedback round 3: a long dictation is cut between sentences, not inside one (words were lost there).

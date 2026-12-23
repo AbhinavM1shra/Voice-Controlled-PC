@@ -69,13 +69,79 @@ Time for an answer is the same: median 559 ms before, 551 ms after.
 
 **Not measured:** Qwen3.5-4B, the model `main` was tuned with, is not on this PC.
 
-## 3. Head pointer: steadiness 0.6
+## 3. Head pointer: steadiness 0.7
 
-`steadiness` of the head pointer in `data/understand.yaml` is 0.6 (was 0.5): a little steadier at rest.
+`steadiness` of the head pointer in `data/understand.yaml` is 0.7 (was 0.5, then 0.6): steadier at rest.
+
+## 4. NPU test: speech and the language model stay where they are
+
+A proposal was to run the speech recogniser's encoder on the NPU, and then to move everything there. Measured on this
+PC (Core Ultra 7 258V, plugged in) with a trial recogniser that uses the same features, search and hotwords as today's.
+**Nothing in the app was changed.** The gesture models already run on the NPU and stay there.
+
+**Speech (Parakeet), time for one decode with 553 hotwords:**
+
+| | CPU, today | NPU trial (OpenVINO 2025.4, as the gestures use) |
+| --- | --- | --- |
+| Up to 2 s of speech, after a 3 s pause | 145 ms | 266 ms (encoder 120, search 143) |
+| 2-8 s, after a 3 s pause | 197 ms | 437 ms (encoder 242, search 185) |
+| Up to 2 s, four busy processor threads | 152 ms | 251 ms |
+| Memory of the test program, one path loaded / both | 0.7 GB | 3.7 GB |
+| Longest gesture frame while speech is decoded (normally 17 ms) | 21 ms | 64 ms |
+
+- OpenVINO 2026.5 runs the encoder faster: 95 ms for 2 s and 221 ms for 8 s, after a pause. With a quicker search that
+  could at best save a few hundredths of a second on short commands, and longer speech would still be slower.
+- The encoder takes the same time for a 4 s length as for 8 s, so a 4 s length is no use.
+- Words: on the 50 script clips the CPU made 51 errors in 364 words, the NPU 53. On 73 real recordings the words were the
+  same in 60. On 11 checks of those, the confidence fell on the other side of 0.60 or 0.85, so the app would have
+  asked where it runs today, or the reverse.
+- Not measured: on battery, where the CPU is slower.
+
+**Language model (Qwen3-4B), the app's own requests:**
+
+| | GPU int8, today | NPU int4 |
+| --- | --- | --- |
+| Time for an answer | 0.83 s on average | 4.5 s (median of 14) |
+
+The int4 model on this PC gives junk on the NPU even for a plain question, so its accuracy could not be judged. The time
+goes on reading the request (about 2000 tokens), which the server does afresh each time on the NPU. The app gives up
+after 4 s (`slm.tool_timeout_ms`).
+
+**What does slow real commands down:** a command heard below 0.85 is decoded a second time without hotwords
+(`HotwordRecheck`). In the voice log since 17 Dec, short commands ending at 0.85 or more took 147 ms (221 of them), and
+those below it 293 ms (472). Changed in section 5.
+
+## 5. Unsure short commands: both decodes at the same time
+
+A short command heard below 0.85 with the hint words is also decoded without them. The second decode used to start
+after the first. For clips up to 3 s of audio both now start together. The rules for using the second one are the same.
+
+- A sure command is given back at once. Its second decode finishes in the background and is not used.
+- If that one is still running when the next command comes, the next one is decoded the old way, so there are never
+  more than two decodes at once.
+- Both use the one loaded model.
+- Switch: `speech.recheck_side_by_side` in `data/understand.yaml` (new section, `true`). `false` is the old way.
+- `SherpaOfflineRecognizer` (speech project) ran one decode at a time. It has a new option `MaxParallel`; the default is
+  still 1, and the app sets 2 when the switch is on.
+
+**Measured (plugged in, 553 hint words), median and slowest tenth:**
+
+| | One after the other | Side by side |
+| --- | --- | --- |
+| Unsure, up to 2 s (31 clips) | 271 ms (347) | 154 ms (202) |
+| Unsure, 2-3 s (5 clips) | 440 ms (596) | 279 ms (317) |
+| Sure, up to 3 s (24 clips) | 170 ms (246) | 178 ms (304) |
+| End of speech to text, 11 clips replayed through the listening part of the app, 9 of them unsure | 491 ms (longest 771) | 352 ms (longest 423) |
+
+Words and confidences were the same on all 74 clips.
+
+**Cost:** every short clip now takes two decodes, so more processor time, also for the third of short commands that did
+not need it. Not measured: on battery, and live with a microphone.
 
 ## Tests
 
-Act 657, Understand 2479, Vision 389, Voice 410, VoicePc 192 (2 skipped), all passing. New: `ShortWebsiteTests`.
+Act 657, Understand 2480, Vision 389, Voice 416, VoicePc 193 (2 skipped), all passing. New: `ShortWebsiteTests`, and
+tests for the side-by-side decodes, one of them on the real speech model.
 
 Not run: the `desktop` and `goals` benches, which work the real desktop. Not tried live: the merged app with a
 microphone and camera.

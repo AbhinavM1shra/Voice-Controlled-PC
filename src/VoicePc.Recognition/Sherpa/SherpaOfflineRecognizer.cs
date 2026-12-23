@@ -34,6 +34,12 @@ public sealed record SherpaOfflineOptions
     /// <summary>Beam width for modified beam search (sherpa-onnx's default is 4).</summary>
     public int MaxActivePaths { get; init; } = 4;
 
+    /// <summary>
+    /// How many decodes may run at the same time on the one loaded model; more wait their turn. 1: one
+    /// at a time. The model's weights are shared, so a second decode needs no second copy of them.
+    /// </summary>
+    public int MaxParallel { get; init; } = 1;
+
     /// <summary>Let ONNX Runtime's worker threads spin (its default). Off: see <see cref="SherpaProvider"/>.</summary>
     public bool AllowSpinning { get; init; }
 }
@@ -46,20 +52,25 @@ public sealed record SherpaOfflineOptions
 /// <remarks>
 /// <para>One native recogniser: greedy search, or modified beam search with per-stream hotwords when
 /// <see cref="SherpaOfflineOptions.EnableHotwords"/> is set (sherpa-onnx supports hotwords only for
-/// transducers and only with modified beam search). Calls are serialised.</para>
+/// transducers and only with modified beam search). It may be called from several threads:
+/// <see cref="SherpaOfflineOptions.MaxParallel"/> decodes run at once (one, unless set), the rest wait.</para>
 /// <para>NeMo models need a <c>bpe.vocab</c> to turn hotword text into tokens; the published
 /// Parakeet package has none, so one is rebuilt from tokens.txt (<see cref="BpeVocab"/>).</para>
 /// </remarks>
 public sealed class SherpaOfflineRecognizer : ISegmentRecognizer
 {
-    private readonly object gate = new();
+    private readonly object creating = new();
+    private readonly object disposing = new();
+    private readonly SemaphoreSlim slots;
     private readonly SherpaOfflineOptions options;
     private IntPtr recognizer;
     private readonly bool hotwordsEnabled;
 
     public SherpaOfflineRecognizer(SherpaOfflineOptions options)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxParallel, 1);
         this.options = options;
+        slots = new SemaphoreSlim(options.MaxParallel);
         options.Model.EnsurePresent();
         Name = options.Model.Spec.Name;
         if (options.EnableHotwords && options.Model.Spec.Kind == ModelKind.NemoTransducer)
@@ -85,13 +96,18 @@ public sealed class SherpaOfflineRecognizer : ISegmentRecognizer
         {
             hotwordText = null;
         }
-        lock (gate)
+        slots.Wait();
+        try
         {
             ObjectDisposedException.ThrowIf(recognizer == IntPtr.Zero, this);
             var watch = Stopwatch.StartNew();
-            IntPtr stream = hotwordText is null
-                ? SherpaNative.SherpaOnnxCreateOfflineStream(recognizer)
-                : SherpaNative.SherpaOnnxCreateOfflineStreamWithHotwords(recognizer, hotwordText);
+            IntPtr stream;
+            lock (creating)
+            {
+                stream = hotwordText is null
+                    ? SherpaNative.SherpaOnnxCreateOfflineStream(recognizer)
+                    : SherpaNative.SherpaOnnxCreateOfflineStreamWithHotwords(recognizer, hotwordText);
+            }
             try
             {
                 SherpaNative.SherpaOnnxAcceptWaveformOffline(stream, 16000, samples, samples.Length);
@@ -112,16 +128,32 @@ public sealed class SherpaOfflineRecognizer : ISegmentRecognizer
                 SherpaNative.SherpaOnnxDestroyOfflineStream(stream);
             }
         }
+        finally
+        {
+            slots.Release();
+        }
     }
 
+    /// <summary>Waits for the decodes that are running, then frees the model; later calls throw.</summary>
     public void Dispose()
     {
-        lock (gate)
+        lock (disposing)
         {
-            if (recognizer != IntPtr.Zero)
+            for (int i = 0; i < options.MaxParallel; i++)
             {
-                SherpaNative.SherpaOnnxDestroyOfflineRecognizer(recognizer);
-                recognizer = IntPtr.Zero;
+                slots.Wait();
+            }
+            try
+            {
+                if (recognizer != IntPtr.Zero)
+                {
+                    SherpaNative.SherpaOnnxDestroyOfflineRecognizer(recognizer);
+                    recognizer = IntPtr.Zero;
+                }
+            }
+            finally
+            {
+                slots.Release(options.MaxParallel);
             }
         }
     }

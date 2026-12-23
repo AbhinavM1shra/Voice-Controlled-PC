@@ -131,4 +131,136 @@ public class HotwordRecheckTests
 
         Assert.Same(odd, raised);
     }
+
+    // Side by side (23 Dec 2026): both decodes of a short clip start together.
+
+    private static readonly RecognitionResult Sure = Result(" Click Attach File.", T("▁C", 1f), T("lick", 1f), T("▁Att", 0.96f), T("ach", 1f), T("▁File", 0.97f));
+
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+
+    /// <summary>Each decode runs what the test gives it, and the most decodes ever running at once are counted.</summary>
+    private sealed class SlowRecognizer(Func<RecognitionResult> boosted, Func<RecognitionResult> plain) : ISegmentRecognizer
+    {
+        private int _running;
+        private int _most;
+        private int _decodes;
+
+        public int Most => Volatile.Read(ref _most);
+
+        public int Decodes => Volatile.Read(ref _decodes);
+
+        public bool DisposedWhileDecoding { get; private set; }
+
+        public string Name => "slow";
+
+        public bool SupportsHotwords => true;
+
+        public RecognitionResult Recognize(float[] samples, IReadOnlyList<string>? hotwords = null)
+        {
+            Interlocked.Increment(ref _decodes);
+            var now = Interlocked.Increment(ref _running);
+            for (var most = Most; now > most && Interlocked.CompareExchange(ref _most, now, most) != most; most = Most) { }
+            try
+            {
+                return hotwords is { Count: > 0 } ? boosted() : plain();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _running);
+            }
+        }
+
+        public void Dispose() => DisposedWhileDecoding = Volatile.Read(ref _running) > 0;
+    }
+
+    [Fact]
+    public void Side_by_side_both_decodes_of_a_short_clip_run_at_once_and_give_the_same_result()
+    {
+        using var both = new Barrier(2); // neither decode ends before the other has started
+        RecognitionResult Meet(RecognitionResult result) => both.SignalAndWait(Limit) ? result : throw new TimeoutException("the other decode never started");
+        using var beside = new HotwordRecheck(new SlowRecognizer(() => Meet(BoostedCloseApp), () => Meet(PlainCloseApp)), 0.85, sideBySideUpTo: TimeSpan.FromSeconds(3));
+        using var after = new HotwordRecheck(new FakeRecognizer(BoostedCloseApp, PlainCloseApp), 0.85);
+
+        var result = beside.Recognize(new float[16000], Hot);
+
+        var today = after.Recognize(new float[16000], Hot);
+        Assert.Equal(today.Text, result.Text);
+        Assert.Equal(today.Tokens, result.Tokens);
+    }
+
+    [Fact]
+    public void Side_by_side_a_sure_decode_does_not_wait_for_the_other()
+    {
+        using var release = new ManualResetEventSlim();
+        var inner = new SlowRecognizer(() => Sure, () => release.Wait(Limit) ? PlainCloseApp : throw new TimeoutException());
+        using var recheck = new HotwordRecheck(inner, 0.85, sideBySideUpTo: TimeSpan.FromSeconds(3));
+
+        Assert.Same(Sure, recheck.Recognize(new float[16000], Hot)); // the other is still held here
+        Assert.False(release.IsSet);
+        release.Set();
+    }
+
+    [Fact]
+    public void Side_by_side_a_clip_that_comes_while_the_last_ones_other_decode_runs_starts_no_third()
+    {
+        using var release = new ManualResetEventSlim();
+        var results = new Queue<RecognitionResult>([Sure, BoostedCloseApp]);
+        var plains = 0;
+        var inner = new SlowRecognizer(results.Dequeue, () =>
+        {
+            if (Interlocked.Increment(ref plains) == 1 && !release.Wait(Limit)) throw new TimeoutException();
+            return PlainCloseApp;
+        });
+        using var recheck = new HotwordRecheck(inner, 0.85, sideBySideUpTo: TimeSpan.FromSeconds(3));
+        recheck.Recognize(new float[16000], Hot);
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref plains) == 1, Limit));
+
+        var second = recheck.Recognize(new float[16000], Hot);
+
+        Assert.Equal(0.67, Confidences(second)[1]!.Value, 2); // still checked, after its own first decode
+        Assert.Equal(2, inner.Most);
+        release.Set();
+    }
+
+    [Fact]
+    public void Side_by_side_is_for_short_clips_with_hotwords_only()
+    {
+        var inner = new FakeRecognizer(Sure, PlainCloseApp);
+        using var recheck = new HotwordRecheck(inner, 0.85, sideBySideUpTo: TimeSpan.FromSeconds(3));
+
+        recheck.Recognize(new float[16000 * 3 + 1], Hot);
+        recheck.Recognize(new float[16000], null);
+        recheck.Recognize(new float[16000], []);
+
+        Assert.Equal(3, inner.Decodes);
+    }
+
+    [Fact]
+    public void Side_by_side_a_failure_of_a_decode_nobody_needs_is_not_a_failure()
+    {
+        using var recheck = new HotwordRecheck(new SlowRecognizer(() => Sure, () => throw new InvalidOperationException("no")), 0.85, sideBySideUpTo: TimeSpan.FromSeconds(3));
+
+        Assert.Same(Sure, recheck.Recognize(new float[16000], Hot));
+        Assert.Same(Sure, recheck.Recognize(new float[16000], Hot));
+    }
+
+    [Fact]
+    public void Side_by_side_the_recogniser_is_not_disposed_while_the_other_decode_uses_it()
+    {
+        using var started = new ManualResetEventSlim();
+        var inner = new SlowRecognizer(() => Sure, () =>
+        {
+            started.Set();
+            Thread.Sleep(100);
+            return PlainCloseApp;
+        });
+        var recheck = new HotwordRecheck(inner, 0.85, sideBySideUpTo: TimeSpan.FromSeconds(3));
+        recheck.Recognize(new float[16000], Hot);
+        Assert.True(started.Wait(Limit));
+
+        recheck.Dispose();
+
+        Assert.False(inner.DisposedWhileDecoding);
+        Assert.Equal(2, inner.Decodes);
+    }
 }

@@ -592,6 +592,14 @@ matching:
 act:
   check_keys: false             # press_keys reads the window, focus, value and clipboard before and after; a change marks it checked
 
+# Speech recogniser (23 Dec 2026). A short command heard unsure with the hint words (app names, commands, names on
+# screen) is also decoded without them, and each word keeps its better confidence.
+speech:
+  # true: both decodes of a short clip (up to 3 s) run at the same time, so an unsure command is ready about 0.1 s
+  # sooner; the words are the same, but every short clip then costs two decodes. false: the second runs after the
+  # first, and only when it is needed.
+  recheck_side_by_side: true
+
 # Dictation (20 Dec 2026), from ideas in the open-source app Hex: how speech is recorded and how the
 # words get into the app. Each line is a switch; leaving one out gives the value shown here.
 dictation:

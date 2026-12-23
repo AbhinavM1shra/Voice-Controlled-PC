@@ -92,6 +92,20 @@ public class PlanningPhase1Tests
     }
 
     [Fact]
+    public void Side_by_side_speech_decodes_are_on_unless_switched_off()
+    {
+        var yaml = File.ReadAllText(Path.Combine(UnderstandData.DefaultDirectory, "understand.yaml")).ReplaceLineEndings("\n");
+        const string Section = "speech:\n";
+        var at = yaml.IndexOf("\n" + Section, StringComparison.Ordinal) + 1;
+        Assert.True(at > 0);
+        Assert.True(ConfigLoader.Parse(yaml).Speech.RecheckSideBySide);
+        Assert.False(ConfigLoader.Parse(yaml.Replace("recheck_side_by_side: true", "recheck_side_by_side: false", StringComparison.Ordinal)).Speech.RecheckSideBySide);
+        var without = yaml[..at] + yaml[(yaml.IndexOf("\ndictation:\n", at, StringComparison.Ordinal) + 1)..];
+        Assert.DoesNotContain("recheck_side_by_side", without, StringComparison.Ordinal);
+        Assert.True(ConfigLoader.Parse(without).Speech.RecheckSideBySide);
+    }
+
+    [Fact]
     public void The_switches_are_read_and_bad_values_are_refused()
     {
         var yaml = File.ReadAllText(Path.Combine(UnderstandData.DefaultDirectory, "understand.yaml")).ReplaceLineEndings("\n"); // CRLF in the working copy

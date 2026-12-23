@@ -493,6 +493,8 @@ public sealed record UnderstandConfig
     public PerceptionConfig Perception { get; init; } = new();
     /// <summary>understand.yaml act (Phase 1, 17 Dec 2026).</summary>
     public ActConfig Act { get; init; } = new();
+    /// <summary>understand.yaml speech (23 Dec 2026).</summary>
+    public SpeechConfig Speech { get; init; } = new();
     /// <summary>understand.yaml dictation (20 Dec 2026).</summary>
     public DictationConfig Dictation { get; init; } = new();
     /// <summary>understand.yaml chat (21 Dec 2026): answers and written text beside the commands.</summary>
@@ -557,6 +559,13 @@ public sealed record SamplingConfig
     public double? PresencePenalty { get; init; }
     /// <summary>A fixed seed, for runs that sample (temperature above 0) yet should repeat.</summary>
     public int? Seed { get; init; }
+}
+
+/// <summary>understand.yaml speech (23 Dec 2026): switches for the speech recogniser, set on VoicePcOptions by the app.</summary>
+public sealed record SpeechConfig
+{
+    /// <summary>A short clip is decoded with and without hotwords at the same time, not one after the other.</summary>
+    public bool RecheckSideBySide { get; init; } = true;
 }
 
 /// <summary>understand.yaml act (Phase 1, 17 Dec 2026): switches for Blocks 9 + 10, set on ActPlatform by the app.</summary>

@@ -86,6 +86,7 @@ public static class ConfigLoader
             Matching = Matching(dto.Matching),
             Perception = Perception(dto.Perception),
             Act = new ActConfig { CheckKeys = dto.Act?.CheckKeys ?? false },
+            Speech = new SpeechConfig { RecheckSideBySide = dto.Speech?.RecheckSideBySide ?? new SpeechConfig().RecheckSideBySide },
             Dictation = DictationYaml.ToConfig(dto.Dictation),
             Chat = chat,
             CapitalizeClasses = dto.Capitalize.Classes,
@@ -403,6 +404,7 @@ public sealed class UnderstandYaml
     public MatchingYaml? Matching { get; set; }
     public PerceptionYaml? Perception { get; set; }
     public ActYaml? Act { get; set; }
+    public SpeechYaml? Speech { get; set; }
     public DictationYaml? Dictation { get; set; }
     public ChatYaml? Chat { get; set; }
     public ListsYaml Lists { get; set; } = new();
@@ -554,6 +556,12 @@ public sealed class SamplingYaml
 public sealed class ActYaml
 {
     public bool? CheckKeys { get; set; }
+}
+
+/// <summary>understand.yaml speech (23 Dec 2026): switches for the speech recogniser.</summary>
+public sealed class SpeechYaml
+{
+    public bool? RecheckSideBySide { get; set; }
 }
 
 /// <summary>understand.yaml slm.vision (vision plan, Week 2, 17 Dec 2026).</summary>

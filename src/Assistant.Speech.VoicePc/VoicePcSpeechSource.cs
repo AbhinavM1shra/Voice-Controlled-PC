@@ -59,6 +59,12 @@ public sealed record VoicePcOptions
     public double? HotwordRecheckBelow { get; init; }
 
     /// <summary>
+    /// Short clips are decoded with and without hotwords at the same time, instead of a second decode after an
+    /// unsure first one (understand.yaml speech.recheck_side_by_side). The words and confidences are the same.
+    /// </summary>
+    public bool RecheckSideBySide { get; init; }
+
+    /// <summary>
     /// Feedback experiment 1 (Assistant.Voice --feedback): in dictation mode, decode every utterance
     /// a second time without hotwords (<see cref="SecondDecode"/>, <see cref="VoicePcSpeechSource.OnUnboosted"/>).
     /// </summary>
@@ -325,12 +331,14 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run scripts\\get-models.ps1 -NoLive.");
         parakeet.EnsurePresent();
         if (options.VerifyModels) parakeet.VerifyHashes();
-        ISegmentRecognizer final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true });
+        ISegmentRecognizer final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true, MaxParallel = options.RecheckSideBySide ? 2 : 1 });
         notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {ModelCatalog.ParakeetTdtV2Int8.Licence}");
         if (options.HotwordRecheckBelow is { } below && final.SupportsHotwords)
         {
-            final = new HotwordRecheck(final, below);
-            notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them");
+            TimeSpan? sideBySide = options.RecheckSideBySide ? HotwordRecheck.DefaultSideBySideUpTo : null;
+            final = new HotwordRecheck(final, below, sideBySideUpTo: sideBySide);
+            notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them" +
+                (sideBySide is { } upTo ? $" (up to {upTo.TotalSeconds:0} s of audio: both at the same time)" : ""));
         }
         if (options.DecodeWithoutHotwords && final.SupportsHotwords)
         {

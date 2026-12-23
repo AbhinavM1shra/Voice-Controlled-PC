@@ -70,6 +70,36 @@ public class SpeechModelIntegrationTests
     }
 
     [Test]
+    public void ParakeetDecodesTwoAtOnceOnOneModelWithTheSameResults()
+    {
+        var files = Require(ModelCatalog.ParakeetTdtV2Int8);
+        var recognizer = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = files, NumThreads = 2, EnableHotwords = true, MaxParallel = 2 });
+        string[] hot = ["Phoebe", "old portrait", "Microsoft Edge"];
+        float[] audio = Read(Path.Combine(files.Directory, "test_wavs", "0.wav"))[..48000];
+        var (plain, biased) = (recognizer.Recognize(audio), recognizer.Recognize(audio, hot));
+        for (int i = 0; i < 5; i++)
+        {
+            var beside = Task.Run(() => recognizer.Recognize(audio));
+            var withHotwords = recognizer.Recognize(audio, hot);
+            Assert.That(withHotwords.Tokens, Is.EqualTo(biased.Tokens));
+            Assert.That(beside.GetAwaiter().GetResult().Tokens, Is.EqualTo(plain.Tokens));
+        }
+        var last = Task.Run(() => recognizer.Recognize(audio));
+        Thread.Sleep(20); // most likely decoding by now: Dispose waits for it
+        recognizer.Dispose();
+        try
+        {
+            Assert.That(last.GetAwaiter().GetResult().Tokens, Is.EqualTo(plain.Tokens));
+        }
+        catch (ObjectDisposedException)
+        {
+            // It had not started yet.
+        }
+        Assert.That(() => recognizer.Recognize(audio), Throws.TypeOf<ObjectDisposedException>());
+        Assert.That(recognizer.Dispose, Throws.Nothing);
+    }
+
+    [Test]
     public void TheStreamingModelProducesLiveText()
     {
         var files = Require(ModelCatalog.FastConformerStreaming80ms);
