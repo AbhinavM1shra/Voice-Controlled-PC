@@ -133,7 +133,8 @@ public class OwnVoiceTests
             {
                 var voice = new FakeVoice(VoiceState.Ready);
                 var window = new MainWindow(new MainView(page, new PretendApp(), voice, new LiveSettings(SettingsFile.Open(Path.Combine(folder, "settings.json")), voice)));
-                Hands.InWindow(window, () => read = OwnWindowReader.Read(new WindowInteropHelper(window).Handle)!);
+                // Null while a tip is open, and one of the test before can still be there.
+                Hands.InWindow(window, () => LiveAppTests.Until(() => OwnWindowReader.Read(new WindowInteropHelper(window).Handle) is { } all && (read = all) == all));
             });
         }
         finally
