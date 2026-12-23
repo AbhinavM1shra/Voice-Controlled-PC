@@ -26,6 +26,11 @@ public partial class SetUpView : UserControl
         InitializeComponent();
         _setUp = new SetUpViewModel(app);
         DataContext = _setUp;
+        // Not only a button opens a page: one moves on when its switches are on.
+        _setUp.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SetUpViewModel.Current)) ShowPage(_setUp.Current!);
+        };
         if (!Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of set-up.", nameof(screen));
         _timer.Tick += (_, _) => Open(_setUp.Current!.MovesOnTo!);
         // Only a page that somebody looks at moves on by itself, and not a picture.
@@ -40,17 +45,16 @@ public partial class SetUpView : UserControl
     /// <summary>For the tests: how many times faster the two pages move on that do so by themselves.</summary>
     internal static double Hurry { get; set; } = 1;
 
-    /// <summary>Opens a page. Returns false when it is not a page of set-up, or not built yet.</summary>
-    internal bool Open(string screen)
+    /// <summary>Opens a page. Returns false when it is not a page of set-up.</summary>
+    internal bool Open(string screen) => _setUp.Open(screen);
+
+    private void ShowPage(SetUpPage page)
     {
-        if (!_setUp.Open(screen)) return false;
-        var page = _setUp.Current!;
         Steps.Visibility = page.Step < 0 ? Visibility.Collapsed : Visibility.Visible;
         Back.Visibility = Show(page.BackTo);
         Other.Visibility = Show(page.Other);
         Main.Visibility = Show(page.Main);
         Watch();
-        return true;
 
         static Visibility Show(string? words) => words is null ? Visibility.Collapsed : Visibility.Visible;
     }

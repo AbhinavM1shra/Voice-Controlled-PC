@@ -1,0 +1,29 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="2"
+             Heading="Let it use your microphone"
+             Subheading="Windows is blocking it. Turn on both of these in Windows settings."
+             BackTo="set-up-problems/07-too-slow-on-this-pc"
+             Main="Open Windows settings" MainTo="set-up/13-test-your-microphone">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Card>
+      <t:RowList>
+        <t:SettingsRow Title="Microphone access">
+          <t:Controls Gap="{DynamicResource Gap.Download}">
+            <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding MicrophoneAccess.Word}" TextWrapping="Wrap" />
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding MicrophoneAccess.IsOn}" />
+          </t:Controls>
+        </t:SettingsRow>
+        <t:SettingsRow Title="Let desktop apps access your microphone">
+          <t:Controls Gap="{DynamicResource Gap.Download}">
+            <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding DesktopApps.Word}" TextWrapping="Wrap" />
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding DesktopApps.IsOn}" />
+          </t:Controls>
+        </t:SettingsRow>
+      </t:RowList>
+    </t:Card>
+    <t:Note Text="This page moves on by itself once they’re on." />
+  </t:Stack>
+</s:SetUpPage>

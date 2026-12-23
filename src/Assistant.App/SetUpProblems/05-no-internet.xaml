@@ -1,0 +1,24 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="No internet right now"
+             Subheading="It carries on by itself when you’re back online."
+             BackTo="set-up-problems/04-not-enough-space"
+             Main="Carry on without it" MainTo="set-up/08-your-privacy">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Download}">
+        <TextBlock Style="{DynamicResource Text.Label}" Text="Longer requests: paused" />
+        <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="Longer requests: paused" />
+        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding DownloadSaved}" TextWrapping="Wrap" />
+      </t:Stack>
+    </t:Card>
+    <t:Controls>
+      <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Got the offline package from IT?" TextWrapping="Wrap" />
+      <Button Style="{DynamicResource Button.SecondarySmall}" Content="Install from a file" app:NotYet.Tip="True" />
+    </t:Controls>
+  </t:Stack>
+</s:SetUpPage>

@@ -292,9 +292,7 @@ public class SettingsTests
         window.Show();
         Stage.Wait();
         Assert.Equal(("Change gestures", ResizeMode.CanResize), (window.Title, window.ResizeMode));
-        var esc = Assert.Single(window.InputBindings.OfType<KeyBinding>());
-        Assert.Equal((Key.Escape, ModifierKeys.None), (esc.Key, esc.Modifiers));
-        esc.Command.Execute(null);
+        Press(window, Key.Escape);
         Assert.True(closed);
     });
 

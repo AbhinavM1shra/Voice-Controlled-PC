@@ -156,6 +156,7 @@ public class SetUpTests
     [Theory]
     [InlineData("set-up/02-sign-in", "Sign in")]
     [InlineData("set-up/03-create-your-profile", "Create")]
+    [InlineData("set-up-problems/01-wrong-password", "Sign in")]
     public void No_password_is_kept(string name, string button) => Wpf.Run(() =>
     {
         var window = new SetUpWindow(new SetUpView(name));

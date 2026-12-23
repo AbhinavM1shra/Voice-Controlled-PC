@@ -17,6 +17,9 @@ internal sealed class SetUpWindow : Window
         SetResourceReference(BackgroundProperty, "Brush.Surface.Canvas");
         Content = view;
         WindowFrame.Attach(this, view, view.TitleBar);
+#if DEBUG
+        ProblemList.Attach(this, screen => view.Open(screen));
+#endif
     }
 
     public SetUpView View { get; }

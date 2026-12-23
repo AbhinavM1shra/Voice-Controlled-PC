@@ -1,0 +1,15 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="Longer requests are slow here"
+             Subheading="{Binding TestTook}"
+             BackTo="set-up-problems/06-download-problem"
+             Main="Carry on" MainTo="set-up/08-your-privacy">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Use the smaller version" t:Ui.Help="Faster. A little less accurate with long requests" IsChecked="{Binding Slow.Options[0].IsSelected}" GroupName="Slow" />
+    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Keep this one" t:Ui.Help="More accurate, but you’ll wait longer" IsChecked="{Binding Slow.Options[1].IsSelected}" GroupName="Slow" />
+    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Turn it off" t:Ui.Help="Short commands and dictation still work" IsChecked="{Binding Slow.Options[2].IsSelected}" GroupName="Slow" />
+  </t:Stack>
+</s:SetUpPage>

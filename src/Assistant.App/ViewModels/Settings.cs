@@ -8,8 +8,14 @@ internal sealed class Switch(bool isOn) : Observable
     public bool IsOn
     {
         get => _isOn;
-        set => Set(ref _isOn, value);
+        set
+        {
+            if (Set(ref _isOn, value)) Changed(nameof(Word));
+        }
     }
+
+    /// <summary>For the switches that say it in words too.</summary>
+    public string Word => IsOn ? "On" : "Off";
 }
 
 /// <summary>A setting from 0 to 100.</summary>

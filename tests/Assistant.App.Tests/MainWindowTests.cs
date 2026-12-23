@@ -196,9 +196,7 @@ public class MainWindowTests
         Assert.Equal((960, 640), (window.MinWidth, window.MinHeight));
         Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
         Assert.Equal(AppInfo.Name, window.Title);
-        var find = Assert.Single(window.InputBindings.OfType<KeyBinding>());
-        Assert.Equal((Key.F, ModifierKeys.Control), (find.Key, find.Modifiers));
-        find.Command.Execute(null);
+        Press(window, Key.F, ModifierKeys.Control);
         Assert.Equal("Search", Assert.IsType<TextBox>(FocusManager.GetFocusedElement(window)).Name);
     }));
 
@@ -268,14 +266,15 @@ public class MainWindowTests
     {
         var pages = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Pages"), "*Page.xaml").Where(f => Path.GetFileName(f) != "SettingsPage.xaml")
             .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Dialogs"), "*View.xaml").Where(f => Path.GetFileName(f) != "DialogView.xaml"))
-            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "SetUp"), "??-*.xaml")).ToList();
-        Assert.Equal(14 + 26, pages.Count);
+            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "SetUp"), "??-*.xaml"))
+            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "SetUpProblems"), "*.xaml")).ToList();
+        Assert.Equal(14 + 26 + 10, pages.Count);
         foreach (var page in pages)
         {
             var xaml = File.ReadAllText(page);
             Assert.DoesNotMatch("""(?<!Stack\.)\b(Width|Height|Margin|Padding|FontSize|FontFamily|FontWeight|Gap|SideWidth)="[^{]""", xaml);
             Assert.DoesNotMatch("""(?<!Stack\.)\b(Background|Foreground|Fill|BorderBrush)="[^{]""", xaml);
-            Assert.DoesNotMatch("Priya|priya|661|4\\.9|4\\.2 GB|Right Shift|Bengaluru|Outlook|Notepad|English", xaml);
+            Assert.DoesNotMatch("Priya|priya|661|4\\.9|4\\.2 GB|Right Shift|Bengaluru|Outlook|Notepad|English|3\\.1 GB|2\\.6 GB|120 GB|64 GB|9 seconds", xaml);
         }
     }
 

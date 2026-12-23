@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using Assistant.App.Dialogs;
 using Assistant.App.Screens;
@@ -61,6 +62,40 @@ internal static class Hands
             window.Close();
         }
     }
+
+    /// <summary>
+    /// Presses a key in a window. The keys that are held with it are set for this thread only, so the real keyboard and
+    /// other programs notice nothing.
+    /// </summary>
+    public static void Press(Window window, Key key, ModifierKeys held = ModifierKeys.None)
+    {
+        const byte down = 0x80;
+        var before = new byte[256];
+        Assert.True(GetKeyboardState(before));
+        var now = (byte[])before.Clone();
+        foreach (var (modifier, code) in ((ModifierKeys, int)[])[(ModifierKeys.Shift, 0x10), (ModifierKeys.Control, 0x11), (ModifierKeys.Alt, 0x12)])
+        {
+            // The key itself, and the one at the left of the keyboard. The one at the right is not held.
+            var left = 0xA0 + (code - 0x10) * 2;
+            now[code] = now[left] = held.HasFlag(modifier) ? down : (byte)0;
+            now[left + 1] = 0;
+        }
+        try
+        {
+            Assert.True(SetKeyboardState(now));
+            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+        }
+        finally
+        {
+            SetKeyboardState(before);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetKeyboardState(byte[] state);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetKeyboardState(byte[] state);
 
     /// <summary>What Windows hears when it asks what is at a place in the window: 1 the inside, 2 the title bar, 9 the maximise button, 10 to 17 an edge.</summary>
     public static int HitTest(Window window, FrameworkElement view, double x, double y)

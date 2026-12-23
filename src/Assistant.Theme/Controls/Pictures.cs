@@ -27,9 +27,17 @@ public sealed class SayThis : Control
 /// <summary>A large picture of the talk key.</summary>
 public sealed class BigKey : ContentControl;
 
-/// <summary>A green tick and what went well.</summary>
+/// <summary>A green tick and what went well, or a red sign and what did not.</summary>
 public sealed class DoneLine : Control
 {
+    public static readonly DependencyProperty IsProblemProperty = DependencyProperty.Register(nameof(IsProblem), typeof(bool), typeof(DoneLine), new PropertyMetadata(false));
+
+    public bool IsProblem
+    {
+        get => (bool)GetValue(IsProblemProperty);
+        set => SetValue(IsProblemProperty, value);
+    }
+
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(DoneLine), new PropertyMetadata(""));
 
     public string Text
@@ -39,9 +47,65 @@ public sealed class DoneLine : Control
     }
 }
 
-/// <summary>One thing that is checked: its icon, name and result, and a green tick when it is done.</summary>
+/// <summary>One of a few things to do, with its number.</summary>
+public sealed class NumberedLine : Control
+{
+    public static readonly DependencyProperty NumberProperty = DependencyProperty.Register(nameof(Number), typeof(string), typeof(NumberedLine), new PropertyMetadata(""));
+
+    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(NumberedLine), new PropertyMetadata(""));
+
+    public string Number
+    {
+        get => (string)GetValue(NumberProperty);
+        set => SetValue(NumberProperty, value);
+    }
+
+    public string Text
+    {
+        get => (string)GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
+}
+
+/// <summary>Looks like a choice card, but it can't be chosen: a feature that this PC can't run, and why.</summary>
+public sealed class LockedCard : Control
+{
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(LockedCard), new PropertyMetadata(""));
+
+    public static readonly DependencyProperty HelpProperty = DependencyProperty.Register(nameof(Help), typeof(string), typeof(LockedCard), new PropertyMetadata(""));
+
+    public static readonly DependencyProperty NoteProperty = DependencyProperty.Register(nameof(Note), typeof(string), typeof(LockedCard), new PropertyMetadata(""));
+
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
+    public string Help
+    {
+        get => (string)GetValue(HelpProperty);
+        set => SetValue(HelpProperty, value);
+    }
+
+    public string Note
+    {
+        get => (string)GetValue(NoteProperty);
+        set => SetValue(NoteProperty, value);
+    }
+}
+
+/// <summary>One thing that is checked: its icon, name and result, and a green tick when it is done or a red sign when it is not possible.</summary>
 public sealed class CheckRow : Control
 {
+    public static readonly DependencyProperty IsProblemProperty = DependencyProperty.Register(nameof(IsProblem), typeof(bool), typeof(CheckRow), new PropertyMetadata(false));
+
+    public bool IsProblem
+    {
+        get => (bool)GetValue(IsProblemProperty);
+        set => SetValue(IsProblemProperty, value);
+    }
+
     public static readonly DependencyProperty IconProperty = DependencyProperty.Register(nameof(Icon), typeof(Geometry), typeof(CheckRow));
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(CheckRow), new PropertyMetadata(""));

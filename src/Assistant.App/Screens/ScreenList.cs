@@ -72,16 +72,16 @@ internal static class ScreenList
         SetUp("set-up/25-face-and-hands"),
         SetUp("set-up/26-ready"),
 
-        Problem("set-up-problems/01-wrong-password"),
-        Problem("set-up-problems/02-forgot-your-password"),
-        Problem("set-up-problems/03-not-on-this-pc"),
-        Problem("set-up-problems/04-not-enough-space"),
-        Problem("set-up-problems/05-no-internet"),
-        Problem("set-up-problems/06-download-problem"),
-        Problem("set-up-problems/07-too-slow-on-this-pc"),
-        Problem("set-up-problems/08-microphone-blocked"),
-        Problem("set-up-problems/09-camera-covered"),
-        Problem("set-up-problems/10-blocked-by-your-company"),
+        SetUp("set-up-problems/01-wrong-password"),
+        SetUp("set-up-problems/02-forgot-your-password"),
+        SetUp("set-up-problems/03-not-on-this-pc"),
+        SetUp("set-up-problems/04-not-enough-space"),
+        SetUp("set-up-problems/05-no-internet"),
+        SetUp("set-up-problems/06-download-problem"),
+        SetUp("set-up-problems/07-too-slow-on-this-pc"),
+        SetUp("set-up-problems/08-microphone-blocked"),
+        SetUp("set-up-problems/09-camera-covered"),
+        SetUp("set-up-problems/10-blocked-by-your-company"),
     ];
 
     /// <summary>The screen with this name; null when there is none. Capitals and a file ending don't matter.</summary>
@@ -98,7 +98,4 @@ internal static class ScreenList
     private static Screen Main(string name) => new(name, 1280, 800, () => new MainView(name));
 
     private static Screen SetUp(string name) => new(name, 960, 760, () => new SetUpView(name));
-
-    // Step 6 builds these.
-    private static Screen Problem(string name) => new(name, 960, 760, null);
 }

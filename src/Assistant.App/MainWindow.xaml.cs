@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using Assistant.App.SetUp;
 using Assistant.App.ViewModels;
 
 namespace Assistant.App;
@@ -16,6 +17,9 @@ public partial class MainWindow : Window
         Content = view;
         WindowFrame.Attach(this, view, view.TitleBar);
         InputBindings.Add(new KeyBinding(new RelayCommand(view.GoToSearch), Key.F, ModifierKeys.Control));
+#if DEBUG
+        ProblemList.Attach(this, screen => SetUpWindow.Show(this, screen, view.Shell.App));
+#endif
     }
 
     public MainView View { get; }

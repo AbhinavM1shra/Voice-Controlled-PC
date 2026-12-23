@@ -1,0 +1,17 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="{Binding SpaceMissing}"
+             Subheading="{Binding SpaceNeeded}"
+             BackTo="set-up-problems/03-not-on-this-pc"
+             Main="Carry on" MainTo="set-up/07-installing">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Use the smaller version" t:Ui.Help="{Binding SmallerVersion}" IsChecked="{Binding Space.Options[0].IsSelected}" GroupName="Space" />
+    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Put it on another drive" t:Ui.Help="{Binding OtherDrive}" IsChecked="{Binding Space.Options[1].IsSelected}" GroupName="Space" />
+    <RadioButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Skip longer requests for now" t:Ui.Help="Add them later in Features" IsChecked="{Binding Space.Options[2].IsSelected}" GroupName="Space" />
+    <Button Style="{DynamicResource Button.SecondarySmall}" Content="I’ve made space, check again" HorizontalAlignment="Center" app:NotYet.Tip="True" />
+  </t:Stack>
+</s:SetUpPage>

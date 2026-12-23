@@ -13,6 +13,9 @@ namespace Assistant.App.ViewModels;
 /// </summary>
 internal sealed class SetUpViewModel : Observable
 {
+    // The folders in design/ui-v8, and ours with the same file names.
+    private static readonly (string Design, string Ours)[] Folders = [("set-up/", "SetUp"), ("set-up-problems/", "SetUpProblems")];
+
     private readonly Dictionary<string, SetUpPage> _pages = [];
     private SetUpPage? _current;
     private string _newWord = "";
@@ -30,6 +33,8 @@ internal sealed class SetUpViewModel : Observable
         RemoveWord = RemoveFrom.List(Words);
         LongerRequests.PropertyChanged += (_, _) => Changed(nameof(Download));
         Practice.PropertyChanged += (_, _) => Changed(nameof(Clicked));
+        MicrophoneAccess.PropertyChanged += (_, _) => MoveOnWhenAllowed();
+        DesktopApps.PropertyChanged += (_, _) => MoveOnWhenAllowed();
     }
 
     public PretendApp App { get; }
@@ -46,14 +51,14 @@ internal sealed class SetUpViewModel : Observable
     /// <summary>The file name of the open page in design/ui-v8.</summary>
     public string CurrentScreen { get; private set; } = "";
 
-    /// <summary>Opens a page by its file name. Returns false when it is not a page of set-up, or not built yet.</summary>
+    /// <summary>Opens a page by its file name. Returns false when it is not a page of set-up.</summary>
     public bool Open(string screen)
     {
-        if (!screen.StartsWith("set-up/", StringComparison.Ordinal) || ScreenList.Find(screen) is not { IsBuilt: true }) return false;
+        if (Folders.FirstOrDefault(f => screen.StartsWith(f.Design, StringComparison.Ordinal)) is not { Design: { } folder, Ours: { } ours } || ScreenList.Find(screen) is null) return false;
         if (!_pages.TryGetValue(screen, out var page))
         {
             // The pages have no code of their own, so they are loaded by their file name.
-            page = (SetUpPage)Application.LoadComponent(new Uri($"/Assistant.App;component/SetUp/{screen["set-up/".Length..]}.xaml", UriKind.Relative));
+            page = (SetUpPage)Application.LoadComponent(new Uri($"/Assistant.App;component/{ours}/{screen[folder.Length..]}.xaml", UriKind.Relative));
             page.DataContext = this;
             _pages.Add(screen, page);
         }
@@ -157,4 +162,40 @@ internal sealed class SetUpViewModel : Observable
     public Choice Practice { get; } = new(["Bold", "Italic", "List"], "Italic");
 
     public string Clicked => $"Clicked {Practice.Selected}";
+
+    // The problems
+
+    public Choice Forgot => App.ForgotPassword;
+
+    public string TalkingOnly => $"Download: {App.TalkingDownload}";
+
+    public string LittleSpace => $"{App.LittleSpace} free on this PC";
+
+    public string SpaceMissing => $"You need {App.SpaceMissing} more space";
+
+    public string SpaceNeeded => $"Longer requests need {App.LongerRequestsSize}. Choose what to do.";
+
+    public string SmallerVersion => $"{App.SmallerVersionSize}. A little less accurate with long requests";
+
+    public string OtherDrive => App.OtherDrive;
+
+    public Choice Space => App.NoSpace;
+
+    public string DownloadSaved => FormattableString.Invariant($"{App.Download.Done:0.0} of {App.Download.Total:0.0} GB saved");
+
+    public string TestTook => $"The test took {App.TestSeconds.Took} seconds. It should take under {App.TestSeconds.Should}.";
+
+    public Choice Slow => App.TooSlow;
+
+    public Switch MicrophoneAccess => App.WindowsMicrophone;
+
+    public Switch DesktopApps => App.WindowsDesktopApps;
+
+    public IReadOnlyList<Check> Blocked => App.Blocked;
+
+    // "This page moves on by itself once they're on."
+    private void MoveOnWhenAllowed()
+    {
+        if (CurrentScreen == "set-up-problems/08-microphone-blocked" && MicrophoneAccess.IsOn && DesktopApps.IsOn) Open("set-up/13-test-your-microphone");
+    }
 }

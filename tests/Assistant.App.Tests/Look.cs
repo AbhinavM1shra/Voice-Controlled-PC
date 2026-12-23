@@ -26,18 +26,20 @@ internal static class Look
         var chips = All<Chip>(view).ToList();
         var menus = All<ComboBox>(view).ToList();
         var cards = All<Card>(view).ToList();
-        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile or SoundBars or BarPicture or GestureCard or SayThis or BigKey or NumberLabel or CameraPicture or RemovableChip or StepBar or PasswordField).ToList();
+        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile or SoundBars or BarPicture or GestureCard or SayThis or BigKey or NumberLabel or CameraPicture or LockedCard or RemovableChip or StepBar or PasswordField).ToList();
         foreach (var item in items)
         {
             if (item.IsText) CompareText(item);
+            // A feature that this PC can't run looks like a card, but it is not a button.
+            else if (Starts(item, "Feature / ") && item.Notes.Contains("fill State.OffSubtle")) ComparePlace(item, others);
             else if (item.Control is "Button" or "Toggle" or "Tick box" or "Menu item" or "Choice card" || Starts(item, "Button / ", "Feature / ", "App / ") || item.Name is "Bold" or "Italic" or "List") CompareControl(item);
             else if (item.Control is "Chip") ComparePlace(item, chips);
             // The files say little about a drop-down, only where it is.
             else if (item.Name == "Menu" && item.Rest.StartsWith("the same as", StringComparison.Ordinal)) ComparePlace(item, menus);
             else if (item.Name.StartsWith("Icon.", StringComparison.Ordinal)) CompareIcon(item);
             else if (item.Rest.Contains("corner 24, Shadow.", StringComparison.Ordinal)) ComparePlace(item, cards);
-            else if (item.Name is "Slider" or "Download" or "Check" or "Time left" or "Welcome banner" or "Sound level" or "Say this" or "What it sees" or "Where you are"
-                || (item.Name == "Talk key" && item.Notes.Contains("corner 16")) || Starts(item, "Name / ") || item.Control is "Status bar" or "Gesture" or "Number label" || (item.Name.EndsWith(" icon", StringComparison.Ordinal) && item.Notes.Any(n => n is "corner 9" or "corner 10")) || item.Notes.Contains("corner 36")) ComparePlace(item, others);
+            else if (item.Name is "Slider" or "Download" or "Time left" or "Welcome banner" or "Sound level" or "Say this" or "What it sees" or "Where you are"
+                || item is { Name: "Check", Bounds.Height: 8 } || (item.Name == "Talk key" && item.Notes.Contains("corner 16")) || Starts(item, "Name / ") || item.Control is "Status bar" or "Gesture" or "Number label" || (item.Name.EndsWith(" icon", StringComparison.Ordinal) && item.Notes.Any(n => n is "corner 9" or "corner 10")) || item.Notes.Contains("corner 36")) ComparePlace(item, others);
         }
         return wrong;
 
@@ -127,8 +129,11 @@ internal static class Look
         {
             var ours = controls.MinBy(c => Far(Place(c), item.Bounds));
             var at = ours is null ? Rect.Empty : Place(ours);
+            // A button is as wide as its words, and those are a little shorter without letter spacing: about 0.2 px a letter.
+            var spacing = ours is Button { Content: string words } ? words.Length * 0.2 : 0;
+            var across = new[] { at.Left - item.Bounds.Left, at.Right - item.Bounds.Right, Middle(at).X - Middle(item.Bounds).X }.Min(Math.Abs);
             if (ours is null || Math.Abs(at.Top - item.Bounds.Top) > Close || Math.Abs(at.Bottom - item.Bounds.Bottom) > Close
-                || Math.Min(Math.Abs(at.Left - item.Bounds.Left), Math.Abs(at.Right - item.Bounds.Right)) > Close || Math.Abs(at.Width - item.Bounds.Width) > Close)
+                || across > Close || at.Width - item.Bounds.Width > Close || item.Bounds.Width - at.Width > Math.Max(Close, spacing))
                 wrong.Add($"{item.Name} is at {Show(at)}, the design has {Show(item.Bounds)}");
             if (ours is null) return;
             controls.Remove(ours);

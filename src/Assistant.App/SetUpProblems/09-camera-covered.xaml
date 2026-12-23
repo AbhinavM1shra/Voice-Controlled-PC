@@ -1,0 +1,19 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="2"
+             Heading="It can’t see anything"
+             Subheading="The camera is on, but the picture is black."
+             Remark="Your voice works without it."
+             BackTo="set-up-problems/08-microphone-blocked"
+             Other="Skip" OtherTo="set-up/15-talk-key"
+             Main="Try again" MainTo="set-up/14-test-your-camera">
+  <t:Card>
+    <t:Stack Gap="{DynamicResource Gap.Cards}">
+      <t:NumberedLine Number="1" Text="Slide the camera cover open" />
+      <t:NumberedLine Number="2" Text="Check the camera key on your keyboard isn’t on" />
+      <t:NumberedLine Number="3" Text="Close other apps that use the camera" />
+    </t:Stack>
+  </t:Card>
+</s:SetUpPage>

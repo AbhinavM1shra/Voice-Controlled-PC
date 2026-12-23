@@ -199,6 +199,35 @@ internal sealed class PretendApp
 
     public Choice TestMicrophone { get; } = new("Default microphone", "Built-in", "Headset");
 
+    // Set-up problems: a smaller PC than the one above, on a bad day
+
+    public string SpaceMissing => "3.1 GB";
+
+    public string SmallerVersionSize => "2.6 GB";
+
+    public string OtherDrive => "D: has 120 GB free";
+
+    public string LittleSpace => "64 GB";
+
+    public (int Took, int Should) TestSeconds => (9, 4);
+
+    public Choice ForgotPassword { get; } = new("Windows", "Start again");
+
+    public Choice NoSpace { get; } = new("Smaller", "Other drive", "Skip");
+
+    public Choice TooSlow { get; } = new("Smaller", "Keep", "Off");
+
+    public Switch WindowsMicrophone { get; } = new(false);
+
+    public Switch WindowsDesktopApps { get; } = new(false);
+
+    public IReadOnlyList<Check> Blocked { get; } =
+    [
+        new("Icon.Mic", "Microphone", "Allowed"),
+        new("Icon.Computer", "Type in other apps", "Blocked by your company", false, true),
+        new("Icon.Shield", "Windows messages", "Blocked by your company", false, true),
+    ];
+
     // Lists
 
     public IReadOnlyList<ActivityItem> Activity { get; } =

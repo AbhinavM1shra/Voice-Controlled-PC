@@ -49,9 +49,55 @@
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type t:DoneLine}">
           <t:Stack Orientation="Horizontal" Gap="8" Centre="True">
-            <t:Icon Width="24" Height="24" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+            <t:Icon x:Name="Sign" Width="24" Height="24" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
             <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
           </t:Stack>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsProblem" Value="True">
+              <Setter TargetName="Sign" Property="Data" Value="{DynamicResource Icon.ErrorFilled}" />
+              <Setter TargetName="Sign" Property="Foreground" Value="{DynamicResource Brush.Status.Error}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:NumberedLine}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:NumberedLine}">
+          <t:Stack Orientation="Horizontal" Gap="10" Centre="True">
+            <Grid Width="20" Height="20">
+              <Ellipse Fill="{DynamicResource Brush.Tint.Primary}" />
+              <Ellipse Stroke="{DynamicResource Brush.Contrast.Line}" />
+              <TextBlock Style="{DynamicResource Text.Number}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{TemplateBinding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
+          </t:Stack>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:LockedCard}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:LockedCard}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.State.OffSubtle}" CornerRadius="{DynamicResource Corner.Choice}" />
+            <Border BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Choice}" />
+            <t:Stack Orientation="Horizontal" Gap="16" Centre="True" Margin="20,16">
+              <t:Stack t:Stack.Fill="True" Gap="2">
+                <TextBlock Style="{DynamicResource Text.Label}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+                <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextWrapping="Wrap" />
+              </t:Stack>
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Note}" />
+              <t:Icon Data="{DynamicResource Icon.Lock}" Foreground="{DynamicResource Brush.Text.Tertiary}" />
+            </t:Stack>
+          </Grid>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -74,6 +120,11 @@
           <ControlTemplate.Triggers>
             <Trigger Property="IsDone" Value="True">
               <Setter TargetName="Done" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsProblem" Value="True">
+              <Setter TargetName="Done" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Done" Property="Data" Value="{DynamicResource Icon.ErrorFilled}" />
+              <Setter TargetName="Done" Property="Foreground" Value="{DynamicResource Brush.Status.Error}" />
             </Trigger>
             <Trigger Property="t:RowList.HasLine" Value="True">
               <Setter TargetName="Line" Property="Visibility" Value="Visible" />

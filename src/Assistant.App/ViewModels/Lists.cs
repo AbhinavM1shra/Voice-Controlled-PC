@@ -67,8 +67,11 @@ internal sealed record Gesture(string Name, string Does, bool StartsOn)
 
 /// <summary>One thing that set-up checks.</summary>
 /// <param name="icon">Its icon's key in the theme.</param>
-internal sealed class Check(string icon, string title, string result, bool isDone = true)
+/// <param name="isProblem">It is not possible, for example because the company blocks it.</param>
+internal sealed class Check(string icon, string title, string result, bool isDone = true, bool isProblem = false)
 {
+    public bool IsProblem => isProblem;
+
     public Geometry Icon => (Geometry)Application.Current.FindResource(icon);
 
     public string Title => title;
