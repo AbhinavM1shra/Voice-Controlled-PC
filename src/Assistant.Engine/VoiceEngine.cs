@@ -1,0 +1,363 @@
+namespace Assistant.Voice;
+
+/// <summary>Where an engine is in its one life.</summary>
+public enum EngineState
+{
+    NotStarted,
+    Starting,
+    /// <summary>It listens.</summary>
+    Ready,
+    Stopping,
+    Stopped,
+    /// <summary>The start did not work; <see cref="VoiceEngine.Problem"/> says why. Everything it had started is stopped again.</summary>
+    Failed,
+}
+
+public enum EngineProblemKind
+{
+    /// <summary>A speech model is missing or damaged.</summary>
+    MissingModels,
+    /// <summary>A file in the data folder can't be read.</summary>
+    BrokenSettings,
+    /// <summary>Windows gives no sound: no microphone, or it is blocked. The engine runs on and tries again every few seconds.</summary>
+    NoMicrophone,
+    Other,
+}
+
+/// <summary>What is wrong, for the user to read.</summary>
+/// <param name="Text">In plain words, with what to do about it when that is known.</param>
+public sealed record EngineProblem(EngineProblemKind Kind, string Text);
+
+/// <summary>What an engine gets from the program it runs in.</summary>
+public sealed record EngineHost
+{
+    /// <summary>
+    /// Every line the voice console prints. Called from any thread, one line at a time, and what runs waits for it: so it must
+    /// not wait for a thread that may be calling the engine.
+    /// </summary>
+    public required Action<string> Print { get; init; }
+
+    /// <summary>The window this program's console runs in (<see cref="OwnConsole.Capture"/>, read before anything slow); null: there is no console.</summary>
+    public OwnConsole.Snapshot? Console { get; init; }
+}
+
+/// <summary>
+/// The full pipeline on the real desktop, for any program to start and stop: the partner's Blocks 1-4 (microphone, VAD,
+/// Parakeet) -> Part 2 (Blocks 5, 6, 6b, 7) -> Block 9 -> Block 10, with the status bar. What it runs is in
+/// <see cref="EngineParts"/>; this is its life: it starts once, and stops everything it started, also when the start fails
+/// half-way or is cancelled. To start again, make a new one. One at a time: the talk key, the bar and the model server's port
+/// are there once.
+/// </summary>
+public sealed class VoiceEngine : IAsyncDisposable
+{
+    private readonly EngineHost _host;
+    private readonly Func<VoiceOptions, StopList, CancellationToken, Task<EngineParts?>> _begin;
+    private readonly StopList _started;
+    private readonly CancellationTokenSource _cancel = new();
+    private readonly Lock _gate = new();
+    private readonly Lock _printGate = new();
+    private VoiceOptions _options;
+    private bool _longerRequests = true;
+    private bool _stopAsked;
+    private EngineParts? _parts;
+    private Task _start = Task.CompletedTask;
+    private Task _stop = Task.CompletedTask;
+
+    public VoiceEngine(VoiceOptions options, EngineHost host) : this(options, host, null) { }
+
+    /// <param name="begin">Tests: what to start instead of the real parts.</param>
+    internal VoiceEngine(VoiceOptions options, EngineHost host, Func<VoiceOptions, StopList, CancellationToken, Task<EngineParts?>>? begin)
+    {
+        _options = options;
+        _host = host;
+        _started = new StopList(Print);
+        _begin = begin ?? (async (o, started, stop) => await EngineParts.StartAsync(this, o, host.Console, started, stop).ConfigureAwait(false));
+    }
+
+    public EngineState State { get; private set; }
+
+    /// <summary>
+    /// Why the start failed. Also set while the engine is <see cref="EngineState.Ready"/> and gets no sound
+    /// (<see cref="EngineProblemKind.NoMicrophone"/>), until it does.
+    /// </summary>
+    public EngineProblem? Problem { get; private set; }
+
+    /// <summary><see cref="State"/> or <see cref="Problem"/> changed. Raised on any thread.</summary>
+    public event Action? Changed;
+
+    /// <summary>The user closed the bar with its close button. The engine runs on: the host decides what it means. Raised on any thread.</summary>
+    public event Action? BarClosed;
+
+    /// <summary>
+    /// Starts everything, away from the caller's thread; done when it listens. A start that does not work throws what went
+    /// wrong, and <see cref="Problem"/> says it in plain words. A cancelled one throws <see cref="OperationCanceledException"/>
+    /// and ends as <see cref="EngineState.Stopped"/>; the speech model can't be stopped while it loads, so that can take a few
+    /// seconds. Either way everything is stopped again when this returns.
+    /// </summary>
+    public Task StartAsync(CancellationToken stop = default)
+    {
+        lock (_gate)
+        {
+            if (State != EngineState.NotStarted) throw new InvalidOperationException("An engine starts once. Make a new one to start again.");
+            State = EngineState.Starting;
+            _start = Task.Run(() => RunStartAsync(stop), CancellationToken.None);
+        }
+        Changed?.Invoke();
+        return _start;
+    }
+
+    private async Task RunStartAsync(CancellationToken caller)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(caller, _cancel.Token);
+        var problem = (EngineProblem?)null;
+        try
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            VoiceOptions with;
+            lock (_gate) with = _options;
+            var parts = await _begin(with, _started, stop.Token).ConfigureAwait(false);
+            bool handsFree;
+            lock (_gate)
+            {
+                // Under the lock: a stop asked for now either ends this start, or finds a running engine.
+                if (_stopAsked) throw new OperationCanceledException(_cancel.Token);
+                stop.Token.ThrowIfCancellationRequested();
+                _parts = parts;
+                handsFree = _options.HandsFree;
+                ApplySwitches();
+                State = EngineState.Ready;
+            }
+            // Switched while it started.
+            if (handsFree != with.HandsFree) parts?.Speech.SetHandsFree(handsFree);
+        }
+        catch (Exception e)
+        {
+            bool cancelled;
+            lock (_gate)
+            {
+                cancelled = e is OperationCanceledException && (_stopAsked || stop.IsCancellationRequested);
+                _stopAsked = true;
+            }
+            if (!cancelled) problem = Explain(_started.Starting, e);
+            await _started.StopAsync().ConfigureAwait(false);
+            lock (_gate)
+            {
+                Problem = problem;
+                State = cancelled ? EngineState.Stopped : EngineState.Failed;
+            }
+            Changed?.Invoke();
+            throw;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Stops everything in the reverse order of the start; done when it has stopped. While it starts, that start is cancelled
+    /// first. Any number of times, from any thread.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        Task starting, stopping;
+        bool changed = false, cancel = false;
+        lock (_gate)
+        {
+            _stopAsked = true;
+            switch (State)
+            {
+                case EngineState.NotStarted:
+                    State = EngineState.Stopped;
+                    changed = true;
+                    break;
+                case EngineState.Starting:
+                    cancel = true;
+                    break;
+                case EngineState.Ready:
+                    State = EngineState.Stopping;
+                    changed = true;
+                    _stop = Task.Run(RunStopAsync);
+                    break;
+            }
+            (starting, stopping) = (_start, _stop);
+        }
+        if (cancel) await _cancel.CancelAsync().ConfigureAwait(false);
+        if (changed) Changed?.Invoke();
+        try
+        {
+            await starting.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Whoever started it hears about it; here it only matters that it has ended.
+        }
+        await stopping.ConfigureAwait(false);
+    }
+
+    private async Task RunStopAsync()
+    {
+        if (_parts is { } parts) await parts.BeforeStopAsync().ConfigureAwait(false);
+        await _started.StopAsync().ConfigureAwait(false);
+        lock (_gate)
+        {
+            _parts = null;
+            Problem = null;
+            State = EngineState.Stopped;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Listen without the talk key, or only while it is held.</summary>
+    public void SetHandsFree(bool on)
+    {
+        EngineParts? parts;
+        lock (_gate)
+        {
+            _options = _options with { HandsFree = on };
+            parts = _parts;
+        }
+        parts?.Speech.SetHandsFree(on);
+    }
+
+    /// <summary>Off: it understands and shows what it would do, and does nothing.</summary>
+    public void SetActing(bool on) => SetOptions(o => o with { Act = on });
+
+    /// <summary>Ask the language model about what the grammar does not know (Block 6b), or not.</summary>
+    public void SetLongerRequests(bool on)
+    {
+        lock (_gate)
+        {
+            _longerRequests = on;
+            ApplySwitches();
+        }
+    }
+
+    // ---- For the voice console and the tests ---------------------------------------------------
+
+    /// <summary>What runs, for the console's typed commands.</summary>
+    internal EngineParts Parts => _parts ?? throw new InvalidOperationException("The engine does not run.");
+
+    /// <summary>
+    /// The options as they are now, to start another engine the same way: with what was switched since (acting, contract
+    /// messages, and hands-free also by a double tap of the talk key).
+    /// </summary>
+    internal VoiceOptions Options
+    {
+        get
+        {
+            lock (_gate) return _parts is { } parts ? _options with { HandsFree = parts.Speech.Activation.HandsFree } : _options;
+        }
+    }
+
+    internal bool LongerRequests => _longerRequests;
+
+    /// <summary>What was started, in order, and what was stopped.</summary>
+    internal StopList Started => _started;
+
+    internal void SetOptions(Func<VoiceOptions, VoiceOptions> change)
+    {
+        lock (_gate)
+        {
+            _options = change(_options);
+            ApplySwitches();
+        }
+    }
+
+    private void ApplySwitches()
+    {
+        if (_parts is not { } parts) return;
+        parts.Session.Options = parts.Session.Options with { Act = _options.Act, Json = _options.Json };
+        parts.Pipeline.Escalation.Enabled = _longerRequests;
+    }
+
+    /// <summary>One line to the host, one at a time.</summary>
+    internal void Print(string line)
+    {
+        lock (_printGate) _host.Print(line);
+    }
+
+    /// <summary>True from the moment a stop was asked for: what ends then was meant to.</summary>
+    internal bool IsStopping
+    {
+        get
+        {
+            lock (_gate) return _stopAsked;
+        }
+    }
+
+    internal void OnBarClosed()
+    {
+        if (!IsStopping) BarClosed?.Invoke();
+    }
+
+    /// <summary>The microphone's state: no sound is a problem to show, not a reason to stop, because it comes back by itself.</summary>
+    internal void OnMicrophone(EngineProblem? problem)
+    {
+        lock (_gate)
+        {
+            if (State is not (EngineState.Starting or EngineState.Ready) || Problem == problem) return;
+            Problem = problem;
+        }
+        Changed?.Invoke();
+    }
+
+    private static EngineProblem Explain(EngineProblemKind starting, Exception e) => (starting, e) switch
+    {
+        (EngineProblemKind.MissingModels, FileNotFoundException or DirectoryNotFoundException) => new(starting, $"The speech models are not on this PC. {e.Message}"),
+        (EngineProblemKind.MissingModels, InvalidDataException) => new(starting, $"The speech models are damaged. {e.Message}"),
+        (EngineProblemKind.BrokenSettings, _) => new(starting, $"A settings file in the data folder can't be read. {e.Message}"),
+        _ => new(EngineProblemKind.Other, $"Voice control did not start. {e.Message}"),
+    };
+}
+
+/// <summary>
+/// What an engine has started, so that it can be stopped in the reverse order, as nested "using" blocks would: whatever was
+/// started last, and may use what was there before it, goes first.
+/// </summary>
+internal sealed class StopList(Action<string> print)
+{
+    private readonly Stack<(string Name, Func<ValueTask> Stop)> _running = new();
+
+    /// <summary>What is being started now, to explain a start that fails.</summary>
+    public EngineProblemKind Starting { get; set; } = EngineProblemKind.Other;
+
+    /// <summary>Every name in the order it was started.</summary>
+    public List<string> Started { get; } = [];
+
+    /// <summary>Every name in the order it was stopped.</summary>
+    public List<string> Stopped { get; } = [];
+
+    /// <summary>Remembers something that runs from now on. Null: it is not used this time.</summary>
+    public T Add<T>(string name, T started)
+    {
+        switch (started)
+        {
+            case IAsyncDisposable a: Add(name, a.DisposeAsync); break;
+            case IDisposable d: Add(name, () => { d.Dispose(); return ValueTask.CompletedTask; }); break;
+            case null: break;
+            default: throw new ArgumentException($"{name} can't be stopped.", nameof(started));
+        }
+        return started;
+    }
+
+    public void Add(string name, Func<ValueTask> stop)
+    {
+        Started.Add(name);
+        _running.Push((name, stop));
+    }
+
+    /// <summary>Stops all of it. Something that fails to stop is printed, and the rest still stops.</summary>
+    public async Task StopAsync()
+    {
+        while (_running.TryPop(out var next))
+        {
+            Stopped.Add(next.Name);
+            try
+            {
+                await next.Stop().ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                print($"  ! {next.Name} did not stop: {e.GetType().Name}: {e.Message}");
+            }
+        }
+    }
+}

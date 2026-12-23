@@ -29,6 +29,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What the console's typed commands need beyond VoiceEngine's public part. -->
+    <InternalsVisibleTo Include="Assistant.Voice" />
+    <InternalsVisibleTo Include="Assistant.Voice.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Block 6b: the model server the console starts when none answers (SlmServer). -->
     <None Include="..\..\scripts\ovms-gpu.ps1" Link="scripts\ovms-gpu.ps1" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

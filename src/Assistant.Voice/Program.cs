@@ -256,7 +256,7 @@ var visionPhrases = LoadVisionPhrases(options.Gesture.On);
 VoiceSession? visionSession = null;
 var vision = options.Gesture.On ? StartVision() : null;
 await using var visionLane = vision;
-await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, feedback, tracker, ocr,
+await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, Console.WriteLine, feed, ownConsole, feedback, tracker, ocr,
     visionPhrases, vision, new Assistant.Perception.MarkedCapture());
 visionSession = session;
 ListenOnce? listenOnce = null;

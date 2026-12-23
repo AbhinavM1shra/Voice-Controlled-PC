@@ -81,7 +81,7 @@ public sealed class VoiceSession : IAsyncDisposable
     private readonly ConcurrentDictionary<int, UtteranceTimes> _times = new();
     /// <summary>Block 6b's reason for not asking the model, by intent id, until the intent is printed.</summary>
     private readonly ConcurrentDictionary<int, string> _notAsked = new();
-    private readonly Lock _printGate = new();
+    private readonly Action<string> _print;
     private FocusWatcher? _focus;
     private Task? _worker;
     private ScreenSnapshot? _lastFull;
@@ -119,7 +119,7 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     public VoiceSession(VoiceOptions options, UnderstandData data, UnderstandPipeline pipeline, LiveScreenModel screen, IntentBus bus,
-        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
+        WindowsPlatform windows, VoicePcSpeechSource speech, IClock clock, Action<string> print, BarFeed? bar = null, OwnConsole.Snapshot? console = null,
         FeedbackLog? feedback = null, DocumentTracker? tracker = null, IScreenTextReader? ocr = null,
         Assistant.Vision.VisionPhrases? visionPhrases = null, Assistant.Vision.VisionLane? vision = null, IScreenImager? imager = null)
     {
@@ -139,6 +139,7 @@ public sealed class VoiceSession : IAsyncDisposable
         _windows = windows;
         _speech = speech;
         _clock = clock;
+        _print = print;
         _log = new VoiceLog(options.LogPath, options.LogWords);
         // The planner's live prompt, with words and screen text: only with --log-words (development).
         _promptLog = options.LogWords && options.LogPath is { } logPath
@@ -2128,10 +2129,7 @@ public sealed class VoiceSession : IAsyncDisposable
 
     private UtteranceTimes Times(int utteranceId) => _times.GetOrAdd(utteranceId, _ => new UtteranceTimes());
 
-    public void Print(string line)
-    {
-        lock (_printGate) Console.WriteLine(line);
-    }
+    public void Print(string line) => _print(line);
 
     public async ValueTask DisposeAsync()
     {

@@ -1,0 +1,307 @@
+using Assistant.Speech.VoicePc;
+
+namespace Assistant.Voice.Tests;
+
+/// <summary>
+/// Stage 2 of the new UI (23 Dec 2026): the engine's life without a microphone. What it starts is made up here, except in
+/// the last two tests.
+/// </summary>
+public class EngineTests
+{
+    private readonly List<string> _printed = [];
+    private readonly List<EngineState> _states = [];
+
+    /// <summary>An engine that starts these names, each a few milliseconds, and notes when they stop.</summary>
+    private VoiceEngine Engine(Func<StopList, CancellationToken, Task> begin, VoiceOptions? options = null)
+    {
+        var engine = new VoiceEngine(options ?? new VoiceOptions(), new EngineHost { Print = _printed.Add }, async (_, started, stop) =>
+        {
+            await begin(started, stop);
+            return null;
+        });
+        engine.Changed += () => { lock (_states) _states.Add(engine.State); };
+        return engine;
+    }
+
+    private static void Add(StopList started, string name, Action? stop = null) =>
+        started.Add(name, () => { stop?.Invoke(); return ValueTask.CompletedTask; });
+
+    [Fact]
+    public async Task What_was_started_last_stops_first()
+    {
+        var engine = Engine((started, _) =>
+        {
+            foreach (var name in (string[])["windows", "session", "model server", "cache log"]) Add(started, name);
+            return Task.CompletedTask;
+        });
+        Assert.Equal(EngineState.NotStarted, engine.State);
+        await engine.StartAsync();
+        Assert.Equal(EngineState.Ready, engine.State);
+        Assert.Empty(engine.Started.Stopped);
+
+        await engine.DisposeAsync();
+        Assert.Equal(["windows", "session", "model server", "cache log"], engine.Started.Started);
+        Assert.Equal(["cache log", "model server", "session", "windows"], engine.Started.Stopped);
+        Assert.Equal([EngineState.Starting, EngineState.Ready, EngineState.Stopping, EngineState.Stopped], _states);
+        Assert.Null(engine.Problem);
+    }
+
+    [Theory]
+    [InlineData(EngineProblemKind.MissingModels, typeof(FileNotFoundException), EngineProblemKind.MissingModels, "The speech models are not on this PC. ")]
+    [InlineData(EngineProblemKind.MissingModels, typeof(InvalidDataException), EngineProblemKind.MissingModels, "The speech models are damaged. ")]
+    [InlineData(EngineProblemKind.BrokenSettings, typeof(InvalidDataException), EngineProblemKind.BrokenSettings, "A settings file in the data folder can't be read. ")]
+    [InlineData(EngineProblemKind.MissingModels, typeof(ArgumentException), EngineProblemKind.Other, "Voice control did not start. ")]
+    [InlineData(EngineProblemKind.Other, typeof(FileNotFoundException), EngineProblemKind.Other, "Voice control did not start. ")]
+    public async Task A_failed_start_stops_what_had_started_and_says_why(EngineProblemKind starting, Type wrong, EngineProblemKind kind, string text)
+    {
+        var why = (Exception)Activator.CreateInstance(wrong, "It is not there.")!;
+        var engine = Engine((started, _) =>
+        {
+            Add(started, "windows");
+            Add(started, "actions");
+            started.Starting = starting;
+            throw why;
+        });
+        // The host gets the exception itself (the console prints it as it always did), and the problem in plain words.
+        Assert.Same(why, await Assert.ThrowsAnyAsync<Exception>(() => engine.StartAsync()));
+        Assert.Equal(EngineState.Failed, engine.State);
+        Assert.Equal(new EngineProblem(kind, text + "It is not there."), engine.Problem);
+        Assert.Equal(["actions", "windows"], engine.Started.Stopped);
+        Assert.Equal([EngineState.Starting, EngineState.Failed], _states);
+
+        // Stopping it changes nothing, and it does not start again.
+        await engine.DisposeAsync();
+        Assert.Equal(EngineState.Failed, engine.State);
+        Assert.Equal(2, engine.Started.Stopped.Count);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.StartAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancelled_start_stops_what_had_started(bool byStopping)
+    {
+        var loading = new TaskCompletionSource();
+        var loaded = new TaskCompletionSource();
+        var cancelled = new TaskCompletionSource();
+        using var cancel = new CancellationTokenSource();
+        var engine = Engine(async (started, stop) =>
+        {
+            Add(started, "windows");
+            stop.Register(cancelled.SetResult);
+            loading.SetResult();
+            await loaded.Task; // the speech model loads: that can't be interrupted
+            Add(started, "speech");
+            stop.ThrowIfCancellationRequested();
+            Add(started, "session");
+        });
+        var starting = engine.StartAsync(cancel.Token);
+        await loading.Task;
+        var stopping = byStopping ? engine.DisposeAsync().AsTask() : cancel.CancelAsync();
+        await cancelled.Task;
+        if (byStopping) Assert.False(stopping.IsCompleted); // it waits for the start to end
+        loaded.SetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => starting);
+        await stopping;
+        Assert.Equal(EngineState.Stopped, engine.State);
+        Assert.Null(engine.Problem);
+        Assert.Equal(["speech", "windows"], engine.Started.Stopped);
+    }
+
+    [Fact]
+    public async Task A_stop_in_the_last_moment_of_a_start_still_stops_it()
+    {
+        var last = new TaskCompletionSource();
+        var go = new TaskCompletionSource();
+        var engine = Engine(async (started, _) =>
+        {
+            Add(started, "session");
+            last.SetResult();
+            await go.Task; // never looks at the token again
+        });
+        var starting = engine.StartAsync();
+        await last.Task;
+        var stopping = engine.DisposeAsync().AsTask();
+        go.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => starting);
+        await stopping;
+        Assert.Equal((EngineState.Stopped, "session"), (engine.State, Assert.Single(engine.Started.Stopped)));
+    }
+
+    [Fact]
+    public async Task Cancelled_before_the_start_nothing_starts()
+    {
+        var engine = Engine((started, _) => { Add(started, "windows"); return Task.CompletedTask; });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => engine.StartAsync(new CancellationToken(canceled: true)));
+        Assert.Equal(EngineState.Stopped, engine.State);
+        Assert.Empty(engine.Started.Started);
+    }
+
+    [Fact]
+    public async Task Stopping_twice_or_at_the_same_time_stops_everything_once()
+    {
+        var slow = new TaskCompletionSource();
+        var engine = Engine((started, _) =>
+        {
+            Add(started, "windows");
+            started.Add("session", () => new ValueTask(slow.Task));
+            return Task.CompletedTask;
+        });
+        await engine.StartAsync();
+        var both = Task.WhenAll(engine.DisposeAsync().AsTask(), engine.DisposeAsync().AsTask());
+        Assert.Equal(EngineState.Stopping, engine.State);
+        Assert.False(both.IsCompleted); // both wait until it has stopped
+        slow.SetResult();
+        await both;
+        await engine.DisposeAsync();
+        Assert.Equal(["session", "windows"], engine.Started.Stopped);
+        Assert.Equal(1, _states.Count(s => s == EngineState.Stopped));
+    }
+
+    [Fact]
+    public async Task An_engine_that_never_started_can_be_stopped()
+    {
+        var engine = Engine((_, _) => Task.CompletedTask);
+        await engine.DisposeAsync();
+        Assert.Equal(EngineState.Stopped, engine.State);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.StartAsync());
+    }
+
+    [Fact]
+    public async Task Something_that_does_not_stop_is_printed_and_the_rest_stops()
+    {
+        var engine = Engine((started, _) =>
+        {
+            Add(started, "windows");
+            Add(started, "bar", () => throw new InvalidOperationException("no"));
+            Add(started, "cache log");
+            return Task.CompletedTask;
+        });
+        await engine.StartAsync();
+        await engine.DisposeAsync();
+        Assert.Equal(["cache log", "bar", "windows"], engine.Started.Stopped);
+        Assert.Equal("  ! bar did not stop: InvalidOperationException: no", Assert.Single(_printed));
+        Assert.Equal(EngineState.Stopped, engine.State);
+    }
+
+    [Fact]
+    public async Task The_bar_closing_tells_the_host_unless_the_engine_closed_it()
+    {
+        VoiceEngine engine = null!;
+        engine = Engine((started, _) => { Add(started, "bar", () => engine.OnBarClosed()); return Task.CompletedTask; });
+        var closed = 0;
+        engine.BarClosed += () => closed++;
+        await engine.StartAsync();
+        engine.OnBarClosed();
+        Assert.Equal((1, EngineState.Ready), (closed, engine.State)); // what it means is the host's to say
+        await engine.DisposeAsync();
+        Assert.Equal(1, closed);
+    }
+
+    [Fact]
+    public async Task No_microphone_is_a_problem_until_there_is_one()
+    {
+        var engine = Engine((_, _) => Task.CompletedTask);
+        await engine.StartAsync();
+        var none = new EngineProblem(EngineProblemKind.NoMicrophone, "No working microphone.");
+        engine.OnMicrophone(none);
+        engine.OnMicrophone(none);
+        Assert.Equal((EngineState.Ready, none), (engine.State, engine.Problem)); // it runs on, and listens once there is one
+        engine.OnMicrophone(null);
+        Assert.Null(engine.Problem);
+        Assert.Equal(4, _states.Count); // starting, ready, no microphone, microphone
+        await engine.DisposeAsync();
+        engine.OnMicrophone(none);
+        Assert.Null(engine.Problem);
+    }
+
+    [Fact]
+    public async Task What_was_switched_is_in_the_options_for_the_next_engine()
+    {
+        var engine = Engine((_, _) => Task.CompletedTask, new VoiceOptions { TalkKey = "F9" });
+        engine.SetActing(false); // before the start, too
+        await engine.StartAsync();
+        engine.SetHandsFree(true);
+        engine.SetLongerRequests(false);
+        Assert.Equal(new VoiceOptions { TalkKey = "F9", Act = false, HandsFree = true }, engine.Options);
+        Assert.False(engine.LongerRequests);
+        await engine.DisposeAsync();
+        Assert.False(engine.Options.Act);
+    }
+
+    // ---- The real parts, as far as they go without a microphone --------------------------------
+
+    [Fact]
+    public async Task Without_speech_models_the_real_parts_stop_again()
+    {
+        var empty = Directory.CreateTempSubdirectory("no-models-");
+        try
+        {
+            var printed = new List<string>();
+            var engine = new VoiceEngine(new VoiceOptions { ModelsDir = empty.FullName, LogPath = null, StartSlm = false }, new EngineHost { Print = printed.Add });
+            var missing = await Assert.ThrowsAsync<FileNotFoundException>(() => engine.StartAsync());
+            Assert.Equal(EngineState.Failed, engine.State);
+            Assert.Equal(EngineProblemKind.MissingModels, engine.Problem!.Kind);
+            Assert.Contains("silero_vad.onnx", engine.Problem.Text);
+            Assert.EndsWith(missing.Message, engine.Problem.Text);
+            Assert.Equal(["model client", "windows", "actions", "intent bus"], engine.Started.Started);
+            Assert.Equal(Enumerable.Reverse(engine.Started.Started), engine.Started.Stopped);
+            Assert.Equal("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...", printed[^1]);
+        }
+        finally
+        {
+            empty.Delete(recursive: true);
+        }
+    }
+
+    [WithSpeechModels]
+    public async Task The_real_parts_start_listen_and_stop_in_order()
+    {
+        var silence = Path.Combine(Path.GetTempPath(), $"silence-{Guid.NewGuid():N}.wav");
+        await File.WriteAllBytesAsync(silence, Silence(16_000));
+        try
+        {
+            var printed = new List<string>();
+            var options = new VoiceOptions { WavPath = silence, LogPath = null, StartSlm = false, Act = false };
+            var engine = new VoiceEngine(options, new EngineHost { Print = printed.Add });
+            await engine.StartAsync();
+            Assert.Equal((EngineState.Ready, null), (engine.State, engine.Problem));
+            await engine.Parts.Session.DrainAsync();
+            engine.SetActing(true);
+            Assert.True(engine.Parts.Session.Options.Act);
+            engine.SetLongerRequests(false);
+            Assert.False(engine.Parts.Pipeline.Escalation.Enabled);
+
+            await engine.DisposeAsync();
+            Assert.Equal(["model client", "windows", "actions", "intent bus", "speech", "session", "model watch"], engine.Started.Started);
+            Assert.Equal(Enumerable.Reverse(engine.Started.Started), engine.Started.Stopped);
+            Assert.Throws<InvalidOperationException>(() => engine.Parts);
+            Assert.DoesNotContain(printed, line => line.Contains("did not stop", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.Delete(silence);
+        }
+    }
+
+    /// <summary>A 16 kHz mono WAV file with nothing in it.</summary>
+    private static byte[] Silence(int samples)
+    {
+        var file = new MemoryStream();
+        using var w = new BinaryWriter(file);
+        w.Write("RIFF"u8); w.Write(36 + samples * 2); w.Write("WAVEfmt "u8); w.Write(16);
+        w.Write((short)1); w.Write((short)1); w.Write(16_000); w.Write(32_000); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(samples * 2); w.Write(new byte[samples * 2]);
+        return file.ToArray();
+    }
+
+    /// <summary>Skipped on a PC without the speech models.</summary>
+    private sealed class WithSpeechModels : FactAttribute
+    {
+        public WithSpeechModels()
+        {
+            if (!File.Exists(Path.Combine(ModelsFolder.Resolve(null), "silero_vad.onnx"))) Skip = "The speech models are not in models/ (scripts/get-models.ps1).";
+        }
+    }
+}
