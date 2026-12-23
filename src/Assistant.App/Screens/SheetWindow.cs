@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Assistant.Theme;
 
 namespace Assistant.App.Screens;
 
@@ -9,6 +10,7 @@ internal sealed class SheetWindow : Window
     public SheetWindow(Screen screen, FrameworkElement sheet)
     {
         Title = $"{AppInfo.Name}: {screen.Name}";
+        OurWindow.Style(this);
         SizeToContent = SizeToContent.WidthAndHeight;
         MaxWidth = SystemParameters.WorkArea.Width;
         MaxHeight = SystemParameters.WorkArea.Height;

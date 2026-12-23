@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using Assistant.App.Dialogs;
+using Assistant.App.Engine;
 using Assistant.App.Screens;
 using Assistant.App.SetUp;
 
@@ -31,7 +32,12 @@ public static class Startup
         }
 
         app.Theme.FollowWindows();
-        return app.Run(options.Screen is { } screen ? Open(screen) : new MainWindow(new MainView()));
+        if (options.Screen is { } screen) return app.Run(Open(screen));
+        if (options.Pretend) return app.Run(new MainWindow(new MainView()));
+
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        new LiveApp(app, RealVoice.Create(act: !options.NoAct, startModelServer: !options.NoModelServer)).Open();
+        return app.Run();
     }
 
     private static Window Open(Screen screen) => screen.Draw!() switch

@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using Assistant.App.Engine;
 using Assistant.App.Pages;
 using Assistant.App.Pretend;
 using Assistant.Theme;
@@ -14,17 +15,20 @@ internal sealed class ShellViewModel : Observable
     private bool _isMenuHidden;
     private string _searchText = "";
 
+    /// <param name="app">Everything that is made up.</param>
+    /// <param name="voice">The engine: the real one, or a pretend one.</param>
     /// <param name="look">Changes the colours of the app: the setting "Appearance".</param>
-    public ShellViewModel(PretendApp app, Action<Appearance> look)
+    public ShellViewModel(PretendApp app, IVoice voice, Action<Appearance> look)
     {
         App = app;
+        Voice = new VoiceViewModel(voice);
         _words = new YourWordsViewModel(app);
         Version = $"Version {app.Version}";
         Groups =
         [
             new(null,
             [
-                new("Home", "settings/01-home", "Icon.Home", () => new HomePage { DataContext = new HomeViewModel(app) }),
+                new("Home", "settings/01-home", "Icon.Home", () => new HomePage { DataContext = new HomeViewModel(app, Voice) }),
                 new("Activity", "settings/02-activity", "Icon.History", () => new ActivityPage { DataContext = new ActivityViewModel(app) }),
             ]),
             new("Set it up",
@@ -53,6 +57,9 @@ internal sealed class ShellViewModel : Observable
 
     /// <summary>What the pages show. The windows that open on top need it too.</summary>
     public PretendApp App { get; }
+
+    /// <summary>How voice control is doing.</summary>
+    public VoiceViewModel Voice { get; }
 
     public string Version { get; }
 

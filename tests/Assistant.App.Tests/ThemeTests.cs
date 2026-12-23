@@ -162,11 +162,11 @@ public class ThemeTests
     }
 
     [Fact]
-    public void The_app_references_only_the_theme()
+    public void The_app_references_only_the_theme_and_the_engine()
     {
         var ours = typeof(App).Assembly.GetReferencedAssemblies().Select(a => a.Name!)
             .Where(n => n.StartsWith("Assistant", StringComparison.Ordinal) || n.StartsWith("VoicePc", StringComparison.Ordinal));
-        Assert.Equal(["Assistant.Theme"], ours);
+        Assert.Equal(["Assistant.Engine", "Assistant.Theme"], ours.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(typeof(ThemeManager).Assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("Assistant", StringComparison.Ordinal) || a.Name.StartsWith("VoicePc", StringComparison.Ordinal));
     }
 }

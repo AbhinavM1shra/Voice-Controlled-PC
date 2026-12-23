@@ -1,3 +1,7 @@
+using System.Text.RegularExpressions;
+using Assistant.Contracts;
+using Assistant.Speech.VoicePc;
+
 namespace Assistant.Voice;
 
 /// <summary>Where an engine is in its one life.</summary>
@@ -82,7 +86,13 @@ public sealed class VoiceEngine : IAsyncDisposable
     /// </summary>
     public EngineProblem? Problem { get; private set; }
 
-    /// <summary><see cref="State"/> or <see cref="Problem"/> changed. Raised on any thread.</summary>
+    /// <summary>It sleeps: "go to sleep" was said, and it only listens for "wake up".</summary>
+    public bool Paused { get; private set; }
+
+    /// <summary>The talk key as people write it: "Right Shift". The console and the bar have the option's name, "RightShift".</summary>
+    public string TalkKeyName => Regex.Replace(VoicePcSpeechSource.DescribeTalkKey(_options.TalkKey), "(?<=[a-z])(?=[A-Z])", " ");
+
+    /// <summary><see cref="State"/>, <see cref="Problem"/> or <see cref="Paused"/> changed. Raised on any thread.</summary>
     public event Action? Changed;
 
     /// <summary>The user closed the bar with its close button. The engine runs on: the host decides what it means. Raised on any thread.</summary>
@@ -199,6 +209,7 @@ public sealed class VoiceEngine : IAsyncDisposable
         {
             _parts = null;
             Problem = null;
+            Paused = false;
             State = EngineState.Stopped;
         }
         Changed?.Invoke();
@@ -294,6 +305,17 @@ public sealed class VoiceEngine : IAsyncDisposable
         {
             if (State is not (EngineState.Starting or EngineState.Ready) || Problem == problem) return;
             Problem = problem;
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The listening mode, whoever changed it: a voice command, the bar or the program around the engine.</summary>
+    internal void OnMode(Mode mode)
+    {
+        lock (_gate)
+        {
+            if (Paused == (mode == Mode.Sleep)) return;
+            Paused = mode == Mode.Sleep;
         }
         Changed?.Invoke();
     }

@@ -119,15 +119,15 @@ public partial class WholeTests
         }
     });
 
-    /// <summary>Rule 2: no engine, microphone, camera or network, and no other packages.</summary>
+    /// <summary>The theme and the engine, and nothing else: no other packages, and no network of its own.</summary>
     [Fact]
-    public void The_app_uses_only_the_theme()
+    public void The_app_uses_only_the_theme_and_the_engine()
     {
-        Assert.Equal(["Assistant.Theme"], References("Assistant.App"));
+        Assert.Equal(["Assistant.Engine", "Assistant.Theme"], References("Assistant.App"));
         Assert.Equal([], References("Assistant.Theme"));
         foreach (var assembly in (System.Reflection.Assembly[])[typeof(App).Assembly, typeof(ThemeManager).Assembly])
         {
-            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme");
+            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n != "Assistant.Engine"));
             Assert.Equal([], others);
             Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("System.Net", StringComparison.Ordinal));
         }
@@ -139,6 +139,15 @@ public partial class WholeTests
             Assert.Empty(file.Descendants("Reference"));
             return [.. file.Descendants("ProjectReference").Select(r => Path.GetFileNameWithoutExtension((string)r.Attribute("Include")!))];
         }
+    }
+
+    /// <summary>The windows and view models know voice control only as IVoice, so that they can't wait for the engine by accident.</summary>
+    [Fact]
+    public void Only_one_place_uses_the_engine()
+    {
+        var users = Sources("Assistant.App").Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App"), "*.xaml", SearchOption.AllDirectories))
+            .Where(f => UsesEngine().IsMatch(File.ReadAllText(f))).Select(Path.GetFileName);
+        Assert.Equal(["RealVoice.cs"], users);
     }
 
     /// <summary>Rule 2: it writes no files, except the pictures of --screens.</summary>
@@ -158,7 +167,7 @@ public partial class WholeTests
         var links = MarkdownLink().Matches(readme).Select(m => m.Groups[1].Value).Where(l => !l.StartsWith("http", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(links);
         Assert.All(links, l => Assert.True(Path.Exists(Path.Combine(folder, l)), $"{l} does not exist"));
-        foreach (var option in (string[])["--screen ", "--screens ", "--scale "]) Assert.Contains(option, readme, StringComparison.Ordinal);
+        foreach (var option in (string[])["--screen ", "--screens ", "--scale ", "--pretend", "--no-act", "--no-slm-start"]) Assert.Contains(option, readme, StringComparison.Ordinal);
         foreach (Match m in ScreenOption().Matches(readme)) Assert.True(ScreenList.Find(m.Groups[1].Value) is { IsBuilt: true }, m.Value);
     }
 
@@ -190,6 +199,9 @@ public partial class WholeTests
 
     [GeneratedRegex(@"\bFile\.(Create|Write|Append|Open|Copy|Move|Delete)|StreamWriter|FileStream|Directory\.(Create|Delete|Move)|IsolatedStorage|Registry\.SetValue|(Create|Delete)SubKey")]
     private static partial Regex WritesFiles();
+
+    [GeneratedRegex(@"Assistant\.(Voice|Contracts|Understand|Act|Vision|Perception|Feedback|Speech)\b|\bVoicePc\b")]
+    private static partial Regex UsesEngine();
 
     [GeneratedRegex(@"\]\(([^)#]+)\)")]
     private static partial Regex MarkdownLink();

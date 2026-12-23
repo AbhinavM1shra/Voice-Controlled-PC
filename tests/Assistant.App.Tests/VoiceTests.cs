@@ -1,0 +1,179 @@
+using System.Diagnostics;
+using System.Windows.Controls;
+using Assistant.App.Engine;
+using Assistant.App.Pretend;
+using Assistant.App.Screens;
+using Assistant.App.ViewModels;
+using Assistant.Voice;
+using static Assistant.App.Tests.Hands;
+
+namespace Assistant.App.Tests;
+
+/// <summary>Stage 3, step 1: Home says how voice control is doing, and the app's side of the engine. The engine's parts are made up here.</summary>
+public class VoiceTests
+{
+    private const string Engine = "The engine's own words.";
+
+    public static TheoryData<string, string, string, string> States => new()
+    {
+        { nameof(VoiceState.Starting), "", "Starting…", "This takes a few seconds." },
+        { nameof(VoiceState.Ready), "", "Everything’s working", "Hold F9 and say what you need." },
+        { nameof(VoiceState.CantHear), Engine, "It can’t hear you", Engine },
+        { nameof(VoiceState.Paused), "", "Paused", "Say “wake up” or press Resume." },
+        { nameof(VoiceState.Failed), Engine, "Voice control didn’t start", Engine },
+    };
+
+    [Theory]
+    [MemberData(nameof(States))]
+    public void Home_says_how_it_is_going(string state, string words, string title, string text) => Wpf.Run(() =>
+    {
+        // It was something else before, and the news comes from another thread.
+        var voice = new FakeVoice(state == nameof(VoiceState.Starting) ? VoiceState.Ready : VoiceState.Starting);
+        using var stage = Home(voice);
+        Task.Run(() => voice.Now = new VoiceNow(Enum.Parse<VoiceState>(state), "F9", words)).Wait();
+        Stage.Wait();
+        stage.View.UpdateLayout();
+
+        var texts = Look.All<TextBlock>(stage.View).Select(t => t.Text).ToList();
+        Assert.Contains(title, texts);
+        Assert.Contains(text, texts);
+        var failed = state == nameof(VoiceState.Failed);
+        Assert.Equal(failed ? ["Try again"] : ["Practise again", "Check again"], Look.All<Button>(stage.View).Select(b => b.Content as string).Where(c => c?.EndsWith(" again", StringComparison.Ordinal) == true));
+        if (failed) Click(Called(stage.View, "Try again"));
+        Assert.Equal(failed ? ["try again"] : [], voice.Asked);
+    });
+
+    [Fact]
+    public void A_screen_reader_hears_when_the_start_is_over() => Wpf.Run(() =>
+    {
+        var said = new List<string>();
+        var say = Theme.Announce.Say;
+        Theme.Announce.Say = (_, words) => said.Add(words);
+        try
+        {
+            var voice = new FakeVoice();
+            using var stage = Home(voice);
+            voice.Now = voice.Now with { State = VoiceState.Ready };
+            Stage.Wait();
+            voice.Now = voice.Now with { State = VoiceState.Paused }; // the bar says this one
+            Stage.Wait();
+            Assert.Equal(["Everything’s working. Hold Right Shift and say what you need."], said);
+        }
+        finally
+        {
+            Theme.Announce.Say = say;
+        }
+    });
+
+    [Fact]
+    public async Task The_engine_starts_and_tells_how_it_went()
+    {
+        VoiceEngine? engine = null;
+        var voice = new RealVoice(print => engine = Made(print, _ => Task.CompletedTask));
+        Assert.Equal(new VoiceNow(VoiceState.Starting, "Right Shift"), voice.Now);
+        var seen = new List<VoiceState>();
+        voice.Changed += () => seen.Add(voice.Now.State);
+
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        engine!.OnMode(Contracts.Mode.Sleep);
+        Assert.Equal(VoiceState.Paused, voice.Now.State);
+        // It can't be woken by voice without a microphone, so that is what the user has to know.
+        engine.OnMicrophone(new EngineProblem(EngineProblemKind.NoMicrophone, "No microphone found."));
+        Assert.Equal((VoiceState.CantHear, "No microphone found."), (voice.Now.State, voice.Now.Words));
+        engine.OnMicrophone(null);
+        engine.OnMode(Contracts.Mode.Command);
+        Assert.Equal(new VoiceNow(VoiceState.Ready, "Right Shift"), voice.Now);
+
+        await voice.StopAsync();
+        Assert.Equal(EngineState.Stopped, engine.State);
+        // What happens while it stops is no news.
+        Assert.Equal([VoiceState.Ready, VoiceState.Paused, VoiceState.CantHear, VoiceState.Paused, VoiceState.Ready], seen);
+    }
+
+    [Fact]
+    public async Task Try_again_starts_a_new_engine()
+    {
+        var engines = new List<VoiceEngine>();
+        var voice = new RealVoice(print =>
+        {
+            var works = engines.Count > 0;
+            engines.Add(Made(print, _ => works ? Task.CompletedTask : throw new InvalidOperationException("The disk is full.")));
+            return engines[^1];
+        });
+        voice.TryAgain(); // nothing has failed yet
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Failed);
+        Assert.Equal("Voice control did not start. The disk is full.", voice.Now.Words);
+        Assert.Single(engines);
+
+        voice.TryAgain();
+        voice.TryAgain(); // pressed twice
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        Assert.Equal("", voice.Now.Words);
+        await voice.StopAsync();
+        Assert.Equal([EngineState.Failed, EngineState.Stopped], engines.Select(e => e.State));
+    }
+
+    [Fact]
+    public async Task Stopping_ends_a_start_that_takes_long()
+    {
+        VoiceEngine? engine = null;
+        var voice = new RealVoice(print => engine = Made(print, stop => Task.Delay(Timeout.Infinite, stop)));
+        voice.Start();
+        await Until(() => engine!.State == EngineState.Starting);
+        await voice.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(EngineState.Stopped, engine!.State);
+        voice.Start();
+        await voice.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(EngineState.Stopped, engine.State);
+    }
+
+    /// <summary>Rule 5: a window never waits, whatever the engine is busy with.</summary>
+    [Fact]
+    public async Task Nothing_asked_of_the_engine_makes_the_caller_wait()
+    {
+        using var busy = new ManualResetEventSlim();
+        var voice = new RealVoice(print => Made(print, _ =>
+        {
+            busy.Wait();
+            return Task.CompletedTask;
+        }));
+        var watch = Stopwatch.StartNew();
+        voice.Start();
+        voice.TryAgain();
+        _ = voice.Now;
+        var stopping = voice.StopAsync();
+        Assert.True(watch.ElapsedMilliseconds < 500, $"{watch.ElapsedMilliseconds} ms");
+        Assert.False(stopping.IsCompleted);
+        busy.Set();
+        await stopping.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>Rule 4: spoken words are in what it prints.</summary>
+    [Fact]
+    public void Only_the_last_500_lines_are_kept()
+    {
+        Action<string>? print = null;
+        var voice = new RealVoice(p => Made(print = p, _ => Task.CompletedTask));
+        for (var i = 1; i <= 750; i++) print!($"line {i}");
+        Assert.Equal(500, voice.Lines.Count);
+        Assert.Equal(("line 251", "line 750"), (voice.Lines[0], voice.Lines[^1]));
+    }
+
+    /// <summary>An engine without its parts: no microphone, no models and no bar.</summary>
+    private static VoiceEngine Made(Action<string> print, Func<CancellationToken, Task> start) =>
+        new(new VoiceOptions { LogPath = null, StartSlm = false }, new EngineHost { Print = print }, async (_, _, stop) =>
+        {
+            await start(stop);
+            return null;
+        });
+
+    private static Stage Home(IVoice voice) => new(new MainView(MainView.Home, new PretendApp(), voice), 1280, 800);
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var watch = Stopwatch.StartNew(); !done(); await Task.Delay(5))
+            Assert.True(watch.ElapsedMilliseconds < 5000, "it did not happen within 5 s");
+    }
+}

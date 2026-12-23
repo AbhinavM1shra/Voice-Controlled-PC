@@ -152,6 +152,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             speech.SetMode(mode);
             bar?.ModeChanged(mode, pipeline.State.ChosenMode is not null);
+            ModeChanged?.Invoke(mode);
         });
         pipeline.Escalation.Log += message =>
         {
@@ -370,6 +371,9 @@ public sealed class VoiceSession : IAsyncDisposable
     public VoiceOptions Options { get; set; }
 
     public Mode? ListeningMode => _mode.Current;
+
+    /// <summary>The listening mode changed. Keep handlers short: the session waits for them.</summary>
+    public event Action<Mode>? ModeChanged;
 
     /// <summary>The window no action may touch: this console, or the terminal hosting it (OwnConsole, 10 Dec); nothing without a console.</summary>
     public string GuardedConsole => _console.Description;

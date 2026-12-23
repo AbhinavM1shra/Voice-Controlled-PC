@@ -19,7 +19,7 @@ namespace Assistant.App.Tests;
 /// <summary>Step 3: the main window with its title bar, menu, top bar, search and pages.</summary>
 public class MainWindowTests
 {
-    public static TheoryData<string> PageScreens => [.. new ShellViewModel(new PretendApp(), _ => { }).Pages.Select(p => p.Screen)];
+    public static TheoryData<string> PageScreens => [.. new ShellViewModel(new PretendApp(), new PretendVoice(new PretendApp()), _ => { }).Pages.Select(p => p.Screen)];
 
     [Theory]
     [MemberData(nameof(PageScreens))]
@@ -84,7 +84,7 @@ public class MainWindowTests
     [Fact]
     public void A_page_is_kept_when_another_one_opens() => Wpf.Run(() =>
     {
-        var shell = new ShellViewModel(new PretendApp(), _ => { });
+        var shell = new ShellViewModel(new PretendApp(), new PretendVoice(new PretendApp()), _ => { });
         var general = shell.Pages.Single(p => p.Name == "General");
         shell.Open(general);
         var view = shell.Current.View;
@@ -163,7 +163,7 @@ public class MainWindowTests
     [Fact]
     public void Search_without_a_result_says_so() => Wpf.Run(() =>
     {
-        var shell = new ShellViewModel(new PretendApp(), _ => { }) { SearchText = "zzz" };
+        var shell = new ShellViewModel(new PretendApp(), new PretendVoice(new PretendApp()), _ => { }) { SearchText = "zzz" };
         Assert.True(shell.HasNoResults);
         shell.SearchText = "   ";
         Assert.Empty(shell.Results);

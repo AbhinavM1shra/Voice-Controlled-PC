@@ -112,6 +112,7 @@ internal sealed class Stage : IDisposable
     public Stage(FrameworkElement view, double width, double height, double scale = 1)
     {
         View = view;
+        OurWindow.Style(view);
         _window = new HwndSource(new HwndSourceParameters("Pictures", 1, 1) { WindowStyle = 0 }) { SizeToContent = SizeToContent.Manual };
         VisualTreeHelper.SetRootDpi(view, new DpiScale(scale, scale));
         _window.RootVisual = view;

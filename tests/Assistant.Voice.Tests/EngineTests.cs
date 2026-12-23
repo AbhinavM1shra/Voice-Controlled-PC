@@ -1,5 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using Assistant.Contracts;
 using Assistant.Speech.VoicePc;
 using VoicePc.Speech;
 
@@ -245,6 +246,21 @@ public class EngineTests
         Assert.False(engine.LongerRequests);
         await engine.DisposeAsync();
         Assert.False(engine.Options.Act);
+    }
+
+    [Fact]
+    public async Task It_says_when_it_sleeps_and_when_it_wakes_up()
+    {
+        var engine = Engine((_, _) => Task.CompletedTask, new VoiceOptions { TalkKey = "F9" });
+        Assert.Equal("F9", engine.TalkKeyName); // known before anything is loaded
+        Assert.Equal(["Right Shift", "Caps Lock"], ((string?[])[null, "CapsLock"]).Select(key => Engine((_, _) => Task.CompletedTask, new VoiceOptions { TalkKey = key }).TalkKeyName));
+        await engine.StartAsync();
+        var news = new List<bool>();
+        engine.Changed += () => news.Add(engine.Paused);
+        foreach (var mode in (Mode[])[Mode.Command, Mode.Sleep, Mode.Sleep, Mode.Dictation, Mode.Sleep]) engine.OnMode(mode);
+        Assert.Equal([true, false, true], news);
+        await engine.DisposeAsync();
+        Assert.False(engine.Paused);
     }
 
     [Fact]

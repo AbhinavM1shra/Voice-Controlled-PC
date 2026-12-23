@@ -1,18 +1,24 @@
-# Assistant.App: the new windows
+# Assistant.App: voice control with its windows
 
-The main window and set-up, made from the design in [design/ui-v8](../../design/ui-v8). This is stage 1: everything works, but
-with pretend data. It has no engine, microphone, camera or network, and it saves nothing.
+The app: its main window and set-up, made from the design in [design/ui-v8](../../design/ui-v8), and voice control
+behind them ([Assistant.Engine](../Assistant.Engine)). The voice console runs the same engine, for testing. Not every
+page is connected yet: [the brief](../../docs/ui-stage-3-brief.md) says which are.
 
 ## Start it
 
 From the folder with `Assistant.slnx`, in PowerShell:
 
 ```powershell
-dotnet run --project src/Assistant.App
+powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 ```
 
-If .NET is in your user folder, first type `$env:DOTNET_ROOT="$env:USERPROFILE\.dotnet"` and use
-`& "$env:DOTNET_ROOT\dotnet.exe"` in place of `dotnet`.
+| Option | What it does |
+|---|---|
+| `--no-act` | It shows what it would do, and does nothing |
+| `--no-slm-start` | It doesn't start the model server for longer requests |
+| `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
+
+What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
 ## Look at one screen
 
@@ -51,7 +57,8 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 
 | What | Where |
 |---|---|
-| Everything that is made up. The engine takes its place later | [Pretend](Pretend) |
+| What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), and the one place that uses the engine | [Engine](Engine) |
+| Everything that is made up: for --pretend, the pictures and the tests, and for the pages that are not connected yet | [Pretend](Pretend) |
 | What the pages show and do | [ViewModels](ViewModels) |
 | The pages of the main window | [Pages](Pages) |
 | The windows that open on top | [Dialogs](Dialogs) |

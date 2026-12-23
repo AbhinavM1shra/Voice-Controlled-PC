@@ -32,6 +32,8 @@
     <!-- What the console's typed commands need beyond VoiceEngine's public part. -->
     <InternalsVisibleTo Include="Assistant.Voice" />
     <InternalsVisibleTo Include="Assistant.Voice.Tests" />
+    <!-- An engine with made-up parts, for the tests of the app. The app itself uses only the public part. -->
+    <InternalsVisibleTo Include="Assistant.App.Tests" />
   </ItemGroup>
 
   <ItemGroup>

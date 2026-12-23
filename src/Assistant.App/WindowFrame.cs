@@ -24,6 +24,7 @@ internal sealed class WindowFrame
     private WindowFrame(Window window, FrameworkElement content, TitleBar bar)
     {
         (_window, _content, _bar) = (window, content, bar);
+        OurWindow.Style(window);
         WindowChrome.SetWindowChrome(window, new WindowChrome
         {
             CaptionHeight = (double)window.FindResource("Size.TitleBar"),

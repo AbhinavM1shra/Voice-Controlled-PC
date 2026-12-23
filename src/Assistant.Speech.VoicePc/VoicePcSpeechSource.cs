@@ -238,8 +238,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// <summary>What was loaded, for the console.</summary>
     public IReadOnlyList<string> Notes { get; }
 
-    /// <summary>"Right Shift" for the talk key.</summary>
-    public string TalkKeyName => KeyNames.Describe(TalkKeyCode(_options));
+    /// <summary>The talk key's name: "RightShift".</summary>
+    public string TalkKeyName => DescribeTalkKey(_options.TalkKey);
+
+    /// <summary>The same before anything is loaded, from the option (null: the default key).</summary>
+    public static string DescribeTalkKey(string? talkKey) => KeyNames.Describe(TalkKeyCode(talkKey));
 
     /// <summary>Completes when a replayed WAV file has been processed and its last event raised.</summary>
     public Task Finished => _pump ?? Task.CompletedTask;
@@ -359,7 +362,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         {
             _talkKey = new TalkKeyHook(Activation, new PushToTalkOptions
             {
-                VirtualKey = TalkKeyCode(_options),
+                VirtualKey = TalkKeyCode(_options.TalkKey),
                 ConfirmDiscardAfter = _options.ConfirmDiscardAfter,
                 ConfirmDiscardWithin = _options.ConfirmDiscardWithin,
             }, _options.TypeLastKey is { Length: > 0 } shortcut ? KeyShortcut.Parse(shortcut) : null);
@@ -450,7 +453,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         }
     }
 
-    private static int TalkKeyCode(VoicePcOptions options) => options.TalkKey is { } name ? KeyNames.Parse(name) : KeyNames.RightShift;
+    private static int TalkKeyCode(string? talkKey) => talkKey is { } name ? KeyNames.Parse(name) : KeyNames.RightShift;
 
     public async ValueTask DisposeAsync()
     {

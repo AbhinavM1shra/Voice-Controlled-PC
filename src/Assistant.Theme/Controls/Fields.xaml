@@ -369,91 +369,6 @@
     <Setter Property="Height" Value="4" />
   </Style>
 
-  <!-- Scroll bar: only a slim handle. The design does not draw one. -->
-  <Style x:Key="Scroll.Part" TargetType="{x:Type RepeatButton}">
-    <Setter Property="Focusable" Value="False" />
-    <Setter Property="IsTabStop" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type RepeatButton}">
-          <Border Background="Transparent" />
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-  <Style x:Key="Scroll.Handle" TargetType="{x:Type Thumb}">
-    <Setter Property="Focusable" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type Thumb}">
-          <Grid Background="Transparent">
-            <Border x:Name="Bar" Margin="4" CornerRadius="2" Background="{DynamicResource Brush.Border.Strong}" />
-          </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bar" Property="Margin" Value="3" />
-              <Setter TargetName="Bar" Property="CornerRadius" Value="3" />
-            </Trigger>
-            <Trigger Property="IsDragging" Value="True">
-              <Setter TargetName="Bar" Property="Margin" Value="3" />
-              <Setter TargetName="Bar" Property="CornerRadius" Value="3" />
-            </Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-  <Style TargetType="{x:Type ScrollBar}">
-    <Setter Property="Width" Value="12" />
-    <Setter Property="MinWidth" Value="12" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type ScrollBar}">
-          <Grid Background="Transparent">
-            <Track x:Name="PART_Track" IsDirectionReversed="True">
-              <Track.DecreaseRepeatButton>
-                <RepeatButton Style="{StaticResource Scroll.Part}" Command="ScrollBar.PageUpCommand" />
-              </Track.DecreaseRepeatButton>
-              <Track.Thumb>
-                <Thumb Style="{StaticResource Scroll.Handle}" />
-              </Track.Thumb>
-              <Track.IncreaseRepeatButton>
-                <RepeatButton Style="{StaticResource Scroll.Part}" Command="ScrollBar.PageDownCommand" />
-              </Track.IncreaseRepeatButton>
-            </Track>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-    <Style.Triggers>
-      <Trigger Property="Orientation" Value="Horizontal">
-        <Setter Property="Width" Value="Auto" />
-        <Setter Property="MinWidth" Value="0" />
-        <Setter Property="Height" Value="12" />
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="{x:Type ScrollBar}">
-              <Grid Background="Transparent">
-                <Track x:Name="PART_Track">
-                  <Track.DecreaseRepeatButton>
-                    <RepeatButton Style="{StaticResource Scroll.Part}" Command="ScrollBar.PageLeftCommand" />
-                  </Track.DecreaseRepeatButton>
-                  <Track.Thumb>
-                    <Thumb Style="{StaticResource Scroll.Handle}" />
-                  </Track.Thumb>
-                  <Track.IncreaseRepeatButton>
-                    <RepeatButton Style="{StaticResource Scroll.Part}" Command="ScrollBar.PageRightCommand" />
-                  </Track.IncreaseRepeatButton>
-                </Track>
-              </Grid>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Trigger>
-    </Style.Triggers>
-  </Style>
-
-  <!-- The small tip that shows when the pointer rests on something. -->
   <!-- The list under the search box. It goes in a Popup; the margin leaves room for the shadow. -->
   <Style x:Key="ResultList.Item" TargetType="{x:Type ListBoxItem}">
     <Setter Property="Focusable" Value="False" />
@@ -506,26 +421,6 @@
             <Border Background="{DynamicResource Brush.Surface.Container}" CornerRadius="{DynamicResource Corner.Inner}" Effect="{DynamicResource Shadow.Popover}" />
             <Border Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Inner}" />
             <ContentPresenter Margin="5" />
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-
-  <Style TargetType="{x:Type ToolTip}">
-    <Setter Property="HasDropShadow" Value="False" />
-    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Container}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type ToolTip}">
-          <Grid Margin="6,4,6,8" SnapsToDevicePixels="True">
-            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Control}" Effect="{DynamicResource Shadow.Popover}" />
-            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Control}" />
-            <ContentPresenter Margin="10,7" />
           </Grid>
         </ControlTemplate>
       </Setter.Value>

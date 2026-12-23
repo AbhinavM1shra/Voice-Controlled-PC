@@ -172,6 +172,7 @@ internal sealed class EngineParts
         var session = started.Add("session", new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, print, feed, ownConsole, feedback, tracker, ocr,
             visionPhrases, vision, new Assistant.Perception.MarkedCapture()));
         visionSession = session;
+        session.ModeChanged += engine.OnMode;
         ListenOnce? listenOnce = null;
         if (vision is not null)
         {

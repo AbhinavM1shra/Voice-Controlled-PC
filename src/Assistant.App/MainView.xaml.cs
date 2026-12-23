@@ -3,6 +3,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.ViewModels;
 using Assistant.Theme;
@@ -21,15 +22,17 @@ public partial class MainView : UserControl
     private readonly ShellViewModel _shell;
     private PageItem? _foundOn;
 
+    /// <summary>With pretend data and a pretend engine: for --pretend, the pictures and the tests.</summary>
     /// <param name="screen">The page to open, by its file name in design/ui-v8.</param>
     public MainView(string screen = Home) : this(screen, new PretendApp())
     {
     }
 
     /// <param name="app">What it shows. After set-up that is what was chosen there.</param>
-    internal MainView(string screen, PretendApp app)
+    /// <param name="voice">The engine behind it; null for the pretend one.</param>
+    internal MainView(string screen, PretendApp app, IVoice? voice = null)
     {
-        _shell = new ShellViewModel(app, look => ((App)Application.Current).Theme.Appearance = look);
+        _shell = new ShellViewModel(app, voice ?? new PretendVoice(app), look => ((App)Application.Current).Theme.Appearance = look);
         InitializeComponent();
         DataContext = _shell;
         _shell.PropertyChanged += (_, e) =>
@@ -37,6 +40,13 @@ public partial class MainView : UserControl
             if (e.PropertyName == nameof(ShellViewModel.Current)) GoToPage();
         };
         Loaded += (_, _) => GoToPage();
+        // The start takes a few seconds: a screen reader says when it is over, and how it went.
+        var state = _shell.Voice.Now.State;
+        _shell.Voice.PropertyChanged += (_, _) =>
+        {
+            if (state == VoiceState.Starting && _shell.Voice.Now.State != state) Announce.Say(this, $"{_shell.Voice.Title}. {_shell.Voice.Text}");
+            state = _shell.Voice.Now.State;
+        };
         if (!_shell.Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of the main window.", nameof(screen));
     }
 

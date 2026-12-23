@@ -5,13 +5,26 @@
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 AutomationProperties.Name="Home">
+  <p:SettingsPage.Resources>
+    <BooleanToVisibilityConverter x:Key="ShowWhenTrue" />
+    <Style x:Key="WhenStarted" TargetType="{x:Type t:Buttons}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Voice.HasFailed}" Value="True">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </p:SettingsPage.Resources>
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Banner>
       <t:Stack Gap="{DynamicResource Gap.Buttons}">
         <TextBlock Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Banner.TextSecondary}" Text="{Binding Greeting}" />
-        <TextBlock Style="{DynamicResource Text.Greeting}" Foreground="{DynamicResource Brush.Banner.Text}" Text="Everything’s working" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
-        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Banner.TextSecondary}" Text="{Binding Checked}" TextWrapping="Wrap" />
-        <t:Buttons Margin="{DynamicResource Pad.Above}">
+        <TextBlock Style="{DynamicResource Text.Greeting}" Foreground="{DynamicResource Brush.Banner.Text}" Text="{Binding Voice.Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Banner.TextSecondary}" Text="{Binding Voice.Text}" TextWrapping="Wrap" />
+        <t:Buttons Margin="{DynamicResource Pad.Above}" Visibility="{Binding Voice.HasFailed, Converter={StaticResource ShowWhenTrue}}">
+          <Button Style="{DynamicResource Button.Primary}" Content="Try again" Command="{Binding Voice.TryAgain}" />
+        </t:Buttons>
+        <t:Buttons Margin="{DynamicResource Pad.Above}" Style="{StaticResource WhenStarted}">
           <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" />
           <Button Style="{DynamicResource Button.Banner}" Content="Check again" app:NotYet.Tip="True" />
         </t:Buttons>

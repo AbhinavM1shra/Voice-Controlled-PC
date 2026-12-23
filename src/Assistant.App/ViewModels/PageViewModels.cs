@@ -5,11 +5,11 @@ using Assistant.Theme;
 namespace Assistant.App.ViewModels;
 
 /// <summary>Home: how it is going.</summary>
-internal sealed class HomeViewModel(PretendApp app)
+internal sealed class HomeViewModel(PretendApp app, VoiceViewModel voice)
 {
-    public string Greeting => $"{app.Greeting}, {app.UserName}";
+    public VoiceViewModel Voice => voice;
 
-    public string Checked => $"Your microphone, camera and speech were checked when it started. Hold {app.TalkKey} and say what you need.";
+    public string Greeting => $"{app.Greeting}, {app.UserName}";
 
     public string Download => string.Create(CultureInfo.InvariantCulture, $"Downloading, {app.Download.Done:0.0} of {app.Download.Total:0.0} GB");
 

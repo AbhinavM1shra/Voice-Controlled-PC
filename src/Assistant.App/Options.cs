@@ -6,11 +6,17 @@ namespace Assistant.App;
 /// <param name="Screen">--screen: open this one screen.</param>
 /// <param name="Pictures">--screens: draw all screens into this folder and stop.</param>
 /// <param name="Percent">--scale: how large to draw them.</param>
+/// <param name="Pretend">--pretend: the main window with pretend data and without the engine. The screens and pictures always are.</param>
+/// <param name="NoAct">--no-act: it understands and shows what it would do, and does nothing.</param>
+/// <param name="NoModelServer">--no-slm-start: don't start the model server for longer requests.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Error = null)
 {
     public const string Help = """
-        Assistant.App                              the main window
+        Assistant.App                              the app: voice control and its main window
+                      --no-act                     it shows what it would do, and does nothing
+                      --no-slm-start               don't start the model server for longer requests
+        Assistant.App --pretend                    the main window with pretend data, without voice control
         Assistant.App --screen settings/04-general one screen, by its file name in design/ui-v8
         Assistant.App --screens <folder>           pictures of every screen, light and dark, next to the design
                       --scale 150                  with --screens: at 150%
@@ -19,10 +25,24 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
     public static Options Parse(IReadOnlyList<string> args)
     {
         var options = new Options();
-        for (var i = 0; i < args.Count; i += 2)
+        for (var i = 0; i < args.Count; i++)
         {
-            var value = i + 1 < args.Count ? args[i + 1] : null;
-            switch (args[i])
+            var option = args[i];
+            switch (option)
+            {
+                case "--pretend":
+                    options = options with { Pretend = true };
+                    continue;
+                case "--no-act":
+                    options = options with { NoAct = true };
+                    continue;
+                case "--no-slm-start":
+                    options = options with { NoModelServer = true };
+                    continue;
+            }
+            // The others have a value after them.
+            var value = ++i < args.Count ? args[i] : null;
+            switch (option)
             {
                 case "--screen" when value is not null:
                     var screen = Screens.ScreenList.Find(value);
@@ -37,11 +57,11 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                     options = options with { Percent = percent };
                     break;
                 case "--screen" or "--screens":
-                    return new Options(Error: $"{args[i]} needs a value.");
+                    return new Options(Error: $"{option} needs a value.");
                 case "--scale":
                     return new Options(Error: "--scale needs a number from 100 to 400.");
                 default:
-                    return new Options(Error: $"Unknown option \"{args[i]}\".");
+                    return new Options(Error: $"Unknown option \"{option}\".");
             }
         }
         return options;
