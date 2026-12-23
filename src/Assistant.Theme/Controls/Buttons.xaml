@@ -86,6 +86,9 @@
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
             </Trigger>
+            <Trigger Property="t:Ui.IsHot" Value="True">
+              <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
+            </Trigger>
             <Trigger Property="IsPressed" Value="True">
               <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Pressed}" />
             </Trigger>
@@ -96,5 +99,17 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+  </Style>
+
+  <!-- The design has no maximised window, so this icon is ours: two sheets, as Windows draws it. -->
+  <Geometry x:Key="Icon.Restore">F0 M4.5,21Q3.9,21 3.45,20.55Q3,20.1 3,19.5L3,8.5Q3,7.9 3.45,7.45Q3.9,7 4.5,7L15.5,7Q16.1,7 16.55,7.45Q17,7.9 17,8.5L17,19.5Q17,20.1 16.55,20.55Q16.1,21 15.5,21ZM4.5,19.5L15.5,19.5L15.5,8.5L4.5,8.5ZM7,5.5L7,4.5Q7,3.9 7.45,3.45Q7.9,3 8.5,3L19.5,3Q20.1,3 20.55,3.45Q21,3.9 21,4.5L21,15.5Q21,16.1 20.55,16.55Q20.1,17 19.5,17L18.5,17L18.5,15.5L19.5,15.5L19.5,4.5L8.5,4.5L8.5,5.5Z</Geometry>
+
+  <!-- Minimise, maximise and close, in our own title bar. The close button does not turn red: red is only for errors. -->
+  <Style x:Key="Button.Window" TargetType="{x:Type ButtonBase}" BasedOn="{StaticResource Button.Icon}">
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Inside}" />
+    <Setter Property="Width" Value="46" />
+    <Setter Property="t:Ui.Corner" Value="0" />
+    <Setter Property="t:Ui.IconSize" Value="16" />
+    <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
   </Style>
 </ResourceDictionary>

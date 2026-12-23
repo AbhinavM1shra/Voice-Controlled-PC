@@ -34,9 +34,9 @@ internal static class ScreenList
         Main("settings/09-privacy"),
         Main("settings/10-updates"),
         Main("settings/11-your-profile"),
-        Main("settings/12-your-words-apps"),
-        Main("settings/13-your-words-fixes"),
-        Main("settings/14-your-words-my-phrases"),
+        new("settings/12-your-words-apps", 1280, 800, null),
+        new("settings/13-your-words-fixes", 1280, 800, null),
+        new("settings/14-your-words-my-phrases", 1280, 800, null),
         new("settings/15-edit-a-word", 560, 560, null),
         new("settings/16-change-gestures", 1280, 800, null),
         new("settings/17-about", 640, 560, null),
@@ -91,8 +91,7 @@ internal static class ScreenList
 
     private static Screen Sheet(string name, double width, double height, Func<FrameworkElement>? draw) => new("controls/" + name, width, height, draw);
 
-    // Step 3 builds these.
-    private static Screen Main(string name) => new(name, 1280, 800, null);
+    private static Screen Main(string name) => new(name, 1280, 800, () => new MainView(name));
 
     // Step 5 and 6 build these.
     private static Screen SetUp(string name) => new(name, 960, 760, null);

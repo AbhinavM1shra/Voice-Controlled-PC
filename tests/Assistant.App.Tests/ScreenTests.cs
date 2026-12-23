@@ -41,11 +41,14 @@ public class ScreenTests
         try
         {
             var said = new List<string>();
-            var count = Pictures.SaveAll(Wpf.App.Theme, folder, 150, said.Add);
+            var screens = ((string[])["controls/01-button", "settings/04-general", "controls/11-status-bar"]).Select(n => ScreenList.Find(n)!).ToList();
+            var count = Pictures.Save(screens, Wpf.App.Theme, folder, 150, said.Add);
             var files = Directory.EnumerateFiles(folder, "*.png", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).ToHashSet();
-            Assert.Equal(count, files.Count(f => !f.EndsWith(".compare.png", StringComparison.Ordinal)));
-            Assert.Contains("controls/01-button.png", files);
-            Assert.Contains("controls/01-button.compare.png", files);
+            Assert.Equal(3, count);
+            Assert.Equal(
+                ["controls/01-button.compare.png", "controls/01-button.png", "settings/04-general.dark.compare.png", "settings/04-general.dark.png", "settings/04-general.light.compare.png", "settings/04-general.light.png"],
+                files.Order(StringComparer.Ordinal));
+            Assert.Contains("Not built yet: 1 screens.", said);
 
             using var file = File.OpenRead(Path.Combine(folder, "controls/01-button.png"));
             var picture = System.Windows.Media.Imaging.BitmapFrame.Create(file);

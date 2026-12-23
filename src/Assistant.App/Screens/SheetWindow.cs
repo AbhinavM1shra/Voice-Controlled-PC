@@ -6,7 +6,7 @@ namespace Assistant.App.Screens;
 /// <summary>A plain window around a control sheet, for --screen controls/01-button.</summary>
 internal sealed class SheetWindow : Window
 {
-    public SheetWindow(Screen screen)
+    public SheetWindow(Screen screen, FrameworkElement sheet)
     {
         Title = $"{AppInfo.Name}: {screen.Name}";
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -17,7 +17,7 @@ internal sealed class SheetWindow : Window
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = screen.Draw!(),
+            Content = sheet,
         };
     }
 }

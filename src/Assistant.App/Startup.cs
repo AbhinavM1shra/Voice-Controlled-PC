@@ -23,14 +23,20 @@ public static class Startup
         if (options.Pictures is not null)
         {
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var count = Pictures.SaveAll(app.Theme, options.Pictures, options.Percent, Say);
+            var count = Pictures.Save(ScreenList.All, app.Theme, options.Pictures, options.Percent, Say);
             Say($"{count} pictures in {Path.GetFullPath(options.Pictures)}");
             return 0;
         }
 
         app.Theme.FollowWindows();
-        return app.Run(options.Screen is { } screen ? new SheetWindow(screen) : new MainWindow());
+        return app.Run(options.Screen is { } screen ? Open(screen) : new MainWindow(new MainView()));
     }
+
+    private static Window Open(Screen screen) => screen.Draw!() switch
+    {
+        MainView view => new MainWindow(view),
+        var sheet => new SheetWindow(screen, sheet),
+    };
 
     // A window program has no console of its own: use the one it was started from.
     private static void Say(string text)

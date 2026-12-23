@@ -54,4 +54,14 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <!-- For buttons at the edge of the window: inside the button, where the edge can't cut it off. -->
+  <Style x:Key="Focus.Inside">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Border Margin="2" CornerRadius="4" BorderThickness="2" BorderBrush="{DynamicResource Brush.Primary.Base}" SnapsToDevicePixels="True" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

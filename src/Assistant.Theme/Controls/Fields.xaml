@@ -449,6 +449,64 @@
   </Style>
 
   <!-- The small tip that shows when the pointer rests on something. -->
+  <!-- The list under the search box. It goes in a Popup; the margin leaves room for the shadow. -->
+  <Style x:Key="ResultList.Item" TargetType="{x:Type ListBoxItem}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBoxItem}">
+          <Grid SnapsToDevicePixels="True" Background="Transparent">
+            <Border x:Name="Fill" Background="{DynamicResource Brush.State.On}" CornerRadius="{DynamicResource Corner.Control}" Visibility="Collapsed" />
+            <Border x:Name="Over" Background="{TemplateBinding Foreground}" CornerRadius="{DynamicResource Corner.Control}" Opacity="0" />
+            <Border x:Name="Line" CornerRadius="{DynamicResource Corner.Control}" BorderThickness="2" />
+            <ContentPresenter Margin="12,8" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Fill" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource Brush.Contrast.Selected}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="ResultList" TargetType="{x:Type ListBox}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource ResultList.Item}" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBox}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ItemsPresenter />
+          </ScrollViewer>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Popover" TargetType="{x:Type ContentControl}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ContentControl}">
+          <Grid Margin="8,4,8,10" SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.Surface.Container}" CornerRadius="{DynamicResource Corner.Inner}" Effect="{DynamicResource Shadow.Popover}" />
+            <Border Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Inner}" />
+            <ContentPresenter Margin="5" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="{x:Type ToolTip}">
     <Setter Property="HasDropShadow" Value="False" />
     <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />

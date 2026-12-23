@@ -17,6 +17,9 @@ public sealed class Icon : Control
     }
 }
 
+/// <summary>The app's mark: a microphone on the main colour. The style "AppMark.Small" is for the title bar.</summary>
+public sealed class AppMark : Control;
+
 /// <summary>A white rounded box, with or without a title.</summary>
 public sealed class Card : ContentControl
 {

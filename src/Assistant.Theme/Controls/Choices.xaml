@@ -219,11 +219,12 @@
        shows, and the name becomes the tip. -->
   <Style x:Key="MenuButton" TargetType="{x:Type RadioButton}">
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Control}" />
-    <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}, TargetNullValue=''}" />
     <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
     <Setter Property="FontSize" Value="14" />
     <Setter Property="Height" Value="{DynamicResource Size.MenuItem}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True" />
     <Setter Property="ToolTipService.IsEnabled" Value="{Binding Path=(t:Ui.IsCompact), RelativeSource={RelativeSource Self}}" />
     <Setter Property="ToolTipService.Placement" Value="Right" />
     <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
@@ -264,6 +265,14 @@
               <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
               <Setter TargetName="Picture" Property="Foreground" Value="{DynamicResource Brush.Primary.OnTonal}" />
             </Trigger>
+            <!-- The profile has no bar at its left, also when it is selected. -->
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsChecked" Value="True" />
+                <Condition Property="t:Ui.Icon" Value="{x:Null}" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Marker" Property="Visibility" Value="Collapsed" />
+            </MultiTrigger>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
             </Trigger>

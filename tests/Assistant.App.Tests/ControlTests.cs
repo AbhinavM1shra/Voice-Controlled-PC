@@ -50,7 +50,7 @@ public class ControlTests
         var screen = ScreenList.Find(name)!;
         Pictures.Draw(screen, 1);
         Pictures.Draw(screen, 1.5);
-        Assert.Empty(errors.Errors);
+        errors.AssertNone();
     });
 
     /// <summary>A DynamicResource with a wrong key is no error in WPF: the thing is just not coloured. So look the keys up here.</summary>

@@ -33,6 +33,12 @@ public static class Ui
     /// <summary>The small words at the right of a choice card, such as a size.</summary>
     public static readonly DependencyProperty NoteProperty = Attach<string?>("Note", null);
 
+    /// <summary>
+    /// The pointer is over this window button. Windows itself handles the mouse on the maximise button, for its snap menu,
+    /// so WPF doesn't notice the pointer there.
+    /// </summary>
+    public static readonly DependencyProperty IsHotProperty = Attach("IsHot", false);
+
     /// <summary>The side menu shows icons only. Everything inside gets it.</summary>
     public static readonly DependencyProperty IsCompactProperty = Inherit("IsCompact", false);
 
@@ -65,6 +71,9 @@ public static class Ui
 
     public static string? GetNote(DependencyObject o) => (string?)o.GetValue(NoteProperty);
     public static void SetNote(DependencyObject o, string? value) => o.SetValue(NoteProperty, value);
+
+    public static bool GetIsHot(DependencyObject o) => (bool)o.GetValue(IsHotProperty);
+    public static void SetIsHot(DependencyObject o, bool value) => o.SetValue(IsHotProperty, value);
 
     public static bool GetIsCompact(DependencyObject o) => (bool)o.GetValue(IsCompactProperty);
     public static void SetIsCompact(DependencyObject o, bool value) => o.SetValue(IsCompactProperty, value);

@@ -37,15 +37,10 @@ internal static class Look
                 wrong.Add($"missing text \"{item.Name}\"");
                 return;
             }
-            var ours = same.MinBy(t => Far(Bounds(t, view), item.Bounds))!;
+            var ours = same.MinBy(t => Across(t, item) + Math.Abs(Middle(Bounds(t, view)).Y - Middle(item.Bounds).Y))!;
             texts.Remove(ours);
             var at = Words(ours, view);
-            // Where the words start (or their middle, when centred) has to fit. Words that are only as wide as they need may
-            // also hang on their right side: ours are a little shorter, because WPF has no letter spacing.
-            double left = at.Left - item.Bounds.Left, middle = Middle(at).X - Middle(item.Bounds).X, right = at.Right - item.Bounds.Right;
-            var across = item.Notes.Contains("center") ? Math.Abs(middle)
-                : item.Notes.Contains("fills width") ? Math.Abs(left)
-                : new[] { left, middle, right }.Min(Math.Abs);
+            var across = Across(ours, item);
             var down = Math.Abs(Middle(at).Y - Middle(item.Bounds).Y);
             if (across > Close || down > Close) wrong.Add($"\"{item.Name}\" is at {Show(at)}, the design has {Show(item.Bounds)}");
 
@@ -61,6 +56,18 @@ internal static class Look
                 var key => ((SolidColorBrush)colors(item)["Brush." + key]).Color,
             };
             if ((ours.Foreground as SolidColorBrush)?.Color != color) wrong.Add($"\"{item.Name}\" has colour {ours.Foreground}, the design has {item.Notes[1]} {color}");
+        }
+
+        // How far the words are from their place, from left to right. Where they start (or their middle, when centred) has to
+        // fit. Words that are only as wide as they need may also hang on their right side: ours are a little shorter, because
+        // WPF has no letter spacing.
+        double Across(TextBlock text, LayoutItem item)
+        {
+            var at = Words(text, view);
+            double left = at.Left - item.Bounds.Left, middle = Middle(at).X - Middle(item.Bounds).X, right = at.Right - item.Bounds.Right;
+            return item.Notes.Contains("center") ? Math.Abs(middle)
+                : item.Notes.Contains("fills width") ? Math.Abs(left)
+                : new[] { left, middle, right }.Min(Math.Abs);
         }
 
         void CompareControl(LayoutItem item)
@@ -126,7 +133,7 @@ internal sealed class WpfErrors : TraceListener
         }
     }
 
-    public IReadOnlyList<string> Errors => _errors;
+    public void AssertNone() => Assert.True(_errors.Count == 0, string.Join(Environment.NewLine, _errors.Distinct().Take(5)));
 
     public override void Write(string? message) { }
 

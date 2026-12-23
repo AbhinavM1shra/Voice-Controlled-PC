@@ -15,14 +15,14 @@ internal static class Pictures
 {
     private const int Header = 32, Gap = 24;
 
-    /// <summary>Draws all built screens into <paramref name="folder"/> and returns how many pictures were made.</summary>
+    /// <summary>Draws the screens that are built into <paramref name="folder"/> and returns how many pictures were made.</summary>
     /// <param name="percent">100 for the design's own size, 150 for a screen set to 150%.</param>
-    public static int SaveAll(ThemeManager theme, string folder, int percent, Action<string> say)
+    public static int Save(IReadOnlyList<Screen> screens, ThemeManager theme, string folder, int percent, Action<string> say)
     {
         var design = FindDesign();
         if (design is null) say("design/ui-v8 was not found, so there are no pictures with the design next to ours.");
         var count = 0;
-        foreach (var screen in ScreenList.All.Where(s => s.IsBuilt))
+        foreach (var screen in screens.Where(s => s.IsBuilt))
         {
             foreach (var appearance in screen.IsSheet ? [Appearance.Light] : (Appearance[])[Appearance.Light, Appearance.Dark])
             {
@@ -36,8 +36,8 @@ internal static class Pictures
             }
             say(screen.Name);
         }
-        var missing = ScreenList.All.Count(s => !s.IsBuilt);
-        if (missing > 0) say($"{missing} screens of the design are not built yet.");
+        var missing = screens.Count(s => !s.IsBuilt);
+        if (missing > 0) say($"Not built yet: {missing} screens.");
         return count;
     }
 

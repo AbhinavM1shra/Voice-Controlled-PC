@@ -1,0 +1,18 @@
+<UserControl x:Class="Assistant.App.TitleBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             x:Name="Bar" Focusable="False" Height="{DynamicResource Size.TitleBar}">
+  <Border Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+    <t:Stack Orientation="Horizontal" Gap="8" Margin="12,0,0,-1">
+      <t:AppMark Style="{DynamicResource AppMark.Small}" />
+      <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis" Text="{Binding Title, ElementName=Bar}" />
+      <StackPanel Orientation="Horizontal">
+        <Button Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.Minimise}" AutomationProperties.Name="Minimise" Click="OnMinimise" />
+        <Button x:Name="Maximise" Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.Maximise}" AutomationProperties.Name="Maximise" Click="OnMaximise" />
+        <Button Style="{DynamicResource Button.Window}" t:Ui.Icon="{DynamicResource Icon.CloseOutlined}" AutomationProperties.Name="Close" Click="OnClose" />
+      </StackPanel>
+    </t:Stack>
+  </Border>
+</UserControl>

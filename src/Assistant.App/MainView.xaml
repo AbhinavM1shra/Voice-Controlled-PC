@@ -1,0 +1,134 @@
+<UserControl x:Class="Assistant.App.MainView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:vm="clr-namespace:Assistant.App.ViewModels"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Focusable="False" UseLayoutRounding="True" Background="{DynamicResource Brush.Surface.Canvas}">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="ShowWhenTrue" />
+    <DataTemplate DataType="{x:Type vm:PageItem}">
+      <RadioButton Style="{DynamicResource MenuButton}" GroupName="Pages" Content="{Binding Name}" IsChecked="{Binding IsCurrent}"
+                   t:Ui.Icon="{Binding Icon}" t:Ui.Badge="{Binding Letter}" />
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <!-- The title bar is last for the Tab key: people want the page first. -->
+  <DockPanel KeyboardNavigation.TabNavigation="Local">
+    <app:TitleBar x:Name="Bar" DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="4" />
+
+    <!-- The menu. Tab goes into it once; the arrow keys move inside it. -->
+    <Border x:Name="Menu" DockPanel.Dock="Left" t:Ui.IsCompact="{Binding IsMenuHidden}"
+            Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,1,0" SnapsToDevicePixels="True"
+            KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabIndex="1" AutomationProperties.Name="Menu">
+      <Border.Style>
+        <Style TargetType="{x:Type Border}">
+          <Setter Property="Width" Value="{DynamicResource Size.SideMenu}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMenuHidden}" Value="True">
+              <Setter Property="Width" Value="{DynamicResource Size.SideMenuSmall}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <DockPanel Margin="8,8,7,8" LastChildFill="False">
+        <!-- The height is the two lines of words, so the menu doesn't move up when they are hidden. -->
+        <t:Stack DockPanel.Dock="Top" Orientation="Horizontal" Gap="10" Margin="8,8,8,16" MinHeight="35">
+          <t:AppMark />
+          <StackPanel VerticalAlignment="Center">
+            <StackPanel.Style>
+              <Style TargetType="{x:Type StackPanel}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsMenuHidden}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <TextBlock Style="{DynamicResource Text.Label}" Text="{x:Static app:AppInfo.Name}" />
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding Version}" />
+          </StackPanel>
+        </t:Stack>
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="0,7,0,0">
+          <ContentPresenter Content="{Binding Profile}" />
+        </Border>
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Groups}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <t:Stack Gap="4" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <t:Stack Gap="2">
+                <!-- With the menu hidden the words go but their room stays, so the icons don't move. -->
+                <Border x:Name="Heading" Padding="16,8,16,4" ClipToBounds="True">
+                  <TextBlock x:Name="Words" Style="{DynamicResource Text.HelperMedium}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding Heading}" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding Pages}" Focusable="False">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <t:Stack Gap="2" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </t:Stack>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Heading}" Value="{x:Null}">
+                  <Setter TargetName="Heading" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DataContext.IsMenuHidden, RelativeSource={RelativeSource AncestorType=app:MainView}}" Value="True">
+                  <Setter TargetName="Words" Property="Visibility" Value="Hidden" />
+                </DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Height="{DynamicResource Size.TopBar}" Background="{DynamicResource Brush.Surface.Container}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2"
+            BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+      <t:Stack Orientation="Horizontal" Gap="16" Margin="16,0,16,-1">
+        <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Collapse}" AutomationProperties.Name="{Binding MenuButtonName}" Command="{Binding ToggleMenu}" />
+        <Grid t:Stack.Fill="True">
+          <TextBox x:Name="Search" Style="{DynamicResource Field.Search}" MaxWidth="{DynamicResource Size.Search}" VerticalAlignment="Center" t:Ui.Hint="Search settings"
+                   Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AcceleratorKey="Ctrl+F"
+                   PreviewKeyDown="OnSearchKey" TextChanged="OnSearchChanged" GotKeyboardFocus="OnSearchFocus" LostKeyboardFocus="OnSearchFocus" />
+          <Popup x:Name="Found" PlacementTarget="{Binding ElementName=Search}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+            <ContentControl Style="{DynamicResource Popover}">
+              <Grid Width="{Binding ActualWidth, ElementName=Search}">
+                <ListBox x:Name="Results" Style="{DynamicResource ResultList}" ItemsSource="{Binding Results}" SelectedIndex="0" PreviewMouseLeftButtonUp="OnResultClick" AutomationProperties.Name="Settings found">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SearchResult}">
+                      <t:Stack Orientation="Horizontal" Gap="12">
+                        <t:Stack t:Stack.Fill="True" Gap="2">
+                          <TextBlock Style="{DynamicResource Text.Label}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock x:Name="Help" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Help}" TextTrimming="CharacterEllipsis" />
+                        </t:Stack>
+                        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding PageTitle}" VerticalAlignment="Center" />
+                      </t:Stack>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Help}" Value="">
+                          <Setter TargetName="Help" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="No settings found" Margin="12,8"
+                           Visibility="{Binding HasNoResults, Converter={StaticResource ShowWhenTrue}}" />
+              </Grid>
+            </ContentControl>
+          </Popup>
+        </Grid>
+        <t:Stack Orientation="Horizontal" Gap="4">
+          <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Help}" AutomationProperties.Name="Help with commands" app:NotYet.Tip="True" />
+          <Button Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Pause}" AutomationProperties.Name="Pause" app:NotYet.Tip="True" />
+        </t:Stack>
+      </t:Stack>
+    </Border>
+
+    <ContentPresenter Content="{Binding Current.View}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3" />
+  </DockPanel>
+</UserControl>

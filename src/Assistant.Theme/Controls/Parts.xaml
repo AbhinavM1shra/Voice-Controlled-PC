@@ -55,6 +55,32 @@
     </Style.Triggers>
   </Style>
 
+  <Style TargetType="{x:Type t:AppMark}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="t:Ui.Corner" Value="9" />
+    <Setter Property="t:Ui.IconSize" Value="20" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:AppMark}">
+          <Border Background="{DynamicResource Brush.Primary.Base}" CornerRadius="{TemplateBinding t:Ui.Corner}">
+            <t:Icon Data="{DynamicResource Icon.Mic}" Foreground="{DynamicResource Brush.Primary.OnPrimary}" Width="{TemplateBinding t:Ui.IconSize}" Height="{TemplateBinding t:Ui.IconSize}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="AppMark.Small" TargetType="{x:Type t:AppMark}" BasedOn="{StaticResource {x:Type t:AppMark}}">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="t:Ui.Corner" Value="5" />
+    <Setter Property="t:Ui.IconSize" Value="11" />
+  </Style>
+
   <Style TargetType="{x:Type t:SettingsRow}">
     <Setter Property="Focusable" Value="False" />
     <Setter Property="Padding" Value="0,12" />

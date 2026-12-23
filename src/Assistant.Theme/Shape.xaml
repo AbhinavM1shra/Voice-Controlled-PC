@@ -17,6 +17,12 @@
   <sys:Double x:Key="Size.ButtonSmall">32</sys:Double>
   <sys:Double x:Key="Size.MenuItem">36</sys:Double>
   <sys:Double x:Key="Size.SetupColumn">560</sys:Double>
+  <!-- Not in the design's own values: the hidden menu (icons only), the search box, the page narrower than this shows one
+       column (a window of about 1000 px), and the narrow second column of Activity. -->
+  <sys:Double x:Key="Size.SideMenuSmall">68</sys:Double>
+  <sys:Double x:Key="Size.Search">340</sys:Double>
+  <sys:Double x:Key="Size.OneColumnBelow">688</sys:Double>
+  <sys:Double x:Key="Size.SideColumn">372</sys:Double>
 
   <!-- The design's shadows have two layers and WPF draws one, so these are the closest single layer. Put the effect on
        an empty Border behind the card, never on the card itself: an effect on a parent makes its text blurry. -->
