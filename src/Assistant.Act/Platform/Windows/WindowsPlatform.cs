@@ -10,14 +10,16 @@ public sealed class WindowsPlatform : IDisposable
     private readonly UiaThread _uia;
     private readonly NumberOverlay _overlay;
 
-    public WindowsPlatform(ActTimings? timings = null)
+    /// <param name="host">The program this runs in, when its own windows can be used by voice.</param>
+    public WindowsPlatform(ActTimings? timings = null, HostProgram? host = null)
     {
         _uia = new UiaThread(uiaTimeout: TimeSpan.FromSeconds(2), callWait: TimeSpan.FromSeconds(5));
         var actTimings = timings ?? new ActTimings();
         _overlay = new NumberOverlay();
-        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(), new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings)
+        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(hasOwnWindows: host is not null), new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings)
         {
             Overlay = _overlay,
+            Host = host,
             Pointer = new Win32Pointer(),
             Grid = new MouseGrid(),
         };

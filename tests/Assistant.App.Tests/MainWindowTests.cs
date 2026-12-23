@@ -145,6 +145,8 @@ public class MainWindowTests
     [InlineData("say click this", "Point and say “click this”|Features")]
     [InlineData("pin", "Use Windows PIN, face or fingerprint|Your profile")]
     [InlineData("4.9", "Where they’re kept|Features")]
+    [InlineData("Sounds.", "Sounds|General")]
+    [InlineData("Talk, key?", "Talk key|General")]
     [InlineData("remove voice", "Remove Voice control|Updates")]
     public void Search_finds_a_setting_by_its_title_and_small_text(string text, string expected) => Wpf.Run(() =>
     {
@@ -165,8 +167,11 @@ public class MainWindowTests
     {
         var shell = new ShellViewModel(new PretendApp(), new PretendVoice(new PretendApp()), _ => { }) { SearchText = "zzz" };
         Assert.True(shell.HasNoResults);
-        shell.SearchText = "   ";
-        Assert.Empty(shell.Results);
+        foreach (var nothing in (string[])["   ", "."])
+        {
+            shell.SearchText = nothing;
+            Assert.Empty(shell.Results);
+        }
     });
 
     [Fact]

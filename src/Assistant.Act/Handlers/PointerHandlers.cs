@@ -10,7 +10,7 @@ namespace Assistant.Act.Handlers;
 /// ("click here", "right click this", "drag this here") and from gestures. They act at args.x, args.y (physical
 /// pixels), after the usual pre-flight checks, through <see cref="IPointer"/>: every event carries
 /// <see cref="OwnInput.Marker"/>. A point no window of the app in front covers is still clicked (pointing at a window
-/// behind brings it up, as a click would), except over this process's own windows.
+/// behind brings it up, as a click would), except over this program's own overlays.
 /// </summary>
 public sealed class PointerHandler(ActPlatform platform) : OsHandler(platform)
 {
@@ -22,7 +22,7 @@ public sealed class PointerHandler(ActPlatform platform) : OsHandler(platform)
         if (Platform.Pointer is not { } pointer) return ActOutcome.NotSupported(context.Intent.Action);
         if (context.IntArg("x") is not { } x || context.IntArg("y") is not { } y)
             return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, context.TargetName));
-        if (pointer.WindowAt(x, y) is var under and not 0 && Windows.ProcessIdOf(under) == Environment.ProcessId && context.Intent.Action != IntentAction.PointerMove)
+        if (pointer.WindowAt(x, y) is var under and not 0 && Windows.IsOverlay(under) && context.Intent.Action != IntentAction.PointerMove)
         {
             // The status bar or the overlay of this assistant: never acted on.
             context.Note("not done: the point is on the assistant's own window");

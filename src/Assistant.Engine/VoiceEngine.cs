@@ -38,6 +38,43 @@ public sealed record Sayable(string Words, string Note);
 /// <summary>Things to say that belong together.</summary>
 public sealed record SayableGroup(string Title, IReadOnlyList<Sayable> Items);
 
+/// <summary>The main window of the program an engine runs in. The program may hide it; the engine never does.</summary>
+/// <param name="Name">What people call the program: "open &lt;name&gt;" shows the window.</param>
+/// <param name="Show">Called when that is said, from any thread, which must not be made to wait. It shows the window in front of the others.</param>
+/// <param name="Read">
+/// Reads one of the program's windows, by its handle: the window, with everything in it. Called on one of the engine's threads,
+/// each time the engine reads the screen. Null, or an answer of null: the engine uses UI Automation, which takes longer.
+/// </param>
+public sealed record HostWindow(string Name, Action Show, Func<nint, WindowControl?>? Read = null);
+
+/// <summary>What can be done with a <see cref="WindowControl"/>: UI Automation's patterns.</summary>
+[Flags]
+public enum WindowPatterns
+{
+    None = 0,
+    Invoke = 1,
+    Toggle = 2,
+    ExpandCollapse = 4,
+    Value = 8,
+    Scroll = 16,
+    SelectionItem = 32,
+    Window = 64,
+    RangeValue = 128,
+}
+
+/// <summary>One control in a window of the program, as UI Automation would describe it.</summary>
+/// <param name="ControlType">UI Automation's name for its kind: "Button".</param>
+/// <param name="Rect">On the screen, in pixels: x, y, width, height.</param>
+public sealed record WindowControl(string Name, string ControlType, string AutomationId, (int X, int Y, int Width, int Height) Rect, WindowPatterns Patterns, bool IsEnabled, bool IsOffscreen, bool IsPassword,
+    IReadOnlyList<WindowControl> Children)
+{
+    public bool? Toggled { get; init; }
+    public bool? Expanded { get; init; }
+    public bool? Selected { get; init; }
+    public double? Range { get; init; }
+    public string? Value { get; init; }
+}
+
 /// <summary>What an engine gets from the program it runs in.</summary>
 public sealed record EngineHost
 {
@@ -46,6 +83,9 @@ public sealed record EngineHost
     /// not wait for a thread that may be calling the engine.
     /// </summary>
     public required Action<string> Print { get; init; }
+
+    /// <summary>The program's own window, for a program that has one: then it can be used by voice like any other app's.</summary>
+    public HostWindow? Window { get; init; }
 
     /// <summary>The window this program's console runs in (<see cref="OwnConsole.Capture"/>, read before anything slow); null: there is no console.</summary>
     public OwnConsole.Snapshot? Console { get; init; }
@@ -321,6 +361,8 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     }
 
     internal bool LongerRequests => _longerRequests;
+
+    internal EngineHost Host => _host;
 
     /// <summary>What was started, in order, and what was stopped.</summary>
     internal StopList Started => _started;

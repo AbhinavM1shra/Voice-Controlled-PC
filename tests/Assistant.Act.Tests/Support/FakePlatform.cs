@@ -250,6 +250,11 @@ public sealed class FakeWindowManager : IWindowManager
 
     public uint ClipboardSequence() => Clipboard;
 
+    /// <summary>Which windows of this process are the bar or an overlay; null: all of them, as in the voice console.</summary>
+    public HashSet<nint>? Overlays { get; set; }
+
+    public bool IsOverlay(nint window) => Overlays?.Contains(window) ?? ProcessIdOf(window) == Environment.ProcessId;
+
     public string FocusedClassName { get; set; } = "";
 
     public string ClassName(nint window)

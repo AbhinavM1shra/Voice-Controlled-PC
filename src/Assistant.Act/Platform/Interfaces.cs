@@ -1,3 +1,5 @@
+using Assistant.Contracts;
+
 namespace Assistant.Act.Platform;
 
 // The only way handlers reach Windows. Real implementations live in Platform/Windows; tests use
@@ -105,6 +107,35 @@ public interface IUiTree
 /// <param name="ProcessName">Without ".exe", for example "WINWORD".</param>
 public sealed record TopWindow(nint Handle, int ProcessId, string ProcessName, string Title, string ClassName);
 
+/// <summary>
+/// The program all this runs in, when it has windows that can be used by voice like any other app's (stage 3 of the new UI,
+/// 23 Dec 2026). The voice console has none: there, every window of this process is the status bar or an overlay.
+/// </summary>
+/// <param name="Name">What people call it: "open &lt;name&gt;" shows its window.</param>
+/// <param name="Show">Asks it to show its main window, in front of the others. Returns at once.</param>
+/// <param name="Read">
+/// Everything in one of its windows, read by the program itself; null: it can't say, so UI Automation has to. UI Automation asks
+/// WPF for each property of each control on its own, and every question waits for the window's thread: 2,600 of them took
+/// twice as long as reading Chrome (23 Dec 2026). The program answers in one go.
+/// </param>
+public sealed record HostProgram(string Name, Action Show, Func<nint, HostControl?>? Read = null)
+{
+    /// <summary>In place of a shortcut, for the app index: this program is not started, it is asked to show its window.</summary>
+    public const string Shortcut = "this program";
+}
+
+/// <summary>One control of a <see cref="HostProgram"/>'s window, with the same words and values that UI Automation has for it.</summary>
+/// <param name="Rect">On the screen, in pixels: [x, y, width, height].</param>
+public sealed record HostControl(string Name, string ControlType, string AutomationId, int[] Rect, IReadOnlyList<ControlPattern> Patterns, bool Enabled, bool Offscreen, bool IsPassword,
+    IReadOnlyList<HostControl> Children)
+{
+    public bool? Toggled { get; init; }
+    public bool? Expanded { get; init; }
+    public bool? Selected { get; init; }
+    public double? Range { get; init; }
+    public string? Value { get; init; }
+}
+
 /// <summary>Top-level windows and processes (Win32).</summary>
 public interface IWindowManager
 {
@@ -130,6 +161,12 @@ public interface IWindowManager
     bool BringToFront(nint window);
     void PostClose(nint window);
     uint ClipboardSequence();
+
+    /// <summary>
+    /// The status bar, the numbers or another overlay of this program: never read and never acted on. The ordinary windows of
+    /// a <see cref="HostProgram"/> are not.
+    /// </summary>
+    bool IsOverlay(nint window) => ProcessIdOf(window) == Environment.ProcessId;
 
     // 20 Dec 2026 (dictation targets). Defaults: not known.
     /// <summary>The window's class ("Progman": the desktop), or "".</summary>
@@ -160,7 +197,7 @@ public static class FrontWindows
     /// <summary>
     /// The foreground window when it is shown or there is none; when it is hidden, the frontmost
     /// visible, titled window (<see cref="IWindowManager.TopLevelWindows"/> is front to back) that is
-    /// not this process's (the Voice Island), not the desktop or taskbar, and passes
+    /// not an overlay of this program (the Voice Island), not the desktop or taskbar, and passes
     /// <paramref name="isAppWindow"/> (Win32: not a tool window, not one that refuses activation);
     /// 0 when there is no such window.
     /// </summary>
@@ -170,7 +207,7 @@ public static class FrontWindows
         if (front == 0 || windows.Exists(front)) return front;
         foreach (var w in windows.TopLevelWindows())
         {
-            if (w.ProcessId == Environment.ProcessId || Handlers.SwitchAppHandler.IsShell(w)) continue;
+            if (windows.IsOverlay(w.Handle) || Handlers.SwitchAppHandler.IsShell(w)) continue;
             if (isAppWindow is null || isAppWindow(w.Handle)) return w.Handle;
         }
         return 0;
@@ -341,6 +378,9 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
 
     /// <summary>How words go in (20 Dec 2026, understand.yaml dictation); null: key by key into whatever is in front.</summary>
     public TextInsertion? Insertion { get; init; }
+
+    /// <summary>The program all this runs in, when its own windows can be used by voice; null in the voice console.</summary>
+    public HostProgram? Host { get; init; }
 
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()

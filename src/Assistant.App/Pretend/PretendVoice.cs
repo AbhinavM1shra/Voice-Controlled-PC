@@ -7,6 +7,12 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 {
     public VoiceNow Now { get; } = new(VoiceState.Ready, app.TalkKey, $"Your microphone, camera and speech were checked when it started. Hold {app.TalkKey} and say what you need.");
 
+    public event Action? OpenAsked
+    {
+        add { }
+        remove { }
+    }
+
     public event Action? Changed
     {
         add { }

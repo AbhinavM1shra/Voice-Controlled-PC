@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Assistant.Act.Handlers;
+using Assistant.Act.Platform;
 using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Apps;
 using VoicePc.Routing.Grammar;
@@ -44,6 +45,13 @@ public sealed class AppIndex
     public int FromAppsFolder { get; }
 
     public long ScanMs { get; private set; }
+
+    /// <summary>
+    /// The same with the program all this runs in, which may not be in the Start menu: "open &lt;name&gt;" then asks it to show its
+    /// window. Its name comes before any other app's.
+    /// </summary>
+    public AppIndex With(HostProgram program) => new([program.Name, .. Spoken], [program.Name, .. DisplayNames],
+        [new InstalledApp(program.Name, HostProgram.Shortcut, [TextNorm.Simplify(program.Name)]), .. Apps.All]) { ScanMs = ScanMs };
 
     /// <summary>Reads the Start menu and the Apps folder now (a few hundred ms).</summary>
     public static AppIndex Scan()

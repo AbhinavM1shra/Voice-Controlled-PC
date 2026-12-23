@@ -49,7 +49,8 @@ internal sealed class SettingsSearch(IReadOnlyList<PageItem> pages)
     /// <summary>Every word of <paramref name="text"/> is in the title or the small text. Nothing to look for fits everything.</summary>
     public static bool Fits(string text, string title, string help) => Words(text) is { Length: 0 } || Score(Words(text), Plain(title), Plain(help)) > 0;
 
-    private static string[] Words(string text) => Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    // What is dictated is a sentence: "type sounds" writes "Sounds." The full stop inside "4.9" stays.
+    private static string[] Words(string text) => [.. Plain(text).Split(' ').Select(w => w.Trim('.', ',', '?', '!', ':', ';')).Where(w => w.Length > 0)];
 
     private static int Score(string[] words, string title, string help)
     {

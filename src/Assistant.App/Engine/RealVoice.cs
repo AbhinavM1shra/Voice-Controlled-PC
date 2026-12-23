@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using Assistant.Voice;
 
 namespace Assistant.App.Engine;
@@ -39,9 +40,19 @@ internal sealed class RealVoice : IVoice
         Now = Look(_engine);
     }
 
+    /// <summary>Call it on the thread of the windows.</summary>
     /// <param name="act">False: it understands and shows what it would do, and does nothing.</param>
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer) => new((s, print) =>
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer)
+    {
+        RealVoice voice = null!;
+        // Made on the thread of our windows.
+        var ours = Dispatcher.CurrentDispatcher;
+        var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
+        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window), settings, new EngineTurn(EngineProgram.App));
+    }
+
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -50,11 +61,11 @@ internal sealed class RealVoice : IVoice
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.FaceAndHands) options.Add("--gesture");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true }, new EngineHost { Print = print });
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true }, new EngineHost { Print = print, Window = window });
         engine.SetLongerRequests(s.LongerRequests);
         engine.ShowBar(s.IsBarShown);
         return engine;
-    }, settings, new EngineTurn(EngineProgram.App));
+    }
 
     /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
     public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : null;
@@ -68,6 +79,8 @@ internal sealed class RealVoice : IVoice
     public VoiceNow Now { get; private set; }
 
     public event Action? Changed;
+
+    public event Action? OpenAsked;
 
     /// <summary>The engine's last lines, the oldest first.</summary>
     public IReadOnlyList<string> Lines

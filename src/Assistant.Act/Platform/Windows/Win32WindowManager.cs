@@ -12,7 +12,8 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Assistant.Act.Platform.Windows;
 
 /// <summary>Top-level windows and processes through Win32 (CsWin32).</summary>
-internal sealed class Win32WindowManager : IWindowManager
+/// <param name="hasOwnWindows">This program has windows of its own that can be used by voice (<see cref="HostProgram"/>).</param>
+internal sealed class Win32WindowManager(bool hasOwnWindows = false) : IWindowManager
 {
     public nint Foreground() => Handle(PInvoke.GetForegroundWindow());
 
@@ -78,6 +79,8 @@ internal sealed class Win32WindowManager : IWindowManager
             if (title.Length == 0) continue;
             var processId = ProcessIdOf(Handle(hwnd));
             if (!names.TryGetValue(processId, out var name)) names[processId] = name = ProcessName(processId);
+            // In a program with windows of its own, the bar and the overlays next to them are no windows to anybody.
+            if (hasOwnWindows && IsOverlay(Handle(hwnd))) continue;
             windows.Add(new TopWindow(Handle(hwnd), processId, name, title, ClassName(hwnd)));
         }
         return windows;
@@ -131,6 +134,9 @@ internal sealed class Win32WindowManager : IWindowManager
 
     /// <summary><see cref="FrontWindows.Seen"/>, skipping tool windows and windows that refuse activation, as Alt+Tab does.</summary>
     public nint SeenInFront() => FrontWindows.Seen(this, IsAppWindow);
+
+    /// <summary>They are tool windows, or refuse activation; the program's ordinary windows are neither.</summary>
+    public bool IsOverlay(nint window) => ProcessIdOf(window) == Environment.ProcessId && !(hasOwnWindows && IsAppWindow(window));
 
     private const int ToolWindowStyle = 0x00000080;   // WS_EX_TOOLWINDOW
     private const int NoActivateStyle = 0x08000000;   // WS_EX_NOACTIVATE

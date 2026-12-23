@@ -26,6 +26,9 @@ together, because both want the talk key and the model server's port: the second
 The status bar can be hidden: with its ✕, or from the icon's menu. Voice works without it. A question, or a warning that
 something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same as "wake up".
 
+Our own windows can be used by voice like any other app's: "click General", "show numbers", "scroll down", "close this
+window" (it hides, after a yes) and "open voice control".
+
 What you set is in `%LOCALAPPDATA%\VoiceAccess\settings.json`, next to your phrases and words: plain text, with nothing
 that was said. A file that can't be read is kept as `settings.broken.json`, and Home says so.
 

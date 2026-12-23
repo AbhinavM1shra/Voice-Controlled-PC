@@ -102,6 +102,19 @@ public class LiveAppTests
         }, settings: SettingsFile.Open(file));
     }
 
+    /// <summary>"Close this window" is a yes, and then Windows' own message to close it; "open voice control" brings it back.</summary>
+    [Fact]
+    public void By_voice_it_is_hidden_and_shown_again() => Live((app, voice, _, ended) =>
+    {
+        app.Open();
+        const int close = 0x10;
+        Hands.SendMessage(new WindowInteropHelper(app.Window).Handle, close, 0, 0);
+        Until(() => !app.Window.IsVisible);
+        Task.Run(voice.AskToOpen).Wait(); // from one of the engine's threads
+        Until(() => app.Window.IsVisible);
+        Assert.Empty(ended);
+    });
+
     [Fact]
     public void A_minimised_window_comes_back_as_large_as_it_was() => Live((app, _, windows, _) =>
     {
@@ -309,7 +322,7 @@ public class LiveAppTests
     }
 
     // On the window's thread, which has to go on meanwhile.
-    private static void Until(Func<bool> done)
+    internal static void Until(Func<bool> done)
     {
         for (var until = Environment.TickCount64 + 5000; !done(); Thread.Sleep(5))
         {

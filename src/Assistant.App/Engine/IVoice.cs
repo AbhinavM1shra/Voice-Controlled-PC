@@ -65,6 +65,9 @@ internal interface IVoice
 {
     VoiceNow Now { get; }
 
+    /// <summary>"Open" and the app's name was said: the window has to show itself. Raised on any thread, which must not be made to wait.</summary>
+    event Action? OpenAsked;
+
     /// <summary><see cref="Now"/> is another one. Raised on any thread, which must not be made to wait.</summary>
     event Action? Changed;
 

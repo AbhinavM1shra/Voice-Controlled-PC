@@ -18,7 +18,7 @@ public sealed class LiveControls : IDisposable
     /// <summary>The controls are read again at least this often, events or not.</summary>
     public static readonly TimeSpan Refresh = TimeSpan.FromSeconds(3);
 
-    private readonly WindowsPlatform _platform = new();
+    private readonly WindowsPlatform _platform;
     private readonly LiveScreenModel _model;
     private readonly TimeSpan _debounce;
     private readonly AutoResetEvent _signal = new(false);
@@ -31,8 +31,10 @@ public sealed class LiveControls : IDisposable
     private IDisposable? _watch;
     private nint _watched;
 
-    public LiveControls(IClock clock, int debounceMs)
+    /// <param name="host">The program this runs in, when its own windows can be used by voice.</param>
+    public LiveControls(IClock clock, int debounceMs, Assistant.Act.Platform.HostProgram? host = null)
     {
+        _platform = new WindowsPlatform(host: host);
         _model = new LiveScreenModel(_platform, clock);
         _debounce = TimeSpan.FromMilliseconds(debounceMs);
         _thread = new Thread(Loop) { IsBackground = true, Name = "Vision live controls", Priority = ThreadPriority.BelowNormal };
@@ -99,7 +101,7 @@ public sealed class LiveControls : IDisposable
         var platform = _platform.Platform;
         if (platform.Pointer?.WindowAt(x, y) is not (var handle and not 0)) return null;
         var window = platform.Windows.TopLevelWindows().FirstOrDefault(w => w.Handle == handle);
-        if (window is null || window.ProcessId == Environment.ProcessId) return null;
+        if (window is null || platform.Windows.IsOverlay(window.Handle)) return null;
         return new WindowUnder(window.Title, window.ProcessName, handle == platform.Windows.Foreground());
     }
 

@@ -67,13 +67,15 @@ internal sealed class EngineParts
         var clock = new SystemClock();
         // Block 12's app index (the partner's Start-menu scan): "open spotify" for any installed app.
         var apps = AppIndex.Scan();
+        var program = engine.Host.Window is { } own ? new Assistant.Act.Platform.HostProgram(own.Name, own.Show, own.Read is null ? null : window => own.Read(window) is { } read ? Seen(read) : null) : null;
+        if (program is not null) apps = apps.With(program);
         stop.ThrowIfCancellationRequested();
         started.Starting = EngineProblemKind.BrokenSettings;
         var data = LoadSettings(options, apps, print);
         var assist = LanguageAssist.Create(data.Config.Slm);
         started.Add("model client", assist as IDisposable);
         started.Starting = EngineProblemKind.Other;
-        var windows = started.Add("windows", new WindowsPlatform());
+        var windows = started.Add("windows", new WindowsPlatform(host: program));
         var screen = new LiveScreenModel(windows, clock);
         var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
         var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
@@ -353,7 +355,7 @@ internal sealed class EngineParts
                 .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
             return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,
                 () => speech.Clock.Ms(global::VoicePc.MonoClock.Now) - clock.NowMs,
-                (text, warning) => visionSession?.VisionSaid(text, warning), RepoRoot());
+                (text, warning) => visionSession?.VisionSaid(text, warning), RepoRoot(), program);
         }
     }
 
@@ -377,6 +379,18 @@ internal sealed class EngineParts
         is MicrophoneState.NoDevice or MicrophoneState.AccessDenied or MicrophoneState.Reconnecting
             ? new EngineProblem(EngineProblemKind.NoMicrophone, status.Detail ?? "The microphone gives no sound.")
             : null;
+
+    // The same control in the words of the parts that act.
+    internal static Assistant.Act.Platform.HostControl Seen(WindowControl c) => new(c.Name, c.ControlType, c.AutomationId, [c.Rect.X, c.Rect.Y, c.Rect.Width, c.Rect.Height],
+        [.. Enum.GetValues<ControlPattern>().Where(p => Enum.TryParse<WindowPatterns>(p.ToString(), out var pattern) && c.Patterns.HasFlag(pattern))],
+        c.IsEnabled, c.IsOffscreen, c.IsPassword, [.. c.Children.Select(Seen)])
+    {
+        Toggled = c.Toggled,
+        Expanded = c.Expanded,
+        Selected = c.Selected,
+        Range = c.Range,
+        Value = c.Value,
+    };
 
     // The top of the repo: the folder logs/ is in (ActLog finds it by Assistant.slnx).
     private static string RepoRoot()

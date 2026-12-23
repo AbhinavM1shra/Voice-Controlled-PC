@@ -89,6 +89,7 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
         var app = context.Arg("app") ?? "";
         if (AppTable.Find(app) is not { } entry)
         {
+            if (_installed.Find(app) is { Shortcut: HostProgram.Shortcut }) return await new HostWindowHandler(Platform).ShowAsync(context, cancel).ConfigureAwait(false);
             return _installed.Find(app) is { } other
                 ? await OpenInstalledAsync(context, other, cancel).ConfigureAwait(false)
                 : ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app));
@@ -206,6 +207,38 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
 }
 
 /// <summary>
+/// "open" and "switch to" for the program all this runs in (<see cref="HostProgram"/>). It may have hidden its window, which
+/// then can't be found like another app's, so it is asked to show it itself.
+/// </summary>
+internal sealed class HostWindowHandler(ActPlatform platform) : OsHandler(platform, preFlight: false)
+{
+    public Task<ActOutcome> ShowAsync(ActContext context, CancellationToken cancel) => ActAsync(context, cancel);
+
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        if (Platform.Host is not { } host) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, context.Arg("app") ?? ""));
+        if (IsInFront()) return ActOutcome.Already(ExecMethod.Win32, Say.App(SayKeys.AppSwitched, host.Name), "foreground");
+        host.Show();
+        bool front;
+        using (context.Verifying())
+        {
+            front = await WaitForAsync(IsInFront, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);
+            // Windows doesn't always let a program come to the front by itself.
+            if (!front && Windows.TopLevelWindows().FirstOrDefault(w => w.ProcessId == Environment.ProcessId && !Windows.IsOverlay(w.Handle)) is { } window)
+            {
+                context.Note("shown behind another window: brought to the front");
+                Windows.BringToFront(window.Handle);
+                front = await WaitForAsync(IsInFront, Timings.ChangeWait, cancel).ConfigureAwait(false);
+            }
+        }
+        if (!front) return ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppDidntOpen, host.Name), ExecMethod.Win32, verified: false);
+        return ActOutcome.Done(ExecMethod.Win32, Say.App(SayKeys.AppSwitched, host.Name), verified: true) with { StateBefore = "background", StateAfter = "foreground" };
+    }
+
+    private bool IsInFront() => Windows.Foreground() is var front and not 0 && Windows.ProcessIdOf(front) == Environment.ProcessId && Windows.Exists(front) && !Windows.IsOverlay(front);
+}
+
+/// <summary>
 /// switch_app: finds the app's top-level window (app table, else process name, else title),
 /// restores it if minimized, brings it to the front and checks GetForegroundWindow.
 /// </summary>
@@ -216,6 +249,7 @@ public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? instal
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var app = context.Arg("app") ?? context.Intent.Target?.App ?? "";
+        if (_installed.Find(app) is { Shortcut: HostProgram.Shortcut }) return await new HostWindowHandler(Platform).ShowAsync(context, cancel).ConfigureAwait(false);
         var all = Windows.TopLevelWindows();
         var (window, name) = FindWindow(all, app, _installed);
         // A packaged app is found by the process inside its frame.

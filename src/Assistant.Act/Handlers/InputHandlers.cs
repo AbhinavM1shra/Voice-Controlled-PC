@@ -103,6 +103,12 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var text = context.Arg("text") ?? "";
         var focused = FocusedOrNull();
         var sensitive = context.Screen?.FocusedField?.IsPassword == true || focused?.IsPassword == true;
+        // The program's own password boxes are never filled in by voice (23 Dec 2026).
+        if (sensitive && Windows.ProcessIdOf(Windows.Foreground()) == Environment.ProcessId)
+        {
+            context.Note("not typed: a password box of this program");
+            return Task.FromResult(ActOutcome.Blocked(ActionErrors.NotEnabled, Say.Name(SayKeys.FailedNotEnabled, "the password box")));
+        }
         // Talk and act (21 Dec 2026): text the planner wrote, with its layout, goes into Word or Outlook
         // with the editor's own styles; anywhere else args.text (the same words as plain lines) is typed.
         if (!sensitive && FormatTarget.IsRich(context) && Blocks(context) is { Count: > 0 } blocks)

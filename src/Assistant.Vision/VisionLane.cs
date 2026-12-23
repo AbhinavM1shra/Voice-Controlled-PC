@@ -37,13 +37,16 @@ public sealed partial class VisionLane : IAsyncDisposable
     private readonly UserInputWatch _input;
     private Task _cameraSwitch = Task.CompletedTask;
     private readonly string _root;
+    private readonly Assistant.Act.Platform.HostProgram? _host;
 
     /// <param name="say">A line for the user (the console and Block 11) and whether it is a warning.</param>
     /// <param name="clockOffset">The audio clock (word times) minus the app clock, ms; null when unknown.</param>
     /// <param name="root">The repository's top folder (the vision models are under it); the app's folder when null.</param>
-    public VisionLane(GestureFlag flag, GestureConfig config, VisionLog log, IClock clock, Func<double?> clockOffset, Action<string, bool> say, string? root = null)
+    /// <param name="host">The program this runs in, when its own windows can be used by voice.</param>
+    public VisionLane(GestureFlag flag, GestureConfig config, VisionLog log, IClock clock, Func<double?> clockOffset, Action<string, bool> say, string? root = null, Assistant.Act.Platform.HostProgram? host = null)
     {
         _root = root ?? AppContext.BaseDirectory;
+        _host = host;
         Flag = flag;
         _config = config;
         _input = new UserInputWatch(config.StuckKeyMs);
@@ -134,7 +137,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 8: --gesture-record writes the numbers-only stream.
         StartRecording();
         // Step 2: the controls in front kept current, and the mouse sampled, for "click this".
-        _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs);
+        _live = new LiveControls(_clock, _config.Deixis.ControlsDebounceMs, _host);
         _mouse = new Ticker("Vision mouse samples", _config.Deixis.SampleHz, SampleMouse);
         // Step 3: the camera and the models (not with --gesture=mouse).
         if (!Flag.Camera) return;

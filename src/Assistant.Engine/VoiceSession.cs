@@ -2147,7 +2147,7 @@ public sealed class VoiceSession : IAsyncDisposable
         var windows = _windows.Platform.Windows;
         foreach (var w in windows.TopLevelWindows())
         {
-            if (w.ProcessId == Environment.ProcessId || _console.Owns(w.Handle, w.ProcessId)) continue;
+            if (windows.IsOverlay(w.Handle) || _console.Owns(w.Handle, w.ProcessId)) continue;
             if (w.ClassName is "Progman" or "Shell_TrayWnd" or "WorkerW" || windows.IsMinimized(w.Handle)) continue;
             return w;
         }

@@ -46,6 +46,7 @@ internal sealed class LiveApp
         Colors.Changed += OnColorsChanged;
         var ours = _window.Dispatcher;
         if (_copy is not null) _copy.Opened += () => ours.BeginInvoke(Open);
+        _voice.OpenAsked += () => ours.BeginInvoke(Open);
     }
 
     /// <summary>The engine gets this long to stop.</summary>

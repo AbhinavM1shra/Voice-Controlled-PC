@@ -19,6 +19,11 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public event Action? Changed;
 
+    public event Action? OpenAsked;
+
+    /// <summary>"Open voice control" was said.</summary>
+    public void AskToOpen() => OpenAsked?.Invoke();
+
     public List<string> Asked { get; } = [];
 
     /// <summary>How long it takes to stop.</summary>

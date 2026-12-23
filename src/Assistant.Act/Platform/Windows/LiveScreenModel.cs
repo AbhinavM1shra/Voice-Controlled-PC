@@ -58,9 +58,9 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var (exe, description) = ProcessFile(processId);
         var processName = windows.ProcessName(processId);
         var top = windows.TopLevelWindows();
-        _history.Update([.. top.Where(w => !SwitchAppHandler.IsShell(w) && w.ProcessId != Environment.ProcessId).Select(w => (w.Handle, windows.IsMinimized(w.Handle)))], handle, clock.NowMs);
+        _history.Update([.. top.Where(w => !SwitchAppHandler.IsShell(w) && !windows.IsOverlay(w.Handle)).Select(w => (w.Handle, windows.IsMinimized(w.Handle)))], handle, clock.NowMs);
         var title = top.FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
-        var app = new FocusedApp(exe, ScreenReading.AppName(processName, description, title), title);
+        var app = new FocusedApp(exe, OwnName(processId) ?? ScreenReading.AppName(processName, description, title), title);
 
         var read = platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
@@ -104,7 +104,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         {
             TMs = clock.NowMs,
             SnapshotId = 0,
-            FocusedApp = new FocusedApp(exe, ScreenReading.AppName(windows.ProcessName(processId), description, title), title),
+            FocusedApp = new FocusedApp(exe, OwnName(processId) ?? ScreenReading.AppName(windows.ProcessName(processId), description, title), title),
             FocusedField = null,
             ListState = ListState.None,
             Controls = Landmarks.Choose(window, read.Controls, null, MaxControls, MaxTextLabels),
@@ -277,6 +277,8 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// </summary>
     private List<ScreenReading.SeenControl> ReadTree(nint handle, bool offscreenToo, List<ScreenReading.SeenControl>? unnamed = null)
     {
+        if (platform.Platform.Host?.Read is { } read && platform.Platform.Windows.ProcessIdOf(handle) == Environment.ProcessId && read(handle) is { } own)
+            return ScreenReading.Seen(own, offscreenToo, unnamed);
         var automation = platform.Uia.Automation;
         var lib = automation.PropertyLibrary;
         var element = lib.Element;
@@ -367,7 +369,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var names = new List<string>();
         foreach (var w in top)
         {
-            if (SwitchAppHandler.IsShell(w) || w.ProcessId == Environment.ProcessId || !windows.IsMinimized(w.Handle)) continue;
+            if (SwitchAppHandler.IsShell(w) || windows.IsOverlay(w.Handle) || !windows.IsMinimized(w.Handle)) continue;
             var name = AppOf(w);
             if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
             if (names.Count == 12) break;
@@ -512,7 +514,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var names = new List<string>();
         foreach (var w in top)
         {
-            if (SwitchAppHandler.IsShell(w) || w.ProcessId == Environment.ProcessId) continue;
+            if (SwitchAppHandler.IsShell(w) || platform.Platform.Windows.IsOverlay(w.Handle)) continue;
             var name = AppOf(w);
             if (name.Length > 0 && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
             if (names.Count == 12) break;
@@ -521,10 +523,13 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     }
 
     /// <summary>The app a window belongs to. One ApplicationFrameHost process holds every packaged app (Calculator, Settings), so its windows are named by their titles, not by process.</summary>
-    private string AppOf(TopWindow w) =>
-        w.ProcessName.StartsWith("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)
+    private string AppOf(TopWindow w) => OwnName(w.ProcessId) ??
+        (w.ProcessName.StartsWith("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)
             ? ScreenReading.AppName(w.ProcessName, null, w.Title)
-            : _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description));
+            : _appNames.GetOrAdd(w.ProcessId, pid => ScreenReading.AppName(w.ProcessName, ProcessFile(pid).Description)));
+
+    /// <summary>This program by the name people use, and not by its file's; null for any other program.</summary>
+    private string? OwnName(int processId) => processId == Environment.ProcessId ? platform.Platform.Host?.Name : null;
 
     /// <summary>
     /// The open windows for the planner (19 Dec 2026), front first, at most 10: the app and the title without the
@@ -532,7 +537,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// </summary>
     private IReadOnlyList<OpenWindow> OpenWindows(IReadOnlyList<TopWindow> top, nint front) =>
     [
-        .. top.Where(w => w.Handle == front || !SwitchAppHandler.IsShell(w) && w.ProcessId != Environment.ProcessId)
+        .. top.Where(w => w.Handle == front || !SwitchAppHandler.IsShell(w) && !platform.Platform.Windows.IsOverlay(w.Handle))
             .OrderBy(w => w.Handle == front ? 0 : 1)
             .Select(w => (Window: w, App: AppOf(w))).Where(x => x.App.Length > 0).Take(MaxOpenWindows)
             .Select(x => new OpenWindow(x.App, ScreenReading.ShortTitle(x.Window.Title, x.App)) { Minimized = platform.Platform.Windows.IsMinimized(x.Window.Handle) ? true : null, Recent = x.Window.Handle == front ? null : _history.Rank(x.Window.Handle) }),
@@ -567,6 +572,36 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 /// <summary>The decisions <see cref="LiveScreenModel"/> makes about what it read; no UI Automation here.</summary>
 public static class ScreenReading
 {
+    /// <summary>A window that its own program has read (<see cref="HostProgram.Read"/>), as LiveScreenModel.ReadTree gives what UI Automation has read.</summary>
+    public static List<SeenControl> Seen(HostControl window, bool offscreenToo, List<SeenControl>? unnamed = null)
+    {
+        var controls = new List<SeenControl>();
+        Walk(window, Landmarks.Content, -1, isRoot: true);
+        return controls;
+
+        void Walk(HostControl c, string landmark, int parent, bool isRoot)
+        {
+            var name = UiText.Clean(c.Name);
+            var here = Landmarks.Inherit(landmark, Landmarks.Starts(c.ControlType, name, c.AutomationId, isRoot));
+            var index = parent;
+            if (!isRoot && name.Length > 0)
+            {
+                if (offscreenToo || !c.Offscreen || c.ControlType == "Text")
+                {
+                    controls.Add(new SeenControl(name, c.ControlType, c.AutomationId, c.Rect, c.Patterns, c.Enabled, c.Offscreen, here,
+                        Landmarks.State(c.ControlType, c.Toggled, c.Expanded, c.Selected, c.Range, c.Value, c.IsPassword), parent));
+                    index = controls.Count - 1;
+                }
+            }
+            else if (!isRoot && unnamed is not null && unnamed.Count < LiveScreenModel.MaxUnnamed && c.Enabled && !c.Offscreen
+                && c.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.Toggle or ControlPattern.SelectionItem or ControlPattern.ExpandCollapse))
+            {
+                unnamed.Add(new SeenControl("", c.ControlType, c.AutomationId, c.Rect, c.Patterns, true, false, here, null, parent));
+            }
+            foreach (var child in c.Children) Walk(child, here, index, isRoot: false);
+        }
+    }
+
     /// <summary>A control as read: rect is [x, y, width, height].</summary>
     /// <param name="Landmark">Phase 3 (detailed reads only): title_bar, menu, navigation, content or dialog.</param>
     /// <param name="State">Phase 3 (detailed reads only): checked, unchecked, value=..., expanded, collapsed, selected.</param>
