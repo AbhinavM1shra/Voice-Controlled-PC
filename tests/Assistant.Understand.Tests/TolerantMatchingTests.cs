@@ -185,14 +185,16 @@ public class TolerantMatchingTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Learned_wordings_are_saved_and_loaded_from_the_file()
+    public async Task Learned_wordings_are_saved_and_loaded_from_the_file()
     {
         var path = Path.Combine(Path.GetTempPath(), $"personal_phrases_{Guid.NewGuid():N}.tsv");
         try
         {
-            var first = new UnderstandPipeline(Run.Data, new Contracts.Examples.ScriptedClock(10_000), phrases: new PersonalPhrases(path));
+            var saved = new PersonalPhrases(path);
+            var first = new UnderstandPipeline(Run.Data, new Contracts.Examples.ScriptedClock(10_000), phrases: saved);
             var asked = Assert.Single(new Run(FakeApp.Word).SayAll("start a new numbered list | 0.95")).Intent!;
             Assert.True(first.Learn(asked));
+            await saved.Saved;
             Assert.Equal(["start new number list\tlist_start_numbered"], File.ReadAllLines(path));
 
             var later = new Run(FakeApp.Word, data: null);

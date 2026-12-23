@@ -145,7 +145,6 @@ internal sealed class LiveApp
     private static PretendApp Examples()
     {
         var examples = new PretendApp();
-        examples.Words.Remove(examples.Words.Single(w => w.Text == examples.UserName));
         examples.Fixes.Remove(examples.Fixes.Single(f => f.Right == examples.UserName));
         return examples;
     }

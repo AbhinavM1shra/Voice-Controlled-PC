@@ -1,20 +1,10 @@
 namespace Assistant.App.ViewModels;
 
-/// <summary>A setting that is on or off.</summary>
-internal sealed class Switch(bool isOn) : Observable
+/// <summary>Something the user can set.</summary>
+internal abstract class Setting : Observable
 {
-    private bool _isOn = isOn;
     private bool _canChange = true;
     private string _says = "";
-
-    public bool IsOn
-    {
-        get => _isOn;
-        set
-        {
-            if (Set(ref _isOn, value)) Changed(nameof(Word));
-        }
-    }
 
     /// <summary>False while the app is busy with the last change.</summary>
     public bool CanChange
@@ -28,6 +18,21 @@ internal sealed class Switch(bool isOn) : Observable
     {
         get => _says;
         set => Set(ref _says, value);
+    }
+}
+
+/// <summary>A setting that is on or off.</summary>
+internal sealed class Switch(bool isOn) : Setting
+{
+    private bool _isOn = isOn;
+
+    public bool IsOn
+    {
+        get => _isOn;
+        set
+        {
+            if (Set(ref _isOn, value)) Changed(nameof(Word));
+        }
     }
 
     /// <summary>For the switches that say it in words too.</summary>
@@ -47,7 +52,7 @@ internal sealed class Level(double value) : Observable
 }
 
 /// <summary>A setting that is one of a few. A drop-down uses <see cref="Selected"/>, choice buttons each option's own IsSelected.</summary>
-internal sealed class Choice : Observable
+internal sealed class Choice : Setting
 {
     private Option _selected;
 

@@ -54,8 +54,11 @@ internal sealed class SettingsFile
         }
     }
 
-    /// <summary>Next to the user's phrases and words.</summary>
-    public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "settings.json");
+    /// <summary>Its name, next to the user's phrases and words.</summary>
+    public const string Name = "settings.json";
+
+    /// <summary>Where the user's own files are.</summary>
+    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess");
 
     /// <summary>What was in the file.</summary>
     public AppSettings Start { get; }
@@ -147,7 +150,16 @@ internal sealed class SettingsFile
                 IgnoreOthers: Bool(all, "ignoreOtherVoices", first.Voice.IgnoreOthers),
                 LongerRequests: Bool(all, "longerRequests", first.Voice.LongerRequests),
                 FaceAndHands: Bool(all, "faceAndHands", first.Voice.FaceAndHands),
-                IsBarShown: Bool(all, "barShown", first.Voice.IsBarShown)),
+                IsBarShown: Bool(all, "barShown", first.Voice.IsBarShown))
+            {
+                Microphone = all["microphone"] is JsonObject m && Text(m, "id") is { Length: > 0 } id ? new MicrophoneChoice(id, Text(m, "name") ?? "") : null,
+                TalkKey = Text(all, "talkKey") is { } key && TalkKeys.IsOne(key) ? key : first.Voice.TalkKey,
+                Sounds = Bool(all, "sounds", first.Voice.Sounds),
+                TidyDocuments = Bool(all, "tidyDocuments", first.Voice.TidyDocuments),
+                TidyEditors = Bool(all, "tidyEditors", first.Voice.TidyEditors),
+                IndianNumbers = Bool(all, "indianNumbers", first.Voice.IndianNumbers),
+                LearnCorrections = Bool(all, "learnCorrections", first.Voice.LearnCorrections),
+            },
             Window = all["window"] is JsonObject w && Number(w, "x") is { } x && Number(w, "y") is { } y && Number(w, "width") is { } width and > 0 && Number(w, "height") is { } height and > 0
                 ? new WindowPlace(x, y, width, height, Number(w, "percent") is { } percent and >= 50 and <= 1000 ? percent : 100, Bool(w, "maximised", false)) : null,
             KnowsTheIcon = Bool(all, "knowsTheIcon", first.KnowsTheIcon),
@@ -163,6 +175,13 @@ internal sealed class SettingsFile
         all["longerRequests"] = settings.Voice.LongerRequests;
         all["faceAndHands"] = settings.Voice.FaceAndHands;
         all["barShown"] = settings.Voice.IsBarShown;
+        all["microphone"] = settings.Voice.Microphone is { } microphone ? new JsonObject { ["id"] = microphone.Id, ["name"] = microphone.Name } : null;
+        all["talkKey"] = settings.Voice.TalkKey;
+        all["sounds"] = settings.Voice.Sounds;
+        all["tidyDocuments"] = settings.Voice.TidyDocuments;
+        all["tidyEditors"] = settings.Voice.TidyEditors;
+        all["indianNumbers"] = settings.Voice.IndianNumbers;
+        all["learnCorrections"] = settings.Voice.LearnCorrections;
         all["knowsTheIcon"] = settings.KnowsTheIcon;
         if (settings.Window is not { } window) return;
         if (all["window"] is not JsonObject place) all["window"] = place = [];

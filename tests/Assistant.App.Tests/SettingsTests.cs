@@ -220,7 +220,7 @@ public class SettingsTests
         {
             Stage.Wait();
             stage.View.UpdateLayout();
-            return [.. Look.All<SettingsRow>(stage.View).Where(r => r.DataContext is Word).Select(r => r.Title)];
+            return [.. Look.All<SettingsRow>(stage.View).Where(r => r.DataContext is WordRow).Select(r => r.Title)];
         }
     });
 
@@ -270,7 +270,7 @@ public class SettingsTests
                 Click(edit);
                 Stage.Wait();
                 stage.View.UpdateLayout();
-                var row = Look.All<SettingsRow>(stage.View).Where(r => r.DataContext is Word).ElementAt(2);
+                var row = Look.All<SettingsRow>(stage.View).Where(r => r.DataContext is WordRow).ElementAt(2);
                 Assert.Equal(expected, $"{row.Title} {row.Help}");
             }
         }
@@ -312,10 +312,10 @@ public class SettingsTests
     {
         var (a, b) = (new PretendApp(), new PretendApp());
         a.HandsFree.IsOn = true;
-        a.Words.Clear();
+        a.YourWords.Remove(a.YourWords.Now.Words[0]);
         a.FaceSigns[0].Use.IsOn = false;
         Assert.False(b.HandsFree.IsOn);
-        Assert.Equal(4, b.Words.Count);
+        Assert.Equal((3, 4), (a.YourWords.Now.Words.Count, b.YourWords.Now.Words.Count));
         Assert.Equal(6, b.FaceSigns.Concat(b.HandSigns).Concat(b.MoreHandSigns).Count(g => g.Use.IsOn));
     }
 }

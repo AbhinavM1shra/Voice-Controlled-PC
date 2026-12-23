@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Assistant.Understand.Dictation.Formatting;
+using Assistant.Understand.Files;
 
 namespace Assistant.Understand.Dictation;
 
@@ -160,21 +161,36 @@ public sealed class CorrectionPairs
         "young your").Split(' '), StringComparer.OrdinalIgnoreCase);
 
     private readonly Lock _lock = new();
-    private readonly string? _path;
+    private readonly UserFile? _file;
     private readonly List<Seen> _seen = [];
 
     public CorrectionPairs(string? path = null)
     {
-        _path = path;
+        if (path is null) return;
+        _file = new UserFile(path);
         try
         {
-            if (path is not null && File.Exists(path)) _seen.AddRange(JsonSerializer.Deserialize<List<Seen>>(File.ReadAllText(path)) ?? []);
+            if (_file.Read() is { } text) _seen.AddRange((JsonSerializer.Deserialize<List<Seen>>(text) ?? []).Where(s => s is { Term: not null, Heard: not null }));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { } // starts again
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _file.SetAside(); // starts again
+        }
     }
 
-    public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "correction-pairs.json");
+    public const string FileName = "correction-pairs.json";
+
+    /// <summary>Every fix seen so far, the last one first.</summary>
+    public IReadOnlyList<Seen> All
+    {
+        get { lock (_lock) return [.. _seen.OrderByDescending(s => s.Order)]; }
+    }
+
+    /// <summary>Something in it changed. Raised on the thread that changed it.</summary>
+    public event Action? Changed;
+
+    /// <summary>Done when every change so far is in the file.</summary>
+    public Task Saved => _file?.Written ?? Task.CompletedTask;
 
     /// <summary>Notes one dictation's fixes; returns those now seen often enough to learn.</summary>
     public IReadOnlyList<Correction> Record(IReadOnlyList<Correction> found)
@@ -202,6 +218,7 @@ public sealed class CorrectionPairs
             }
             Save();
         }
+        Changed?.Invoke();
         return learn;
     }
 
@@ -266,15 +283,5 @@ public sealed class CorrectionPairs
         return row[b.Length];
     }
 
-    private void Save()
-    {
-        if (_path is null) return;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(_seen));
-            File.Move(_path + ".tmp", _path, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
+    private void Save() => _file?.Write(JsonSerializer.Serialize(_seen));
 }

@@ -32,8 +32,7 @@ public sealed class DictationHistory
         if (_path is not null) Load();
     }
 
-    public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "dictation-history.jsonl");
+    public const string FileName = "dictation-history.jsonl";
 
     /// <summary>Newest first.</summary>
     public IReadOnlyList<HistoryEntry> Entries

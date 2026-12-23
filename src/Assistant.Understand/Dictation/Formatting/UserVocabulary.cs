@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Assistant.Understand.Files;
 
 namespace Assistant.Understand.Dictation.Formatting;
 
@@ -11,40 +12,46 @@ public sealed record UserTerm(string Term, IReadOnlyList<string> SoundsLike, boo
 /// <summary>
 /// The user's own words (20 Dec 2026), beside formatting.yaml's vocabulary: learnt from corrections
 /// or imported from a .hexwords file, kept in %LOCALAPPDATA%\VoiceAccess\vocabulary.json (never in
-/// git). The formatter and the recogniser's hotwords follow a change at once. Thread-safe.
+/// git). The formatter and the recogniser's hotwords follow a change at once. Thread-safe, and no
+/// change waits for the disk.
 /// </summary>
 public sealed class UserVocabulary
 {
     public const int MaxTerms = 500, MaxTermChars = 64, MaxSpellings = 16, MaxSpellingWords = 8;
 
     private readonly Lock _lock = new();
-    private readonly string? _path;
+    private readonly UserFile? _file;
     private readonly List<UserTerm> _terms = [];
     private int _version;
 
     /// <param name="path">Null: memory only.</param>
     public UserVocabulary(string? path = null)
     {
-        _path = path;
+        if (path is null) return;
+        _file = new UserFile(path);
         try
         {
-            if (path is not null && File.Exists(path))
-            {
-                var saved = JsonSerializer.Deserialize<List<UserTerm>>(File.ReadAllText(path)) ?? [];
-                _terms.AddRange(saved.Where(t => t is { Term: not null, SoundsLike: not null }));
-            }
+            if (_file.Read() is not { } text) return;
+            var saved = JsonSerializer.Deserialize<List<UserTerm>>(text) ?? [];
+            _terms.AddRange(saved.Where(t => t is { Term: not null, SoundsLike: not null }));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
+            _file.SetAside();
             Problem = $"{path} could not be read ({e.Message}); a change will replace it, with the old file kept as .bad";
         }
     }
 
-    public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "vocabulary.json");
+    public const string FileName = "vocabulary.json";
 
-    /// <summary>Why the file could not be read, for the console.</summary>
+    /// <summary>Why the file could not be read; null again after a change, which writes a new one.</summary>
     public string? Problem { get; private set; }
+
+    /// <summary>Something in it changed. Raised on the thread that changed it.</summary>
+    public event Action? Changed;
+
+    /// <summary>Done when every change so far is in the file.</summary>
+    public Task Saved => _file?.Written ?? Task.CompletedTask;
 
     /// <summary>Goes up at every change, so that readers rebuild their index.</summary>
     public int Version => Volatile.Read(ref _version);
@@ -72,9 +79,27 @@ public sealed class UserVocabulary
                 if (more.Count == 0 || old.SoundsLike.Count >= MaxSpellings) return false;
                 _terms[at] = old with { SoundsLike = [.. old.SoundsLike.Concat(more).Take(MaxSpellings)] };
             }
-            Changed();
-            return true;
+            Save();
         }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a term in another way, with these spellings in place of the old ones, in one step. It keeps its place, and whether
+    /// it was learnt. False: it is not there, or the new way to write it is another term already.
+    /// </summary>
+    public bool Edit(string term, string newTerm, IReadOnlyList<string> soundsLike)
+    {
+        lock (_lock)
+        {
+            var at = _terms.FindIndex(t => Same(t.Term, term));
+            if (at < 0 || _terms.FindIndex(t => Same(t.Term, newTerm)) is var other && other >= 0 && other != at) return false;
+            _terms[at] = _terms[at] with { Term = newTerm, SoundsLike = [.. soundsLike.Where(s => !Same(s, newTerm)).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxSpellings)] };
+            Save();
+        }
+        Changed?.Invoke();
+        return true;
     }
 
     public bool Remove(string term)
@@ -82,26 +107,22 @@ public sealed class UserVocabulary
         lock (_lock)
         {
             if (_terms.RemoveAll(t => Same(t.Term, term)) == 0) return false;
-            Changed();
-            return true;
+            Save();
         }
+        Changed?.Invoke();
+        return true;
     }
 
     internal static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
-    private void Changed()
+    private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true };
+
+    // Under the lock, so that the changes get to the file in their order.
+    private void Save()
     {
         Interlocked.Increment(ref _version);
-        if (_path is null) return;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            if (Problem is not null && File.Exists(_path)) File.Move(_path, _path + ".bad", overwrite: true);
-            Problem = null;
-            File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(_terms, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(_path + ".tmp", _path, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // kept in memory
+        Problem = null;
+        _file?.Write(JsonSerializer.Serialize(_terms, Readable));
     }
 }
 

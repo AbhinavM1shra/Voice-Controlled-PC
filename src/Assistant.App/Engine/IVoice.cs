@@ -48,9 +48,38 @@ internal sealed record WentBack(VoiceSettings To, string Why);
 /// <param name="IsBarShown">Show the status bar.</param>
 internal sealed record VoiceSettings(bool HandsFree = false, bool IgnoreOthers = true, bool LongerRequests = true, bool FaceAndHands = false, bool IsBarShown = true)
 {
-    /// <summary>These two are only read at the start.</summary>
-    public bool NeedsRestartFrom(VoiceSettings running) => (IgnoreOthers, FaceAndHands) != (running.IgnoreOthers, running.FaceAndHands);
+    /// <summary>The microphone; null: Windows' default.</summary>
+    public MicrophoneChoice? Microphone { get; init; }
+
+    /// <summary>The talk key, by the engine's name for it.</summary>
+    public string TalkKey { get; init; } = "RightShift";
+
+    /// <summary>A sound when it starts listening, asks, or can't do something.</summary>
+    public bool Sounds { get; init; } = true;
+
+    /// <summary>In emails, documents and on the web: leave out "um", and follow the user when they correct themselves.</summary>
+    public bool TidyDocuments { get; init; } = true;
+
+    /// <summary>The same in code editors and terminals.</summary>
+    public bool TidyEditors { get; init; }
+
+    /// <summary>10,00,000 and not 1,000,000.</summary>
+    public bool IndianNumbers { get; init; }
+
+    /// <summary>Learn names from the user's corrections.</summary>
+    public bool LearnCorrections { get; init; } = true;
+
+    /// <summary>The settings that count at once are these, and those that are only read at the start are the other's.</summary>
+    public VoiceSettings StartedAs(VoiceSettings other) =>
+        other with { HandsFree = HandsFree, LongerRequests = LongerRequests, IsBarShown = IsBarShown, Sounds = Sounds };
+
+    public bool NeedsRestartFrom(VoiceSettings running) => this != StartedAs(running);
 }
+
+/// <summary>A microphone the user chose.</summary>
+/// <param name="Id">Windows' own id for it.</param>
+/// <param name="Name">For the user, also while it isn't connected.</param>
+internal sealed record MicrophoneChoice(string Id, string Name);
 
 /// <summary>Things to say that belong together.</summary>
 internal sealed record SayGroup(string Title, IReadOnlyList<SayItem> Items);
@@ -95,8 +124,8 @@ internal interface IVoice
     void Pause(bool on);
 
     /// <summary>
-    /// Runs with these settings from now on. Most of them at once; two need a new start, which waits until nobody speaks and
-    /// nothing is being done or asked. <see cref="VoiceNow"/> says when it does that, and when it had to go back.
+    /// Runs with these settings from now on. Some of them at once; the others need a new start, which waits until nobody speaks
+    /// and nothing is being done or asked. <see cref="VoiceNow"/> says when it does that, and when it had to go back.
     /// </summary>
     void Use(VoiceSettings settings);
 
@@ -105,6 +134,9 @@ internal interface IVoice
 
     /// <summary>Everything that can be said now, as the bar's "What can I say" lists it. Empty while the engine does not run.</summary>
     IReadOnlyList<SayGroup> WhatCanISay();
+
+    /// <summary>The user's words, corrections and phrases. They are there whether the engine runs or not.</summary>
+    IYourWords YourWords { get; }
 
     /// <summary>There is no engine: its buttons say that they don't work.</summary>
     bool IsPretend { get; }

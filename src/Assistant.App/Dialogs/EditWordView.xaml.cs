@@ -10,9 +10,8 @@ public partial class EditWordView : DialogView
 
     private void OnCancel(object sender, RoutedEventArgs e) => Close();
 
-    private void OnSave(object sender, RoutedEventArgs e)
+    private async void OnSave(object sender, RoutedEventArgs e)
     {
-        ((EditWordViewModel)DataContext).Save();
-        Close();
+        if (await ((EditWordViewModel)DataContext).SaveAsync() is null) Close();
     }
 }

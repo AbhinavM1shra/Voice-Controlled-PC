@@ -46,7 +46,7 @@ public sealed class VocabularyLearningTests : IDisposable
     }
 
     [Fact]
-    public void The_users_words_count_at_once_and_win()
+    public async Task The_users_words_count_at_once_and_win()
     {
         var user = new UserVocabulary(_file);
         var rules = Shipped with { User = user };
@@ -60,16 +60,18 @@ public sealed class VocabularyLearningTests : IDisposable
         Assert.Equal("Ask Raunak.", formatter.Format("Ask rownak.").Text);
         Assert.Equal("Use gRPC.", formatter.Format("Use g r p c.").Text);
         Assert.Contains("Raunak", rules.Hotwords);
+        await user.Saved;
         Assert.Equal(2, new UserVocabulary(_file).Terms.Count);
     }
 
     [Fact]
-    public void A_damaged_file_is_kept_aside_not_lost()
+    public async Task A_damaged_file_is_kept_aside_not_lost()
     {
         File.WriteAllText(_file, "{ not json");
         var user = new UserVocabulary(_file);
         Assert.NotNull(user.Problem);
         user.Add("Raunak", []);
+        await user.Saved;
         Assert.Equal("{ not json", File.ReadAllText(_file + ".bad"));
         Assert.Single(new UserVocabulary(_file).Terms);
     }
@@ -127,10 +129,12 @@ public sealed class VocabularyLearningTests : IDisposable
     }
 
     [Fact]
-    public void The_same_fix_twice_is_learnt()
+    public async Task The_same_fix_twice_is_learnt()
     {
         var pair = new Correction("Raunak", "rownak");
-        Assert.Empty(new CorrectionPairs(_file).Record([pair]));
+        var first = new CorrectionPairs(_file);
+        Assert.Empty(first.Record([pair]));
+        await first.Saved;
         Assert.Equal([pair], new CorrectionPairs(_file).Record([pair])); // remembered across runs
     }
 

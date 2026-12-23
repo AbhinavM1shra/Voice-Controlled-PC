@@ -17,8 +17,7 @@ public sealed class PlanCache(string? path = null, int capacity = PlanCache.Defa
 {
     public const int DefaultCapacity = 500;
 
-    public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "plan-cache.json");
+    public const string FileName = "plan-cache.json";
 
     private readonly object _gate = new();
     private Dictionary<string, Entry>? _entries;

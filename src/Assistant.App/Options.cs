@@ -10,14 +10,16 @@ namespace Assistant.App;
 /// <param name="NoAct">--no-act: it understands and shows what it would do, and does nothing.</param>
 /// <param name="NoModelServer">--no-slm-start: don't start the model server for longer requests.</param>
 /// <param name="Settings">--settings: keep the settings in this file, and not in the user's own.</param>
+/// <param name="UserFolder">--user-folder: keep the settings, words and all other files of the user in this folder.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
                       --no-act                     it shows what it would do, and does nothing
                       --no-slm-start               don't start the model server for longer requests
                       --settings <file>            keep the settings in this file
+                      --user-folder <folder>       keep the settings, words and all other files of the user in this folder
         Assistant.App --pretend                    the main window with pretend data, without voice control
         Assistant.App --screen settings/04-general one screen, by its file name in design/ui-v8
         Assistant.App --screens <folder>           pictures of every screen, light and dark, next to the design
@@ -58,10 +60,13 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--settings" when value is not null:
                     options = options with { Settings = value };
                     break;
+                case "--user-folder" when value is not null:
+                    options = options with { UserFolder = value };
+                    break;
                 case "--scale" when int.TryParse(value, out var percent) && percent is >= 100 and <= 400:
                     options = options with { Percent = percent };
                     break;
-                case "--screen" or "--screens" or "--settings":
+                case "--screen" or "--screens" or "--settings" or "--user-folder":
                     return new Options(Error: $"{option} needs a value.");
                 case "--scale":
                     return new Options(Error: "--scale needs a number from 100 to 400.");

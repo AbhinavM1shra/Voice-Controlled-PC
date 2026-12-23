@@ -11,7 +11,7 @@ public partial class YourWordsPage : SettingsPage
 
     private void OnEdit(object sender, RoutedEventArgs e)
     {
-        var word = (Word)((FrameworkElement)sender).DataContext;
-        DialogWindow.Show(this, "settings/15-edit-a-word", new EditWordView { DataContext = new EditWordViewModel(word) });
+        var word = (WordRow)((FrameworkElement)sender).DataContext;
+        DialogWindow.Show(this, "settings/15-edit-a-word", new EditWordView { DataContext = ((YourWordsViewModel)DataContext).EditorOf(word) });
     }
 }

@@ -27,7 +27,16 @@ public sealed class SavedTests : IDisposable
     private static readonly AppSettings Others = new()
     {
         Appearance = Appearance.Dark,
-        Voice = new VoiceSettings(HandsFree: true, IgnoreOthers: false, LongerRequests: false, FaceAndHands: true, IsBarShown: false),
+        Voice = new VoiceSettings(HandsFree: true, IgnoreOthers: false, LongerRequests: false, FaceAndHands: true, IsBarShown: false)
+        {
+            Microphone = new MicrophoneChoice("{0.0.1.00000000}.{7}", "Headset (₹ Müller)"),
+            TalkKey = "F9",
+            Sounds = false,
+            TidyDocuments = false,
+            TidyEditors = true,
+            IndianNumbers = true,
+            LearnCorrections = false,
+        },
         Window = new WindowPlace(-1200, 40, 1500, 900, 150, true),
         KnowsTheIcon = true,
     };
@@ -73,7 +82,7 @@ public sealed class SavedTests : IDisposable
     [Fact]
     public async Task What_a_newer_version_has_written_stays_in_the_file()
     {
-        File.WriteAllText(File_, """{ "version": 7, "handsFree": true, "appearance": "Sepia", "talkKey": "F9", "window": { "x": 5, "screen": "left" }, "longerRequests": "often" }""");
+        File.WriteAllText(File_, """{ "version": 7, "handsFree": true, "appearance": "Sepia", "newKey": "F9", "window": { "x": 5, "screen": "left" }, "longerRequests": "often" }""");
         var file = SettingsFile.Open(File_);
         Assert.Null(file.Problem);
         // What it knows, and its own first values for what makes no sense to it.
@@ -81,7 +90,7 @@ public sealed class SavedTests : IDisposable
         file.Save(file.Start with { Appearance = Appearance.Light, Window = Others.Window });
         await file.Saved;
         var all = JsonNode.Parse(File.ReadAllText(File_))!;
-        Assert.Equal((7, "F9", "Light", "left", -1200), ((int)all["version"]!, (string)all["talkKey"]!, (string)all["appearance"]!, (string)all["window"]!["screen"]!, (int)all["window"]!["x"]!));
+        Assert.Equal((7, "F9", "Light", "left", -1200), ((int)all["version"]!, (string)all["newKey"]!, (string)all["appearance"]!, (string)all["window"]!["screen"]!, (int)all["window"]!["x"]!));
     }
 
     [Fact]
@@ -172,7 +181,7 @@ public sealed class SavedTests : IDisposable
             }
         });
         await file.Saved;
-        var set = Others.Voice with { IsBarShown = true };
+        var set = new VoiceSettings(HandsFree: true, IgnoreOthers: false, LongerRequests: false, FaceAndHands: true);
         Assert.Equal(new AppSettings { Appearance = Appearance.Dark, Voice = set }, SettingsFile.Open(File_).Start);
         Assert.Equal(4, voice.Used.Count); // the colours are not the engine's
         Assert.Equal(set, voice.Used[^1]);

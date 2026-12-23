@@ -1,0 +1,106 @@
+using System.Text;
+
+namespace Assistant.Understand.Files;
+
+/// <summary>
+/// One of the user's own small files (24 Dec 2026). Writing never makes the caller wait: it happens on another thread, whole
+/// in a new file first, which then takes the place of the old one. When several changes come at once, only the last is written.
+/// </summary>
+public sealed class UserFile(string path)
+{
+    private readonly Lock _gate = new();
+    private (string? Text, bool Waits) _next;
+    private bool _setAside;
+    private string? _problem;
+
+    public string Path { get; } = path;
+
+    /// <summary>%LOCALAPPDATA%\VoiceAccess, where all of them are unless the program was told another folder.</summary>
+    public static string DefaultFolder => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess");
+
+    /// <summary>Done when everything asked of <see cref="Write"/> so far is on the disk, or could not be written.</summary>
+    public Task Written { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Why the last change is not on the disk; null: it is.</summary>
+    public string? Problem => Volatile.Read(ref _problem);
+
+    /// <summary><see cref="Problem"/> is another one. Raised on any thread.</summary>
+    public event Action? ProblemChanged;
+
+    /// <summary>What is in it; null when there is none.</summary>
+    /// <exception cref="IOException">It can't be read. The same goes for UnauthorizedAccessException.</exception>
+    public string? Read() => File.Exists(Path) ? Patiently(() => File.ReadAllText(Path)) : null;
+
+    /// <summary>What is in it makes no sense: the next change keeps it next to the new one, as .bad.</summary>
+    public void SetAside()
+    {
+        lock (_gate) _setAside = true;
+    }
+
+    /// <param name="text">All of the file; null deletes it.</param>
+    public void Write(string? text)
+    {
+        lock (_gate)
+        {
+            var waits = _next.Waits;
+            _next = (text, true);
+            if (!waits) Written = Written.ContinueWith(_ => WriteNow(), TaskScheduler.Default);
+        }
+    }
+
+    private void WriteNow()
+    {
+        string? text;
+        bool setAside;
+        lock (_gate)
+        {
+            (text, setAside) = (_next.Text, _setAside);
+            _next = default;
+            _setAside = false;
+        }
+        string? problem = null;
+        try
+        {
+            if (setAside && File.Exists(Path)) File.Move(Path, Path + ".bad", overwrite: true);
+            if (text is null)
+            {
+                Patiently(() =>
+                {
+                    File.Delete(Path);
+                    return true;
+                });
+            }
+            else
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!);
+                File.WriteAllText(Path + ".tmp", text, new UTF8Encoding(false));
+                Patiently(() =>
+                {
+                    File.Move(Path + ".tmp", Path, overwrite: true);
+                    return true;
+                });
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem = e.Message; // it is still in memory
+        }
+        if (Interlocked.Exchange(ref _problem, problem) != problem) ProblemChanged?.Invoke();
+    }
+
+    /// <summary>Another program, such as one that looks for viruses or makes a backup, can have a file open for a moment.</summary>
+    public static T Patiently<T>(Func<T> work)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                return work();
+            }
+            catch (Exception e) when (tries < 6 && (e is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(40);
+            }
+        }
+    }
+}

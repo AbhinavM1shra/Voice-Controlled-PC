@@ -53,5 +53,7 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [];
 
+    public IYourWords YourWords => app.YourWords;
+
     public bool IsPretend => true;
 }

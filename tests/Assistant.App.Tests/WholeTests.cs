@@ -127,7 +127,7 @@ public partial class WholeTests
         Assert.Equal([], References("Assistant.Theme"));
         foreach (var assembly in (System.Reflection.Assembly[])[typeof(App).Assembly, typeof(ThemeManager).Assembly])
         {
-            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n != "Assistant.Engine"));
+            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc")));
             Assert.Equal([], others);
             Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("System.Net", StringComparison.Ordinal));
         }
@@ -143,14 +143,15 @@ public partial class WholeTests
 
     /// <summary>
     /// The windows and view models know voice control only as IVoice, so that they can't wait for the engine by accident. The
-    /// reader is a part of the same place: it only answers the engine.
+    /// reader and the user's words are parts of the same place.
     /// </summary>
     [Fact]
     public void Only_one_place_uses_the_engine()
     {
         var users = Sources("Assistant.App").Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App"), "*.xaml", SearchOption.AllDirectories))
-            .Where(f => UsesEngine().IsMatch(File.ReadAllText(f))).Select(Path.GetFileName);
-        Assert.Equal(["OwnWindowReader.cs", "RealVoice.cs"], users.Order(StringComparer.Ordinal));
+            .Where(f => UsesEngine().IsMatch(File.ReadAllText(f))).ToList();
+        Assert.Contains(users, f => Path.GetFileName(f) == "RealVoice.cs");
+        Assert.All(users, f => Assert.Equal("Engine", Path.GetFileName(Path.GetDirectoryName(f))));
     }
 
     /// <summary>It writes no files, except the settings and the pictures of --screens.</summary>

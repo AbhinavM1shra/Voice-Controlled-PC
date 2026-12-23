@@ -1,3 +1,5 @@
+using Assistant.Understand.Files;
+
 namespace Assistant.Understand.Routing;
 
 /// <summary>
@@ -5,63 +7,57 @@ namespace Assistant.Understand.Routing;
 /// numbered list -- do that, or type it?") runs directly the next time. One line per phrase,
 /// "canonical phrase&lt;TAB&gt;command id", in a file on this PC only (never in git): by default
 /// %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv. A file that cannot be read or written is
-/// skipped; learning then lasts until the app closes.
+/// skipped; learning then lasts until the app closes. Thread-safe, and no change waits for the disk.
 /// </summary>
 public sealed class PersonalPhrases
 {
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
+    private readonly UserFile? _file;
+    /// <summary>The file's own lines: also those that are not a phrase stay in it.</summary>
+    private readonly List<string> _lines = [];
 
     /// <param name="path">The file; null keeps phrases in memory only (tests).</param>
-    public PersonalPhrases(string? path) => Path = path;
+    public PersonalPhrases(string? path)
+    {
+        if (path is null) return;
+        _file = new UserFile(path);
+        try
+        {
+            if (_file.Read() is { } text) _lines.AddRange(text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _file.SetAside();
+        }
+    }
 
-    public string? Path { get; }
-
-    /// <summary>The default file: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.</summary>
-    public static string DefaultPath =>
-        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "personal_phrases.tsv");
+    public const string FileName = "personal_phrases.tsv";
 
     /// <summary>The saved phrases, oldest first; none when there is no file.</summary>
     public IReadOnlyList<(string Phrase, string CommandId)> Load()
     {
-        if (Path is null || !File.Exists(Path)) return [];
-        try
-        {
-            return File.ReadAllLines(Path)
-                .Select(l => l.Split('\t'))
-                .Where(p => p.Length == 2 && p[0].Trim().Length > 0 && p[1].Trim().Length > 0)
-                .Select(p => (p[0].Trim(), p[1].Trim()))
-                .ToList();
-        }
-        catch (IOException)
-        {
-            return [];
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return [];
-        }
+        lock (_lock) return [.. _lines.Select(Parse).OfType<(string, string)>()];
     }
 
-    /// <summary>Adds one phrase to the file. False when it could not be written.</summary>
-    public bool Save(string phrase, string commandId)
+    /// <summary>Something in it changed. Raised on the thread that changed it.</summary>
+    public event Action? Changed;
+
+    /// <summary>Done when every change so far is in the file.</summary>
+    public Task Saved => _file?.Written ?? Task.CompletedTask;
+
+    /// <summary>Adds one phrase to the file.</summary>
+    public void Save(string phrase, string commandId)
     {
-        if (Path is null) return true;
-        try
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                if (System.IO.Path.GetDirectoryName(Path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
-                File.AppendAllLines(Path, [$"{phrase}\t{commandId}"]);
-            }
-            return true;
+            _lines.Add($"{phrase}\t{commandId}");
+            Write();
         }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
+        Changed?.Invoke();
     }
+
+    private void Write() => _file?.Write(string.Concat(_lines.Select(l => l + Environment.NewLine)));
+
+    private static (string Phrase, string CommandId)? Parse(string line) =>
+        line.Split('\t') is [var phrase, var id] && phrase.Trim() is { Length: > 0 } p && id.Trim() is { Length: > 0 } i ? (p, i) : null;
 }

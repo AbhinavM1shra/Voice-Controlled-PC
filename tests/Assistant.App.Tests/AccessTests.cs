@@ -279,7 +279,7 @@ public class AccessTests
             Assert.Equal("Name or word", Focused);
             Type("Sreelakshmi");
             Press(Key.Enter);
-            Assert.Equal("Sreelakshmi", main.View.Shell.App.Words[0].Text);
+            Assert.Equal("Sreelakshmi", main.View.Shell.App.YourWords.Now.Words[0].Text);
         });
     });
 

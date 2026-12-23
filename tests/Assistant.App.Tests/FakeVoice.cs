@@ -58,5 +58,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [new("Apps", [new("open <app>", ""), new("close window", "It asks first")]), new("Tips", [new("stop", "Stops what is running")])];
 
+    /// <summary>The real ones, but only in memory.</summary>
+    public IYourWords YourWords { get; init; } = new RealYourWords(new Voice.UserFiles(null), _ => { });
+
     public bool IsPretend => false;
 }

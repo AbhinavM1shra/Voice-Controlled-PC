@@ -41,7 +41,7 @@ internal static class ScreenList
         Main("settings/12-your-words-apps"),
         Main("settings/13-your-words-fixes"),
         Main("settings/14-your-words-my-phrases"),
-        new("settings/15-edit-a-word", 560, 560, () => new EditWordView { DataContext = new EditWordViewModel(new PretendApp().Words[1]) }),
+        new("settings/15-edit-a-word", 560, 560, () => new EditWordView { DataContext = EditWord(new PretendApp().YourWords) }),
         new("settings/16-change-gestures", 1280, 800, () => new GesturesView { DataContext = new GesturesViewModel(new PretendApp()) }),
         new("settings/17-about", 640, 560, () => new AboutView { DataContext = new AboutViewModel(new PretendApp()) }),
 
@@ -92,6 +92,8 @@ internal static class ScreenList
             if (name.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) name = name[..^ending.Length];
         return All.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static EditWordViewModel EditWord(PretendYourWords lists) => new(lists.Now.Words[1], lists);
 
     private static Screen Sheet(string name, double width, double height, Func<FrameworkElement>? draw) => new("controls/" + name, width, height, draw);
 

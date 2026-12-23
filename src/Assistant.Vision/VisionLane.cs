@@ -30,6 +30,8 @@ public sealed partial class VisionLane : IAsyncDisposable
     private LiveControls? _live;
     private Ticker? _mouse;
     private VisionEngine? _engine;
+    /// <summary>The file with the calibration; null: the user's own.</summary>
+    private readonly string? _profile;
     private LiveWindow? _window;
     private HeadPointerDriver? _head;
     private volatile IntentBus? _bus; // for the question open now (thumbs up and down)
@@ -43,9 +45,10 @@ public sealed partial class VisionLane : IAsyncDisposable
     /// <param name="clockOffset">The audio clock (word times) minus the app clock, ms; null when unknown.</param>
     /// <param name="root">The repository's top folder (the vision models are under it); the app's folder when null.</param>
     /// <param name="host">The program this runs in, when its own windows can be used by voice.</param>
-    public VisionLane(GestureFlag flag, GestureConfig config, VisionLog log, IClock clock, Func<double?> clockOffset, Action<string, bool> say, string? root = null, Assistant.Act.Platform.HostProgram? host = null)
+    public VisionLane(GestureFlag flag, GestureConfig config, VisionLog log, IClock clock, Func<double?> clockOffset, Action<string, bool> say, string? root = null, Assistant.Act.Platform.HostProgram? host = null, string? profile = null)
     {
         _root = root ?? AppContext.BaseDirectory;
+        _profile = profile;
         _host = host;
         Flag = flag;
         _config = config;
@@ -146,7 +149,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
         if (Flag.Head)
         {
-            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
+            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
             _head.CalibrationEnded += HeadCalibrated;
             _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
             // Step 9: the head pointer moves as soon as the face is done, before the hand models.

@@ -166,7 +166,8 @@ public class ThemeTests
     {
         var ours = typeof(App).Assembly.GetReferencedAssemblies().Select(a => a.Name!)
             .Where(n => n.StartsWith("Assistant", StringComparison.Ordinal) || n.StartsWith("VoicePc", StringComparison.Ordinal));
-        Assert.Equal(["Assistant.Engine", "Assistant.Theme"], ours.Order(StringComparer.Ordinal));
+        // The last two come with the engine: the user's words, and the microphones.
+        Assert.Subset(new HashSet<string> { "Assistant.Engine", "Assistant.Theme", "Assistant.Understand", "Assistant.Speech.VoicePc" }, ours.ToHashSet());
         Assert.DoesNotContain(typeof(ThemeManager).Assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("Assistant", StringComparison.Ordinal) || a.Name.StartsWith("VoicePc", StringComparison.Ordinal));
     }
 }

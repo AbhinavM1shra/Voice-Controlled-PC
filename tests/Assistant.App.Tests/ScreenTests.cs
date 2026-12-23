@@ -24,6 +24,7 @@ public class ScreenTests
         Assert.Equal(("out", 150), (pictures.Pictures, pictures.Percent));
         Assert.Equal(new Options(NoAct: true, NoModelServer: true), Options.Parse(["--no-act", "--no-slm-start"]));
         Assert.Equal(new Options(Pretend: true), Options.Parse(["--pretend"]));
+        Assert.Equal(new Options(UserFolder: "me"), Options.Parse(["--user-folder", "me"]));
         // One without a value between two that have one.
         var mixed = Options.Parse(["--screens", "out", "--pretend", "--scale", "150"]);
         Assert.Equal(("out", 150, true, null), (mixed.Pictures, mixed.Percent, mixed.Pretend, mixed.Error));

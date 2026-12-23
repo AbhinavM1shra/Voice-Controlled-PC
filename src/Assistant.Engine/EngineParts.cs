@@ -6,6 +6,7 @@ using Assistant.Act.Safety;
 using Assistant.Contracts;
 using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
+using Assistant.Understand.Files;
 using Assistant.Understand;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Config;
@@ -42,14 +43,14 @@ internal sealed class EngineParts
     public required Assistant.Vision.VisionLane? Vision { get; init; }
 
     /// <summary>The settings in data/, with the installed apps, the user's own words, and what the options change in them.</summary>
-    public static UnderstandData LoadSettings(VoiceOptions options, AppIndex apps, Action<string> print)
+    public static UnderstandData LoadSettings(VoiceOptions options, AppIndex apps, Action<string> print, UserFiles? files = null)
     {
         var data = UnderstandData.Load().WithApps(apps.Spoken);
         if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
         // Feedback experiment 1: dictation Block 7 would hold or drop as too unsure is typed, so the tester sees it (in red).
         if (options.Feedback) data = FeedbackLog.TypingUnsure(data);
         // 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".
-        var ownWords = new Assistant.Understand.Dictation.Formatting.UserVocabulary(Assistant.Understand.Dictation.Formatting.UserVocabulary.DefaultPath);
+        var ownWords = (files ?? new UserFiles(UserFile.DefaultFolder)).Words;
         data = data with { Formatting = data.Formatting with { User = ownWords } };
         if (ownWords.Problem is { } ownWordsProblem) print($"  Vocabulary: {ownWordsProblem}");
         return data;
@@ -72,7 +73,10 @@ internal sealed class EngineParts
         if (program is not null) apps = apps.With(program);
         stop.ThrowIfCancellationRequested();
         started.Starting = EngineProblemKind.BrokenSettings;
-        var data = LoadSettings(options, apps, print);
+        var files = engine.Host.Files ?? new UserFiles(UserFile.DefaultFolder);
+        // Stopped last, so what was learnt until then is in its file when the program ends.
+        started.Add("user files", () => new ValueTask(files.Saved));
+        var data = LoadSettings(options, apps, print, files);
         var assist = LanguageAssist.Create(data.Config.Slm);
         started.Add("model client", assist as IDisposable);
         started.Starting = EngineProblemKind.Other;
@@ -98,10 +102,9 @@ internal sealed class EngineParts
         // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
         var bus = started.Add("intent bus", new IntentBus(executor, clock));
         // Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
-        var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: new PersonalPhrases(PersonalPhrases.DefaultPath))
+        var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist, phrases: files.Phrases)
         {
-            History = new Assistant.Understand.Dictation.DictationHistory(data.Config.Dictation.History,
-                data.Config.Dictation.HistoryOnDisk ? Assistant.Understand.Dictation.DictationHistory.DefaultPath : null, data.Config.Dictation.HistoryDays),
+            History = files.HistoryFor(data.Config.Dictation),
         };
         // Block 6b also sees the volume and brightness, and can look for a control that is off screen.
         var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
@@ -109,7 +112,7 @@ internal sealed class EngineParts
         pipeline.Escalation.SystemStatus = status.Line;
         pipeline.Escalation.Search = screen;
         // Phase 1 (17 Dec 2026, slm.plan_cache, off by default): plans that ran to the end, on this PC only.
-        if (data.Config.Slm.PlanCache) pipeline.Escalation.Plans = new PlanCache(PlanCache.DefaultPath);
+        if (data.Config.Slm.PlanCache) pipeline.Escalation.Plans = new PlanCache(files.In(PlanCache.FileName));
 
         // Screen perception (16 Dec 2026): the OCR engine, NPU TextRecognizer when Windows serves it to this app, else Windows OCR.
         var (ocr, ocrNotes) = await Assistant.Perception.ScreenTextReaders.BestAsync(stop).ConfigureAwait(false);
@@ -188,7 +191,7 @@ internal sealed class EngineParts
         var vision = started.Add("gestures", options.Gesture.On ? StartVision() : null);
         started.Starting = EngineProblemKind.Other;
         var session = started.Add("session", new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, print, feed, ownConsole, feedback, tracker, ocr,
-            visionPhrases, vision, new Assistant.Perception.MarkedCapture()));
+            visionPhrases, vision, new Assistant.Perception.MarkedCapture()) { Pairs = files.Corrections });
         visionSession = session;
         session.ModeChanged += engine.OnMode;
         if (vision is not null)
@@ -232,7 +235,7 @@ internal sealed class EngineParts
         var cameraHotkey = started.Add("camera hotkey", vision is null ? null : MarkHotkey.Register(Hotkey.Parse(vision.Config.Hotkey), () => vision.HotkeyPressed()));
         // 20 Dec 2026: other apps' sound goes down while the user speaks. Never for a replayed file.
         var quietAudio = started.Add("other apps' sound", options.WavPath is not null || QuietAudioWhileSpeaking.IsOff(dictation) ? null
-            : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), QuietAudioWhileSpeaking.DefaultJournal, why => print($"  (other apps' sound: {why})")));
+            : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), files.In(QuietAudioWhileSpeaking.JournalName), why => print($"  (other apps' sound: {why})")));
         if (quietAudio is not null) speech.OnEvent += quietAudio.On;
         foreach (var note in speech.Notes) print($"  {note}");
         if (ownConsole is not null) print($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
@@ -366,7 +369,7 @@ internal sealed class EngineParts
                 .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
             return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,
                 () => speech.Clock.Ms(global::VoicePc.MonoClock.Now) - clock.NowMs,
-                (text, warning) => visionSession?.VisionSaid(text, warning), RepoRoot(), program);
+                (text, warning) => visionSession?.VisionSaid(text, warning), RepoRoot(), program, files.In(Assistant.Vision.ProfileStore.FileName));
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Media;
+using Assistant.App.Engine;
 
 namespace Assistant.App.ViewModels;
 
@@ -10,27 +11,20 @@ namespace Assistant.App.ViewModels;
 internal sealed record ActivityItem(string Title, string Help, bool IsDictation, string[] Buttons, string? Note = null);
 
 /// <summary>A name or word it should know.</summary>
-/// <param name="note">What else there is to say about it, such as "Heard wrong twice this week".</param>
-internal sealed class Word(string text, string kind, string sounds = "", string? note = null) : Observable
+internal sealed class WordRow(Word word) : ItemRow<Word>(word)
 {
     /// <summary>What a word can be.</summary>
     public static IReadOnlyList<string> Kinds { get; } = ["Name", "Place", "Work word", "Other"];
 
-    public string Text { get; private set; } = text;
+    public string Text => Item.Text;
 
-    public string Kind { get; private set; } = kind;
-
-    /// <summary>How it is said, when that is unusual; otherwise empty.</summary>
-    public string Sounds { get; private set; } = sounds;
-
-    public string Help => string.Join(". ", ((string?[])[Kind, Sounds.Length > 0 ? $"Sounds like “{Sounds}”" : null, note]).OfType<string>());
-
-    public void Change(string text, string kind, string sounds)
-    {
-        (Text, Kind, Sounds) = (text, kind, sounds);
-        // Null means: everything may be different.
-        Changed(null);
-    }
+    public string Help => string.Join(". ", ((string[])
+    [
+        Item.Kind,
+        Item.Sounds.Length > 0 ? $"Sounds like “{Item.Sounds.Replace(", ", "”, “", StringComparison.Ordinal)}”" : "",
+        Item.IsLearned ? "Learned from your corrections" : "",
+        Item.Note,
+    ]).Where(s => s.Length > 0));
 }
 
 /// <summary>A word it could learn, because it was corrected.</summary>

@@ -18,6 +18,7 @@ internal sealed class RealVoice : IVoice
 
     private readonly Func<VoiceSettings, Action<string>, VoiceEngine> _make;
     private readonly EngineTurn? _turn;
+    private readonly RealYourWords _yourWords;
     private readonly Lock _gate = new();
     private readonly Queue<string> _lines = new();
     private VoiceEngine _engine;
@@ -33,8 +34,10 @@ internal sealed class RealVoice : IVoice
 
     /// <param name="make">Makes an engine with these settings, which prints to what it is given. An engine starts once, so each start needs a new one.</param>
     /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
-    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null)
+    /// <param name="files">What the user has added and taught, for each engine and for our pages. Null in tests: only in memory.</param>
+    public RealVoice(Func<VoiceSettings, Action<string>, VoiceEngine> make, VoiceSettings settings, EngineTurn? turn = null, UserFiles? files = null)
     {
+        _yourWords = new RealYourWords(files ?? new UserFiles(null), Keep);
         (_make, _turn, _running, _wanted) = (make, turn, settings, settings);
         // From now on, so that a console that starts now finds it.
         _turn?.Take();
@@ -45,16 +48,18 @@ internal sealed class RealVoice : IVoice
     /// <summary>Call it on the thread of the windows.</summary>
     /// <param name="act">False: it understands and shows what it would do, and does nothing.</param>
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer)
+    /// <param name="folder">Where the user's own files are.</param>
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder)
     {
         RealVoice voice = null!;
         // Made on the thread of our windows.
         var ours = Dispatcher.CurrentDispatcher;
         var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
-        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window), settings, new EngineTurn(EngineProgram.App));
+        var files = new UserFiles(folder);
+        return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files), settings, new EngineTurn(EngineProgram.App), files);
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -63,7 +68,7 @@ internal sealed class RealVoice : IVoice
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
         if (s.FaceAndHands) options.Add("--gesture");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true }, new EngineHost { Print = print, Window = window });
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
         engine.ShowBar(s.IsBarShown);
         return engine;
@@ -178,6 +183,8 @@ internal sealed class RealVoice : IVoice
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [.. _engine.WhatCanISay().Select(g => new SayGroup(g.Title, [.. g.Items.Select(i => new SayItem(i.Words, i.Note))]))];
 
+    public IYourWords YourWords => _yourWords;
+
     public bool IsPretend => false;
 
     public Task StopAsync()
@@ -195,6 +202,7 @@ internal sealed class RealVoice : IVoice
                 await work.ConfigureAwait(false);
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 _turn?.Dispose();
+                await _yourWords.SavedAsync().ConfigureAwait(false);
             });
         }
     }
@@ -249,7 +257,7 @@ internal sealed class RealVoice : IVoice
             await StartAsync().ConfigureAwait(false);
             if (_engine is { State: EngineState.Failed, Problem: var problem } && _running.NeedsRestartFrom(before))
             {
-                lock (_gate) _wanted = _wanted with { IgnoreOthers = before.IgnoreOthers, FaceAndHands = before.FaceAndHands };
+                lock (_gate) _wanted = _wanted.StartedAs(before);
                 if (!Renew(Wanted)) return;
                 await StartAsync().ConfigureAwait(false);
                 back = new WentBack(_running, problem?.Text ?? "");

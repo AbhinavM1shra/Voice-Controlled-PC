@@ -13,8 +13,10 @@ public sealed class ProfileStore(string? path = null)
     private static readonly byte[] Entropy = "VoicePc vision profile v1"u8.ToArray();
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
+    public const string FileName = "vision-profile.dat";
+
     public string Path { get; } = path ?? System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "vision-profile.dat");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", FileName);
 
     public HeadProfile? Load()
     {

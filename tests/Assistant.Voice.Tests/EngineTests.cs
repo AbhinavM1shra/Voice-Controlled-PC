@@ -369,13 +369,13 @@ public class EngineTests
         try
         {
             var printed = new List<string>();
-            var engine = new VoiceEngine(new VoiceOptions { ModelsDir = empty.FullName, LogPath = null, StartSlm = false }, new EngineHost { Print = printed.Add });
+            var engine = new VoiceEngine(new VoiceOptions { ModelsDir = empty.FullName, LogPath = null, StartSlm = false }, new EngineHost { Print = printed.Add, Files = new UserFiles(null) });
             var missing = await Assert.ThrowsAsync<FileNotFoundException>(() => engine.StartAsync());
             Assert.Equal(EngineState.Failed, engine.State);
             Assert.Equal(EngineProblemKind.MissingModels, engine.Problem!.Kind);
             Assert.Contains("silero_vad.onnx", engine.Problem.Text);
             Assert.EndsWith(missing.Message, engine.Problem.Text);
-            Assert.Equal(["model client", "windows", "actions", "intent bus"], engine.Started.Started);
+            Assert.Equal(["user files", "model client", "windows", "actions", "intent bus"], engine.Started.Started);
             Assert.Equal(Enumerable.Reverse(engine.Started.Started), engine.Started.Stopped);
             Assert.Equal("Loading Blocks 1-4 (VAD and Parakeet; a few seconds)...", printed[^1]);
         }
@@ -394,7 +394,7 @@ public class EngineTests
         {
             var printed = new List<string>();
             var options = new VoiceOptions { WavPath = silence, LogPath = null, StartSlm = false, Act = false };
-            var engine = new VoiceEngine(options, new EngineHost { Print = printed.Add });
+            var engine = new VoiceEngine(options, new EngineHost { Print = printed.Add, Files = new UserFiles(null) });
             await engine.StartAsync();
             Assert.Equal((EngineState.Ready, null), (engine.State, engine.Problem));
             await engine.Parts.Session.DrainAsync();
@@ -437,7 +437,7 @@ public class EngineTests
             Assert.Single(printed, line => line.Contains("asked to pause", StringComparison.Ordinal));
 
             await engine.DisposeAsync();
-            Assert.Equal(["model client", "windows", "actions", "intent bus", "speech", "session", "model watch"], engine.Started.Started);
+            Assert.Equal(["user files", "model client", "windows", "actions", "intent bus", "speech", "session", "model watch"], engine.Started.Started);
             Assert.Equal(Enumerable.Reverse(engine.Started.Started), engine.Started.Stopped);
             Assert.Throws<InvalidOperationException>(() => engine.Parts);
             Assert.DoesNotContain(printed, line => line.Contains("did not stop", StringComparison.Ordinal));

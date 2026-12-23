@@ -74,8 +74,7 @@ public sealed class QuietAudioWhileSpeaking : IDisposable
         _thread.Start();
     }
 
-    public static string DefaultJournal => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", "quietened.json");
+    public const string JournalName = "quietened.json";
 
     /// <summary>Nothing in the settings needs this.</summary>
     public static bool IsOff(DictationConfig config) => config is { QuietAudio: Understand.Config.QuietAudio.Off, PauseMedia: false, KeepAwake: false };

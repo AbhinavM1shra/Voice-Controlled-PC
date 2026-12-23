@@ -16,6 +16,7 @@ internal sealed class LiveSettings
 
     private readonly SettingsFile _file;
     private readonly IVoice _voice;
+    private readonly IReadOnlyList<Part> _parts;
     private AppSettings _now;
     private VoiceNow _seen;
     private bool _following;
@@ -25,20 +26,13 @@ internal sealed class LiveSettings
         (_file, _voice, _now, _seen) = (file, voice, file.Start, voice.Now);
         Shown = new ConnectedSettings(_now);
         Shown.Appearance.PropertyChanged += (_, _) => Save(_now with { Appearance = Enum.Parse<Appearance>(Shown.Appearance.Selected.Name) });
-        foreach (var (setting, change) in ((Switch, Func<VoiceSettings, bool, VoiceSettings>)[])
+        _parts =
         [
-            (Shown.HandsFree, (s, on) => s with { HandsFree = on }),
-            (Shown.IgnoreOthers, (s, on) => s with { IgnoreOthers = on }),
-            (Shown.LongerRequests, (s, on) => s with { LongerRequests = on }),
-            (Shown.FaceAndHands, (s, on) => s with { FaceAndHands = on }),
-        ])
-            setting.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName != nameof(Switch.IsOn) || _following) return;
-                setting.Says = "";
-                Save(_now with { Voice = change(_now.Voice, setting.IsOn) });
-                _voice.Use(_now.Voice);
-            };
+            OnOff(Shown.HandsFree, s => s.HandsFree, (s, on) => s with { HandsFree = on }),
+            OnOff(Shown.IgnoreOthers, s => s.IgnoreOthers, (s, on) => s with { IgnoreOthers = on }),
+            OnOff(Shown.LongerRequests, s => s.LongerRequests, (s, on) => s with { LongerRequests = on }),
+            OnOff(Shown.FaceAndHands, s => s.FaceAndHands, (s, on) => s with { FaceAndHands = on }),
+        ];
         var window = Dispatcher.CurrentDispatcher;
         voice.Changed += () => window.BeginInvoke(Follow);
         file.Changed += () => window.BeginInvoke(() => ProblemChanged?.Invoke());
@@ -83,24 +77,54 @@ internal sealed class LiveSettings
             // While it starts there is no bar yet, and that is nobody's wish.
             if (now.IsBarShown != before.IsBarShown && now.IsRunning) voice = voice with { IsBarShown = now.IsBarShown };
             var wentBack = now.WentBack is { } back && !ReferenceEquals(back, before.WentBack) ? now.WentBack : null;
-            if (wentBack is not null) voice = voice with { IgnoreOthers = wentBack.To.IgnoreOthers, FaceAndHands = wentBack.To.FaceAndHands };
+            if (wentBack is not null) voice = voice.StartedAs(wentBack.To);
 
-            foreach (var (setting, was, isNow) in ((Switch, bool, bool)[])
-                [(Shown.IgnoreOthers, _now.Voice.IgnoreOthers, voice.IgnoreOthers), (Shown.FaceAndHands, _now.Voice.FaceAndHands, voice.FaceAndHands)])
+            foreach (var part in _parts)
             {
-                setting.CanChange = !now.IsRestarting;
-                setting.Says = wentBack is not null && was != isNow ? $"{AppInfo.Name} didn’t start with this {(was ? "on" : "off")}, so it’s {(isNow ? "on" : "off")} again. {wentBack.Why}".TrimEnd()
-                    : now.IsRestarting ? StartsAgain
-                    : setting.Says == StartsAgain ? "" : setting.Says;
-                setting.IsOn = isNow;
+                if (part.NeedsRestart)
+                {
+                    var setting = part.Shown;
+                    var (was, isNow) = (part.Words(_now.Voice), part.Words(voice));
+                    setting.CanChange = !now.IsRestarting;
+                    setting.Says = wentBack is not null && was != isNow ? $"{AppInfo.Name} didn’t start with {(setting is Switch ? "this " : "")}{was}, so it’s {isNow} again. {wentBack.Why}".TrimEnd()
+                        : now.IsRestarting ? StartsAgain
+                        : setting.Says == StartsAgain ? "" : setting.Says;
+                }
+                part.Show(voice);
             }
-            Shown.HandsFree.IsOn = voice.HandsFree;
             if (voice != _now.Voice) Save(_now with { Voice = voice });
         }
         finally
         {
             _following = false;
         }
+    }
+
+    /// <summary>One setting of the engine, and where it is on the pages.</summary>
+    /// <param name="Words">What it is set to, in words: "on", or "“F8”".</param>
+    /// <param name="Show">Shows what it is set to.</param>
+    /// <param name="NeedsRestart">It is only read when the engine starts.</param>
+    private sealed record Part(Setting Shown, Func<VoiceSettings, string> Words, Action<VoiceSettings> Show, bool NeedsRestart);
+
+    private Part OnOff(Switch shown, Func<VoiceSettings, bool> get, Func<VoiceSettings, bool, VoiceSettings> set)
+    {
+        shown.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) Use(shown, s => set(s, shown.IsOn));
+        };
+        return new Part(shown, s => get(s) ? "on" : "off", s => shown.IsOn = get(s), NeedsRestart(s => set(s, !get(s))));
+    }
+
+    // Asked of the settings themselves, which know it.
+    private static bool NeedsRestart(Func<VoiceSettings, VoiceSettings> change) => change(new VoiceSettings()).NeedsRestartFrom(new VoiceSettings());
+
+    /// <summary>The user has changed a setting.</summary>
+    private void Use(Setting shown, Func<VoiceSettings, VoiceSettings> change)
+    {
+        if (_following) return;
+        shown.Says = "";
+        Save(_now with { Voice = change(_now.Voice) });
+        _voice.Use(_now.Voice);
     }
 
     private void Save(AppSettings settings)

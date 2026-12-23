@@ -239,13 +239,7 @@ internal sealed class PretendApp
         new("Did nothing", "It heard “open no bad” and wasn’t sure, 3:14 pm", false, ["Teach it"]),
     ];
 
-    public ObservableCollection<Word> Words { get; } =
-    [
-        new("Priya", "Name"),
-        new("Bengaluru", "Place", "beng a loo roo"),
-        new("Karthik", "Name", note: "Heard wrong twice this week"),
-        new("ThinkPad", "Work word", note: "Always written with a capital P"),
-    ];
+    public PretendYourWords YourWords { get; } = new();
 
     public ObservableCollection<Suggestion> Suggestions { get; } = [new("Deepika", "You corrected this twice", "Name")];
 

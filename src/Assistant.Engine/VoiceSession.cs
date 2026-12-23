@@ -1672,7 +1672,8 @@ public sealed class VoiceSession : IAsyncDisposable
     // ---- After a dictation (20 Dec 2026) -----------------------------------------------------------
 
     private CorrectionWatch? _corrections;
-    private readonly CorrectionPairs _pairs = new(CorrectionPairs.DefaultPath);
+    /// <summary>The fixes seen so far.</summary>
+    public required CorrectionPairs Pairs { get; init; }
     private long _lastUserKey;
 
     /// <summary>How long a key can still keep Enter from being pressed (dictation.press_enter_in).</summary>
@@ -1715,7 +1716,7 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         var found = Corrections.Find(before, inserted, after);
         if (found.Count == 0) return;
-        foreach (var fix in _pairs.Record(found))
+        foreach (var fix in Pairs.Record(found))
         {
             if (!_data.Formatting.User.Add(fix.Term, [fix.Heard], learned: true)) continue;
             Print($"  (learnt a word from your corrections: \"vocabulary\" lists them)");
