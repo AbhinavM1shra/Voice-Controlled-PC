@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The full pipeline on the real desktop: microphone -> partner Blocks 1-4 -> Part 2 (Blocks 5-7)
+       -> Blocks 9 + 10. A library since 23 Dec 2026 (docs/ui-stage-2-brief.md), so that any program can run
+       it: Assistant.Voice is the console. The namespace is still Assistant.Voice. -->
+  <PropertyGroup>
+    <!-- 16 Dec 2026: a versioned Windows TFM for Assistant.Perception (Windows.Media.Ocr). -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Assistant.Voice</RootNamespace>
+    <!-- Block 6b: SlmServer's job object (LibraryImport). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Contracts\Assistant.Contracts.csproj" />
+    <ProjectReference Include="..\Assistant.Understand\Assistant.Understand.csproj" />
+    <ProjectReference Include="..\Assistant.Act\Assistant.Act.csproj" />
+    <!-- Screen perception (16 Dec 2026): window capture and OCR. -->
+    <ProjectReference Include="..\Assistant.Perception\Assistant.Perception.csproj" />
+    <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+    <!-- Feedback experiment 1 (- -feedback only): following dictated words in the document. -->
+    <ProjectReference Include="..\Assistant.Feedback\Assistant.Feedback.csproj" />
+    <!-- Block 11: the partner's status bar (a WPF library since 4a4537b), hosted in this process. -->
+    <ProjectReference Include="..\VoicePc.Bar\VoicePc.Bar.csproj" />
+    <!-- Vision lane (18 Dec 2026, - -gesture only): pointing, the head pointer and gestures. -->
+    <ProjectReference Include="..\Assistant.Vision.Core\Assistant.Vision.Core.csproj" />
+    <ProjectReference Include="..\Assistant.Vision\Assistant.Vision.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Block 6b: the model server the console starts when none answers (SlmServer). -->
+    <None Include="..\..\scripts\ovms-gpu.ps1" Link="scripts\ovms-gpu.ps1" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Assistant.Voice\AppIndex.cs" Link="Linked\AppIndex.cs" />
+    <Compile Include="..\Assistant.Engine\AppIndex.cs" Link="Linked\AppIndex.cs" />
   </ItemGroup>
 
 </Project>

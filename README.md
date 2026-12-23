@@ -441,11 +441,11 @@ A wrong name or value stops the start with a message saying which. The demo scri
 | 8 | Intent bus: the one door to acting | `Assistant.Contracts/IntentBus` |
 | 9 | Safety gate: run, ask first, or drop | `Assistant.Act/Safety` |
 | 10 | Does it, then checks that it happened; one retry on another path | `Assistant.Act` |
-| 11 | The Voice Island | `VoicePc.Bar`, `VoicePc.Feedback`, fed by `Assistant.Voice` |
-| 12 | Reads the window in front and the installed apps; the numbers overlay | `Assistant.Act/Platform/Windows`, `Assistant.Voice/AppIndex` |
+| 11 | The Voice Island | `VoicePc.Bar`, `VoicePc.Feedback`, fed by `Assistant.Engine` |
+| 12 | Reads the window in front and the installed apps; the numbers overlay | `Assistant.Act/Platform/Windows`, `Assistant.Engine/AppIndex` |
 | 12b | Screen capture and OCR | `Assistant.Perception` |
 
-`Assistant.Voice` is the program: it wires the blocks together. `Assistant.Feedback` is feedback
+`Assistant.Engine` wires the blocks together; `Assistant.Voice` is the program, a console on top of it. `Assistant.Feedback` is feedback
 mode's panel, hotkey, and tracking of dictated words in the document (used only with `--feedback`). `VoicePc.Core` holds the speech
 blocks' shared types, and `VoicePc.Routing` the app name index and focus tracking types.
 `Assistant.Vision.Core` (logic, no Windows calls) and `Assistant.Vision` (camera, models, cursor, overlay) are

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\Assistant.Contracts\Assistant.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Understand\Assistant.Understand.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
+    <ProjectReference Include="..\..\src\Assistant.Engine\Assistant.Engine.csproj" />
     <ProjectReference Include="..\..\src\Assistant.Voice\Assistant.Voice.csproj" />
     <!-- Feedback experiment 1 (15 Dec 2026): following dictated words in the document. -->
     <ProjectReference Include="..\..\src\Assistant.Feedback\Assistant.Feedback.csproj" />
