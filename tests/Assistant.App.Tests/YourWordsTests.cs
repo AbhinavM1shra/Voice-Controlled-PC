@@ -123,6 +123,47 @@ public sealed class YourWordsTests : IDisposable
     });
 
     [Fact]
+    public void Fixes_are_the_learned_sounds_and_can_be_undone() => Page((page, files) =>
+    {
+        files.Words.Add("Raunak", ["rownak", "ronak"], learned: true);
+        files.Words.Add("Karthik", ["car tick"]); // the user's own: it is on the other tab
+        files.Corrections.Record([new("Deepika", "dipika"), new("Priyanka", "prianka")]);
+        Wait(() => Fixes(page).Count == 4);
+        Assert.Equal(["rownak becomes Raunak", "ronak becomes Raunak", "prianka becomes Priyanka", "dipika becomes Deepika"], Fixes(page).Select(r => r.Title));
+        Assert.Equal(["Learned from your corrections", "You corrected this once"], Fixes(page).Select(r => r.Help).Distinct());
+        // It can be removed, not turned off, and the card that is not true is gone.
+        Assert.DoesNotContain(Look.All<CheckBox>(page), c => c.IsVisible);
+        Assert.DoesNotContain(Look.All<Card>(page), c => c is { Title: "Never changes", IsVisible: true });
+
+        Click(Look.All<Button>(page).Where(b => Equals(b.Content, "Always do this")).ElementAt(1));
+        Wait(() => Fixes(page)[0].Title == "dipika becomes Deepika" && Fixes(page).Count == 4);
+        Click(Remove("prianka becomes Priyanka"));
+        Click(Remove("ronak becomes Raunak"));
+        Click(Remove("rownak becomes Raunak"));
+        Wait(() => Fixes(page).Count == 1);
+        Assert.Equal(["Karthik", "Deepika"], files.Words.Terms.Select(t => t.Term)); // Raunak was only learned
+        Assert.Empty(files.Corrections.All);
+
+        Button Remove(string title) => Look.All<Button>(page).Single(b => NameOf(b) == $"Remove {title}");
+        static List<SettingsRow> Fixes(DependencyObject page) => Suggested(page);
+    }, "settings/13-your-words-fixes");
+
+    [Fact]
+    public void A_phrase_says_what_it_does_and_can_go() => Page((page, files) =>
+    {
+        files.Phrases.Save("start new number list", "list_start_numbered");
+        files.Phrases.Save("do something old", "no_such_command");
+        Wait(() => Phrases().Count == 2);
+        Assert.Equal(("“do something old”", "Does nothing now, because that command is gone"), (Phrases()[0].Title, Phrases()[0].Help));
+        Assert.Equal(("“start new number list”", "Does the same as “start numbered list”"), (Phrases()[1].Title, Phrases()[1].Help));
+        Click(Look.All<Button>(page).Single(b => NameOf(b) == "Remove “start new number list”"));
+        Wait(() => Phrases().Count == 1);
+        Assert.Equal([("do something old", "no_such_command")], files.Phrases.Load());
+
+        List<SettingsRow> Phrases() => [.. Look.All<SettingsRow>(page).Where(r => r.DataContext is PhraseRow)];
+    }, "settings/14-your-words-my-phrases");
+
+    [Fact]
     public void A_list_is_shown_first_and_added_after_a_yes() => Page((page, files) =>
     {
         files.Words.Add("Karthik", []);

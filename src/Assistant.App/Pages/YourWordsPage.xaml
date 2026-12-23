@@ -83,7 +83,7 @@
         <Button Style="{DynamicResource Button.Secondary}" Content="Add an app" app:NotYet.Tip="True" />
       </t:Stack>
     </TabItem>
-    <TabItem Header="Fixes" app:Later.IsHidden="True">
+    <TabItem Header="Fixes">
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="It learned these from your corrections. Remove any that are wrong." TextWrapping="Wrap" />
         <t:Card Title="Changes these for you">
@@ -92,7 +92,7 @@
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
                   <t:Controls>
-                    <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Use.IsOn}" />
+                    <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Use.IsOn}" app:Row.IsThere="{Binding DataContext.IsPretend, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                     <Button Style="{DynamicResource Button.Remove}" AutomationProperties.Name="{Binding Title, StringFormat=Remove {0}}" Command="{Binding DataContext.RemoveFix, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                   </t:Controls>
                 </t:SettingsRow>
@@ -106,7 +106,7 @@
               <DataTemplate>
                 <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
                   <t:Controls>
-                    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Always do this" app:NotYet.Tip="True" />
+                    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Always do this" t:Keys.KeepsPlace="True" app:NotYet.WithoutCommand="True" Command="{Binding DataContext.AlwaysDoThis, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                     <Button Style="{DynamicResource Button.Remove}" AutomationProperties.Name="{Binding Title, StringFormat=Remove {0}}" Command="{Binding DataContext.StopLearning, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                   </t:Controls>
                 </t:SettingsRow>
@@ -114,7 +114,8 @@
             </ItemsControl.ItemTemplate>
           </t:Repeater>
         </t:Card>
-        <t:Card Title="Never changes">
+        <!-- Not true in the real app: nothing checks how sure it was. -->
+        <t:Card Title="Never changes" app:Later.IsHidden="True">
           <t:RowList>
             <t:SettingsRow Title="Real words are only changed when it’s sure" Help="So “Ramon” stays “Ramon” if you add him to your words">
               <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always on" />
@@ -123,7 +124,7 @@
         </t:Card>
       </t:Stack>
     </TabItem>
-    <TabItem Header="My phrases" app:Later.IsHidden="True" MinWidth="{DynamicResource Size.TabWide}">
+    <TabItem Header="My phrases" MinWidth="{DynamicResource Size.TabWide}">
       <t:Stack Gap="{DynamicResource Gap.Page}">
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Things you said yes to. It won’t ask about these again." TextWrapping="Wrap" />
         <t:Card Title="Your way of saying things">

@@ -117,11 +117,22 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         if (_router.Tolerant is { } tolerant)
         {
             // Saved phrases obey today's commands.yaml: one that now reads like another command is skipped.
-            foreach (var (phrase, commandId) in _phrases.Load()) tolerant.Learn(phrase, commandId);
+            _phrasesSeen = _phrases.Version;
+            tolerant.LearnOnly(_phrases.Load());
         }
     }
 
     private readonly PersonalPhrases _phrases;
+    private int _phrasesSeen;
+
+    /// <summary>The user has removed one of their phrases, on the page of the app: it is not a command any more from the next sentence on.</summary>
+    private void FollowPhrases()
+    {
+        var version = _phrases.Version; // read first: a change meanwhile is seen the next time
+        if (version == _phrasesSeen) return;
+        _phrasesSeen = version;
+        _router.Tolerant?.LearnOnly(_phrases.Load());
+    }
 
     /// <summary>Intent args on a near miss (layer 2): the wording and command a yes teaches (<see cref="Learn"/>).</summary>
     public const string LearnPhraseArg = "learn_phrase";
@@ -606,6 +617,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     private List<StepResult> Steps(SpeechResult speech, ScreenSnapshot screen)
     {
+        FollowPhrases();
         State.Observe(screen);
         // The list Part 2 started in this field, when the screen model cannot see it (2026-12-09).
         screen = State.WithTrackedList(screen);

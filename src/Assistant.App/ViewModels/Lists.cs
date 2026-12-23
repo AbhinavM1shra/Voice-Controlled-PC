@@ -27,7 +27,7 @@ internal sealed class WordRow(Word word) : ItemRow<Word>(word)
     ]).Where(s => s.Length > 0));
 }
 
-/// <summary>A word it could learn, because it was corrected.</summary>
+/// <summary>A mistake it corrects by itself, or could learn to.</summary>
 internal sealed class CorrectionRow(Correction correction) : ItemRow<Correction>(correction)
 {
     public string Text => Item.Right;
@@ -35,6 +35,9 @@ internal sealed class CorrectionRow(Correction correction) : ItemRow<Correction>
     public string Title => $"{Item.Wrong} becomes {Item.Right}";
 
     public string Help => Item.Help;
+
+    /// <summary>Only drawn: a fix can be removed, not turned off.</summary>
+    public Switch Use { get; } = new(true);
 }
 
 /// <summary>An app and the short name that opens it.</summary>
@@ -46,18 +49,12 @@ internal sealed record AppName(string Name, string Say, string Color)
     public string Help => $"Say “{Say}”";
 }
 
-/// <summary>A mistake it corrects by itself, or is still learning to.</summary>
-internal sealed record Fix(string Wrong, string Right, string Help)
-{
-    public string Title => $"{Wrong} becomes {Right}";
-
-    public Switch Use { get; } = new(true);
-}
-
 /// <summary>Another way to say a command, that the user said yes to.</summary>
-internal sealed record Phrase(string Say, string Does)
+internal sealed class PhraseRow(Phrase phrase) : ItemRow<Phrase>(phrase)
 {
-    public string Title => $"“{Say}”";
+    public string Title => $"“{Item.Say}”";
+
+    public string Does => Item.Does;
 }
 
 /// <summary>A face or hand gesture that can be turned off.</summary>

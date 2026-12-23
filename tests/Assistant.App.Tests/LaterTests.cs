@@ -37,7 +37,7 @@ public sealed class LaterTests : IDisposable
     [Theory]
     [InlineData("settings/01-home", "")]
     [InlineData("settings/03-features", "Longer requests|Face and hands")]
-    [InlineData("settings/06-your-words", "Words|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
+    [InlineData("settings/06-your-words", "Words|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]
     [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Sounds|Windows|Light|Dark")]
     public void Of_the_other_pages_only_what_is_connected_works(string screen, string works) => Real(screen, stage =>

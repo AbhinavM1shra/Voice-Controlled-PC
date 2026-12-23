@@ -15,6 +15,7 @@ public sealed class PersonalPhrases
     private readonly UserFile? _file;
     /// <summary>The file's own lines: also those that are not a phrase stay in it.</summary>
     private readonly List<string> _lines = [];
+    private int _version;
 
     /// <param name="path">The file; null keeps phrases in memory only (tests).</param>
     public PersonalPhrases(string? path)
@@ -39,6 +40,9 @@ public sealed class PersonalPhrases
         lock (_lock) return [.. _lines.Select(Parse).OfType<(string, string)>()];
     }
 
+    /// <summary>Goes up at every change, so that a running pipeline knows when to look again.</summary>
+    public int Version => Volatile.Read(ref _version);
+
     /// <summary>Something in it changed. Raised on the thread that changed it.</summary>
     public event Action? Changed;
 
@@ -56,7 +60,23 @@ public sealed class PersonalPhrases
         Changed?.Invoke();
     }
 
-    private void Write() => _file?.Write(string.Concat(_lines.Select(l => l + Environment.NewLine)));
+    /// <summary>Forgets a phrase. False: it is not there.</summary>
+    public bool Remove(string phrase)
+    {
+        lock (_lock)
+        {
+            if (_lines.RemoveAll(l => Parse(l)?.Phrase.Equals(phrase, StringComparison.OrdinalIgnoreCase) == true) == 0) return false;
+            Write();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    private void Write()
+    {
+        Interlocked.Increment(ref _version);
+        _file?.Write(string.Concat(_lines.Select(l => l + Environment.NewLine)));
+    }
 
     private static (string Phrase, string CommandId)? Parse(string line) =>
         line.Split('\t') is [var phrase, var id] && phrase.Trim() is { Length: > 0 } p && id.Trim() is { Length: > 0 } i ? (p, i) : null;

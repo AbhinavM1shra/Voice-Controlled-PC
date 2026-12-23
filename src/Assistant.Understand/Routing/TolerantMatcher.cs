@@ -250,6 +250,20 @@ public sealed class TolerantMatcher
         return true;
     }
 
+    /// <summary>The user does not want this phrase any more: it is asked about again, or typed. False: it was not learned.</summary>
+    public bool Forget(string phrase)
+    {
+        lock (_lock) return _learned.Remove(Key(RouterMode.Normal, Canonical([phrase])));
+    }
+
+    /// <summary>Learns these and forgets all others. One that now reads like another command is skipped.</summary>
+    public void LearnOnly(IReadOnlyList<(string Phrase, string CommandId)> phrases)
+    {
+        var wanted = phrases.Select(p => Canonical([p.Phrase])).ToHashSet(StringComparer.Ordinal);
+        foreach (var phrase in Learned.Keys.Where(p => !wanted.Contains(p))) Forget(phrase);
+        foreach (var (phrase, commandId) in phrases) Learn(phrase, commandId);
+    }
+
     /// <summary>The learned phrases: canonical phrase -> command id.</summary>
     public IReadOnlyDictionary<string, string> Learned
     {

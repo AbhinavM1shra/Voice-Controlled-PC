@@ -210,4 +210,24 @@ public class TolerantMatchingTests(ITestOutputHelper output)
             File.Delete(path);
         }
     }
+
+    /// <summary>Stage 4 of the new UI: a phrase removed on the page is no command any more, while it runs.</summary>
+    [Fact]
+    public void A_removed_phrase_is_asked_about_again()
+    {
+        var phrases = new PersonalPhrases(null);
+        phrases.Save("start new number list", "list_start_numbered");
+        var (kept, removed) = (Pipeline(), Pipeline());
+        Assert.Null(Say(kept).Args[UnderstandPipeline.TypeOrDoArg]);
+        Assert.True(phrases.Remove("Start new number list"));
+        Assert.False(phrases.Remove("start new number list"));
+        Assert.NotNull(Say(removed).Args[UnderstandPipeline.TypeOrDoArg]);
+        var added = Pipeline();
+        phrases.Save("start new number list", "list_start_numbered");
+        Assert.Null(Say(added).Args[UnderstandPipeline.TypeOrDoArg]);
+
+        // One for each sentence: a list that was started changes what the next one means.
+        UnderstandPipeline Pipeline() => new(Run.Data, new Contracts.Examples.ScriptedClock(10_000), phrases: phrases);
+        Intent Say(UnderstandPipeline pipeline) => pipeline.ProcessAll(new FakeSpeechSource(new Contracts.Examples.ScriptedClock(10_000), 1).Parse("start a new numbered list | 0.95"), new Run(FakeApp.Word).Screen.Current).Single().intent!;
+    }
 }

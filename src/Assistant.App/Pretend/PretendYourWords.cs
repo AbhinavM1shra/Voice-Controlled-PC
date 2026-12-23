@@ -12,7 +12,10 @@ internal sealed class PretendYourWords : IYourWords
         new("Karthik", Kind: "Name", Note: "Heard wrong twice this week"),
         new("ThinkPad", Kind: "Work word", Note: "Always written with a capital P"),
     ],
-    [new("Dipika", "Deepika", "You corrected this twice", "Name")]);
+    [new("Dipika", "Deepika", "You corrected this twice", "Name")],
+    [new("Ramon", "Rahul", "You fixed this 3 times"), new("Preyavi", "Priya", "You fixed this 3 times")],
+    [new("Buddha", "B402", "You fixed this once")],
+    [new("Start a new numbered list", "Starts a numbered list"), new("Make it louder", "Turns the volume up")]);
 
     public event Action? Changed;
 
@@ -36,7 +39,19 @@ internal sealed class PretendYourWords : IYourWords
 
     public void Forget(Correction correction)
     {
-        Now = Now with { Corrections = [.. Now.Corrections.Where(c => c != correction)] };
+        Now = Now with { Corrections = [.. Now.Corrections.Where(c => c != correction)], Learning = [.. Now.Learning.Where(c => c != correction)] };
+        Changed?.Invoke();
+    }
+
+    public void Undo(Correction fix)
+    {
+        Now = Now with { Fixes = [.. Now.Fixes.Where(f => f != fix)] };
+        Changed?.Invoke();
+    }
+
+    public void Remove(Phrase phrase)
+    {
+        Now = Now with { Phrases = [.. Now.Phrases.Where(p => p != phrase)] };
         Changed?.Invoke();
     }
 

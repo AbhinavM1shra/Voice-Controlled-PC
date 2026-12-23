@@ -1,3 +1,4 @@
+using Assistant.Understand;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Dictation.Formatting;
 using Assistant.Voice;
@@ -10,6 +11,8 @@ internal sealed class RealYourWords : IYourWords
     private readonly UserFiles _files;
     private readonly Action<string> _note;
     private readonly Lock _gate = new();
+    /// <summary>The commands. They are read once, the first time they are needed.</summary>
+    private readonly Lazy<UnderstandData> _data = new(() => UnderstandData.Load());
     private Task _work = Task.CompletedTask;
     private YourLists _now = YourLists.Empty;
     private bool _looks;
@@ -51,6 +54,10 @@ internal sealed class RealYourWords : IYourWords
     });
 
     public void Forget(Correction correction) => Do(() => _files.Corrections.Forget(correction.Right, correction.Wrong));
+
+    public void Undo(Correction fix) => Do(() => _files.Words.RemoveSpelling(fix.Right, fix.Wrong));
+
+    public void Remove(Phrase phrase) => Do(() => _files.Phrases.Remove(phrase.Say));
 
     // Not one after another with the rest: a file can be on a slow drive.
     public Task<WordList> ReadAsync(string path) => Task.Run(() =>
@@ -117,12 +124,18 @@ internal sealed class RealYourWords : IYourWords
     private YourLists Read()
     {
         var terms = _files.Words.Terms;
-        return new YourLists([.. terms.Reverse().Select(AsWord)],
-            [.. _files.Corrections.All.Where(c => c.Count < CorrectionPairs.SeenToLearn && !IsLearned(c)).Select(c => new Correction(c.Heard, c.Term, "You corrected this once"))],
+        Correction[] once = [.. _files.Corrections.All.Where(c => c.Count < CorrectionPairs.SeenToLearn && !IsLearned(c)).Select(c => new Correction(c.Heard, c.Term, "You corrected this once"))];
+        return new YourLists([.. terms.Reverse().Select(AsWord)], once,
+            [.. terms.Reverse().Where(t => t.Learned).SelectMany(t => t.SoundsLike.Select(s => new Correction(s, t.Term, "Learned from your corrections")))], once,
+            [.. _files.Phrases.Load().Reverse().DistinctBy(p => p.Phrase, StringComparer.OrdinalIgnoreCase).Select(p => new Phrase(p.Phrase, DoesTheSameAs(p.CommandId)))],
             _files.Words.Problem is null ? null : $"Your words could not be read, so this list starts empty. When you add one, the old file is kept as {UserVocabulary.FileName}.bad.");
 
         bool IsLearned(CorrectionPairs.Seen c) => terms.Any(t => t.Term.Equals(c.Term, StringComparison.OrdinalIgnoreCase) && t.SoundsLike.Contains(c.Heard, StringComparer.OrdinalIgnoreCase));
     }
+
+    // The command's own words say best what it does, and they are always right.
+    private string DoesTheSameAs(string commandId) => _data.Value.Commands.Commands.FirstOrDefault(c => c.Id == commandId) is { Patterns: [var pattern, ..] }
+        ? $"Does the same as “{pattern.Text}”" : "Does nothing now, because that command is gone";
 
     private static Word AsWord(UserTerm term) => new(term.Term, string.Join(", ", term.SoundsLike), term.Learned);
 

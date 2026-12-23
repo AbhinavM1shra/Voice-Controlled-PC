@@ -29,9 +29,10 @@ internal sealed class YourWordsViewModel : Observable
             SaveCopy = new RelayCommand<DependencyObject>(SaveList);
         }
         RemoveApp = RemoveFrom.List(Apps);
-        RemoveFix = RemoveFrom.List(Fixes);
-        StopLearning = RemoveFrom.List(Learning);
-        RemovePhrase = RemoveFrom.List(Phrases);
+        RemoveFix = new RelayCommand<CorrectionRow>(f => lists.Undo(f.Item));
+        AlwaysDoThis = lists.IsPretend ? null : new RelayCommand<CorrectionRow>(c => lists.Learn(c.Item));
+        StopLearning = new RelayCommand<CorrectionRow>(c => lists.Forget(c.Item));
+        RemovePhrase = new RelayCommand<PhraseRow>(p => lists.Remove(p.Item));
         var window = Dispatcher.CurrentDispatcher;
         lists.Changed += () =>
         {
@@ -51,6 +52,9 @@ internal sealed class YourWordsViewModel : Observable
         get => _tab;
         set => Set(ref _tab, value);
     }
+
+    /// <summary>What is only drawn is there, too: the switches that turn a fix off.</summary>
+    public bool IsPretend => _lists.IsPretend;
 
     // Words
 
@@ -120,15 +124,20 @@ internal sealed class YourWordsViewModel : Observable
 
     public ICommand RemoveApp { get; }
 
-    public ObservableCollection<Fix> Fixes => _app.Fixes;
+    /// <summary>What it changes by itself.</summary>
+    public ObservableCollection<CorrectionRow> Fixes { get; } = [];
 
     public ICommand RemoveFix { get; }
 
-    public ObservableCollection<Fix> Learning => _app.Learning;
+    /// <summary>What it would do from the next time on.</summary>
+    public ObservableCollection<CorrectionRow> Learning { get; } = [];
+
+    /// <summary>Learns it now; null with pretend data.</summary>
+    public ICommand? AlwaysDoThis { get; }
 
     public ICommand StopLearning { get; }
 
-    public ObservableCollection<Phrase> Phrases => _app.Phrases;
+    public ObservableCollection<PhraseRow> Phrases { get; } = [];
 
     public ICommand RemovePhrase { get; }
 
@@ -138,8 +147,13 @@ internal sealed class YourWordsViewModel : Observable
     private void Follow()
     {
         Words.Follow(_lists.Now.Words, w => w.Text, w => new WordRow(w));
-        Suggestions.Follow(_lists.Now.Corrections, c => c.Wrong + "=" + c.Right, c => new CorrectionRow(c));
+        Suggestions.Follow(_lists.Now.Corrections, Key, c => new CorrectionRow(c));
+        Fixes.Follow(_lists.Now.Fixes, Key, c => new CorrectionRow(c));
+        Learning.Follow(_lists.Now.Learning, Key, c => new CorrectionRow(c));
+        Phrases.Follow(_lists.Now.Phrases, p => p.Say, p => new PhraseRow(p));
         Changed(nameof(Problem));
+
+        static string Key(Correction c) => c.Wrong + "=" + c.Right;
     }
 
     private async void AddNewWord()

@@ -3,10 +3,13 @@ namespace Assistant.App.Engine;
 /// <summary>What the user has added and taught, as it is at one moment.</summary>
 /// <param name="Words">The last one added first.</param>
 /// <param name="Corrections">What the user has corrected once, and is not learned yet. The last one first.</param>
+/// <param name="Fixes">What it changes by itself, because it learned that from the user's corrections.</param>
+/// <param name="Learning">What it would learn when it is corrected once more. In the real app the same as <paramref name="Corrections"/>.</param>
+/// <param name="Phrases">Other ways to say a command. The last one first.</param>
 /// <param name="Problem">Why a file of theirs could not be read; null: nothing is wrong.</param>
-internal sealed record YourLists(IReadOnlyList<Word> Words, IReadOnlyList<Correction> Corrections, string? Problem = null)
+internal sealed record YourLists(IReadOnlyList<Word> Words, IReadOnlyList<Correction> Corrections, IReadOnlyList<Correction> Fixes, IReadOnlyList<Correction> Learning, IReadOnlyList<Phrase> Phrases, string? Problem = null)
 {
-    public static YourLists Empty { get; } = new([], []);
+    public static YourLists Empty { get; } = new([], [], [], [], []);
 }
 
 /// <summary>A name or word it should know.</summary>
@@ -22,6 +25,10 @@ internal sealed record Word(string Text, string Sounds = "", bool IsLearned = fa
 /// <param name="Help">What there is to say about it.</param>
 /// <param name="Kind">What the word is. Only pretend data has it.</param>
 internal sealed record Correction(string Wrong, string Right, string Help, string Kind = "");
+
+/// <summary>Another way to say a command, that the user said yes to.</summary>
+/// <param name="Does">What it does, in plain words.</param>
+internal sealed record Phrase(string Say, string Does);
 
 /// <summary>What is in a file with a list of words.</summary>
 /// <param name="New">What can be added.</param>
@@ -60,6 +67,11 @@ internal interface IYourWords
 
     /// <summary>Forgets a correction, as if it had not been made.</summary>
     void Forget(Correction correction);
+
+    /// <summary>It no longer changes this by itself. A word that was only learned for it goes, too.</summary>
+    void Undo(Correction fix);
+
+    void Remove(Phrase phrase);
 
     /// <summary>Looks into a file with a list of words. Nothing is added.</summary>
     Task<WordList> ReadAsync(string path);

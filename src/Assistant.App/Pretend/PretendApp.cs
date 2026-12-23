@@ -249,20 +249,6 @@ internal sealed class PretendApp
         new("Chrome", "browser", "#0b6a5b"),
     ];
 
-    public ObservableCollection<Fix> Fixes { get; } =
-    [
-        new("Ramon", "Rahul", "You fixed this 3 times"),
-        new("Preyavi", "Priya", "You fixed this 3 times"),
-    ];
-
-    public ObservableCollection<Fix> Learning { get; } = [new("Buddha", "B402", "You fixed this once")];
-
-    public ObservableCollection<Phrase> Phrases { get; } =
-    [
-        new("Start a new numbered list", "Starts a numbered list"),
-        new("Make it louder", "Turns the volume up"),
-    ];
-
     public IReadOnlyList<Gesture> FaceSigns { get; } =
     [
         new("Smile", "Start listening", true),
