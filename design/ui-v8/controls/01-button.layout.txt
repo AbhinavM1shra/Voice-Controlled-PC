@@ -1,0 +1,20 @@
+Button  (444 x 168)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Button [0,0 444x168]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Type=Primary, Size=Medium, Theme=Light [32,32 67x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20
+    "Label" [48,42.5 35x18.9]  Text.Label, Primary.OnPrimary
+  Type=Primary, Size=Small, Theme=Light [123,32 54.6x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 20
+    "Label" [135,39.9 30.6x16.2]  Text.HelperBold, Primary.OnPrimary
+  Type=Secondary, Size=Medium, Theme=Light [32,96 67x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20
+    "Label" [48,106.5 35x18.9]  Text.Label, Text.Primary
+  Type=Secondary, Size=Small, Theme=Light [123,96 54.6x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20
+    "Label" [135,103.9 30.6x16.2]  Text.HelperBold, Text.Primary
+  Type=Primary, Size=Medium, Theme=Dark [254,32 67x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20
+    "Label" [270,42.5 35x18.9]  Text.Label, Primary.OnPrimary
+  Type=Primary, Size=Small, Theme=Dark [345,32 54.6x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 20
+    "Label" [357,39.9 30.6x16.2]  Text.HelperBold, Primary.OnPrimary
+  Type=Secondary, Size=Medium, Theme=Dark [254,96 67x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20
+    "Label" [270,106.5 35x18.9]  Text.Label, Text.Primary
+  Type=Secondary, Size=Small, Theme=Dark [345,96 54.6x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20
+    "Label" [357,103.9 30.6x16.2]  Text.HelperBold, Text.Primary

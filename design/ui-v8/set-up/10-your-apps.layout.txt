@@ -1,0 +1,93 @@
+10 Your apps  (960 x 760)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+10 Your apps [0,0 960x760]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 960x32]  the same as in set-up/01-welcome
+  Page [0,32 960x656]  column, gap 32, pad 32 0 24 0, centred across, fills width, fills height
+    Where you are [200,64 560x48.2]  row
+      Start [200,64 112x48.2]  column, gap 8, centred across
+        Dot and line [200,64 112x24]
+          Line [256,75 56x2]  fill Primary.Base
+          Done [248,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [250,70 12x12]  Primary.OnPrimary
+        "Start" [242.2,96 27.6x16.2]  Text.Helper, Text.Tertiary
+      Make it yours [312,64 112x48.2]  column, gap 8, centred across
+        Dot and line [312,64 112x24]
+          Line [312,75 56x2]  fill Primary.Base
+          Line [368,75 56x2]  fill Border.Default
+          Now [356,64 24x24]  row, centred along, centred across, fill Surface.Canvas, border 2 Primary.Base, corner 12
+            "2" [364.4,68.8 7.2x14.4]  Text.Number, Primary.Base
+        "Make it yours" [329.8,96 76.4x16.2]  Text.HelperBold, Text.Primary
+      Allow and test [424,64 112x48.2]  column, gap 8, centred across
+        Dot and line [424,64 112x24]
+          Line [424,75 56x2]  fill Border.Default
+          Line [480,75 56x2]  fill Border.Default
+          Later [472,68 16x16]  fill Border.Default
+        "Allow and test" [440.3,96 79.4x16.2]  Text.Helper, Text.Tertiary
+      Practise [536,64 112x48.2]  column, gap 8, centred across
+        Dot and line [536,64 112x24]
+          Line [536,75 56x2]  fill Border.Default
+          Line [592,75 56x2]  fill Border.Default
+          Later [584,68 16x16]  fill Border.Default
+        "Practise" [569.7,96 44.6x16.2]  Text.Helper, Text.Tertiary
+      Finish [648,64 112x48.2]  column, gap 8, centred across
+        Dot and line [648,64 112x24]
+          Line [648,75 56x2]  fill Border.Default
+          Later [696,68 16x16]  fill Border.Default
+        "Finish" [687.9,96 32.3x16.2]  Text.Helper, Text.Tertiary
+    Column [200,144.2 560x426.9]  column, gap 20, centred across
+      Heading [200,144.2 560x72]  column, gap 8, pad 0 0 4 0, fills width
+        "Apps you use most" [200,144.2 560x38.4]  Text.Greeting, Text.Primary, center, fills width
+        "Give any of them a short name to say." [200,190.6 560x21.6]  Text.Subject, Text.Secondary, center, fills width
+      Row [200,236.2 560x68]  row, gap 12, fills width
+        App / Outlook [200,236.2 274x68]  row, gap 12, pad 14 16 14 16, centred across, fill Surface.Container, border 2 Primary.Base, corner 16, fills width
+          Outlook icon [216,250.2 40x40]  row, centred along, centred across, fill #005eb0, corner 10
+            "O" [228,256.7 16x27]  Text.Title, white
+          Words [268,251.6 154x37.1]  column, gap 2, fills width
+            "Outlook" [268,251.6 154x18.9]  Text.Label, Text.Primary, fills width
+            "Say “mail”" [268,272.5 154x16.2]  Text.Helper, Text.Secondary, fills width
+          Icon.CheckCircleFilled [434,258.2 24x24]  Primary.Base
+        App / Word [486,236.2 274x68]  row, gap 12, pad 14 16 14 16, centred across, fill Surface.Container, border 2 Primary.Base, corner 16, fills width
+          Word icon [502,250.2 40x40]  row, centred along, centred across, fill #394edb, corner 10
+            "W" [512,256.7 19.9x27]  Text.Title, white
+          Words [554,251.6 154x37.1]  column, gap 2, fills width
+            "Word" [554,251.6 154x18.9]  Text.Label, Text.Primary, fills width
+            "Say “Word”" [554,272.5 154x16.2]  Text.Helper, Text.Secondary, fills width
+          Icon.CheckCircleFilled [720,258.2 24x24]  Primary.Base
+      Row [200,324.2 560x68]  row, gap 12, fills width
+        App / Teams [200,324.2 274x68]  row, gap 12, pad 14 16 14 16, centred across, fill Surface.Container, border 2 Primary.Base, corner 16, fills width
+          Teams icon [216,338.2 40x40]  row, centred along, centred across, fill #6d35e0, corner 10
+            "T" [230,344.7 11.9x27]  Text.Title, white
+          Words [268,339.6 154x37.1]  column, gap 2, fills width
+            "Teams" [268,339.6 154x18.9]  Text.Label, Text.Primary, fills width
+            "Say “Teams”" [268,360.5 154x16.2]  Text.Helper, Text.Secondary, fills width
+          Icon.CheckCircleFilled [434,346.2 24x24]  Primary.Base
+        App / Chrome [486,324.2 274x68]  row, gap 12, pad 14 16 14 16, centred across, fill Surface.Container, border 2 Primary.Base, corner 16, fills width
+          Chrome icon [502,338.2 40x40]  row, centred along, centred across, fill #0b6a5b, corner 10
+            "C" [514.6,344.7 14.7x27]  Text.Title, white
+          Words [554,339.6 154x37.1]  column, gap 2, fills width
+            "Chrome" [554,339.6 154x18.9]  Text.Label, Text.Primary, fills width
+            "Say “browser”" [554,360.5 154x16.2]  Text.Helper, Text.Secondary, fills width
+          Icon.CheckCircleFilled [720,346.2 24x24]  Primary.Base
+      Row [200,412.2 560x68]  row, gap 12, fills width
+        App / Excel [200,412.2 274x68]  row, gap 12, pad 14 16 14 16, centred across, fill Surface.Container, border 1 Border.Default, corner 16, fills width
+          Excel icon [216,426.2 40x40]  row, centred along, centred across, fill #1e8757, corner 10
+            "E" [230,432.7 12x27]  Text.Title, white
+          Words [268,427.6 158x37.1]  column, gap 2, fills width
+            "Excel" [268,427.6 158x18.9]  Text.Label, Text.Primary, fills width
+            "Say “Excel”" [268,448.5 158x16.2]  Text.Helper, Text.Secondary, fills width
+          Empty circle [438,436.2 20x20]  border 2 Border.Strong, corner 10
+        App / Notepad [486,412.2 274x68]  row, gap 12, pad 14 16 14 16, centred across, fill Surface.Container, border 1 Border.Default, corner 16, fills width
+          Notepad icon [502,426.2 40x40]  row, centred along, centred across, fill #8f4e00, corner 10
+            "N" [514.2,432.7 15.7x27]  Text.Title, white
+          Words [554,427.6 158x37.1]  column, gap 2, fills width
+            "Notepad" [554,427.6 158x18.9]  Text.Label, Text.Primary, fills width
+            "Say “Notepad”" [554,448.5 158x16.2]  Text.Helper, Text.Secondary, fills width
+          Empty circle [724,436.2 20x20]  border 2 Border.Strong, corner 10
+      Button / Add another app [420.3,500.2 119.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+      "Then you can say “open mail”." [200,552.2 560x18.9]  Text.Body, Text.Secondary, center, fills width
+  Buttons [0,688 960x72]  row, gap 8, pad 0 24 0 24, centred across, fill Surface.Container, border top/right/bottom/left 0.5 0 0 0 Border.Default, fills width
+    Button / Back [24,704 63.6x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens set-up/09-your-words
+    Space [95.6,723.5 700x1]  fills width
+    Button / Skip [803.6,704 60.5x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens set-up/11-permissions
+    Button / Next [872.1,704 63.9x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens set-up/11-permissions

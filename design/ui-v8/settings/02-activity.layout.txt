@@ -1,0 +1,77 @@
+2 Activity  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+2 Activity [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Activity" [280,112 105.5x33.6]  Text.Page, Text.Primary
+        Look [280,165.6 968x40]  row, gap 12, centred across, fills width
+          Field [280,165.6 736x40]  row, gap 8, pad 0 12 0 12, centred across, fill Surface.Canvas, border 1 Border.Default, corner 12, fills width
+            "Search what it did" [292,176.1 712x18.9]  Text.Body, Text.Tertiary, fills width
+          Choice [1028,165.6 220x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+            All [1032,169.6 39.1x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+              "All" [1044,177.5 15.1x16.2]  Text.HelperBold, Primary.OnPrimary
+            Commands [1075.1,169.6 88.2x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+              "Commands" [1087.1,177.5 64.2x16.2]  Text.HelperBold, Text.Secondary
+            Dictation [1167.2,169.6 76.8x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+              "Dictation" [1179.2,177.5 52.8x16.2]  Text.HelperBold, Text.Secondary
+        Columns [280,225.6 968x364.4]  row, gap 16, fills width
+          Column [280,225.6 580x364.4]  column, gap 16
+            Today [280,225.6 580x364.4]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Today" [304,245.6 56.8x27]  Text.Title, Text.Primary
+              Rows [304,276.6 532x305.4]  column, fills width
+                Typed 17 words in Notepad [304,276.6 532x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,288.6 395.5x37.1]  column, gap 2, fills width
+                    "Typed 17 words in Notepad" [304,288.6 395.5x18.9]  Text.Label, Text.Primary, fills width
+                    "You dictated, 3:42 pm" [304,309.5 395.5x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [715.5,291.1 120.5x32]  row, gap 12, centred across
+                    Button / Copy [715.5,291.1 54.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    Button / Undo [781.8,291.1 54.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Clicked Send in Mail [304,337.7 532x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,349.7 424.7x37.1]  column, gap 2, fills width
+                    "Clicked Send in Mail" [304,349.7 424.7x18.9]  Text.Label, Text.Primary, fills width
+                    "You said “click send”, then “yes”, 3:31 pm" [304,370.6 424.7x16.2]  Text.Helper, Text.Secondary, fills width
+                  "Can’t be undone" [744.7,360.1 91.3x16.2]  Text.Helper, Text.Secondary
+                Allowed Printer Setup [304,398.8 532x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,410.8 424.7x37.1]  column, gap 2, fills width
+                    "Allowed Printer Setup" [304,410.8 424.7x18.9]  Text.Label, Text.Primary, fills width
+                    "You said “allow 47”, 3:30 pm" [304,431.6 424.7x16.2]  Text.Helper, Text.Secondary, fills width
+                  "Can’t be undone" [744.7,421.2 91.3x16.2]  Text.Helper, Text.Secondary
+                Opened Word [304,459.8 532x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,471.8 448.7x37.1]  column, gap 2, fills width
+                    "Opened Word" [304,471.8 448.7x18.9]  Text.Label, Text.Primary, fills width
+                    "You said “open Word”, 3:28 pm" [304,492.7 448.7x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Close it [768.7,474.4 67.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Did nothing [304,520.9 532x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,532.9 446.9x37.1]  column, gap 2, fills width
+                    "Did nothing" [304,532.9 446.9x18.9]  Text.Label, Text.Primary, fills width
+                    "It heard “open no bad” and wasn’t sure, 3:14 pm" [304,553.8 446.9x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Teach it [766.9,535.4 69.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+          Column [876,225.6 372x306.2]  column, gap 16, fills width
+            Your list, your choice [876,225.6 372x306.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Your list, your choice" [900,245.6 196.1x27]  Text.Title, Text.Primary
+              Rows [900,276.6 324x247.2]  column, fills width
+                Keep this list [900,276.6 324x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [900,288.6 270x37.1]  column, gap 2, fills width
+                    "Keep this list" [900,288.6 270x18.9]  Text.Label, Text.Primary, fills width
+                    "Only on this PC" [900,309.5 270x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,295.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Delete after [900,337.7 324x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [900,351.1 176x37.1]  column, gap 2, fills width
+                    "Delete after" [900,351.1 176x18.9]  Text.Label, Text.Primary, fills width
+                    "Older items go by themselves" [900,372 176x16.2]  Text.Helper, Text.Secondary, fills width
+                  Menu [1092,349.7 132x40]  the same as in 01-home, with this page selected in the menu
+                Save to a file [900,401.7 324x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [900,413.7 256.5x37.1]  column, gap 2, fills width
+                    "Save to a file" [900,413.7 256.5x18.9]  Text.Label, Text.Primary, fills width
+                    "Opens in Excel" [900,434.6 256.5x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Save [1172.5,416.2 51.5x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Delete all [900,462.8 324x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [900,474.8 246.8x37.1]  column, gap 2, fills width
+                    "Delete all" [900,474.8 246.8x18.9]  Text.Label, Text.Primary, fills width
+                    "This can’t be undone" [900,495.6 246.8x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Delete [1162.8,477.3 61.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)

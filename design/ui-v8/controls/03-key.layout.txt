@@ -1,0 +1,8 @@
+Key  (192 x 84)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Key [0,0 192x84]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Theme=Light [32,32 31.8x20]  row, pad 0 6 0 6, centred along, centred across, fill Surface.Canvas, border 1 Border.Default, corner 6
+    "Esc" [38,35.4 19.8x13.2]  Text.Key, Text.Secondary
+  Theme=Dark [128,32 31.8x20]  row, pad 0 6 0 6, centred along, centred across, fill Surface.Canvas, border 1 Border.Default, corner 6
+    "Esc" [134,35.4 19.8x13.2]  Text.Key, Text.Secondary

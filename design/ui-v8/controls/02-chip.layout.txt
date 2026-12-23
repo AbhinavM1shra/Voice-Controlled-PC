@@ -1,0 +1,12 @@
+Chip  (352 x 92)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Chip [0,0 352x92]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Color=Neutral, Theme=Light [32,32 46.2x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+    "Chip" [42,38 26.2x16.2]  Text.HelperMedium, Text.Primary
+  Color=Primary, Theme=Light [100,32 46.2x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14
+    "Chip" [110,38 26.2x16.2]  Text.HelperMedium, Primary.OnTonal
+  Color=Neutral, Theme=Dark [208,32 46.2x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+    "Chip" [218,38 26.2x16.2]  Text.HelperMedium, Text.Primary
+  Color=Primary, Theme=Dark [276,32 46.2x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14
+    "Chip" [286,38 26.2x16.2]  Text.HelperMedium, Primary.OnTonal

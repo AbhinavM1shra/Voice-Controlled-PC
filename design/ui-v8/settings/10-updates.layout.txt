@@ -1,0 +1,69 @@
+10 Updates  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+10 Updates [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Updates" [280,112 109.1x33.6]  Text.Page, Text.Primary
+        Version [280,165.6 968x95.9]  row, gap 16, pad 24, centred across, fill Surface.Container, corner 24, Shadow.Card, fills width
+          Icon.CheckCircleFilled [304,193.5 40x40]  Status.Success
+          Words [360,189.6 743.2x47.9]  column, gap 2, fills width
+            "You’re up to date" [360,189.6 159.3x27]  Text.Title, Text.Primary
+            "Version 1.2. Checked today at 11:40 am" [360,218.6 250.8x18.9]  Text.Body, Text.Secondary
+          Button / Check now [1119.2,193.5 104.8x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens "1 Update ready" (a later stage)
+        Columns [280,281.5 968x442.3]  row, gap 16, fills width
+          Column [280,281.5 476x442.3]  column, gap 16, fills width
+            App [280,281.5 476x245.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "App" [304,301.5 38.9x27]  Text.Title, Text.Primary
+              Rows [304,332.5 428x186.2]  column, fills width
+                Update automatically [304,332.5 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,344.5 374x37.1]  column, gap 2, fills width
+                    "Update automatically" [304,344.5 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Downloads quietly and installs next time it starts" [304,365.4 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,351 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Check for updates [304,393.6 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,407 256x37.1]  column, gap 2, fills width
+                    "Check for updates" [304,407 256x18.9]  Text.Label, Text.Primary, fills width
+                    "Also checks each time it starts" [304,427.9 256x16.2]  Text.Helper, Text.Secondary, fills width
+                  Menu [576,405.6 156x40]  the same as in 01-home, with this page selected in the menu
+                Try new versions early [304,457.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,469.6 374x37.1]  column, gap 2, fills width
+                    "Try new versions early" [304,469.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "They may have more problems" [304,490.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=No, Theme=Light [694,476.1 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+            Models [280,542.6 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Models" [304,562.6 67.2x27]  Text.Title, Text.Primary
+              Rows [304,593.6 428x122.2]  column, fills width
+                Speech and longer requests [304,593.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,605.6 368.6x37.1]  column, gap 2, fills width
+                    "Speech and longer requests" [304,605.6 368.6x18.9]  Text.Label, Text.Primary, fills width
+                    "Up to date" [304,626.5 368.6x16.2]  Text.Helper, Text.Secondary, fills width
+                  "4.9 GB" [688.6,614.7 43.4x18.9]  Text.Body, Text.Secondary
+                Ask before big downloads [304,654.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,666.7 374x37.1]  column, gap 2, fills width
+                    "Ask before big downloads" [304,666.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Anything over 100 MB, or when your internet is limited" [304,687.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,673.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Column [772,281.5 476x242.2]  column, gap 16, fills width
+            Help [772,281.5 476x242.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Help" [796,301.5 43.8x27]  Text.Title, Text.Primary
+              Rows [796,332.5 428x183.2]  column, fills width
+                Something not working? [796,332.5 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,344.5 310.6x37.1]  column, gap 2, fills width
+                    "Something not working?" [796,344.5 310.6x18.9]  Text.Label, Text.Primary, fills width
+                    "You see everything before it’s sent" [796,365.4 310.6x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Send a report [1122.6,347 101.4x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens "11 Send a report" (a later stage)
+                About [796,393.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,405.6 357.1x37.1]  column, gap 2, fills width
+                    "About" [796,405.6 357.1x18.9]  Text.Label, Text.Primary, fills width
+                    "Version, languages and licences" [796,426.5 357.1x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Open [1169.1,408.1 54.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens settings/17-about
+                Remove Voice control [796,454.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,466.6 342.1x37.1]  column, gap 2, fills width
+                    "Remove Voice control" [796,466.6 342.1x18.9]  Text.Label, Text.Primary, fills width
+                    "You can keep your words and settings" [796,487.5 342.1x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Remove [1154.1,469.2 69.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens "12 Remove Voice control" (a later stage)

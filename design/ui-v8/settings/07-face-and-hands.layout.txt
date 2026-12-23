@@ -1,0 +1,68 @@
+7 Face and hands  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+7 Face and hands [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Face and hands" [280,112 201.1x33.6]  Text.Page, Text.Primary
+        Columns [280,165.6 968x364.4]  row, gap 16, fills width
+          Column [280,165.6 476x301.2]  column, gap 16, fills width
+            Camera [280,165.6 476x245.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Camera" [304,185.6 73.1x27]  Text.Title, Text.Primary
+              Rows [304,216.6 428x186.2]  column, fills width
+                Camera [304,216.6 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,230 219.9x37.1]  column, gap 2, fills width
+                    "Camera" [304,230 219.9x18.9]  Text.Label, Text.Primary, fills width
+                    "No images are saved" [304,250.9 219.9x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [539.9,228.6 192.1x40]  row, gap 12, centred across
+                    Button / Test [539.9,232.6 48.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens set-up/14-test-your-camera
+                    Menu [600,228.6 132x40]  the same as in 01-home, with this page selected in the menu
+                Turn off when no one’s there [304,280.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,292.6 374x37.1]  column, gap 2, fills width
+                    "Turn off when no one’s there" [304,292.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "After 5 minutes" [304,313.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,299.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Show what the camera sees [304,341.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,353.7 356.3x37.1]  column, gap 2, fills width
+                    "Show what the camera sees" [304,353.7 356.3x18.9]  Text.Label, Text.Primary, fills width
+                    "A small window, to help you practise" [304,374.6 356.3x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Show [676.3,356.2 55.7x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+            More [280,426.8 476x40]  row, gap 8, fills width
+              Button / Change gestures [280,426.8 142.4x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens settings/16-change-gestures
+              Button / Set up again [430.4,426.8 113.1x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens "1 Choose what to use" (a later stage)
+          Column [772,165.6 476x364.4]  column, gap 16, fills width
+            What you use [772,165.6 476x364.4]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "What you use" [796,185.6 127.7x27]  Text.Title, Text.Primary
+              Rows [796,216.6 428x305.4]  column, fills width
+                Point with your head [796,216.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,228.6 374x37.1]  column, gap 2, fills width
+                    "Point with your head" [796,228.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Move your head to move the pointer" [796,249.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,235.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Face gestures [796,277.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,289.7 374x37.1]  column, gap 2, fills width
+                    "Face gestures" [796,289.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Smile, raise your eyebrows and more" [796,310.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,296.2 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Hand gestures [796,338.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,350.8 374x37.1]  column, gap 2, fills width
+                    "Hand gestures" [796,350.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Yes, no, scroll and change app" [796,371.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,357.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Click by holding still [796,399.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,411.8 374x37.1]  column, gap 2, fills width
+                    "Click by holding still" [796,411.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Clicks after 1 second on the same button" [796,432.7 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=No, Theme=Light [1186,418.4 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+                Steadiness [796,460.9 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,472.9 232x37.1]  column, gap 2, fills width
+                    "Steadiness" [796,472.9 232x18.9]  Text.Label, Text.Primary, fills width
+                    "Higher is steadier but slower" [796,493.8 232x16.2]  Text.Helper, Text.Secondary, fills width
+                  Slider [1044,481.4 180x20]
+                    Track [1044,489.4 180x4]  fill Border.Default, corner 2
+                    Filled [1044,489.4 108x4]  fill Primary.Base, corner 2
+                    Handle [1140,481.4 20x20]  fill Primary.Base

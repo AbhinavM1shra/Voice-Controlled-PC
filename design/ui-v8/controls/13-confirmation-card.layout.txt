@@ -1,0 +1,192 @@
+Confirmation card  (1776 x 939)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Confirmation card [0,0 1776x939]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Version=One action, Theme=Light [32,32 400x217]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [56,56 352x68.8]  column, gap 4, fills width
+      "Send this email?" [56,56 352x27]  Text.Title, Text.Primary, fills width
+      "This clicks Send in Mail. The button is outlined on your screen." [56,87 352x37.8]  Text.Body, Text.Secondary, fills width
+    Buttons [56,140.8 352x40]  row, gap 8, fills width
+      Button / Cancel [56,140.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, send [236,140.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [56,196.8 352x28.2]  column, gap 8, fills width
+      Time left [56,196.8 352x4]
+        Track [56,196.8 352x4]  fill Border.Default, corner 2
+        Left [56,196.8 232x4]  fill Primary.Base, corner 2
+      Words [56,208.8 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [56,208.8 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [298.1,208.8 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Several steps, Theme=Light [456,32 400x294.1]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [480,56 352x49.9]  column, gap 4, fills width
+      "Do these 3 steps?" [480,56 352x27]  Text.Title, Text.Primary, fills width
+      "Your yes covers all of them." [480,87 352x18.9]  Text.Body, Text.Secondary, fills width
+    Steps [480,121.9 352x80]  column, gap 10, fills width
+      Step 1 [480,121.9 352x20]  row, gap 10, fills width
+        Step number [480,121.9 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+          "1" [486.4,124.7 7.2x14.4]  Text.Number, Primary.OnTonal
+        "Click New message" [510,121.9 322x18.9]  Text.Body, Text.Primary, fills width
+      Step 2 [480,151.9 352x20]  row, gap 10, fills width
+        Step number [480,151.9 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+          "2" [486.4,154.7 7.2x14.4]  Text.Number, Primary.OnTonal
+        "Type “Running late, start without me”" [510,151.9 322x18.9]  Text.Body, Text.Primary, fills width
+      Step 3 [480,181.9 352x20]  row, gap 10, fills width
+        Step number [480,181.9 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+          "3" [486.4,184.7 7.2x14.4]  Text.Number, Primary.OnTonal
+        "Click Send" [510,181.9 322x18.9]  Text.Body, Text.Primary, fills width
+    Buttons [480,217.9 352x40]  row, gap 8, fills width
+      Button / Cancel [480,217.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, do all 3 [660,217.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [480,273.9 352x28.2]  column, gap 8, fills width
+      Time left [480,273.9 352x4]
+        Track [480,273.9 352x4]  fill Border.Default, corner 2
+        Left [480,273.9 232x4]  fill Primary.Base, corner 2
+      Words [480,285.9 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [480,285.9 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [722.1,285.9 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Unclear yes, Theme=Light [32,350 400x302.8]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [56,374 352x68.8]  column, gap 4, fills width
+      "Send this email?" [56,374 352x27]  Text.Title, Text.Primary, fills width
+      "This clicks Send in Mail. The button is outlined on your screen." [56,405 352x37.8]  Text.Body, Text.Secondary, fills width
+    Note [56,458.8 352x69.8]  row, gap 12, pad 16, fill Tint.Warning, corner 12, fills width
+      Icon.InfoFilled [72,474.8 20x20]  Status.Warning
+      "That yes wasn’t clear enough. Say it again, or click the button." [104,474.8 288x37.8]  Text.Body, Text.Primary, fills width
+    Buttons [56,544.6 352x40]  row, gap 8, fills width
+      Button / Cancel [56,544.6 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, send [236,544.6 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [56,600.6 352x28.2]  column, gap 8, fills width
+      Time left [56,600.6 352x4]
+        Track [56,600.6 352x4]  fill Border.Default, corner 2
+        Left [56,600.6 232x4]  fill Primary.Base, corner 2
+      Words [56,612.6 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [56,612.6 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [298.1,612.6 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Did you mean, Theme=Light [456,350 400x198.1]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [480,374 352x49.9]  column, gap 4, fills width
+      "Did you mean “bold that”?" [480,374 352x27]  Text.Title, Text.Primary, fills width
+      "It heard “bowled that”." [480,405 352x18.9]  Text.Body, Text.Secondary, fills width
+    Buttons [480,439.9 352x40]  row, gap 8, fills width
+      Button / No [480,439.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes [660,439.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [480,495.9 352x28.2]  column, gap 8, fills width
+      Time left [480,495.9 352x4]
+        Track [480,495.9 352x4]  fill Border.Default, corner 2
+        Left [480,495.9 232x4]  fill Primary.Base, corner 2
+      Words [480,507.9 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [480,507.9 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [722.1,507.9 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Do it or type it, Theme=Light [32,677 400x230.3]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [56,701 352x49.9]  column, gap 4, fills width
+      "Do that, or type it?" [56,701 352x27]  Text.Title, Text.Primary, fills width
+      "It heard “start a new numbered list”." [56,732 352x18.9]  Text.Body, Text.Secondary, fills width
+    Buttons [56,766.9 352x40]  row, gap 8, fills width
+      Button / Type it [56,766.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, do it [236,766.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    "Say yes and it won’t ask about these words again." [56,822.9 352x16.2]  Text.Helper, Text.Secondary, fills width
+    Time left to answer [56,855.1 352x28.2]  column, gap 8, fills width
+      Time left [56,855.1 352x4]
+        Track [56,855.1 352x4]  fill Border.Default, corner 2
+        Left [56,855.1 232x4]  fill Primary.Base, corner 2
+      Words [56,867.1 352x16.2]  row, space between, fills width
+        "Say “yes” or “type that”" [56,867.1 127.9x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [298.1,867.1 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Screen changed, Theme=Light [456,677 400x172.8]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [480,701 352x68.8]  column, gap 4, fills width
+      "The email wasn’t sent" [480,701 352x27]  Text.Title, Text.Primary, fills width
+      "The screen changed after you were asked, so nothing was clicked." [480,732 352x37.8]  Text.Body, Text.Secondary, fills width
+    Buttons [480,785.8 352x40]  row, gap 8, fills width
+      Button / Close [480,785.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Ask me again [660,785.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+  Version=One action, Theme=Dark [920,32 400x217]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [944,56 352x68.8]  column, gap 4, fills width
+      "Send this email?" [944,56 352x27]  Text.Title, Text.Primary, fills width
+      "This clicks Send in Mail. The button is outlined on your screen." [944,87 352x37.8]  Text.Body, Text.Secondary, fills width
+    Buttons [944,140.8 352x40]  row, gap 8, fills width
+      Button / Cancel [944,140.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, send [1124,140.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [944,196.8 352x28.2]  column, gap 8, fills width
+      Time left [944,196.8 352x4]
+        Track [944,196.8 352x4]  fill Border.Default, corner 2
+        Left [944,196.8 232x4]  fill Primary.Base, corner 2
+      Words [944,208.8 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [944,208.8 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [1186.1,208.8 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Several steps, Theme=Dark [1344,32 400x294.1]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [1368,56 352x49.9]  column, gap 4, fills width
+      "Do these 3 steps?" [1368,56 352x27]  Text.Title, Text.Primary, fills width
+      "Your yes covers all of them." [1368,87 352x18.9]  Text.Body, Text.Secondary, fills width
+    Steps [1368,121.9 352x80]  column, gap 10, fills width
+      Step 1 [1368,121.9 352x20]  row, gap 10, fills width
+        Step number [1368,121.9 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+          "1" [1374.4,124.7 7.2x14.4]  Text.Number, Primary.OnTonal
+        "Click New message" [1398,121.9 322x18.9]  Text.Body, Text.Primary, fills width
+      Step 2 [1368,151.9 352x20]  row, gap 10, fills width
+        Step number [1368,151.9 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+          "2" [1374.4,154.7 7.2x14.4]  Text.Number, Primary.OnTonal
+        "Type “Running late, start without me”" [1398,151.9 322x18.9]  Text.Body, Text.Primary, fills width
+      Step 3 [1368,181.9 352x20]  row, gap 10, fills width
+        Step number [1368,181.9 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+          "3" [1374.4,184.7 7.2x14.4]  Text.Number, Primary.OnTonal
+        "Click Send" [1398,181.9 322x18.9]  Text.Body, Text.Primary, fills width
+    Buttons [1368,217.9 352x40]  row, gap 8, fills width
+      Button / Cancel [1368,217.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, do all 3 [1548,217.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [1368,273.9 352x28.2]  column, gap 8, fills width
+      Time left [1368,273.9 352x4]
+        Track [1368,273.9 352x4]  fill Border.Default, corner 2
+        Left [1368,273.9 232x4]  fill Primary.Base, corner 2
+      Words [1368,285.9 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [1368,285.9 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [1610.1,285.9 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Unclear yes, Theme=Dark [920,350 400x302.8]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [944,374 352x68.8]  column, gap 4, fills width
+      "Send this email?" [944,374 352x27]  Text.Title, Text.Primary, fills width
+      "This clicks Send in Mail. The button is outlined on your screen." [944,405 352x37.8]  Text.Body, Text.Secondary, fills width
+    Note [944,458.8 352x69.8]  row, gap 12, pad 16, fill Tint.Warning, corner 12, fills width
+      Icon.InfoFilled [960,474.8 20x20]  Status.Warning
+      "That yes wasn’t clear enough. Say it again, or click the button." [992,474.8 288x37.8]  Text.Body, Text.Primary, fills width
+    Buttons [944,544.6 352x40]  row, gap 8, fills width
+      Button / Cancel [944,544.6 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, send [1124,544.6 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [944,600.6 352x28.2]  column, gap 8, fills width
+      Time left [944,600.6 352x4]
+        Track [944,600.6 352x4]  fill Border.Default, corner 2
+        Left [944,600.6 232x4]  fill Primary.Base, corner 2
+      Words [944,612.6 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [944,612.6 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [1186.1,612.6 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Did you mean, Theme=Dark [1344,350 400x198.1]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [1368,374 352x49.9]  column, gap 4, fills width
+      "Did you mean “bold that”?" [1368,374 352x27]  Text.Title, Text.Primary, fills width
+      "It heard “bowled that”." [1368,405 352x18.9]  Text.Body, Text.Secondary, fills width
+    Buttons [1368,439.9 352x40]  row, gap 8, fills width
+      Button / No [1368,439.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes [1548,439.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    Time left to answer [1368,495.9 352x28.2]  column, gap 8, fills width
+      Time left [1368,495.9 352x4]
+        Track [1368,495.9 352x4]  fill Border.Default, corner 2
+        Left [1368,495.9 232x4]  fill Primary.Base, corner 2
+      Words [1368,507.9 352x16.2]  row, space between, fills width
+        "Say “yes” or “no”" [1368,507.9 90.8x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [1610.1,507.9 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Do it or type it, Theme=Dark [920,677 400x230.3]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [944,701 352x49.9]  column, gap 4, fills width
+      "Do that, or type it?" [944,701 352x27]  Text.Title, Text.Primary, fills width
+      "It heard “start a new numbered list”." [944,732 352x18.9]  Text.Body, Text.Secondary, fills width
+    Buttons [944,766.9 352x40]  row, gap 8, fills width
+      Button / Type it [944,766.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Yes, do it [1124,766.9 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)
+    "Say yes and it won’t ask about these words again." [944,822.9 352x16.2]  Text.Helper, Text.Secondary, fills width
+    Time left to answer [944,855.1 352x28.2]  column, gap 8, fills width
+      Time left [944,855.1 352x4]
+        Track [944,855.1 352x4]  fill Border.Default, corner 2
+        Left [944,855.1 232x4]  fill Primary.Base, corner 2
+      Words [944,867.1 352x16.2]  row, space between, fills width
+        "Say “yes” or “type that”" [944,867.1 127.9x16.2]  Text.Helper, Text.Secondary
+        "Closes in 6 seconds" [1186.1,867.1 109.9x16.2]  Text.Helper, Text.Secondary
+  Version=Screen changed, Theme=Dark [1344,677 400x172.8]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Question [1368,701 352x68.8]  column, gap 4, fills width
+      "The email wasn’t sent" [1368,701 352x27]  Text.Title, Text.Primary, fills width
+      "The screen changed after you were asked, so nothing was clicked." [1368,732 352x37.8]  Text.Body, Text.Secondary, fills width
+    Buttons [1368,785.8 352x40]  row, gap 8, fills width
+      Button / Close [1368,785.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, fills width, control: Button (Type=Secondary, Size=Medium)
+      Button / Ask me again [1548,785.8 172x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, fills width, control: Button (Type=Primary, Size=Medium)

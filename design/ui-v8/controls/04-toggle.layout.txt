@@ -1,0 +1,12 @@
+Toggle  (328 x 88)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Toggle [0,0 328x88]  fill light on the left, dark on the right (only for this sheet), corner 24
+  On=Yes, Theme=Light [32,32 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12
+    Knob [49,35 18x18]  fill white
+  On=No, Theme=Light [94,32 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12
+    Knob [97,35 18x18]  fill white
+  On=Yes, Theme=Dark [196,32 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12
+    Knob [213,35 18x18]  fill Primary.OnPrimary
+  On=No, Theme=Dark [258,32 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12
+    Knob [261,35 18x18]  fill white

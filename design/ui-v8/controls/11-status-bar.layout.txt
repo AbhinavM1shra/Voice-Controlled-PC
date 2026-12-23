@@ -1,0 +1,890 @@
+Status bar  (2416 x 2152)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Status bar [0,0 2416x2152]  fill light on the left, dark on the right (only for this sheet), corner 24
+  State=Starting, Theme=Light [32,32 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [44,44 40x40]
+      Track [48,48 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [48,48 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [96,45.5 388.6x37.1]  column, gap 2, fills width
+      "Starting" [96,45.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "This takes a few seconds" [96,66.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,49.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,55.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Ready, Theme=Light [616,32 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [628,44 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [636,52 24x24]  Text.Primary
+    Message [680,45.5 388.6x37.1]  column, gap 2, fills width
+      "Ready" [680,45.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak. Tap it twice for hands-free" [680,66.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,49.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,55.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Pointer over it, Theme=Light [32,120 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [44,132 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [52,140 24x24]  Text.Primary
+    Message [96,133.5 272.6x37.1]  column, gap 2, fills width
+      "Ready" [96,133.5 272.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak" [96,154.3 272.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [380.6,137.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [390.6,143.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+    Buttons [476,136 104x32]  row, gap 4
+      What can I say? [476,136 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.Help [482,142 20x20]  Text.Primary
+      What it heard [512,136 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.History [518,142 20x20]  Text.Primary
+      Close [548,136 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.CloseOutlined [554,142 20x20]  Text.Primary
+  State=Listening, Theme=Light [616,120 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [628,132 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [636,140 24x24]  Primary.OnPrimary
+    Message [680,133.5 337.6x37.1]  column, gap 2, fills width
+      "Listening" [680,133.5 337.6x18.9]  Text.Label, Text.Primary, fills width
+      "Let go when you finish" [680,154.3 337.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [1029.6,140 39x24]  row, gap 3, centred across
+      Level [1029.6,148 3x8]  fill Primary.Base, corner 1.5
+      Level [1035.6,145 3x14]  fill Primary.Base, corner 1.5
+      Level [1041.6,141 3x22]  fill Primary.Base, corner 1.5
+      Level [1047.6,146 3x12]  fill Primary.Base, corner 1.5
+      Level [1053.6,142 3x20]  fill Primary.Base, corner 1.5
+      Level [1059.6,147 3x10]  fill Primary.Base, corner 1.5
+      Level [1065.6,149 3x6]  fill Primary.Base, corner 1.5
+    Chip / Commands [1080.6,137.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,143.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Hands-free, Theme=Light [32,208 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [44,220 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [52,228 24x24]  Primary.OnPrimary
+    Message [96,221.5 337.6x37.1]  column, gap 2, fills width
+      "Listening" [96,221.5 337.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hands-free is on. Tap Right Shift twice to stop" [96,242.3 337.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [445.6,228 39x24]  row, gap 3, centred across
+      Level [445.6,236 3x8]  fill Primary.Base, corner 1.5
+      Level [451.6,233 3x14]  fill Primary.Base, corner 1.5
+      Level [457.6,229 3x22]  fill Primary.Base, corner 1.5
+      Level [463.6,234 3x12]  fill Primary.Base, corner 1.5
+      Level [469.6,230 3x20]  fill Primary.Base, corner 1.5
+      Level [475.6,235 3x10]  fill Primary.Base, corner 1.5
+      Level [481.6,237 3x6]  fill Primary.Base, corner 1.5
+    Chip / Commands [496.6,225.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,231.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Dictating, Theme=Light [616,208 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [628,220 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [636,228 24x24]  Primary.OnPrimary
+    Message [680,221.5 349.6x37.1]  column, gap 2, fills width
+      "Listening" [680,221.5 349.6x18.9]  Text.Label, Text.Primary, fills width
+      "Your words will be typed in Notepad" [680,242.3 349.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [1041.6,228 39x24]  row, gap 3, centred across
+      Level [1041.6,236 3x8]  fill Primary.Base, corner 1.5
+      Level [1047.6,233 3x14]  fill Primary.Base, corner 1.5
+      Level [1053.6,229 3x22]  fill Primary.Base, corner 1.5
+      Level [1059.6,234 3x12]  fill Primary.Base, corner 1.5
+      Level [1065.6,230 3x20]  fill Primary.Base, corner 1.5
+      Level [1071.6,235 3x10]  fill Primary.Base, corner 1.5
+      Level [1077.6,237 3x6]  fill Primary.Base, corner 1.5
+    Chip / Dictation [1092.6,225.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [1102.6,231.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Smiled, Theme=Light [32,296 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [44,308 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [52,316 24x24]  Primary.OnPrimary
+    Message [96,309.5 337.6x37.1]  column, gap 2, fills width
+      "Listening" [96,309.5 337.6x18.9]  Text.Label, Text.Primary, fills width
+      "You smiled. Say one thing" [96,330.3 337.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [445.6,316 39x24]  row, gap 3, centred across
+      Level [445.6,324 3x8]  fill Primary.Base, corner 1.5
+      Level [451.6,321 3x14]  fill Primary.Base, corner 1.5
+      Level [457.6,317 3x22]  fill Primary.Base, corner 1.5
+      Level [463.6,322 3x12]  fill Primary.Base, corner 1.5
+      Level [469.6,318 3x20]  fill Primary.Base, corner 1.5
+      Level [475.6,323 3x10]  fill Primary.Base, corner 1.5
+      Level [481.6,325 3x6]  fill Primary.Base, corner 1.5
+    Chip / Commands [496.6,313.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,319.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Asleep, Theme=Light [616,296 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,308 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Moon [636,316 24x24]  Text.Secondary
+    Message [680,309.5 414x37.1]  column, gap 2, fills width
+      "Asleep" [680,309.5 414x18.9]  Text.Label, Text.Primary, fills width
+      "Say “wake up” to start again" [680,330.3 414x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Asleep [1106,313.9 58x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Asleep" [1116,319.9 38x16.2]  Text.HelperMedium, Text.Primary
+  State=Working, Theme=Light [32,384 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [44,396 40x40]
+      Track [48,400 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [48,400 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [96,397.5 388.6x37.1]  column, gap 2, fills width
+      "Working on it" [96,397.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [96,418.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,401.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,407.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Doing steps, Theme=Light [616,384 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [628,396 40x40]
+      Track [632,400 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [632,400 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [680,397.5 325.6x37.1]  column, gap 2, fills width
+      "Step 2 of 3: Type “Running late”" [680,397.5 325.6x18.9]  Text.Label, Text.Primary, fills width
+      "Next: Press Ctrl+S" [680,418.3 325.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Stop [1017.6,400 51x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [1080.6,401.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,407.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Waiting for yes, Theme=Light [32,472 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,484 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [52,492 24x24]  Status.Info
+    Message [96,485.5 388.6x37.1]  column, gap 2, fills width
+      "Waiting for your yes" [96,485.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [96,506.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,489.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,495.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Say yes, Theme=Light [616,472 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,484 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.ThumbUp [636,492 24x24]  Status.Info
+    Message [680,485.5 388.6x37.1]  column, gap 2, fills width
+      "Say “yes” for this one" [680,485.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Sending needs your voice, not a thumbs up" [680,506.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,489.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,495.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Thumb too early, Theme=Light [32,560 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,572 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.ThumbUp [52,580 24x24]  Status.Info
+    Message [96,573.5 388.6x37.1]  column, gap 2, fills width
+      "Lower your thumb, then show it again" [96,573.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "It was already up when the question came" [96,594.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,577.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,583.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Which one, Theme=Light [616,560 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,572 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [636,580 24x24]  Status.Info
+    Message [680,573.5 388.6x37.1]  column, gap 2, fills width
+      "The Bold button or the Italic button?" [680,573.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say its name" [680,594.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,577.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,583.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=App question, Theme=Light [32,648 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,660 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [52,668 24x24]  Status.Info
+    Message [96,661.5 388.6x37.1]  column, gap 2, fills width
+      "Notepad wants an answer before it closes" [96,661.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say “click save”, “click don’t save” or “click cancel”" [96,682.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,665.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,671.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Numbers on, Theme=Light [616,648 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,660 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [636,668 24x24]  Status.Info
+    Message [680,661.5 388.6x37.1]  column, gap 2, fills width
+      "Numbers are on" [680,661.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say a number to click it" [680,682.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,665.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,671.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Done, Theme=Light [32,736 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,748 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [52,756 24x24]  Status.Success
+    Message [96,749.5 388.6x37.1]  column, gap 2, fills width
+      "Clicked Send in Mail" [96,749.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [96,770.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,753.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,759.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Typed, Theme=Light [616,736 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,748 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [636,756 24x24]  Status.Success
+    Message [680,749.5 334.4x37.1]  column, gap 2, fills width
+      "Typed 17 words in Notepad" [680,749.5 334.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “scratch that” to remove them" [680,770.3 334.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Undo [1026.4,752 54.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Dictation [1092.6,753.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [1102.6,759.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Word fixed, Theme=Light [32,824 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,836 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [52,844 24x24]  Status.Success
+    Message [96,837.5 334.4x37.1]  column, gap 2, fills width
+      "Changed “Ramon” to “Rahul”" [96,837.5 334.4x18.9]  Text.Label, Text.Primary, fills width
+      "Now listening for “Rahul”" [96,858.3 334.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Undo [442.4,840 54.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Dictation [508.6,841.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [518.6,847.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Volume, Theme=Light [616,824 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,836 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.Speaker [636,844 24x24]  Status.Success
+    Message [680,837.5 388.6x37.1]  column, gap 2, fills width
+      "Volume is 50%" [680,837.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “set the volume to 50”" [680,858.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,841.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,847.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Pointing, Theme=Light [32,912 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,924 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [52,932 24x24]  Status.Info
+    Message [96,925.5 405.6x37.1]  column, gap 2, fills width
+      "Pointing is on" [96,925.5 405.6x18.9]  Text.Label, Text.Primary, fills width
+      "Raise your eyebrows or say “click this”" [96,946.3 405.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Pointing [513.6,929.9 66.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Pointing" [523.6,935.9 46.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Gestures waiting, Theme=Light [616,912 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [628,924 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [636,932 24x24]  Primary.OnPrimary
+    Message [680,925.5 349.6x37.1]  column, gap 2, fills width
+      "Listening" [680,925.5 349.6x18.9]  Text.Label, Text.Primary, fills width
+      "Gestures wait while you speak" [680,946.3 349.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [1041.6,932 39x24]  row, gap 3, centred across
+      Level [1041.6,940 3x8]  fill Primary.Base, corner 1.5
+      Level [1047.6,937 3x14]  fill Primary.Base, corner 1.5
+      Level [1053.6,933 3x22]  fill Primary.Base, corner 1.5
+      Level [1059.6,938 3x12]  fill Primary.Base, corner 1.5
+      Level [1065.6,934 3x20]  fill Primary.Base, corner 1.5
+      Level [1071.6,939 3x10]  fill Primary.Base, corner 1.5
+      Level [1077.6,941 3x6]  fill Primary.Base, corner 1.5
+    Chip / Dictation [1092.6,929.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [1102.6,935.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Two people, Theme=Light [32,1000 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1012 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.FaceSmile [52,1020 24x24]  Status.Warning
+    Message [96,1013.5 388.6x37.1]  column, gap 2, fills width
+      "Gestures are paused" [96,1013.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "It can see two people" [96,1034.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1017.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1023.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Camera off, Theme=Light [616,1000 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1012 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Camera [636,1020 24x24]  Text.Secondary
+    Message [680,1013.5 388.6x37.1]  column, gap 2, fills width
+      "Camera turned off" [680,1013.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "No face seen for 5 minutes. Say “camera on”" [680,1034.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,1017.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1023.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Not heard, Theme=Light [32,1088 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1100 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.ArrowClockwise [52,1108 24x24]  Status.Warning
+    Message [96,1101.5 388.6x37.1]  column, gap 2, fills width
+      "Didn’t catch that" [96,1101.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was done. Try saying it again" [96,1122.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1105.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1111.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Not typed, Theme=Light [616,1088 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1100 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [636,1108 24x24]  Status.Warning
+    Message [680,1101.5 400.6x37.1]  column, gap 2, fills width
+      "Not sure, so nothing was typed" [680,1101.5 400.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say “type that” to type it anyway" [680,1122.3 400.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Dictation [1092.6,1105.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [1102.6,1111.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Cancelled, Theme=Light [32,1176 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1188 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.CloseOutlined [52,1196 24x24]  Text.Secondary
+    Message [96,1189.5 388.6x37.1]  column, gap 2, fills width
+      "Cancelled" [96,1189.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was sent" [96,1210.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1193.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1199.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Failed, Theme=Light [616,1176 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1188 40x40]  row, centred along, centred across, fill Tint.Error, corner 20
+      Icon.ErrorFilled [636,1196 24x24]  Status.Error
+    Message [680,1189.5 388.6x37.1]  column, gap 2, fills width
+      "Couldn’t find “Send”" [680,1189.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say “show numbers” to pick it by number" [680,1210.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,1193.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1199.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Window changed, Theme=Light [32,1264 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1276 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [52,1284 24x24]  Status.Warning
+    Message [96,1277.5 388.6x37.1]  column, gap 2, fills width
+      "Stopped: a different window is in front" [96,1277.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was clicked. Say it again if you still want it" [96,1298.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1281.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1287.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Blocked window, Theme=Light [616,1264 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1276 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [636,1284 24x24]  Status.Warning
+    Message [680,1277.5 388.6x37.1]  column, gap 2, fills width
+      "Can’t control this window" [680,1277.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "It’s running as administrator" [680,1298.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,1281.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1287.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Short commands only, Theme=Light [32,1352 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1364 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [52,1372 24x24]  Status.Warning
+    Message [96,1365.5 388.6x37.1]  column, gap 2, fills width
+      "Only short commands work right now" [96,1365.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Try “open Word” or “click Send”" [96,1386.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1369.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1375.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Muted in Windows, Theme=Light [616,1352 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [628,1364 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.MicOff [636,1372 24x24]  Text.Primary
+    Message [680,1365.5 433x37.1]  column, gap 2, fills width
+      "Your microphone is muted" [680,1365.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Unmute it in Quick Settings or with the mute key" [680,1386.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [1125,1369.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [1135,1375.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=No sound, Theme=Light [32,1440 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1452 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.MicOff [52,1460 24x24]  Status.Warning
+    Message [96,1453.5 433x37.1]  column, gap 2, fills width
+      "No sound from the microphone" [96,1453.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Check that it isn’t muted" [96,1474.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [541,1457.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [551,1463.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Checking, Theme=Light [616,1440 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [628,1452 40x40]
+      Track [632,1456 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [632,1456 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [680,1453.5 388.6x37.1]  column, gap 2, fills width
+      "Checking everything works" [680,1453.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Microphone, camera and speech" [680,1474.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,1457.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1463.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Microphone changed, Theme=Light [32,1528 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1540 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Mic [52,1548 24x24]  Status.Warning
+    Message [96,1541.5 433x37.1]  column, gap 2, fills width
+      "Your headset isn’t connected" [96,1541.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Use this PC’s microphone, or wait for it" [96,1562.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [541,1545.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [551,1551.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Already open, Theme=Light [616,1528 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1540 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [636,1548 24x24]  Status.Info
+    Message [680,1541.5 388.6x37.1]  column, gap 2, fills width
+      "Voice control is already open" [680,1541.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak" [680,1562.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,1545.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1551.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Paused, Theme=Light [32,1616 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1628 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Pause [52,1636 24x24]  Text.Secondary
+    Message [96,1629.5 433x37.1]  column, gap 2, fills width
+      "Paused" [96,1629.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "It isn’t listening. Tap Right Shift twice to carry on" [96,1650.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [541,1633.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [551,1639.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=App asks, Theme=Light [616,1616 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1628 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.Shield [636,1636 24x24]  Status.Info
+    Message [680,1629.5 391.4x37.1]  column, gap 2, fills width
+      "Browser wants your location" [680,1629.5 391.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “allow” or “block”" [680,1650.3 391.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Permission [1083.4,1633.9 80.6x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Permission" [1093.4,1639.9 60.6x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Windows asks, Theme=Light [32,1704 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1716 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Shield [52,1724 24x24]  Status.Warning
+    Message [96,1717.5 391.4x37.1]  column, gap 2, fills width
+      "Windows is asking for permission" [96,1717.5 391.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “allow 47” or “no”" [96,1738.3 391.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Permission [499.4,1721.9 80.6x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Permission" [509.4,1727.9 60.6x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Needs a password, Theme=Light [616,1704 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1716 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Lock [636,1724 24x24]  Status.Warning
+    Message [680,1717.5 391.4x37.1]  column, gap 2, fills width
+      "Windows wants a password" [680,1717.5 391.4x18.9]  Text.Label, Text.Primary, fills width
+      "Type it yourself, or press Esc to say no" [680,1738.3 391.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Permission [1083.4,1721.9 80.6x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Permission" [1093.4,1727.9 60.6x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Permission given, Theme=Light [32,1792 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1804 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.Shield [52,1812 24x24]  Status.Success
+    Message [96,1805.5 388.6x37.1]  column, gap 2, fills width
+      "Allowed Printer Setup" [96,1805.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "This time only. You said “allow 47”" [96,1826.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1809.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1815.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Permission refused, Theme=Light [616,1792 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1804 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Shield [636,1812 24x24]  Text.Secondary
+    Message [680,1805.5 388.6x37.1]  column, gap 2, fills width
+      "Not allowed" [680,1805.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was changed on your PC" [680,1826.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1080.6,1809.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1815.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Downloading, Theme=Light [32,1880 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [44,1892 40x40]
+      Track [48,1896 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [48,1896 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [96,1893.5 388.6x37.1]  column, gap 2, fills width
+      "Getting longer requests ready" [96,1893.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "64% done. Short commands work now" [96,1914.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [496.6,1897.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1903.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Not installed, Theme=Light [616,1880 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,1892 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.Download [636,1900 24x24]  Status.Info
+    Message [680,1893.5 329.3x37.1]  column, gap 2, fills width
+      "Face and hands isn’t installed" [680,1893.5 329.3x18.9]  Text.Label, Text.Primary, fills width
+      "Say “add it”, or find it in Features" [680,1914.3 329.3x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Add [1021.3,1896 47.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [1080.6,1897.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1090.6,1903.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Update ready, Theme=Light [32,1968 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,1980 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.Update [52,1988 24x24]  Status.Info
+    Message [96,1981.5 283.5x37.1]  column, gap 2, fills width
+      "Version 1.3 is ready" [96,1981.5 283.5x18.9]  Text.Label, Text.Primary, fills width
+      "It installs next time you start" [96,2002.3 283.5x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Restart now [391.5,1984 93.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [496.6,1985.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,1991.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Updating, Theme=Light [616,1968 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [628,1980 40x40]
+      Track [632,1984 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [632,1984 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [680,1981.5 433x37.1]  column, gap 2, fills width
+      "Updating to version 1.3" [680,1981.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "It comes back by itself in a moment" [680,2002.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [1125,1985.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [1135,1991.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Notice, Theme=Light [32,2056 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [44,2068 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [52,2076 24x24]  Status.Info
+    Message [96,2069.5 334.8x37.1]  column, gap 2, fills width
+      "Dictation in Word has a problem" [96,2069.5 334.8x18.9]  Text.Label, Text.Primary, fills width
+      "A fix is on its way. Notepad works" [96,2090.3 334.8x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / OK [442.8,2072 41.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [496.6,2073.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [506.6,2079.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=No microphone, Theme=Light [616,2056 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [628,2068 40x40]  row, centred along, centred across, fill Tint.Error, corner 20
+      Icon.MicOff [636,2076 24x24]  Status.Error
+    Message [680,2069.5 433x37.1]  column, gap 2, fills width
+      "No microphone found" [680,2069.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Plug one in or choose another in General" [680,2090.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [1125,2073.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [1135,2079.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Starting, Theme=Dark [1240,32 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [1252,44 40x40]
+      Track [1256,48 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [1256,48 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [1304,45.5 388.6x37.1]  column, gap 2, fills width
+      "Starting" [1304,45.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "This takes a few seconds" [1304,66.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,49.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,55.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Ready, Theme=Dark [1824,32 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1836,44 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [1844,52 24x24]  Text.Primary
+    Message [1888,45.5 388.6x37.1]  column, gap 2, fills width
+      "Ready" [1888,45.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak. Tap it twice for hands-free" [1888,66.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,49.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,55.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Pointer over it, Theme=Dark [1240,120 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1252,132 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [1260,140 24x24]  Text.Primary
+    Message [1304,133.5 272.6x37.1]  column, gap 2, fills width
+      "Ready" [1304,133.5 272.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak" [1304,154.3 272.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1588.6,137.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1598.6,143.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+    Buttons [1684,136 104x32]  row, gap 4
+      What can I say? [1684,136 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.Help [1690,142 20x20]  Text.Primary
+      What it heard [1720,136 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.History [1726,142 20x20]  Text.Primary
+      Close [1756,136 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.CloseOutlined [1762,142 20x20]  Text.Primary
+  State=Listening, Theme=Dark [1824,120 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1836,132 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [1844,140 24x24]  Primary.OnPrimary
+    Message [1888,133.5 337.6x37.1]  column, gap 2, fills width
+      "Listening" [1888,133.5 337.6x18.9]  Text.Label, Text.Primary, fills width
+      "Let go when you finish" [1888,154.3 337.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [2237.6,140 39x24]  row, gap 3, centred across
+      Level [2237.6,148 3x8]  fill Primary.Base, corner 1.5
+      Level [2243.6,145 3x14]  fill Primary.Base, corner 1.5
+      Level [2249.6,141 3x22]  fill Primary.Base, corner 1.5
+      Level [2255.6,146 3x12]  fill Primary.Base, corner 1.5
+      Level [2261.6,142 3x20]  fill Primary.Base, corner 1.5
+      Level [2267.6,147 3x10]  fill Primary.Base, corner 1.5
+      Level [2273.6,149 3x6]  fill Primary.Base, corner 1.5
+    Chip / Commands [2288.6,137.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,143.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Hands-free, Theme=Dark [1240,208 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1252,220 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [1260,228 24x24]  Primary.OnPrimary
+    Message [1304,221.5 337.6x37.1]  column, gap 2, fills width
+      "Listening" [1304,221.5 337.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hands-free is on. Tap Right Shift twice to stop" [1304,242.3 337.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [1653.6,228 39x24]  row, gap 3, centred across
+      Level [1653.6,236 3x8]  fill Primary.Base, corner 1.5
+      Level [1659.6,233 3x14]  fill Primary.Base, corner 1.5
+      Level [1665.6,229 3x22]  fill Primary.Base, corner 1.5
+      Level [1671.6,234 3x12]  fill Primary.Base, corner 1.5
+      Level [1677.6,230 3x20]  fill Primary.Base, corner 1.5
+      Level [1683.6,235 3x10]  fill Primary.Base, corner 1.5
+      Level [1689.6,237 3x6]  fill Primary.Base, corner 1.5
+    Chip / Commands [1704.6,225.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,231.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Dictating, Theme=Dark [1824,208 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1836,220 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [1844,228 24x24]  Primary.OnPrimary
+    Message [1888,221.5 349.6x37.1]  column, gap 2, fills width
+      "Listening" [1888,221.5 349.6x18.9]  Text.Label, Text.Primary, fills width
+      "Your words will be typed in Notepad" [1888,242.3 349.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [2249.6,228 39x24]  row, gap 3, centred across
+      Level [2249.6,236 3x8]  fill Primary.Base, corner 1.5
+      Level [2255.6,233 3x14]  fill Primary.Base, corner 1.5
+      Level [2261.6,229 3x22]  fill Primary.Base, corner 1.5
+      Level [2267.6,234 3x12]  fill Primary.Base, corner 1.5
+      Level [2273.6,230 3x20]  fill Primary.Base, corner 1.5
+      Level [2279.6,235 3x10]  fill Primary.Base, corner 1.5
+      Level [2285.6,237 3x6]  fill Primary.Base, corner 1.5
+    Chip / Dictation [2300.6,225.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [2310.6,231.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Smiled, Theme=Dark [1240,296 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1252,308 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [1260,316 24x24]  Primary.OnPrimary
+    Message [1304,309.5 337.6x37.1]  column, gap 2, fills width
+      "Listening" [1304,309.5 337.6x18.9]  Text.Label, Text.Primary, fills width
+      "You smiled. Say one thing" [1304,330.3 337.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [1653.6,316 39x24]  row, gap 3, centred across
+      Level [1653.6,324 3x8]  fill Primary.Base, corner 1.5
+      Level [1659.6,321 3x14]  fill Primary.Base, corner 1.5
+      Level [1665.6,317 3x22]  fill Primary.Base, corner 1.5
+      Level [1671.6,322 3x12]  fill Primary.Base, corner 1.5
+      Level [1677.6,318 3x20]  fill Primary.Base, corner 1.5
+      Level [1683.6,323 3x10]  fill Primary.Base, corner 1.5
+      Level [1689.6,325 3x6]  fill Primary.Base, corner 1.5
+    Chip / Commands [1704.6,313.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,319.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Asleep, Theme=Dark [1824,296 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,308 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Moon [1844,316 24x24]  Text.Secondary
+    Message [1888,309.5 414x37.1]  column, gap 2, fills width
+      "Asleep" [1888,309.5 414x18.9]  Text.Label, Text.Primary, fills width
+      "Say “wake up” to start again" [1888,330.3 414x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Asleep [2314,313.9 58x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Asleep" [2324,319.9 38x16.2]  Text.HelperMedium, Text.Primary
+  State=Working, Theme=Dark [1240,384 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [1252,396 40x40]
+      Track [1256,400 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [1256,400 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [1304,397.5 388.6x37.1]  column, gap 2, fills width
+      "Working on it" [1304,397.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [1304,418.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,401.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,407.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Doing steps, Theme=Dark [1824,384 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [1836,396 40x40]
+      Track [1840,400 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [1840,400 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [1888,397.5 325.6x37.1]  column, gap 2, fills width
+      "Step 2 of 3: Type “Running late”" [1888,397.5 325.6x18.9]  Text.Label, Text.Primary, fills width
+      "Next: Press Ctrl+S" [1888,418.3 325.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Stop [2225.6,400 51x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [2288.6,401.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,407.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Waiting for yes, Theme=Dark [1240,472 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,484 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1260,492 24x24]  Status.Info
+    Message [1304,485.5 388.6x37.1]  column, gap 2, fills width
+      "Waiting for your yes" [1304,485.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [1304,506.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,489.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,495.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Say yes, Theme=Dark [1824,472 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,484 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.ThumbUp [1844,492 24x24]  Status.Info
+    Message [1888,485.5 388.6x37.1]  column, gap 2, fills width
+      "Say “yes” for this one" [1888,485.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Sending needs your voice, not a thumbs up" [1888,506.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,489.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,495.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Thumb too early, Theme=Dark [1240,560 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,572 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.ThumbUp [1260,580 24x24]  Status.Info
+    Message [1304,573.5 388.6x37.1]  column, gap 2, fills width
+      "Lower your thumb, then show it again" [1304,573.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "It was already up when the question came" [1304,594.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,577.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,583.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Which one, Theme=Dark [1824,560 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,572 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1844,580 24x24]  Status.Info
+    Message [1888,573.5 388.6x37.1]  column, gap 2, fills width
+      "The Bold button or the Italic button?" [1888,573.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say its name" [1888,594.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,577.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,583.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=App question, Theme=Dark [1240,648 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,660 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1260,668 24x24]  Status.Info
+    Message [1304,661.5 388.6x37.1]  column, gap 2, fills width
+      "Notepad wants an answer before it closes" [1304,661.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say “click save”, “click don’t save” or “click cancel”" [1304,682.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,665.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,671.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Numbers on, Theme=Dark [1824,648 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,660 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1844,668 24x24]  Status.Info
+    Message [1888,661.5 388.6x37.1]  column, gap 2, fills width
+      "Numbers are on" [1888,661.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say a number to click it" [1888,682.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,665.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,671.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Done, Theme=Dark [1240,736 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,748 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [1260,756 24x24]  Status.Success
+    Message [1304,749.5 388.6x37.1]  column, gap 2, fills width
+      "Clicked Send in Mail" [1304,749.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [1304,770.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,753.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,759.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Typed, Theme=Dark [1824,736 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,748 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [1844,756 24x24]  Status.Success
+    Message [1888,749.5 334.4x37.1]  column, gap 2, fills width
+      "Typed 17 words in Notepad" [1888,749.5 334.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “scratch that” to remove them" [1888,770.3 334.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Undo [2234.4,752 54.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Dictation [2300.6,753.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [2310.6,759.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Word fixed, Theme=Dark [1240,824 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,836 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [1260,844 24x24]  Status.Success
+    Message [1304,837.5 334.4x37.1]  column, gap 2, fills width
+      "Changed “Ramon” to “Rahul”" [1304,837.5 334.4x18.9]  Text.Label, Text.Primary, fills width
+      "Now listening for “Rahul”" [1304,858.3 334.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Undo [1650.4,840 54.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Dictation [1716.6,841.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [1726.6,847.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Volume, Theme=Dark [1824,824 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,836 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.Speaker [1844,844 24x24]  Status.Success
+    Message [1888,837.5 388.6x37.1]  column, gap 2, fills width
+      "Volume is 50%" [1888,837.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “set the volume to 50”" [1888,858.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,841.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,847.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Pointing, Theme=Dark [1240,912 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,924 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1260,932 24x24]  Status.Info
+    Message [1304,925.5 405.6x37.1]  column, gap 2, fills width
+      "Pointing is on" [1304,925.5 405.6x18.9]  Text.Label, Text.Primary, fills width
+      "Raise your eyebrows or say “click this”" [1304,946.3 405.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Pointing [1721.6,929.9 66.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Pointing" [1731.6,935.9 46.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Gestures waiting, Theme=Dark [1824,912 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1836,924 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [1844,932 24x24]  Primary.OnPrimary
+    Message [1888,925.5 349.6x37.1]  column, gap 2, fills width
+      "Listening" [1888,925.5 349.6x18.9]  Text.Label, Text.Primary, fills width
+      "Gestures wait while you speak" [1888,946.3 349.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [2249.6,932 39x24]  row, gap 3, centred across
+      Level [2249.6,940 3x8]  fill Primary.Base, corner 1.5
+      Level [2255.6,937 3x14]  fill Primary.Base, corner 1.5
+      Level [2261.6,933 3x22]  fill Primary.Base, corner 1.5
+      Level [2267.6,938 3x12]  fill Primary.Base, corner 1.5
+      Level [2273.6,934 3x20]  fill Primary.Base, corner 1.5
+      Level [2279.6,939 3x10]  fill Primary.Base, corner 1.5
+      Level [2285.6,941 3x6]  fill Primary.Base, corner 1.5
+    Chip / Dictation [2300.6,929.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [2310.6,935.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Two people, Theme=Dark [1240,1000 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1012 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.FaceSmile [1260,1020 24x24]  Status.Warning
+    Message [1304,1013.5 388.6x37.1]  column, gap 2, fills width
+      "Gestures are paused" [1304,1013.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "It can see two people" [1304,1034.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1017.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1023.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Camera off, Theme=Dark [1824,1000 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1012 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Camera [1844,1020 24x24]  Text.Secondary
+    Message [1888,1013.5 388.6x37.1]  column, gap 2, fills width
+      "Camera turned off" [1888,1013.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "No face seen for 5 minutes. Say “camera on”" [1888,1034.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,1017.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1023.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Not heard, Theme=Dark [1240,1088 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1100 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.ArrowClockwise [1260,1108 24x24]  Status.Warning
+    Message [1304,1101.5 388.6x37.1]  column, gap 2, fills width
+      "Didn’t catch that" [1304,1101.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was done. Try saying it again" [1304,1122.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1105.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1111.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Not typed, Theme=Dark [1824,1088 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1100 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [1844,1108 24x24]  Status.Warning
+    Message [1888,1101.5 400.6x37.1]  column, gap 2, fills width
+      "Not sure, so nothing was typed" [1888,1101.5 400.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say “type that” to type it anyway" [1888,1122.3 400.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Dictation [2300.6,1105.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Dictation" [2310.6,1111.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Cancelled, Theme=Dark [1240,1176 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1188 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.CloseOutlined [1260,1196 24x24]  Text.Secondary
+    Message [1304,1189.5 388.6x37.1]  column, gap 2, fills width
+      "Cancelled" [1304,1189.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was sent" [1304,1210.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1193.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1199.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Failed, Theme=Dark [1824,1176 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1188 40x40]  row, centred along, centred across, fill Tint.Error, corner 20
+      Icon.ErrorFilled [1844,1196 24x24]  Status.Error
+    Message [1888,1189.5 388.6x37.1]  column, gap 2, fills width
+      "Couldn’t find “Send”" [1888,1189.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Say “show numbers” to pick it by number" [1888,1210.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,1193.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1199.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Window changed, Theme=Dark [1240,1264 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1276 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [1260,1284 24x24]  Status.Warning
+    Message [1304,1277.5 388.6x37.1]  column, gap 2, fills width
+      "Stopped: a different window is in front" [1304,1277.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was clicked. Say it again if you still want it" [1304,1298.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1281.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1287.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Blocked window, Theme=Dark [1824,1264 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1276 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [1844,1284 24x24]  Status.Warning
+    Message [1888,1277.5 388.6x37.1]  column, gap 2, fills width
+      "Can’t control this window" [1888,1277.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "It’s running as administrator" [1888,1298.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,1281.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1287.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Short commands only, Theme=Dark [1240,1352 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1364 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.InfoFilled [1260,1372 24x24]  Status.Warning
+    Message [1304,1365.5 388.6x37.1]  column, gap 2, fills width
+      "Only short commands work right now" [1304,1365.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Try “open Word” or “click Send”" [1304,1386.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1369.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1375.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Muted in Windows, Theme=Dark [1824,1352 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Microphone [1836,1364 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.MicOff [1844,1372 24x24]  Text.Primary
+    Message [1888,1365.5 433x37.1]  column, gap 2, fills width
+      "Your microphone is muted" [1888,1365.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Unmute it in Quick Settings or with the mute key" [1888,1386.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [2333,1369.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [2343,1375.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=No sound, Theme=Dark [1240,1440 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1452 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.MicOff [1260,1460 24x24]  Status.Warning
+    Message [1304,1453.5 433x37.1]  column, gap 2, fills width
+      "No sound from the microphone" [1304,1453.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Check that it isn’t muted" [1304,1474.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [1749,1457.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [1759,1463.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Checking, Theme=Dark [1824,1440 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [1836,1452 40x40]
+      Track [1840,1456 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [1840,1456 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [1888,1453.5 388.6x37.1]  column, gap 2, fills width
+      "Checking everything works" [1888,1453.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Microphone, camera and speech" [1888,1474.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,1457.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1463.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Microphone changed, Theme=Dark [1240,1528 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1540 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Mic [1260,1548 24x24]  Status.Warning
+    Message [1304,1541.5 433x37.1]  column, gap 2, fills width
+      "Your headset isn’t connected" [1304,1541.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Use this PC’s microphone, or wait for it" [1304,1562.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [1749,1545.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [1759,1551.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Already open, Theme=Dark [1824,1528 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1540 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1844,1548 24x24]  Status.Info
+    Message [1888,1541.5 388.6x37.1]  column, gap 2, fills width
+      "Voice control is already open" [1888,1541.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak" [1888,1562.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,1545.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1551.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Paused, Theme=Dark [1240,1616 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1628 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Pause [1260,1636 24x24]  Text.Secondary
+    Message [1304,1629.5 433x37.1]  column, gap 2, fills width
+      "Paused" [1304,1629.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "It isn’t listening. Tap Right Shift twice to carry on" [1304,1650.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [1749,1633.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [1759,1639.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=App asks, Theme=Dark [1824,1616 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1628 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.Shield [1844,1636 24x24]  Status.Info
+    Message [1888,1629.5 391.4x37.1]  column, gap 2, fills width
+      "Browser wants your location" [1888,1629.5 391.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “allow” or “block”" [1888,1650.3 391.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Permission [2291.4,1633.9 80.6x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Permission" [2301.4,1639.9 60.6x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Windows asks, Theme=Dark [1240,1704 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1716 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Shield [1260,1724 24x24]  Status.Warning
+    Message [1304,1717.5 391.4x37.1]  column, gap 2, fills width
+      "Windows is asking for permission" [1304,1717.5 391.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “allow 47” or “no”" [1304,1738.3 391.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Permission [1707.4,1721.9 80.6x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Permission" [1717.4,1727.9 60.6x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Needs a password, Theme=Dark [1824,1704 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1716 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Lock [1844,1724 24x24]  Status.Warning
+    Message [1888,1717.5 391.4x37.1]  column, gap 2, fills width
+      "Windows wants a password" [1888,1717.5 391.4x18.9]  Text.Label, Text.Primary, fills width
+      "Type it yourself, or press Esc to say no" [1888,1738.3 391.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Permission [2291.4,1721.9 80.6x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14, control: Chip (Color=Primary)
+      "Permission" [2301.4,1727.9 60.6x16.2]  Text.HelperMedium, Primary.OnTonal
+  State=Permission given, Theme=Dark [1240,1792 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1804 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.Shield [1260,1812 24x24]  Status.Success
+    Message [1304,1805.5 388.6x37.1]  column, gap 2, fills width
+      "Allowed Printer Setup" [1304,1805.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "This time only. You said “allow 47”" [1304,1826.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1809.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1815.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Permission refused, Theme=Dark [1824,1792 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1804 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Shield [1844,1812 24x24]  Text.Secondary
+    Message [1888,1805.5 388.6x37.1]  column, gap 2, fills width
+      "Not allowed" [1888,1805.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Nothing was changed on your PC" [1888,1826.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [2288.6,1809.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1815.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Downloading, Theme=Dark [1240,1880 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [1252,1892 40x40]
+      Track [1256,1896 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [1256,1896 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [1304,1893.5 388.6x37.1]  column, gap 2, fills width
+      "Getting longer requests ready" [1304,1893.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "64% done. Short commands work now" [1304,1914.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [1704.6,1897.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1903.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Not installed, Theme=Dark [1824,1880 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,1892 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.Download [1844,1900 24x24]  Status.Info
+    Message [1888,1893.5 329.3x37.1]  column, gap 2, fills width
+      "Face and hands isn’t installed" [1888,1893.5 329.3x18.9]  Text.Label, Text.Primary, fills width
+      "Say “add it”, or find it in Features" [1888,1914.3 329.3x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Add [2229.3,1896 47.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [2288.6,1897.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [2298.6,1903.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Update ready, Theme=Dark [1240,1968 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,1980 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.Update [1260,1988 24x24]  Status.Info
+    Message [1304,1981.5 283.5x37.1]  column, gap 2, fills width
+      "Version 1.3 is ready" [1304,1981.5 283.5x18.9]  Text.Label, Text.Primary, fills width
+      "It installs next time you start" [1304,2002.3 283.5x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Restart now [1599.5,1984 93.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [1704.6,1985.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,1991.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=Updating, Theme=Dark [1824,1968 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Working [1836,1980 40x40]
+      Track [1840,1984 32x32]  fill Border.Default, ring from 0 to 360 degrees, thickness 4
+      Progress [1840,1984 32x32]  fill Primary.Base, ring from 0 to 101 degrees, thickness 4
+    Message [1888,1981.5 433x37.1]  column, gap 2, fills width
+      "Updating to version 1.3" [1888,1981.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "It comes back by itself in a moment" [1888,2002.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [2333,1985.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [2343,1991.9 19x16.2]  Text.HelperMedium, Text.Primary
+  State=Notice, Theme=Dark [1240,2056 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1252,2068 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [1260,2076 24x24]  Status.Info
+    Message [1304,2069.5 334.8x37.1]  column, gap 2, fills width
+      "Dictation in Word has a problem" [1304,2069.5 334.8x18.9]  Text.Label, Text.Primary, fills width
+      "A fix is on its way. Notepad works" [1304,2090.3 334.8x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / OK [1650.8,2072 41.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Chip / Commands [1704.6,2073.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Commands" [1714.6,2079.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  State=No microphone, Theme=Dark [1824,2056 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar
+    Icon circle [1836,2068 40x40]  row, centred along, centred across, fill Tint.Error, corner 20
+      Icon.MicOff [1844,2076 24x24]  Status.Error
+    Message [1888,2069.5 433x37.1]  column, gap 2, fills width
+      "No microphone found" [1888,2069.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Plug one in or choose another in General" [1888,2090.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [2333,2073.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+      "Off" [2343,2079.9 19x16.2]  Text.HelperMedium, Text.Primary

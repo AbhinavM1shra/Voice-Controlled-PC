@@ -1,0 +1,24 @@
+Choice card  (1248 x 232)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Choice card [0,0 1248x232]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Selected=Yes, Theme=Light [32,32 560x71.8]  row, gap 16, pad 16 20 16 20, centred across, fill Surface.Container, border 2 Primary.Base, corner 16
+    Words [52,48 480x39.8]  column, gap 2, fills width
+      "Choice" [52,48 480x18.9]  Text.Label, Text.Primary, fills width
+      "What it means" [52,68.9 480x18.9]  Text.Body, Text.Secondary, fills width
+    Icon.CheckCircleFilled [548,55.9 24x24]  Primary.Base
+  Selected=No, Theme=Light [32,128 560x71.8]  row, gap 16, pad 16 20 16 20, centred across, fill Surface.Container, border 1 Border.Default, corner 16
+    Words [52,144 484x39.8]  column, gap 2, fills width
+      "Choice" [52,144 484x18.9]  Text.Label, Text.Primary, fills width
+      "What it means" [52,164.9 484x18.9]  Text.Body, Text.Secondary, fills width
+    Empty circle [552,153.9 20x20]  border 2 Border.Strong, corner 10
+  Selected=Yes, Theme=Dark [656,32 560x71.8]  row, gap 16, pad 16 20 16 20, centred across, fill Surface.Container, border 2 Primary.Base, corner 16
+    Words [676,48 480x39.8]  column, gap 2, fills width
+      "Choice" [676,48 480x18.9]  Text.Label, Text.Primary, fills width
+      "What it means" [676,68.9 480x18.9]  Text.Body, Text.Secondary, fills width
+    Icon.CheckCircleFilled [1172,55.9 24x24]  Primary.Base
+  Selected=No, Theme=Dark [656,128 560x71.8]  row, gap 16, pad 16 20 16 20, centred across, fill Surface.Container, border 1 Border.Default, corner 16
+    Words [676,144 484x39.8]  column, gap 2, fills width
+      "Choice" [676,144 484x18.9]  Text.Label, Text.Primary, fills width
+      "What it means" [676,164.9 484x18.9]  Text.Body, Text.Secondary, fills width
+    Empty circle [1176,153.9 20x20]  border 2 Border.Strong, corner 10

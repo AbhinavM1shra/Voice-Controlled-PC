@@ -1,0 +1,66 @@
+5 Dictation  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+5 Dictation [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Dictation" [280,112 120.7x33.6]  Text.Page, Text.Primary
+        Columns [280,165.6 968x378.3]  row, gap 16, fills width
+          Column [280,165.6 476x264.3]  column, gap 16, fills width
+            How it types [280,165.6 476x264.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "How it types" [304,185.6 120.1x27]  Text.Title, Text.Primary
+              Rows [304,216.6 428x205.3]  column, fills width
+                Email, documents and web [304,216.6 428x77.3]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,228.6 244.1x53.3]  column, gap 2, fills width
+                    "Email, documents and web" [304,228.6 244.1x18.9]  Text.Label, Text.Primary, fills width
+                    "Tidy leaves out “um” and follows you when you correct yourself" [304,249.5 244.1x32.4]  Text.Helper, Text.Secondary, fills width
+                  Choice [564.1,235.2 167.9x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+                    Tidy [568.1,239.2 49x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+                      "Tidy" [580.1,247.1 25x16.2]  Text.HelperBold, Primary.OnPrimary
+                    Word for word [621.1,239.2 106.9x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+                      "Word for word" [633.1,247.1 82.9x16.2]  Text.HelperBold, Text.Secondary
+                Code editors and terminals [304,293.9 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,307.3 244.1x37.1]  column, gap 2, fills width
+                    "Code editors and terminals" [304,307.3 244.1x18.9]  Text.Label, Text.Primary, fills width
+                    "Types exactly what you say" [304,328.2 244.1x16.2]  Text.Helper, Text.Secondary, fills width
+                  Choice [564.1,305.9 167.9x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+                    Tidy [568.1,309.9 49x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+                      "Tidy" [580.1,317.8 25x16.2]  Text.HelperBold, Text.Secondary
+                    Word for word [621.1,309.9 106.9x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+                      "Word for word" [633.1,317.8 82.9x16.2]  Text.HelperBold, Primary.OnPrimary
+                Large numbers [304,357.9 428x64]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,371.3 280x37.1]  column, gap 2, fills width
+                    "Large numbers" [304,371.3 280x18.9]  Text.Label, Text.Primary, fills width
+                    "Rupee amounts always use lakhs and crores" [304,392.2 280x16.2]  Text.Helper, Text.Secondary, fills width
+                  Menu [600,369.9 132x40]  the same as in 01-home, with this page selected in the menu
+          Column [772,165.6 476x378.3]  column, gap 16, fills width
+            Unsure words [772,165.6 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Unsure words" [796,185.6 128.8x27]  Text.Title, Text.Primary
+              Rows [796,216.6 428x122.2]  column, fills width
+                Mark words it’s unsure about [796,216.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,228.6 374x37.1]  column, gap 2, fills width
+                    "Mark words it’s unsure about" [796,228.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Dotted yellow for unsure, solid red for very unsure" [796,249.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,235.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Show the dictation panel [796,277.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,289.7 374x37.1]  column, gap 2, fills width
+                    "Show the dictation panel" [796,289.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Lists what you dictated so you can fix it" [796,310.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,296.2 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+            Learning [772,362.8 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Learning" [796,382.8 81.6x27]  Text.Title, Text.Primary
+              Rows [796,413.8 428x122.2]  column, fills width
+                Learn names you correct [796,413.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,425.8 374x37.1]  column, gap 2, fills width
+                    "Learn names you correct" [796,425.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "It listens for them from then on" [796,446.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,432.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Fix repeated mistakes for you [796,474.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,486.8 374x37.1]  column, gap 2, fills width
+                    "Fix repeated mistakes for you" [796,486.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "After you make the same correction 3 times" [796,507.7 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,493.4 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)

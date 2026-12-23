@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The new windows of the app (stage 1 of the new UI, 23 Dec 2026): the main window and set-up, with pretend data.
+       It references the theme and nothing else: no engine, microphone, camera, network or saving. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Assistant.App</RootNamespace>
+    <StartupObject>Assistant.App.Startup</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Directory.Build.props turns cultures off, and then WPF crashes on the theme's own fonts (it asks for "en"). Any
+         program that shows the theme needs this line. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The WPF SDK leaves System.IO out of the implicit usings (its Path clashes with System.Windows.Shapes.Path). -->
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Assistant.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Theme\Assistant.Theme.csproj" />
+  </ItemGroup>
+
+</Project>

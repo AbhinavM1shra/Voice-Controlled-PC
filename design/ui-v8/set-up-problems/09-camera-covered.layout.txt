@@ -1,0 +1,61 @@
+9 Camera covered  (960 x 760)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+9 Camera covered [0,0 960x760]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 960x32]  the same as in set-up/01-welcome
+  Page [0,32 960x656]  column, gap 32, pad 32 0 24 0, centred across, fills width, fills height
+    Where you are [200,64 560x48.2]  row
+      Start [200,64 112x48.2]  column, gap 8, centred across
+        Dot and line [200,64 112x24]
+          Line [256,75 56x2]  fill Primary.Base
+          Done [248,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [250,70 12x12]  Primary.OnPrimary
+        "Start" [242.2,96 27.6x16.2]  Text.Helper, Text.Tertiary
+      Make it yours [312,64 112x48.2]  column, gap 8, centred across
+        Dot and line [312,64 112x24]
+          Line [312,75 56x2]  fill Primary.Base
+          Line [368,75 56x2]  fill Primary.Base
+          Done [360,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [362,70 12x12]  Primary.OnPrimary
+        "Make it yours" [331.1,96 73.8x16.2]  Text.Helper, Text.Tertiary
+      Allow and test [424,64 112x48.2]  column, gap 8, centred across
+        Dot and line [424,64 112x24]
+          Line [424,75 56x2]  fill Primary.Base
+          Line [480,75 56x2]  fill Border.Default
+          Now [468,64 24x24]  row, centred along, centred across, fill Surface.Canvas, border 2 Primary.Base, corner 12
+            "3" [476.4,68.8 7.2x14.4]  Text.Number, Primary.Base
+        "Allow and test" [439.1,96 81.9x16.2]  Text.HelperBold, Text.Primary
+      Practise [536,64 112x48.2]  column, gap 8, centred across
+        Dot and line [536,64 112x24]
+          Line [536,75 56x2]  fill Border.Default
+          Line [592,75 56x2]  fill Border.Default
+          Later [584,68 16x16]  fill Border.Default
+        "Practise" [569.7,96 44.6x16.2]  Text.Helper, Text.Tertiary
+      Finish [648,64 112x48.2]  column, gap 8, centred across
+        Dot and line [648,64 112x24]
+          Line [648,75 56x2]  fill Border.Default
+          Later [696,68 16x16]  fill Border.Default
+        "Finish" [687.9,96 32.3x16.2]  Text.Helper, Text.Tertiary
+    Column [200,144.2 560x270.9]  column, gap 20, centred across
+      Heading [200,144.2 560x72]  column, gap 8, pad 0 0 4 0, fills width
+        "It can’t see anything" [200,144.2 560x38.4]  Text.Greeting, Text.Primary, center, fills width
+        "The camera is on, but the picture is black." [200,190.6 560x21.6]  Text.Subject, Text.Secondary, center, fills width
+      Card [200,236.2 560x140]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        Slide the camera cover open [224,260.2 512x20]  row, gap 10, centred across, fills width
+          Step number [224,260.2 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+            "1" [230.4,263 7.2x14.4]  Text.Number, Primary.OnTonal
+          "Slide the camera cover open" [254,260.7 482x18.9]  Text.Body, Text.Primary, fills width
+        Check the camera key on your keyboard isn’t on [224,296.2 512x20]  row, gap 10, centred across, fills width
+          Step number [224,296.2 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+            "2" [230.4,299 7.2x14.4]  Text.Number, Primary.OnTonal
+          "Check the camera key on your keyboard isn’t on" [254,296.7 482x18.9]  Text.Body, Text.Primary, fills width
+        Close other apps that use the camera [224,332.2 512x20]  row, gap 10, centred across, fills width
+          Step number [224,332.2 20x20]  row, centred along, centred across, fill Tint.Primary, corner 10
+            "3" [230.4,335 7.2x14.4]  Text.Number, Primary.OnTonal
+          "Close other apps that use the camera" [254,332.7 482x18.9]  Text.Body, Text.Primary, fills width
+      "Your voice works without it." [200,396.2 560x18.9]  Text.Body, Text.Secondary, center, fills width
+  Buttons [0,688 960x72]  row, gap 8, pad 0 24 0 24, centred across, fill Surface.Container, border top/right/bottom/left 0.5 0 0 0 Border.Default, fills width
+    Button / Back [24,704 63.6x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens set-up-problems/08-microphone-blocked
+    Space [95.6,723.5 671.7x1]  fills width
+    Button / Skip [775.3,704 60.5x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens set-up/15-talk-key
+    Button / Try again [843.8,704 92.2x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens set-up/14-test-your-camera

@@ -1,0 +1,39 @@
+17 About  (640 x 560)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+17 About [0,0 640x560]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 640x32]  row, gap 8, pad 0 0 0 12, centred across, fill Surface.Container, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+    App mark [12,7 18x18]  row, centred along, centred across, fill Primary.Base, corner 5
+      Icon.Mic [15.5,10.5 11x11]  Primary.OnPrimary
+    "About" [38,7.9 548x16.2]  Text.HelperMedium, Text.Secondary, fills width
+    Window buttons [594,0 46x32]  row
+      Close [594,0 46x32]  row, centred along, centred across
+        Icon.CloseOutlined [609,8 16x16]  Text.Secondary, CLICK opens settings/10-updates
+  Page [0,32 640x528]  column, gap 20, pad 32, fills width, fills height
+    "Voice control" [32,64 175.3x33.6]  Text.Page, Text.Primary
+    "Version 1.2. Works in English. Speech and camera stay on this PC." [32,117.6 418.6x18.9]  Text.Body, Text.Secondary
+    Made with [32,156.5 576x303.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+      "Made with" [56,176.5 98.7x27]  Text.Title, Text.Primary
+      Rows [56,207.5 528x244.3]  column, fills width
+        Speech recognition [56,207.5 528x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [56,219.5 445.5x37.1]  column, gap 2, fills width
+            "Speech recognition" [56,219.5 445.5x18.9]  Text.Label, Text.Primary, fills width
+            "Parakeet TDT 0.6B v2 by NVIDIA" [56,240.4 445.5x16.2]  Text.Helper, Text.Secondary, fills width
+          "CC BY 4.0" [517.5,228.6 66.5x18.9]  Text.Body, Text.Secondary
+        Face and hand tracking [56,268.6 528x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [56,280.6 438.9x37.1]  column, gap 2, fills width
+            "Face and hand tracking" [56,280.6 438.9x18.9]  Text.Label, Text.Primary, fills width
+            "MediaPipe models by Google" [56,301.5 438.9x16.2]  Text.Helper, Text.Secondary, fills width
+          "Apache 2.0" [510.9,289.7 73.1x18.9]  Text.Body, Text.Secondary
+        Longer requests [56,329.6 528x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [56,341.6 438.9x37.1]  column, gap 2, fills width
+            "Longer requests" [56,341.6 438.9x18.9]  Text.Label, Text.Primary, fills width
+            "Qwen3 4B by Alibaba Cloud" [56,362.5 438.9x16.2]  Text.Helper, Text.Secondary, fills width
+          "Apache 2.0" [510.9,350.7 73.1x18.9]  Text.Body, Text.Secondary
+        Icons [56,390.7 528x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+          Words [56,402.7 438.9x37.1]  column, gap 2, fills width
+            "Icons" [56,402.7 438.9x18.9]  Text.Label, Text.Primary, fills width
+            "Material Symbols by Google" [56,423.6 438.9x16.2]  Text.Helper, Text.Secondary, fills width
+          "Apache 2.0" [510.9,411.8 73.1x18.9]  Text.Body, Text.Secondary
+    Buttons [32,479.8 131x40]  row, gap 8
+      Button / See all licences [32,479.8 131x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium)

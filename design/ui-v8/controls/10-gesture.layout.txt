@@ -1,0 +1,220 @@
+Gesture  (2144 x 719)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Gesture [0,0 2144x719]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Kind=Smile, Theme=Light [32,32 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [48,48 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceSmile [56,56 32x32]  Primary.OnTonal
+    Words [112,52.1 224x39.8]  column, gap 2, fills width
+      "Smile" [112,52.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Start listening" [112,73 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Raise your eyebrows, Theme=Light [376,32 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [392,48 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceBrows [400,56 32x32]  Primary.OnTonal
+    Words [456,52.1 224x39.8]  column, gap 2, fills width
+      "Raise your eyebrows" [456,52.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Click" [456,73 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Thumbs up, Theme=Light [720,32 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [736,53.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.ThumbUp [744,61.3 32x32]  Primary.OnTonal
+    Words [800,48 224x58.7]  column, gap 2, fills width
+      "Thumbs up" [800,48 224x18.9]  Text.Label, Text.Primary, fills width
+      "Yes. Louder if nothing’s being asked" [800,68.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Thumbs down, Theme=Light [32,147 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [48,168.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.ThumbDown [56,176.3 32x32]  Primary.OnTonal
+    Words [112,163 224x58.7]  column, gap 2, fills width
+      "Thumbs down" [112,163 224x18.9]  Text.Label, Text.Primary, fills width
+      "No. Quieter if nothing’s being asked" [112,183.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=One finger, Theme=Light [376,147 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [392,163 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand1 [400,171 32x32]  Primary.OnTonal
+    Words [456,167.1 224x39.8]  column, gap 2, fills width
+      "One finger" [456,167.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Point up or down to scroll" [456,188 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Three fingers, Theme=Light [720,147 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [736,163 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand3 [744,171 32x32]  Primary.OnTonal
+    Words [800,167.1 224x39.8]  column, gap 2, fills width
+      "Three fingers" [800,167.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Swipe left or right to change app" [800,188 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Blink twice, Theme=Light [32,262 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [48,278 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceBlink [56,286 32x32]  Primary.OnTonal
+    Words [112,282.1 224x39.8]  column, gap 2, fills width
+      "Blink twice" [112,282.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Click" [112,303 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Open your mouth, Theme=Light [376,262 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [392,278 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceOpen [400,286 32x32]  Primary.OnTonal
+    Words [456,282.1 224x39.8]  column, gap 2, fills width
+      "Open your mouth" [456,282.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Pause or resume pointing" [456,303 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Tilt your head, Theme=Light [720,262 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [736,278 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceTilt [744,286 32x32]  Primary.OnTonal
+    Words [800,282.1 224x39.8]  column, gap 2, fills width
+      "Tilt your head" [800,282.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Scroll" [800,303 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Mouth to the left, Theme=Light [32,366 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [48,382 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceLeft [56,390 32x32]  Primary.OnTonal
+    Words [112,386.1 224x39.8]  column, gap 2, fills width
+      "Mouth to the left" [112,386.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Right-click" [112,407 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Mouth to the right, Theme=Light [376,366 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [392,382 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceRight [400,390 32x32]  Primary.OnTonal
+    Words [456,386.1 224x39.8]  column, gap 2, fills width
+      "Mouth to the right" [456,386.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Double-click" [456,407 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Two fingers, Theme=Light [720,366 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [736,387.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand2 [744,395.3 32x32]  Primary.OnTonal
+    Words [800,382 224x58.7]  column, gap 2, fills width
+      "Two fingers" [800,382 224x18.9]  Text.Label, Text.Primary, fills width
+      "Point sideways to change tab, up or down for top or end" [800,402.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Four fingers, Theme=Light [32,481 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [48,502.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand4 [56,510.3 32x32]  Primary.OnTonal
+    Words [112,497 224x58.7]  column, gap 2, fills width
+      "Four fingers" [112,497 224x18.9]  Text.Label, Text.Primary, fills width
+      "Up shows open windows, down shows the desktop" [112,517.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Thumb to the side, Theme=Light [376,481 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [392,497 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandSide [400,505 32x32]  Primary.OnTonal
+    Words [456,501.1 224x39.8]  column, gap 2, fills width
+      "Thumb to the side" [456,501.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Left goes back, right goes forward" [456,522 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Rock sign, Theme=Light [720,481 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [736,497 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandRock [744,505 32x32]  Primary.OnTonal
+    Words [800,501.1 224x39.8]  column, gap 2, fills width
+      "Rock sign" [800,501.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Copy" [800,522 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Call me sign, Theme=Light [32,596 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [48,612 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandCall [56,620 32x32]  Primary.OnTonal
+    Words [112,616.1 224x39.8]  column, gap 2, fills width
+      "Call me sign" [112,616.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Paste" [112,637 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Little finger, Theme=Light [376,596 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [392,612 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandLittle [400,620 32x32]  Primary.OnTonal
+    Words [456,616.1 224x39.8]  column, gap 2, fills width
+      "Little finger" [456,616.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Mute, or sound on again" [456,637 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Thumb and finger, Theme=Light [720,596 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [736,617.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandL [744,625.3 32x32]  Primary.OnTonal
+    Words [800,612 224x58.7]  column, gap 2, fills width
+      "Thumb and finger" [800,612 224x18.9]  Text.Label, Text.Primary, fills width
+      "Open or close to zoom in Maps and Photos" [800,632.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Smile, Theme=Dark [1104,32 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1120,48 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceSmile [1128,56 32x32]  Primary.OnTonal
+    Words [1184,52.1 224x39.8]  column, gap 2, fills width
+      "Smile" [1184,52.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Start listening" [1184,73 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Raise your eyebrows, Theme=Dark [1448,32 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1464,48 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceBrows [1472,56 32x32]  Primary.OnTonal
+    Words [1528,52.1 224x39.8]  column, gap 2, fills width
+      "Raise your eyebrows" [1528,52.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Click" [1528,73 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Thumbs up, Theme=Dark [1792,32 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1808,53.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.ThumbUp [1816,61.3 32x32]  Primary.OnTonal
+    Words [1872,48 224x58.7]  column, gap 2, fills width
+      "Thumbs up" [1872,48 224x18.9]  Text.Label, Text.Primary, fills width
+      "Yes. Louder if nothing’s being asked" [1872,68.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Thumbs down, Theme=Dark [1104,147 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1120,168.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.ThumbDown [1128,176.3 32x32]  Primary.OnTonal
+    Words [1184,163 224x58.7]  column, gap 2, fills width
+      "Thumbs down" [1184,163 224x18.9]  Text.Label, Text.Primary, fills width
+      "No. Quieter if nothing’s being asked" [1184,183.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=One finger, Theme=Dark [1448,147 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1464,163 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand1 [1472,171 32x32]  Primary.OnTonal
+    Words [1528,167.1 224x39.8]  column, gap 2, fills width
+      "One finger" [1528,167.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Point up or down to scroll" [1528,188 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Three fingers, Theme=Dark [1792,147 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1808,163 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand3 [1816,171 32x32]  Primary.OnTonal
+    Words [1872,167.1 224x39.8]  column, gap 2, fills width
+      "Three fingers" [1872,167.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Swipe left or right to change app" [1872,188 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Blink twice, Theme=Dark [1104,262 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1120,278 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceBlink [1128,286 32x32]  Primary.OnTonal
+    Words [1184,282.1 224x39.8]  column, gap 2, fills width
+      "Blink twice" [1184,282.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Click" [1184,303 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Open your mouth, Theme=Dark [1448,262 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1464,278 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceOpen [1472,286 32x32]  Primary.OnTonal
+    Words [1528,282.1 224x39.8]  column, gap 2, fills width
+      "Open your mouth" [1528,282.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Pause or resume pointing" [1528,303 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Tilt your head, Theme=Dark [1792,262 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1808,278 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceTilt [1816,286 32x32]  Primary.OnTonal
+    Words [1872,282.1 224x39.8]  column, gap 2, fills width
+      "Tilt your head" [1872,282.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Scroll" [1872,303 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Mouth to the left, Theme=Dark [1104,366 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1120,382 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceLeft [1128,390 32x32]  Primary.OnTonal
+    Words [1184,386.1 224x39.8]  column, gap 2, fills width
+      "Mouth to the left" [1184,386.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Right-click" [1184,407 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Mouth to the right, Theme=Dark [1448,366 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1464,382 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.FaceRight [1472,390 32x32]  Primary.OnTonal
+    Words [1528,386.1 224x39.8]  column, gap 2, fills width
+      "Mouth to the right" [1528,386.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Double-click" [1528,407 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Two fingers, Theme=Dark [1792,366 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1808,387.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand2 [1816,395.3 32x32]  Primary.OnTonal
+    Words [1872,382 224x58.7]  column, gap 2, fills width
+      "Two fingers" [1872,382 224x18.9]  Text.Label, Text.Primary, fills width
+      "Point sideways to change tab, up or down for top or end" [1872,402.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Four fingers, Theme=Dark [1104,481 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1120,502.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.Hand4 [1128,510.3 32x32]  Primary.OnTonal
+    Words [1184,497 224x58.7]  column, gap 2, fills width
+      "Four fingers" [1184,497 224x18.9]  Text.Label, Text.Primary, fills width
+      "Up shows open windows, down shows the desktop" [1184,517.9 224x37.8]  Text.Body, Text.Secondary, fills width
+  Kind=Thumb to the side, Theme=Dark [1448,481 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1464,497 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandSide [1472,505 32x32]  Primary.OnTonal
+    Words [1528,501.1 224x39.8]  column, gap 2, fills width
+      "Thumb to the side" [1528,501.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Left goes back, right goes forward" [1528,522 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Rock sign, Theme=Dark [1792,481 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1808,497 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandRock [1816,505 32x32]  Primary.OnTonal
+    Words [1872,501.1 224x39.8]  column, gap 2, fills width
+      "Rock sign" [1872,501.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Copy" [1872,522 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Call me sign, Theme=Dark [1104,596 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1120,612 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandCall [1128,620 32x32]  Primary.OnTonal
+    Words [1184,616.1 224x39.8]  column, gap 2, fills width
+      "Call me sign" [1184,616.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Paste" [1184,637 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Little finger, Theme=Dark [1448,596 320x80]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1464,612 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandLittle [1472,620 32x32]  Primary.OnTonal
+    Words [1528,616.1 224x39.8]  column, gap 2, fills width
+      "Little finger" [1528,616.1 224x18.9]  Text.Label, Text.Primary, fills width
+      "Mute, or sound on again" [1528,637 224x18.9]  Text.Body, Text.Secondary, fills width
+  Kind=Thumb and finger, Theme=Dark [1792,596 320x90.7]  row, gap 16, pad 16, centred across, fill Surface.Container, border 1 Border.Low, corner 16
+    Gesture icon [1808,617.3 48x48]  row, centred along, centred across, fill Tint.Primary, corner 24
+      Icon.HandL [1816,625.3 32x32]  Primary.OnTonal
+    Words [1872,612 224x58.7]  column, gap 2, fills width
+      "Thumb and finger" [1872,612 224x18.9]  Text.Label, Text.Primary, fills width
+      "Open or close to zoom in Maps and Photos" [1872,632.9 224x37.8]  Text.Body, Text.Secondary, fills width

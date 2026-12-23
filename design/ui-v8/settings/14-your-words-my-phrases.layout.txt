@@ -1,0 +1,38 @@
+14 Your words: my phrases  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+14 Your words: my phrases [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Your words" [280,112 146.7x33.6]  Text.Page, Text.Primary
+        Choice [280,165.6 968x42.9]  row, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [280,165.6 73.7x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/06-your-words
+            "Words" [296,177.6 41.7x18.9]  Text.BodyMedium, Text.Secondary
+            Line [296.9,206.5 40x2]  fill Surface.Canvas, corner 1
+          Apps [353.7,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/12-your-words-apps
+            "Apps" [372.9,177.6 33.6x18.9]  Text.BodyMedium, Text.Secondary
+            Line [369.7,206.5 40x2]  fill Surface.Canvas, corner 1
+          Fixes [425.7,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/13-your-words-fixes
+            "Fixes" [445.3,177.6 33x18.9]  Text.BodyMedium, Text.Secondary
+            Line [441.7,206.5 40x2]  fill Surface.Canvas, corner 1
+          My phrases [497.7,165.6 112x42.9]  column, gap 10, pad 12 16 0 16, centred across
+            "My phrases" [516.5,177.6 74.4x18.9]  Text.Label, Primary.Base
+            Line [513.7,206.5 80x2]  fill Primary.Base, corner 1
+        "Things you said yes to. It won’t ask about these again." [280,228.5 968x18.9]  Text.Body, Text.Secondary, fills width
+        Your way of saying things [280,267.4 968x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+          "Your way of saying things" [304,287.4 240.8x27]  Text.Title, Text.Primary
+          Rows [304,318.4 920x122.2]  column, fills width
+            “Start a new numbered list” [304,318.4 920x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+              Words [304,330.4 884x37.1]  column, gap 2, fills width
+                "“Start a new numbered list”" [304,330.4 884x18.9]  Text.Label, Text.Primary, fills width
+                "Starts a numbered list" [304,351.3 884x16.2]  Text.Helper, Text.Secondary, fills width
+              Icon.CloseOutlined [1204,338.9 20x20]  Text.Secondary
+            “Make it louder” [304,379.5 920x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+              Words [304,391.5 884x37.1]  column, gap 2, fills width
+                "“Make it louder”" [304,391.5 884x18.9]  Text.Label, Text.Primary, fills width
+                "Turns the volume up" [304,412.3 884x16.2]  Text.Helper, Text.Secondary, fills width
+              Icon.CloseOutlined [1204,400 20x20]  Text.Secondary

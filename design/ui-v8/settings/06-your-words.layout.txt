@@ -1,0 +1,87 @@
+6 Your words  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+6 Your words [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Your words" [280,112 146.7x33.6]  Text.Page, Text.Primary
+        Choice [280,165.6 968x42.9]  row, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [280,165.6 74x42.9]  column, gap 10, pad 12 16 0 16, centred across
+            "Words" [296,177.6 42x18.9]  Text.Label, Primary.Base
+            Line [297,206.5 40x2]  fill Primary.Base, corner 1
+          Apps [354,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/12-your-words-apps
+            "Apps" [373.2,177.6 33.6x18.9]  Text.BodyMedium, Text.Secondary
+            Line [370,206.5 40x2]  fill Surface.Canvas, corner 1
+          Fixes [426,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/13-your-words-fixes
+            "Fixes" [445.5,177.6 33x18.9]  Text.BodyMedium, Text.Secondary
+            Line [442,206.5 40x2]  fill Surface.Canvas, corner 1
+          My phrases [498,165.6 112x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/14-your-words-my-phrases
+            "My phrases" [517.1,177.6 73.9x18.9]  Text.BodyMedium, Text.Secondary
+            Line [514,206.5 80x2]  fill Surface.Canvas, corner 1
+        Add a word [280,228.5 968x40]  row, gap 8, fills width
+          Field [280,228.5 446.6x40]  row, gap 8, pad 0 12 0 12, centred across, fill Surface.Canvas, border 1 Border.Default, corner 12, fills width
+            "Name or word" [292,239 422.6x18.9]  Text.Body, Text.Tertiary, fills width
+          Field [734.6,228.5 446.6x40]  row, gap 8, pad 0 12 0 12, centred across, fill Surface.Canvas, border 1 Border.Default, corner 12, fills width
+            "How it sounds, if it’s unusual" [746.6,239 422.6x18.9]  Text.Body, Text.Tertiary, fills width
+          Button / Add [1189.2,228.5 58.8x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium)
+        Columns [280,288.5 968x317.2]  row, gap 16, fills width
+          Column [280,288.5 476x303.3]  column, gap 16, fills width
+            Your words [280,288.5 476x303.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Your words" [304,308.5 105.3x27]  Text.Title, Text.Primary
+              Rows [304,339.5 428x244.3]  column, fills width
+                Priya [304,339.5 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,351.5 333x37.1]  column, gap 2, fills width
+                    "Priya" [304,351.5 333x18.9]  Text.Label, Text.Primary, fills width
+                    "Name" [304,372.4 333x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [653,354 79x32]  row, gap 12, centred across
+                    Button / Edit [653,354 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens settings/15-edit-a-word
+                    Icon.CloseOutlined [712,360 20x20]  Text.Secondary
+                Bengaluru [304,400.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,412.6 333x37.1]  column, gap 2, fills width
+                    "Bengaluru" [304,412.6 333x18.9]  Text.Label, Text.Primary, fills width
+                    "Place. Sounds like “beng a loo roo”" [304,433.5 333x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [653,415.1 79x32]  row, gap 12, centred across
+                    Button / Edit [653,415.1 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    Icon.CloseOutlined [712,421.1 20x20]  Text.Secondary
+                Karthik [304,461.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,473.6 333x37.1]  column, gap 2, fills width
+                    "Karthik" [304,473.6 333x18.9]  Text.Label, Text.Primary, fills width
+                    "Name. Heard wrong twice this week" [304,494.5 333x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [653,476.2 79x32]  row, gap 12, centred across
+                    Button / Edit [653,476.2 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    Icon.CloseOutlined [712,482.2 20x20]  Text.Secondary
+                ThinkPad [304,522.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,534.7 333x37.1]  column, gap 2, fills width
+                    "ThinkPad" [304,534.7 333x18.9]  Text.Label, Text.Primary, fills width
+                    "Work word. Always written with a capital P" [304,555.6 333x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [653,537.3 79x32]  row, gap 12, centred across
+                    Button / Edit [653,537.3 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    Icon.CloseOutlined [712,543.3 20x20]  Text.Secondary
+          Column [772,288.5 476x317.2]  column, gap 16, fills width
+            Suggested [772,288.5 476x120.1]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Suggested" [796,308.5 100.6x27]  Text.Title, Text.Primary
+              Rows [796,339.5 428x61.1]  column, fills width
+                Deepika [796,339.5 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,351.5 291.8x37.1]  column, gap 2, fills width
+                    "Deepika" [796,351.5 291.8x18.9]  Text.Label, Text.Primary, fills width
+                    "You corrected this twice" [796,372.4 291.8x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [1103.8,354 120.2x32]  row, gap 12, centred across
+                    Button / Ignore [1103.8,354 60.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    Button / Add [1176.7,354 47.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+            Take your words with you [772,424.6 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Take your words with you" [796,444.6 240.3x27]  Text.Title, Text.Primary
+              Rows [796,475.6 428x122.2]  column, fills width
+                Bring in a list [796,475.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,487.6 349.3x37.1]  column, gap 2, fills width
+                    "Bring in a list" [796,487.6 349.3x18.9]  Text.Label, Text.Primary, fills width
+                    "A text or Excel file, one word on each line" [796,508.5 349.3x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Import [1161.3,490.1 62.7x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Save a copy [796,536.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,548.6 360.5x37.1]  column, gap 2, fills width
+                    "Save a copy" [796,548.6 360.5x18.9]  Text.Label, Text.Primary, fills width
+                    "Kept on this PC" [796,569.5 360.5x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Save [1172.5,551.2 51.5x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)

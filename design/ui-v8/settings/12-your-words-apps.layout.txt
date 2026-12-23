@@ -1,0 +1,62 @@
+12 Your words: apps  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+12 Your words: apps [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Your words" [280,112 146.7x33.6]  Text.Page, Text.Primary
+        Choice [280,165.6 968x42.9]  row, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [280,165.6 73.7x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/06-your-words
+            "Words" [296,177.6 41.7x18.9]  Text.BodyMedium, Text.Secondary
+            Line [296.9,206.5 40x2]  fill Surface.Canvas, corner 1
+          Apps [353.7,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across
+            "Apps" [372.9,177.6 33.8x18.9]  Text.Label, Primary.Base
+            Line [369.7,206.5 40x2]  fill Primary.Base, corner 1
+          Fixes [425.7,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/13-your-words-fixes
+            "Fixes" [445.3,177.6 33x18.9]  Text.BodyMedium, Text.Secondary
+            Line [441.7,206.5 40x2]  fill Surface.Canvas, corner 1
+          My phrases [497.7,165.6 112x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/14-your-words-my-phrases
+            "My phrases" [516.8,177.6 73.9x18.9]  Text.BodyMedium, Text.Secondary
+            Line [513.7,206.5 80x2]  fill Surface.Canvas, corner 1
+        "Say the short name to open the app." [280,228.5 968x18.9]  Text.Body, Text.Secondary, fills width
+        Your apps [280,267.4 968x303.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+          "Your apps" [304,287.4 92.4x27]  Text.Title, Text.Primary
+          Rows [304,318.4 920x244.3]  column, fills width
+            Outlook [304,318.4 920x61.1]  row, gap 14, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 1 0 Border.Low, fills width
+              Outlook icon [304,330.9 36x36]  row, centred along, centred across, fill #005eb0, corner 9
+                "O" [316.4,339.5 11.1x18.9]  Text.Label, white
+              Words [354,330.4 775x37.1]  column, gap 2, fills width
+                "Outlook" [354,330.4 52.5x18.9]  Text.Label, Text.Primary
+                "Say “mail”" [354,351.3 54.4x16.2]  Text.Helper, Text.Secondary
+              Button / Edit [1143,332.9 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+              Icon.CloseOutlined [1204,338.9 20x20]  Text.Secondary
+            Word [304,379.5 920x61.1]  row, gap 14, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 1 0 Border.Low, fills width
+              Word icon [304,392 36x36]  row, centred along, centred across, fill #394edb, corner 9
+                "W" [315,400.5 13.9x18.9]  Text.Label, white
+              Words [354,391.5 775x37.1]  column, gap 2, fills width
+                "Word" [354,391.5 35.4x18.9]  Text.Label, Text.Primary
+                "Say “Word”" [354,412.3 61.7x16.2]  Text.Helper, Text.Secondary
+              Button / Edit [1143,394 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+              Icon.CloseOutlined [1204,400 20x20]  Text.Secondary
+            Teams [304,440.5 920x61.1]  row, gap 14, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 1 0 Border.Low, fills width
+              Teams icon [304,453.1 36x36]  row, centred along, centred across, fill #6d35e0, corner 9
+                "T" [317.9,461.6 8.3x18.9]  Text.Label, white
+              Words [354,452.5 775x37.1]  column, gap 2, fills width
+                "Teams" [354,452.5 41.7x18.9]  Text.Label, Text.Primary
+                "Say “Teams”" [354,473.4 67.2x16.2]  Text.Helper, Text.Secondary
+              Button / Edit [1143,455.1 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+              Icon.CloseOutlined [1204,461.1 20x20]  Text.Secondary
+            Chrome [304,501.6 920x61.1]  row, gap 14, pad 12 0 12 0, centred across, fills width
+              Chrome icon [304,514.1 36x36]  row, centred along, centred across, fill #0b6a5b, corner 9
+                "C" [316.9,522.7 10.3x18.9]  Text.Label, white
+              Words [354,513.6 775x37.1]  column, gap 2, fills width
+                "Chrome" [354,513.6 52.1x18.9]  Text.Label, Text.Primary
+                "Say “browser”" [354,534.5 76.7x16.2]  Text.Helper, Text.Secondary
+              Button / Edit [1143,516.1 47x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+              Icon.CloseOutlined [1204,522.1 20x20]  Text.Secondary
+        Add [280,590.7 105.9x40]  row, gap 8
+          Button / Add an app [280,590.7 105.9x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium)

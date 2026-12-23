@@ -1,0 +1,16 @@
+Word mark  (710 x 83)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Word mark [0,0 710x83]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Level=Unsure, Theme=Light [32,32 49.6x18.9]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4
+    "Unsure" [34,32 45.6x18.9]  Text.Body, Text.Primary
+  Level=Very unsure, Theme=Light [137,32 80.9x18.9]  row, pad 0 2 0 2, fill Tint.Error, border top/right/bottom/left 0 0 2 0 Status.Error, corner 4
+    "Very unsure" [139,32 76.9x18.9]  Text.Body, Text.Primary
+  Level=Fixed, Theme=Light [242,32 38.3x18.9]  row, pad 0 2 0 2, fill Tint.Success, border top/right/bottom/left 0 0 2 0 Status.Success, corner 4
+    "Fixed" [244,32 34.3x18.9]  Text.Body, Text.Primary
+  Level=Unsure, Theme=Dark [387,32 49.6x18.9]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4
+    "Unsure" [389,32 45.6x18.9]  Text.Body, Text.Primary
+  Level=Very unsure, Theme=Dark [492,32 80.9x18.9]  row, pad 0 2 0 2, fill Tint.Error, border top/right/bottom/left 0 0 2 0 Status.Error, corner 4
+    "Very unsure" [494,32 76.9x18.9]  Text.Body, Text.Primary
+  Level=Fixed, Theme=Dark [597,32 38.3x18.9]  row, pad 0 2 0 2, fill Tint.Success, border top/right/bottom/left 0 0 2 0 Status.Success, corner 4
+    "Fixed" [599,32 34.3x18.9]  Text.Body, Text.Primary

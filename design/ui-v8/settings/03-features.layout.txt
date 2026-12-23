@@ -1,0 +1,78 @@
+3 Features  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+3 Features [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Features" [280,112 113.7x33.6]  Text.Page, Text.Primary
+        Columns [280,165.6 968x442.3]  row, gap 16, fills width
+          Column [280,165.6 476x442.3]  column, gap 16, fills width
+            On this PC [280,165.6 476x242.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "On this PC" [304,185.6 99.2x27]  Text.Title, Text.Primary
+              Rows [304,216.6 428x183.2]  column, fills width
+                Talking and typing [304,216.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,228.6 346.5x37.1]  column, gap 2, fills width
+                    "Talking and typing" [304,228.6 346.5x18.9]  Text.Label, Text.Primary, fills width
+                    "Commands and dictation. 661 MB" [304,249.5 346.5x16.2]  Text.Helper, Text.Secondary, fills width
+                  "Always on" [666.5,237.7 65.5x18.9]  Text.Body, Text.Secondary
+                Longer requests [304,277.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,289.7 292.1x37.1]  column, gap 2, fills width
+                    "Longer requests" [304,289.7 292.1x18.9]  Text.Label, Text.Primary, fills width
+                    "“Tell Rahul I’m running late” in one go. 4.2 GB" [304,310.6 292.1x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [612.1,292.2 119.9x32]  row, gap 12, centred across
+                    Button / Remove [612.1,292.2 69.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    On=Yes, Theme=Light [694,296.2 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Face and hands [304,338.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,350.8 292.1x37.1]  column, gap 2, fills width
+                    "Face and hands" [304,350.8 292.1x18.9]  Text.Label, Text.Primary, fills width
+                    "Smile, point and swipe" [304,371.6 292.1x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [612.1,353.3 119.9x32]  row, gap 12, centred across
+                    Button / Remove [612.1,353.3 69.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    On=Yes, Theme=Light [694,357.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+            Size and place [280,423.8 476x184.1]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Size and place" [304,443.8 133.8x27]  Text.Title, Text.Primary
+              Rows [304,474.8 428x125.1]  column, fills width
+                Longer requests version [304,474.8 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,488.3 250.6x37.1]  column, gap 2, fills width
+                    "Longer requests version" [304,488.3 250.6x18.9]  Text.Label, Text.Primary, fills width
+                    "Smaller is faster" [304,509.2 250.6x16.2]  Text.Helper, Text.Secondary, fills width
+                  Choice [570.6,486.8 161.4x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+                    2.6 GB [574.6,490.8 61.2x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+                      "2.6 GB" [586.6,498.7 37.2x16.2]  Text.HelperBold, Text.Secondary
+                    Full, 4.2 GB [639.8,490.8 88.2x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+                      "Full, 4.2 GB" [651.8,498.7 64.2x16.2]  Text.HelperBold, Primary.OnPrimary
+                Where they’re kept [304,538.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,550.8 242x37.1]  column, gap 2, fills width
+                    "Where they’re kept" [304,550.8 242x18.9]  Text.Label, Text.Primary, fills width
+                    "C: drive, 4.9 GB used" [304,571.7 242x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [562,553.4 170x32]  row, gap 12, centred across
+                    Button / Move [562,553.4 54.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                    Button / Free up space [628.9,553.4 103.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens "10 Free up space" (a later stage)
+          Column [772,165.6 476x303.3]  column, gap 16, fills width
+            Parts you can turn off [772,165.6 476x303.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Parts you can turn off" [796,185.6 203.7x27]  Text.Title, Text.Primary
+              Rows [796,216.6 428x244.3]  column, fills width
+                Dictation [796,216.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,228.6 374x37.1]  column, gap 2, fills width
+                    "Dictation" [796,228.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Types what you say into text boxes" [796,249.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,235.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Point and say “click this” [796,277.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,289.7 374x37.1]  column, gap 2, fills width
+                    "Point and say “click this”" [796,289.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Works with the mouse or your head" [796,310.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,296.2 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Lists and bold by voice [796,338.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,350.8 374x37.1]  column, gap 2, fills width
+                    "Lists and bold by voice" [796,350.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "“Start a numbered list”, “bold that”" [796,371.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,357.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Smart steps [796,399.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,411.8 374x37.1]  column, gap 2, fills width
+                    "Smart steps" [796,411.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Does several things from one request. Needs longer requests" [796,432.7 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,418.4 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)

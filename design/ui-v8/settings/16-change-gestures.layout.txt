@@ -1,0 +1,111 @@
+16 Change gestures  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+16 Change gestures [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Page [0,32 1280x768]  column, gap 20, pad 32, fills width, fills height
+    Heading [32,64 1216x56.5]  row, space between, centred across, fills width
+      Words [32,64 347.3x56.5]  column, gap 4
+        "Change gestures" [32,64 220.8x33.6]  Text.Page, Text.Primary
+        "Six are on to start with. Fewer means fewer accidents." [32,101.6 347.3x18.9]  Text.Body, Text.Secondary
+      Button / Put back as they were [1072.2,72.2 175.8x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium)
+    Lists [32,140.5 1216x486.5]  row, gap 16, fills width
+      Face [32,140.5 394.7x486.5]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        "Face" [56,160.5 44.4x27]  Text.Title, Text.Primary
+        Rows [56,191.5 346.7x427.5]  column, fills width
+          Smile [56,191.5 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [56,203.5 292.7x37.1]  column, gap 2, fills width
+              "Smile" [56,203.5 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Start listening" [56,224.4 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=Yes, Theme=Light [364.7,210 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Raise your eyebrows [56,252.6 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [56,264.6 292.7x37.1]  column, gap 2, fills width
+              "Raise your eyebrows" [56,264.6 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Click" [56,285.5 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=Yes, Theme=Light [364.7,271.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Blink twice [56,313.6 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [56,325.6 292.7x37.1]  column, gap 2, fills width
+              "Blink twice" [56,325.6 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Click" [56,346.5 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [364.7,332.2 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Open your mouth [56,374.7 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [56,386.7 292.7x37.1]  column, gap 2, fills width
+              "Open your mouth" [56,386.7 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Pause or resume pointing" [56,407.6 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [364.7,393.3 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Tilt your head [56,435.8 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [56,447.8 292.7x37.1]  column, gap 2, fills width
+              "Tilt your head" [56,447.8 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Scroll" [56,468.7 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [364.7,454.3 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Mouth to the left [56,496.9 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [56,508.9 292.7x37.1]  column, gap 2, fills width
+              "Mouth to the left" [56,508.9 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Right-click" [56,529.8 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [364.7,515.4 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Mouth to the right [56,558 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+            Words [56,570 292.7x37.1]  column, gap 2, fills width
+              "Mouth to the right" [56,570 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Double-click" [56,590.8 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [364.7,576.5 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+      Hands [442.7,140.5 394.7x380.6]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        "Hands" [466.7,160.5 59.3x27]  Text.Title, Text.Primary
+        Rows [466.7,191.5 346.7x321.6]  column, fills width
+          Thumbs up [466.7,191.5 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [466.7,203.5 292.7x37.1]  column, gap 2, fills width
+              "Thumbs up" [466.7,203.5 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Yes. Louder if nothing’s being asked" [466.7,224.4 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=Yes, Theme=Light [775.3,210 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Thumbs down [466.7,252.6 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [466.7,264.6 292.7x37.1]  column, gap 2, fills width
+              "Thumbs down" [466.7,264.6 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "No. Quieter if nothing’s being asked" [466.7,285.5 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=Yes, Theme=Light [775.3,271.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          One finger [466.7,313.6 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [466.7,325.6 292.7x37.1]  column, gap 2, fills width
+              "One finger" [466.7,325.6 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Point up or down to scroll" [466.7,346.5 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=Yes, Theme=Light [775.3,332.2 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Three fingers [466.7,374.7 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [466.7,386.7 292.7x37.1]  column, gap 2, fills width
+              "Three fingers" [466.7,386.7 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Swipe left or right to change app" [466.7,407.6 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=Yes, Theme=Light [775.3,393.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Two fingers [466.7,435.8 346.7x77.3]  row, gap 16, pad 12 0 12 0, centred across, fills width
+            Words [466.7,447.8 292.7x53.3]  column, gap 2, fills width
+              "Two fingers" [466.7,447.8 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Point sideways to change tab, up or down for top or end" [466.7,468.7 292.7x32.4]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [775.3,462.4 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+      More hand signs [853.3,140.5 394.7x425.5]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        "More hand signs" [877.3,160.5 152.5x27]  Text.Title, Text.Primary
+        Rows [877.3,191.5 346.7x366.5]  column, fills width
+          Four fingers [877.3,191.5 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [877.3,203.5 292.7x37.1]  column, gap 2, fills width
+              "Four fingers" [877.3,203.5 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Up shows open windows, down shows the desktop" [877.3,224.4 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [1186,210 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Thumb to the side [877.3,252.6 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [877.3,264.6 292.7x37.1]  column, gap 2, fills width
+              "Thumb to the side" [877.3,264.6 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Left goes back, right goes forward" [877.3,285.5 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [1186,271.1 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Rock sign [877.3,313.6 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [877.3,325.6 292.7x37.1]  column, gap 2, fills width
+              "Rock sign" [877.3,325.6 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Copy" [877.3,346.5 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [1186,332.2 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Call me sign [877.3,374.7 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [877.3,386.7 292.7x37.1]  column, gap 2, fills width
+              "Call me sign" [877.3,386.7 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Paste" [877.3,407.6 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [1186,393.3 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Little finger [877.3,435.8 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+            Words [877.3,447.8 292.7x37.1]  column, gap 2, fills width
+              "Little finger" [877.3,447.8 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Mute, or sound on again" [877.3,468.7 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [1186,454.3 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+          Thumb and finger [877.3,496.9 346.7x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+            Words [877.3,508.9 292.7x37.1]  column, gap 2, fills width
+              "Thumb and finger" [877.3,508.9 292.7x18.9]  Text.Label, Text.Primary, fills width
+              "Open or close to zoom in Maps and Photos" [877.3,529.8 292.7x16.2]  Text.Helper, Text.Secondary, fills width
+            On=No, Theme=Light [1186,515.4 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)

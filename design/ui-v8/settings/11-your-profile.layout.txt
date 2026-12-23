@@ -1,0 +1,56 @@
+11 Your profile  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+11 Your profile [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Your profile" [280,112 152x33.6]  Text.Page, Text.Primary
+        Who [280,165.6 968x72]  row, gap 20, centred across, fills width
+          Priya [280,165.6 72x72]  row, centred along, centred across, fill Tint.Primary, corner 36
+            "P" [306.3,182.4 19.5x38.4]  Text.Greeting, Primary.OnTonal
+          Words [372,177.6 588.3x47.9]  column, gap 2, fills width
+            "Priya" [372,177.6 47.7x27]  Text.Title, Text.Primary
+            "Kept on this PC only" [372,206.6 130.9x18.9]  Text.Body, Text.Secondary
+          Button / Add another person [980.3,181.6 161.3x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium)
+          Button / Sign out [1161.6,181.6 86.4x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens "4 If you signed out" (a later stage)
+        Columns [280,257.6 968x303.3]  row, gap 16, fills width
+          Column [280,257.6 476x303.3]  column, gap 16, fills width
+            Signing in [280,257.6 476x303.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Signing in" [304,277.6 92.8x27]  Text.Title, Text.Primary
+              Rows [304,308.6 428x244.3]  column, fills width
+                Profile ID [304,308.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,320.6 344.2x37.1]  column, gap 2, fills width
+                    "Profile ID" [304,320.6 344.2x18.9]  Text.Label, Text.Primary, fills width
+                    "priya" [304,341.5 344.2x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Change [664.2,323.1 67.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Password [304,369.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,381.7 344.2x37.1]  column, gap 2, fills width
+                    "Password" [304,381.7 344.2x18.9]  Text.Label, Text.Primary, fills width
+                    "Only this PC knows it" [304,402.6 344.2x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Change [664.2,384.2 67.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Use Windows PIN, face or fingerprint [304,430.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,442.8 374x37.1]  column, gap 2, fills width
+                    "Use Windows PIN, face or fingerprint" [304,442.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Instead of typing your password" [304,463.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,449.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Stay signed in [304,491.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,503.8 374x37.1]  column, gap 2, fills width
+                    "Stay signed in" [304,503.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "So it can start by itself" [304,524.7 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,510.4 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Column [772,257.6 476x136.3]  column, gap 16, fills width
+            Other devices [772,257.6 476x136.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Other devices" [796,277.6 131.4x27]  Text.Title, Text.Primary
+              Rows [796,308.6 428x77.3]  column, fills width
+                Sync with other devices [796,308.6 428x77.3]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,320.6 269.8x53.3]  column, gap 2, fills width
+                    "Sync with other devices" [796,320.6 269.8x18.9]  Text.Label, Text.Primary, fills width
+                    "Your words and settings on every PC you use. Your voice is never synced" [796,341.5 269.8x32.4]  Text.Helper, Text.Secondary, fills width
+                  Controls [1081.8,333.1 142.2x28.2]  row, gap 12, centred across
+                    Chip / Coming later [1081.8,333.1 92.2x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+                      "Coming later" [1091.8,339.1 72.2x16.2]  Text.HelperMedium, Text.Primary
+                    On=No, Theme=Light [1186,335.2 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)

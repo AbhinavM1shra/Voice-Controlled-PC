@@ -1,0 +1,10 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Everything in the theme except the colours. An app merges this file and gives its resources to ThemeManager, which
+       adds the Colors file for light, dark or high contrast. -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Shape.xaml" />
+    <ResourceDictionary Source="Type.xaml" />
+    <ResourceDictionary Source="Icons.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

@@ -1,0 +1,11 @@
+<Window x:Class="Assistant.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:Assistant.App"
+        Title="{x:Static app:AppInfo.Name}"
+        Width="1280" Height="800" MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Brush.Surface.Canvas}">
+  <TextBlock Style="{StaticResource Text.Page}" Text="{x:Static app:AppInfo.Name}"
+             HorizontalAlignment="Center" VerticalAlignment="Center" />
+</Window>

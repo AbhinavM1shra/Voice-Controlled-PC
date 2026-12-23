@@ -1,0 +1,65 @@
+20 Practise a command: done  (960 x 760)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+20 Practise a command: done [0,0 960x760]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 960x32]  the same as in set-up/01-welcome
+  Page [0,32 960x656]  column, gap 32, pad 32 0 24 0, centred across, fills width, fills height
+    Where you are [200,64 560x48.2]  row
+      Start [200,64 112x48.2]  column, gap 8, centred across
+        Dot and line [200,64 112x24]
+          Line [256,75 56x2]  fill Primary.Base
+          Done [248,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [250,70 12x12]  Primary.OnPrimary
+        "Start" [242.2,96 27.6x16.2]  Text.Helper, Text.Tertiary
+      Make it yours [312,64 112x48.2]  column, gap 8, centred across
+        Dot and line [312,64 112x24]
+          Line [312,75 56x2]  fill Primary.Base
+          Line [368,75 56x2]  fill Primary.Base
+          Done [360,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [362,70 12x12]  Primary.OnPrimary
+        "Make it yours" [331.1,96 73.8x16.2]  Text.Helper, Text.Tertiary
+      Allow and test [424,64 112x48.2]  column, gap 8, centred across
+        Dot and line [424,64 112x24]
+          Line [424,75 56x2]  fill Primary.Base
+          Line [480,75 56x2]  fill Primary.Base
+          Done [472,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [474,70 12x12]  Primary.OnPrimary
+        "Allow and test" [440.3,96 79.4x16.2]  Text.Helper, Text.Tertiary
+      Practise [536,64 112x48.2]  column, gap 8, centred across
+        Dot and line [536,64 112x24]
+          Line [536,75 56x2]  fill Primary.Base
+          Line [592,75 56x2]  fill Border.Default
+          Now [580,64 24x24]  row, centred along, centred across, fill Surface.Canvas, border 2 Primary.Base, corner 12
+            "4" [588.4,68.8 7.2x14.4]  Text.Number, Primary.Base
+        "Practise" [568.7,96 46.5x16.2]  Text.HelperBold, Text.Primary
+      Finish [648,64 112x48.2]  column, gap 8, centred across
+        Dot and line [648,64 112x24]
+          Line [648,75 56x2]  fill Border.Default
+          Later [696,68 16x16]  fill Border.Default
+        "Finish" [687.9,96 32.3x16.2]  Text.Helper, Text.Tertiary
+    Column [200,144.2 560x312.7]  column, gap 20, centred across
+      Heading [200,144.2 560x72]  column, gap 8, pad 0 0 4 0, fills width
+        "You opened Word" [200,144.2 560x38.4]  Text.Greeting, Text.Primary, center, fills width
+        "That works for any app on your PC." [200,190.6 560x21.6]  Text.Subject, Text.Secondary, center, fills width
+      Status bar / Opened Word [200,236.2 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, fills width, control: Status bar (State=Done)
+        Icon circle [212,248.2 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+          Icon.CheckCircleFilled [220,256.2 24x24]  Status.Success
+        Message [264,249.6 388.6x37.1]  column, gap 2, fills width
+          "Opened Word" [264,249.6 388.6x18.9]  Text.Label, Text.Primary, fills width
+          "Heard “open Word”" [264,270.5 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+        Chip / Commands [664.6,254.1 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+          "Commands" [674.6,260.1 63.4x16.2]  Text.HelperMedium, Text.Primary
+      Card [200,320.2 560x136.7]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        “Open Teams” [224,344.2 512x18.9]  row, gap 16, fills width
+          "“Open Teams”" [224,344.2 160x18.9]  Text.Label, Text.Primary
+          "Opens it, or switches to it" [400,344.2 336x18.9]  Text.Body, Text.Secondary, fills width
+        “Close this window” [224,379.1 512x18.9]  row, gap 16, fills width
+          "“Close this window”" [224,379.1 160x18.9]  Text.Label, Text.Primary
+          "Asks first, in case you haven’t saved" [400,379.1 336x18.9]  Text.Body, Text.Secondary, fills width
+        “Go back” [224,414 512x18.9]  row, gap 16, fills width
+          "“Go back”" [224,414 160x18.9]  Text.Label, Text.Primary
+          "Goes back a page" [400,414 336x18.9]  Text.Body, Text.Secondary, fills width
+  Buttons [0,688 960x72]  row, gap 8, pad 0 24 0 24, centred across, fill Surface.Container, border top/right/bottom/left 0.5 0 0 0 Border.Default, fills width
+    Button / Back [24,704 63.6x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens set-up/19-practise-a-command-not-heard
+    Space [95.6,723.5 768.5x1]  fills width
+    Button / Next [872.1,704 63.9x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens set-up/21-practise-numbers

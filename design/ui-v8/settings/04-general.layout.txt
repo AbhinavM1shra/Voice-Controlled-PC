@@ -1,0 +1,78 @@
+4 General  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+4 General [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "General" [280,112 101.6x33.6]  Text.Page, Text.Primary
+        Columns [280,165.6 968x370.2]  row, gap 16, fills width
+          Column [280,165.6 476x306.2]  column, gap 16, fills width
+            Talking [280,165.6 476x306.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Talking" [304,185.6 66.7x27]  Text.Title, Text.Primary
+              Rows [304,216.6 428x247.2]  column, fills width
+                Microphone [304,216.6 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,230 219.9x37.1]  column, gap 2, fills width
+                    "Microphone" [304,230 219.9x18.9]  Text.Label, Text.Primary, fills width
+                    "The one it listens to" [304,250.9 219.9x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [539.9,228.6 192.1x40]  row, gap 12, centred across
+                    Button / Test [539.9,232.6 48.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens set-up/13-test-your-microphone
+                    Menu [600,228.6 132x40]  the same as in 01-home, with this page selected in the menu
+                Talk key [304,280.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,292.6 261.8x37.1]  column, gap 2, fills width
+                    "Talk key" [304,292.6 261.8x18.9]  Text.Label, Text.Primary, fills width
+                    "Hold it, speak, then let go" [304,313.5 261.8x16.2]  Text.Helper, Text.Secondary, fills width
+                  Controls [581.8,295.1 150.3x32]  row, gap 12, centred across
+                    "Right Shift" [581.8,301.7 70.4x18.9]  Text.Label, Text.Primary
+                    Button / Change [664.2,295.1 67.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Hands-free [304,341.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,353.7 374x37.1]  column, gap 2, fills width
+                    "Hands-free" [304,353.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Listens all the time. You can also tap the talk key twice" [304,374.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=No, Theme=Light [694,360.2 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+                Ignore other people’s voices [304,402.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,414.8 374x37.1]  column, gap 2, fills width
+                    "Ignore other people’s voices" [304,414.8 374x18.9]  Text.Label, Text.Primary, fills width
+                    "When you’re hands-free" [304,435.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,421.3 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+          Column [772,165.6 476x370.2]  column, gap 16, fills width
+            App [772,165.6 476x370.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "App" [796,185.6 38.9x27]  Text.Title, Text.Primary
+              Rows [796,216.6 428x311.2]  column, fills width
+                Start with Windows [796,216.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,228.6 374x37.1]  column, gap 2, fills width
+                    "Start with Windows" [796,228.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Starts by itself, with no questions" [796,249.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,235.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Bar position [796,277.7 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,291.1 288.5x37.1]  column, gap 2, fills width
+                    "Bar position" [796,291.1 288.5x18.9]  Text.Label, Text.Primary, fills width
+                    "Where the status bar sits" [796,312 288.5x16.2]  Text.Helper, Text.Secondary, fills width
+                  Choice [1100.5,289.7 123.5x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+                    Top [1104.5,293.7 45x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+                      "Top" [1116.5,301.6 21x16.2]  Text.HelperBold, Primary.OnPrimary
+                    Bottom [1153.5,293.7 66.5x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+                      "Bottom" [1165.5,301.6 42.5x16.2]  Text.HelperBold, Text.Secondary
+                Sounds [796,341.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,353.7 374x37.1]  column, gap 2, fills width
+                    "Sounds" [796,353.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "When it starts listening, asks or can’t do something" [796,374.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [1186,360.2 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Appearance [796,402.8 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,425.3 215.3x18.9]  column, gap 2, fills width
+                    "Appearance" [796,425.3 215.3x18.9]  Text.Label, Text.Primary, fills width
+                  Choice [1027.3,414.8 196.7x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+                    Windows [1031.3,418.8 76.6x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+                      "Windows" [1043.3,426.7 52.6x16.2]  Text.HelperBold, Primary.OnPrimary
+                    Light [1111.9,418.8 53.5x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+                      "Light" [1123.9,426.7 29.5x16.2]  Text.HelperBold, Text.Secondary
+                    Dark [1169.4,418.8 50.6x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+                      "Dark" [1181.4,426.7 26.6x16.2]  Text.HelperBold, Text.Secondary
+                Language [796,466.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,478.8 365.6x37.1]  column, gap 2, fills width
+                    "Language" [796,478.8 365.6x18.9]  Text.Label, Text.Primary, fills width
+                    "More languages are planned" [796,499.6 365.6x16.2]  Text.Helper, Text.Secondary, fills width
+                  "English" [1177.6,487.8 46.4x18.9]  Text.Body, Text.Secondary

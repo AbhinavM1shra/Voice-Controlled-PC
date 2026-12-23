@@ -19,6 +19,8 @@
     <Project Path="src/VoicePc.Platform.Windows/VoicePc.Platform.Windows.csproj" />
     <Project Path="src/VoicePc.Feedback/VoicePc.Feedback.csproj" />
     <Project Path="src/VoicePc.Bar/VoicePc.Bar.csproj" />
+    <Project Path="src/Assistant.Theme/Assistant.Theme.csproj" />
+    <Project Path="src/Assistant.App/Assistant.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Assistant.Understand.Tests/Assistant.Understand.Tests.csproj" />
@@ -26,5 +28,6 @@
     <Project Path="tests/Assistant.Vision.Tests/Assistant.Vision.Tests.csproj" />
     <Project Path="tests/Assistant.Voice.Tests/Assistant.Voice.Tests.csproj" />
     <Project Path="tests/VoicePc.Tests/VoicePc.Tests.csproj" />
+    <Project Path="tests/Assistant.App.Tests/Assistant.App.Tests.csproj" />
   </Folder>
 </Solution>

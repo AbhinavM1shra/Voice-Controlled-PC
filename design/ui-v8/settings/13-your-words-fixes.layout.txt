@@ -1,0 +1,60 @@
+13 Your words: fixes  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+13 Your words: fixes [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Your words" [280,112 146.7x33.6]  Text.Page, Text.Primary
+        Choice [280,165.6 968x42.9]  row, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+          Words [280,165.6 73.7x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/06-your-words
+            "Words" [296,177.6 41.7x18.9]  Text.BodyMedium, Text.Secondary
+            Line [296.9,206.5 40x2]  fill Surface.Canvas, corner 1
+          Apps [353.7,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/12-your-words-apps
+            "Apps" [372.9,177.6 33.6x18.9]  Text.BodyMedium, Text.Secondary
+            Line [369.7,206.5 40x2]  fill Surface.Canvas, corner 1
+          Fixes [425.7,165.6 72x42.9]  column, gap 10, pad 12 16 0 16, centred across
+            "Fixes" [445,177.6 33.5x18.9]  Text.Label, Primary.Base
+            Line [441.7,206.5 40x2]  fill Primary.Base, corner 1
+          My phrases [497.7,165.6 112x42.9]  column, gap 10, pad 12 16 0 16, centred across, CLICK opens settings/14-your-words-my-phrases
+            "My phrases" [516.8,177.6 73.9x18.9]  Text.BodyMedium, Text.Secondary
+            Line [513.7,206.5 80x2]  fill Surface.Canvas, corner 1
+        "It learned these from your corrections. Remove any that are wrong." [280,228.5 968x18.9]  Text.Body, Text.Secondary, fills width
+        Changes these for you [280,267.4 968x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+          "Changes these for you" [304,287.4 210.8x27]  Text.Title, Text.Primary
+          Rows [304,318.4 920x122.2]  column, fills width
+            Ramon becomes Rahul [304,318.4 920x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+              Words [304,330.4 834x37.1]  column, gap 2, fills width
+                "Ramon becomes Rahul" [304,330.4 834x18.9]  Text.Label, Text.Primary, fills width
+                "You fixed this 3 times" [304,351.3 834x16.2]  Text.Helper, Text.Secondary, fills width
+              Controls [1154,336.9 70x24]  row, gap 12, centred across
+                On=Yes, Theme=Light [1154,336.9 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Icon.CloseOutlined [1204,338.9 20x20]  Text.Secondary
+            Preyavi becomes Priya [304,379.5 920x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+              Words [304,391.5 834x37.1]  column, gap 2, fills width
+                "Preyavi becomes Priya" [304,391.5 834x18.9]  Text.Label, Text.Primary, fills width
+                "You fixed this 3 times" [304,412.3 834x16.2]  Text.Helper, Text.Secondary, fills width
+              Controls [1154,398 70x24]  row, gap 12, centred across
+                On=Yes, Theme=Light [1154,398 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Icon.CloseOutlined [1204,400 20x20]  Text.Secondary
+        Still learning [280,468.5 968x120.1]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+          "Still learning" [304,488.5 117x27]  Text.Title, Text.Primary
+          Rows [304,519.5 920x61.1]  column, fills width
+            Buddha becomes B402 [304,519.5 920x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+              Words [304,531.5 764.9x37.1]  column, gap 2, fills width
+                "Buddha becomes B402" [304,531.5 764.9x18.9]  Text.Label, Text.Primary, fills width
+                "You fixed this once" [304,552.4 764.9x16.2]  Text.Helper, Text.Secondary, fills width
+              Controls [1084.9,534.1 139.1x32]  row, gap 12, centred across
+                Button / Always do this [1084.9,534.1 107.1x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Icon.CloseOutlined [1204,540.1 20x20]  Text.Secondary
+        Never changes [280,608.6 968x120.1]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+          "Never changes" [304,628.6 139.7x27]  Text.Title, Text.Primary
+          Rows [304,659.6 920x61.1]  column, fills width
+            Real words are only changed when it’s sure [304,659.6 920x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+              Words [304,671.6 838.5x37.1]  column, gap 2, fills width
+                "Real words are only changed when it’s sure" [304,671.6 838.5x18.9]  Text.Label, Text.Primary, fills width
+                "So “Ramon” stays “Ramon” if you add him to your words" [304,692.5 838.5x16.2]  Text.Helper, Text.Secondary, fills width
+              "Always on" [1158.5,680.7 65.5x18.9]  Text.Body, Text.Secondary

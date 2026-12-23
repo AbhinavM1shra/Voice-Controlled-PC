@@ -1,0 +1,73 @@
+9 Privacy  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+9 Privacy [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  the same as in 01-home, with this page selected in the menu
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  the same as in 01-home, with this page selected in the menu
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  the same as in 01-home, with this page selected in the menu
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        "Privacy" [280,112 97x33.6]  Text.Page, Text.Primary
+        Columns [280,165.6 968x503.4]  row, gap 16, fills width
+          Column [280,165.6 476x503.4]  column, gap 16, fills width
+            What it keeps on this PC [280,165.6 476x306.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "What it keeps on this PC" [304,185.6 229x27]  Text.Title, Text.Primary
+              Rows [304,216.6 428x247.2]  column, fills width
+                What it did [304,216.6 428x64]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,230 280x37.1]  column, gap 2, fills width
+                    "What it did" [304,230 280x18.9]  Text.Label, Text.Primary, fills width
+                    "The list in Activity" [304,250.9 280x16.2]  Text.Helper, Text.Secondary, fills width
+                  Menu [600,228.6 132x40]  the same as in 01-home, with this page selected in the menu
+                Words you correct [304,280.6 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,292.6 374x37.1]  column, gap 2, fills width
+                    "Words you correct" [304,292.6 374x18.9]  Text.Label, Text.Primary, fills width
+                    "So it makes the same mistake less often" [304,313.5 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=Yes, Theme=Light [694,299.1 38x24]  row, pad 3, at the end, centred across, fill Primary.Base, corner 12, control: Toggle (On=Yes)
+                Recordings of your voice [304,341.7 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,353.7 374x37.1]  column, gap 2, fills width
+                    "Recordings of your voice" [304,353.7 374x18.9]  Text.Label, Text.Primary, fills width
+                    "Delete them any time" [304,374.6 374x16.2]  Text.Helper, Text.Secondary, fills width
+                  On=No, Theme=Light [694,360.2 38x24]  row, pad 3, centred across, fill State.ToggleOff, corner 12, control: Toggle (On=No)
+                Camera images [304,402.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,414.8 343.1x37.1]  column, gap 2, fills width
+                    "Camera images" [304,414.8 343.1x18.9]  Text.Label, Text.Primary, fills width
+                    "Used to follow your face and hands, then thrown away" [304,435.6 343.1x16.2]  Text.Helper, Text.Secondary, fills width
+                  "Never saved" [663.1,425.2 68.9x16.2]  Text.Helper, Text.Secondary
+            What leaves this PC [280,487.8 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "What leaves this PC" [304,507.8 186x27]  Text.Title, Text.Primary
+              Rows [304,538.8 428x122.2]  column, fills width
+                Web searches [304,538.8 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,550.8 308x37.1]  column, gap 2, fills width
+                    "Web searches" [304,550.8 308x18.9]  Text.Label, Text.Primary, fills width
+                    "Opens your browser when you ask for one" [304,571.7 308x16.2]  Text.Helper, Text.Secondary, fills width
+                  "Only when you ask" [628,561.3 104x16.2]  Text.Helper, Text.Secondary
+                Update checks [304,599.9 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,611.9 344.2x37.1]  column, gap 2, fills width
+                    "Update checks" [304,611.9 344.2x18.9]  Text.Label, Text.Primary, fills width
+                    "Asks if there’s a new version. No voice or text is sent" [304,632.8 344.2x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Change [664.2,614.4 67.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens settings/10-updates
+          Column [772,165.6 476x337.4]  column, gap 16, fills width
+            Help us improve [772,165.6 476x140.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Help us improve" [796,185.6 151.6x27]  Text.Title, Text.Primary
+              Rows [796,216.6 428x81.3]  column, fills width
+                Use my data to train your models [796,216.6 428x81.3]  row, gap 14, pad 14 0 14 0, centred across, fills width
+                  On=No, Theme=Light [796,248.2 18x18]  row, centred along, centred across, border 2 Border.Strong, corner 4, control: Tick box (On=No)
+                  Words [828,230.6 289.8x53.3]  column, gap 2, fills width
+                    "Use my data to train your models" [828,230.6 289.8x18.9]  Text.Label, Text.Primary, fills width
+                    "Saves your choice. Nothing is sent yet, and we’ll ask again before it starts" [828,251.5 289.8x32.4]  Text.Helper, Text.Secondary, fills width
+                  Chip / Coming later [1131.8,243.1 92.2x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14, control: Chip (Color=Neutral)
+                    "Coming later" [1141.8,249.1 72.2x16.2]  Text.HelperMedium, Text.Primary
+            Your data [772,321.9 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Your data" [796,341.9 89.4x27]  Text.Title, Text.Primary
+              Rows [796,372.9 428x122.2]  column, fills width
+                Take a copy [796,372.9 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [796,384.9 319.7x37.1]  column, gap 2, fills width
+                    "Take a copy" [796,384.9 319.7x18.9]  Text.Label, Text.Primary, fills width
+                    "Your words, settings and activity in one file" [796,405.8 319.7x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Save a copy [1131.7,387.4 92.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                Forget everything it learned [796,433.9 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [796,445.9 350x37.1]  column, gap 2, fills width
+                    "Forget everything it learned" [796,445.9 350x18.9]  Text.Label, Text.Primary, fills width
+                    "Removes your words, fixes and activity" [796,466.8 350x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Forget [1162,448.5 62x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)

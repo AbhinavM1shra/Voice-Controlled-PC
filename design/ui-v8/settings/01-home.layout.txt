@@ -1,0 +1,114 @@
+1 Home  (1280 x 800)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+1 Home [0,0 1280x800]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 1280x32]  row, gap 8, pad 0 0 0 12, centred across, fill Surface.Container, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+    App mark [12,7 18x18]  row, centred along, centred across, fill Primary.Base, corner 5
+      Icon.Mic [15.5,10.5 11x11]  Primary.OnPrimary
+    "Voice control" [38,7.9 1096x16.2]  Text.HelperMedium, Text.Secondary, fills width
+    Window buttons [1142,0 138x32]  row
+      Minimise [1142,0 46x32]  row, centred along, centred across
+        Icon.Minimise [1157,8 16x16]  Text.Secondary
+      Maximise [1188,0 46x32]  row, centred along, centred across
+        Icon.Maximise [1203,8 16x16]  Text.Secondary
+      Close [1234,0 46x32]  row, centred along, centred across
+        Icon.CloseOutlined [1249,8 16x16]  Text.Secondary
+  Content [0,32 1280x768]  row, fills width, fills height
+    Menu [0,32 248x768]  column, gap 4, pad 8, fill Surface.Container, border top/right/bottom/left 0 0.5 0 0 Border.Default, fills height
+      App [8,40 232x55.1]  row, gap 10, pad 8 8 12 8, centred across, fills width
+        App mark [16,49.5 32x32]  row, centred along, centred across, fill Primary.Base, corner 9
+          Icon.Mic [22,55.5 20x20]  Primary.OnPrimary
+        Words [58,48 174x35.1]  column, fills width
+          "Voice control" [58,48 87.6x18.9]  Text.Label, Text.Primary
+          "Version 1.2" [58,66.9 59.8x16.2]  Text.Helper, Text.Tertiary
+      Top [8,99.1 232x74]  column, gap 2, fills width
+        Menu item / Home [8,99.1 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8, control: Menu item (Selected=Yes, Page=Home)
+        Menu item / Activity [8,137.1 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Activity), CLICK opens settings/02-activity
+      Set it up [8,177.1 232x218.2]  column, gap 2, fills width
+        Heading [8,177.1 79.5x28.2]  row, pad 8 16 4 16
+          "Set it up" [24,185.1 47.5x16.2]  Text.HelperMedium, Text.Tertiary
+        Menu item / Features [8,207.3 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Features), CLICK opens settings/03-features
+        Menu item / General [8,245.3 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=General), CLICK opens settings/04-general
+        Menu item / Dictation [8,283.3 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Dictation), CLICK opens settings/05-dictation
+        Menu item / Your words [8,321.3 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Your words), CLICK opens settings/06-your-words
+        Menu item / Face and hands [8,359.3 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Face and hands), CLICK opens settings/07-face-and-hands
+      Keep it safe [8,399.3 232x142.2]  column, gap 2, fills width
+        Heading [8,399.3 98.2x28.2]  row, pad 8 16 4 16
+          "Keep it safe" [24,407.3 66.2x16.2]  Text.HelperMedium, Text.Tertiary
+        Menu item / Permissions [8,429.5 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Permissions), CLICK opens settings/08-permissions
+        Menu item / Privacy [8,467.5 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Privacy), CLICK opens settings/09-privacy
+        Menu item / Updates [8,505.5 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, control: Menu item (Selected=No, Page=Updates), CLICK opens settings/10-updates
+      Space [8,545.5 1x198.5]  fills height
+      Signed in [8,748 232x44]  column, pad 8 0 0 0, border top/right/bottom/left 0.5 0 0 0 Border.Default, fills width
+        Your profile [8,756 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8, fills width, CLICK opens settings/11-your-profile
+          Priya [24,762 24x24]  row, centred along, centred across, fill Tint.Primary, corner 12
+            "P" [32.3,765.9 7.4x16.2]  Text.HelperBold, Primary.OnTonal
+          "Priya" [60,764.5 31.4x18.9]  Text.Body, Text.Primary
+    Right side [248,32 1032x768]  column, fills width, fills height
+      Top bar [248,32 1032x48]  row, gap 16, pad 0 16 0 16, centred across, fill Surface.Container, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Hide menu [264,40 32x32]  row, centred along, centred across, corner 16
+          Icon.Collapse [270,46 20x20]  Text.Secondary
+        Middle [312,40 868x32]  row, centred along, fills width
+          Search [576,40 340x32]  row, gap 8, pad 0 12 0 12, centred across, fill Surface.Canvas, border 1 Border.Default, corner 8
+            Icon.Search [588,48 16x16]  Text.Tertiary
+            "Search settings" [612,47.9 292x16.2]  Text.Helper, Text.Tertiary, fills width
+        Actions [1196,40 68x32]  row, gap 4
+          Help with commands [1196,40 32x32]  row, centred along, centred across, corner 16
+            Icon.Help [1202,46 20x20]  Text.Secondary
+          Pause [1232,40 32x32]  row, centred along, centred across, corner 16
+            Icon.Pause [1238,46 20x20]  Text.Secondary
+      Page [248,80 1032x720]  column, gap 20, pad 32, fills width, fills height
+        Welcome banner [280,112 968x209.5]  row, gap 32, pad 32, centred across, fill Banner, corner 24, fills width
+          Words [312,144 904x145.5]  column, gap 8, fills width
+            "Good morning, Priya" [312,144 114x16.2]  Text.HelperMedium, Banner.TextSecondary
+            "Everything’s working" [312,168.2 312.1x38.4]  Text.Greeting, white
+            "Your microphone, camera and speech were checked when it started. Hold Right Shift and say what you need." [312,214.6 904x18.9]  Text.Body, Banner.TextSecondary, fills width
+            Buttons [312,241.5 244.5x48]  row, gap 8, pad 8 0 0 0
+              Button / Practise again [312,249.5 124.1x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens set-up/18-practise-a-command-waiting
+              Button / Check again [444.1,249.5 112.5x40]  row, pad 0 16 0 16, centred along, centred across, border 2 Banner.Outline, corner 20, CLICK opens "1 Starts by itself" (a later stage)
+                "Check again" [460.1,260 80.5x18.9]  Text.Label, white
+        Columns [280,341.5 968x328.2]  row, gap 16, fills width
+          Column [280,341.5 476x328.2]  column, gap 16, fills width
+            Get more from it [280,341.5 476x181.2]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Get more from it" [304,361.5 157x27]  Text.Title, Text.Primary
+              Rows [304,392.5 428x122.2]  column, fills width
+                Add names it should know [304,392.5 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+                  Words [304,404.5 324.7x37.1]  column, gap 2, fills width
+                    "Add names it should know" [304,404.5 324.7x18.9]  Text.Label, Text.Primary, fills width
+                    "It gets names wrong more than other words" [304,425.4 324.7x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Add names [644.7,407 87.3x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens settings/06-your-words
+                Use your face and hands [304,453.5 428x61.1]  row, gap 16, pad 12 0 12 0, centred across, fills width
+                  Words [304,465.5 351.2x37.1]  column, gap 2, fills width
+                    "Use your face and hands" [304,465.5 351.2x18.9]  Text.Label, Text.Primary, fills width
+                    "Optional. Needs a camera" [304,486.4 351.2x16.2]  Text.Helper, Text.Secondary, fills width
+                  Button / Set up [671.2,468.1 60.8x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small), CLICK opens "1 Choose what to use" (a later stage)
+            Longer requests [280,538.6 476x131]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Longer requests" [304,558.6 151.8x27]  Text.Title, Text.Primary
+              Rows [304,589.6 428x72]  column, fills width
+                Downloading [304,589.6 428x72]  column, gap 12, pad 8 0 12 0, fills width
+                  Words [304,597.6 428x32]  row, space between, centred across, fills width
+                    "Downloading, 2.1 of 4.2 GB" [304,604.2 172.8x18.9]  Text.Body, Text.Secondary
+                    Button / Pause [674.4,597.6 57.6x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+                  Download [304,641.6 428x8]
+                    Track [304,641.6 428x8]  fill Border.Default, corner 4
+                    Done [304,641.6 214x8]  fill Primary.Base, corner 4
+          Column [772,341.5 476x248.3]  column, gap 16, fills width
+            Try saying [772,341.5 476x248.3]  column, gap 4, pad 20 24 8 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+              "Try saying" [796,361.5 96.6x27]  Text.Title, Text.Primary
+              Rows [796,392.5 428x189.3]  column, fills width
+                Ideas [796,392.5 428x189.3]  column, gap 14, pad 8 0 12 0, fills width
+                  “What can I say?” [796,400.5 428x18.9]  row, gap 16, fills width
+                    "“What can I say?”" [796,400.5 160x18.9]  Text.Label, Text.Primary
+                    "Shows everything you can say" [972,400.5 252x18.9]  Text.Body, Text.Secondary, fills width
+                  “Show numbers” [796,433.4 428x37.8]  row, gap 16, fills width
+                    "“Show numbers”" [796,433.4 160x18.9]  Text.Label, Text.Primary
+                    "Numbers every button. Say one to click it" [972,433.4 252x37.8]  Text.Body, Text.Secondary, fills width
+                  “Open Word” [796,485.1 428x18.9]  row, gap 16, fills width
+                    "“Open Word”" [796,485.1 160x18.9]  Text.Label, Text.Primary
+                    "Opens an app, or switches to it" [972,485.1 252x18.9]  Text.Body, Text.Secondary, fills width
+                  “Scratch that” [796,518 428x18.9]  row, gap 16, fills width
+                    "“Scratch that”" [796,518 160x18.9]  Text.Label, Text.Primary
+                    "Removes what you just dictated" [972,518 252x18.9]  Text.Body, Text.Secondary, fills width
+                  “Go to sleep” [796,550.9 428x18.9]  row, gap 16, fills width
+                    "“Go to sleep”" [796,550.9 160x18.9]  Text.Label, Text.Primary
+                    "Stops listening until you say “wake up”" [972,550.9 252x18.9]  Text.Body, Text.Secondary, fills width

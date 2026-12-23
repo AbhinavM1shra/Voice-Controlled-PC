@@ -1,0 +1,50 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Colours for the dark theme, made from the v8 design (23 Dec 2026). The three Colors files hold the same keys. -->
+
+  <SolidColorBrush x:Key="Brush.Primary.Base" Color="#FFD0BCFF" />
+  <SolidColorBrush x:Key="Brush.Primary.OnPrimary" Color="#FF132384" />
+  <SolidColorBrush x:Key="Brush.Primary.OnTonal" Color="#FFDEE0FF" />
+
+  <SolidColorBrush x:Key="Brush.Surface.Canvas" Color="#FF121318" />
+  <SolidColorBrush x:Key="Brush.Surface.Container" Color="#FF25262D" />
+  <SolidColorBrush x:Key="Brush.Surface.Bar" Color="#ED000000" />
+  <SolidColorBrush x:Key="Brush.Surface.OnContainer" Color="#FF322F30" />
+
+  <SolidColorBrush x:Key="Brush.Border.Default" Color="#FF5E5E5E" />
+  <SolidColorBrush x:Key="Brush.Border.Low" Color="#FF3D3A3B" />
+  <SolidColorBrush x:Key="Brush.Border.Strong" Color="#FF909090" />
+
+  <SolidColorBrush x:Key="Brush.Text.Primary" Color="#FFFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Text.Secondary" Color="#FFC6C6CF" />
+  <SolidColorBrush x:Key="Brush.Text.Tertiary" Color="#FF8D8F98" />
+
+  <SolidColorBrush x:Key="Brush.State.OffSubtle" Color="#14FFFFFF" />
+  <SolidColorBrush x:Key="Brush.State.On" Color="#4C5066FF" />
+  <SolidColorBrush x:Key="Brush.State.ToggleOff" Color="#FF5E5E5E" />
+
+  <SolidColorBrush x:Key="Brush.Tint.Primary" Color="#385066FF" />
+  <SolidColorBrush x:Key="Brush.Tint.Neutral" Color="#5C5D5E67" />
+  <SolidColorBrush x:Key="Brush.Tint.Success" Color="#2E4AA42C" />
+  <SolidColorBrush x:Key="Brush.Tint.Warning" Color="#2EFCBB42" />
+  <SolidColorBrush x:Key="Brush.Tint.Error" Color="#2EFB565C" />
+  <SolidColorBrush x:Key="Brush.Tint.Info" Color="#2E3B92F9" />
+
+  <SolidColorBrush x:Key="Brush.Status.Success" Color="#FF84DB65" />
+  <SolidColorBrush x:Key="Brush.Status.Warning" Color="#FFFFB779" />
+  <SolidColorBrush x:Key="Brush.Status.Error" Color="#FFFEB4B1" />
+  <SolidColorBrush x:Key="Brush.Status.Info" Color="#FFA7C8FE" />
+
+  <SolidColorBrush x:Key="Brush.Overlay.Line" Color="#FF394EDB" />
+  <SolidColorBrush x:Key="Brush.Overlay.Halo" Color="#FFBCC3FF" />
+
+  <!-- The blue banner on Home: top to bottom, white text, the same in light and dark. -->
+  <LinearGradientBrush x:Key="Brush.Banner" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Offset="0" Color="#FF201173" />
+    <GradientStop Offset="0.5" Color="#FF091253" />
+    <GradientStop Offset="1" Color="#FF001137" />
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="Brush.Banner.Text" Color="#FFFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Banner.TextSecondary" Color="#FFC3C7E0" />
+  <SolidColorBrush x:Key="Brush.Banner.Outline" Color="#FF8489AC" />
+</ResourceDictionary>

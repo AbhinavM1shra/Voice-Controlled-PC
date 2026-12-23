@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <!-- Corners, spacing, sizes and shadows measured from the v8 screens. -->
+  <CornerRadius x:Key="Corner.Tick">4</CornerRadius>
+  <CornerRadius x:Key="Corner.Control">8</CornerRadius>
+  <CornerRadius x:Key="Corner.Inner">12</CornerRadius>
+  <CornerRadius x:Key="Corner.Choice">16</CornerRadius>
+  <CornerRadius x:Key="Corner.Card">24</CornerRadius>
+  <CornerRadius x:Key="Corner.ButtonSmall">16</CornerRadius>
+  <CornerRadius x:Key="Corner.Button">20</CornerRadius>
+
+  <sys:Double x:Key="Size.TitleBar">32</sys:Double>
+  <sys:Double x:Key="Size.TopBar">48</sys:Double>
+  <sys:Double x:Key="Size.SideMenu">248</sys:Double>
+  <sys:Double x:Key="Size.Button">40</sys:Double>
+  <sys:Double x:Key="Size.ButtonSmall">32</sys:Double>
+  <sys:Double x:Key="Size.MenuItem">36</sys:Double>
+  <sys:Double x:Key="Size.SetupColumn">560</sys:Double>
+
+  <!-- The design's shadows have two layers and WPF draws one, so these are the closest single layer. Put the effect on
+       an empty Border behind the card, never on the card itself: an effect on a parent makes its text blurry. -->
+  <DropShadowEffect x:Key="Shadow.Card" Color="#000000" Opacity="0.14" BlurRadius="5" ShadowDepth="1" Direction="270" RenderingBias="Performance" />  <!-- cards -->
+  <DropShadowEffect x:Key="Shadow.Popover" Color="#000000" Opacity="0.18" BlurRadius="6" ShadowDepth="2" Direction="270" RenderingBias="Performance" />  <!-- menus and tips -->
+  <DropShadowEffect x:Key="Shadow.Dialog" Color="#000000" Opacity="0.16" BlurRadius="24" ShadowDepth="4" Direction="270" RenderingBias="Performance" />  <!-- dialogs -->
+  <DropShadowEffect x:Key="Shadow.Bar" Color="#000000" Opacity="0.12" BlurRadius="30" ShadowDepth="0" Direction="270" RenderingBias="Performance" />  <!-- the status bar picture in set-up -->
+</ResourceDictionary>

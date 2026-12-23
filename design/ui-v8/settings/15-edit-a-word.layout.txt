@@ -1,0 +1,41 @@
+15 Edit a word  (560 x 560)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+15 Edit a word [0,0 560x560]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 560x32]  row, gap 8, pad 0 0 0 12, centred across, fill Surface.Container, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+    App mark [12,7 18x18]  row, centred along, centred across, fill Primary.Base, corner 5
+      Icon.Mic [15.5,10.5 11x11]  Primary.OnPrimary
+    "Edit a word" [38,7.9 468x16.2]  Text.HelperMedium, Text.Secondary, fills width
+    Window buttons [514,0 46x32]  row
+      Close [514,0 46x32]  row, centred along, centred across
+        Icon.CloseOutlined [529,8 16x16]  Text.Secondary, CLICK opens settings/06-your-words
+  Page [0,32 560x528]  column, gap 18, pad 32, fills width, fills height
+    "Bengaluru" [32,64 131.4x33.6]  Text.Page, Text.Primary
+    How it’s written [32,115.6 496x62.9]  column, gap 4, fills width
+      "How it’s written" [32,115.6 102.2x18.9]  Text.BodyMedium, Text.Primary
+      Field [32,138.5 496x40]  row, gap 8, pad 0 12 0 12, centred across, fill Surface.Canvas, border 1 Border.Default, corner 12, fills width
+        "Bengaluru" [44,149 472x18.9]  Text.Body, Text.Primary, fills width
+    How it sounds [32,196.5 496x62.9]  column, gap 4, fills width
+      "How it sounds" [32,196.5 92.9x18.9]  Text.BodyMedium, Text.Primary
+      Field [32,219.4 496x40]  row, gap 8, pad 0 12 0 12, centred across, fill Surface.Canvas, border 1 Border.Default, corner 12, fills width
+        "beng a loo roo" [44,229.9 472x18.9]  Text.Body, Text.Primary, fills width
+    What it is [32,277.4 496x62.9]  column, gap 4, fills width
+      "What it is" [32,277.4 61.5x18.9]  Text.BodyMedium, Text.Primary
+      Choice [32,300.3 276.1x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+        Name [36,304.3 57.6x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+          "Name" [48,312.2 33.6x16.2]  Text.HelperBold, Text.Secondary
+        Place [97.6,304.3 54.8x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+          "Place" [109.6,312.2 30.8x16.2]  Text.HelperBold, Primary.OnPrimary
+        Work word [156.4,304.3 86.4x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+          "Work word" [168.4,312.2 62.4x16.2]  Text.HelperBold, Text.Secondary
+        Other [246.8,304.3 57.3x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+          "Other" [258.8,312.2 33.3x16.2]  Text.HelperBold, Text.Secondary
+    Card [32,358.3 496x80]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+      Test [56,382.3 448x32]  row, space between, centred across, fills width
+        Result [56,386.3 165x24]  row, gap 8, centred across
+          Icon.CheckCircleFilled [56,386.3 24x24]  Status.Success
+          "It typed “Bengaluru”" [88,388.8 133x18.9]  Text.Label, Text.Primary
+        Button / Say it to test [406.8,382.3 97.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Small)
+    Buttons [32,456.3 496x40]  row, gap 8, at the end, fills width
+      Button / Cancel [379.5,456.3 77x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens settings/06-your-words
+      Button / Save [464.5,456.3 63.5x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens settings/06-your-words

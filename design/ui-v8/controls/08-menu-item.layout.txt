@@ -1,0 +1,144 @@
+Menu item  (2640 x 280)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Menu item [0,0 2640x280]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Selected=Yes, Page=Home, Theme=Light [32,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Home [48,40 20x20]  Primary.OnTonal
+    "Home" [80,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [32,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Activity, Theme=Light [288,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.History [304,40 20x20]  Primary.OnTonal
+    "Activity" [336,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [288,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Features, Theme=Light [544,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Extension [560,40 20x20]  Primary.OnTonal
+    "Features" [592,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [544,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=General, Theme=Light [800,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Tune [816,40 20x20]  Primary.OnTonal
+    "General" [848,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [800,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Dictation, Theme=Light [1056,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Keyboard [1072,40 20x20]  Primary.OnTonal
+    "Dictation" [1104,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1056,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Your words, Theme=Light [32,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Book [48,100 20x20]  Primary.OnTonal
+    "Your words" [80,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [32,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Face and hands, Theme=Light [288,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Smiley [304,100 20x20]  Primary.OnTonal
+    "Face and hands" [336,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [288,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Permissions, Theme=Light [544,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Shield [560,100 20x20]  Primary.OnTonal
+    "Permissions" [592,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [544,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Privacy, Theme=Light [800,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Lock [816,100 20x20]  Primary.OnTonal
+    "Privacy" [848,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [800,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Updates, Theme=Light [1056,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Update [1072,100 20x20]  Primary.OnTonal
+    "Updates" [1104,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1056,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=No, Page=Home, Theme=Light [32,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Home [48,160 20x20]  Text.Secondary
+    "Home" [80,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Activity, Theme=Light [288,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.History [304,160 20x20]  Text.Secondary
+    "Activity" [336,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Features, Theme=Light [544,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Extension [560,160 20x20]  Text.Secondary
+    "Features" [592,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=General, Theme=Light [800,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Tune [816,160 20x20]  Text.Secondary
+    "General" [848,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Dictation, Theme=Light [1056,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Keyboard [1072,160 20x20]  Text.Secondary
+    "Dictation" [1104,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Your words, Theme=Light [32,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Book [48,220 20x20]  Text.Secondary
+    "Your words" [80,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Face and hands, Theme=Light [288,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Smiley [304,220 20x20]  Text.Secondary
+    "Face and hands" [336,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Permissions, Theme=Light [544,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Shield [560,220 20x20]  Text.Secondary
+    "Permissions" [592,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Privacy, Theme=Light [800,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Lock [816,220 20x20]  Text.Secondary
+    "Privacy" [848,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Updates, Theme=Light [1056,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Update [1072,220 20x20]  Text.Secondary
+    "Updates" [1104,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=Yes, Page=Home, Theme=Dark [1352,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Home [1368,40 20x20]  Primary.OnTonal
+    "Home" [1400,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1352,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Activity, Theme=Dark [1608,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.History [1624,40 20x20]  Primary.OnTonal
+    "Activity" [1656,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1608,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Features, Theme=Dark [1864,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Extension [1880,40 20x20]  Primary.OnTonal
+    "Features" [1912,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1864,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=General, Theme=Dark [2120,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Tune [2136,40 20x20]  Primary.OnTonal
+    "General" [2168,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [2120,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Dictation, Theme=Dark [2376,32 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Keyboard [2392,40 20x20]  Primary.OnTonal
+    "Dictation" [2424,40.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [2376,42 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Your words, Theme=Dark [1352,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Book [1368,100 20x20]  Primary.OnTonal
+    "Your words" [1400,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1352,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Face and hands, Theme=Dark [1608,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Smiley [1624,100 20x20]  Primary.OnTonal
+    "Face and hands" [1656,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1608,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Permissions, Theme=Dark [1864,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Shield [1880,100 20x20]  Primary.OnTonal
+    "Permissions" [1912,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [1864,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Privacy, Theme=Dark [2120,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Lock [2136,100 20x20]  Primary.OnTonal
+    "Privacy" [2168,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [2120,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=Yes, Page=Updates, Theme=Dark [2376,92 232x36]  row, gap 12, pad 0 8 0 16, centred across, fill State.On, corner 8
+    Icon.Update [2392,100 20x20]  Primary.OnTonal
+    "Updates" [2424,100.5 176x18.9]  Text.Label, Primary.OnTonal, fills width
+    Marker [2376,102 3x16]  fill Primary.Base, corner 2, placed freely
+  Selected=No, Page=Home, Theme=Dark [1352,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Home [1368,160 20x20]  Text.Secondary
+    "Home" [1400,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Activity, Theme=Dark [1608,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.History [1624,160 20x20]  Text.Secondary
+    "Activity" [1656,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Features, Theme=Dark [1864,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Extension [1880,160 20x20]  Text.Secondary
+    "Features" [1912,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=General, Theme=Dark [2120,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Tune [2136,160 20x20]  Text.Secondary
+    "General" [2168,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Dictation, Theme=Dark [2376,152 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Keyboard [2392,160 20x20]  Text.Secondary
+    "Dictation" [2424,160.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Your words, Theme=Dark [1352,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Book [1368,220 20x20]  Text.Secondary
+    "Your words" [1400,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Face and hands, Theme=Dark [1608,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Smiley [1624,220 20x20]  Text.Secondary
+    "Face and hands" [1656,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Permissions, Theme=Dark [1864,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Shield [1880,220 20x20]  Text.Secondary
+    "Permissions" [1912,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Privacy, Theme=Dark [2120,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Lock [2136,220 20x20]  Text.Secondary
+    "Privacy" [2168,220.5 176x18.9]  Text.Body, Text.Primary, fills width
+  Selected=No, Page=Updates, Theme=Dark [2376,212 232x36]  row, gap 12, pad 0 8 0 16, centred across, corner 8
+    Icon.Update [2392,220 20x20]  Text.Secondary
+    "Updates" [2424,220.5 176x18.9]  Text.Body, Text.Primary, fills width

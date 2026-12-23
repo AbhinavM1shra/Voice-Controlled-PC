@@ -1,0 +1,8 @@
+Number label  (170 x 86)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+Number label [0,0 170x86]  fill light on the left, dark on the right (only for this sheet), corner 24
+  Theme=Light [32,32 21.2x22]  row, pad 0 7 0 7, centred along, centred across, fill Overlay.Line, corner 11, Shadow.Popover
+    "1" [39,35.8 7.2x14.4]  Text.Number, white
+  Theme=Dark [117,32 21.2x22]  row, pad 0 7 0 7, centred along, centred across, fill Overlay.Line, corner 11, Shadow.Popover
+    "1" [124,35.8 7.2x14.4]  Text.Number, white
