@@ -85,6 +85,10 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IPermissions? Permissions => null;
 
+    public Task<string?> SaveCopyAsync(string to) => Task.FromResult<string?>(null);
+
+    public Task<string?> ForgetEverythingAsync() => Task.FromResult<string?>(null);
+
     public IParts Parts { get; } = new PretendParts();
 
     public bool IsPretend => true;

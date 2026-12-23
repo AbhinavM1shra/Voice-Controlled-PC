@@ -106,5 +106,20 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
         public Task<Permissions> LookAsync() => Task.FromResult(voice.Allows);
     }
 
+    /// <summary>What saving and forgetting say.</summary>
+    public string? Problem { get; set; }
+
+    public Task<string?> SaveCopyAsync(string to)
+    {
+        Asked.Add($"save a copy in {to}");
+        return Task.FromResult(Problem);
+    }
+
+    public Task<string?> ForgetEverythingAsync()
+    {
+        Asked.Add("forget everything");
+        return Task.FromResult(Problem);
+    }
+
     public bool IsPretend => false;
 }

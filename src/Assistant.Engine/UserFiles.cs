@@ -77,6 +77,83 @@ public sealed class UserFiles
         lock (_gate) _history?.Clear();
     }
 
+    /// <summary>What holds something about the user, apart from the settings and the list of what was said: the names of the files a copy has.</summary>
+    private static readonly string[] Lists = [UserVocabulary.FileName, CorrectionPairs.FileName, PersonalPhrases.FileName, AppShortNames.FileName];
+
+    /// <summary>
+    /// Forgets the words, corrections, phrases, short names, the list of what was said and done, what "type that again" remembers
+    /// and the measures of head and face, and deletes their files, also those that could not be read and were kept. An engine that
+    /// runs has to start again after it, because it has some of this in its memory.
+    /// </summary>
+    /// <returns>What could not be deleted, for the user; null: all of it is gone.</returns>
+    public async Task<string?> ForgetEverythingAsync()
+    {
+        ForgetActivity();
+        Words.Clear();
+        Corrections.Clear();
+        Phrases.Clear();
+        Apps.Clear();
+        await Saved.ConfigureAwait(false);
+        if (Folder is null) return null;
+        string? problem = null;
+        foreach (var name in (string[])[Assistant.Vision.ProfileStore.FileName, Assistant.Understand.Assist.PlanCache.FileName, DictationHistory.FileName,
+            .. ((string[])[.. Lists, ActivityList.FileName]).SelectMany(n => (string[])[n, n + ".bad"])])
+        {
+            try
+            {
+                UserFile.Patiently(() =>
+                {
+                    File.Delete(Path.Combine(Folder, name));
+                    return true;
+                });
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                problem = $"{name} could not be deleted. {e.Message}";
+            }
+        }
+        return problem;
+    }
+
+    /// <summary>
+    /// Puts the settings, the lists and the kept activity into one zip file, for the user. What is measured of head and face is not in
+    /// it, and no log.
+    /// </summary>
+    /// <param name="settings">The program's own file with the settings.</param>
+    /// <returns>Why it could not be saved; null: it is there.</returns>
+    public async Task<string?> SaveCopyAsync(string to, string? settings)
+    {
+        await Saved.ConfigureAwait(false);
+        var files = ((string?[])[settings, .. ((string[])[.. Lists, ActivityList.FileName]).Select(In)]).OfType<string>().Where(File.Exists).ToList();
+        // Whole, or not at all: a file that is there already stays until then.
+        var fresh = to + ".new";
+        try
+        {
+            using (var zip = System.IO.Compression.ZipFile.Open(fresh, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                foreach (var file in files)
+                {
+                    using var from = UserFile.Patiently(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                    using var into = zip.CreateEntry(Path.GetFileName(file)).Open();
+                    await from.CopyToAsync(into).ConfigureAwait(false);
+                }
+            }
+            File.Move(fresh, to, overwrite: true);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            try
+            {
+                File.Delete(fresh);
+            }
+            catch (Exception d) when (d is IOException or UnauthorizedAccessException)
+            {
+            }
+            return e.Message;
+        }
+    }
+
     /// <summary>Something in one of them changed, by voice or by the program. Raised on any thread.</summary>
     public event Action? Changed;
 

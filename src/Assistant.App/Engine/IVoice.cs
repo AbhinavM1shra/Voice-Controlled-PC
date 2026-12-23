@@ -231,6 +231,12 @@ internal interface IVoice
     /// <summary>What Windows lets it do; null with pretend data.</summary>
     IPermissions? Permissions { get; }
 
+    /// <summary>One zip file with the user's settings, lists and kept activity. Null: it is there; or why not.</summary>
+    Task<string?> SaveCopyAsync(string to);
+
+    /// <summary>Forgets all that the user has taught it, and what was said and done. The settings stay. Null: it is gone; or what is not.</summary>
+    Task<string?> ForgetEverythingAsync();
+
     /// <summary>There is no engine: its buttons say that they don't work.</summary>
     bool IsPretend { get; }
 }

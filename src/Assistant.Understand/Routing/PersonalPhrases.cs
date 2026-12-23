@@ -72,6 +72,18 @@ public sealed class PersonalPhrases
         return true;
     }
 
+    /// <summary>Forgets all of them, and takes the file away.</summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _lines.Clear();
+            Interlocked.Increment(ref _version);
+            _file?.Write(null);
+        }
+        Changed?.Invoke();
+    }
+
     private void Write()
     {
         Interlocked.Increment(ref _version);

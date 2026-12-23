@@ -237,6 +237,17 @@ public sealed class CorrectionPairs
         return true;
     }
 
+    /// <summary>Forgets all of them, and takes the file away.</summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _seen.Clear();
+            _file?.Write(null);
+        }
+        Changed?.Invoke();
+    }
+
     /// <summary>Short, not everyday words, and close enough in sound or spelling to be a mishearing.</summary>
     public static bool Safe(Correction pair)
     {

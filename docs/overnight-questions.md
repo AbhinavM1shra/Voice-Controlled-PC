@@ -23,3 +23,8 @@ Nobody could answer, so I chose what is easiest to undo. For each: the question,
    down to scroll"). The console still says everything.
 7. **Saying "dwell on" or "pointer off"** changes it until the next start, but not the switch on the page. To change: the lane
    would have to tell the app, as hands-free does.
+8. **"Always asks" on the page Permissions**: the engine asks for *buttons* called Send, Delete, Pay and so on, for closing a
+   window or a tab, and for the keys that do the same. "Delete that" about the last dictation does not ask, because it can be
+   undone. I changed the page's words to that, and not the engine.
+9. **"Forget everything" starts the engine again** (about 5 seconds), because it has some of it in its memory. It also deletes
+   files that could not be read and were kept (`.bad`).

@@ -142,6 +142,19 @@ public sealed class UserVocabulary
         return true;
     }
 
+    /// <summary>Forgets all of them, and takes the file away.</summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _terms.Clear();
+            Interlocked.Increment(ref _version);
+            Problem = null;
+            _file?.Write(null);
+        }
+        Changed?.Invoke();
+    }
+
     internal static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true };

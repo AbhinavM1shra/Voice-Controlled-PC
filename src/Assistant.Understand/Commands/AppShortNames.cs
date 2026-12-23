@@ -85,6 +85,18 @@ public sealed class AppShortNames
         return true;
     }
 
+    /// <summary>Forgets all of them, and takes the file away.</summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _names.Clear();
+            Interlocked.Increment(ref _version);
+            _file?.Write(null);
+        }
+        Changed?.Invoke();
+    }
+
     /// <summary>These and the ones in data/, for the settings: the user's win.</summary>
     public IReadOnlyDictionary<string, string> With(IReadOnlyDictionary<string, string> aliases)
     {

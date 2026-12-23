@@ -47,7 +47,7 @@ internal sealed class ShellViewModel : Observable
             new("Keep it safe",
             [
                 new("Permissions", "settings/08-permissions", "Icon.Shield", () => Part(new PermissionsPage { DataContext = new PermissionsViewModel(app, voice.Permissions) })),
-                new("Privacy", "settings/09-privacy", "Icon.Lock", () => Example(new PrivacyPage { DataContext = new PrivacyViewModel(app) })),
+                new("Privacy", "settings/09-privacy", "Icon.Lock", () => Part(new PrivacyPage { DataContext = new PrivacyViewModel(app, settings, voice, live) })),
                 new("Updates", "settings/10-updates", "Icon.Update", () => Example(new UpdatesPage { DataContext = new UpdatesViewModel(app) })),
             ]),
         ];

@@ -71,7 +71,7 @@ internal sealed class RealVoice : IVoice
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
     /// <param name="play">A recording, or a folder with some, that it hears instead of the microphone. For tests.</param>
     /// <param name="folder">Where the user's own files are.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? play = null, bool playRound = false)
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false)
     {
         var played = play is null ? null : PlayedFiles.Open(play, playRound);
         RealVoice voice = null!;
@@ -81,6 +81,7 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         return voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
+            SettingsFile = settingsFile,
             NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
         };
     }
@@ -112,6 +113,21 @@ internal sealed class RealVoice : IVoice
     public IParts Parts { get; } = new RealParts();
 
     public IPermissions Permissions { get; } = new RealPermissions();
+
+    /// <summary>The file with the settings, which the engine knows nothing about.</summary>
+    public string? SettingsFile { get; init; }
+
+    public Task<string?> SaveCopyAsync(string to) => Task.Run(() => _files.SaveCopyAsync(to, SettingsFile));
+
+    public Task<string?> ForgetEverythingAsync() => Task.Run(async () =>
+    {
+        var problem = await _files.ForgetEverythingAsync().ConfigureAwait(false);
+        // What the engine prints has spoken words in it.
+        lock (_lines) _lines.Clear();
+        // Its memory of the last sentences, and of head and face, goes with it.
+        if (Now.IsRunning) Do(() => RestartAsync(anyway: true));
+        return problem;
+    });
 
     /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
     public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : NothingToPlay;

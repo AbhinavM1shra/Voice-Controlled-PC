@@ -60,6 +60,9 @@ internal sealed class SettingsFile
     /// <summary>Where the user's own files are.</summary>
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess");
 
+    /// <summary>The whole path of the file.</summary>
+    public string Location => _path;
+
     /// <summary>What was in the file.</summary>
     public AppSettings Start { get; }
 

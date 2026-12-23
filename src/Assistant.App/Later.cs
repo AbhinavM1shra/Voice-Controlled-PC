@@ -82,6 +82,7 @@ internal static class Later
             {
                 row.Help = Words;
                 if (row.Content is UIElement control) control.IsEnabled = false;
+                if (row.Lead is UIElement lead) lead.IsEnabled = false; // a tick box in front
             }
             else if (GetIsOff(part) && part is Control button)
             {

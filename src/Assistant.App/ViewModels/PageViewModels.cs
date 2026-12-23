@@ -259,15 +259,60 @@ internal sealed class PermissionState(Permission now, string help, string off)
 }
 
 /// <summary>Privacy: what it keeps, and what leaves this PC.</summary>
-internal sealed class PrivacyViewModel(PretendApp app)
+internal sealed class PrivacyViewModel : Observable
 {
-    public Choice DeleteAfter => app.DeleteAfter;
+    private readonly PretendApp _app;
+    private readonly ConnectedSettings _settings;
+    private readonly LiveSettings? _live;
+    private string _copySays = "", _forgetSays = "";
 
-    public Switch KeepCorrections => app.KeepCorrections;
+    /// <param name="voice">What saves and forgets.</param>
+    /// <param name="live">The real settings; null with pretend data.</param>
+    public PrivacyViewModel(PretendApp app, ConnectedSettings settings, IVoice voice, LiveSettings? live)
+    {
+        (_app, _settings, _live) = (app, settings, live);
+        if (live is null) return;
+        SaveCopy = new RelayCommand(async () =>
+        {
+            if (Files.Save("Save a copy", $"{AppInfo.Name} copy.zip", "Zip file|*.zip") is not { } to) return;
+            await live.Saved;
+            CopySays = await voice.SaveCopyAsync(to) is { } why ? $"It could not be saved. {why}" : "Saved";
+        });
+        Forget = new RelayCommand<DependencyObject>(async from =>
+        {
+            if (!AskView.Ask(from, "Forget everything it learned?", "Your words, fixes, phrases, short names for apps, the list in Activity and the set-up of your head and face are deleted. Your settings stay. This can’t be undone.", "Forget")) return;
+            ForgetSays = "Forgetting…";
+            ForgetSays = await voice.ForgetEverythingAsync() ?? "All of it is gone";
+        });
+    }
 
-    public Switch KeepRecordings => app.KeepRecordings;
+    /// <summary>The same setting as on the page Activity.</summary>
+    public Choice DeleteAfter => _settings.DeleteAfter;
 
-    public Switch HelpTrain => app.HelpTrain;
+    /// <summary>The same setting as "Learn names you correct" on the page Dictation.</summary>
+    public Switch KeepCorrections => _live is null ? _app.KeepCorrections : _settings.LearnNames;
+
+    public Switch KeepRecordings => _app.KeepRecordings;
+
+    public Switch HelpTrain => _app.HelpTrain;
+
+    /// <summary>This and the next one are null with pretend data.</summary>
+    public ICommand? SaveCopy { get; }
+
+    public ICommand? Forget { get; }
+
+    /// <summary>How it went, in place of the row's small text.</summary>
+    public string CopySays
+    {
+        get => _copySays;
+        private set => Set(ref _copySays, value);
+    }
+
+    public string ForgetSays
+    {
+        get => _forgetSays;
+        private set => Set(ref _forgetSays, value);
+    }
 }
 
 /// <summary>Updates: new versions, and help.</summary>

@@ -19,7 +19,6 @@ public sealed class LaterTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("settings/09-privacy")]
     [InlineData("settings/10-updates")]
     public void A_page_with_nothing_connected_says_so_and_is_off(string screen) => Real(screen, stage =>
     {
@@ -36,6 +35,7 @@ public sealed class LaterTests : IDisposable
     [InlineData("settings/03-features", "Longer requests|Face and hands|Dictation|Point and say “click this”|Lists and bold by voice")]
     [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
     [InlineData("settings/08-permissions", "Change|Change")]
+    [InlineData("settings/09-privacy", "Words you correct|Save a copy|Forget")]
     [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]
     [InlineData("settings/06-your-words", "Words|Apps|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]

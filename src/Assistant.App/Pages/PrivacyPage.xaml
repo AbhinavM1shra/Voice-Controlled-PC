@@ -9,23 +9,23 @@
     <t:Column>
       <t:Card Title="What it keeps on this PC">
         <t:RowList>
-          <t:SettingsRow Title="What it did" Help="The list in Activity">
-            <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" />
+          <t:SettingsRow Title="What it did" app:Later.Works="True" Help="The list in Activity" app:Row.Says="{Binding DeleteAfter.Says}">
+            <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" app:Row.CanChange="{Binding DeleteAfter.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Words you correct" Help="So it makes the same mistake less often">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding KeepCorrections.IsOn}" />
+          <t:SettingsRow Title="Words you correct" app:Later.Works="True" Help="So it makes the same mistake less often" app:Row.Says="{Binding KeepCorrections.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding KeepCorrections.IsOn}" app:Row.CanChange="{Binding KeepCorrections.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Recordings of your voice" Help="Delete them any time">
+          <t:SettingsRow Title="Recordings of your voice" app:Later.IsHidden="True" Help="Delete them any time">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding KeepRecordings.IsOn}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Camera images" Help="Used to follow your face and hands, then thrown away">
+          <t:SettingsRow Title="Camera images" app:Later.Works="True" Help="Used to follow your face and hands, then thrown away">
             <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Never saved" />
           </t:SettingsRow>
         </t:RowList>
       </t:Card>
       <t:Card Title="What leaves this PC">
         <t:RowList>
-          <t:SettingsRow Title="Web searches" Help="Opens your browser when you ask for one">
+          <t:SettingsRow Title="Web searches" app:Later.Works="True" Help="Opens your browser when you ask for one">
             <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Only when you ask" />
           </t:SettingsRow>
           <t:SettingsRow Title="Update checks" Help="Asks if there’s a new version. No voice or text is sent">
@@ -47,11 +47,11 @@
       </t:Card>
       <t:Card Title="Your data">
         <t:RowList>
-          <t:SettingsRow Title="Take a copy" Help="Your words, settings and activity in one file">
-            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save a copy" app:NotYet.Tip="True" />
+          <t:SettingsRow Title="Take a copy" app:Later.Works="True" Help="Your words, settings and activity in one file" app:Row.Says="{Binding CopySays}">
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save a copy" app:NotYet.WithoutCommand="True" Command="{Binding SaveCopy}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Forget everything it learned" Help="Removes your words, fixes and activity">
-            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Forget" app:NotYet.Tip="True" />
+          <t:SettingsRow Title="Forget everything it learned" app:Later.Works="True" Help="Removes your words, fixes and activity" app:Row.Says="{Binding ForgetSays}">
+            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Forget" app:NotYet.WithoutCommand="True" Command="{Binding Forget}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
           </t:SettingsRow>
         </t:RowList>
       </t:Card>
