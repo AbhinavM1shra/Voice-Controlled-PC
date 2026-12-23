@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Assistant.Vision;
@@ -280,8 +281,8 @@ public sealed class LiveWindow : IDisposable
             if (info.Ratios is { Count: 4 } r)
             {
                 string[] names = ["index", "middle", "ring", "little"];
-                var line = string.Join("   ", names.Select((n, i) => $"{n} {r[i]:0.00}{(r[i] >= info.UpAt ? " up" : "")}"));
-                Text(line + $"   (up at {info.UpAt:0.00})", small, Color.White, 12, 46);
+                var line = string.Join("   ", names.Select((n, i) => string.Create(CultureInfo.InvariantCulture, $"{n} {r[i]:0.00}{(r[i] >= info.UpAt ? " up" : "")}")));
+                Text(line + string.Create(CultureInfo.InvariantCulture, $"   (up at {info.UpAt:0.00})"), small, Color.White, 12, 46);
             }
             // Wrapped: it can name two keys and the mouse.
             if (info.HeldBack is { } why) Text($"Held back: {why}", small, Color.FromArgb(255, 160, 120), 12, 68, wrap: true);

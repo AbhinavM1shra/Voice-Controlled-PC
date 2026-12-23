@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Assistant.Vision;
 
 /// <summary>
@@ -189,8 +191,8 @@ public sealed class StepDowns(PerformanceConfig config, double statsEveryS, bool
             if (Level >= Max) return null;
             Level++;
             var why = slowDecode
-                ? $"Parakeet {decodeSlowdownMs:0} ms slower than without the camera (more than {config.DecodeSlowdownMs:0})"
-                : $"{fps:0.0} frames a second (under {config.TargetFps:0}), {dropped} dropped";
+                ? string.Create(CultureInfo.InvariantCulture, $"Parakeet {decodeSlowdownMs:0} ms slower than without the camera (more than {config.DecodeSlowdownMs:0})")
+                : string.Create(CultureInfo.InvariantCulture, $"{fps:0.0} frames a second (under {config.TargetFps:0}), {dropped} dropped");
             return (Level, $"step down to {Level} ({Name(Level)}): {why}");
         }
         if (Level == 0) return null;
@@ -198,7 +200,7 @@ public sealed class StepDowns(PerformanceConfig config, double statsEveryS, bool
         if (_good * statsEveryS < config.StepUpAfterS) return null;
         _good = 0;
         Level--;
-        return (Level, Level == 0 ? $"step up to 0 (full rate): {config.StepUpAfterS:0} s without slow frames or decodes" : $"step up to {Level} ({Name(Level)})");
+        return (Level, Level == 0 ? string.Create(CultureInfo.InvariantCulture, $"step up to 0 (full rate): {config.StepUpAfterS:0} s without slow frames or decodes") : $"step up to {Level} ({Name(Level)})");
     }
 
     public static string Name(int level) => level switch

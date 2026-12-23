@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Assistant.Act.Execution;
@@ -161,7 +162,7 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 try
                 {
-                    File.AppendAllText(_promptLog, $"---- {DateTimeOffset.Now:HH:mm:ss} {message}\n");
+                    File.AppendAllText(_promptLog, string.Create(CultureInfo.InvariantCulture, $"---- {DateTimeOffset.Now:HH:mm:ss} {message}\n"));
                 }
                 catch (IOException) { } // the log is a development aid
             }
@@ -181,7 +182,7 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 try
                 {
-                    File.AppendAllText(_promptLog, $"==== {DateTimeOffset.Now:HH:mm:ss} \"{heard}\" ({(tokens is int n ? $"{n} tokens" : "tokens unknown")})\n{user}\n");
+                    File.AppendAllText(_promptLog, string.Create(CultureInfo.InvariantCulture, $"==== {DateTimeOffset.Now:HH:mm:ss} \"{heard}\" ({(tokens is int n ? $"{n} tokens" : "tokens unknown")})\n{user}\n"));
                 }
                 catch (IOException) { } // the log is a development aid
             }
@@ -861,7 +862,7 @@ public sealed class VoiceSession : IAsyncDisposable
         times.TranscriptMs = speech.TMs;
         Volatile.Write(ref _lastUtteranceId, speech.UtteranceId);
         Print("");
-        Print($"#{speech.UtteranceId} heard \"{speech.Text}\" confidence {speech.Confidence:0.00} " +
+        Print(string.Create(CultureInfo.InvariantCulture, $"#{speech.UtteranceId} heard \"{speech.Text}\" confidence {speech.Confidence:0.00} ") +
               $"(words {string.Join(" ", speech.Words.Select(w => w.Conf is { } c ? c.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "?"))}) " +
               $"· {ContractEnum.ToWire(speech.Activation)}, {ContractEnum.ToWire(speech.EndReason)}, audio {speech.AudioMs} ms · mode {(_mode.Current is { } m ? ContractEnum.ToWire(m) : "?")}");
         if (Options.Json)
@@ -900,7 +901,7 @@ public sealed class VoiceSession : IAsyncDisposable
             if (yes && !Options.TakesYes(speech.Activation, speech.Confidence))
             {
                 answer = "yes_unclear";
-                Print($"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again.");
+                Print(string.Create(CultureInfo.InvariantCulture, $"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again."));
                 // 17 Dec 2026 (live run 14:59): asked to say it again with 1.5 s left, the user was too late. The question
                 // gets its whole time again, and the bar asks it again.
                 if (_bus.AskAgain() && _bus.Pending is { } asked) _bar?.AskAgain(asked.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
@@ -1443,7 +1444,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 Print($"  (Block 6b: stopped, so the {what} is not sent: {ContractEnum.ToWire(intent.Action)})");
                 return;
             }
-            Print($"  Block 6b  {what}: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}");
+            Print(string.Create(CultureInfo.InvariantCulture, $"  Block 6b  {what}: {ContractEnum.ToWire(intent.Action)}{(intent.Target is { } t ? $" \"{t.Name}\"" : "")}, confidence {intent.Confidence:0.00}"));
             if (Options.Json)
             {
                 Print("-- intent");
@@ -1798,7 +1799,7 @@ public sealed class VoiceSession : IAsyncDisposable
         }
         var entries = _pipeline.History.Entries;
         Print(entries.Count == 0 ? "  History: nothing dictated yet." : $"  History ({entries.Count}, newest first; \"history clear\" forgets them):");
-        for (var i = 0; i < entries.Count; i++) Print($"    {i + 1}. {entries[i].At.ToLocalTime():HH:mm} {entries[i].App}: {entries[i].Text.Replace("\n", " / ")}");
+        for (var i = 0; i < entries.Count; i++) Print(string.Create(CultureInfo.InvariantCulture, $"    {i + 1}. {entries[i].At.ToLocalTime():HH:mm} {entries[i].App}: {entries[i].Text.Replace("\n", " / ")}"));
         return Task.CompletedTask;
     }
 
@@ -2049,7 +2050,7 @@ public sealed class VoiceSession : IAsyncDisposable
                   $"{read.Lines.Count} lines, {read.WordCount} words; capture {read.CaptureMs} ms, OCR {read.OcrMs} ms");
             foreach (var line in read.Lines.Take(30))
             {
-                var conf = line.Words.Any(w => w.Confidence is not null) ? $" (lowest word {line.Words.Min(w => w.Confidence ?? 1):0.00})" : "";
+                var conf = line.Words.Any(w => w.Confidence is not null) ? string.Create(CultureInfo.InvariantCulture, $" (lowest word {line.Words.Min(w => w.Confidence ?? 1):0.00})") : "";
                 Print($"    [{string.Join(", ", line.Rect)}] {line.Text}{conf}");
             }
             if (read.Lines.Count > 30) Print($"    ... {read.Lines.Count - 30} more lines");

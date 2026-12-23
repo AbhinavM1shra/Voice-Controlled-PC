@@ -1965,7 +1965,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept))
                 {
                     problem = $"no control called \"{name}\" in {screen.FocusedApp.Name}"
-                        + (ranked.Count > 0 ? $" (nearest: \"{ranked[0].Control.Name}\", {ranked[0].Score:0.00})" : "");
+                        + (ranked.Count > 0 ? string.Create(CultureInfo.InvariantCulture, $" (nearest: \"{ranked[0].Control.Name}\", {ranked[0].Score:0.00})") : "");
                     return null;
                 }
                 var control = ranked[0].Control;

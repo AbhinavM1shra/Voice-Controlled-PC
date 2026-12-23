@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Contracts;
 using Assistant.Harness;
 using Assistant.Understand.Commands;
@@ -30,7 +31,7 @@ public class SoftSpeechTests
     [InlineData(0.30)]
     public void An_exact_two_word_command_said_softly_is_a_command(double confidence)
     {
-        var (decision, intent) = new Run().Say($"select all | {confidence:0.00}");
+        var (decision, intent) = new Run().Say(string.Create(CultureInfo.InvariantCulture, $"select all | {confidence:0.00}"));
 
         Assert.Equal(Mode.Command, decision.Mode);
         Assert.True(decision.Checks.Confident);
@@ -65,7 +66,7 @@ public class SoftSpeechTests
     public void The_same_command_in_other_words_still_needs_060(double confidence, Mode mode)
     {
         // Tolerant matching (layer 1) is not an exact phrase: thresholds.confident as before.
-        var (decision, intent) = new Run(FakeApp.Word).Say($"begin a bulleted list | {confidence:0.00}");
+        var (decision, intent) = new Run(FakeApp.Word).Say(string.Create(CultureInfo.InvariantCulture, $"begin a bulleted list | {confidence:0.00}"));
 
         Assert.Equal(mode, decision.Mode);
         if (mode == Mode.Command)

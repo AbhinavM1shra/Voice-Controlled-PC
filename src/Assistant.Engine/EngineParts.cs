@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform.Windows;
@@ -279,7 +280,7 @@ internal sealed class EngineParts
             vision.Start();
         }
         print(data.Config.Thresholds.NearPhraseAccept > 0
-            ? $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)"
+            ? string.Create(CultureInfo.InvariantCulture, $"  Block 5 near-command match: on (at {data.Config.Thresholds.NearPhraseAccept:0.00}, always asks; --no-near-match turns it off)")
             : "  Block 5 near-command match: off");
         stop.ThrowIfCancellationRequested();
         session.Start();

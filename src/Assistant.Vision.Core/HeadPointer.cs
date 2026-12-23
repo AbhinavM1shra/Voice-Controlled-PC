@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Assistant.Vision;
 
 /// <summary>
@@ -387,7 +389,7 @@ public sealed class HeadCalibration(CalibrationConfig config, long startMs)
         var ranges = new[] { left - c.Yaw, c.Yaw - right, up - c.Pitch, c.Pitch - down };
         if (ranges.Any(r => Math.Abs(r) < config.MinRangeDeg) || Math.Sign(left - c.Yaw) == Math.Sign(right - c.Yaw) || Math.Sign(up - c.Pitch) == Math.Sign(down - c.Pitch))
         {
-            Failed = $"the head turned less than {config.MinRangeDeg:0.#} degrees towards a corner";
+            Failed = string.Create(CultureInfo.InvariantCulture, $"the head turned less than {config.MinRangeDeg:0.#} degrees towards a corner");
             return;
         }
         Profile = new HeadProfile(c.Yaw, c.Pitch, left, right, up, down);

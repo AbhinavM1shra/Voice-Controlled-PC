@@ -67,8 +67,8 @@ public sealed class DeixisGrammar
         }
         var options = tokens[i] switch
         {
-            "<this>" => _this.Order().ToList(),
-            "<here>" => _here.Order().ToList(),
+            "<this>" => _this.Order(StringComparer.Ordinal).ToList(),
+            "<here>" => _here.Order(StringComparer.Ordinal).ToList(),
             var t => [t],
         };
         foreach (var option in options)

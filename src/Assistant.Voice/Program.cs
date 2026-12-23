@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
 using Assistant.Act.Platform.Windows;
 using Assistant.Act.Safety;
@@ -343,7 +344,7 @@ static async Task<int> CheckSlmAsync(ILanguageAssist assist, SlmConfig config, b
                 Console.WriteLine(server.Ended.IsCompleted ? $"  The server stopped: {await server.Ended}" : "  No answer within 3 minutes.");
                 return 1;
             }
-            Console.WriteLine($"  Running after {startedAt.Elapsed.TotalSeconds:0} s.");
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Running after {startedAt.Elapsed.TotalSeconds:0} s."));
         }
         Console.WriteLine($"  {watch.Status()}");
         var (answered, line) = await watch.TestAsync(TimeSpan.FromSeconds(60));

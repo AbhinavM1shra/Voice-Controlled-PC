@@ -85,7 +85,8 @@ public static class LogSession
     /// <summary>A new run starts now: a new id for everything written from here on.</summary>
     public static void Begin() => Id = NewId();
 
-    private static string NewId() => $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):x4}";
+    private static string NewId() =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(0x10000):x4}");
 
     /// <summary>Now, as written in the logs: "2026-12-10T10:38:12.345+05:30".</summary>
     public static string Now() => Format(DateTimeOffset.Now);

@@ -1,7 +1,7 @@
-# Requests for the VoicePc code (vision lane)
+# Requests for the VoicePc code
 
-The vision lane (`--gesture`, 18 Dec 2026) does not change the `src/VoicePc.*` projects. What it would
-like from them is listed here; until then it works around it as described.
+The vision lane (`--gesture`, 18 Dec 2026) and the engine (`Assistant.Engine`, 23 Dec 2026) do not change the
+`src/VoicePc.*` projects. What they would like from them is listed here; until then they work around it as described.
 
 ## 1. Listen for one utterance (Step 5, the smile)
 
@@ -32,3 +32,36 @@ the app runs, because both their events are swallowed. `CheckStuck` does not hel
 talk key's own state.
 
 **Priority:** low. Not seen happening, and since 22 Dec gestures leave out a key down for 3 s.
+
+## 3. Regional settings: one text with a number (23 Dec 2026, engine)
+
+**Why now:** the console runs without Windows' regional settings, the new app with them. All tests pass with German and
+with Hindi (India) settings, and a test of ours (`CultureTests`) reads the compiled code for places that follow them. In
+`VoicePc.*` it finds one.
+
+**Wanted:** `VoicePc.Recognition.VoiceGateDecision.Describe` names the culture for its decibels and its confidence
+(`string.Create(CultureInfo.InvariantCulture, $"...")`).
+
+**Now:** on a German PC the app's line about ignored speech says "0,42" instead of "0.42". Nothing reads that text again.
+
+**Priority:** low.
+
+## 4. Regional settings: "™" becomes "tm" in a spoken name (23 Dec 2026, engine)
+
+**Wanted:** `VoicePc.Routing.PhraseNormalizer` drops ™, ® and © before `Normalize(NormalizationForm.FormKC)`.
+
+**Now:** without regional settings (the console) `Normalize` leaves such letters alone. With them, in any language, it turns
+"Unison™" into "UnisonTM", so the app "Intel® Unison™" gets a second spoken name, "intel unisontm", next to
+"intel unison". Nobody says it, and the right name still works.
+
+**Priority:** low.
+
+## 5. Two programs that start in the same instant (23 Dec 2026, engine)
+
+**Wanted:** `VoicePc.Recognition.Sherpa.SherpaProvider.Cpu` leaves `%TEMP%\voicepc\ort-no-spin.cfg` alone when it is
+already there with the right text, or writes it so that two programs can.
+
+**Now:** every program writes that file when it loads the speech model. When several start at once, one of them can end with
+"The process cannot access the file". Seen when 4 consoles were started together for a test; `console_check.py` starts them a second apart.
+
+**Priority:** low, until the app and the console can be open together.

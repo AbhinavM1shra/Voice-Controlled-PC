@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Assistant.Understand.Assist;
 
@@ -104,7 +105,7 @@ public sealed class SlmWatch : IAsyncDisposable
             return (true, $"{test}; the warm-up got no answer ({Why(e, wait)}): the first new screen may be slow");
         }
 
-        static string Why(Exception e, TimeSpan wait) => e is OperationCanceledException ? $"none within {wait.TotalSeconds:0} s" : e.Message;
+        static string Why(Exception e, TimeSpan wait) => e is OperationCanceledException ? string.Create(CultureInfo.InvariantCulture, $"none within {wait.TotalSeconds:0} s") : e.Message;
     }
 
     /// <summary>

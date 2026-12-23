@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Contracts;
 
 namespace Assistant.Vision;
@@ -69,8 +70,8 @@ public sealed partial class VisionLane
         if (CameraRunning && engine is { Frames: 0, Seconds: > 0 } && now - Volatile.Read(ref _openedMs) > StallReopenMs && now - _reopenedMs > StallReopenMs)
         {
             _reopenedMs = now;
-            _log.Write(Session(VisionEvent.Change, $"no frames for {engine.Seconds:0} s: camera opened again"));
-            Note?.Invoke($"  Vision: no frames from the camera for {engine.Seconds:0} s (did the PC sleep?): opening it again.");
+            _log.Write(Session(VisionEvent.Change, string.Create(CultureInfo.InvariantCulture, $"no frames for {engine.Seconds:0} s: camera opened again")));
+            Note?.Invoke(string.Create(CultureInfo.InvariantCulture, $"  Vision: no frames from the camera for {engine.Seconds:0} s (did the PC sleep?): opening it again."));
             SwitchCamera(on: false, "no frames");
             SwitchCamera(on: true, "no frames");
             return;
@@ -81,7 +82,7 @@ public sealed partial class VisionLane
             VisionReply reply;
             lock (_gate) reply = State.IdleOff();
             if (!reply.Changed) return;
-            SwitchCamera(on: false, $"no face for {_config.Camera.IdleOffMinutes:0.#} minutes");
+            SwitchCamera(on: false, string.Create(CultureInfo.InvariantCulture, $"no face for {_config.Camera.IdleOffMinutes:0.#} minutes"));
             _say(reply.Say, true);
         }
     }
@@ -97,11 +98,11 @@ public sealed partial class VisionLane
     {
         if (_engine is null || _steps is null) return null;
         var slowdown = _decodes?.Slowdown() is { } d
-            ? $"Parakeet {d:+0;-0;0} ms with the camera (median of {_config.Performance.DecodeWindow}; a 1 s utterance takes {_decodes.Baseline(1000):0} ms without, " +
+            ? string.Create(CultureInfo.InvariantCulture, $"Parakeet {d:+0;-0;0} ms with the camera (median of {_config.Performance.DecodeWindow}; a 1 s utterance takes {_decodes.Baseline(1000):0} ms without, ") +
               (_decodes.Measured ? "measured in this run)" : "from the stored line: shown, not acted on until utterances decoded with the camera off measure it)")
             : $"fewer than {_config.Performance.DecodeWindow} utterances decoded with the camera yet";
         // The jitter is the head pointer's: none with --gesture=hands.
-        var jitter = _head is null ? "" : (_lastJitter is { } j ? $"jitter at rest {j:0.0} px" : "no still second yet for the jitter") + "; ";
+        var jitter = _head is null ? "" : (_lastJitter is { } j ? string.Create(CultureInfo.InvariantCulture, $"jitter at rest {j:0.0} px") : "no still second yet for the jitter") + "; ";
         return $"  Step-down {_steps.Level} of {_steps.Max} ({StepDowns.Name(_steps.Level)}); {jitter}{slowdown}.";
     }
 
@@ -120,12 +121,12 @@ public sealed partial class VisionLane
         var lines = new List<string> { "  Vision bench: median (p95) ms per run, blank input, 100 runs after 5 warm-up runs:" };
         foreach (var model in results.GroupBy(r => r.Model))
         {
-            lines.Add($"    {model.Key}: " + string.Join(", ", model.Select(r => r.MedianMs is { } ms ? $"{r.Device} {ms:0.00} ({r.P95Ms:0.00})" : $"{r.Device} -- ({r.Error})")));
+            lines.Add($"    {model.Key}: " + string.Join(", ", model.Select(r => r.MedianMs is { } ms ? string.Create(CultureInfo.InvariantCulture, $"{r.Device} {ms:0.00} ({r.P95Ms:0.00})") : $"{r.Device} -- ({r.Error})")));
         }
         foreach (var device in results.GroupBy(r => r.Device))
         {
             if (device.All(r => r.MedianMs is not null))
-                lines.Add($"    {device.Key} face ({device.Where(r => r.Model.StartsWith("face", StringComparison.Ordinal)).Sum(r => r.MedianMs!.Value):0.00} ms) + hand ({device.Where(r => !r.Model.StartsWith("face", StringComparison.Ordinal)).Sum(r => r.MedianMs!.Value):0.00} ms) a frame");
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"    {device.Key} face ({device.Where(r => r.Model.StartsWith("face", StringComparison.Ordinal)).Sum(r => r.MedianMs!.Value):0.00} ms) + hand ({device.Where(r => !r.Model.StartsWith("face", StringComparison.Ordinal)).Sum(r => r.MedianMs!.Value):0.00} ms) a frame"));
         }
         return lines;
     });

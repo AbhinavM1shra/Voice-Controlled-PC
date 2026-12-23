@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Contracts;
 using Assistant.Understand.Tests.Support;
 
@@ -17,7 +18,7 @@ public class TextOrCommandTests
     {
         var run = new Run();
         run.Screen.SetFieldFocused(true);
-        return run.Say($"{words} | {confidence:0.00}");
+        return run.Say(string.Create(CultureInfo.InvariantCulture, $"{words} | {confidence:0.00}"));
     }
 
     private static bool AsksFirst(Intent? intent) =>

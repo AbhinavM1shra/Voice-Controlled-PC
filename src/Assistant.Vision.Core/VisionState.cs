@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Assistant.Vision;
 
 /// <summary>What a vision voice command or the hotkey did: the line Block 11 shows, and whether a setting changed.</summary>
@@ -95,7 +97,7 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
     {
         if (!CameraOn) return new("", false);
         CameraOn = false;
-        return new($"Camera off: no face for {config.Camera.IdleOffMinutes:0.#} minutes. Say \"camera on\" to bring it back.", true);
+        return new(string.Create(CultureInfo.InvariantCulture, $"Camera off: no face for {config.Camera.IdleOffMinutes:0.#} minutes. Say \"camera on\" to bring it back."), true);
     }
 
     /// <summary>The camera or its models did not start (Step 3): it is off, as if "camera off" had been said.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Contracts;
 using VoicePc;
 using VoicePc.Activation;
@@ -164,7 +165,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         _final = final;
         if (final is HotwordRecheck recheck)
         {
-            recheck.Rechecked += (same, cost) => OnNotice($"Block 4: heard unsure with hotwords, so decoded again without them ({cost.TotalMilliseconds:0} ms): " +
+            recheck.Rechecked += (same, cost) => OnNotice(string.Create(CultureInfo.InvariantCulture, $"Block 4: heard unsure with hotwords, so decoded again without them ({cost.TotalMilliseconds:0} ms): ") +
                 (same ? "the same words, so each word kept its better confidence" : "other words, so the boosted result stands"));
         }
         _second = final as SecondDecode;
@@ -282,10 +283,10 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             if (gate is not null)
             {
                 var g = gate.Options;
-                notes.Add($"Block 3: voice gate {(g.Enabled ? "on" : "off")} for hands-free speech: at least {g.MinSnrDb:0} dB above the room noise, " +
-                    $"at most {g.MaxDropBelowUserDb:0} dB quieter than your voice" +
-                    (g.MinCommandConfidence is { } cc ? $", commands heard at {cc:0.00}+" : "") +
-                    (g.MinDictationConfidence is { } dc ? $", dictation at {dc:0.00}+" : ""));
+                notes.Add(string.Create(CultureInfo.InvariantCulture, $"Block 3: voice gate {(g.Enabled ? "on" : "off")} for hands-free speech: at least {g.MinSnrDb:0} dB above the room noise, ") +
+                    string.Create(CultureInfo.InvariantCulture, $"at most {g.MaxDropBelowUserDb:0} dB quieter than your voice") +
+                    (g.MinCommandConfidence is { } cc ? string.Create(CultureInfo.InvariantCulture, $", commands heard at {cc:0.00}+") : "") +
+                    (g.MinDictationConfidence is { } dc ? string.Create(CultureInfo.InvariantCulture, $", dictation at {dc:0.00}+") : ""));
             }
 
             var activation = new ActivationController();
@@ -302,7 +303,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             // The plain decode (no hotwords) goes straight to his SherpaOfflineRecognizer, which locks: it can run beside Block 3's.
             var recogniser = final;
             var cut = options.CutAtSentences ? new LengthCut(listening.Events, hear: audio => TranscriptBuilder.Words(recogniser.Recognize(audio, null))) : null;
-            if (cut is not null) notes.Add($"Block 2 (feedback): a dictation cut at its length limit ({limits.Endpointer.SoftSplitAfter.TotalSeconds:0}-{limits.Endpointer.MaxSegment.TotalSeconds:0} s) is cut between sentences, and the rest goes into the next one");
+            if (cut is not null) notes.Add(string.Create(CultureInfo.InvariantCulture, $"Block 2 (feedback): a dictation cut at its length limit ({limits.Endpointer.SoftSplitAfter.TotalSeconds:0}-{limits.Endpointer.MaxSegment.TotalSeconds:0} s) is cut between sentences, and the rest goes into the next one"));
             var recognition = new RecognitionHost(cut?.Events ?? listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
             notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
             return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate, limits, cut);
@@ -337,8 +338,8 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
         {
             TimeSpan? sideBySide = options.RecheckSideBySide ? HotwordRecheck.DefaultSideBySideUpTo : null;
             final = new HotwordRecheck(final, below, sideBySideUpTo: sideBySide);
-            notes.Add($"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them" +
-                (sideBySide is { } upTo ? $" (up to {upTo.TotalSeconds:0} s of audio: both at the same time)" : ""));
+            notes.Add(string.Create(CultureInfo.InvariantCulture, $"Block 4: a short utterance heard below {below:0.00} with hotwords is decoded again without them") +
+                (sideBySide is { } upTo ? string.Create(CultureInfo.InvariantCulture, $" (up to {upTo.TotalSeconds:0} s of audio: both at the same time)") : ""));
         }
         if (options.DecodeWithoutHotwords && final.SupportsHotwords)
         {

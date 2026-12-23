@@ -236,7 +236,7 @@ public sealed partial class SlmEscalation
                 else
                 {
                     note = first is null ? " (the commands alone: no answer)"
-                        : $" (the commands alone: \"{first.Text}\"{(first.Probability is { } fp ? $" p {fp:0.00}" : "")})";
+                        : $" (the commands alone: \"{first.Text}\"{(first.Probability is { } fp ? string.Create(CultureInfo.InvariantCulture, $" p {fp:0.00}") : "")})";
                 }
             }
             reply ??= await AskAsync(new SlmRequest(_prompt.System, _prompt.User(heard, menu, screen, state), 1, heard, reason, menu),
@@ -253,7 +253,7 @@ public sealed partial class SlmEscalation
         }
         if (reply.Model.Length > 0) model = reply.Model;
 
-        var said = $"\"{reply.Text}\"" + (reply.Probability is { } pr ? $" p {pr:0.00}" : reply.ConfidenceUnknown ? " p unknown" : "");
+        var said = $"\"{reply.Text}\"" + (reply.Probability is { } pr ? string.Create(CultureInfo.InvariantCulture, $" p {pr:0.00}") : reply.ConfidenceUnknown ? " p unknown" : "");
         if (SlmText.MenuNumber(reply.Text) is not { } number)
         {
             Log?.Invoke($"slm: \"{heard}\" -> rejected (not a menu number): {said}{note}");
@@ -659,7 +659,7 @@ public sealed partial class SlmEscalation
     public string? Validate(SlmResponse answer, ScreenSnapshot screen)
     {
         var cap = _config.MaxSteps;
-        if (answer.Confidence is < 0 or > 1 || double.IsNaN(answer.Confidence)) return $"confidence {answer.Confidence} is not 0 to 1";
+        if (answer.Confidence is < 0 or > 1 || double.IsNaN(answer.Confidence)) return string.Create(CultureInfo.InvariantCulture, $"confidence {answer.Confidence} is not 0 to 1");
         if (answer.Steps.Count > cap) return $"{answer.Steps.Count} steps, more than {cap}";
         switch (answer.Result)
         {

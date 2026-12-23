@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Contracts;
 
 namespace Assistant.Vision;
@@ -107,31 +108,31 @@ public sealed partial class VisionLane
         var pose = _touchpad?.Seen ?? FingerPose.None;
         var pad = _touchpad;
         var zone = pad?.Zone ?? PointZone.None;
-        var heldFor = pad is null ? "" : $" {pad.ZoneHeldMs / 1000.0:0.0} s";
-        var angle = pad?.Angle is { } a ? $" ({a:0}°)" : "";
+        var heldFor = pad is null ? "" : string.Create(CultureInfo.InvariantCulture, $" {pad.ZoneHeldMs / 1000.0:0.0} s");
+        var angle = pad?.Angle is { } a ? string.Create(CultureInfo.InvariantCulture, $" ({a:0}°)") : "";
         var seen = pad?.Zooming == true ? "Thumb and index (L): zooming: open them to zoom in, close to zoom out" : pose switch
         {
             FingerPose.One or FingerPose.Two => $"{(pose == FingerPose.One ? "One finger" : "Two fingers")} pointing {Way(zone)}{angle}" + zone switch
             {
                 PointZone.Up when pad!.ScrollZone > 0 => ": scrolling up",
                 PointZone.Down when pad!.ScrollZone < 0 => ": scrolling down",
-                PointZone.Up when pose == FingerPose.Two => $": the top of the page at {_config.Hands.PageHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                PointZone.Down when pose == FingerPose.Two => $": the end of the page at {_config.Hands.PageHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                PointZone.Right when pose == FingerPose.Two => $": next tab at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                PointZone.Left when pose == FingerPose.Two => $": tab before at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Up when pose == FingerPose.Two => string.Create(CultureInfo.InvariantCulture, $": the top of the page at {_config.Hands.PageHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
+                PointZone.Down when pose == FingerPose.Two => string.Create(CultureInfo.InvariantCulture, $": the end of the page at {_config.Hands.PageHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
+                PointZone.Right when pose == FingerPose.Two => string.Create(CultureInfo.InvariantCulture, $": next tab at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
+                PointZone.Left when pose == FingerPose.Two => string.Create(CultureInfo.InvariantCulture, $": tab before at {_config.Hands.TabHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
                 _ => "",
             },
             FingerPose.Three => "Three fingers" + (pad?.Resting == true ? ": resting, now swipe right or left (app)" : ""),
             FingerPose.Four => $"Four fingers pointing {Way(zone)}{angle}" + zone switch
             {
-                PointZone.Up => $": Task View at {_config.Hands.FourHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                PointZone.Down => $": the desktop at {_config.Hands.FourHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Up => string.Create(CultureInfo.InvariantCulture, $": Task View at {_config.Hands.FourHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
+                PointZone.Down => string.Create(CultureInfo.InvariantCulture, $": the desktop at {_config.Hands.FourHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
                 _ => "",
             },
             FingerPose.Thumb => $"Thumb pointing {Way(zone)}{angle}" + zone switch
             {
-                PointZone.Left => $": back at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
-                PointZone.Right => $": forward at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})",
+                PointZone.Left => string.Create(CultureInfo.InvariantCulture, $": back at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
+                PointZone.Right => string.Create(CultureInfo.InvariantCulture, $": forward at {_config.Hands.ThumbHoldMs / 1000.0:0.0} s ({heldFor.Trim()})"),
                 _ => _thumbs?.Use switch
                 {
                     ThumbUse.Answer => ": answers the question",
@@ -140,8 +141,8 @@ public sealed partial class VisionLane
                     _ => "",
                 },
             },
-            FingerPose.Rock => $"Rock sign: copy at {_config.Hands.CopyHoldMs / 1000.0:0.0} s",
-            FingerPose.Call => $"\"Call me\" sign: paste at {_config.Hands.PasteHoldMs / 1000.0:0.0} s",
+            FingerPose.Rock => string.Create(CultureInfo.InvariantCulture, $"Rock sign: copy at {_config.Hands.CopyHoldMs / 1000.0:0.0} s"),
+            FingerPose.Call => string.Create(CultureInfo.InvariantCulture, $"\"Call me\" sign: paste at {_config.Hands.PasteHoldMs / 1000.0:0.0} s"),
             _ => HandSeen.Describe(hand, _config.Hands.MinScore) is var d ? char.ToUpperInvariant(d[0]) + d[1..] : "",
         };
         var heldBack = whyNot switch
@@ -316,13 +317,13 @@ public sealed partial class VisionLane
     /// <summary>The console's face gesture line: on or off, ranges, the values now, the last fired.</summary>
     private string? FaceStatusLine()
     {
-        var blink = _blink is { } b ? $"; eyes {b.Value:0.00} (at rest {b.Rest:0.00}; blink twice to click)" : "";
+        var blink = _blink is { } b ? string.Create(CultureInfo.InvariantCulture, $"; eyes {b.Value:0.00} (at rest {b.Rest:0.00}; blink twice to click)") : "";
         if (_faces is not { } faces) return blink.Length > 0 ? $"  Face gestures: {(State.GesturesOn ? "on" : "off")}{blink}." : null;
         var ranges = faces.Ranges is { Count: > 0 } r
             ? "calibrated" + (faces.Gestures.Where(g => r.TryGetValue(g.Id, out var range) && !g.Usable(range, _config.Calibration.MinGestureRange)).Select(g => g.Id).ToList() is { Count: > 0 } left
                 ? $" ({string.Join(", ", left)} left out)" : "")
             : "default ranges (say \"calibrate\")";
-        var values = string.Join(", ", faces.Gestures.Select((g, i) => $"{g.Id} {Math.Max(0, faces.Values[i]):0.00}"));
+        var values = string.Join(", ", faces.Gestures.Select((g, i) => string.Create(CultureInfo.InvariantCulture, $"{g.Id} {Math.Max(0, faces.Values[i]):0.00}")));
         return $"  Face gestures: {(State.GesturesOn ? "on" : "off")}, {ranges}; now {values}{blink}" + (_lastFired is { } last ? $"; last fired: {last}." : ".");
     }
 }

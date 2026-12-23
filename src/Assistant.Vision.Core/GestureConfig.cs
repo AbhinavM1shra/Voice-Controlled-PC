@@ -1,3 +1,4 @@
+using System.Globalization;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
@@ -93,17 +94,17 @@ public sealed record GestureConfig
 
     internal static void Positive(double value, string key)
     {
-        if (!(value > 0)) throw new InvalidDataException($"understand.yaml gesture.{key} must be more than 0, not {value}.");
+        if (!(value > 0)) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"understand.yaml gesture.{key} must be more than 0, not {value}."));
     }
 
     internal static void Unit(double value, string key)
     {
-        if (value is < 0 or > 1 || double.IsNaN(value)) throw new InvalidDataException($"understand.yaml gesture.{key} must be from 0 to 1, not {value}.");
+        if (value is < 0 or > 1 || double.IsNaN(value)) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"understand.yaml gesture.{key} must be from 0 to 1, not {value}."));
     }
 
     internal static void NotNegative(double value, string key)
     {
-        if (!(value >= 0)) throw new InvalidDataException($"understand.yaml gesture.{key} must be 0 or more, not {value}.");
+        if (!(value >= 0)) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"understand.yaml gesture.{key} must be 0 or more, not {value}."));
     }
 }
 

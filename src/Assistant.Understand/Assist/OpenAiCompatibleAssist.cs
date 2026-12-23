@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -669,7 +670,7 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
                 ["first_call_ms"] = reply.FirstCallMs,
                 ["total_ms"] = reply.LatencyMs,
             };
-            File.WriteAllText(Path.Combine(folder, $"{DateTime.Now:HHmmss-fff}.json"), file.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:HHmmss-fff}.json")), file.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         }
         catch (IOException)
         {

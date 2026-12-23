@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Assistant.Contracts;
 
 namespace Assistant.Vision;
@@ -386,16 +387,16 @@ public sealed partial class VisionLane : IAsyncDisposable
     public IReadOnlyList<string> StatusLines()
     {
         var lines = new List<string>();
-        var period = $"last {_config.StatsEveryS:0.#} s";
+        var period = string.Create(CultureInfo.InvariantCulture, $"last {_config.StatsEveryS:0.#} s");
         if (_engine is null)
         {
-            lines.Add($"  Vision ({Flag.Text}): no camera; the mouse points ({History.Count} samples kept). CPU {_lastCpu:0.0}% ({period}).");
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"  Vision ({Flag.Text}): no camera; the mouse points ({History.Count} samples kept). CPU {_lastCpu:0.0}% ({period})."));
             return lines;
         }
-        var camera = _engine.Camera is { } c ? $"{c.Name}, {c.Mode} {c.Width}x{c.Height} at {c.Fps:0.#} fps" : State.CameraOn ? "opening" : "off";
+        var camera = _engine.Camera is { } c ? string.Create(CultureInfo.InvariantCulture, $"{c.Name}, {c.Mode} {c.Width}x{c.Height} at {c.Fps:0.#} fps") : State.CameraOn ? "opening" : "off";
         var stats = _lastStats;
         lines.Add($"  Vision ({Flag.Text}): camera {(State.CameraOn ? "on" : "off")} ({camera}); " +
-            (stats is null ? "no numbers yet" : $"{stats.Fps:0.0} frames a second, {stats.Dropped} dropped") + $"; CPU {_lastCpu:0.0}% ({period}).");
+            (stats is null ? "no numbers yet" : string.Create(CultureInfo.InvariantCulture, $"{stats.Fps:0.0} frames a second, {stats.Dropped} dropped")) + string.Create(CultureInfo.InvariantCulture, $"; CPU {_lastCpu:0.0}% ({period})."));
         var devices = _engine.Devices;
         if (devices.Count == 0)
         {
@@ -404,17 +405,17 @@ public sealed partial class VisionLane : IAsyncDisposable
         else
         {
             var times = stats?.MsPerModel ?? [];
-            lines.Add($"  Models (loaded in {_engine.ModelLoadMs / 1000.0:0.0} s; OpenVINO devices here: {string.Join(", ", _engine.Available)}): " +
-                string.Join(", ", devices.Select(d => $"{d.Key} {d.Value}" + (times.TryGetValue(d.Key, out var ms) ? $" {ms:0.00} ms" : ""))));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"  Models (loaded in {_engine.ModelLoadMs / 1000.0:0.0} s; OpenVINO devices here: {string.Join(", ", _engine.Available)}): ") +
+                string.Join(", ", devices.Select(d => $"{d.Key} {d.Value}" + (times.TryGetValue(d.Key, out var ms) ? string.Create(CultureInfo.InvariantCulture, $" {ms:0.00} ms") : ""))));
         }
         if (stats?.FrameToResultP50Ms is { } p50)
         {
-            lines.Add($"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms" +
-                (_lastCursor.P50 is { } c50 ? $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms" : "") +
-                (stats.CameraDelayP50Ms is { } d50 ? $"; of which the camera's own delay p50 {d50:0} ms, p95 {stats.CameraDelayP95Ms:0} ms." : "."));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"  Frame to result: p50 {p50:0} ms, p95 {stats.FrameToResultP95Ms:0} ms") +
+                (_lastCursor.P50 is { } c50 ? string.Create(CultureInfo.InvariantCulture, $"; frame to cursor: p50 {c50:0} ms, p95 {_lastCursor.P95:0} ms") : "") +
+                (stats.CameraDelayP50Ms is { } d50 ? string.Create(CultureInfo.InvariantCulture, $"; of which the camera's own delay p50 {d50:0} ms, p95 {stats.CameraDelayP95Ms:0} ms.") : "."));
         }
         if (stats?.WorkP95Ms is { } work)
-            lines.Add($"  Frame thread: {work:0.0} ms a frame (p95), longest {stats.WorkMaxMs:0} ms; longest wait between frames {stats.LongestGapMs:0} ms (33 ms at 30 fps).");
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"  Frame thread: {work:0.0} ms a frame (p95), longest {stats.WorkMaxMs:0} ms; longest wait between frames {stats.LongestGapMs:0} ms (33 ms at 30 fps)."));
         if (FaceStatusLine() is { } faceLine) lines.Add(faceLine);
         if (PerformanceStatusLine() is { } performanceLine) lines.Add(performanceLine);
         if (HandStatusLine() is { } handLine) lines.Add(handLine);
@@ -428,8 +429,8 @@ public sealed partial class VisionLane : IAsyncDisposable
         if (last?.Face is { } face)
         {
             var shapes = new[] { "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "mouthLeft", "mouthRight", "jawOpen", "mouthSmileLeft", "mouthSmileRight" };
-            lines.Add($"  Face: presence {face.Presence:0.00}, {face.Faces} in view; yaw {face.Pose.Yaw:0}, pitch {face.Pose.Pitch:0}, roll {face.Pose.Roll:0} " +
-                $"(turned {face.Pose.Turned:0}); " + string.Join(", ", shapes.Select(n => $"{n} {face.Blendshape(n):0.00}")));
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"  Face: presence {face.Presence:0.00}, {face.Faces} in view; yaw {face.Pose.Yaw:0}, pitch {face.Pose.Pitch:0}, roll {face.Pose.Roll:0} ") +
+                string.Create(CultureInfo.InvariantCulture, $"(turned {face.Pose.Turned:0}); ") + string.Join(", ", shapes.Select(n => string.Create(CultureInfo.InvariantCulture, $"{n} {face.Blendshape(n):0.00}"))));
         }
         else if (last?.FacesSeen is { } seen && State.CameraOn)
         {
@@ -444,7 +445,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         if (Flag.Hands)
         {
             lines.Add(last?.Hand is { } hand
-                ? $"  Hand: presence {hand.Presence:0.00}, {hand.Gesture} {hand.GestureScore:0.00}, pinch {hand.Pinch:0.00}."
+                ? string.Create(CultureInfo.InvariantCulture, $"  Hand: presence {hand.Presence:0.00}, {hand.Gesture} {hand.GestureScore:0.00}, pinch {hand.Pinch:0.00}.")
                 : "  Hand: none in view.");
         }
         return lines;

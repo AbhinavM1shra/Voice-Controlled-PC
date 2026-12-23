@@ -1,3 +1,4 @@
+using System.Globalization;
 using Assistant.Contracts;
 
 namespace Assistant.Vision;
@@ -396,7 +397,7 @@ public sealed partial class VisionLane
     private string? HandStatusLine()
     {
         if (_hands is not { } hands) return null;
-        var now = hands.Pinch is { } pinch ? $"; now {(hands.Label.Length > 0 ? hands.Label : "no gesture")}, pinch {pinch:0.00}" : "";
+        var now = hands.Pinch is { } pinch ? string.Create(CultureInfo.InvariantCulture, $"; now {(hands.Label.Length > 0 ? hands.Label : "no gesture")}, pinch {pinch:0.00}") : "";
         var pad = _touchpad is { } t ? $"; fingers: {t.Seen.ToString().ToLowerInvariant()}{(t.Engaged != FingerPose.None ? " (engaged)" : "")}" : "";
         return $"  Hand gestures: {(State.GesturesOn ? "on" : "off")}{now}{pad}{(hands.Dragging ? ", dragging" : "")}" +
             (_lastHand is { } last ? $"; last fired: {last}." : ".");

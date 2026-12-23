@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Assistant.Act.Handlers;
 using Assistant.Act.Safety;
@@ -88,7 +89,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             switch (verdict.Decision)
             {
                 case GateDecision.Drop:
-                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(HeardHint.ForDrop(intent, verdict.Reason)), [], $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})"));
+                    return Task.FromResult(Publish(intent, ActOutcome.Dropped(HeardHint.ForDrop(intent, verdict.Reason)), [], string.Create(CultureInfo.InvariantCulture, $"gate: dropped ({verdict.Reason}: kind {ContractEnum.ToWire(intent.Kind)}, confidence {intent.Confidence})")));
                 case GateDecision.Ask:
                     return Task.FromResult(Ask(intent, verdict.Reason ?? GateReasons.Confidence));
             }
@@ -238,7 +239,7 @@ public sealed class Executor : IDisposable, IIntentRunner
         if (PlanOf(intent) is { Step: 1 } whole) say.Args["plan_steps"] = whole.Steps; // one question for the whole plan
         else if (PlanOf(intent) is { } part) say.Args["plan_from"] = part.Step; // Phase 4: one question for the rest, from the first risky step
         var outcome = new ActOutcome { Status = ActionStatus.NeedsConfirm, Say = say };
-        return Publish(intent, outcome, [], $"gate: ask ({reason}, confidence {intent.Confidence})");
+        return Publish(intent, outcome, [], string.Create(CultureInfo.InvariantCulture, $"gate: ask ({reason}, confidence {intent.Confidence})"));
     }
 
     private void Expire(PendingConfirm pending)
@@ -251,7 +252,7 @@ public sealed class Executor : IDisposable, IIntentRunner
                 _pending = null;
             }
             pending.Timer?.Dispose();
-            Publish(pending.Intent, ActOutcome.Dropped(), [], $"no answer within {_options.ConfirmWindow.TotalSeconds:0.#} s");
+            Publish(pending.Intent, ActOutcome.Dropped(), [], string.Create(CultureInfo.InvariantCulture, $"no answer within {_options.ConfirmWindow.TotalSeconds:0.#} s"));
             SkipFollowers(pending.Followers, "no answer to the plan's question");
         }
         catch (Exception)
@@ -516,7 +517,7 @@ public sealed class Executor : IDisposable, IIntentRunner
         {
             work.Cancel.Cancel(); // ask the handler to give up; it is not waited for
             outcome = TimedOut(context);
-            note = $"no result within {_options.TimeoutFor(intent, context.LastTyped).TotalSeconds:0.#} s";
+            note = string.Create(CultureInfo.InvariantCulture, $"no result within {_options.TimeoutFor(intent, context.LastTyped).TotalSeconds:0.#} s");
         }
         catch (OperationCanceledException) when (work.Cancel.IsCancellationRequested)
         {

@@ -463,6 +463,11 @@ class Notepad:
             u32.ShowWindow(self.window, 9)
             u32.SetForegroundWindow(self.window)
             time.sleep(0.5)
+        if u32.GetForegroundWindow() != self.window:
+            u32.ShowWindow(self.window, 6)  # minimised and opened again, Windows puts it in front
+            time.sleep(0.3)
+            u32.ShowWindow(self.window, 9)
+            time.sleep(0.5)
         return u32.GetForegroundWindow() == self.window
 
     def give_back(self):
