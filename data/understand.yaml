@@ -93,7 +93,7 @@ gesture:
     min_cutoff_hz: 0.2         # 1 euro filter on yaw and pitch, in degrees: lower is steadier at rest
     beta: 0.2                  # ... higher follows a turning head sooner (tuned on recordings, 22 Dec 2026; were 1.0 and 0.01)
     d_cutoff_hz: 1.0
-    steadiness: 0.6            # 0-1: higher lowers min_cutoff and beta together; 0.5 keeps them as written
+    steadiness: 0.7            # 0-1: higher lowers min_cutoff and beta together; 0.5 keeps them as written
     snap_radius_px: 48         # a control this close (to its rectangle) is the target
     snap_switch: 0.25          # another control must be 25% closer to take over
     rate_hz: 60                # cursor moves a second at most
