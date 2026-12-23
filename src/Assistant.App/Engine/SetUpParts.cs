@@ -25,7 +25,7 @@ internal sealed record PcLook(string Windows, string Chip, string Memory, string
     {
         var disk = new PartsOnDisk();
         var pc = await PcFacts.ReadAsync(AppContext.BaseDirectory).ConfigureAwait(false);
-        var check = new PcCheck(pc, v => disk.PlacesOf(v.Part).Count > 0);
+        var check = new PcCheck(pc, v => disk.PlacesOf(v).Count > 0);
         return new PcLook(pc.Windows, pc.Processor.Length > 0 ? pc.Processor : "Not known", $"{pc.MemoryGb} GB", $"{pc.FreeGb:0} GB", pc.Microphones, pc.Cameras, Of(Part.Talking), Of(Part.LongerRequests), Of(Part.FaceAndHands));
 
         PcFeature Of(Part part) => new(disk.PlacesOf(part).Count > 0, check.Of(part).WhyNot, disk.SizeOf(part));

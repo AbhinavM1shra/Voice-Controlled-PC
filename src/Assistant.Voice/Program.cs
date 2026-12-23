@@ -90,6 +90,7 @@ const string Usage = """
       slm [on|off]      Block 6b: is the model answering (asks it a test question); on/off: use it or not
       cache             Block 6b: how big the model's prompt cache is now (logs/cache has it over time)
       apps [name]       Block 12: the installed apps, or what one name opens
+      check pc [file]   which features this PC can run, and why not the others; with a file, it is saved there, too
       report            feedback mode: words typed, coloured and corrected so far (also printed at quit)
       act on|off, screen, json on|off, hands-free on|off, help, quit
       history [clear]   the last dictations (say "type that again" or press Ctrl+Alt+V for the last one)
@@ -262,6 +263,24 @@ while (!quit.Task.IsCompleted)
                 break;
             case "apps":
                 foreach (var appLine in AppLookup.Describe(parts.Apps, arg)) engine.Print(appLine);
+                break;
+            case "check" when arg.StartsWith("pc", StringComparison.OrdinalIgnoreCase):
+                // "check pc", or "check pc C:\somewhere\this-pc.txt"
+                _ = Task.Run(async () =>
+                {
+                    var report = (await PcCheck.OfThisPcAsync()).Report();
+                    engine.Print(string.Join('\n', report.TrimEnd().Split('\n').Select(l => "  " + l.TrimEnd())));
+                    if (arg["pc".Length..].Trim().Trim('"') is not { Length: > 0 } file) return;
+                    try
+                    {
+                        await File.WriteAllTextAsync(file, report);
+                        engine.Print($"  (saved: {file})");
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        engine.Print($"  (not saved: {e.Message})");
+                    }
+                });
                 break;
             case "report":
                 parts.Session.FeedbackReportTyped();

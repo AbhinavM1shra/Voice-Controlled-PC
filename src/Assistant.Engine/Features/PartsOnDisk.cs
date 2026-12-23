@@ -27,6 +27,9 @@ public sealed class PartsOnDisk(string? models = null, string? languageModels = 
 
     private readonly string _models = ModelsFolder.Resolve(models);
 
+    /// <summary>The folder with the models, where a download goes, too.</summary>
+    public string Models => _models;
+
     private static string Home(string folder) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder);
 
     /// <summary>The files and folders a part is made of; empty when it is not on this PC.</summary>
@@ -46,6 +49,10 @@ public sealed class PartsOnDisk(string? models = null, string? languageModels = 
                 return File.Exists(Path.Combine(camera, "face_detector.tflite")) ? [camera] : [];
         }
     }
+
+    /// <summary>The same for one version of a part: with another version of it on this PC it is empty.</summary>
+    public IReadOnlyList<string> PlacesOf(FeatureVersion version) =>
+        version.Part != Part.LongerRequests || LanguageModel is { } model && version.Files[0].Name.Split('/')[1].Equals(Path.GetFileName(model), StringComparison.OrdinalIgnoreCase) ? PlacesOf(version.Part) : [];
 
     /// <summary>The folder of the language model that runs; null: there is none.</summary>
     public string? LanguageModel => ((string[])[_models, languageModels ?? Home("ovms-models")])

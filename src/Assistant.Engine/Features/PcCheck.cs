@@ -54,6 +54,14 @@ public sealed class PcCheck
     /// <summary>Why this PC can't have a part: what its least demanding version is missing. It can have it when that is nothing.</summary>
     public Verdict Of(Part part) => Best(part) is not null ? new() : Of(FeatureList.VersionsOf(part)[^1]);
 
+    /// <summary>This PC, and what is on it.</summary>
+    /// <param name="disk">Where the features are looked for.</param>
+    public static async Task<PcCheck> OfThisPcAsync(PartsOnDisk? disk = null)
+    {
+        disk ??= new PartsOnDisk();
+        return new PcCheck(await PcFacts.ReadAsync(disk.Models).ConfigureAwait(false), version => disk.PlacesOf(version).Count > 0);
+    }
+
     /// <summary>All of it as text, for a file: nothing in it says whose PC this is.</summary>
     public string Report()
     {

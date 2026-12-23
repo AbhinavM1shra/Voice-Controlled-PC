@@ -83,4 +83,23 @@ public class PcCheckTests
         Assert.Contains("Memory: ", report);
         foreach (var secret in (string[])[Environment.UserName, Environment.MachineName, "Users", "\\"]) Assert.DoesNotContain(secret, report, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>The speech model is in VoicePc's own list, too. When that changes, this one has to.</summary>
+    [Fact]
+    public void The_list_of_files_is_right()
+    {
+        var speech = VoicePc.Recognition.Models.ModelCatalog.ParakeetTdtV2Int8;
+        Assert.All(speech.Files, f => Assert.Contains(new FeatureFile($"{speech.Folder}/{f.Name}", f.Size, f.Sha256), FeatureList.Talking.Files));
+        Assert.Contains(FeatureList.Talking.Files, f => f.Name == "silero_vad.onnx");
+        Assert.All(FeatureList.All, v => Assert.Equal(v, FeatureList.Find(v.Id)));
+        Assert.All(FeatureList.All.SelectMany(v => v.Files), f =>
+        {
+            Assert.True(f.Bytes > 0);
+            Assert.Matches("^[0-9a-f]{64}$", f.Sha256);
+            Assert.DoesNotContain('\\', f.Name);
+        });
+        Assert.Equal(FeatureList.All.Sum(v => v.Files.Count), FeatureList.All.SelectMany(v => v.Files).Select(f => f.Name).Distinct().Count());
+        // As the page Features shows it.
+        Assert.InRange(FeatureList.LongerRequests.Bytes, 4_000_000_000, 4_100_000_000);
+    }
 }
