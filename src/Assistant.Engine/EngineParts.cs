@@ -194,7 +194,11 @@ internal sealed class EngineParts
         var vision = started.Add("gestures", options.Gesture.On ? StartVision() : null);
         started.Starting = EngineProblemKind.Other;
         var session = started.Add("session", new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, print, feed, ownConsole, feedback, tracker, ocr,
-            visionPhrases, vision, new Assistant.Perception.MarkedCapture()) { Pairs = files.Corrections });
+            visionPhrases, vision, new Assistant.Perception.MarkedCapture()) {
+                Pairs = files.Corrections,
+                // Only for a program that shows it: the console has its own window full of words.
+                Activity = engine.Host.Files is null ? null : new ActivityFeed(files.Activity),
+            });
         visionSession = session;
         session.ModeChanged += engine.OnMode;
         if (vision is not null)

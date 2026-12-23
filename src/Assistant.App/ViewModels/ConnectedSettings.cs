@@ -11,6 +11,9 @@ internal sealed class ConnectedSettings
     /// <summary>The first in the list of microphones. It is saved as nothing.</summary>
     public const string DefaultMicrophone = "Windows’ default";
 
+    /// <summary>Why "Delete after" can't be changed while the list isn't kept.</summary>
+    public const string OnlyWhenKept = "When the list is kept";
+
     public static readonly string[] Styles = ["Tidy", "Word for word"], Numbers = ["1,000,000", "10,00,000"];
 
     /// <summary>With pretend data: they change, and nothing happens.</summary>
@@ -20,6 +23,7 @@ internal sealed class ConnectedSettings
         Microphone = app.Microphone;
         TalkKey = new Choice(app.TalkKey);
         (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
+        (KeepActivity, DeleteAfter) = (app.KeepActivity, app.DeleteAfter);
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (app.HandsFree, app.IgnoreOthers, app.Sounds, app.LongerRequests, app.FaceAndHands);
     }
 
@@ -34,6 +38,8 @@ internal sealed class ConnectedSettings
         Editors = new Choice(Styles, Styles[voice.TidyEditors ? 0 : 1]);
         LargeNumbers = new Choice(Numbers, Numbers[voice.IndianNumbers ? 1 : 0]);
         LearnNames = new Switch(voice.LearnCorrections);
+        KeepActivity = new Switch(saved.KeepsActivity);
+        DeleteAfter = new Choice([.. AppSettings.ActivityChoices.Select(d => ($"{d}", $"{d} days"))], $"{saved.ActivityDays}") { CanChange = saved.KeepsActivity, Says = saved.KeepsActivity ? "" : OnlyWhenKept };
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (new Switch(voice.HandsFree), new Switch(voice.IgnoreOthers), new Switch(voice.Sounds), new Switch(voice.LongerRequests), new Switch(voice.FaceAndHands));
     }
 
@@ -57,6 +63,11 @@ internal sealed class ConnectedSettings
     public Choice LargeNumbers { get; }
 
     public Switch LearnNames { get; }
+
+    public Switch KeepActivity { get; }
+
+    /// <summary>How long the list is kept: "30 days".</summary>
+    public Choice DeleteAfter { get; }
 
     public Switch LongerRequests { get; }
 

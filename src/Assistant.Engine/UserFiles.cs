@@ -18,6 +18,7 @@ public sealed class UserFiles
     private readonly Lazy<CorrectionPairs> _corrections;
     private readonly Lazy<PersonalPhrases> _phrases;
     private readonly Lazy<AppShortNames> _apps;
+    private readonly Lazy<ActivityList> _activity;
     private readonly Lock _gate = new();
     private DictationHistory? _history;
 
@@ -49,6 +50,7 @@ public sealed class UserFiles
             apps.Changed += OnChanged;
             return apps;
         });
+        _activity = new(() => new ActivityList(In(ActivityList.FileName)));
     }
 
     public string? Folder { get; }
@@ -65,6 +67,16 @@ public sealed class UserFiles
     /// <summary>The user's short names for apps. A change counts from the engine's next start.</summary>
     public AppShortNames Apps => _apps.Value;
 
+    /// <summary>What was said and done. It has its own news, because it changes with every sentence.</summary>
+    public ActivityList Activity => _activity.Value;
+
+    /// <summary>Empties the list of what was said and done, its file, and what "type that again" remembers.</summary>
+    public void ForgetActivity()
+    {
+        Activity.Clear();
+        lock (_gate) _history?.Clear();
+    }
+
     /// <summary>Something in one of them changed, by voice or by the program. Raised on any thread.</summary>
     public event Action? Changed;
 
@@ -73,7 +85,8 @@ public sealed class UserFiles
         _words.IsValueCreated ? Words.Saved : Task.CompletedTask,
         _corrections.IsValueCreated ? Corrections.Saved : Task.CompletedTask,
         _phrases.IsValueCreated ? Phrases.Saved : Task.CompletedTask,
-        _apps.IsValueCreated ? Apps.Saved : Task.CompletedTask);
+        _apps.IsValueCreated ? Apps.Saved : Task.CompletedTask,
+        _activity.IsValueCreated ? Activity.Saved : Task.CompletedTask);
 
     /// <summary>The last dictations, for "type that again": the same ones for each engine, so it also works after a new start.</summary>
     internal DictationHistory HistoryFor(DictationConfig config)

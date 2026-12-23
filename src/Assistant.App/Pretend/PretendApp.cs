@@ -230,15 +230,6 @@ internal sealed class PretendApp
 
     // Lists
 
-    public IReadOnlyList<ActivityItem> Activity { get; } =
-    [
-        new("Typed 17 words in Notepad", "You dictated, 3:42 pm", true, ["Copy", "Undo"]),
-        new("Clicked Send in Mail", "You said “click send”, then “yes”, 3:31 pm", false, [], "Can’t be undone"),
-        new("Allowed Printer Setup", "You said “allow 47”, 3:30 pm", false, [], "Can’t be undone"),
-        new("Opened Word", "You said “open Word”, 3:28 pm", false, ["Close it"]),
-        new("Did nothing", "It heard “open no bad” and wasn’t sure, 3:14 pm", false, ["Teach it"]),
-    ];
-
     public PretendYourWords YourWords { get; } = new();
 
     public IReadOnlyList<Gesture> FaceSigns { get; } =

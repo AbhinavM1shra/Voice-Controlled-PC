@@ -46,6 +46,7 @@ internal sealed class RealVoice : IVoice
         _files = files ?? new UserFiles(null);
         _yourWords = new RealYourWords(_files, Keep);
         _files.Changed += OnFiles;
+        Activity = new RealActivity(_files);
         _microphones = microphones;
         if (microphones is not null)
         {
@@ -231,6 +232,8 @@ internal sealed class RealVoice : IVoice
     private void OnMicrophones() => MicrophonesChanged?.Invoke();
 
     public IYourWords YourWords => _yourWords;
+
+    public IActivity Activity { get; }
 
     public bool IsPretend => false;
 

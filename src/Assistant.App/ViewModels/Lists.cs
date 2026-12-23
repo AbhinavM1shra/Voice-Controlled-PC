@@ -1,14 +1,31 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Assistant.App.Engine;
 
 namespace Assistant.App.ViewModels;
 
 /// <summary>One thing it did, in Activity.</summary>
-/// <param name="Buttons">What can still be done with it.</param>
-/// <param name="Note">The words in place of the buttons.</param>
-internal sealed record ActivityItem(string Title, string Help, bool IsDictation, string[] Buttons, string? Note = null);
+internal sealed class ActivityRow(ActivityLine line) : ItemRow<ActivityLine>(line)
+{
+    private IReadOnlyList<ActivityButton>? _buttons;
+
+    public string Title => Item.Did;
+
+    public string Help => Item.Help;
+
+    /// <summary>What can still be done with it: copy a dictation. The other buttons are only drawn.</summary>
+    public IReadOnlyList<ActivityButton> Buttons => _buttons ??= Item.Buttons is { } drawn ? [.. drawn.Select(b => new ActivityButton(b, null))]
+        : Item.IsDictation && Item.Text.Length > 0 ? [new("Copy", new RelayCommand<UIElement>(button => Tip.Show(button, Clip.Put(Item.Text) ? "Copied" : "Another app is using the clipboard. Try again")))] : [];
+
+    /// <summary>The words in place of the buttons.</summary>
+    public string? Note => Item.Note;
+}
+
+/// <summary>A button in a row of Activity.</summary>
+/// <param name="Do">Null: it doesn't work yet.</param>
+internal sealed record ActivityButton(string Words, ICommand? Do);
 
 /// <summary>A name or word it should know.</summary>
 internal sealed class WordRow(Word word) : ItemRow<Word>(word)

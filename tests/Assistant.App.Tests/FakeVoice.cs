@@ -77,5 +77,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public IYourWords YourWords { get; init; } = new RealYourWords(new Voice.UserFiles(null), _ => { }, () => Voice.AppIndex.Build([], new Dictionary<string, string>()));
 
+    /// <summary>The real list, but only in memory.</summary>
+    public IActivity Activity { get; init; } = new RealActivity(new Voice.UserFiles(null));
+
     public bool IsPretend => false;
 }

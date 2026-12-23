@@ -41,6 +41,15 @@ internal sealed class LiveSettings
             OnOff(Shown.LongerRequests, s => s.LongerRequests, (s, on) => s with { LongerRequests = on }),
             OnOff(Shown.FaceAndHands, s => s.FaceAndHands, (s, on) => s with { FaceAndHands = on }),
         ];
+        Shown.KeepActivity.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) KeepActivity();
+        };
+        Shown.DeleteAfter.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Choice.Selected)) KeepActivity();
+        };
+        voice.Activity.Keep(_now.KeepsActivity, _now.ActivityDays);
         var window = Dispatcher.CurrentDispatcher;
         voice.Changed += () => window.BeginInvoke(Follow);
         voice.MicrophonesChanged += () => window.BeginInvoke(OfferMicrophones);
@@ -157,6 +166,13 @@ internal sealed class LiveSettings
             MicrophoneHears.Nothing => "No sound",
             _ => $"This needs {AppInfo.Name}, and it isn’t running",
         };
+    }
+
+    private void KeepActivity()
+    {
+        (Shown.DeleteAfter.CanChange, Shown.DeleteAfter.Says) = (Shown.KeepActivity.IsOn, Shown.KeepActivity.IsOn ? "" : ConnectedSettings.OnlyWhenKept);
+        Save(_now with { KeepsActivity = Shown.KeepActivity.IsOn, ActivityDays = int.Parse(Shown.DeleteAfter.Selected.Id, System.Globalization.CultureInfo.InvariantCulture) });
+        _voice.Activity.Keep(_now.KeepsActivity, _now.ActivityDays);
     }
 
     /// <summary>One setting of the engine, and where it is on the pages.</summary>

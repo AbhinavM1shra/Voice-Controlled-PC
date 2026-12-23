@@ -162,6 +162,9 @@ internal interface IVoice
     /// <summary>The user's words, corrections and phrases. They are there whether the engine runs or not.</summary>
     IYourWords YourWords { get; }
 
+    /// <summary>What was said and done.</summary>
+    IActivity Activity { get; }
+
     /// <summary>There is no engine: its buttons say that they don't work.</summary>
     bool IsPretend { get; }
 }

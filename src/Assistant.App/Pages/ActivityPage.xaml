@@ -4,7 +4,7 @@
                 xmlns:app="clr-namespace:Assistant.App"
                 xmlns:p="clr-namespace:Assistant.App.Pages"
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
-                Title="Activity">
+                Title="Activity" Message="{Binding Problem}">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:Controls>
       <TextBox t:Stack.Fill="True" t:Ui.Hint="Search what it did" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
@@ -12,47 +12,59 @@
     </t:Controls>
     <t:Columns SideWidth="{DynamicResource Size.SideColumn}">
       <t:Column>
-        <t:Card Title="Today">
-          <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Today}" t:Ui.Hint="Nothing found">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
-                  <Grid>
-                    <!-- Either what can be done with it, or why nothing can. -->
-                    <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Note}" />
-                    <t:Repeater ItemsSource="{Binding Buttons}" Focusable="False">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <t:Controls />
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                          <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding}" app:NotYet.Tip="True" />
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </t:Repeater>
-                  </Grid>
-                </t:SettingsRow>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </t:Repeater>
-        </t:Card>
+        <t:Repeater ItemsSource="{Binding Days}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <t:Stack Gap="{DynamicResource Gap.Cards}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <t:Card Title="{Binding Title}">
+                <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Rows}" t:Ui.Hint="{Binding Hint}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
+                        <Grid>
+                          <!-- Either what can be done with it, or why nothing can. -->
+                          <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Note}" />
+                          <t:Repeater ItemsSource="{Binding Buttons}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <t:Controls />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding Words}" app:NotYet.WithoutCommand="True" Command="{Binding Do}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </t:Repeater>
+                        </Grid>
+                      </t:SettingsRow>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </t:Repeater>
+              </t:Card>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </t:Repeater>
+        <Button Style="{DynamicResource Button.Secondary}" Content="Show more" HorizontalAlignment="Center" Command="{Binding ShowMore}" app:Row.IsThere="{Binding HasMore}" />
       </t:Column>
       <t:Column>
         <t:Card Title="Your list, your choice">
           <t:RowList>
-            <t:SettingsRow Title="Keep this list" Help="Only on this PC">
-              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Keep.IsOn}" />
+            <t:SettingsRow Title="Keep this list" app:Later.Works="True" Help="Only on this PC" app:Later.Help="Only on this PC. When this is off, the list is gone when you quit">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding Keep.IsOn, Mode=OneWay}" Checked="OnKeep" Unchecked="OnKeep" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Delete after" Help="Older items go by themselves">
-              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" />
+            <t:SettingsRow Title="Delete after" app:Later.Works="True" Help="Older items go by themselves" app:Row.Says="{Binding DeleteAfter.Says}">
+              <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" app:Row.CanChange="{Binding DeleteAfter.CanChange}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Save to a file" Help="Opens in Excel">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="Save to a file" app:Later.Works="True" Help="Opens in Excel" app:Row.Says="{Binding SaveSays}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Save" app:NotYet.WithoutCommand="True" Command="{Binding Save}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Delete all" Help="This can’t be undone">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Delete" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="Delete all" app:Later.Works="True" Help="This can’t be undone">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Delete" app:NotYet.WithoutCommand="True" Command="{Binding DeleteAll}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

@@ -163,6 +163,8 @@ internal sealed class SettingsFile
             Window = all["window"] is JsonObject w && Number(w, "x") is { } x && Number(w, "y") is { } y && Number(w, "width") is { } width and > 0 && Number(w, "height") is { } height and > 0
                 ? new WindowPlace(x, y, width, height, Number(w, "percent") is { } percent and >= 50 and <= 1000 ? percent : 100, Bool(w, "maximised", false)) : null,
             KnowsTheIcon = Bool(all, "knowsTheIcon", first.KnowsTheIcon),
+            KeepsActivity = Bool(all, "keepActivity", first.KeepsActivity),
+            ActivityDays = Number(all, "activityDays") is { } days && AppSettings.ActivityChoices.Contains(days) ? days : first.ActivityDays,
         };
     }
 
@@ -183,6 +185,8 @@ internal sealed class SettingsFile
         all["indianNumbers"] = settings.Voice.IndianNumbers;
         all["learnCorrections"] = settings.Voice.LearnCorrections;
         all["knowsTheIcon"] = settings.KnowsTheIcon;
+        all["keepActivity"] = settings.KeepsActivity;
+        all["activityDays"] = settings.ActivityDays;
         if (settings.Window is not { } window) return;
         if (all["window"] is not JsonObject place) all["window"] = place = [];
         (place["x"], place["y"], place["width"], place["height"], place["percent"], place["maximised"]) = (window.X, window.Y, window.Width, window.Height, window.Percent, window.IsMaximised);

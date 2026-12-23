@@ -14,6 +14,15 @@ internal sealed record AppSettings
     /// <summary>Where the main window was; null: in the middle of the screen, in the design's size.</summary>
     public WindowPlace? Window { get; init; }
 
+    /// <summary>Keep the list of what was said and done in a file. Off: it is gone when the app quits.</summary>
+    public bool KeepsActivity { get; init; }
+
+    /// <summary>For how many days, when it is kept.</summary>
+    public int ActivityDays { get; init; } = 30;
+
+    /// <summary>What <see cref="ActivityDays"/> can be.</summary>
+    public static IReadOnlyList<int> ActivityChoices { get; } = [7, 30, 90];
+
     /// <summary>The user has been told that closing the window leaves the app on.</summary>
     public bool KnowsTheIcon { get; init; }
 }

@@ -74,6 +74,7 @@ public sealed class AppShortNameTests : IDisposable
         Assert.True(names.Remove(new("Outlook", "post")));
         Assert.False(names.Remove(new("Outlook", "post")));
         Assert.Equal(5, names.Version);
+        await names.Saved;
 
         File.WriteAllText(path, "[{\"app\":\"\",\"say\":\"x\"},{\"app\":\"Word\"},{\"app\":\"Word\",\"say\":\"letters\"}]");
         Assert.Equal([new("Word", "letters")], new AppShortNames(path).All);

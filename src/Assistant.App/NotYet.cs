@@ -38,19 +38,33 @@ internal static class NotYet
     public static void SetTip(DependencyObject o, bool value) => o.SetValue(TipProperty, value);
 
     /// <summary>How a tip is opened. The tests put something else here, so that no tips appear on the screen.</summary>
-    internal static Action<ToolTip> Open { get; set; } = tip => tip.IsOpen = true;
+    internal static Action<ToolTip> Open
+    {
+        get => Assistant.App.Tip.Open;
+        set => Assistant.App.Tip.Open = value;
+    }
 
     /// <summary>The tip that is open now, if any.</summary>
-    public static ToolTip? Current { get; private set; }
+    public static ToolTip? Current => Assistant.App.Tip.Current;
 
     private static void OnClick(object sender, RoutedEventArgs e) => Show((UIElement)sender);
 
-    public static void Show(UIElement button)
+    public static void Show(UIElement button) => Assistant.App.Tip.Show(button, Words);
+}
+
+/// <summary>A few words under a button for two seconds, which a screen reader says, too: "Copied".</summary>
+internal static class Tip
+{
+    internal static Action<ToolTip> Open { get; set; } = tip => tip.IsOpen = true;
+
+    public static ToolTip? Current { get; private set; }
+
+    public static void Show(UIElement button, string words)
     {
         if (Current is not null) Current.IsOpen = false;
-        var tip = Current = new ToolTip { Content = Words, PlacementTarget = button, Placement = PlacementMode.Bottom };
+        var tip = Current = new ToolTip { Content = words, PlacementTarget = button, Placement = PlacementMode.Bottom };
         Open(tip);
-        Announce.Say(button, Words);
+        Announce.Say(button, words);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) =>
         {

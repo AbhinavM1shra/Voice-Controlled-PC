@@ -509,6 +509,7 @@ public sealed class VoiceSession : IAsyncDisposable
             }
         };
 
+        Activity?.Watch(_bus);
         if (_bar is not null)
         {
             _speech.OnEvent += _bar.Speech; // his Blocks 1-4: mic, levels, captions, transcripts
@@ -886,6 +887,8 @@ public sealed class VoiceSession : IAsyncDisposable
     private async Task HeardAsync(SpeechResult speech, int heardIn)
     {
         var times = Times(speech.UtteranceId);
+        // What it hears while it is paused is nobody's business, "wake up" included.
+        if (_mode.Current == Mode.Sleep) Activity?.Leave(speech.UtteranceId);
         _times.TryRemove(speech.UtteranceId, out _);
         times.TranscriptMs = speech.TMs;
         Volatile.Write(ref _lastUtteranceId, speech.UtteranceId);
@@ -912,6 +915,7 @@ public sealed class VoiceSession : IAsyncDisposable
             times.ActionDoneMs = _clock.NowMs;
             Print("  (handled when it was heard: it stopped the action that was running)");
             _log.Write(VoiceLog.Entry(speech, [], [stopped], times, Options.LogWords));
+            Remember(speech, [], null, "Stopped");
             return;
         }
 
@@ -938,11 +942,13 @@ public sealed class VoiceSession : IAsyncDisposable
             else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)
             {
                 answered.Add(given);
+                if (!PasswordHasFocus()) Activity?.Answered(given.UtteranceId, yes);
                 await RunHeldAsync(given, answered).ConfigureAwait(false);
             }
             times.ActionDoneMs = _clock.NowMs;
             var entry = VoiceLog.Entry(speech, [], answered, times, Options.LogWords);
             entry["answer"] = answer; // the answers were not logged at all before
+            if (answer == "yes_unclear") Remember(speech, [], null);
             _log.Write(entry);
             return;
         }
@@ -967,6 +973,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 _reads.TryRemove(speech.UtteranceId, out _);
                 times.ActionDoneMs = _clock.NowMs;
                 _log.Write(VoiceLog.Entry(speech, [], [], times, Options.LogWords));
+                Remember(speech, [], null, "Turned hands-free off");
                 return;
             }
             speech = before;
@@ -1165,6 +1172,30 @@ public sealed class VoiceSession : IAsyncDisposable
             _vision!.LogDeixis(pointing, speech.UtteranceId, actions.Count > 0 ? actions[0].IntentId : null);
         }
         _log.Write(logged);
+        Remember(speech, results, snapshot);
+    }
+
+    /// <summary>A line in the list of what was said and done, unless a password box had the keyboard.</summary>
+    /// <param name="screen">The screen it was said at; null: it was not read, so the box with the keyboard is looked at now.</param>
+    /// <param name="did">What it did, when that was not a step of Block 8.</param>
+    private void Remember(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results, ScreenSnapshot? screen, string? did = null)
+    {
+        if (Activity is null) return;
+        if (screen is null ? PasswordHasFocus() : screen.FocusedField?.IsPassword == true) Activity.Leave(speech.UtteranceId);
+        else Activity.Heard(speech, results, screen?.FocusedApp.Name ?? "", Options.Act, did);
+    }
+
+    private bool PasswordHasFocus()
+    {
+        if (Activity is null) return false;
+        try
+        {
+            return _windows.Platform.Tree.FocusedElement() is { IsPassword: true };
+        }
+        catch (Exception e) when (e is ActException or InvalidOperationException or TimeoutException or System.Runtime.InteropServices.ExternalException)
+        {
+            return true; // it can't be known, so nothing is written down
+        }
     }
 
     /// <summary>
@@ -1201,6 +1232,7 @@ public sealed class VoiceSession : IAsyncDisposable
         }
         times.ActionDoneMs = _clock.NowMs;
         _log.Write(entry);
+        Remember(speech, [], null, _vision is null ? null : $"Did “{id.Replace('_', ' ')}”");
     }
 
     /// <summary>Vision lane: a line for the user, on the console and on Block 11's bar. Any thread.</summary>
@@ -1672,6 +1704,9 @@ public sealed class VoiceSession : IAsyncDisposable
     // ---- After a dictation (20 Dec 2026) -----------------------------------------------------------
 
     private CorrectionWatch? _corrections;
+    /// <summary>The list of what was said and done, for a program that shows it; null: nobody does.</summary>
+    internal ActivityFeed? Activity { get; init; }
+
     /// <summary>The fixes seen so far.</summary>
     public required CorrectionPairs Pairs { get; init; }
     private long _lastUserKey;

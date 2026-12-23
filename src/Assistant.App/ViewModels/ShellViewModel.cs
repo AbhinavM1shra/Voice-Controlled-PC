@@ -34,7 +34,7 @@ internal sealed class ShellViewModel : Observable
             new(null,
             [
                 new("Home", "settings/01-home", "Icon.Home", () => Part(new HomePage { DataContext = new HomeViewModel(app, Voice, live) })),
-                new("Activity", "settings/02-activity", "Icon.History", () => Example(new ActivityPage { DataContext = new ActivityViewModel(app) })),
+                new("Activity", "settings/02-activity", "Icon.History", () => Part(new ActivityPage { DataContext = new ActivityViewModel(voice.Activity, settings) })),
             ]),
             new("Set it up",
             [

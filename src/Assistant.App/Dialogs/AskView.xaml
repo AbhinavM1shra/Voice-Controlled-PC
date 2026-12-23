@@ -1,0 +1,15 @@
+<d:DialogView x:Class="Assistant.App.Dialogs.AskView"
+              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:d="clr-namespace:Assistant.App.Dialogs"
+              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+              HasOnlyClose="True">
+  <t:Stack Gap="{DynamicResource Gap.Form}">
+    <TextBlock x:Name="Question" Style="{DynamicResource Text.Page}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+    <TextBlock x:Name="Words" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" TextWrapping="Wrap" />
+    <t:Buttons HorizontalAlignment="Right">
+      <Button Style="{DynamicResource Button.Secondary}" Content="Cancel" IsDefault="True" Click="OnCancel" />
+      <Button x:Name="Yes" Style="{DynamicResource Button.Primary}" Click="OnYes" />
+    </t:Buttons>
+  </t:Stack>
+</d:DialogView>

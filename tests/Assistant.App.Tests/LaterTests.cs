@@ -19,7 +19,6 @@ public sealed class LaterTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("settings/02-activity")]
     [InlineData("settings/07-face-and-hands")]
     [InlineData("settings/08-permissions")]
     [InlineData("settings/09-privacy")]
@@ -37,6 +36,7 @@ public sealed class LaterTests : IDisposable
     [Theory]
     [InlineData("settings/01-home", "")]
     [InlineData("settings/03-features", "Longer requests|Face and hands")]
+    [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]
     [InlineData("settings/06-your-words", "Words|Apps|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]
     [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Sounds|Windows|Light|Dark")]
@@ -48,7 +48,7 @@ public sealed class LaterTests : IDisposable
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
         Assert.Equal(screen == "settings/06-your-words", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
-        var rows = Look.All<SettingsRow>(page).Where(r => r.Help == "Coming later").ToList();
+        var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept").ToList();
         Assert.All(off, c => Assert.True(Hands.HelpOf(c) == "Coming later" || rows.Any(r => Controls(r).Contains(c)), Hands.NameOf(c)));
         Assert.All(rows, r => Assert.DoesNotContain(Controls(r), c => c.IsEnabled));
     });

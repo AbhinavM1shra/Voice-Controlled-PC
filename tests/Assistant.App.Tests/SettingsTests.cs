@@ -184,7 +184,7 @@ public class SettingsTests
         Look.All<RadioButton>(stage.View).Single(b => Equals(b.Content, filter) && b.DataContext is Choice.Option).IsChecked = true;
         Stage.Wait();
         stage.View.UpdateLayout();
-        Assert.Equal(count, Look.All<SettingsRow>(stage.View).Count(r => r.DataContext is ActivityItem));
+        Assert.Equal(count, Look.All<SettingsRow>(stage.View).Count(r => r.DataContext is ActivityRow));
         Assert.Equal(count == 0, Look.All<TextBlock>(stage.View).Any(t => t.Text == "Nothing found"));
     });
 

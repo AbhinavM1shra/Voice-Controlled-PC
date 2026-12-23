@@ -65,5 +65,7 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IYourWords YourWords => app.YourWords;
 
+    public IActivity Activity { get; } = new PretendActivity();
+
     public bool IsPretend => true;
 }
