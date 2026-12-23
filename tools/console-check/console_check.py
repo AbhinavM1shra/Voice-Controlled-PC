@@ -214,7 +214,8 @@ def simple(exe, out, name, args, seconds=120, models=False):
 
 def flags(exe, out):
     several([lambda: simple(exe, out, "help", ["--what-can-it-do"]), lambda: simple(exe, out, "apps", ["--apps"]), lambda: simple(exe, out, "apps-word", ["--apps", "word"])], 3)
-    simple(exe, out, "slm", ["--slm"], 240)
+    with Alone():
+        simple(exe, out, "slm", ["--slm"], 240)
 
 
 def several(jobs, at_once):
@@ -265,6 +266,11 @@ if ($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pat
 
 
 def barclose(exe, out):
+    with Alone():
+        barclose_alone(exe, out)
+
+
+def barclose_alone(exe, out):
     run = Run(exe, ["--no-act", "--no-slm-start", "--log", str(out / "barclose" / "voice-log.jsonl")])
     run.wait_for(READY, 90)
     run.quiet(1.5, 10)
@@ -356,6 +362,7 @@ def wav(exe, out, name="", clips=CLIPS, idle=20, at_once=3):
                 for clip in batch:
                     take_turns()
                     name = clip.replace("/", "-")
+                    (out / f"{name}.log.jsonl").unlink(missing_ok=True)  # the console adds to it
                     runs.append((clip, name, Run(exe, ["--no-act", "--json", "--no-slm-start", "--wav", f"recordings/{clip}", "--log", str(out / f"{name}.log.jsonl")])))
                 same = True
                 while any(r.p.poll() is None for *_, r in runs):
@@ -363,7 +370,8 @@ def wav(exe, out, name="", clips=CLIPS, idle=20, at_once=3):
                     time.sleep(0.05)
                 for clip, name, run in runs:
                     code = run.end(60)
-                    if same:
+                    # On a busy PC Windows' list of apps can come too late (5 s): other names to listen for, so another run.
+                    if same and not any(" 0 more from the Apps folder" in line for _, line in run.lines):
                         run.save(out / f"{name}.txt", code)
                         todo.remove(clip)
                     else:
@@ -377,9 +385,11 @@ def wav(exe, out, name="", clips=CLIPS, idle=20, at_once=3):
 
 MASKS = [
     (re.compile(r"\(process \d+\)"), "(process N)"),
+    (re.compile(r"Never acted on: .* \(the window this console runs in"), "Never acted on: (the program this script runs in) (the window this console runs in"),
     (re.compile(r'("(?:\w+_ms|time|session|ms)": ?)(?:-?[\d.]+|"[^"]*"|null)'), r"\1N"),
     (re.compile(r'("timings_ms": ?)\{[^}]*\}'), r"\1N"),
     (re.compile(r"\b\d+(?:\.\d+)? ms\b"), "N ms"),
+    (re.compile(r"ready before the transcript|the transcript waited N ms for it"), "ready before the transcript or not"),
     (re.compile(r"\bRunning after \d+ s"), "Running after N s"),
     (re.compile(r"\bRAM \d+ MB|\bcache: \d+ MB"), "N MB"),
     (re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}"), "SESSION"),
