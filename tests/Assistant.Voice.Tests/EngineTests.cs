@@ -394,7 +394,12 @@ public class EngineTests
         {
             var printed = new List<string>();
             var options = new VoiceOptions { WavPath = silence, LogPath = null, StartSlm = false, Act = false };
-            var engine = new VoiceEngine(options, new EngineHost { Print = printed.Add, Files = new UserFiles(null) });
+            var breaks = false;
+            var engine = new VoiceEngine(options, new EngineHost { Files = new UserFiles(null), Print = line =>
+            {
+                if (Volatile.Read(ref breaks) && line.Contains('!')) throw new InvalidOperationException("the window is gone");
+                printed.Add(line);
+            } });
             await engine.StartAsync();
             Assert.Equal((EngineState.Ready, null), (engine.State, engine.Problem));
             await engine.Parts.Session.DrainAsync();
@@ -413,6 +418,14 @@ public class EngineTests
             Assert.True(engine.IsBusy);
             working.SetResult();
             Assert.True(await Becomes(() => !engine.IsBusy));
+
+            // Something that goes wrong, also while that is being said, is not the end of listening.
+            breaks = true;
+            engine.Parts.Session.Post(() => throw new IOException("the log is open in another program"));
+            var next = new TaskCompletionSource();
+            engine.Parts.Session.Post(() => { next.SetResult(); return Task.CompletedTask; });
+            await next.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            breaks = false;
 
             // Hands-free by the talk key's own switch, as a double tap does it.
             foreach (var on in (bool[])[false, true, false, true])

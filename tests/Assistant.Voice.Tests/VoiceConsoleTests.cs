@@ -230,6 +230,30 @@ public class VoiceLogTests
         }
     }
 
+    /// <summary>24 Dec 2026: the app and another program had the log open; the app heard nothing more, and did not show it.</summary>
+    [Fact]
+    public async Task A_log_that_another_program_has_open_is_written_later()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"voice-log-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            using (var log = new VoiceLog(path, logWords: false))
+            {
+                log.Write(await EntryFor("open notepad", false));
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) log.Write(await EntryFor("new line", false));
+                Assert.Single(File.ReadAllLines(path));
+                log.Write(await EntryFor("scroll down", false));
+                Assert.Equal(3, File.ReadAllLines(path).Length);
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) log.Write(await EntryFor("new line", false));
+            }
+            Assert.Equal(4, File.ReadAllLines(path).Length); // and the last one at the end
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void No_log_file_when_the_path_is_none()
     {

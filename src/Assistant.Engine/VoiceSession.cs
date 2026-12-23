@@ -613,9 +613,17 @@ public sealed class VoiceSession : IAsyncDisposable
             {
                 // 17 Dec 2026: an exception here used to end the utterance with nothing done, nothing
                 // on the bar and no log line: the "sometimes nothing happens" with no trace.
-                Print($"  ! {e.GetType().Name}: {e.Message}");
-                _log.Write(VoiceLog.ErrorEntry(Volatile.Read(ref _lastUtteranceId), e));
-                _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Something went wrong, so nothing more was done. Say it again.");
+                try
+                {
+                    Print($"  ! {e.GetType().Name}: {e.Message}");
+                    _log.Write(VoiceLog.ErrorEntry(Volatile.Read(ref _lastUtteranceId), e));
+                    _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Something went wrong, so nothing more was done. Say it again.");
+                }
+                catch (Exception)
+                {
+                    // Saying what went wrong went wrong, too. This loop must go on: without it nothing that is said is heard
+                    // any more, and nothing shows it (24 Dec 2026: the log was open in another program).
+                }
             }
             finally
             {

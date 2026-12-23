@@ -295,7 +295,8 @@ public sealed record UtteranceTimes
 public sealed class VoiceLog(string? path, bool logWords) : IDisposable
 {
     private readonly Lock _gate = new();
-    private StreamWriter? _writer;
+    /// <summary>What could not be written yet, because another program had the file. Not more than a few hundred lines wait.</summary>
+    private readonly Queue<string> _waiting = new();
 
     public static string DefaultPath() =>
         Path.Combine(Path.GetDirectoryName(ActLog.DefaultPath())!, "voice-log.jsonl");
@@ -564,17 +565,35 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         ["at"] = e.TargetSite is { } site ? $"{site.DeclaringType?.Name}.{site.Name}" : null,
     };
 
+    /// <summary>
+    /// Never throws: a full disk, or another program that has the file open, must not stop voice control. The file is open only
+    /// while a line is written, so that the app and the console can both write.
+    /// </summary>
     public void Write(JsonObject entry)
     {
         if (path is null) return;
         lock (_gate)
         {
-            if (_writer is null)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-                _writer = new StreamWriter(path, append: true) { AutoFlush = true };
-            }
-            _writer.WriteLine(entry.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+            _waiting.Enqueue(entry.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+            while (_waiting.Count > MostWaiting) _waiting.Dequeue();
+            Flush();
+        }
+    }
+
+    private const int MostWaiting = 500;
+
+    private void Flush()
+    {
+        if (path is null || _waiting.Count == 0) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            File.AppendAllLines(path, _waiting);
+            _waiting.Clear();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // With the next line, or at the end.
         }
     }
 
@@ -582,7 +601,7 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
 
     public void Dispose()
     {
-        lock (_gate) _writer?.Dispose();
+        lock (_gate) Flush();
     }
 
     internal static string Ms(long? ms) => ms is { } v ? v.ToString(CultureInfo.InvariantCulture) + " ms" : "?";
