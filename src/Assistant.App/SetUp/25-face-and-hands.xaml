@@ -1,0 +1,16 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="4"
+             Heading="Set up your face and hands?"
+             Subheading="It takes a minute and works alongside your voice."
+             BackTo="set-up/24-practise-saying-yes"
+             Other="Not now" OtherTo="set-up/26-ready"
+             Main="Set it up" MainTo="">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:GestureCard Icon="{DynamicResource Icon.FaceSmile}" Title="Smile" Does="Starts listening, with no key to hold" />
+    <t:GestureCard Icon="{DynamicResource Icon.Hand1}" Title="One finger" Does="Point up or down to scroll" />
+    <t:GestureCard Icon="{DynamicResource Icon.ThumbUp}" Title="Thumbs up" Does="Says yes to simple questions" />
+  </t:Stack>
+</s:SetUpPage>

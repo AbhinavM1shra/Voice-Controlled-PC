@@ -137,6 +137,68 @@ internal sealed class PretendApp
 
     public Switch Sync { get; } = new(false);
 
+    // Set-up. The talk key, the microphone and the camera are only drawn there: nothing is opened or listened to.
+
+    public string TalkingDownload => "482 MB";
+
+    public string WholeDownload => "4.7 GB";
+
+    public string FreeSpace => "210 GB";
+
+    public int MinutesLeft => 6;
+
+    public IReadOnlyList<Check> Checking { get; } =
+    [
+        new("Icon.Computer", "Windows", "Windows 11"),
+        new("Icon.Chip", "Graphics and AI chip", "Testing it now…", false),
+        new("Icon.Storage", "Memory and space", "Waiting", false),
+        new("Icon.Camera", "Microphone and camera", "Waiting", false),
+    ];
+
+    public IReadOnlyList<Check> Checked { get; } =
+    [
+        new("Icon.Computer", "Windows", "Windows 11"),
+        new("Icon.Chip", "Graphics and AI chip", "Intel Core Ultra 7"),
+        new("Icon.Storage", "Memory", "32 GB"),
+        new("Icon.Storage", "Free space", "210 GB"),
+        new("Icon.Mic", "Microphone", "Found"),
+        new("Icon.Camera", "Camera", "Found"),
+    ];
+
+    public IReadOnlyList<Check> Ready { get; } =
+    [
+        new("Icon.Mic", "Microphone", "Heard you clearly"),
+        new("Icon.Camera", "Camera", "Found your face and hand"),
+        new("Icon.Computer", "Talk key", "Right Shift"),
+        new("Icon.File", "Typing", "Typed a test sentence"),
+        new("Icon.Download", "Longer requests", "Downloading, 3 minutes left", false),
+    ];
+
+    public ObservableCollection<string> FirstWords { get; } = ["Priya", "Rahul", "Bengaluru", "ThinkPad"];
+
+    public IReadOnlyList<AppPick> FirstApps { get; } =
+    [
+        new(new("Outlook", "mail", "#005eb0"), true),
+        new(new("Word", "Word", "#394edb"), true),
+        new(new("Teams", "Teams", "#6d35e0"), true),
+        new(new("Chrome", "browser", "#0b6a5b"), true),
+        new(new("Excel", "Excel", "#1e8757"), false),
+        new(new("Notepad", "Notepad", "#8f4e00"), false),
+    ];
+
+    public Switch AlwaysAllow { get; } = new(true);
+
+    public Switch AllowMicrophone { get; } = new(true);
+
+    public Switch AllowCamera { get; } = new(true);
+
+    public Switch AllowTyping { get; } = new(true);
+
+    /// <summary>How to answer when Windows itself asks. The words are on the page.</summary>
+    public Choice HowToAnswer { get; } = new("Say", "Eyebrows", "Key");
+
+    public Choice TestMicrophone { get; } = new("Default microphone", "Built-in", "Headset");
+
     // Lists
 
     public IReadOnlyList<ActivityItem> Activity { get; } =

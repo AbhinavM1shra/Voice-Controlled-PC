@@ -23,6 +23,14 @@ public sealed class AppMark : Control;
 /// <summary>A white rounded box, with or without a title.</summary>
 public sealed class Card : ContentControl
 {
+    public static readonly DependencyProperty ShadowProperty = DependencyProperty.Register(nameof(Shadow), typeof(System.Windows.Media.Effects.Effect), typeof(Card));
+
+    public System.Windows.Media.Effects.Effect? Shadow
+    {
+        get => (System.Windows.Media.Effects.Effect?)GetValue(ShadowProperty);
+        set => SetValue(ShadowProperty, value);
+    }
+
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(Card));
 
     public string? Title

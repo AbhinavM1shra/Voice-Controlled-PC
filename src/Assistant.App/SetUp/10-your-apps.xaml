@@ -1,0 +1,30 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="1"
+             Heading="Apps you use most"
+             Subheading="Give any of them a short name to say."
+             Remark="Then you can say “open mail”."
+             BackTo="set-up/09-your-words"
+             Other="Skip" OtherTo="set-up/11-permissions"
+             Main="Next" MainTo="set-up/11-permissions">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <t:Tiles />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <ToggleButton Style="{DynamicResource AppCard}" t:Ui.Title="{Binding App.Name}" t:Ui.Help="{Binding App.Help}" IsChecked="{Binding Use.IsOn}">
+            <t:AppTile Style="{DynamicResource AppTile.Large}" Background="{Binding App.Color}" Content="{Binding App.Letter}" />
+          </ToggleButton>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add another app" HorizontalAlignment="Center" app:NotYet.Tip="True" />
+  </t:Stack>
+</s:SetUpPage>

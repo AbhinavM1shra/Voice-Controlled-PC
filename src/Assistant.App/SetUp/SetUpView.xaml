@@ -1,0 +1,38 @@
+<UserControl x:Class="Assistant.App.SetUp.SetUpView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Focusable="False" UseLayoutRounding="True" Background="{DynamicResource Brush.Surface.Canvas}">
+  <DockPanel KeyboardNavigation.TabNavigation="Local">
+    <app:TitleBar x:Name="Bar" DockPanel.Dock="Top" CanMaximise="False" Title="{Binding Title}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3" />
+
+    <!-- The buttons stay where they are; the page says what they are called and where they go. -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0"
+            Padding="24,15,24,16" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
+      <Grid Height="{DynamicResource Size.Button}">
+        <Button x:Name="Back" Style="{DynamicResource Button.Secondary}" Content="Back" app:Go.To="{Binding Current.BackTo}" />
+        <t:Buttons HorizontalAlignment="Right">
+          <Button x:Name="Other" Style="{DynamicResource Button.Secondary}" Content="{Binding Current.Other}" app:Go.To="{Binding Current.OtherTo}" />
+          <Button x:Name="Main" Style="{DynamicResource Button.Primary}" Content="{Binding Current.Main}" app:Go.To="{Binding Current.MainTo}" IsDefault="True" />
+        </t:Buttons>
+      </Grid>
+    </Border>
+
+    <!-- The step bar stays still: only the page under it changes. -->
+    <t:StepBar x:Name="Steps" DockPanel.Dock="Top" Margin="0,32,0,0" Current="{Binding Current.Step}">
+      <t:StepBar.Names>
+        <x:Array Type="{x:Type sys:String}">
+          <sys:String>Start</sys:String>
+          <sys:String>Make it yours</sys:String>
+          <sys:String>Allow and test</sys:String>
+          <sys:String>Practise</sys:String>
+          <sys:String>Finish</sys:String>
+        </x:Array>
+      </t:StepBar.Names>
+    </t:StepBar>
+
+    <ContentPresenter Content="{Binding Current}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" />
+  </DockPanel>
+</UserControl>

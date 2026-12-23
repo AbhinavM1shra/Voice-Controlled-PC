@@ -26,22 +26,31 @@ internal static class Look
         var chips = All<Chip>(view).ToList();
         var menus = All<ComboBox>(view).ToList();
         var cards = All<Card>(view).ToList();
-        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile).ToList();
+        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile or SoundBars or BarPicture or GestureCard or SayThis or BigKey or NumberLabel or CameraPicture or RemovableChip or StepBar or PasswordField).ToList();
         foreach (var item in items)
         {
             if (item.IsText) CompareText(item);
-            else if (item.Control is "Button" or "Toggle" or "Tick box" or "Menu item" or "Choice card") CompareControl(item);
+            else if (item.Control is "Button" or "Toggle" or "Tick box" or "Menu item" or "Choice card" || Starts(item, "Button / ", "Feature / ", "App / ") || item.Name is "Bold" or "Italic" or "List") CompareControl(item);
             else if (item.Control is "Chip") ComparePlace(item, chips);
             // The files say little about a drop-down, only where it is.
             else if (item.Name == "Menu" && item.Rest.StartsWith("the same as", StringComparison.Ordinal)) ComparePlace(item, menus);
             else if (item.Name.StartsWith("Icon.", StringComparison.Ordinal)) CompareIcon(item);
-            else if (item.Rest.Contains("Shadow.Card", StringComparison.Ordinal)) ComparePlace(item, cards);
-            else if (item.Name is "Slider" or "Download" or "Welcome banner" || item.Name.EndsWith(" icon", StringComparison.Ordinal) || item.Notes.Contains("corner 36")) ComparePlace(item, others);
+            else if (item.Rest.Contains("corner 24, Shadow.", StringComparison.Ordinal)) ComparePlace(item, cards);
+            else if (item.Name is "Slider" or "Download" or "Check" or "Time left" or "Welcome banner" or "Sound level" or "Say this" or "What it sees" or "Where you are"
+                || (item.Name == "Talk key" && item.Notes.Contains("corner 16")) || Starts(item, "Name / ") || item.Control is "Status bar" or "Gesture" or "Number label" || (item.Name.EndsWith(" icon", StringComparison.Ordinal) && item.Notes.Any(n => n is "corner 9" or "corner 10")) || item.Notes.Contains("corner 36")) ComparePlace(item, others);
         }
         return wrong;
 
+        static bool Starts(LayoutItem item, params string[] names) => names.Any(n => item.Name.StartsWith(n, StringComparison.Ordinal));
+
         void CompareText(LayoutItem item)
         {
+            // The design shows a password as typed. Ours is empty: nobody fills in a password, so only its box is there.
+            if (item.Name.All(c => c == '•'))
+            {
+                if (!others.OfType<PasswordField>().Any(p => Bounds(p, view).Contains(Middle(item.Bounds)) && !p.HasText)) wrong.Add("there is no empty password box");
+                return;
+            }
             // Words in a text box are not a TextBlock. The box starts 12 px left of its words.
             if (All<TextBox>(view).FirstOrDefault(b => b.Text == item.Name && Bounds(b, view).Contains(Middle(item.Bounds))) is { } box)
             {
@@ -68,6 +77,13 @@ internal static class Look
 
             var color = Colour(item);
             if ((ours.Foreground as SolidColorBrush)?.Color != color) wrong.Add($"\"{item.Name}\" has colour {ours.Foreground}, the design has {item.Notes[1]} {color}");
+        }
+
+        // The files have the words behind a tick box as a text of their own, so only the box counts here.
+        Rect Place(ButtonBase control)
+        {
+            var all = Bounds(control, view);
+            return control is CheckBox { Content: not null } ? new Rect(all.Left, Middle(all).Y - 9, 18, 18) : all;
         }
 
         Color Colour(LayoutItem item) => item.Notes[item.IsText ? 1 : 0] switch
@@ -109,14 +125,17 @@ internal static class Look
 
         void CompareControl(LayoutItem item)
         {
-            var ours = controls.MinBy(c => Far(Bounds(c, view), item.Bounds));
-            var at = ours is null ? Rect.Empty : Bounds(ours, view);
+            var ours = controls.MinBy(c => Far(Place(c), item.Bounds));
+            var at = ours is null ? Rect.Empty : Place(ours);
             if (ours is null || Math.Abs(at.Top - item.Bounds.Top) > Close || Math.Abs(at.Bottom - item.Bounds.Bottom) > Close
                 || Math.Min(Math.Abs(at.Left - item.Bounds.Left), Math.Abs(at.Right - item.Bounds.Right)) > Close || Math.Abs(at.Width - item.Bounds.Width) > Close)
                 wrong.Add($"{item.Name} is at {Show(at)}, the design has {Show(item.Bounds)}");
             if (ours is null) return;
             controls.Remove(ours);
             if (item.Name.StartsWith("Button / ", StringComparison.Ordinal) && !Equals(ours.Content, item.Name["Button / ".Length..])) wrong.Add($"{item.Name} says \"{ours.Content}\"");
+            var hasState = item.Control is "Choice card" || Starts(item, "Feature / ", "App / ") || item.Name is "Bold" or "Italic" or "List";
+            var isSelected = (item.Name + item.Rest).Contains("Selected=Yes", StringComparison.Ordinal) || item.Rest.Contains("border 2 Primary.Base", StringComparison.Ordinal) || item.Rest.Contains("border 3 Primary.Base", StringComparison.Ordinal);
+            if (hasState && (ours as ToggleButton)?.IsChecked != isSelected) wrong.Add($"{item.Name} at {Show(item.Bounds)} is {(ours as ToggleButton)?.IsChecked}");
             if (item.Rest.Contains("(On=", StringComparison.Ordinal) && (ours as ToggleButton)?.IsChecked != item.Rest.Contains("(On=Yes", StringComparison.Ordinal)) wrong.Add($"{item.Name} at {Show(item.Bounds)} is {(ours as ToggleButton)?.IsChecked}");
         }
     }

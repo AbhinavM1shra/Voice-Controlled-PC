@@ -1,0 +1,19 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="What do you want?"
+             Subheading="You can add or remove these later in Features."
+             BackTo="set-up/05-pc-check-done"
+             Main="Install" MainTo="set-up/07-installing">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Talking and typing" t:Ui.Help="Commands and dictation. Always included." t:Ui.Note="{Binding TalkingDownload}" IsChecked="{Binding Talking}" />
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Longer requests" t:Ui.Help="“Tell Rahul I’m running late” in one go" t:Ui.Note="{Binding LongerRequestsSize}" IsChecked="{Binding LongerRequests.IsOn}" />
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Face and hands" t:Ui.Help="Smile, point and swipe. Needs a camera." t:Ui.Note="Included" IsChecked="{Binding FaceAndHands.IsOn}" />
+    <t:Controls>
+      <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="{Binding Download}" />
+      <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding FreeSpace}" TextWrapping="Wrap" />
+    </t:Controls>
+  </t:Stack>
+</s:SetUpPage>

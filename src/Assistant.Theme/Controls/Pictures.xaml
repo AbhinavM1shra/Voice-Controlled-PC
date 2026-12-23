@@ -1,0 +1,184 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:t="clr-namespace:Assistant.Theme">
+  <!-- What the set-up screens show (Pictures.cs). None of it takes the focus. -->
+
+  <Style TargetType="{x:Type t:SayThis}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:SayThis}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.Tint.Primary}" CornerRadius="{DynamicResource Corner.Card}" />
+            <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <t:Stack Gap="2" Margin="24,16">
+              <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="Say" TextAlignment="Center" />
+              <TextBlock x:Name="Words" Style="{DynamicResource Text.Page}" Foreground="{DynamicResource Brush.Primary.OnTonal}" Text="{TemplateBinding Words}" TextAlignment="Center" TextWrapping="Wrap" />
+            </t:Stack>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsLong" Value="True">
+              <Setter TargetName="Words" Property="Style" Value="{DynamicResource Text.Title}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:BigKey}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Width" Value="208" />
+    <Setter Property="Height" Value="72" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:BigKey}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.Surface.Container}" CornerRadius="{DynamicResource Corner.Choice}" Effect="{DynamicResource Shadow.Card}" />
+            <Border Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Strong}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Choice}" />
+            <TextBlock Style="{DynamicResource Text.Title}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:DoneLine}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:DoneLine}">
+          <t:Stack Orientation="Horizontal" Gap="8" Centre="True">
+            <t:Icon Width="24" Height="24" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+            <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Text}" TextWrapping="Wrap" />
+          </t:Stack>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:CheckRow}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:CheckRow}">
+          <Grid SnapsToDevicePixels="True">
+            <t:Stack Orientation="Horizontal" Gap="14" Centre="True" Margin="0,11">
+              <t:Icon Width="24" Height="24" Data="{TemplateBinding Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+              <TextBlock Style="{DynamicResource Text.Label}" Width="170" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+              <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Result}" TextWrapping="Wrap" />
+              <t:Icon x:Name="Done" Width="24" Height="24" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" Visibility="Collapsed" />
+            </t:Stack>
+            <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Border.Default}" Visibility="Collapsed" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsDone" Value="True">
+              <Setter TargetName="Done" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="t:RowList.HasLine" Value="True">
+              <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:GestureCard}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:GestureCard}">
+          <Border Background="{DynamicResource Brush.Surface.Container}" BorderBrush="{DynamicResource Brush.Border.Low}" BorderThickness="1" CornerRadius="{DynamicResource Corner.Choice}" SnapsToDevicePixels="True">
+            <t:Stack Orientation="Horizontal" Gap="16" Centre="True" Margin="15">
+              <Grid Width="48" Height="48">
+                <Ellipse Fill="{DynamicResource Brush.Tint.Primary}" />
+                <Ellipse Stroke="{DynamicResource Brush.Contrast.Line}" />
+                <t:Icon Width="32" Height="32" Data="{TemplateBinding Icon}" Foreground="{DynamicResource Brush.Primary.OnTonal}" />
+              </Grid>
+              <t:Stack t:Stack.Fill="True" Gap="2">
+                <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+                <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Does}" TextWrapping="Wrap" />
+              </t:Stack>
+            </t:Stack>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Sound bars: small ones for the status bar, large ones for the microphone test. The heights are the design's. -->
+  <Style TargetType="{x:Type t:SoundBars}">
+    <Setter Property="Fill" Value="{DynamicResource Brush.Primary.Base}" />
+    <Setter Property="Levels" Value="8,14,22,12,20,10,6" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style x:Key="SoundBars.Large" TargetType="{x:Type t:SoundBars}" BasedOn="{StaticResource {x:Type t:SoundBars}}">
+    <Setter Property="Levels" Value="10,22,38,54,30,60,44,26,48,20,34,14,8" />
+    <Setter Property="BarWidth" Value="8" />
+    <Setter Property="Height" Value="64" />
+  </Style>
+
+  <Style TargetType="{x:Type t:BarPicture}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:BarPicture}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.Surface.Bar}" CornerRadius="32" Effect="{DynamicResource Shadow.Bar}" />
+            <Border Background="{DynamicResource Brush.Surface.Bar}" CornerRadius="32" />
+            <Border CornerRadius="32" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <t:Stack Orientation="Horizontal" Gap="12" Centre="True" Margin="12">
+              <Grid Width="40" Height="40">
+                <Ellipse x:Name="Circle" Fill="{DynamicResource Brush.Primary.Base}" />
+                <t:Icon x:Name="Picture" Width="24" Height="24" Data="{DynamicResource Icon.Mic}" Foreground="{DynamicResource Brush.Primary.OnPrimary}" />
+              </Grid>
+              <t:Stack t:Stack.Fill="True" Gap="2">
+                <TextBlock Style="{DynamicResource Text.Label}" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{TemplateBinding Help}" TextTrimming="CharacterEllipsis" />
+              </t:Stack>
+              <t:SoundBars x:Name="Sound" />
+              <t:Chip Content="{TemplateBinding Mode}" />
+            </t:Stack>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="State" Value="Done">
+              <Setter TargetName="Circle" Property="Fill" Value="{DynamicResource Brush.Tint.Success}" />
+              <Setter TargetName="Picture" Property="Data" Value="{DynamicResource Icon.CheckCircleFilled}" />
+              <Setter TargetName="Picture" Property="Foreground" Value="{DynamicResource Brush.Status.Success}" />
+              <Setter TargetName="Sound" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="State" Value="NotHeard">
+              <Setter TargetName="Circle" Property="Fill" Value="{DynamicResource Brush.Tint.Warning}" />
+              <Setter TargetName="Picture" Property="Data" Value="{DynamicResource Icon.ArrowClockwise}" />
+              <Setter TargetName="Picture" Property="Foreground" Value="{DynamicResource Brush.Status.Warning}" />
+              <Setter TargetName="Sound" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:CameraPicture}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Height" Value="230" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:CameraPicture}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.State.OffSubtle}" CornerRadius="{DynamicResource Corner.Card}" />
+            <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <Canvas Width="560" HorizontalAlignment="Center">
+              <Rectangle Canvas.Left="176" Canvas.Top="33" Width="128" Height="164" RadiusX="64" RadiusY="64" Stroke="{DynamicResource Brush.Primary.Base}" StrokeThickness="3"
+                         StrokeDashArray="0 2" StrokeDashCap="Round" />
+              <t:Icon Canvas.Left="196" Canvas.Top="65" Width="88" Height="88" Data="{DynamicResource Icon.FaceSmile}" Foreground="{DynamicResource Brush.Primary.Base}" />
+              <t:Icon Canvas.Left="352" Canvas.Top="89" Width="88" Height="88" Data="{DynamicResource Icon.Palm}" Foreground="{DynamicResource Brush.Primary.Base}" />
+            </Canvas>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

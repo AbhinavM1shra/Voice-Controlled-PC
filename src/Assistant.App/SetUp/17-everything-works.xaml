@@ -1,0 +1,21 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="2"
+             Heading="Everything works"
+             Subheading="Next time it checks all this quietly and just starts."
+             Remark="You can start now. Longer requests turn on when the download finishes."
+             BackTo="set-up/16-hands-free"
+             Other="Skip practice" OtherTo="set-up/26-ready"
+             Main="Practise" MainTo="set-up/18-practise-a-command-waiting">
+  <t:Card>
+    <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Ready}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </t:Card>
+</s:SetUpPage>

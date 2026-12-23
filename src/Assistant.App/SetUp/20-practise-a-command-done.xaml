@@ -1,0 +1,20 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="You opened Word"
+             Subheading="That works for any app on your PC."
+             BackTo="set-up/19-practise-a-command-not-heard"
+             Main="Next" MainTo="set-up/21-practise-numbers">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:BarPicture State="Done" Title="Opened Word" Help="Heard “open Word”" Mode="Commands" />
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:Idea Say="“Open Teams”" Does="Opens it, or switches to it" />
+        <t:Idea Say="“Close this window”" Does="Asks first, in case you haven’t saved" />
+        <t:Idea Say="“Go back”" Does="Goes back a page" />
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>

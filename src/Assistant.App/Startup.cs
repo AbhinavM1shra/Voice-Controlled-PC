@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using Assistant.App.Dialogs;
 using Assistant.App.Screens;
+using Assistant.App.SetUp;
 
 namespace Assistant.App;
 
@@ -37,6 +38,7 @@ public static class Startup
     {
         MainView view => new MainWindow(view),
         DialogView view => new DialogWindow(screen.Name, view),
+        SetUpView view => new SetUpWindow(view),
         var sheet => new SheetWindow(screen, sheet),
     };
 

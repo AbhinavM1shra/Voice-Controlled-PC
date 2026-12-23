@@ -1,0 +1,20 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Heading="Talk to your PC. It gets things done."
+             Subheading="Open apps, click buttons and write, all with your voice."
+             Remark="Set-up happens once. After this, it starts by itself."
+             Main="Get started" MainTo="set-up/02-sign-in">
+  <s:SetUpPage.Picture>
+    <t:AppMark Style="{DynamicResource AppMark.Large}" />
+  </s:SetUpPage.Picture>
+  <t:Card>
+    <t:Stack Gap="{DynamicResource Gap.Cards}">
+      <t:Idea Say="Commands" Does="Say “open Word” or “click Send”" />
+      <t:Idea Say="Dictation" Does="Put the cursor in a text box and just talk" />
+      <t:Idea Say="Face and hands" Does="Smile to talk, or give a thumbs up for yes" />
+      <t:Idea Say="You’re in charge" Does="It asks before it sends, deletes or pays" />
+    </t:Stack>
+  </t:Card>
+</s:SetUpPage>

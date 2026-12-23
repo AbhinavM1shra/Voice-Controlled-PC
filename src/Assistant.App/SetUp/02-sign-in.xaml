@@ -1,0 +1,35 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="Sign in"
+             Subheading="Your profile keeps your words and settings on this PC."
+             BackTo="set-up/01-welcome"
+             Other="Create a profile" OtherTo="set-up/03-create-your-profile"
+             Main="Sign in" MainTo="set-up/04-checking-your-pc">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:Stack Gap="{DynamicResource Gap.Label}">
+          <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Profile ID" />
+          <TextBox AutomationProperties.Name="Profile ID" Text="{Binding UserId}" />
+        </t:Stack>
+        <t:Stack Gap="{DynamicResource Gap.Label}">
+          <TextBlock Style="{DynamicResource Text.BodyMedium}" Text="Password" />
+          <t:PasswordField AutomationProperties.Name="Password" />
+        </t:Stack>
+        <CheckBox Style="{DynamicResource TickBox}" Content="Stay signed in on this PC" IsChecked="{Binding StaySignedIn.IsOn}" />
+      </t:Stack>
+    </t:Card>
+    <t:Controls>
+      <Button Style="{DynamicResource Button.SecondarySmall}" Content="Forgot password?" app:Go.To="set-up-problems/02-forgot-your-password" />
+      <Border t:Stack.Fill="True" />
+      <t:Controls Gap="{DynamicResource Gap.Download}">
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Sync with other devices" TextWrapping="Wrap" />
+        <t:Chip Content="Coming later" />
+      </t:Controls>
+    </t:Controls>
+  </t:Stack>
+</s:SetUpPage>

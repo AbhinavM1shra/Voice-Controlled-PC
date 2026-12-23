@@ -11,5 +11,6 @@
     <ResourceDictionary Source="Controls/Choices.xaml" />
     <ResourceDictionary Source="Controls/Fields.xaml" />
     <ResourceDictionary Source="Controls/Parts.xaml" />
+    <ResourceDictionary Source="Controls/Pictures.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

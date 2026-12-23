@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Media;
 
 namespace Assistant.App.ViewModels;
 
@@ -59,6 +61,25 @@ internal sealed record Phrase(string Say, string Does)
 
 /// <summary>A face or hand gesture that can be turned off.</summary>
 internal sealed record Gesture(string Name, string Does, bool StartsOn)
+{
+    public Switch Use { get; } = new(StartsOn);
+}
+
+/// <summary>One thing that set-up checks.</summary>
+/// <param name="icon">Its icon's key in the theme.</param>
+internal sealed class Check(string icon, string title, string result, bool isDone = true)
+{
+    public Geometry Icon => (Geometry)Application.Current.FindResource(icon);
+
+    public string Title => title;
+
+    public string Result => result;
+
+    public bool IsDone => isDone;
+}
+
+/// <summary>An app that can be chosen in set-up.</summary>
+internal sealed record AppPick(AppName App, bool StartsOn)
 {
     public Switch Use { get; } = new(StartsOn);
 }

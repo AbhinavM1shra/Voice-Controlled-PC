@@ -26,14 +26,11 @@ internal sealed class DialogWindow : Window
 
     public string Screen { get; }
 
-    /// <summary>How a window on top is shown: it waits until it is closed. The tests put something else here.</summary>
-    internal static Action<DialogWindow> Open { get; set; } = window => window.ShowDialog();
-
     /// <summary>Opens a window on top of the one that <paramref name="from"/> is in.</summary>
     public static void Show(DependencyObject from, string screen, DialogView view)
     {
         var window = new DialogWindow(screen, view) { ShowInTaskbar = false };
         if (GetWindow(from) is { } owner) (window.Owner, window.WindowStartupLocation) = (owner, WindowStartupLocation.CenterOwner);
-        Open(window);
+        Windows.ShowOnTop(window);
     }
 }

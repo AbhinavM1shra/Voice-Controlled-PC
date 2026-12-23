@@ -1,0 +1,22 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="4"
+             Heading="You’re ready"
+             Subheading="If you forget everything else, remember the first one."
+             Remark="Practise again any time from Home."
+             BackTo="set-up/25-face-and-hands"
+             Main="Open home" MainTo="settings/01-home">
+  <s:SetUpPage.Picture>
+    <t:Icon Style="{DynamicResource Icon64}" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+  </s:SetUpPage.Picture>
+  <t:Card>
+    <t:Stack Gap="{DynamicResource Gap.Cards}">
+      <t:Idea Say="“What can I say?”" Does="Shows everything you can say" />
+      <t:Idea Say="“Show numbers”" Does="Puts a number on every button. Say one to click it" />
+      <t:Idea Say="“Scratch that”" Does="Removes what you just dictated" />
+      <t:Idea Say="“Stop”" Does="Stops whatever it’s doing" />
+    </t:Stack>
+  </t:Card>
+</s:SetUpPage>

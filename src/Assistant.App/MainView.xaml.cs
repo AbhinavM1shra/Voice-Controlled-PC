@@ -12,11 +12,20 @@ namespace Assistant.App;
 /// </summary>
 public partial class MainView : UserControl
 {
-    private readonly ShellViewModel _shell = new(new PretendApp(), look => ((App)Application.Current).Theme.Appearance = look);
+    /// <summary>The page that opens first.</summary>
+    internal const string Home = "settings/01-home";
+
+    private readonly ShellViewModel _shell;
 
     /// <param name="screen">The page to open, by its file name in design/ui-v8.</param>
-    public MainView(string screen = "settings/01-home")
+    public MainView(string screen = Home) : this(screen, new PretendApp())
     {
+    }
+
+    /// <param name="app">What it shows. After set-up that is what was chosen there.</param>
+    internal MainView(string screen, PretendApp app)
+    {
+        _shell = new ShellViewModel(app, look => ((App)Application.Current).Theme.Appearance = look);
         InitializeComponent();
         DataContext = _shell;
         if (!_shell.Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of the main window.", nameof(screen));

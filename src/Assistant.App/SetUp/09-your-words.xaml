@@ -1,0 +1,43 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="1"
+             Heading="Words it should know"
+             Subheading="Add names and work words it might get wrong."
+             Remark="You can add how a word sounds later, in Your words."
+             BackTo="set-up/08-your-privacy"
+             Other="Skip" OtherTo="set-up/10-your-apps"
+             Main="Next" MainTo="set-up/10-your-apps">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Buttons>
+      <TextBox t:Stack.Fill="True" t:Ui.Hint="Type a name or word" Text="{Binding NewWord, UpdateSourceTrigger=PropertyChanged}">
+        <TextBox.InputBindings>
+          <KeyBinding Key="Enter" Command="{Binding AddWord}" />
+        </TextBox.InputBindings>
+      </TextBox>
+      <Button Style="{DynamicResource Button.Primary}" Content="Add" Command="{Binding AddWord}" />
+    </t:Buttons>
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <ItemsControl ItemsSource="{Binding Words}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <t:Flow />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <t:RemovableChip Content="{Binding}" RemoveCommand="{Binding DataContext.RemoveWord, RelativeSource={RelativeSource AncestorType=ItemsControl}}" RemoveParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <t:Controls>
+          <Button Style="{DynamicResource Button.SecondarySmall}" Content="Import a list" app:NotYet.Tip="True" />
+          <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="A text or Excel file, one word on each line" TextWrapping="Wrap" />
+        </t:Controls>
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>

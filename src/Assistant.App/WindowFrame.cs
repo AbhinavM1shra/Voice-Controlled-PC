@@ -27,7 +27,7 @@ internal sealed class WindowFrame
         WindowChrome.SetWindowChrome(window, new WindowChrome
         {
             CaptionHeight = (double)window.FindResource("Size.TitleBar"),
-            ResizeBorderThickness = window.ResizeMode == ResizeMode.NoResize ? default : SystemParameters.WindowResizeBorderThickness,
+            ResizeBorderThickness = window.ResizeMode is ResizeMode.NoResize or ResizeMode.CanMinimize ? default : SystemParameters.WindowResizeBorderThickness,
             CornerRadius = default,
             // Not zero, or Windows draws no shadow.
             GlassFrameThickness = new Thickness(0, 0, 0, 1),

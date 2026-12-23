@@ -27,6 +27,7 @@ public class ScreenTests
     [Theory]
     [InlineData("--screen", "settings/99-nothing", "no screen")]
     [InlineData("--screen", "controls/11-status-bar", "not built yet")]
+    [InlineData("--screen", "set-up/27-more", "no screen")]
     [InlineData("--screens", null, "needs a value")]
     [InlineData("--scale", "big", "number")]
     [InlineData("--scale", "5000", "number")]

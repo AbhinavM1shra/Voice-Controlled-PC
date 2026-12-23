@@ -1,0 +1,25 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="Point at something and say it"
+             Subheading="Rest the mouse on Italic. Don’t click."
+             Remark="“Open this”, “scroll here” and “what is this?” work the same way."
+             BackTo="set-up/21-practise-numbers"
+             Other="Skip" OtherTo="set-up/23-practise-dictation"
+             Main="Next" MainTo="set-up/23-practise-dictation">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Click this”" />
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Controls}">
+          <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="Bold" GroupName="Practice" IsChecked="{Binding Practice.Options[0].IsSelected}" />
+          <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="Italic" GroupName="Practice" IsChecked="{Binding Practice.Options[1].IsSelected}" />
+          <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="List" GroupName="Practice" IsChecked="{Binding Practice.Options[2].IsSelected}" />
+        </t:Stack>
+        <t:DoneLine Text="{Binding Clicked}" />
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>

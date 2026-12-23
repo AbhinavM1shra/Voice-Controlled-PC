@@ -75,3 +75,63 @@ public sealed class Column : Stack
 {
     static Column() => GapProperty.OverrideMetadata(typeof(Column), new FrameworkPropertyMetadata(16.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 }
+
+/// <summary>Cards that are all equally large, two next to each other.</summary>
+public sealed class Tiles : Panel
+{
+    private const int Across = 2;
+    private const double Gap = 12, RowGap = 20;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        var width = WidthOfOne(available.Width);
+        foreach (UIElement child in InternalChildren) child.Measure(new Size(width, double.PositiveInfinity));
+        var rows = (InternalChildren.Count + Across - 1) / Across;
+        return new Size(available.Width, Math.Max(0, rows * HeightOfOne() + (rows - 1) * RowGap));
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        var (width, height) = (WidthOfOne(final.Width), HeightOfOne());
+        for (var i = 0; i < InternalChildren.Count; i++)
+            InternalChildren[i].Arrange(new Rect(i % Across * (width + Gap), i / Across * (height + RowGap), width, height));
+        return final;
+    }
+
+    private static double WidthOfOne(double width) => (width - Gap * (Across - 1)) / Across;
+
+    private double HeightOfOne() => InternalChildren.Count == 0 ? 0 : InternalChildren.Cast<UIElement>().Max(c => c.DesiredSize.Height);
+}
+
+/// <summary>Chips next to each other, and on the next line when a line is full.</summary>
+public sealed class Flow : Panel
+{
+    private const double Gap = 8;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        foreach (UIElement child in InternalChildren) child.Measure(available);
+        return Place(available.Width, null);
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        Place(final.Width, (child, at) => child.Arrange(new Rect(at, child.DesiredSize)));
+        return final;
+    }
+
+    private Size Place(double width, Action<UIElement, Point>? put)
+    {
+        double x = 0, y = 0, line = 0, widest = 0;
+        foreach (UIElement child in InternalChildren)
+        {
+            var size = child.DesiredSize;
+            if (x > 0 && x + size.Width > width) (x, y, line) = (0, y + line + Gap, 0);
+            put?.Invoke(child, new Point(x, y));
+            widest = Math.Max(widest, x + size.Width);
+            line = Math.Max(line, size.Height);
+            x += size.Width + Gap;
+        }
+        return new Size(widest, y + line);
+    }
+}

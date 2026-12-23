@@ -1,0 +1,26 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="2"
+             Heading="Test your microphone"
+             Subheading="Say “hello”. The bars should move as you talk."
+             Remark="{Binding Language, StringFormat=It works in {0} for now.}"
+             BackTo="set-up/12-windows-permission-messages"
+             Main="Next" MainTo="set-up/14-test-your-camera">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Hello”" />
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <ComboBox Width="{DynamicResource Size.DropDownLong}" HorizontalAlignment="Left" AutomationProperties.Name="Microphone" ItemsSource="{Binding Microphone.Options}" SelectedItem="{Binding Microphone.Selected}" />
+        <t:SoundBars Style="{DynamicResource SoundBars.Large}" />
+        <t:DoneLine Text="It can hear you" />
+      </t:Stack>
+    </t:Card>
+    <t:Controls>
+      <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Can you hear its sounds too?" TextWrapping="Wrap" />
+      <Button Style="{DynamicResource Button.SecondarySmall}" Content="Play a sound" app:NotYet.Tip="True" />
+    </t:Controls>
+  </t:Stack>
+</s:SetUpPage>

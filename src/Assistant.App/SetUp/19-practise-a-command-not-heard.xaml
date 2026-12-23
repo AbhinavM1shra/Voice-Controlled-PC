@@ -1,0 +1,16 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="Nearly. Try once more"
+             Subheading="Hold the key a moment before you start talking."
+             Remark="When it isn’t sure, it does nothing and tells you."
+             BackTo="set-up/18-practise-a-command-waiting"
+             Other="Skip" OtherTo="set-up/21-practise-numbers"
+             Main="Try again" MainTo="set-up/20-practise-a-command-done">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Open Word”" />
+    <t:BarPicture State="NotHeard" Title="Didn’t catch that" Help="Heard “open wood”. Nothing was done" Mode="Commands" />
+  </t:Stack>
+</s:SetUpPage>

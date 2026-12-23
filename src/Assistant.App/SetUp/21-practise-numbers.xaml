@@ -1,0 +1,25 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="Don’t know a button’s name?"
+             Subheading="Show numbers on everything, then say one."
+             Remark="“Hide numbers” takes them away."
+             BackTo="set-up/20-practise-a-command-done"
+             Other="Skip" OtherTo="set-up/22-practise-click-this"
+             Main="Next" MainTo="set-up/22-practise-click-this">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Show numbers”, then “two”" />
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Controls}">
+          <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="Bold" GroupName="Practice" t:Ui.Badge="1" IsChecked="{Binding Practice.Options[0].IsSelected}" />
+          <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="Italic" GroupName="Practice" t:Ui.Badge="2" IsChecked="{Binding Practice.Options[1].IsSelected}" />
+          <RadioButton t:Stack.Fill="True" Style="{DynamicResource PracticeButton}" Content="List" GroupName="Practice" t:Ui.Badge="3" IsChecked="{Binding Practice.Options[2].IsSelected}" />
+        </t:Stack>
+        <t:DoneLine Text="{Binding Clicked}" />
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>

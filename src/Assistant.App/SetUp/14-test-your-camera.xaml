@@ -1,0 +1,20 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="2"
+             Heading="Test your camera"
+             Subheading="Sit so your face and one hand are in the frame."
+             Remark="No images are saved."
+             BackTo="set-up/13-test-your-microphone"
+             Other="Skip" OtherTo="set-up/15-talk-key"
+             Main="Next" MainTo="set-up/15-talk-key">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:CameraPicture />
+    <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Results}" HorizontalAlignment="Center">
+      <t:DoneLine Text="Face found" />
+      <t:DoneLine Text="Hand found" />
+      <t:DoneLine Text="Enough light" />
+    </t:Stack>
+  </t:Stack>
+</s:SetUpPage>

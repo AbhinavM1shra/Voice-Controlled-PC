@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
@@ -13,6 +12,7 @@ using Assistant.App.Pretend;
 using Assistant.App.Screens;
 using Assistant.App.ViewModels;
 using Assistant.Theme;
+using static Assistant.App.Tests.Hands;
 
 namespace Assistant.App.Tests;
 
@@ -216,11 +216,7 @@ public class MainWindowTests
         Assert.Equal(top, At(600, 1));
         Assert.Equal(bottomRight, At(window.ActualWidth - 1, window.ActualHeight - 1));
 
-        int At(double x, double y)
-        {
-            var point = view.PointToScreen(new Point(x, y));
-            return (int)SendMessage(new WindowInteropHelper(window).Handle, 0x84, 0, (nint)(((int)point.Y << 16) | ((int)point.X & 0xFFFF)));
-        }
+        int At(double x, double y) => HitTest(window, view, x, y);
     }));
 
     [Fact]
@@ -271,8 +267,9 @@ public class MainWindowTests
     public void Pages_have_no_sizes_colours_or_fonts_of_their_own()
     {
         var pages = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Pages"), "*Page.xaml").Where(f => Path.GetFileName(f) != "SettingsPage.xaml")
-            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Dialogs"), "*View.xaml").Where(f => Path.GetFileName(f) != "DialogView.xaml")).ToList();
-        Assert.Equal(14, pages.Count);
+            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "Dialogs"), "*View.xaml").Where(f => Path.GetFileName(f) != "DialogView.xaml"))
+            .Concat(Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App", "SetUp"), "??-*.xaml")).ToList();
+        Assert.Equal(14 + 26, pages.Count);
         foreach (var page in pages)
         {
             var xaml = File.ReadAllText(page);
@@ -290,23 +287,9 @@ public class MainWindowTests
         Assert.Equal(["AppInfo.cs"], files.Where(f => File.ReadAllText(f).Contains("Voice control", StringComparison.Ordinal)).Select(Path.GetFileName));
     }
 
-    /// <summary>A real window, but outside the screen and without taking the keyboard from whoever uses this PC.</summary>
     private static void InWindow(Action<MainWindow, MainView> check)
     {
-        var view = new MainView();
-        var window = new MainWindow(view) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
-        try
-        {
-            window.Show();
-            Stage.Wait();
-            check(window, view);
-        }
-        finally
-        {
-            window.Close();
-        }
+        var window = new MainWindow(new MainView());
+        OffScreen(window, () => check(window, window.View));
     }
-
-    [DllImport("user32.dll")]
-    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 }

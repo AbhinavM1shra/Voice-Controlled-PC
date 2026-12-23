@@ -1,0 +1,26 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="Getting it ready"
+             Subheading="Carry on while this finishes. It only downloads once."
+             Remark="If the internet drops, it carries on from the same place."
+             BackTo="set-up/06-choose-features"
+             Main="Carry on" MainTo="set-up/08-your-privacy">
+  <t:Card>
+    <t:Stack Gap="{DynamicResource Gap.Cards}">
+      <t:DoneLine Text="Talking and typing" />
+      <t:DoneLine Text="Face and hands" />
+      <t:Stack Gap="{DynamicResource Gap.Download}">
+        <t:Controls>
+          <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="Longer requests" />
+          <Button Style="{DynamicResource Button.SecondarySmall}" Content="Pause" app:NotYet.Tip="True" />
+        </t:Controls>
+        <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="Longer requests" />
+        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding DownloadLeft}" TextWrapping="Wrap" />
+      </t:Stack>
+    </t:Stack>
+  </t:Card>
+</s:SetUpPage>

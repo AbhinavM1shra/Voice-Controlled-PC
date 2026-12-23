@@ -1,0 +1,22 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0"
+             Heading="Checking your PC"
+             Subheading="To see which features it can run. This takes a few seconds."
+             Remark="Nothing is sent anywhere."
+             MovesOnTo="set-up/05-pc-check-done" MovesOnAfter="2.2">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:Card>
+      <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Checking}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <t:CheckRow Icon="{Binding Icon}" Title="{Binding Title}" Result="{Binding Result}" IsDone="{Binding IsDone}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </t:Card>
+    <ProgressBar Maximum="100" Value="40" AutomationProperties.Name="Checking your PC" />
+  </t:Stack>
+</s:SetUpPage>

@@ -1,0 +1,36 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="1"
+             Heading="What can it keep?"
+             Subheading="Tick only what you’re happy with. You can change it any time."
+             Remark="Your voice stays on this PC."
+             BackTo="set-up/07-installing"
+             Main="Next" MainTo="set-up/09-your-words">
+  <t:Card>
+    <t:RowList>
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Keep a list of what it did" Help="{Binding KeepActivityHelp}">
+        <t:SettingsRow.Lead>
+          <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepActivity.IsOn}" />
+        </t:SettingsRow.Lead>
+      </t:SettingsRow>
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Learn from words I correct" Help="So it makes the same mistake less often">
+        <t:SettingsRow.Lead>
+          <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepCorrections.IsOn}" />
+        </t:SettingsRow.Lead>
+      </t:SettingsRow>
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Keep recordings of my voice" Help="On this PC only. Delete them any time">
+        <t:SettingsRow.Lead>
+          <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepRecordings.IsOn}" />
+        </t:SettingsRow.Lead>
+      </t:SettingsRow>
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Use my data to train your models" Help="Saves your choice. Nothing is sent yet">
+        <t:SettingsRow.Lead>
+          <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding HelpTrain.IsOn}" />
+        </t:SettingsRow.Lead>
+        <t:Chip Content="Coming later" />
+      </t:SettingsRow>
+    </t:RowList>
+  </t:Card>
+</s:SetUpPage>

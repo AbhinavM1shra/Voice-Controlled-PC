@@ -25,6 +25,7 @@
   <Style TargetType="{x:Type t:Card}">
     <Setter Property="Focusable" Value="False" />
     <Setter Property="Background" Value="{DynamicResource Brush.Surface.Container}" />
+    <Setter Property="Shadow" Value="{DynamicResource Shadow.Card}" />
     <Setter Property="Padding" Value="24,20,24,8" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="Template">
@@ -32,7 +33,7 @@
         <ControlTemplate TargetType="{x:Type t:Card}">
           <Grid SnapsToDevicePixels="True">
             <!-- The shadow has a border of its own: on the card itself it would blur the text. -->
-            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Card}" Effect="{DynamicResource Shadow.Card}" />
+            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Card}" Effect="{TemplateBinding Shadow}" />
             <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Corner.Card}" />
             <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
             <t:Stack Gap="4" Margin="{TemplateBinding Padding}">
@@ -53,6 +54,12 @@
         <Setter Property="Padding" Value="24" />
       </Trigger>
     </Style.Triggers>
+  </Style>
+
+  <!-- The card that asks before something risky. -->
+  <Style x:Key="Card.Question" TargetType="{x:Type t:Card}" BasedOn="{StaticResource {x:Type t:Card}}">
+    <Setter Property="Width" Value="{DynamicResource Size.Question}" />
+    <Setter Property="Shadow" Value="{DynamicResource Shadow.Dialog}" />
   </Style>
 
   <Style TargetType="{x:Type t:AppMark}">
@@ -81,8 +88,16 @@
     <Setter Property="t:Ui.IconSize" Value="11" />
   </Style>
 
+  <Style x:Key="AppMark.Large" TargetType="{x:Type t:AppMark}" BasedOn="{StaticResource {x:Type t:AppMark}}">
+    <Setter Property="Width" Value="72" />
+    <Setter Property="Height" Value="72" />
+    <Setter Property="t:Ui.Corner" Value="20" />
+    <Setter Property="t:Ui.IconSize" Value="45" />
+  </Style>
+
   <Style TargetType="{x:Type t:SettingsRow}">
     <Setter Property="Focusable" Value="False" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}" />
     <Setter Property="Padding" Value="0,12" />
     <Setter Property="Template">
       <Setter.Value>
@@ -96,7 +111,7 @@
               </t:Stack>
               <ContentPresenter x:Name="Control" VerticalAlignment="Center" />
             </t:Stack>
-            <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Border.Default}" Visibility="Collapsed" />
+            <Border x:Name="Line" Height="1" VerticalAlignment="Bottom" Background="{TemplateBinding BorderBrush}" Visibility="Collapsed" />
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="Help" Value="">
@@ -108,7 +123,6 @@
             <Trigger Property="HasLead" Value="True">
               <Setter TargetName="Lead" Property="Visibility" Value="Visible" />
               <Setter TargetName="All" Property="Gap" Value="14" />
-              <Setter TargetName="Line" Property="Background" Value="{DynamicResource Brush.Border.Low}" />
             </Trigger>
             <Trigger Property="t:RowList.HasLine" Value="True">
               <Setter TargetName="Line" Property="Visibility" Value="Visible" />
@@ -122,6 +136,11 @@
   <!-- A row with a tick box in front has a little more room. -->
   <Style x:Key="SettingsRow.Tick" TargetType="{x:Type t:SettingsRow}" BasedOn="{StaticResource {x:Type t:SettingsRow}}">
     <Setter Property="Padding" Value="0,14" />
+  </Style>
+
+  <!-- A row with an app's tile in front has a fainter line. -->
+  <Style x:Key="SettingsRow.App" TargetType="{x:Type t:SettingsRow}" BasedOn="{StaticResource {x:Type t:SettingsRow}}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Low}" />
   </Style>
 
   <!-- Rows made from a list. When the list is empty, the words in Ui.Hint are there instead. -->
@@ -202,6 +221,21 @@
     </Setter>
   </Style>
 
+  <Style x:Key="AppTile.Large" TargetType="{x:Type t:AppTile}" BasedOn="{StaticResource {x:Type t:AppTile}}">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:AppTile}">
+          <Border Background="{TemplateBinding Background}" CornerRadius="10">
+            <TextBlock Style="{DynamicResource Text.Title}" Foreground="{TemplateBinding Foreground}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="{x:Type t:Idea}">
     <Setter Property="Focusable" Value="False" />
     <Setter Property="Template">
@@ -228,6 +262,11 @@
   <Style x:Key="Icon40" TargetType="{x:Type t:Icon}" BasedOn="{StaticResource {x:Type t:Icon}}">
     <Setter Property="Width" Value="40" />
     <Setter Property="Height" Value="40" />
+  </Style>
+
+  <Style x:Key="Icon64" TargetType="{x:Type t:Icon}" BasedOn="{StaticResource {x:Type t:Icon}}">
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Height" Value="64" />
   </Style>
 
   <Style TargetType="{x:Type t:Chip}">

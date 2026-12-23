@@ -1,0 +1,16 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="Open an app"
+             Subheading="{Binding TalkKey, StringFormat=Hold {0} and say it.}"
+             Remark="This is the status bar. It shows what it’s doing."
+             BackTo="set-up/17-everything-works"
+             Other="Skip" OtherTo="set-up/21-practise-numbers"
+             MovesOnTo="set-up/19-practise-a-command-not-heard" MovesOnAfter="2.5">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Open Word”" />
+    <t:BarPicture State="Listening" Title="Listening" Help="Let go when you finish" Mode="Commands" />
+  </t:Stack>
+</s:SetUpPage>

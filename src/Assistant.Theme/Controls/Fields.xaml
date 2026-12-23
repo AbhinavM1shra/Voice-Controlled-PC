@@ -364,6 +364,11 @@
     </Setter>
   </Style>
 
+  <!-- The time that is left to answer. -->
+  <Style x:Key="ProgressBar.Thin" TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource {x:Type ProgressBar}}">
+    <Setter Property="Height" Value="4" />
+  </Style>
+
   <!-- Scroll bar: only a slim handle. The design does not draw one. -->
   <Style x:Key="Scroll.Part" TargetType="{x:Type RepeatButton}">
     <Setter Property="Focusable" Value="False" />

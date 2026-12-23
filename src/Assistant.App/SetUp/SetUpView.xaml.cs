@@ -1,0 +1,65 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Assistant.App.Pretend;
+using Assistant.App.ViewModels;
+
+namespace Assistant.App.SetUp;
+
+/// <summary>
+/// Everything inside the set-up window: title bar, step bar, the page and the buttons. It is not the window itself (see
+/// <see cref="SetUpWindow"/>), so the pictures and tests can draw it without one.
+/// </summary>
+public partial class SetUpView : UserControl
+{
+    private readonly SetUpViewModel _setUp;
+    private readonly DispatcherTimer _timer = new();
+
+    /// <param name="screen">The page to open, by its file name in design/ui-v8.</param>
+    public SetUpView(string screen = "set-up/01-welcome") : this(screen, new PretendApp())
+    {
+    }
+
+    /// <param name="app">What the main window shows too: a choice made here is there as well.</param>
+    internal SetUpView(string screen, PretendApp app)
+    {
+        InitializeComponent();
+        _setUp = new SetUpViewModel(app);
+        DataContext = _setUp;
+        if (!Open(screen)) throw new ArgumentException($"\"{screen}\" is not a page of set-up.", nameof(screen));
+        _timer.Tick += (_, _) => Open(_setUp.Current!.MovesOnTo!);
+        // Only a page that somebody looks at moves on by itself, and not a picture.
+        Loaded += (_, _) => Watch();
+        Unloaded += (_, _) => _timer.Stop();
+    }
+
+    internal SetUpViewModel SetUp => _setUp;
+
+    internal TitleBar TitleBar => Bar;
+
+    /// <summary>For the tests: how many times faster the two pages move on that do so by themselves.</summary>
+    internal static double Hurry { get; set; } = 1;
+
+    /// <summary>Opens a page. Returns false when it is not a page of set-up, or not built yet.</summary>
+    internal bool Open(string screen)
+    {
+        if (!_setUp.Open(screen)) return false;
+        var page = _setUp.Current!;
+        Steps.Visibility = page.Step < 0 ? Visibility.Collapsed : Visibility.Visible;
+        Back.Visibility = Show(page.BackTo);
+        Other.Visibility = Show(page.Other);
+        Main.Visibility = Show(page.Main);
+        Watch();
+        return true;
+
+        static Visibility Show(string? words) => words is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Watch()
+    {
+        _timer.Stop();
+        if (_setUp.Current?.MovesOnTo is null || !IsLoaded || Window.GetWindow(this) is null) return;
+        _timer.Interval = TimeSpan.FromSeconds(_setUp.Current.MovesOnAfter / Hurry);
+        _timer.Start();
+    }
+}

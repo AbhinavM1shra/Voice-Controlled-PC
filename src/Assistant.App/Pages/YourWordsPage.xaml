@@ -66,7 +66,7 @@
           <ItemsControl Style="{DynamicResource List}" ItemsSource="{Binding Apps}" t:Ui.Hint="Nothing here yet">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <t:SettingsRow Title="{Binding Name}" Help="{Binding Help}">
+                <t:SettingsRow Style="{DynamicResource SettingsRow.App}" Title="{Binding Name}" Help="{Binding Help}">
                   <t:SettingsRow.Lead>
                     <t:AppTile Background="{Binding Color}" Content="{Binding Letter}" />
                   </t:SettingsRow.Lead>

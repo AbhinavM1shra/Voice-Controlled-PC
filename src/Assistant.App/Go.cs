@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Assistant.App.Dialogs;
+using Assistant.App.Screens;
+using Assistant.App.SetUp;
 using Assistant.App.ViewModels;
 
 namespace Assistant.App;
@@ -31,17 +33,41 @@ internal static class Go
     private static bool Open(DependencyObject from, string screen)
     {
         DependencyObject? parent = from;
-        while (parent is not null and not MainView) parent = VisualTreeHelper.GetParent(parent);
-        if (parent is not MainView main) return false;
-        if (main.Shell.Open(screen)) return true;
+        while (parent is not null and not MainView and not SetUpView) parent = VisualTreeHelper.GetParent(parent);
+        return parent switch
+        {
+            MainView main => OpenFromMain(from, main.Shell, screen),
+            SetUpView setUp => OpenFromSetUp(setUp, screen),
+            _ => false,
+        };
+    }
+
+    private static bool OpenFromMain(DependencyObject from, ShellViewModel shell, string screen)
+    {
+        if (shell.Open(screen)) return true;
+        if (screen.StartsWith("set-up", StringComparison.Ordinal))
+        {
+            if (ScreenList.Find(screen) is not { IsBuilt: true }) return false;
+            SetUpWindow.Show(from, screen, shell.App);
+            return true;
+        }
 
         DialogView? view = screen switch
         {
-            "settings/16-change-gestures" => new GesturesView { DataContext = new GesturesViewModel(main.Shell.App) },
-            "settings/17-about" => new AboutView { DataContext = new AboutViewModel(main.Shell.App) },
+            "settings/16-change-gestures" => new GesturesView { DataContext = new GesturesViewModel(shell.App) },
+            "settings/17-about" => new AboutView { DataContext = new AboutViewModel(shell.App) },
             _ => null,
         };
         if (view is not null) DialogWindow.Show(from, screen, view);
         return view is not null;
+    }
+
+    private static bool OpenFromSetUp(SetUpView setUp, string screen)
+    {
+        if (setUp.Open(screen)) return true;
+        if (screen != MainView.Home) return false;
+        // Without a window there is nothing to close: that is a picture or a test.
+        (Window.GetWindow(setUp) as SetUpWindow)?.GoHome();
+        return true;
     }
 }

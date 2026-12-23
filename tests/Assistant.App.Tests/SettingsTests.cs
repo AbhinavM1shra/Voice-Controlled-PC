@@ -9,13 +9,17 @@ using Assistant.App.Pretend;
 using Assistant.App.Screens;
 using Assistant.App.ViewModels;
 using Assistant.Theme;
+using static Assistant.App.Tests.Hands;
 
 namespace Assistant.App.Tests;
 
-/// <summary>Step 4: the settings pages, their lists, and the windows that open on top.</summary>
+/// <summary>
+/// Step 4: the settings pages, their lists, and the windows that open on top. The first three tests are for the pages of
+/// set-up too.
+/// </summary>
 public class SettingsTests
 {
-    public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s.Name.StartsWith("settings/", StringComparison.Ordinal)).Select(s => s.Name)];
+    public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s is { IsSheet: false, IsBuilt: true }).Select(s => s.Name)];
 
     // The buttons without a link that the brief does want to work: the lists, and the two of "Edit a word".
     private static readonly string[] Working = ["Button / Add", "Button / Ignore", "Button / Edit"];
@@ -81,8 +85,10 @@ public class SettingsTests
             var tips = new List<ToolTip>();
             using var catching = new Catch(opened, tips);
             Click(Look.ButtonAt(stage.View, item));
-            Assert.Equal(stage.View is DialogView && item.Name is "Button / Cancel" or "Button / Save" ? 0 : 1, opened.Count + tips.Count + (Page(stage) is { } page && page != name ? 1 : 0));
-            if (item.Opens is { } link && ScreenList.Find(link)!.IsBuilt && stage.View is MainView) Assert.Equal(link, opened.SingleOrDefault() ?? Page(stage));
+            // "Cancel" and "Save" close their window, and "Open home" closes set-up. Those have tests of their own.
+            if ((stage.View is DialogView && item.Name is "Button / Cancel" or "Button / Save") || item.Name == "Button / Open home") continue;
+            Assert.Equal(1, opened.Count + tips.Count + (Page(stage) is { } page && page != name ? 1 : 0));
+            if (item.Opens is { } link && ScreenList.Find(link)!.IsBuilt && stage.View is not DialogView) Assert.Equal(link, opened.SingleOrDefault() ?? Page(stage));
             else Assert.Empty(opened);
         }
         stage.Dispose();
@@ -238,13 +244,14 @@ public class SettingsTests
     {
         using var stage = Open("settings/06-your-words");
         var edit = Look.All<Button>(stage.View).Where(b => Equals(b.Content, "Edit")).ElementAt(2);
-        var before = DialogWindow.Open;
+        var before = Windows.ShowOnTop;
         try
         {
             foreach (var (press, expected) in ((string, string)[])[("Cancel", "Karthik Name. Heard wrong twice this week"), ("Save", "Kartik Work word. Sounds like “car tick”. Heard wrong twice this week")])
             {
-                DialogWindow.Open = window =>
+                Windows.ShowOnTop = opened =>
                 {
+                    var window = Assert.IsType<DialogWindow>(opened);
                     Assert.Equal(("settings/15-edit-a-word", ResizeMode.NoResize, 560, 560), (window.Screen, window.ResizeMode, window.Width, window.Height));
                     var view = (EditWordView)window.Content;
                     window.Content = null;
@@ -269,7 +276,7 @@ public class SettingsTests
         }
         finally
         {
-            DialogWindow.Open = before;
+            Windows.ShowOnTop = before;
         }
     });
 
@@ -314,45 +321,5 @@ public class SettingsTests
         Assert.False(b.HandsFree.IsOn);
         Assert.Equal(4, b.Words.Count);
         Assert.Equal(6, b.FaceSigns.Concat(b.HandSigns).Concat(b.MoreHandSigns).Count(g => g.Use.IsOn));
-    }
-
-    private static Stage Open(string name)
-    {
-        var screen = ScreenList.Find(name)!;
-        return new Stage(screen.Draw!(), screen.Width, screen.Height);
-    }
-
-    /// <summary>What a layout file says about the inside of the page or window, without what is around it.</summary>
-    private static List<LayoutItem> Inside(string name)
-    {
-        var items = LayoutFile.Read(name);
-        // A small window has its own title bar in the file; "Change gestures" says that it is like Home's.
-        return items.Any(i => i is { Name: "Title bar" } && !i.Rest.StartsWith("the same as", StringComparison.Ordinal)) && name != "settings/01-home"
-            ? [.. items] : [.. items.SkipWhile(i => i.Name != "Page")];
-    }
-
-    /// <summary>The file name of the page that is open, with its tab.</summary>
-    private static string? Page(Stage stage) => stage.View is not MainView { Shell: var shell } ? null
-        : shell.Current.View.DataContext is YourWordsViewModel words ? YourWordsViewModel.Screens[words.Tab] : shell.Current.Screen;
-
-    private static void Click(ButtonBase button)
-    {
-        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        button.Command?.Execute(button.CommandParameter);
-    }
-
-    /// <summary>Catches the windows and tips that would open, so that nothing appears on the screen.</summary>
-    private sealed class Catch : IDisposable
-    {
-        private readonly Action<DialogWindow> _window = DialogWindow.Open;
-        private readonly Action<ToolTip> _tip = NotYet.Open;
-
-        public Catch(List<string> windows, List<ToolTip> tips)
-        {
-            DialogWindow.Open = window => windows.Add(window.Screen);
-            NotYet.Open = tips.Add;
-        }
-
-        public void Dispose() => (DialogWindow.Open, NotYet.Open) = (_window, _tip);
     }
 }

@@ -1,0 +1,35 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="It asks before anything risky"
+             Subheading="Sending, deleting and paying always need your yes."
+             Remark="This is practice. Nothing will be sent."
+             BackTo="set-up/23-practise-dictation"
+             Other="Skip" OtherTo="set-up/25-face-and-hands"
+             Main="Next" MainTo="set-up/25-face-and-hands">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Yes”" />
+    <t:Card Style="{DynamicResource Card.Question}">
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:Stack Gap="{DynamicResource Gap.Label}">
+          <TextBlock Style="{DynamicResource Text.Title}" Text="Send this email?" TextWrapping="Wrap" />
+          <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="This clicks Send in Mail. The button is outlined on your screen." TextWrapping="Wrap" />
+        </t:Stack>
+        <t:Buttons>
+          <Button t:Stack.Fill="True" Style="{DynamicResource Button.Secondary}" HorizontalAlignment="Stretch" Content="Cancel" app:NotYet.Tip="True" />
+          <Button t:Stack.Fill="True" Style="{DynamicResource Button.Primary}" HorizontalAlignment="Stretch" Content="Yes, send" app:NotYet.Tip="True" />
+        </t:Buttons>
+        <t:Stack Gap="{DynamicResource Gap.Buttons}">
+          <ProgressBar Style="{DynamicResource ProgressBar.Thin}" Maximum="100" Value="66" AutomationProperties.Name="Time left to answer" />
+          <t:Controls>
+            <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Say “yes” or “no”" TextWrapping="Wrap" />
+            <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Closes in 6 seconds" TextWrapping="Wrap" />
+          </t:Controls>
+        </t:Stack>
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>

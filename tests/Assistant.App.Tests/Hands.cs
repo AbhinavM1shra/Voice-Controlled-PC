@@ -1,0 +1,94 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using Assistant.App.Dialogs;
+using Assistant.App.Screens;
+using Assistant.App.SetUp;
+using Assistant.App.ViewModels;
+
+namespace Assistant.App.Tests;
+
+/// <summary>What a user would do, for the tests: open a screen, click a button, look where it went.</summary>
+internal static class Hands
+{
+    /// <summary>A screen of the design, without a window.</summary>
+    public static Stage Open(string name)
+    {
+        var screen = ScreenList.Find(name)!;
+        return new Stage(screen.Draw!(), screen.Width, screen.Height);
+    }
+
+    /// <summary>What a layout file says about the inside of the page or window, without what is around it.</summary>
+    public static List<LayoutItem> Inside(string name)
+    {
+        var items = LayoutFile.Read(name);
+        // The first file of a kind has the title bar; the others say that it is the same. Home's is tested with the main window.
+        return items.Any(i => i is { Name: "Title bar" } && !i.Rest.StartsWith("the same as", StringComparison.Ordinal)) && name != MainView.Home
+            ? [.. items] : [.. items.SkipWhile(i => i.Name != "Page")];
+    }
+
+    /// <summary>The file name of the page that is open, with its tab; null in a window on top.</summary>
+    public static string? Page(Stage stage) => stage.View switch
+    {
+        MainView { Shell: var shell } => shell.Current.View.DataContext is YourWordsViewModel words ? YourWordsViewModel.Screens[words.Tab] : shell.Current.Screen,
+        SetUpView { SetUp: var setUp } => setUp.CurrentScreen,
+        _ => null,
+    };
+
+    public static void Click(ButtonBase button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        button.Command?.Execute(button.CommandParameter);
+    }
+
+    /// <summary>The button with these words.</summary>
+    public static Button Called(DependencyObject view, string words) => Look.All<Button>(view).Single(b => Equals(b.Content, words));
+
+    /// <summary>Shows a real window, but outside the screen and without taking the keyboard from whoever uses this PC.</summary>
+    public static void OffScreen(Window window, Action check)
+    {
+        (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated, window.ShowInTaskbar) = (WindowStartupLocation.Manual, -20000, -20000, false, false);
+        try
+        {
+            window.Show();
+            Stage.Wait();
+            check();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>What Windows hears when it asks what is at a place in the window: 1 the inside, 2 the title bar, 9 the maximise button, 10 to 17 an edge.</summary>
+    public static int HitTest(Window window, FrameworkElement view, double x, double y)
+    {
+        var point = view.PointToScreen(new Point(x, y));
+        return (int)SendMessage(new WindowInteropHelper(window).Handle, 0x84, 0, (nint)(((int)point.Y << 16) | ((int)point.X & 0xFFFF)));
+    }
+
+    [DllImport("user32.dll")]
+    public static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    /// <summary>Catches the windows and tips that would open, so that nothing appears on the screen.</summary>
+    public sealed class Catch : IDisposable
+    {
+        private readonly Action<Window> _window = Windows.ShowOnTop;
+        private readonly Action<ToolTip> _tip = NotYet.Open;
+
+        public Catch(List<string> windows, List<ToolTip> tips)
+        {
+            Windows.ShowOnTop = window => windows.Add(window switch
+            {
+                DialogWindow dialog => dialog.Screen,
+                SetUpWindow setUp => setUp.View.SetUp.CurrentScreen,
+                _ => window.Title,
+            });
+            NotYet.Open = tips.Add;
+        }
+
+        public void Dispose() => (Windows.ShowOnTop, NotYet.Open) = (_window, _tip);
+    }
+}

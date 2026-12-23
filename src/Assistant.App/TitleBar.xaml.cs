@@ -10,11 +10,9 @@ public partial class TitleBar : UserControl
 {
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(TitleBar), new PropertyMetadata(AppInfo.Name));
 
-    public static readonly DependencyProperty HasOnlyCloseProperty = DependencyProperty.Register(nameof(HasOnlyClose), typeof(bool), typeof(TitleBar), new PropertyMetadata(false, (o, e) =>
-    {
-        var bar = (TitleBar)o;
-        bar.Minimise.Visibility = bar.Maximise.Visibility = (bool)e.NewValue ? Visibility.Collapsed : Visibility.Visible;
-    }));
+    public static readonly DependencyProperty HasOnlyCloseProperty = DependencyProperty.Register(nameof(HasOnlyClose), typeof(bool), typeof(TitleBar), new PropertyMetadata(false, OnButtonsChanged));
+
+    public static readonly DependencyProperty CanMaximiseProperty = DependencyProperty.Register(nameof(CanMaximise), typeof(bool), typeof(TitleBar), new PropertyMetadata(true, OnButtonsChanged));
 
     public TitleBar() => InitializeComponent();
 
@@ -31,6 +29,13 @@ public partial class TitleBar : UserControl
         set => SetValue(HasOnlyCloseProperty, value);
     }
 
+    /// <summary>False for a window that keeps its size but can be minimised.</summary>
+    public bool CanMaximise
+    {
+        get => (bool)GetValue(CanMaximiseProperty);
+        set => SetValue(CanMaximiseProperty, value);
+    }
+
     /// <summary>Windows shows its snap menu over this button.</summary>
     internal Button MaximiseButton => Maximise;
 
@@ -40,6 +45,13 @@ public partial class TitleBar : UserControl
         var isMaximised = state == WindowState.Maximized;
         Maximise.SetResourceReference(Ui.IconProperty, isMaximised ? "Icon.Restore" : "Icon.Maximise");
         AutomationProperties.SetName(Maximise, isMaximised ? "Restore" : "Maximise");
+    }
+
+    private static void OnButtonsChanged(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        var bar = (TitleBar)o;
+        bar.Minimise.Visibility = bar.HasOnlyClose ? Visibility.Collapsed : Visibility.Visible;
+        bar.Maximise.Visibility = bar.HasOnlyClose || !bar.CanMaximise ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // There is no window while the pictures are drawn, and nobody clicks then.

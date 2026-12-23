@@ -1,0 +1,27 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="3"
+             Heading="Write an email"
+             Subheading="Talk the way you normally do. It tidies up as it types."
+             BackTo="set-up/22-practise-click-this"
+             Other="Skip" OtherTo="set-up/24-practise-saying-yes"
+             Main="Next" MainTo="set-up/24-practise-saying-yes">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:SayThis Words="“Um, let’s meet Thursday, no, Friday at 3:30”" IsLong="True" />
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="To Rahul" TextWrapping="Wrap" />
+        <TextBlock Style="{DynamicResource Text.Title}" Text="Let’s meet Friday at 3:30." TextWrapping="Wrap" />
+      </t:Stack>
+    </t:Card>
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Controls}">
+        <t:DoneLine Text="Left out “um”" />
+        <t:DoneLine Text="Kept Friday, not Thursday" />
+        <t:DoneLine Text="Added the full stop" />
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>
