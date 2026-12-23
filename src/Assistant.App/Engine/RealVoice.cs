@@ -11,7 +11,11 @@ internal sealed class RealVoice : IVoice
     /// <summary>What the engine prints holds spoken words: this many lines stay in memory, and none goes to a file.</summary>
     public const int LinesKept = 500;
 
+    /// <summary>Why it can't start next to the voice console.</summary>
+    private const string ConsoleRuns = "The voice console is running. It uses the talk key too, so only one of the two can run. Close the console, and then try again.";
+
     private readonly Func<Action<string>, VoiceEngine> _make;
+    private readonly EngineTurn? _turn;
     private readonly Lock _gate = new();
     private readonly Queue<string> _lines = new();
     private VoiceEngine _engine;
@@ -19,9 +23,12 @@ internal sealed class RealVoice : IVoice
     private bool _stopping;
 
     /// <param name="make">Makes an engine that prints to what it is given. An engine starts once, so each start needs a new one.</param>
-    public RealVoice(Func<Action<string>, VoiceEngine> make)
+    /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
+    public RealVoice(Func<Action<string>, VoiceEngine> make, EngineTurn? turn = null)
     {
-        _make = make;
+        (_make, _turn) = (make, turn);
+        // From now on, so that a console that starts now finds it.
+        _turn?.Take();
         _engine = make(Keep);
         Now = Look(_engine);
     }
@@ -29,7 +36,10 @@ internal sealed class RealVoice : IVoice
     /// <param name="act">False: it understands and shows what it would do, and does nothing.</param>
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
     public static RealVoice Create(bool act, bool startModelServer) =>
-        new(print => new VoiceEngine(new VoiceOptions { Act = act, StartSlm = startModelServer }, new EngineHost { Print = print }));
+        new(print => new VoiceEngine(new VoiceOptions { Act = act, StartSlm = startModelServer }, new EngineHost { Print = print }), new EngineTurn(EngineProgram.App));
+
+    /// <summary>Why it is of no use to open the app now; null when it can start.</summary>
+    public string? WhyNot => _turn is { OtherRuns: true } ? ConsoleRuns : null;
 
     public VoiceNow Now { get; private set; }
 
@@ -44,20 +54,18 @@ internal sealed class RealVoice : IVoice
         }
     }
 
-    /// <summary>Starts the engine. <see cref="Now"/> says how it went.</summary>
     public void Start() => Do(StartAsync);
 
     public void TryAgain() => Do(async () =>
     {
         lock (_gate)
         {
-            if (_stopping || _engine.State != EngineState.Failed) return; // pressed twice
+            if (_stopping || Now.State != VoiceState.Failed) return; // pressed twice
             _engine = _make(Keep);
         }
         await StartAsync().ConfigureAwait(false);
     });
 
-    /// <summary>Stops the engine, also one that is still starting. Nothing starts after this.</summary>
     public Task StopAsync()
     {
         lock (_gate)
@@ -70,6 +78,7 @@ internal sealed class RealVoice : IVoice
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 await work.ConfigureAwait(false);
                 await _engine.DisposeAsync().ConfigureAwait(false);
+                _turn?.Dispose();
             });
         }
     }
@@ -79,6 +88,7 @@ internal sealed class RealVoice : IVoice
         var engine = _engine;
         engine.Changed += () => Update(engine);
         Update(engine);
+        if (!await IsMyTurnAsync(engine).ConfigureAwait(false)) return;
         try
         {
             await engine.StartAsync().ConfigureAwait(false);
@@ -87,6 +97,26 @@ internal sealed class RealVoice : IVoice
         {
             // The engine has said why (Problem), and has stopped whatever it had started.
         }
+    }
+
+    private async Task<bool> IsMyTurnAsync(VoiceEngine engine)
+    {
+        while (_turn is not null && !_turn.Take())
+        {
+            if (_turn.OtherRuns)
+            {
+                lock (_gate) Now = new VoiceNow(VoiceState.Failed, engine.TalkKeyName, ConsoleRuns);
+                Changed?.Invoke();
+                return false;
+            }
+            // The copy before this one has let go of the screen but not yet of the microphone: at most a few seconds.
+            await Task.Delay(100).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (_stopping) return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>Does something with the engine after everything asked before it, never on the caller's thread.</summary>

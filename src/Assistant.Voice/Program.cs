@@ -150,6 +150,16 @@ if (options.CheckSlm)
     return await CheckSlmAsync(LanguageAssist.Create(slm), slm, options.StartSlm);
 }
 
+// Stage 3 of the new UI (23 Dec 2026): not together with the app, which wants the same talk key and the same port. A replayed
+// file needs neither.
+using var turn = new EngineTurn(EngineProgram.Console);
+if (options.WavPath is null && !turn.Take())
+{
+    Console.Error.WriteLine("The voice control app is running. It uses the talk key and the model server's port too, so only one of the two can run.");
+    Console.Error.WriteLine("Quit the app from its icon near the clock, and start this again.");
+    return 1;
+}
+
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var engine = NewEngine();

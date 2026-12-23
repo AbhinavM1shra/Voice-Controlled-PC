@@ -1,0 +1,333 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using Assistant.App.Engine;
+using Assistant.App.Screens;
+using Assistant.App.Tray;
+using Assistant.Theme;
+
+namespace Assistant.App.Tests;
+
+/// <summary>
+/// Stage 3, step 2: one copy, the icon near the clock, hiding and quitting. The engine and Windows' own icon functions are
+/// made up here, so no icon appears.
+/// </summary>
+public class LiveAppTests
+{
+    private static readonly string Name = AppInfo.Name;
+
+    [Fact]
+    public void Opening_it_again_tells_the_first_copy()
+    {
+        var name = "test-" + Guid.NewGuid().ToString("N");
+        using var opened = new AutoResetEvent(false);
+        var first = OneCopy.First(name)!;
+        first.Opened += () => opened.Set();
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Null(OneCopy.First(name));
+            Assert.True(opened.WaitOne(5000));
+        }
+        // While the first one stops, the next one is a copy of its own.
+        first.Dispose();
+        using var next = OneCopy.First(name);
+        Assert.NotNull(next);
+    }
+
+    [Fact]
+    public void The_engine_starts_once_the_window_is_there() => Live((app, voice, _, _) =>
+    {
+        Assert.Equal([], voice.Asked);
+        app.Open();
+        Until(() => voice.Asked.Count > 0);
+        app.Window.Hide();
+        app.Open();
+        Stage.Wait();
+        Assert.Equal(["start"], voice.Asked);
+    });
+
+    [Fact]
+    public void Closing_the_window_hides_it_and_says_so_the_first_time() => Live((app, voice, windows, ended) =>
+    {
+        app.Open();
+        for (var i = 0; i < 2; i++)
+        {
+            app.Window.Close();
+            Assert.False(app.Window.IsVisible);
+            // By the icon, and by opening the app again.
+            if (i == 0) windows.Send(app, TrayIcon.Select);
+            else app.Open();
+            Assert.True(app.Window.IsVisible);
+        }
+        Assert.Equal([$"{Name} is still on. Open or quit it from its icon near the clock."], windows.Said);
+        Assert.DoesNotContain("stop", voice.Asked);
+        Assert.Empty(ended);
+    });
+
+    [Fact]
+    public void A_minimised_window_comes_back_as_large_as_it_was() => Live((app, _, windows, _) =>
+    {
+        app.Open();
+        app.Window.WindowState = WindowState.Maximized;
+        app.Window.WindowState = WindowState.Minimized;
+        windows.Send(app, TrayIcon.KeySelect);
+        Until(() => app.Window.WindowState == WindowState.Maximized);
+    });
+
+    public static TheoryData<string, string, string> States => new()
+    {
+        { nameof(VoiceState.Starting), nameof(TrayState.Paused), "starting…" },
+        { nameof(VoiceState.Ready), nameof(TrayState.Listening), "listening" },
+        { nameof(VoiceState.CantHear), nameof(TrayState.Wrong), "it can’t hear you" },
+        { nameof(VoiceState.Paused), nameof(TrayState.Paused), "paused" },
+        { nameof(VoiceState.Failed), nameof(TrayState.Wrong), "it didn’t start" },
+    };
+
+    [Theory]
+    [MemberData(nameof(States))]
+    public void The_icon_says_how_it_is_going(string state, string picture, string words) => Live((app, voice, windows, _) =>
+    {
+        voice.Now = voice.Now with { State = state == nameof(VoiceState.Ready) ? VoiceState.Paused : VoiceState.Ready };
+        Stage.Wait();
+        voice.Now = voice.Now with { State = Enum.Parse<VoiceState>(state) };
+        Stage.Wait();
+        Assert.Equal($"{Name}: {words}", windows.Tip);
+        Assert.Equal(Pixels(Enum.Parse<TrayState>(picture), windows.Size), windows.Pixels);
+    });
+
+    [Fact]
+    public void The_icon_follows_the_colours() => Live((_, _, windows, _) =>
+    {
+        var light = windows.Pixels;
+        try
+        {
+            Wpf.App.Theme.Appearance = Appearance.Dark;
+            Assert.NotEqual(light, windows.Pixels);
+            Assert.Equal(Pixels(TrayState.Listening, windows.Size), windows.Pixels);
+        }
+        finally
+        {
+            Wpf.App.Theme.Appearance = Appearance.Light;
+        }
+        Assert.Equal(light, windows.Pixels);
+    });
+
+    [Fact]
+    public void The_menu_opens_and_quits() => Live((app, voice, windows, ended) =>
+    {
+        windows.Choice = "&Open";
+        windows.Send(app, TrayIcon.ContextMenu);
+        Assert.True(app.Window.IsVisible);
+        Assert.Equal(["&Open", "&Pause", "Hide the &bar", "&Quit"], windows.Menu);
+        windows.Choice = null; // Esc
+        windows.Send(app, TrayIcon.ContextMenu);
+        Assert.Empty(ended);
+        windows.Choice = "&Quit";
+        windows.Send(app, TrayIcon.ContextMenu);
+        Until(() => ended.Count > 0);
+        Assert.Equal([true], ended);
+        Assert.Equal("stop", voice.Asked[^1]);
+    });
+
+    [Fact]
+    public void Quit_takes_everything_away_at_once_and_waits_for_the_engine()
+    {
+        var stopping = new TaskCompletionSource();
+        Live((app, voice, windows, ended) =>
+        {
+            app.Open();
+            var about = new Window { Owner = app.Window };
+            about.Show();
+            app.Quit();
+            Assert.False(windows.IsThere);
+            Assert.False(app.Window.IsVisible || about.IsVisible);
+            Assert.Equal("stop", voice.Asked[^1]);
+            app.Open(); // too late
+            Stage.Wait();
+            Assert.False(app.Window.IsVisible);
+            Assert.Empty(ended);
+            stopping.SetResult();
+            Until(() => ended.Count > 0);
+            app.Quit(); // twice
+            Assert.Equal([true], ended);
+        }, stopping.Task);
+    }
+
+    [Fact]
+    public void Quit_ends_the_app_also_when_the_engine_does_not_stop() => Live((app, _, _, ended) =>
+    {
+        app.Quit();
+        Until(() => ended.Count > 0);
+        Assert.Equal([false], ended);
+    }, new TaskCompletionSource().Task);
+
+    /// <summary>Explorer may not be there yet, or start again.</summary>
+    [Fact]
+    public void The_icon_is_offered_again_until_windows_has_it()
+    {
+        using var windows = new FakeWindows { Refuses = true };
+        Wpf.Run(() =>
+        {
+            using var icon = new TrayIcon(() => { }, () => []);
+            icon.Show(TrayState.Listening, "listening");
+            Assert.False(icon.IsThere);
+            windows.Refuses = false;
+            Hands.SendMessage(icon.Handle, RegisterWindowMessage("TaskbarCreated"), 0, 0);
+            Assert.True(icon.IsThere && windows.IsThere);
+            Assert.Equal("listening", windows.Tip);
+
+            // Explorer has forgotten it, and says that it has started.
+            windows.IsThere = false;
+            Hands.SendMessage(icon.Handle, RegisterWindowMessage("TaskbarCreated"), 0, 0);
+            Assert.True(windows.IsThere);
+
+            // It has forgotten it, and nobody said so.
+            windows.IsThere = false;
+            icon.Show(TrayState.Paused, "paused");
+            Assert.True(windows.IsThere);
+            Assert.Equal("paused", windows.Tip);
+        });
+        Assert.False(windows.IsThere);
+    }
+
+    [Theory]
+    [InlineData(ColorSet.Light)]
+    [InlineData(ColorSet.Dark)]
+    [InlineData(ColorSet.HighContrast)]
+    public void The_three_pictures_differ_in_every_size(ColorSet set) => Wpf.Run(() =>
+    {
+        using var colors = new UseColors(set);
+        foreach (var size in (int[])[16, 20, 24, 28, 32, 40, 48, 64])
+        {
+            var all = Enum.GetValues<TrayState>().Select(state => (Picture: TrayPicture.Draw(state, size), Pixels: Pixels(state, size))).ToList();
+            Assert.All(all, p => Assert.Equal((size, size), (p.Picture.PixelWidth, p.Picture.PixelHeight)));
+            // Round corners, and something in the middle.
+            Assert.All(all, p => Assert.Equal(0, p.Pixels[3]));
+            Assert.All(all, p => Assert.Equal(255, p.Pixels[(size / 2 * size + size / 2) * 4 + 3]));
+            // Not only in colour: also where the sign is.
+            var shapes = all.Select(p => string.Concat(p.Pixels.Chunk(4).Select(c => c.SequenceEqual(p.Pixels.Skip((size / 2 * size + 1) * 4).Take(4)) ? '.' : '#'))).ToList();
+            Assert.Equal(3, shapes.Distinct().Count());
+            foreach (var state in Enum.GetValues<TrayState>())
+            {
+                var icon = TrayPicture.Icon(state, size);
+                Assert.NotEqual(0, icon);
+                DestroyIcon(icon);
+            }
+        }
+    });
+
+    private static byte[] Pixels(TrayState state, int size) => Pixels(TrayPicture.Draw(state, size));
+
+    private static byte[] Pixels(BitmapSource picture)
+    {
+        var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+        picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+        return pixels;
+    }
+
+    private static void Live(Action<LiveApp, FakeVoice, FakeWindows, List<bool>> check, Task? stopping = null)
+    {
+        using var windows = new FakeWindows();
+        Wpf.Run(() =>
+        {
+            var voice = new FakeVoice(VoiceState.Ready) { Stopping = stopping ?? Task.CompletedTask };
+            var ended = new List<bool>();
+            var app = new LiveApp(voice, null, ended.Add) { LongestStop = TimeSpan.FromMilliseconds(500) };
+            try
+            {
+                check(app, voice, windows, ended);
+            }
+            finally
+            {
+                app.Quit();
+                app.Window.Close();
+            }
+        });
+    }
+
+    // On the window's thread, which has to go on meanwhile.
+    private static void Until(Func<bool> done)
+    {
+        for (var until = Environment.TickCount64 + 5000; !done(); Thread.Sleep(5))
+        {
+            Assert.True(Environment.TickCount64 < until, "it did not happen within 5 s");
+            Stage.Wait();
+        }
+    }
+
+    /// <summary>Windows' side of the icon: what it shows, and what the user does with it.</summary>
+    private sealed class FakeWindows : IDisposable
+    {
+        private readonly Func<int, TrayIcon.IconData, bool> _ask = TrayIcon.Ask;
+        private readonly Func<nint, int, int, IReadOnlyList<TrayItem>, int> _menu = TrayIcon.ShowMenu;
+
+        public FakeWindows()
+        {
+            TrayIcon.Ask = Asked;
+            TrayIcon.ShowMenu = (_, x, y, items) =>
+            {
+                Assert.Equal((-5, 1700), (x, y)); // a second screen can be left of the first
+                Menu = [.. items.Select(i => i.Words)];
+                return Menu.IndexOf(Choice ?? "") + 1;
+            };
+        }
+
+        public bool Refuses { get; set; }
+
+        public bool IsThere { get; set; }
+
+        public string Tip { get; private set; } = "";
+
+        public List<string> Said { get; } = [];
+
+        public List<string> Menu { get; private set; } = [];
+
+        public string? Choice { get; set; }
+
+        public int Size { get; private set; }
+
+        public byte[] Pixels { get; private set; } = [];
+
+        /// <summary>What Windows sends when the user does something with the icon.</summary>
+        public void Send(LiveApp app, int what)
+        {
+            var place = (nint)((1700 << 16) | (-5 & 0xFFFF));
+            Hands.SendMessage(_window, TrayIcon.FromIcon, place, (1 << 16) | what);
+        }
+
+        private nint _window;
+
+        private bool Asked(int what, TrayIcon.IconData data)
+        {
+            _window = data.Window;
+            if (Refuses) return false;
+            switch (what)
+            {
+                case TrayIcon.Insert when IsThere: return false; // as Windows does
+                case TrayIcon.Insert:
+                    IsThere = true;
+                    break;
+                case TrayIcon.Modify when !IsThere: return false;
+                case TrayIcon.Delete:
+                    IsThere = false;
+                    break;
+            }
+            if (data.Info.Length > 0) Said.Add(data.Info);
+            if (data.Icon == 0) return true;
+            Tip = data.Tip;
+            var picture = Imaging.CreateBitmapSourceFromHIcon(data.Icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            Size = picture.PixelWidth;
+            Pixels = LiveAppTests.Pixels(new FormatConvertedBitmap(picture, System.Windows.Media.PixelFormats.Bgra32, null, 0));
+            return true;
+        }
+
+        public void Dispose() => (TrayIcon.Ask, TrayIcon.ShowMenu) = (_ask, _menu);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "RegisterWindowMessageW", CharSet = CharSet.Unicode)]
+    private static extern int RegisterWindowMessage(string name);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(nint icon);
+}

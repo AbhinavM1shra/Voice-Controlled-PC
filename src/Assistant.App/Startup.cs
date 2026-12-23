@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using Assistant.App.Dialogs;
@@ -20,6 +21,22 @@ public static class Startup
             return 2;
         }
 
+        OneCopy? copy = null;
+        RealVoice? voice = null;
+        if (options is { Screen: null, Pictures: null, Pretend: false })
+        {
+            // Before anything is loaded, so that opening it a second time shows the window at once.
+            copy = OneCopy.First();
+            if (copy is null) return 0;
+            voice = RealVoice.Create(act: !options.NoAct, startModelServer: !options.NoModelServer);
+            if (voice.WhyNot is { } why)
+            {
+                copy.Dispose();
+                MessageBox.Show(why, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                return 1;
+            }
+        }
+
         var app = new App();
         app.Load();
 
@@ -36,8 +53,16 @@ public static class Startup
         if (options.Pretend) return app.Run(new MainWindow(new MainView()));
 
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        new LiveApp(app, RealVoice.Create(act: !options.NoAct, startModelServer: !options.NoModelServer)).Open();
-        return app.Run();
+        new LiveApp(voice!, copy, stopped =>
+        {
+            // Windows ends the model server with this process, however it ends (SlmServer's job).
+            if (stopped) app.Shutdown();
+            else Process.GetCurrentProcess().Kill();
+        }).Open();
+        app.Run();
+        // Also when something in the engine has left a thread behind.
+        Environment.Exit(0);
+        return 0;
     }
 
     private static Window Open(Screen screen) => screen.Draw!() switch

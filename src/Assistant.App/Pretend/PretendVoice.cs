@@ -13,6 +13,12 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
         remove { }
     }
 
+    public void Start()
+    {
+    }
+
+    public Task StopAsync() => Task.CompletedTask;
+
     public void TryAgain()
     {
     }

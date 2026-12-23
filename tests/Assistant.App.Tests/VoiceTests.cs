@@ -129,6 +129,42 @@ public class VoiceTests
         Assert.Equal(EngineState.Stopped, engine.State);
     }
 
+    [Fact]
+    public async Task It_does_not_start_next_to_the_console_and_can_try_again()
+    {
+        var name = "test-" + Guid.NewGuid().ToString("N");
+        using var console = new EngineTurn(EngineProgram.Console, name);
+        Assert.True(console.Take());
+        var voice = new RealVoice(print => Made(print, _ => Task.CompletedTask), new EngineTurn(EngineProgram.App, name));
+        Assert.StartsWith("The voice console is running.", voice.WhyNot);
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Failed);
+        Assert.Equal(voice.WhyNot, voice.Now.Words);
+
+        console.Dispose();
+        voice.TryAgain();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        Assert.False(console.Take()); // now it is the console that has to wait
+        await voice.StopAsync();
+        Assert.True(console.Take());
+    }
+
+    [Fact]
+    public async Task It_waits_for_the_copy_before_it_to_stop()
+    {
+        var name = "test-" + Guid.NewGuid().ToString("N");
+        var before = new EngineTurn(EngineProgram.App, name);
+        Assert.True(before.Take());
+        var voice = new RealVoice(print => Made(print, _ => Task.CompletedTask), new EngineTurn(EngineProgram.App, name));
+        Assert.Null(voice.WhyNot);
+        voice.Start();
+        await Task.Delay(300);
+        Assert.Equal(VoiceState.Starting, voice.Now.State);
+        before.Dispose();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        await voice.StopAsync();
+    }
+
     /// <summary>Rule 5: a window never waits, whatever the engine is busy with.</summary>
     [Fact]
     public async Task Nothing_asked_of_the_engine_makes_the_caller_wait()

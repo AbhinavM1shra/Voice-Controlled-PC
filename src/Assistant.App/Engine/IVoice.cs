@@ -35,6 +35,11 @@ internal interface IVoice
     /// <summary><see cref="Now"/> is another one. Raised on any thread, which must not be made to wait.</summary>
     event Action? Changed;
 
+    void Start();
+
+    /// <summary>Stops the engine, also one that is still starting; done when it has stopped. Nothing starts after this.</summary>
+    Task StopAsync();
+
     /// <summary>Starts again after a start that failed.</summary>
     void TryAgain();
 }

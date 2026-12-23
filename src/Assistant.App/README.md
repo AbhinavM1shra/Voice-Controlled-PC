@@ -18,6 +18,10 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 | `--no-slm-start` | It doesn't start the model server for longer requests |
 | `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
 
+Closing the window only hides it. The app stays near the clock: click its icon to open the window, or right-click it and
+choose Quit. Opening the app a second time shows the window of the first. The app and the voice console can't run
+together, because both want the talk key and the model server's port: the second one says so and ends.
+
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
 ## Look at one screen
@@ -58,6 +62,7 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 | What | Where |
 |---|---|
 | What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), and the one place that uses the engine | [Engine](Engine) |
+| The whole app: its window, its icon, hiding and quitting | [LiveApp.cs](LiveApp.cs), [Tray](Tray) |
 | Everything that is made up: for --pretend, the pictures and the tests, and for the pages that are not connected yet | [Pretend](Pretend) |
 | What the pages show and do | [ViewModels](ViewModels) |
 | The pages of the main window | [Pages](Pages) |

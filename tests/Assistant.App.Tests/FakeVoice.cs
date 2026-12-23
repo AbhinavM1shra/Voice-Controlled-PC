@@ -21,5 +21,16 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public List<string> Asked { get; } = [];
 
+    /// <summary>How long it takes to stop.</summary>
+    public Task Stopping { get; init; } = Task.CompletedTask;
+
+    public void Start() => Asked.Add("start");
+
+    public Task StopAsync()
+    {
+        Asked.Add("stop");
+        return Stopping;
+    }
+
     public void TryAgain() => Asked.Add("try again");
 }
