@@ -72,6 +72,11 @@ internal sealed class LiveSettings
         {
             if (e.PropertyName == nameof(Choice.Selected)) KeepActivity();
         };
+        foreach (var setting in (Setting[])[Shown.UpdateByItself, Shown.CheckForUpdates, Shown.EarlyVersions, Shown.UpdateChecks, Shown.AskBigDownloads]) setting.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(Switch.IsOn) or nameof(Choice.Selected)) UseUpdates();
+        };
+        voice.Updates.Use(_now.Updates);
         // Off deletes the file. When the settings could not be read, that is not what the user has chosen.
         if (_now.KeepsActivity || file.Problem is null) voice.Activity.Keep(_now.KeepsActivity, _now.ActivityDays);
         var window = Dispatcher.CurrentDispatcher;
@@ -230,6 +235,13 @@ internal sealed class LiveSettings
             MicrophoneHears.Nothing => "No sound",
             _ => $"This needs {AppInfo.Name}, and it isn’t running",
         };
+    }
+
+    private void UseUpdates()
+    {
+        var asks = Shown.AskBigDownloads.IsOn;
+        Save(_now with { AsksBigDownloads = asks, Updates = new UpdateWishes(Shown.UpdateByItself.IsOn, int.Parse(Shown.CheckForUpdates.Selected.Id, System.Globalization.CultureInfo.InvariantCulture), Shown.EarlyVersions.IsOn, Shown.UpdateChecks.IsOn, asks) });
+        _voice.Updates.Use(_now.Updates);
     }
 
     private void KeepActivity()

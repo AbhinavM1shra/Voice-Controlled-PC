@@ -94,6 +94,8 @@ internal sealed class RealModels : IModels
 
     public bool CanDownload => _store.CanDownload(VersionOf(ModelOf.Talking));
 
+    public bool IsMetered => Metered.Now();
+
     public ModelNow Of(ModelOf model)
     {
         lock (_gate) return _now[model];

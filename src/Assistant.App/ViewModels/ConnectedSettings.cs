@@ -27,6 +27,7 @@ internal sealed class ConnectedSettings
         TalkKey = new Choice(app.TalkKey);
         (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
         (KeepActivity, DeleteAfter) = (app.KeepActivity, app.DeleteAfter);
+        (UpdateByItself, CheckForUpdates, EarlyVersions, AskBigDownloads) = (app.UpdateByItself, app.CheckForUpdates, app.EarlyVersions, app.AskBigDownloads);
         (Camera, CameraOffWhenAway, PointWithHead, FaceGestures, HandGestures) = (app.Camera, app.CameraOffWhenAway, app.PointWithHead, app.FaceGestures, app.HandGestures);
         (ClickByHolding, Steadiness, Gestures) = (app.ClickByHolding, app.Steadiness, app.Gestures);
         (Dictation, ListsByVoice, ClickThis) = (app.Dictation, app.ListsByVoice, app.ClickThis);
@@ -46,6 +47,8 @@ internal sealed class ConnectedSettings
         LearnNames = new Switch(voice.LearnCorrections);
         StartInTextBoxes = new Switch(voice.StartsInTextBoxes);
         KeepActivity = new Switch(saved.KeepsActivity);
+        (UpdateByItself, EarlyVersions, UpdateChecks, AskBigDownloads) = (new Switch(saved.Updates.ByThemselves), new Switch(saved.Updates.Early), new Switch(saved.Updates.MayAsk), new Switch(saved.AsksBigDownloads));
+        CheckForUpdates = new Choice([.. UpdateWishes.Choices.Zip(HowOften, (hours, words) => ($"{hours}", words))], $"{saved.Updates.EveryHours}");
         DeleteAfter = new Choice([.. AppSettings.ActivityChoices.Select(d => ($"{d}", $"{d} days"))], $"{saved.ActivityDays}") { CanChange = saved.KeepsActivity, Says = saved.KeepsActivity ? "" : OnlyWhenKept };
         Camera = new Choice([("", FrontCamera), .. voice.Camera.Length > 0 ? ((string, string)[])[(voice.Camera, voice.Camera)] : []], voice.Camera);
         (CameraOffWhenAway, PointWithHead, FaceGestures, HandGestures) = (new Switch(voice.CameraOffWhenAway), new Switch(voice.PointWithHead), new Switch(voice.FaceGestures), new Switch(voice.HandGestures));
@@ -79,6 +82,21 @@ internal sealed class ConnectedSettings
     public Switch StartInTextBoxes { get; } = new(false);
 
     public Switch KeepActivity { get; }
+
+    /// <summary>This and the next four are about new versions, of the app and of models.</summary>
+    public Switch UpdateByItself { get; }
+
+    public Choice CheckForUpdates { get; }
+
+    public Switch EarlyVersions { get; }
+
+    /// <summary>On the page Privacy. Off: nothing is ever asked.</summary>
+    public Switch UpdateChecks { get; } = new(true);
+
+    public Switch AskBigDownloads { get; }
+
+    /// <summary>In the order of <see cref="UpdateWishes.Choices"/>.</summary>
+    public static readonly string[] HowOften = ["Every 6 hours", "Once a day", "Once a week"];
 
     /// <summary>How long the list is kept: "30 days".</summary>
     public Choice DeleteAfter { get; }

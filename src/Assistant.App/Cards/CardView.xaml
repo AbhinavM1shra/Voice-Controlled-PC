@@ -1,0 +1,34 @@
+<UserControl x:Class="Assistant.App.Cards.CardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Focusable="False" UseLayoutRounding="True">
+  <t:Card Width="{Binding Width}" Shadow="{DynamicResource Shadow.Dialog}">
+    <t:Stack Gap="{DynamicResource Gap.Cards}">
+      <t:Stack Gap="{DynamicResource Gap.Label}">
+        <TextBlock Style="{DynamicResource Text.Title}" Text="{Binding Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Words}" TextWrapping="Wrap" />
+        <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Says}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" app:Row.IsThere="{Binding HasSays}" />
+      </t:Stack>
+      <t:Repeater Style="{DynamicResource List}" ItemsSource="{Binding Rows}" app:Row.IsThere="{Binding HasRows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
+              <t:Controls>
+                <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding Button.Words}" Command="{Binding Button.Command}" app:NotYet.WithoutCommand="True" app:Row.IsThere="{Binding HasButton}" AutomationProperties.Name="{Binding ButtonName}"
+                        IsEnabled="{Binding DataContext.CanPress, RelativeSource={RelativeSource AncestorType={x:Type t:Card}}}" />
+                <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Note}" app:Row.IsThere="{Binding HasNote}" />
+              </t:Controls>
+            </t:SettingsRow>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </t:Repeater>
+      <CheckBox Style="{DynamicResource TickBox}" Content="{Binding Tick}" IsChecked="{Binding IsTicked}" app:Row.IsThere="{Binding HasTick}" />
+      <t:Buttons HorizontalAlignment="Right">
+        <Button Style="{DynamicResource Button.Secondary}" Content="{Binding Second.Words}" Command="{Binding Second.Command}" app:NotYet.WithoutCommand="True" IsEnabled="{Binding CanPress}" app:Row.IsThere="{Binding HasSecond}" />
+        <Button Style="{DynamicResource Button.Primary}" Content="{Binding Main.Words}" Command="{Binding Main.Command}" app:NotYet.WithoutCommand="True" IsEnabled="{Binding CanPress}" />
+      </t:Buttons>
+    </t:Stack>
+  </t:Card>
+</UserControl>

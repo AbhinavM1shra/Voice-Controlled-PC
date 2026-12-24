@@ -27,10 +27,13 @@ public sealed record GestureChoices(bool Pointing = true)
 
     public bool CameraOffWhenAway { get; init; } = true;
 
+    /// <summary>The camera is wanted, and its models are not on this PC.</summary>
+    public bool IsMissing { get; init; }
+
     internal LaneChoices ForTheLane => new(Pointing)
     {
         Head = Head, Face = Face, Hands = Hands, On = On.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal), Dwell = ClickByHolding,
-        Steadiness = Math.Clamp(Steadiness, 0, 100) / 100.0, Camera = Camera.Length > 0 ? Camera : null, OffWhenAway = CameraOffWhenAway,
+        Steadiness = Math.Clamp(Steadiness, 0, 100) / 100.0, Camera = Camera.Length > 0 ? Camera : null, OffWhenAway = CameraOffWhenAway, IsMissing = IsMissing,
     };
 }
 

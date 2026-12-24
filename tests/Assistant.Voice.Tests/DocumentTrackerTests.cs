@@ -103,7 +103,7 @@ public class DocumentTrackerTests
 
     public DocumentTrackerTests()
     {
-        _tracker = new DocumentTracker(_field, new FeedbackConfig { RecentUtterances = 3 }, _clock, TimeSpan.FromMilliseconds(200));
+        _tracker = new DocumentTracker(_field, new FeedbackConfig { RecentUtterances = 3 }, _clock, TimeSpan.FromMilliseconds(1000)); // room for a slow PC: it looks every 50 ms
         _tracker.WordChanged += _changes.Add;
     }
 

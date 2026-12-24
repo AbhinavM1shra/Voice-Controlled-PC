@@ -4,6 +4,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Assistant.App.Cards;
 using Assistant.App.Dialogs;
 using Assistant.App.Pretend;
 using Assistant.App.Screens;
@@ -88,7 +89,7 @@ public class SettingsTests
             // "Cancel" and "Save" close their window, and "Open home" closes set-up. Those have tests of their own.
             if ((stage.View is DialogView && item.Name is "Button / Cancel" or "Button / Save") || item.Name == "Button / Open home") continue;
             Assert.Equal(1, opened.Count + tips.Count + (Page(stage) is { } page && page != name ? 1 : 0));
-            if (item.Opens is { } link && ScreenList.Find(link)!.IsBuilt && stage.View is not DialogView) Assert.Equal(link, opened.SingleOrDefault() ?? Page(stage));
+            if (item.Opens is { } link && ScreenList.Find(link)!.IsBuilt && stage.View is not (DialogView or CardSheet)) Assert.Equal(link, opened.SingleOrDefault() ?? Page(stage));
             else Assert.Empty(opened);
         }
         stage.Dispose();

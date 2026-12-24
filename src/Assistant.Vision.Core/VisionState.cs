@@ -37,6 +37,9 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
     /// <summary>The same in the app, which has a switch for it.</summary>
     public const string OffInApp = "Face and hands is off. You can turn it on in Features.";
 
+    /// <summary>In the app, when it is on and its models are not on this PC.</summary>
+    public const string MissingInApp = "Face and hands isn’t installed. You can find it in Features.";
+
     /// <summary>In the app, when the head doesn't move the pointer.</summary>
     public const string HeadOffInApp = "Pointing with your head is off. You can turn it on in Face and hands.";
 
@@ -58,7 +61,7 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
     public VisionReply Apply(VisionCommand command)
     {
         // The app's answers: nobody there knows what --gesture is.
-        if (Flag is { Choices: not null, Camera: false }) return new(OffInApp, false, true);
+        if (Flag is { Choices: { } choices, Camera: false }) return new(choices.IsMissing ? MissingInApp : OffInApp, false, true);
         if (_headChosen == false && command is VisionCommand.PointerOn or VisionCommand.PointerOff or VisionCommand.Recenter or VisionCommand.DwellOn
             || Flag is { Choices: not null, Head: false } && command == VisionCommand.Calibrate) return new(HeadOffInApp, false, true);
         switch (command)

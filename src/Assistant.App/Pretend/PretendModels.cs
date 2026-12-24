@@ -7,6 +7,8 @@ internal sealed class PretendModels : IModels
 {
     public bool CanDownload => false;
 
+    public bool IsMetered => false;
+
     public ModelNow Of(ModelOf model) => new(false, false, 0, null);
 
     public string Folder => "";

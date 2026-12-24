@@ -36,9 +36,17 @@ public static class Startup
             copy = options.Beside ? null : OneCopy.First();
             if (copy is null && !options.Beside) return 0;
             var folder = OwnPlaces.Use(options.UserFolder);
-            if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
             settings = SettingsFile.Open(options.Settings ?? Path.Combine(folder, SettingsFile.Name));
-            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside);
+            // Before anything else is made: another version may take over.
+            RealUpdates? updates = null;
+            // Not next to another copy: the installer would end that one.
+            if (OwnPlaces.IsInstalled && !options.Beside)
+            {
+                updates = RealUpdates.OfThisCopy(options.UpdatesFrom, args, out var goBackTo);
+                if (RealUpdates.GoesToAnother(updates, settings.Start.Updates.ByThemselves, goBackTo)) return 0;
+            }
+            if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
+            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside, updates);
             if (voice.WhyNot is { } why)
             {
                 copy?.Dispose();

@@ -23,6 +23,12 @@ internal sealed record AppSettings
     /// <summary>What <see cref="ActivityDays"/> can be.</summary>
     public static IReadOnlyList<int> ActivityChoices { get; } = [7, 30, 90];
 
+    /// <summary>What to do with new versions of the app.</summary>
+    public UpdateWishes Updates { get; init; } = new();
+
+    /// <summary>Ask before a large download, and before any while the internet has a limit.</summary>
+    public bool AsksBigDownloads { get; init; } = true;
+
     /// <summary>The user has been told that closing the window leaves the app on.</summary>
     public bool KnowsTheIcon { get; init; }
 }

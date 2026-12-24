@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using Assistant.App.Dialogs;
 using Assistant.App.Screens;
+using Assistant.App.Cards;
 using Assistant.App.SetUp;
 using Assistant.App.ViewModels;
 
@@ -26,6 +27,12 @@ internal static class Hands
     public static List<LayoutItem> Inside(string name)
     {
         var items = LayoutFile.Read(name);
+        // Of the screens about updates only the card is ours: the window behind it is an example, and the bar above it is the partner's.
+        if (name.StartsWith("updates/", StringComparison.Ordinal))
+        {
+            var card = items.FindIndex(i => i.Depth == 1 && i.Rest.Contains("Shadow.Dialog", StringComparison.Ordinal));
+            return [.. items.Skip(card).Take(1), .. items.Skip(card + 1).TakeWhile(i => i.Depth > 1)];
+        }
         // The first file of a kind has the title bar; the others say that it is the same. Home's is tested with the main window.
         return items.Any(i => i is { Name: "Title bar" } && !i.Rest.StartsWith("the same as", StringComparison.Ordinal)) && name != MainView.Home
             ? [.. items] : [.. items.SkipWhile(i => i.Name != "Page")];
@@ -54,6 +61,7 @@ internal static class Hands
         MainView view => new MainWindow(view),
         SetUpView view => new SetUpWindow(view),
         DialogView view => new DialogWindow(name, view),
+        CardSheet sheet => new CardWindow((CardViewModel)sheet.View.DataContext, wasAsked: true),
         var other => throw new ArgumentException($"{name} is a {other.GetType().Name}"),
     };
 

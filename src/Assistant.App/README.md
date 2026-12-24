@@ -106,6 +106,17 @@ who try new versions early. It is not signed yet: `-SignTemplate` in the script 
 
 Velopack starts the program with options of its own when it installs, updates or removes it. [Startup.cs](Startup.cs) answers them first of all, and only in an installed copy.
 
+### New versions of the app
+
+The windows know them only as [IUpdates](Engine/IUpdates.cs); [RealUpdates](Engine/RealUpdates.cs) does it, with Velopack behind [UpdatePackages.cs](Engine/UpdatePackages.cs).
+There is no address yet: `UpdatePlace.Ours` is the one place for it. Until then the page Updates says "Coming later" and nothing is ever asked. To try it, an installed
+copy can take new versions from a folder on this PC, and from nowhere else: `--updates-from logs\setup\releases`.
+
+It looks at the start and as often as the page says, gets a new version quietly, and installs it at the next start; "Restart now" does it at once. It never restarts by
+itself: after three days it asks once. What a version has to say is in [WhatsNew.md](WhatsNew.md). The package of the version before is kept: when a new version has not
+come up twice, the third start puts the old one back and says so. That needs the new version to get as far as [Startup.cs](Startup.cs): one that ends before that can't do it.
+What is remembered for that is in `updates.json`, next to your settings.
+
 Only an installed copy can start with Windows. It still never runs together with a copy from the repository or with the voice console: all of them want
 the talk key.
 
@@ -116,6 +127,8 @@ They are all in `%LOCALAPPDATA%\VoiceAccess` (an installed copy: see above), on 
 | File | What is in it |
 |---|---|
 | `settings.json` | What you set on the pages. Nothing that was said |
+| `settings.v1.json` | Your settings as an older version of the app had left them. A newer one makes this copy before it changes them |
+| `updates.json` | Which version ran last, which one waits, and when it was looked. Only in an installed copy |
 | `setup.json` | How far you got in set-up, and what you wanted to have |
 | `profile.json` | Your name and profile ID, and what 600,000 rounds of a slow hash make of your password. Never the password. It keeps your words apart from other people's: anyone who can use your Windows account can still open these files |
 | `vocabulary.json` * | Your words, what they sound like, and whether they were learned |

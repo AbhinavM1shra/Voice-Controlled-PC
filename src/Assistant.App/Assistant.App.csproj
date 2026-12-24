@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- Only in a published copy: it says to AppFolders that this one is installed. -->
     <None Include="installed.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="Always" />
+    <!-- What the card after an update says. The installer has it, too. -->
+    <None Include="WhatsNew.md" CopyToOutputDirectory="Never" CopyToPublishDirectory="Always" />
   </ItemGroup>
 
   <ItemGroup>

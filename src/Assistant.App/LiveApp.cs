@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using Assistant.App.Cards;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Saved;
@@ -54,6 +55,117 @@ internal sealed class LiveApp
         if (_copy is not null) _copy.Opened += () => ours.BeginInvoke(Open);
         _voice.OpenAsked += () => ours.BeginInvoke(Open);
         if (_voice.SetUp is { } people) people.Profile.Changed += () => ours.BeginInvoke(OnProfile);
+        Updates.Changed += () => ours.BeginInvoke(OnUpdates);
+        Updates.RestartAsked += RestartToUpdate;
+        _voice.Models.Changed += () => ours.BeginInvoke(OnModels);
+    }
+
+    // ---- New versions ----------------------------------------------------------------------------------------
+
+    private IUpdates Updates => _voice.Updates;
+
+    private DispatcherTimer? _minute;
+    private CardWindow? _card;
+    private string? _toldOf, _toldMessage;
+    private bool _restarting, _toldOfModel;
+
+    internal CardWindow? Card => _card;
+
+    /// <summary>So long after the start the app is there and works: a version that ends before that has not started.</summary>
+    public TimeSpan UpAfter { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>"Updating…" stays so long on the bar before the bar goes, too.</summary>
+    public TimeSpan ReadingTime { get; init; } = TimeSpan.FromSeconds(1.5);
+
+    // Once, when there is a window or the icon.
+    private void WatchUpdates()
+    {
+        if (_minute is not null) return;
+        _minute = new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => OnMinute(), _window.Dispatcher);
+        _minute.Start();
+        OnMinute();
+        var up = new DispatcherTimer(DispatcherPriority.Background, _window.Dispatcher) { Interval = UpAfter };
+        up.Tick += (_, _) =>
+        {
+            up.Stop();
+            if (_quitting) return;
+            Updates.Started();
+            TellWhatHappened();
+        };
+        up.Start();
+    }
+
+    private void OnMinute()
+    {
+        if (_quitting) return;
+        _ = Updates.TickAsync();
+        // Never in the way of something: the next minute will do.
+        if (_setUp is null && _card is null && !_voice.IsBusy && Updates.Now is { State: UpdateState.Ready, Version: var version } && Updates.AsksToRestart()) ShowCard(UpdateCards.Restart(version, Updates.AskRestart));
+    }
+
+    /// <summary>After an update: what is new, or that it had to go back.</summary>
+    private void TellWhatHappened()
+    {
+        // Somebody who sets it up doesn't know the version before.
+        if (_setUp is not null || MustSignIn) return;
+        if (Updates.WentBackFrom is { } bad) ShowCard(UpdateCards.WentBack(AppInfo.Version, bad, "Save a report", SaveReport, Updates.Seen));
+        else if (Updates.WhatsNew is { } news) ShowCard(UpdateCards.WhatsNew(AppInfo.Version, [UpdateCards.FreeUp, .. news], Updates.Seen));
+    }
+
+    private void SaveReport()
+    {
+        Updates.Seen();
+        OpenAt("settings/10-updates");
+    }
+
+    private void ShowCard(CardViewModel card)
+    {
+        var window = _card = new CardWindow(card, wasAsked: false);
+        window.Closed += (_, _) => _card = null;
+        Windows.Show(window);
+    }
+
+    // The status bar has no buttons for these words: they are on the page Updates and in the icon's menu.
+    private void OnUpdates()
+    {
+        if (_quitting) return;
+        if (Updates.Now is { State: UpdateState.Ready, Version: var version } && _toldOf != version)
+        {
+            _toldOf = version;
+            _voice.ShowWords($"Version {version} is ready. {UpdateWords.Ready}");
+        }
+        if (Updates.Message is { } message && _toldMessage != message.Id)
+        {
+            _toldMessage = message.Id;
+            _voice.ShowWords($"{message.Title}. {message.Text}");
+        }
+    }
+
+    private void OnModels()
+    {
+        if (_quitting || _toldOfModel) return;
+        var longer = ((ModelOf[])[ModelOf.LongerRequests, ModelOf.LongerRequestsSmaller]).Any(m => _voice.Models.Of(m) is { IsHere: false, Getting.State: GetState.Running });
+        if (!longer || !_voice.Models.Of(ModelOf.Talking).IsHere) return;
+        _toldOfModel = true;
+        _voice.ShowWords("Getting longer requests ready. Short commands work now");
+    }
+
+    /// <summary>
+    /// The user wants the new version now. First everything that is being said, done, typed or asked comes to its end; then the engine stops, with the
+    /// microphone, the camera and the model server, and the settings are saved. Only then the installer begins: it waits until this program has ended.
+    /// </summary>
+    private async void RestartToUpdate()
+    {
+        if (_quitting || _restarting || Updates.Now is not { State: UpdateState.Ready, Version: var version }) return;
+        _restarting = true;
+        while (_voice.IsBusy) await Task.Delay(100);
+        _voice.ShowWords($"Updating to version {version}. It comes back by itself in a moment");
+        await Task.Delay(ReadingTime);
+        if (_quitting) return;
+        var stopped = Leave();
+        var inTime = await Task.WhenAny(stopped, Task.Delay(LongestStop)) == stopped;
+        if (!Updates.InstallNow()) Updates.StartAgain();
+        _end(inTime);
     }
 
     /// <summary>Set-up doesn't open by itself, also when it is not finished. For tests.</summary>
@@ -72,6 +184,7 @@ internal sealed class LiveApp
         if (_quitting || _started || MustSignIn && _voice.SetUp is { Progress.IsFinished: true }) return;
         _started = true;
         _voice.Start();
+        WatchUpdates();
     }
 
     /// <summary>The set-up window has to be there, and not the main one: nobody is signed in, or set-up was never finished and is offered once.</summary>
@@ -149,6 +262,7 @@ internal sealed class LiveApp
     {
         // Nobody has signed in, and there is no window that would hold back what is said.
         if (!MustSignIn) StartVoice();
+        WatchUpdates();
     }
 
     /// <summary>Shows the window, in front of all others.</summary>
@@ -184,6 +298,9 @@ internal sealed class LiveApp
     private Task Leave()
     {
         _quitting = true;
+        _minute?.Stop();
+        // It was up, however short that was.
+        if (_window.IsVisible || _setUp is not null) Updates.Started();
         RememberPlace();
         // Whoever opens the app again from here on gets a new one.
         _copy?.Dispose();
@@ -193,7 +310,7 @@ internal sealed class LiveApp
         _wake.Dispose();
         _tray.Dispose();
         foreach (var window in Application.Current.Windows.Cast<Window>().ToList()) window.Hide();
-        return Task.WhenAll(_voice.StopAsync(), _settings.Saved);
+        return Task.WhenAll(_voice.StopAsync(), _settings.Saved, Updates.Saved);
     }
 
     /// <summary>
@@ -248,13 +365,29 @@ internal sealed class LiveApp
         _tray.Say($"{AppInfo.Name} is still {(State.HasFailed ? "open" : "on")}. Open or quit it from its icon near the clock.");
     }
 
+    /// <summary>For the tests: Windows draws it.</summary>
+    internal IReadOnlyList<TrayItem> MenuNow => Menu();
+
     private IReadOnlyList<TrayItem> Menu() =>
     [
         new("&Open", Open),
         new("&" + State.PauseName, () => State.PauseOrResume.Execute(null), State.IsRunning),
         new(State.BarName.Replace("bar", "&bar", StringComparison.Ordinal), () => State.ShowOrHideBar.Execute(null), State.IsRunning),
+        // What the bar has said, with its button.
+        .. Updates.Now.State == UpdateState.Ready ? (TrayItem[])[new($"&Restart to version {Updates.Now.Version}", Updates.AskRestart, !_restarting)] : [],
+        .. Updates.Message is { } message ? (TrayItem[])[new($"O&K: {message.Title}", Updates.ReadMessage)] : [],
+        .. NeedsFace ? (TrayItem[])[new("&Add face and hands", () => OpenAt("settings/03-features"))] : [],
         new("&Quit", Quit),
     ];
+
+    /// <summary>It is on, and its models are not on this PC.</summary>
+    private bool NeedsFace => _settings.Shown.FaceAndHands.IsOn && !_voice.Models.Of(ModelOf.FaceAndHands).IsHere;
+
+    private void OpenAt(string page)
+    {
+        Open();
+        _window.View.Shell.Open(page);
+    }
 
     private void OnColorsChanged(object? sender, EventArgs e) => _tray.Draw();
 

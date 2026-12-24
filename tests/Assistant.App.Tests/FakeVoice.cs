@@ -56,6 +56,15 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
         public void Dispose() => voice.Practises = null;
     }
 
+    public bool IsBusy { get; set; }
+
+    /// <summary>What was to be on the status bar.</summary>
+    public List<string> Words { get; } = [];
+
+    public void ShowWords(string words) => Words.Add(words);
+
+    public IUpdates Updates { get; init; } = new NoUpdates();
+
     public bool Acts { get; set; } = true;
 
     /// <summary>The settings on the pages, for tests of set-up.</summary>

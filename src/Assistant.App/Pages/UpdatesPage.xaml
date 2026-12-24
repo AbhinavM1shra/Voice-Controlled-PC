@@ -6,28 +6,36 @@
                 xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
                 Title="Updates">
   <t:Stack Gap="{DynamicResource Gap.Page}">
-    <t:Card app:Later.IsHidden="True">
+    <t:Card app:Row.IsThere="{Binding CanUpdate}">
       <t:Controls Gap="{DynamicResource Gap.Cards}">
-        <t:Icon Style="{DynamicResource Icon40}" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" />
+        <t:Icon Style="{DynamicResource Icon40}" Data="{DynamicResource Icon.CheckCircleFilled}" Foreground="{DynamicResource Brush.Status.Success}" app:Row.IsThere="{Binding IsUpToDate}" />
+        <t:Icon Style="{DynamicResource Icon40}" Data="{DynamicResource Icon.Update}" Foreground="{DynamicResource Brush.Status.Info}" app:Row.IsThere="{Binding IsNotUpToDate}" />
         <t:Stack t:Stack.Fill="True" Gap="{DynamicResource Gap.Lines}">
-          <TextBlock Style="{DynamicResource Text.Title}" Text="You’re up to date" AutomationProperties.HeadingLevel="Level2" />
+          <TextBlock Style="{DynamicResource Text.Title}" Text="{Binding UpdateTitle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" />
           <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Version}" TextWrapping="Wrap" />
         </t:Stack>
-        <Button Style="{DynamicResource Button.Primary}" Content="Check now" app:NotYet.Tip="True" />
+        <Button Style="{DynamicResource Button.Primary}" Content="{Binding UpdateButton}" app:NotYet.WithoutCommand="True" Command="{Binding DoUpdate}" app:Row.CanChange="{Binding CanPressUpdate}" />
       </t:Controls>
+    </t:Card>
+    <t:Card Title="From the developers" app:Row.IsThere="{Binding HasMessage}">
+      <t:RowList>
+        <t:SettingsRow Title="{Binding MessageTitle}" app:Later.Works="True" Help="{Binding MessageText}">
+          <Button Style="{DynamicResource Button.SecondarySmall}" Content="OK" Command="{Binding ReadMessage}" />
+        </t:SettingsRow>
+      </t:RowList>
     </t:Card>
     <t:Columns>
       <t:Column>
         <t:Card Title="App">
           <t:RowList>
-            <t:SettingsRow Title="Update automatically" Help="Downloads quietly and installs next time it starts">
-              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding UpdateByItself.IsOn}" />
+            <t:SettingsRow Title="Update automatically" app:Later.Works="True" Help="Downloads quietly and installs next time it starts" app:Row.Says="{Binding UpdateByItself.Says}">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding UpdateByItself.IsOn}" app:Row.CanChange="{Binding UpdateByItself.CanChange}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Check for updates" Help="Also checks each time it starts">
-              <ComboBox Width="{DynamicResource Size.DropDownMedium}" ItemsSource="{Binding CheckForUpdates.Options}" SelectedItem="{Binding CheckForUpdates.Selected}" />
+            <t:SettingsRow Title="Check for updates" app:Later.Works="True" Help="Also checks each time it starts" app:Row.Says="{Binding CheckForUpdates.Says}">
+              <ComboBox Width="{DynamicResource Size.DropDownMedium}" ItemsSource="{Binding CheckForUpdates.Options}" SelectedItem="{Binding CheckForUpdates.Selected}" app:Row.CanChange="{Binding CheckForUpdates.CanChange}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Try new versions early" Help="They may have more problems">
-              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding EarlyVersions.IsOn}" />
+            <t:SettingsRow Title="Try new versions early" app:Later.Works="True" Help="They may have more problems" app:Row.Says="{Binding EarlyVersions.Says}">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding EarlyVersions.IsOn}" app:Row.CanChange="{Binding EarlyVersions.CanChange}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>
@@ -36,8 +44,11 @@
             <t:SettingsRow Title="Speech and longer requests" app:Later.IsHidden="True" Help="Up to date">
               <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding ModelsSize}" />
             </t:SettingsRow>
-            <t:SettingsRow Title="Ask before big downloads" Help="Anything over 100 MB, or when your internet is limited">
-              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding AskBigDownloads.IsOn}" />
+            <t:SettingsRow Title="Face and hands isn’t installed" app:Later.Works="True" Help="It is on, and its models are not on this PC" app:Row.IsThere="{Binding NeedsFace}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add" app:Go.To="settings/03-features" />
+            </t:SettingsRow>
+            <t:SettingsRow Title="Ask before big downloads" app:Later.Works="True" Help="Anything over 100 MB, or when your internet is limited" app:Row.Says="{Binding AskBigDownloads.Says}">
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding AskBigDownloads.IsOn}" app:Row.CanChange="{Binding AskBigDownloads.CanChange}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

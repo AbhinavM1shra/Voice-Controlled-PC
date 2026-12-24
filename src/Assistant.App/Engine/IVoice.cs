@@ -245,6 +245,15 @@ internal interface IVoice
     /// </summary>
     IDisposable Practise(IPractises who);
 
+    /// <summary>Something is being said, done, typed or asked right now.</summary>
+    bool IsBusy { get; }
+
+    /// <summary>Shows these words on the status bar for a moment, when it is there.</summary>
+    void ShowWords(string words);
+
+    /// <summary>New versions of the app.</summary>
+    IUpdates Updates { get; }
+
     /// <summary>It really does what is said. False with --no-act.</summary>
     bool Acts { get; }
 

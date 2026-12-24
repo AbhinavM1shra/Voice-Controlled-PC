@@ -40,6 +40,8 @@ public sealed class SavedTests : IDisposable
         },
         Window = new WindowPlace(-1200, 40, 1500, 900, 150, true),
         KnowsTheIcon = true,
+        Updates = new UpdateWishes(ByThemselves: false, EveryHours: 168, Early: true, MayAsk: false, AsksWhenMetered: false),
+        AsksBigDownloads = false,
     };
 
     // ---- The file -------------------------------------------------------------------------------
@@ -57,7 +59,7 @@ public sealed class SavedTests : IDisposable
         Assert.Equal(Others, SettingsFile.Open(Path.Combine(_folder, "new", "settings.json")).Start);
         // Nothing is left of the way it was written, and it is text that a person can read.
         Assert.Equal(["settings.json"], Directory.EnumerateFiles(Path.Combine(_folder, "new")).Select(Path.GetFileName));
-        Assert.Contains("\n  \"version\": 1", File.ReadAllText(Path.Combine(_folder, "new", "settings.json")));
+        Assert.Contains("\n  \"version\": 2", File.ReadAllText(Path.Combine(_folder, "new", "settings.json")));
     }
 
     [Theory]
@@ -93,6 +95,32 @@ public sealed class SavedTests : IDisposable
         await file.Saved;
         var all = JsonNode.Parse(File.ReadAllText(File_))!;
         Assert.Equal((7, "F9", "Light", "left", -1200), ((int)all["version"]!, (string)all["newKey"]!, (string)all["appearance"]!, (string)all["window"]!["screen"]!, (int)all["window"]!["x"]!));
+    }
+
+    /// <summary>For whoever goes back to an older app: its file is still there as it was.</summary>
+    [Theory]
+    [InlineData("""{ "version": 1, "handsFree": true, "steadiness": 40 }""")]
+    [InlineData("""{ "handsFree": true, "steadiness": 40 }""")] // the very first ones had no number
+    public async Task A_file_of_an_older_app_is_copied_before_it_is_changed(string old)
+    {
+        File.WriteAllText(File_, old);
+        var copy = Path.Combine(_folder, "settings.v1.json");
+        var file = SettingsFile.Open(File_);
+        Assert.Equal((true, 40), (file.Start.Voice.HandsFree, file.Start.Voice.Steadiness));
+        Assert.False(File.Exists(copy)); // nothing was changed yet
+        file.Save(file.Start with { KnowsTheIcon = true });
+        await file.Saved;
+        file.Save(file.Start with { KeepsActivity = true });
+        await file.Saved;
+        Assert.Equal(old, File.ReadAllText(copy));
+        Assert.Equal(2, (int)JsonNode.Parse(File.ReadAllText(File_))!["version"]!);
+        // A file of this version has nothing to keep, and a copy that is there stays.
+        File.WriteAllText(copy, "mine");
+        file = SettingsFile.Open(File_);
+        file.Save(Others);
+        await file.Saved;
+        Assert.Equal("mine", File.ReadAllText(copy));
+        Assert.Equal(2, Directory.EnumerateFiles(_folder).Count());
     }
 
     [Fact]

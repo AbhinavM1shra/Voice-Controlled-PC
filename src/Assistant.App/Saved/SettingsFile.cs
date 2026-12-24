@@ -12,8 +12,11 @@ namespace Assistant.App.Saved;
 /// </summary>
 internal sealed class SettingsFile
 {
-    /// <summary>The version this app writes. A file that has a higher one keeps it.</summary>
-    public const int Version = 1;
+    /// <summary>
+    /// The version this app writes; 2 since 24 Dec 2026, with the settings about new versions of the app. A file that has a higher one keeps it. Before
+    /// one with a lower one is changed, a copy of it is made, for whoever goes back to an older app: "settings.v1.json".
+    /// </summary>
+    public const int Version = 2;
 
     private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true };
 
@@ -24,6 +27,7 @@ internal sealed class SettingsFile
     private readonly string? _startProblem;
     private string? _next;
     private string? _saveProblem;
+    private int? _older;
 
     private SettingsFile(string path)
     {
@@ -38,6 +42,7 @@ internal sealed class SettingsFile
             {
                 _all = Parse(text);
                 Start = Read(_all);
+                _older = (Number(_all, "version") ?? 1) is var version && version < Version ? version : null;
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
             {
@@ -99,6 +104,17 @@ internal sealed class SettingsFile
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             // First a new file, whole and on the disk, and then it takes the place of the old one in one step: whenever this
             // ends, there is one whole file.
+            if (_older is { } older && File.Exists(_path))
+            {
+                var copy = Path.Combine(Path.GetDirectoryName(_path)!, $"{Path.GetFileNameWithoutExtension(_path)}.v{older}.json");
+                // The first one is the one to keep.
+                if (!File.Exists(copy)) Patiently(() =>
+                {
+                    File.Copy(_path, copy);
+                    return true;
+                });
+                _older = null;
+            }
             var fresh = _path + ".new";
             using (var file = new FileStream(fresh, FileMode.Create, FileAccess.Write))
             {
@@ -176,6 +192,13 @@ internal sealed class SettingsFile
             Window = all["window"] is JsonObject w && Number(w, "x") is { } x && Number(w, "y") is { } y && Number(w, "width") is { } width and > 0 && Number(w, "height") is { } height and > 0
                 ? new WindowPlace(x, y, width, height, Number(w, "percent") is { } percent and >= 50 and <= 1000 ? percent : 100, Bool(w, "maximised", false)) : null,
             KnowsTheIcon = Bool(all, "knowsTheIcon", first.KnowsTheIcon),
+            Updates = new UpdateWishes(
+                ByThemselves: Bool(all, "updateByItself", first.Updates.ByThemselves),
+                EveryHours: Number(all, "checkForUpdatesHours") is { } hours && UpdateWishes.Choices.Contains(hours) ? hours : first.Updates.EveryHours,
+                Early: Bool(all, "earlyVersions", first.Updates.Early),
+                MayAsk: Bool(all, "updateChecks", first.Updates.MayAsk),
+                AsksWhenMetered: Bool(all, "askBigDownloads", first.AsksBigDownloads)),
+            AsksBigDownloads = Bool(all, "askBigDownloads", first.AsksBigDownloads),
             KeepsActivity = Bool(all, "keepActivity", first.KeepsActivity),
             ActivityDays = Number(all, "activityDays") is { } days && AppSettings.ActivityChoices.Contains(days) ? days : first.ActivityDays,
         };
@@ -210,6 +233,11 @@ internal sealed class SettingsFile
         all["camera"] = settings.Voice.Camera;
         all["cameraOffWhenAway"] = settings.Voice.CameraOffWhenAway;
         all["knowsTheIcon"] = settings.KnowsTheIcon;
+        all["updateByItself"] = settings.Updates.ByThemselves;
+        all["checkForUpdatesHours"] = settings.Updates.EveryHours;
+        all["earlyVersions"] = settings.Updates.Early;
+        all["updateChecks"] = settings.Updates.MayAsk;
+        all["askBigDownloads"] = settings.AsksBigDownloads;
         all["keepActivity"] = settings.KeepsActivity;
         all["activityDays"] = settings.ActivityDays;
         if (settings.Window is not { } window) return;

@@ -92,6 +92,29 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
         }, new FakeVoice(VoiceState.Ready) { Models = models });
     }
 
+    /// <summary>"Ask before big downloads": over 100 MB, or any while the internet has a limit. Off: never.</summary>
+    [Theory]
+    [InlineData(true, false, true, "get LongerRequests")]
+    [InlineData(true, true, true, "get LongerRequests anyway|get FaceAndHands anyway")]
+    [InlineData(false, true, false, "get LongerRequests anyway|get FaceAndHands anyway")]
+    public void A_large_download_is_asked_about_and_so_is_any_with_a_limit(bool asks, bool metered, bool large, string asked)
+    {
+        var models = new FakeModels { IsMetered = metered };
+        var questions = new List<string>();
+        Page((page, _) =>
+        {
+            foreach (var row in (string[])["Longer requests", "Face and hands"])
+            {
+                var before = models.Asked.Count;
+                Answering(true, () => Click(ButtonIn(page, row)));
+                Assert.True(models.Asked.Count == before + 1);
+            }
+        }, new FakeVoice(VoiceState.Ready) { Models = models }, opened: (_, live) => live.Shown.AskBigDownloads.IsOn = asks);
+        Assert.StartsWith(asked.Split('|')[0], models.Asked[0], StringComparison.Ordinal);
+        Assert.Equal(metered ? "get FaceAndHands anyway" : "get FaceAndHands", models.Asked[1]);
+        Assert.Equal(large, asks);
+    }
+
     /// <summary>There is no place to download from yet: a model can come from a folder, for example on a USB stick, with the same progress and pause.</summary>
     [Fact]
     public void A_missing_model_comes_from_a_folder()

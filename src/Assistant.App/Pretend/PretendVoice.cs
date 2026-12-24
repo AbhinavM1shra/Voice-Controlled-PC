@@ -35,6 +35,14 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IDisposable Practise(IPractises who) => throw new NotSupportedException();
 
+    public bool IsBusy => false;
+
+    public void ShowWords(string words)
+    {
+    }
+
+    public IUpdates Updates { get; } = new NoUpdates();
+
     public bool Acts => false;
 
     public IStartUp? StartUp => null;

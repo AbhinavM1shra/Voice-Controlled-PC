@@ -28,8 +28,11 @@
           <t:SettingsRow Title="Web searches" app:Later.Works="True" Help="Opens your browser when you ask for one">
             <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Only when you ask" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Update checks" Help="Asks if there’s a new version. No voice or text is sent">
-            <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:Go.To="settings/10-updates" />
+          <t:SettingsRow Title="Update checks" app:Later.Works="True" Help="Asks if there’s a new version. No voice or text is sent" app:Row.Says="{Binding UpdateChecks.Says}">
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Change" app:Go.To="settings/10-updates" app:Row.IsThere="{Binding IsPretend}" />
+              <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding UpdateChecks.IsOn}" app:Row.CanChange="{Binding UpdateChecks.CanChange}" app:Row.IsThere="{Binding IsReal}" />
+            </t:Controls>
           </t:SettingsRow>
         </t:RowList>
       </t:Card>

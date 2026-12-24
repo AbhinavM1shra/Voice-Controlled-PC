@@ -49,7 +49,7 @@ internal sealed class ShellViewModel : Observable
             [
                 new("Permissions", "settings/08-permissions", "Icon.Shield", () => Part(new PermissionsPage { DataContext = new PermissionsViewModel(app, voice.Permissions) })),
                 new("Privacy", "settings/09-privacy", "Icon.Lock", () => Part(new PrivacyPage { DataContext = new PrivacyViewModel(app, settings, voice, live) })),
-                new("Updates", "settings/10-updates", "Icon.Update", () => Part(new UpdatesPage { DataContext = new UpdatesViewModel(app, isReal ? voice : null) })),
+                new("Updates", "settings/10-updates", "Icon.Update", () => Part(new UpdatesPage { DataContext = new UpdatesViewModel(app, isReal ? voice : null, settings) })),
             ]),
         ];
         SetUpAt = screen =>

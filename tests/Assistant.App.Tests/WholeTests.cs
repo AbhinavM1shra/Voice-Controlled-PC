@@ -58,7 +58,8 @@ public partial class WholeTests
     {
         var wrong = new List<string>();
         var (links, later) = (0, 0);
-        var built = LayoutFile.Names.Where(n => ScreenList.Find(n)!.IsBuilt).ToList();
+        // The cards' buttons close them or do something, which UpdatePagesTests looks at.
+        var built = LayoutFile.Names.Where(n => ScreenList.Find(n)!.IsBuilt && !n.StartsWith("updates/", StringComparison.Ordinal)).ToList();
         foreach (var name in built)
         {
             var items = LayoutFile.Read(name).Where(i => i.Rest.Contains("CLICK opens", StringComparison.Ordinal)).ToList();

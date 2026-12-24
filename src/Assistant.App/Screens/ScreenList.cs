@@ -1,4 +1,5 @@
 using System.Windows;
+using Assistant.App.Cards;
 using Assistant.App.Dialogs;
 using Assistant.App.Pretend;
 using Assistant.App.SetUp;
@@ -85,11 +86,11 @@ internal static class ScreenList
 
         Update("updates/01-update-ready"),
         Update("updates/02-updating"),
-        Update("updates/03-whats-new"),
-        Update("updates/04-better-model-ready"),
+        Update("updates/03-whats-new", () => new CardSheet(UpdateCards.PretendNews())),
+        Update("updates/04-better-model-ready", () => new CardSheet(UpdateCards.PretendModel())),
         Update("updates/05-still-downloading"),
-        Update("updates/06-couldnt-check-for-updates"),
-        Update("updates/07-update-went-wrong"),
+        Update("updates/06-couldnt-check-for-updates", () => new CardSheet(UpdateCards.PretendNoAnswer())),
+        Update("updates/07-update-went-wrong", () => new CardSheet(UpdateCards.PretendWentBack())),
         Update("updates/08-message-from-the-developers"),
         Update("updates/09-feature-not-installed"),
         Update("updates/10-free-up-space"),

@@ -30,6 +30,9 @@ public class ScreenTests
         Assert.Equal(new Options(NoAct: true, UserFolder: "x", Beside: true), Options.Parse(["--beside", "--no-act", "--user-folder", "x"]));
         Assert.Equal("http://127.0.0.1:5000", Options.Parse(["--models-from", "http://127.0.0.1:5000"]).ModelsFrom);
         foreach (var address in (string[])["http://example.com/", "file:///C:/x", "nonsense"]) Assert.NotNull(Options.Parse(["--models-from", address]).Error);
+        // New versions from a folder on this PC, and from nowhere else.
+        Assert.Equal(new Options(UpdatesFrom: Path.GetTempPath()), Options.Parse(["--updates-from", Path.GetTempPath()]));
+        foreach (var place in (string[])["https://example.com/", @"\\server\share", @"C:\not\there"]) Assert.NotNull(Options.Parse(["--updates-from", place]).Error);
         Assert.Equal(new Options(Pretend: true), Options.Parse(["--pretend"]));
         Assert.Equal(new Options(UserFolder: "me"), Options.Parse(["--user-folder", "me"]));
 #if DEBUG

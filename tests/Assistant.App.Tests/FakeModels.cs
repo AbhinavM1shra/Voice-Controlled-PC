@@ -22,6 +22,8 @@ internal sealed class FakeModels(bool canDownload = true) : IModels
 
     public bool CanDownload => canDownload;
 
+    public bool IsMetered { get; set; }
+
     public ModelNow Of(ModelOf model) => _now[model];
 
     /// <summary>One is another thing now.</summary>

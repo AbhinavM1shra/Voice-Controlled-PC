@@ -1305,7 +1305,7 @@ public sealed class VoiceSession : IAsyncDisposable
         if (_vision is null)
         {
             entry["gesture_off"] = true;
-            var off = Options.Gesture.Choices is null ? Assistant.Vision.VisionState.OffNotice : Assistant.Vision.VisionState.OffInApp;
+            var off = Options.Gestures is not { } chosen ? Assistant.Vision.VisionState.OffNotice : chosen.IsMissing ? Assistant.Vision.VisionState.MissingInApp : Assistant.Vision.VisionState.OffInApp;
             Print($"  Vision: {id} is a gesture command. {off}");
             _bar?.Notice(speech.UtteranceId, off, warning: true);
         }
@@ -2105,6 +2105,9 @@ public sealed class VoiceSession : IAsyncDisposable
             .SelectMany(c => c.Patterns)
             .Any(p => TextNorm.Simplify(p.Text) == said);
     }
+
+    /// <summary>Words of the app's own on the bar for a moment, when it is there. They don't bring it back.</summary>
+    public void Tell(string words) => _bar?.Notice(Volatile.Read(ref _lastUtteranceId), words, hold: TimeSpan.FromSeconds(8));
 
     /// <summary>
     /// The bar's mode buttons. On the session's worker, in order with speech: Part 2's state follows

@@ -595,8 +595,13 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         var missing = Wanted.Zip(WantedModels, (w, m) => (w.Feature.IsHere, Model: m)).Where(w => !w.IsHere).Select(w => w.Model).ToList();
         if (missing.Count == 0 || !models.CanDownload) return to;
         if (_pc is { } pc && (pc.Talking.OnlySpace || LongerRequests.IsOn && pc.LongerRequests.OnlySpace)) return Problems + "04-not-enough-space";
-        if (Inside() is { } from && !ModelWords.MayGet(from, missing.Sum(m => ModelWords.Missing(models.Of(m))))) return null;
-        foreach (var model in missing) models.Get(model);
+        var metered = false;
+        if (Inside() is { } from)
+        {
+            if (ModelWords.MayGet(from, models, missing.Sum(m => ModelWords.Missing(models.Of(m))), Settings.AskBigDownloads) is not { } may) return null;
+            metered = may;
+        }
+        foreach (var model in missing) models.Get(model, metered);
         return to;
     }
 

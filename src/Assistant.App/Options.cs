@@ -1,3 +1,4 @@
+using Assistant.App.Engine;
 using Assistant.App.Screens;
 
 namespace Assistant.App;
@@ -15,10 +16,11 @@ namespace Assistant.App;
 /// <param name="InBackground">--in-background: Windows has started it, so it opens no window: it is near the clock.</param>
 /// <param name="Beside">--beside: also while another copy runs. For tests, so only with --no-act and --user-folder.</param>
 /// <param name="ModelsFrom">--models-from: an address on this PC to download models from, to try it with a server of one's own.</param>
+/// <param name="UpdatesFrom">--updates-from: a folder on this PC to take new versions from, to try that. Only an installed copy can.</param>
 /// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
 /// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
@@ -27,6 +29,7 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                       --skip-set-up                don't open set-up by itself
                       --beside                     also while another copy runs; for tests, with --no-act and --user-folder
                       --models-from <address>      download models from this address, which has to be on this PC; for tests
+                      --updates-from <folder>      take new versions from this folder on this PC; for tests, in an installed copy
                       --in-background              no window, only the icon near the clock
                       --settings <file>            keep the settings in this file
                       --user-folder <folder>       keep the settings, words and all other files of the user in this folder
@@ -90,6 +93,11 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--models-from" when Uri.TryCreate(value, UriKind.Absolute, out var from) && from is { IsLoopback: true, Scheme: "http" or "https" }:
                     options = options with { ModelsFrom = value };
                     break;
+                case "--updates-from" when value is not null && UpdatePlace.IsFolderHere(value):
+                    options = options with { UpdatesFrom = value };
+                    break;
+                case "--updates-from" when value is not null:
+                    return new Options(Error: "--updates-from needs a folder on this PC that is there.");
 #if DEBUG
                 case "--play" when value is not null:
                     options = options with { Play = value };
@@ -100,7 +108,7 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--scale" when int.TryParse(value, out var percent) && percent is >= 100 and <= 400:
                     options = options with { Percent = percent };
                     break;
-                case "--screen" or "--screens" or "--settings" or "--user-folder" or "--models-from":
+                case "--screen" or "--screens" or "--settings" or "--user-folder" or "--models-from" or "--updates-from":
                     return new Options(Error: $"{option} needs a value.");
                 case "--scale":
                     return new Options(Error: "--scale needs a number from 100 to 400.");

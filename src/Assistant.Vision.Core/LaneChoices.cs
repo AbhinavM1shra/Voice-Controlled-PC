@@ -12,6 +12,9 @@ public sealed record LaneChoices(bool Pointing = true)
 
     public bool Hands { get; init; } = true;
 
+    /// <summary>The user wants the camera to be used, and its models are not on this PC.</summary>
+    public bool IsMissing { get; init; }
+
     /// <summary>The gestures that are on, by their names in <see cref="Gestures"/>; null: all.</summary>
     public IReadOnlySet<string>? On { get; init; }
 

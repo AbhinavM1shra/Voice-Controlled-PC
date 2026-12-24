@@ -57,6 +57,9 @@ internal interface IModels
     /// <summary>There is a place to download from. Not yet (24 Dec 2026): then what is missing is "Coming later".</summary>
     bool CanDownload { get; }
 
+    /// <summary>The internet costs money or has a limit, as Windows knows it.</summary>
+    bool IsMetered { get; }
+
     /// <summary>What it was at the last <see cref="Changed"/>.</summary>
     ModelNow Of(ModelOf model);
 

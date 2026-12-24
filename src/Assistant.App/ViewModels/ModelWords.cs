@@ -46,9 +46,18 @@ internal static class ModelWords
         { } time => string.Create(CultureInfo.InvariantCulture, $", about {time.TotalHours:0} hours left"),
     };
 
-    /// <summary>The user's yes to a large download; a small one needs none.</summary>
-    public static bool MayGet(DependencyObject from, long bytes) =>
-        bytes <= AskFrom || AskView.Ask(from, $"Download {FeaturesViewModel.Size(bytes)}?", "You can pause it, and use everything else meanwhile. It only downloads once.", "Download");
+    /// <summary>
+    /// The user's yes to a large download, or to any while the internet has a limit. Null: no. Else whether it may also use such internet: they have
+    /// said yes to that, or don't want to be asked ("Ask before big downloads").
+    /// </summary>
+    public static bool? MayGet(DependencyObject from, IModels models, long bytes, Switch asks)
+    {
+        if (!asks.IsOn) return true;
+        var isMetered = models.IsMetered;
+        if (bytes <= AskFrom && !isMetered) return false;
+        return AskView.Ask(from, $"Download {FeaturesViewModel.Size(bytes)}?", isMetered ? "Windows says that your internet has a limit or costs money now. You can pause it at any time."
+            : "You can pause it, and use everything else meanwhile. It only downloads once.", "Download") ? isMetered : null;
+    }
 
     /// <summary>As long as there is no place to download from, a model that is missing can come from a folder.</summary>
     public const string FromFolder = "Get from a folder";

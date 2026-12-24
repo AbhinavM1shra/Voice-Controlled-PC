@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Assistant.App.Cards;
 using Assistant.App.Dialogs;
 using Assistant.App.Engine;
 using Assistant.App.Pretend;
@@ -376,7 +377,8 @@ internal sealed class FeaturesViewModel : Observable
                 _models.Get(model, alsoMetered: true);
                 break;
             default:
-                if (now.Getting is not null || ModelWords.MayGet(from, ModelWords.Missing(now))) _models.Get(model);
+                if (now.Getting is not null) _models.Get(model, alsoMetered: !_settings.AskBigDownloads.IsOn);
+                else if (ModelWords.MayGet(from, _models, ModelWords.Missing(now), _settings.AskBigDownloads) is { } metered) _models.Get(model, metered);
                 break;
         }
     }
@@ -432,8 +434,8 @@ internal sealed class FeaturesViewModel : Observable
     {
         var to = _version.Selected == _version.Options[0] ? ModelOf.LongerRequestsSmaller : ModelOf.LongerRequests;
         ShowVersion();
-        if (to == Longer || Inside() is not { } from || !ModelWords.MayGet(from, ModelWords.Missing(_models.Of(to)))) return;
-        _models.SwitchTo(to);
+        if (to == Longer || Inside() is not { } from || ModelWords.MayGet(from, _models, ModelWords.Missing(_models.Of(to)), _settings.AskBigDownloads) is not { } metered) return;
+        _models.SwitchTo(to, metered);
     }
 
     /// <summary>Something on the page, for the question before a download.</summary>
@@ -570,6 +572,8 @@ internal sealed class PrivacyViewModel : Observable
     public PrivacyViewModel(PretendApp app, ConnectedSettings settings, IVoice voice, LiveSettings? live)
     {
         (_app, _settings, _live) = (app, settings, live);
+        // As long as there is nothing to ask, the switch would promise something.
+        UpdateChecks = live is not null && !voice.Updates.CanUpdate ? new Switch(false) { CanChange = false, Says = Later.Words } : settings.UpdateChecks;
         if (live is null) return;
         SaveCopy = new RelayCommand(async () =>
         {
@@ -584,6 +588,14 @@ internal sealed class PrivacyViewModel : Observable
             ForgetSays = await voice.ForgetEverythingAsync() ?? "All of it is gone";
         });
     }
+
+    /// <summary>Off: nothing is ever asked about new versions.</summary>
+    public Switch UpdateChecks { get; }
+
+    /// <summary>In the design there is a button that opens the page Updates.</summary>
+    public bool IsPretend => _live is null;
+
+    public bool IsReal => !IsPretend;
 
     /// <summary>The same setting as on the page Activity.</summary>
     public Choice DeleteAfter => _settings.DeleteAfter;
@@ -622,10 +634,13 @@ internal sealed class UpdatesViewModel : Observable
     private string _reportSays = "";
 
     /// <param name="voice">The real engine; null with pretend data.</param>
-    public UpdatesViewModel(PretendApp app, IVoice? voice = null)
+    /// <param name="settings">The real settings, with that engine.</param>
+    public UpdatesViewModel(PretendApp app, IVoice? voice = null, ConnectedSettings? settings = null)
     {
         (this.app, isReal) = (app, voice is not null);
         if (voice is null) return;
+        (_updates, _models, _settings) = (voice.Updates, voice.Models, settings);
+        Connect(voice, settings!);
         SaveReport = new RelayCommand(async () =>
         {
             if (Files.Save("Save a report", $"{AppInfo.Name} report {DateTime.Now:yyyy-MM-dd}", "Zip file|*.zip") is not { } to) return;
@@ -650,17 +665,143 @@ internal sealed class UpdatesViewModel : Observable
 
     public string AboutHelp => isReal ? $"Version {AppInfo.Version}, languages and licences" : "Version, languages and licences";
 
-    public string Version => $"Version {app.Version}. {app.LastCheck}";
+    // ---- New versions of the app --------------------------------------------------------------------------
 
-    public Switch UpdateByItself => app.UpdateByItself;
+    private readonly IUpdates? _updates;
+    private readonly ConnectedSettings? _settings;
 
-    public Choice CheckForUpdates => app.CheckForUpdates;
+    /// <summary>There is a place where new versions come from. Not yet (24 Dec 2026): then the rows say "Coming later".</summary>
+    public bool CanUpdate => !isReal || _updates!.CanUpdate;
 
-    public Switch EarlyVersions => app.EarlyVersions;
+    private UpdateNow Now => _updates?.Now ?? new UpdateNow(UpdateState.UpToDate);
+
+    private bool IsOff => _settings is { UpdateChecks.IsOn: false };
+
+    /// <summary>The picture is a tick. False: the arrow of an update.</summary>
+    public bool IsUpToDate => Now.State is UpdateState.UpToDate or UpdateState.Unknown && !IsOff;
+
+    public bool IsNotUpToDate => !IsUpToDate;
+
+    public string UpdateTitle => !isReal ? "You’re up to date" : UpdateWords.Title(Now, IsOff);
+
+    /// <summary>The version, and when it was looked the last time; or what there is to say about the new one.</summary>
+    public string Version => !isReal ? $"Version {app.Version}. {app.LastCheck}" : UpdateWords.Help(Now, IsOff, _settings!.UpdateByItself.IsOn, DateTimeOffset.Now);
+
+    public string UpdateButton => UpdateWords.Button(Now);
+
+    public bool CanPressUpdate => !IsOff && Now.State is not (UpdateState.Looking or UpdateState.Getting);
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? DoUpdate { get; private set; }
+
+    public Switch UpdateByItself => isReal && !CanUpdate ? LaterSwitch : _settings?.UpdateByItself ?? app.UpdateByItself;
+
+    public Choice CheckForUpdates => isReal && !CanUpdate ? LaterChoice : _settings?.CheckForUpdates ?? app.CheckForUpdates;
+
+    public Switch EarlyVersions => isReal && !CanUpdate ? LaterSwitch : _settings?.EarlyVersions ?? app.EarlyVersions;
+
+    /// <summary>It counts for models, too.</summary>
+    public Switch AskBigDownloads => isReal && !CanUpdate && _models?.CanDownload != true ? LaterSwitch : _settings?.AskBigDownloads ?? app.AskBigDownloads;
+
+    // What is not connected must not look as if it was on.
+    private static Switch LaterSwitch { get; } = new(false) { CanChange = false, Says = Later.Words };
+
+    private static Choice LaterChoice { get; } = new(ConnectedSettings.HowOften) { CanChange = false, Says = Later.Words };
+
+    // ---- The words that the design has on the status bar, with their buttons ---------------------------------
+
+    public bool HasMessage => _updates?.Message is not null;
+
+    public string MessageTitle => _updates?.Message?.Title ?? "";
+
+    public string MessageText => _updates?.Message?.Text ?? "";
+
+    public ICommand? ReadMessage { get; private set; }
+
+    /// <summary>Face and hands is on, and its models are not on this PC.</summary>
+    public bool NeedsFace => _settings is { FaceAndHands.IsOn: true } && _models?.Of(ModelOf.FaceAndHands).IsHere == false;
 
     public string ModelsSize => app.ModelsUsed;
 
-    public Switch AskBigDownloads => app.AskBigDownloads;
+    private readonly IModels? _models;
+
+    /// <summary>Something on the page, for a card that opens over it.</summary>
+    public Action<CardViewModel> ShowCard { get; set; } = card => Windows.Show(new CardWindow(card, wasAsked: true));
+
+    private void Connect(IVoice voice, ConnectedSettings settings)
+    {
+        DoUpdate = new RelayCommand(() => _ = PressedAsync());
+        ReadMessage = new RelayCommand(voice.Updates.ReadMessage);
+        var window = Dispatcher.CurrentDispatcher;
+        voice.Updates.Changed += () => window.BeginInvoke(() => Changed(""));
+        voice.Models.Changed += () => window.BeginInvoke(() => Changed(""));
+        foreach (var setting in (Setting[])[settings.UpdateChecks, settings.UpdateByItself, settings.FaceAndHands]) setting.PropertyChanged += (_, _) => Changed("");
+    }
+
+    private async Task PressedAsync()
+    {
+        switch (Now.State)
+        {
+            case UpdateState.Ready:
+                _updates!.AskRestart();
+                break;
+            case UpdateState.There:
+                await _updates!.GetAsync();
+                break;
+            default:
+                await _updates!.CheckAsync();
+                break;
+        }
+        if (Now.State == UpdateState.NoAnswer) ShowCard(UpdateCards.NoAnswer(() => _ = PressedAsync()));
+    }
+}
+
+/// <summary>What the page Updates and the status bar say about a new version. The same words everywhere.</summary>
+internal static class UpdateWords
+{
+    public static string Title(UpdateNow now, bool isOff) => now.State switch
+    {
+        UpdateState.Ready => $"Version {now.Version} is ready",
+        _ when isOff => "Update checks are off",
+        UpdateState.Looking => "Looking for a new version…",
+        UpdateState.There => $"Version {now.Version} is there",
+        UpdateState.Getting => $"Getting version {now.Version}",
+        UpdateState.NoAnswer => "Couldn’t check for updates",
+        UpdateState.Unknown => $"Version {AppInfo.Version}",
+        _ => "You’re up to date",
+    };
+
+    public static string Help(UpdateNow now, bool isOff, bool byThemselves, DateTimeOffset at) => now.State switch
+    {
+        UpdateState.Ready => byThemselves ? Ready : "It installs when you restart it here",
+        _ when isOff => "You can turn them on in Privacy",
+        UpdateState.Getting => $"{now.Percent}% done. You can go on using it",
+        UpdateState.There => $"You have version {AppInfo.Version}",
+        UpdateState.NoAnswer => $"Version {AppInfo.Version} still works, and it’ll try again by itself",
+        UpdateState.Unknown => "It has not looked for a new one yet",
+        UpdateState.Looking => $"You have version {AppInfo.Version}",
+        _ => $"Version {AppInfo.Version}. {Looked(now.Looked, at)}",
+    };
+
+    /// <summary>Screen 01 of the design.</summary>
+    public const string Ready = "It installs next time you start";
+
+    public static string Button(UpdateNow now) => now.State switch
+    {
+        UpdateState.Ready => "Restart now",
+        UpdateState.There => "Get it",
+        UpdateState.NoAnswer => "Try again",
+        _ => "Check now",
+    };
+
+    /// <summary>"Checked today at 11:40 am"</summary>
+    internal static string Looked(DateTimeOffset? looked, DateTimeOffset at)
+    {
+        if (looked is not { } then) return "Not checked yet";
+        then = then.ToOffset(at.Offset);
+        var time = then.ToString("h:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant();
+        return then.Date == at.Date ? $"Checked today at {time}" : then.Date == at.Date.AddDays(-1) ? $"Checked yesterday at {time}" : string.Create(CultureInfo.InvariantCulture, $"Checked on {then:d MMMM}");
+    }
 }
 
 /// <summary>Your profile: who is signed in, and how.</summary>

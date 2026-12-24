@@ -71,7 +71,8 @@ internal sealed class RealVoice : IVoice
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
     /// <param name="play">A recording, or a folder with some, that it hears instead of the microphone. For tests.</param>
     /// <param name="folder">Where the user's own files are.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false)
+    /// <param name="updates">New versions; null: this copy is not installed.</param>
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false, IUpdates? updates = null)
     {
         var played = play is null ? null : PlayedFiles.Open(play, playRound);
         RealVoice voice = null!;
@@ -84,6 +85,7 @@ internal sealed class RealVoice : IVoice
         voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             SettingsFile = settingsFile,
+            Updates = updates ?? new NoUpdates(),
             SetUp = SetUpParts.In(folder, () => store.Disk),
             Parts = new RealParts(store),
             Models = new RealModels(store, () => voice.LetGoAsync()),
@@ -108,7 +110,7 @@ internal sealed class RealVoice : IVoice
         // Without its models it can't start; it does when they have arrived.
         if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s), Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
             Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
@@ -203,6 +205,16 @@ internal sealed class RealVoice : IVoice
 
     /// <summary>Whether something is going on that a new start would cut off. The tests say it themselves.</summary>
     internal Func<VoiceEngine, bool> IsBusy { get; init; } = engine => engine.IsBusy;
+
+    bool IVoice.IsBusy => _engine.State == EngineState.Ready && IsBusy(_engine);
+
+    public IUpdates Updates { get; init; } = new NoUpdates();
+
+    public void ShowWords(string words) => Do(() =>
+    {
+        _engine.Tell(words);
+        return Task.CompletedTask;
+    });
 
     public VoiceNow Now { get; private set; }
 

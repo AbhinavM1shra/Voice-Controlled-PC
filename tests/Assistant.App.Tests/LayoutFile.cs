@@ -32,7 +32,7 @@ internal static partial class LayoutFile
         return new Size(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
     }
 
-    public static IReadOnlyList<LayoutItem> Read(string name)
+    public static List<LayoutItem> Read(string name)
     {
         var items = new List<LayoutItem>();
         foreach (var line in Lines(name))
