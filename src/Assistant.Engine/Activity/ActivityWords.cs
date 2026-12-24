@@ -41,6 +41,7 @@ public static class ActivityWords
     private static string Plan(Intent intent) => intent.Action switch
     {
         _ when IsTyping(intent) => $"Type {Count(intent)}",
+        _ when Assistant.Act.Safety.SafetyGate.IsQuitHost(intent) => BarFeed.Title(intent),
         IntentAction.CloseWindow => $"Close {Window(intent, "")}",
         IntentAction.MinimizeWindow => $"Minimize {Window(intent, "")}",
         IntentAction.MaximizeWindow => $"Maximize {Window(intent, "")}",
@@ -56,6 +57,7 @@ public static class ActivityWords
         {
             IntentAction.OpenApp or IntentAction.Open => $"Opened {App(intent) ?? "Settings"}",
             IntentAction.SwitchApp => $"Switched to {App(intent)}",
+            _ when Assistant.Act.Safety.SafetyGate.IsQuitHost(intent) => BarFeed.Title(intent),
             IntentAction.CloseWindow => $"Closed {Window(intent, app)}",
             IntentAction.MinimizeWindow => $"Minimized {Window(intent, app)}",
             IntentAction.MaximizeWindow => $"Maximized {Window(intent, app)}",

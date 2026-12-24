@@ -190,6 +190,7 @@ public sealed partial class BarFeed(AppClock clock)
     public static string Title(Intent intent)
     {
         if (intent.Kind == IntentKind.Dictation || intent.Action == IntentAction.TypeText) return $"Type “{Shorten(Arg(intent, "text") ?? "")}”";
+        if (Assistant.Act.Safety.SafetyGate.IsQuitHost(intent)) return $"Quit {Arg(intent, "app")}";
         if (FormatOrListTitle(intent) is { } own) return own; // their target is just the focused field
         var name = intent.Target?.Name ?? Capitalise(Arg(intent, "app"));
         var verb = intent.Action switch
@@ -316,7 +317,9 @@ public sealed partial class BarFeed(AppClock clock)
                 }
                 var more = result.Say?.Args["plan_steps"] is JsonValue steps && steps.TryGetValue<int>(out var n) && n > 1
                     ? $", then {n - 1} more step{(n == 2 ? "" : "s")}" : "";
-                Emit(new UserNotice(now, NoticeKind.Question, $"{step.Title}{more}? Say yes or no.{typeIt}") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
+                var goesOff = result.Say?.Args["reason"] is JsonValue quits && quits.TryGetValue<string>(out var q) && q == Assistant.Act.Safety.GateReasons.QuitHost
+                    ? " The microphone and camera go off." : "";
+                Emit(new UserNotice(now, NoticeKind.Question, $"{step.Title}{more}?{goesOff} Say yes or no.{typeIt}") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
                 SayWhatItAsks(result);
                 return;
             }

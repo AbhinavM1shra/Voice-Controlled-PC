@@ -168,6 +168,23 @@ public class BarFactsTests
         TMs = 1000, UtteranceId = 7, Text = text, Confidence = 0.9, Words = [], Activation = Contracts.Activation.PushToTalk, EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 800, LatencyMs = 100, Model = "test",
     };
 
+    /// <summary>"Quit voice control": what it asks, whatever app is in front, and what becomes of a no.</summary>
+    [Fact]
+    public async Task Quitting_says_what_goes_off()
+    {
+        var quit = Make(IntentAction.CloseWindow, new JsonObject { ["app"] = "Voice control", [Assistant.Act.Safety.SafetyGate.QuitHostArg] = true });
+        var say = new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["reason"] = Assistant.Act.Safety.GateReasons.QuitHost, ["name"] = "Voice control" });
+        var rig = new Rig(intent => Result(intent, ActionStatus.NeedsConfirm, say: say));
+        rig.Feed.ThumbsUpAnswers = VoiceSession.ThumbsUpAnswers;
+        rig.Feed.Front("Word");
+        await rig.Bus.Publish(quit);
+        var asks = Assert.Single(rig.Got.OfType<Asks>());
+        Assert.Equal((AskWhy.Quit, "Quit Voice control", true), (asks.Why, asks.Does, asks.NeedsVoice));
+        Assert.Equal("Quit Voice control? The microphone and camera go off. Say yes or no.", Assert.Single(rig.Got.OfType<VoicePc.Execution.UserNotice>()).Text);
+        Assert.Equal((DidKind.Declined, "Voice control stays on"), Short(Of(quit, ActionStatus.Dropped, say: new SayMessage(SayKeys.ConfirmRejected, []))));
+        Assert.Equal("Quit Voice control", Of(quit, ActionStatus.Done)!.Words);
+    }
+
     private static ModeDecision Decision(Mode mode) => new()
     {
         TMs = 1000, UtteranceId = 7, SnapshotId = 900, Mode = mode, NormalizedText = "", Checks = new ModeChecks(true, true, true, true), DictationStyle = DictationStyle.Clean,

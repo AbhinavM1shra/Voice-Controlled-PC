@@ -71,6 +71,7 @@ public sealed partial class BarFeed
         Emit(_asked = new Asks(Now(), result.UtteranceId, result.IntentId, reason switch
         {
             Assistant.Act.Safety.GateReasons.CloseWindow => AskWhy.CloseWindow,
+            Assistant.Act.Safety.GateReasons.QuitHost => AskWhy.Quit,
             Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys => AskWhy.Risky,
             Assistant.Act.Safety.GateReasons.NearCommand => AskWhy.DidYouMean,
             Assistant.Act.Safety.GateReasons.TypeOrDo when !NoDictation => AskWhy.DoOrType,
@@ -193,7 +194,8 @@ public sealed partial class BarFeed
     private static string NothingWas(Intent intent)
     {
         var name = intent.Target?.Name ?? "";
-        return intent.Action == IntentAction.CloseWindow ? "Nothing was closed"
+        return Assistant.Act.Safety.SafetyGate.IsQuitHost(intent) ? $"{Arg(intent, "app")} stays on"
+            : intent.Action == IntentAction.CloseWindow ? "Nothing was closed"
             : ActivityWords.IsTyping(intent) ? "Nothing was typed"
             : name.Contains("send", StringComparison.OrdinalIgnoreCase) ? "Nothing was sent"
             : name.Contains("delete", StringComparison.OrdinalIgnoreCase) || intent.Action == IntentAction.Delete ? "Nothing was deleted"

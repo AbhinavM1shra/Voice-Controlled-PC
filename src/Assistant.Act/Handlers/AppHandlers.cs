@@ -239,6 +239,22 @@ internal sealed class HostWindowHandler(ActPlatform platform) : OsHandler(platfo
 }
 
 /// <summary>
+/// "Quit voice control" (24 Dec 2026): a close_window for the program all this runs in. It doesn't matter which window is in front, so nothing about that is
+/// checked. The program quits by itself, as from its own menu; this answers before that. Any other close goes on as before.
+/// </summary>
+public sealed class QuitHostHandler(ActPlatform platform, IActionHandler other) : IActionHandler
+{
+    public Task<ActOutcome> ExecuteAsync(ActContext context, CancellationToken cancel)
+    {
+        if (!Safety.SafetyGate.IsQuitHost(context.Intent)) return other.ExecuteAsync(context, cancel);
+        if (platform.Host?.Quit is not { } quit) return Task.FromResult(ActOutcome.Failed(ActionErrors.NotChanged, Say.Name(SayKeys.FailedNotChanged, platform.Host?.Name ?? "")));
+        context.Note("this program was asked to quit");
+        quit();
+        return Task.FromResult(ActOutcome.Done(ExecMethod.Internal, null));
+    }
+}
+
+/// <summary>
 /// switch_app: finds the app's top-level window (app table, else process name, else title),
 /// restores it if minimized, brings it to the front and checks GetForegroundWindow.
 /// </summary>

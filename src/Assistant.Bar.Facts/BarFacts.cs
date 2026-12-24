@@ -22,6 +22,9 @@ public enum AskWhy
     Risky,
     CloseWindow,
 
+    /// <summary>The program itself quits, with the microphone and the camera.</summary>
+    Quit,
+
     /// <summary>It is not sure that it heard right.</summary>
     Unsure,
 

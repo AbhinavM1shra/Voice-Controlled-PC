@@ -43,6 +43,8 @@ public static class GateReasons
     /// to type it. Added 2026-12-21 (talk and act).
     /// </summary>
     public const string WrittenText = "written_text";
+    /// <summary>"Quit voice control": this program itself, and with it the microphone and the camera. Always asks. Added 2026-12-24.</summary>
+    public const string QuitHost = "quit_host";
     /// <summary>Dropped: kind none.</summary>
     public const string KindNone = "kind_none";
     /// <summary>Dropped: below <see cref="SafetyOptions.AskAt"/>.</summary>
@@ -166,6 +168,7 @@ public sealed class SafetyGate
     public string? RiskOf(Intent intent)
     {
         if (intent.Kind != IntentKind.Command) return null;
+        if (IsQuitHost(intent)) return GateReasons.QuitHost;
         if (IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
         if (intent.Args[NearHeardArg] is not null) return GateReasons.NearCommand;
         if (intent.Action == IntentAction.TypeText && IsFlag(intent, ConfirmTextArg)) return GateReasons.WrittenText;
@@ -219,6 +222,11 @@ public sealed class SafetyGate
 
     /// <summary>The intent arg Understand sets on a step planned after the plan was read out (SlmEscalation.AddedArg).</summary>
     public const string AddedStepArg = "plan_added";
+
+    /// <summary>The intent arg on a close_window that means the program all this runs in, whatever window is in front.</summary>
+    public const string QuitHostArg = "quit_host";
+
+    public static bool IsQuitHost(Intent intent) => intent.Action == IntentAction.CloseWindow && IsFlag(intent, QuitHostArg);
 
     private static bool IsFlag(Intent intent, string arg) => intent.Args[arg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 

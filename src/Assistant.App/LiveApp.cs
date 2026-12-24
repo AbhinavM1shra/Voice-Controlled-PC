@@ -61,6 +61,7 @@ internal sealed class LiveApp
             _voice.Tell(AppNoteKind.AlreadyOpen);
         });
         _voice.OpenAsked += () => ours.BeginInvoke(Open);
+        _voice.QuitAsked += () => ours.BeginInvoke(Quit);
         if (_voice.SetUp is { } people) people.Profile.Changed += () => ours.BeginInvoke(OnProfile);
         Updates.Changed += () => ours.BeginInvoke(OnUpdates);
         Updates.RestartAsked += RestartToUpdate;
@@ -407,6 +408,13 @@ internal sealed class LiveApp
     {
         RememberPlace();
         _window.Hide();
+        // Every time: a camera that goes on without a window is not what anybody expects (24 Dec 2026).
+        if (_voice.Now.Camera == true)
+        {
+            _settings.KnowsTheIcon = true;
+            _tray.Say($"{AppInfo.Name} is still on, and so is the camera. Quit it from its icon near the clock.");
+            return;
+        }
         if (_settings.KnowsTheIcon) return;
         _settings.KnowsTheIcon = true;
         _tray.Say($"{AppInfo.Name} is still {(State.HasFailed ? "open" : "on")}. Open or quit it from its icon near the clock.");
@@ -420,6 +428,7 @@ internal sealed class LiveApp
         new("&Open", Open),
         new("&" + State.PauseName, () => State.PauseOrResume.Execute(null), State.IsRunning),
         new(State.BarName.Replace("bar", "&bar", StringComparison.Ordinal), () => State.ShowOrHideBar.Execute(null), State.IsRunning),
+        .. _voice.Now.Camera is { } camera ? (TrayItem[])[new($"Turn the &camera {(camera ? "off" : "on")}", () => _voice.TurnCamera(!camera))] : [],
         // What the bar has said, with its button.
         .. Updates.Now.State == UpdateState.Ready ? (TrayItem[])[new($"&Restart to version {Updates.Now.Version}", Updates.AskRestart, !_restarting)] : [],
         .. Updates.Message is { } message ? (TrayItem[])[new($"O&K: {message.Title}", Updates.ReadMessage)] : [],
@@ -463,6 +472,6 @@ internal sealed class LiveApp
         };
         // It hasn't been started, or was paused, and would say so for ever.
         if (MustSignIn) (state, words) = (TrayState.Paused, "sign in to use it");
-        _tray.Show(state, $"{AppInfo.Name}: {words}");
+        _tray.Show(state, $"{AppInfo.Name}: {words}{(State.Now.Camera == true ? ", camera on" : "")}");
     }
 }

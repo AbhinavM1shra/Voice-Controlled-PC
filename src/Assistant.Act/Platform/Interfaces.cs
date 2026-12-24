@@ -120,6 +120,9 @@ public sealed record TopWindow(nint Handle, int ProcessId, string ProcessName, s
 /// </param>
 public sealed record HostProgram(string Name, Action Show, Func<nint, HostControl?>? Read = null)
 {
+    /// <summary>Asks it to quit, as its own menu does, with everything that belongs to it. Returns at once. Null: it can't be asked.</summary>
+    public Action? Quit { get; init; }
+
     /// <summary>In place of a shortcut, for the app index: this program is not started, it is asked to show its window.</summary>
     public const string Shortcut = "this program";
 }

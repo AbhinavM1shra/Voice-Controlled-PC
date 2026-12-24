@@ -23,6 +23,7 @@ public sealed record QuestionWords(string Title, string Text, string No, string 
             : asks.Why switch
             {
                 AskWhy.CloseWindow => new(asks.App.Length > 0 ? $"Close {asks.App}?" : "Close this window?", "This closes the window in front.", "Keep it open", "Yes, close it"),
+                AskWhy.Quit => new($"{asks.Does}?", "The microphone and camera go off.", "Keep it on", "Yes, quit"),
                 AskWhy.DidYouMean => new($"Did you mean “{Small(asks.Does)}”?", $"It heard “{asks.Heard}”.", "No", "Yes"),
                 AskWhy.DoOrType => new("Do that, or type it?", $"It heard “{asks.Heard}”.", "Type it", "Yes, do it", "Say “yes” or “type that”")
                 {

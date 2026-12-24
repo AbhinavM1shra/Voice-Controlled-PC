@@ -204,7 +204,11 @@ public sealed class VisionEngine : IAsyncDisposable
         await _switch.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!_running) return;
+            if (!_running)
+            {
+                SetCamera(false); // there is none open, and whoever shows it must not think so
+                return;
+            }
             _running = false;
             _thread?.Join();
             _thread = null;

@@ -283,6 +283,7 @@ public class BarCardTests
     [InlineData(AskWhy.Risky, "Click Pay now", "Pay now", "Click Pay now?", "Yes, click it")]
     [InlineData(AskWhy.Risky, "Press Ctrl+Enter", "", "Press Ctrl+Enter?", "Yes, press them")]
     [InlineData(AskWhy.CloseWindow, "Close Mail", "", "Close Mail?", "Yes, close it")]
+    [InlineData(AskWhy.Quit, "Quit Voice control", "", "Quit Voice control?", "Yes, quit")]
     [InlineData(AskWhy.Unsure, "Open Notepad", "", "Open Notepad?", "Yes")]
     [InlineData(AskWhy.DidYouMean, "Bold that", "", "Did you mean “bold that”?", "Yes")]
     [InlineData(AskWhy.WrittenText, "Type 64 words", "", "Type this text?", "Yes, type it")]
@@ -291,6 +292,7 @@ public class BarCardTests
         var words = QuestionWords.Of(new Asks(default, 1, 1, why, does, Ten) { Button = button, App = "Mail", Heard = "something", Words = 64 }, isOutlined: false);
         Assert.Equal((title, yes), (words.Title, words.Yes));
         Assert.DoesNotContain("outlined", words.Text, StringComparison.Ordinal);
+        if (why == AskWhy.Quit) Assert.Equal("The microphone and camera go off.", words.Text);
     }
 
     [Fact]

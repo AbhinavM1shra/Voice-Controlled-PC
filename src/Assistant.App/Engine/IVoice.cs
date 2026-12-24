@@ -35,6 +35,9 @@ internal enum VoiceState
 /// <param name="WentBack">The last time it did not start with a new setting. Another one each time that happens.</param>
 internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null, bool IsCameraShown = false, bool HasBarFailed = false)
 {
+    /// <summary>The camera is on. Null: there is none to turn on now, because face and hands are off, or voice control isn't running.</summary>
+    public bool? Camera { get; init; }
+
     /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
     public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed or VoiceState.Broken);
 }
@@ -222,6 +225,9 @@ internal interface IVoice
     /// <summary>"Open" and the app's name was said: the window has to show itself. Raised on any thread, which must not be made to wait.</summary>
     event Action? OpenAsked;
 
+    /// <summary>"Quit" and the app's name was said, and then yes: the app ends, as with Quit in the icon's menu. Raised on any thread, which must not be made to wait.</summary>
+    event Action? QuitAsked;
+
     /// <summary><see cref="Now"/> is another one. Raised on any thread, which must not be made to wait.</summary>
     event Action? Changed;
 
@@ -326,6 +332,9 @@ internal interface IVoice
 
     /// <summary><see cref="Cameras"/> are others. Raised on any thread.</summary>
     event Action? CamerasChanged;
+
+    /// <summary>The same as "camera on" and "camera off". <see cref="VoiceNow.Camera"/> says when that is done.</summary>
+    void TurnCamera(bool on);
 
     /// <summary>Opens or closes a small window with what the camera sees. <see cref="VoiceNow.IsCameraShown"/> says when that is done.</summary>
     void ShowCamera(bool on);

@@ -47,7 +47,14 @@ public sealed record SayableGroup(string Title, IReadOnlyList<Sayable> Items);
 /// Reads one of the program's windows, by its handle: the window, with everything in it. Called on one of the engine's threads,
 /// each time the engine reads the screen. Null, or an answer of null: the engine uses UI Automation, which takes longer.
 /// </param>
-public sealed record HostWindow(string Name, Action Show, Func<nint, WindowControl?>? Read = null);
+public sealed record HostWindow(string Name, Action Show, Func<nint, WindowControl?>? Read = null)
+{
+    /// <summary>
+    /// Called when the user has said "quit &lt;name&gt;" and then yes, from any thread, which must not be made to wait. It quits as from the program's own
+    /// menu, and stops this engine. Null: the user is told that it can't be done by voice.
+    /// </summary>
+    public Action? Quit { get; init; }
+}
 
 /// <summary>What can be done with a <see cref="WindowControl"/>: UI Automation's patterns.</summary>
 [Flags]
@@ -442,6 +449,16 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// <summary>The window with the camera's picture is open.</summary>
     public bool IsCameraShown => _parts?.Vision?.IsShown == true;
 
+    /// <summary>The camera is on, or just opening; <see cref="Changed"/> says when that is another one. Null: there is none to turn on, because face and hands are not used.</summary>
+    public bool? CameraOn => _parts?.Vision is { Flag.Camera: true } vision ? vision.Look.CameraOn : null;
+
+    /// <summary>The same as "camera on" and "camera off".</summary>
+    /// <param name="why">For the camera's log: "the icon's menu".</param>
+    public void TurnCamera(bool on, string why)
+    {
+        if (_parts?.Vision is { Flag.Camera: true } vision) Task.Run(() => vision.Command(on ? Assistant.Vision.VisionCommand.CameraOn : Assistant.Vision.VisionCommand.CameraOff, why));
+    }
+
     /// <summary>Opens or closes the window with the camera's picture; <see cref="Changed"/> says when that is done. Only with the camera's gestures.</summary>
     public void ShowCamera(bool on)
     {
@@ -596,6 +613,8 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     void IBarOwner.OnBarChanged() => Changed?.Invoke();
 
     internal void OnCameraShown() => Changed?.Invoke();
+
+    internal void OnCameraOn() => Changed?.Invoke();
 
     void IBarOwner.OnBarClosed()
     {

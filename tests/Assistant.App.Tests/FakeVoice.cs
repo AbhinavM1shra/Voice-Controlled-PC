@@ -22,6 +22,10 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public event Action? OpenAsked;
 
+    public event Action? QuitAsked;
+
+    public void AskToQuit() => QuitAsked?.Invoke();
+
     /// <summary>"Open voice control" was said.</summary>
     public void AskToOpen() => OpenAsked?.Invoke();
 
@@ -172,6 +176,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
         Cameras = cameras;
         CamerasChanged?.Invoke();
     }
+
+    public void TurnCamera(bool on) => Asked.Add(on ? "turn the camera on" : "turn the camera off");
 
     public void ShowCamera(bool on) => Asked.Add(on ? "show the camera" : "hide the camera");
 

@@ -119,6 +119,23 @@ public sealed partial class LaneChoicesTests
         Assert.Equal((true, true, true, false), (last.GetProperty("paused").GetBoolean(), last.GetProperty("hands_free").GetBoolean(), last.GetProperty("measuring").GetBoolean(), last.GetProperty("practice").GetBoolean()));
     }
 
+    /// <summary>Step 5: after Quit the camera is off, whoever shows that knows it, and the log has its last line.</summary>
+    [Fact]
+    public async Task At_the_end_the_camera_is_off_and_the_log_says_so()
+    {
+        var lane = Start(Only("thumbs_up"), LogFile);
+        var looks = new List<bool>();
+        lane.LookChanged += look => { lock (looks) looks.Add(look.CameraOn); };
+        lane.Engine!.SetCamera(true);
+        Assert.True(lane.Look.CameraOn);
+        await lane.DisposeAsync();
+        Assert.False(lane.Look.CameraOn);
+        lock (looks) Assert.Equal([true, false], looks);
+        Assert.Equal("end", Lines("vision.session")[^1].GetProperty("event").GetString());
+        // Nothing holds the file any more.
+        File.Move(LogFile, LogFile + ".moved");
+    }
+
     /// <summary>The engine is stuck. Until now that left no trace: a gesture was only logged when it had been done.</summary>
     [Fact]
     public async Task A_gesture_that_the_engine_never_answers_is_in_the_log_and_the_next_one_goes_on()

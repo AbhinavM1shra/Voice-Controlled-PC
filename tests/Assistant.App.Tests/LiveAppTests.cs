@@ -119,6 +119,71 @@ public class LiveAppTests
         Assert.Empty(ended);
     });
 
+    /// <summary>Krish closed the window, and the camera went on without a word (24 Dec 2026).</summary>
+    [Fact]
+    public void With_the_camera_on_closing_says_so_every_time() => Live((app, voice, windows, ended) =>
+    {
+        var still = $"{Name} is still on, and so is the camera. Quit it from its icon near the clock.";
+        voice.Now = voice.Now with { State = VoiceState.Ready, Camera = true };
+        for (var i = 1; i <= 3; i++)
+        {
+            app.Open();
+            app.Window.Close();
+            Assert.False(app.Window.IsVisible);
+            Assert.Equal(Enumerable.Repeat(still, i), windows.Said);
+        }
+        // With the camera off as before: once, and that has been said now.
+        voice.Now = voice.Now with { Camera = false };
+        app.Open();
+        app.Window.Close();
+        Assert.Equal(3, windows.Said.Count);
+        Assert.Empty(ended);
+    });
+
+    [Fact]
+    public void The_icon_turns_the_camera_on_and_off_and_says_when_it_is_on() => Live((app, voice, windows, _) =>
+    {
+        voice.Now = voice.Now with { State = VoiceState.Ready };
+        Until(() => windows.Tip == $"{Name}: listening");
+        Assert.DoesNotContain(app.MenuNow, i => i.Words.Contains("camera", StringComparison.Ordinal)); // face and hands are off
+        voice.Now = voice.Now with { Camera = true };
+        Until(() => windows.Tip == $"{Name}: listening, camera on");
+        app.MenuNow.Single(i => i.Words == "Turn the &camera off").Do();
+        Assert.Equal(["turn the camera off"], voice.Asked.Where(a => a.Contains("camera", StringComparison.Ordinal)));
+        voice.Now = voice.Now with { Camera = false, State = VoiceState.Paused };
+        Until(() => windows.Tip == $"{Name}: paused");
+        app.MenuNow.Single(i => i.Words == "Turn the &camera on").Do();
+        Assert.Equal("turn the camera on", voice.Asked[^1]);
+        // No two lines with the same letter to press.
+        var letters = app.MenuNow.Select(i => char.ToLowerInvariant(i.Words[i.Words.IndexOf('&') + 1])).ToList();
+        Assert.Equal(letters.Distinct(), letters);
+    });
+
+    /// <summary>"Quit voice control", and yes: what Quit in the icon's menu does, from one of the engine's threads and without a window.</summary>
+    [Fact]
+    public void By_voice_it_quits_as_from_the_menu()
+    {
+        List<string> Asked(Action<LiveApp, FakeVoice> quit)
+        {
+            List<string> asked = [];
+            Live((app, voice, windows, ended) =>
+            {
+                app.Open();
+                app.Window.Close();
+                quit(app, voice);
+                Until(() => ended.Count > 0);
+                Assert.Equal([true], ended);
+                Assert.False(windows.IsThere);
+                Assert.False(app.Window.IsVisible);
+                asked = [.. voice.Asked];
+            });
+            return asked;
+        }
+        var byVoice = Asked((_, voice) => Task.Run(voice.AskToQuit).Wait());
+        Assert.Contains("stop", byVoice);
+        Assert.Equal(Asked((app, _) => app.MenuNow.Single(i => i.Words == "&Quit").Do()), byVoice);
+    }
+
     [Fact]
     public void A_minimised_window_comes_back_as_large_as_it_was() => Live((app, _, windows, _) =>
     {

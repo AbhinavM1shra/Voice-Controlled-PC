@@ -13,6 +13,12 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
         remove { }
     }
 
+    public event Action? QuitAsked
+    {
+        add { }
+        remove { }
+    }
+
     public event Action? Changed
     {
         add { }
@@ -121,6 +127,10 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
         add { }
         remove { }
+    }
+
+    public void TurnCamera(bool on)
+    {
     }
 
     public void ShowCamera(bool on)

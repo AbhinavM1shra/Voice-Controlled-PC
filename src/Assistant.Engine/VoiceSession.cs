@@ -996,6 +996,14 @@ public sealed partial class VoiceSession : IAsyncDisposable
             return;
         }
 
+        // 24 Dec 2026: "quit voice control", with any window in front. Not while it is paused.
+        if (_mode.Current != Mode.Sleep && HostWords.AsksToQuit(speech.Text, _windows.Platform.Host?.Name ?? "voice control"))
+        {
+            _reads.TryRemove(speech.UtteranceId, out _);
+            await QuitHeardAsync(speech, times).ConfigureAwait(false);
+            return;
+        }
+
         // 20 Dec 2026: "... stop dictation" ends hands-free listening; what came before it is handled as usual.
         if (speech.Activation == Contracts.Activation.HandsFree && StopPhrase.Strip(speech, _data.Config.Dictation.StopPhrases) is { } before)
         {
@@ -1327,6 +1335,38 @@ public sealed partial class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// "Quit voice control": Block 9 asks, and after a yes the program quits as from its own menu. Also with --no-act, because it touches nothing of the
+    /// PC's, and in practice. The console only says how to quit.
+    /// </summary>
+    private async Task QuitHeardAsync(SpeechResult speech, UtteranceTimes times)
+    {
+        if (_windows.Platform.Host is not { Quit: not null } host)
+        {
+            Print($"  {HostWords.InTheConsole}");
+            _bar?.Notice(speech.UtteranceId, HostWords.InTheConsole);
+            times.ActionDoneMs = _clock.NowMs;
+            _log.Write(VoiceLog.Entry(speech, [], [], times, Options.LogWords));
+            Remember(speech, [], null, "Said how to quit");
+            return;
+        }
+        var snapshot = CaptureSafely();
+        var intent = HostWords.Quit(speech, host.Name, _bus.NextId(), snapshot.SnapshotId, _clock.NowMs);
+        var decision = new ModeDecision
+        {
+            TMs = _clock.NowMs, UtteranceId = speech.UtteranceId, SnapshotId = intent.SnapshotId, Mode = Mode.Command,
+            NormalizedText = Assistant.Vision.VisionPhrases.Normalize(speech.Text), Checks = new ModeChecks(true, true, true, true), DictationStyle = DictationStyle.Clean,
+        };
+        times.IntentMs = _clock.NowMs;
+        foreach (var line in BlockLines.Part2(decision, intent, null)) Print(line);
+        var result = await _bus.Publish(intent).ConfigureAwait(false);
+        Settle(result);
+        Report(result);
+        times.ActionDoneMs = _clock.NowMs;
+        _log.Write(VoiceLog.Entry(speech, [(decision, intent)], [result], times, Options.LogWords));
+        Remember(speech, [(decision, intent)], snapshot);
+    }
+
+    /// <summary>
     /// A vision voice command said alone: with --gesture the lane applies it (and says so through
     /// <see cref="VisionSaid"/>); without, Block 11 says gestures are off. One utterance log line either way, with the
     /// command's id (no words).
@@ -1482,7 +1522,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// brief says. A thumbs down (no) answers any question.
     /// </summary>
     public static bool ThumbsUpAnswers(string? reason) =>
-        reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys);
+        reason is not (null or Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys or Assistant.Act.Safety.GateReasons.QuitHost);
 
     private static bool IsReason(Intent intent, string reason) => intent.Args["reason"] is JsonValue r && r.TryGetValue<string>(out var is1) && is1 == reason;
 

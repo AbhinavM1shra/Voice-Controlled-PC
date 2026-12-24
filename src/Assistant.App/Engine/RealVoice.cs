@@ -80,7 +80,7 @@ internal sealed class RealVoice : IVoice
         RealVoice voice = null!;
         // Made on the thread of our windows.
         var ours = Dispatcher.CurrentDispatcher;
-        var window = new HostWindow(AppInfo.SpokenName, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
+        var window = new HostWindow(AppInfo.SpokenName, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle)) { Quit = () => voice.QuitAsked?.Invoke() };
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
@@ -334,6 +334,8 @@ internal sealed class RealVoice : IVoice
     public event Action? Changed;
 
     public event Action? OpenAsked;
+
+    public event Action? QuitAsked;
 
     public IReadOnlyList<string> Lines
     {
@@ -590,6 +592,12 @@ internal sealed class RealVoice : IVoice
 
     public event Action? CamerasChanged;
 
+    public void TurnCamera(bool on) => Do(() =>
+    {
+        _engine.TurnCamera(on, "the icon's menu");
+        return Task.CompletedTask;
+    });
+
     public void ShowCamera(bool on) => Do(() =>
     {
         _engine.ShowCamera(on);
@@ -842,7 +850,7 @@ internal sealed class RealVoice : IVoice
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? Words(problem) : "", engine.Paused, Bar?.IsShown ?? engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown, Bar is { HasFailed: true });
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? Words(problem) : "", engine.Paused, Bar?.IsShown ?? engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown, Bar is { HasFailed: true }) { Camera = engine.CameraOn };
     }
 
     // The engine's own words about a missing model name files and scripts, for whoever builds the app.

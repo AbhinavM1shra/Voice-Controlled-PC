@@ -122,7 +122,7 @@ public static class HandlerSet
         var pointer = new PointerHandler(platform);
         foreach (var action in PointerHandler.Actions) set[action] = pointer;
         set[IntentAction.Describe] = new DescribeHandler();
-        set[IntentAction.CloseWindow] = new PointedCloseHandler(platform, set[IntentAction.CloseWindow]);
+        set[IntentAction.CloseWindow] = new QuitHostHandler(platform, new PointedCloseHandler(platform, set[IntentAction.CloseWindow]));
         return set;
     }
 }

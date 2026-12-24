@@ -72,7 +72,7 @@ internal sealed class EngineParts
         var clock = new SystemClock();
         // Block 12's app index (the partner's Start-menu scan): "open spotify" for any installed app.
         var apps = AppIndex.Scan();
-        var program = engine.Host.Window is { } own ? new Assistant.Act.Platform.HostProgram(own.Name, own.Show, own.Read is null ? null : window => own.Read(window) is { } read ? Seen(read) : null) : null;
+        var program = engine.Host.Window is { } own ? new Assistant.Act.Platform.HostProgram(own.Name, own.Show, own.Read is null ? null : window => own.Read(window) is { } read ? Seen(read) : null) { Quit = own.Quit } : null;
         if (program is not null) apps = apps.With(program);
         stop.ThrowIfCancellationRequested();
         started.Starting = EngineProblemKind.BrokenSettings;
@@ -216,6 +216,13 @@ internal sealed class EngineParts
             vision.Publish = session.PublishVisionAsync;
             vision.PublishNow = session.PublishVisionNowAsync;
             vision.ShownChanged += engine.OnCameraShown;
+            var cameraWasOn = false;
+            vision.LookChanged += look =>
+            {
+                if (look.CameraOn == cameraWasOn) return;
+                cameraWasOn = look.CameraOn;
+                engine.OnCameraOn();
+            };
             vision.Answer = session.GestureAnswerAsync;
             speech.OnSpeechStarted += _ => vision.SpeechStarted();
             speech.OnSpeechEnded += _ => vision.SpeechEnded();
