@@ -176,7 +176,7 @@ public class Block11BarTests
     public void Help_lists_each_runnable_command_once()
     {
         var phrases = BarHelp.Sections(Data.Commands, Mode.Command).SkipLast(1).SelectMany(s => s.Items).Select(i => i.Phrase).ToList();
-        var runnable = Data.Commands.LiveIn(Understand.Config.RouterMode.Normal).Where(c => c.Action != IntentAction.None).ToList();
+        var runnable = Data.Commands.LiveIn(Understand.Config.RouterMode.Normal).Where(c => c.Action is not (IntentAction.None or IntentAction.ShowChanges or IntentAction.CaptionsToggle or IntentAction.Restore)).ToList(); // the last three do nothing yet
 
         Assert.Equal(runnable.Count, phrases.Count);
         Assert.Equal(phrases.Count, phrases.Distinct().Count());

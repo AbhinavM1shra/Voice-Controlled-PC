@@ -158,6 +158,27 @@ public sealed class ModelStoreTests : IDisposable
         Assert.Equal((Models, true), (store.Folder, store.Of(Camera).IsHere));
     }
 
+    /// <summary>Read again on 24 Dec 2026: a file with the same name in the new folder was taken for ours, and ours was deleted.</summary>
+    [Fact]
+    public async Task Another_file_with_the_same_name_in_the_new_folder_keeps_the_models_where_they_are()
+    {
+        await using var store = New();
+        store.Get(Camera);
+        await Until(() => store.Of(Camera).IsOurs);
+        var name = Camera.Files[0].Name;
+        var (elsewhere, good) = (Path.Combine(_own, "elsewhere"), File.ReadAllBytes(Path.Combine(Models, name)));
+        var other = Path.Combine(elsewhere, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllText(other, "something else");
+        Assert.Equal($"There is another “{Path.GetFileName(name)}” in that folder already.", await store.MoveAsync(elsewhere));
+        Assert.Equal((Models, true), (store.Folder, store.Of(Camera).IsOurs));
+        Assert.Equal(["something else"], Directory.EnumerateFiles(elsewhere, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+        // The very same file may be there: it stays the one of whoever has put it there.
+        File.WriteAllBytes(other, good);
+        Assert.Null(await store.MoveAsync(elsewhere));
+        Assert.True(store.Of(Camera).IsHere);
+    }
+
     [Fact]
     public async Task What_ran_when_the_program_ended_goes_on_and_what_was_paused_does_not()
     {

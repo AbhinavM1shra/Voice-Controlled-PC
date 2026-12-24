@@ -358,7 +358,16 @@ public sealed class RealSetUpTests : IDisposable
                 At(model, "06-download-problem");
                 Stage.Wait();
                 Assert.Contains("Longer requests: “graph.pbtxt” is not the right file", Shown(view));
-                Assert.NotNull(Called(view, "Try again"));
+                // The same folder would only give the same file again.
+                folderModels.Asked.Clear();
+                Files.Folder = _ => null;
+                Click(Called(view, "Choose a folder"));
+                Stage.Wait();
+                Assert.Equal((0, "set-up-problems/06-download-problem"), (folderModels.Asked.Count, model.CurrentScreen));
+                Files.Folder = _ => @"F:\other";
+                Click(Called(view, "Choose a folder"));
+                LiveAppTests.Until(() => model.CurrentScreen == "set-up/07-installing");
+                Assert.Equal([@"get LongerRequests from F:\other"], folderModels.Asked);
             }
             finally
             {

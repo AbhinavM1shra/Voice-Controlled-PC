@@ -145,8 +145,15 @@ public sealed class ActivityList : IDisposable
         lock (_gate)
         {
             _entries.Clear();
+            // Also when the file is still being read, or could not be read until now: what is in it doesn't come back.
+            _isOldGone = true;
             // All that is there by then: something can be said at this very moment.
-            Do(_keeps ? Rewrite : Delete);
+            Do(() =>
+            {
+                if (_keeps) Rewrite();
+                else Delete();
+                _isOldGone = false;
+            });
         }
         Changed?.Invoke();
     }
@@ -208,6 +215,8 @@ public sealed class ActivityList : IDisposable
         }
     }
 
+    private volatile bool _isOldGone;
+
     private void Load()
     {
         var old = new List<ActivityEntry>();
@@ -232,6 +241,7 @@ public sealed class ActivityList : IDisposable
         }
         lock (_gate)
         {
+            if (_isOldGone) old.Clear();
             var now = _entries.Select(e => e.Id).ToHashSet();
             _entries.InsertRange(0, old.Where(e => !now.Contains(e.Id)));
         }

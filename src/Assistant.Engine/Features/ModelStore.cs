@@ -188,7 +188,7 @@ public sealed class ModelStore : IAsyncDisposable
         foreach (var version in All)
         {
             var folder = Path.Combine(Folder, Downloader.Unfinished, version.Id);
-            if (Directory.Exists(folder) && !File.Exists(Path.Combine(folder, PausedMark))) Get(version);
+            if (Directory.Exists(folder) && !File.Exists(Path.Combine(folder, PausedMark)) && !File.Exists(Path.Combine(folder, Downloader.WrongMark))) Get(version);
         }
     }
 
@@ -198,7 +198,7 @@ public sealed class ModelStore : IAsyncDisposable
         try
         {
             if (isPaused && Directory.Exists(folder)) File.WriteAllText(Path.Combine(folder, PausedMark), "");
-            else if (!isPaused) File.Delete(Path.Combine(folder, PausedMark));
+            else if (!isPaused && Directory.Exists(folder)) foreach (var mark in (string[])[PausedMark, Downloader.WrongMark]) File.Delete(Path.Combine(folder, mark));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

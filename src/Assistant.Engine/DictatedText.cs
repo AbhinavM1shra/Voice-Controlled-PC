@@ -219,7 +219,7 @@ public sealed class DictatedText : IDisposable
                 typed = typed with { UtteranceId = ++_count };
                 if (_keeps)
                 {
-                    _all.Add(new Entry(typed.UtteranceId, typed.IntentId, typed.App.Name));
+                    _all.Add(new Entry(typed.UtteranceId, typed.IntentId, typed.App.Name, _hands));
                     if (_all.Count > Kept) _all.RemoveAt(0);
                 }
             }
@@ -311,7 +311,7 @@ public sealed class DictatedText : IDisposable
         if (following is null || entry is null) return WordResult.Gone;
         try
         {
-            return await hands.InTurnAsync(async () => hands.IsPaused ? WordResult.NotNow : await work(following, hands, index => new WordRef(id, entry.IntentId, index)).ConfigureAwait(false)).ConfigureAwait(false);
+            return await hands.InTurnAsync(async () => hands.IsPaused ? WordResult.NotNow : await work(following, entry.Hands == hands ? hands : new OtherHands(hands), index => new WordRef(id, entry.IntentId, index)).ConfigureAwait(false)).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -384,8 +384,28 @@ public sealed class DictatedText : IDisposable
         }
     }
 
-    private sealed class Entry(int id, int intentId, string app)
+    /// <summary>
+    /// Another engine than the one that typed the dictation: that one's numbers began at 1 again, so the same number can be another dictation by now, and "scratch that"
+    /// must not be told that it is longer.
+    /// </summary>
+    private sealed class OtherHands(IWordHands hands) : IWordHands
     {
+        public bool IsAsleep => hands.IsAsleep;
+        public bool IsPaused => hands.IsPaused;
+        public bool Learns => hands.Learns;
+        public Task<T> InTurnAsync<T>(Func<Task<T>> work) => hands.InTurnAsync(work);
+        public Task<bool> TypeOverAsync(TypeOver what, CancellationToken cancel) => hands.TypeOverAsync(what with { IntentId = -1 }, cancel);
+        public Task EndWatchAsync() => hands.EndWatchAsync();
+        public void WatchAgain(string standing) => hands.WatchAgain(standing);
+        public (IReadOnlyList<Correction> Noted, bool Learnt) Teach(string before, string after) => hands.Teach(before, after);
+        public void Unteach(IReadOnlyList<Correction> noted) => hands.Unteach(noted);
+        public void Tell(string from, string to, bool learnt, bool canUndo) => hands.Tell(from, to, learnt, canUndo);
+    }
+
+    private sealed class Entry(int id, int intentId, string app, IWordHands? hands)
+    {
+        /// <summary>The engine that typed it.</summary>
+        public IWordHands? Hands { get; } = hands;
         public int Id { get; } = id;
         public int IntentId { get; } = intentId;
         public string App { get; } = app;

@@ -38,6 +38,11 @@ internal sealed class WordsPanel : IDisposable
         ((Theme.Card)_card.Content).Shadow = null;
         _card.CloseAsked += () => Do(_buttons.Close);
         _card.Asked += OnAsked;
+        // A second click on the word is the way out for whoever doesn't want to change it after all.
+        _card.ChosenChanged += () =>
+        {
+            if (_fixing is { } word && _card.Chosen != (word.Id, word.Index)) CloseFix();
+        };
         _card.Handle.MouseLeftButtonDown += OnDrag;
         _card.Handle.MouseMove += (_, _) => Drag();
         _card.Handle.MouseLeftButtonUp += (_, _) => _card.Handle.ReleaseMouseCapture();
@@ -167,7 +172,9 @@ internal sealed class WordsPanel : IDisposable
     {
         try
         {
+            var wasOpen = _fixing == (id, index);
             CloseFix();
+            if (wasOpen) return; // "Fix" again: changed their mind
             var (buttons, facts) = (_buttons, _facts);
             if (facts?.Texts.FirstOrDefault(t => t.Id == id)?.Words.FirstOrDefault(w => w.Index == index) is not { } word) return;
             _fixing = (id, index);

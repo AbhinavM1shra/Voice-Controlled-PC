@@ -200,6 +200,17 @@ public sealed class RemovalTests : IDisposable
         Assert.False(Directory.Exists(Data));
     }
 
+    /// <summary>A file of the user's that is in use for a moment goes all the same: they were told that their words are deleted.</summary>
+    [Fact]
+    public void Words_that_are_in_use_for_a_moment_are_deleted_a_little_later()
+    {
+        Fill();
+        var held = new FileStream(Path.Combine(Data, "user", "profile.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using var lets = new Timer(_ => held.Dispose(), null, 450, Timeout.Infinite);
+        Assert.Empty(New().Delete(Longest));
+        Assert.False(Directory.Exists(Path.Combine(Data, "user")));
+    }
+
     /// <summary>The installer gives it half a minute, and then ends it.</summary>
     [Fact]
     public void It_stops_in_time()

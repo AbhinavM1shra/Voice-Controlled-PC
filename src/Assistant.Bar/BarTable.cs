@@ -139,7 +139,7 @@ public static class BarTable
         MicState.Sleeping when f.PausedByHand => new("Paused", f.WaitsFor.Length > 0 ? $"It goes on when “{f.WaitsFor}” is connected" : $"{WakeUp(s, f)} or press this sign to carry on", BarSign.Quiet, "Icon.Pause"),
         MicState.Sleeping => new("Asleep", $"{WakeUp(s, f)} to start again", BarSign.Quiet, "Icon.Moon"),
         _ when f.MicrophoneGone is { } gone => new($"{(gone.Name.Length > 0 ? $"“{gone.Name}”" : "Your microphone")} isn’t connected", "Use this PC’s microphone, or wait for it", BarSign.Warning, "Icon.Mic"),
-        _ when f.HelpIsOpen => new("Here’s what you can say", "Click the cross to close it", BarSign.Success, "Icon.CheckCircleFilled"),
+        _ when f.HelpIsOpen => new("Here’s what you can say", "Click the cross or say “stop” to close it", BarSign.Success, "Icon.CheckCircleFilled"),
         _ when f.Camera is { IsOn: true, TwoPeople: true } => new("Gestures are paused", "It can see two people", BarSign.Warning, "Icon.FaceSmile"),
         _ when f.Numbers == NumbersShown.Numbers => Info("Numbers are on", "Say a number to click it"),
         _ when f.Numbers == NumbersShown.Grid => Info("The grid is on", "Say a number to look closer, or “click” and a number"),

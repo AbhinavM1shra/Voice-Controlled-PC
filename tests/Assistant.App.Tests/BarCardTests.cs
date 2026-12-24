@@ -222,6 +222,29 @@ public class BarCardTests
         Assert.Empty(Texts(stage));
     }
 
+    /// <summary>Read again on 24 Dec 2026: nobody without a mouse could get rid of a card that came by itself.</summary>
+    [Fact]
+    public void A_card_that_nobody_has_asked_for_goes_by_itself()
+    {
+        var stays = Cards.CardWindow.Stays;
+        Cards.CardWindow.Stays = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            Wpf.Run(() =>
+            {
+                var gone = 0;
+                var comes = new Cards.CardWindow(Cards.UpdateCards.Restart("1.3", () => { }), wasAsked: false);
+                comes.Closed += (_, _) => gone++;
+                comes.Show();
+                LiveAppTests.Until(() => gone == 1);
+            });
+        }
+        finally
+        {
+            Cards.CardWindow.Stays = stays;
+        }
+    }
+
     // ---- Where ---------------------------------------------------------------------------------------------------
 
     /// <summary>The line is around the button while it asks, the card is not over it, and it goes when the window moves.</summary>

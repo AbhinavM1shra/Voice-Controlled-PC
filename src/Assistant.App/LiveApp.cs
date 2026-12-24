@@ -144,7 +144,7 @@ internal sealed class LiveApp
         if (_quitting) return;
         _ = Updates.TickAsync();
         // Never in the way of something: the next minute will do.
-        if (_setUp is null && _card is null && !_voice.IsBusy && Updates.Now is { State: UpdateState.Ready, Version: var version } && Updates.AsksToRestart()) ShowCard(UpdateCards.Restart(version, Updates.AskRestart));
+        if (_setUp is null && _card is null && !_voice.IsBusy && Updates.Now is { State: UpdateState.Ready, Version: var version } && Updates.AsksToRestart()) ShowCard(UpdateCards.Restart(version, Updates.AskRestart, _settings.Shown.UpdateByItself.IsOn));
     }
 
     /// <summary>After an update: what is new, or that it had to go back.</summary>
@@ -470,6 +470,8 @@ internal sealed class LiveApp
             VoiceState.Broken => (TrayState.Wrong, "it has stopped"),
             _ => (TrayState.Wrong, "it didn’t start"),
         };
+        // "Wake up", the icon's menu or a microphone that is back must not let anybody in who has not signed in.
+        if (MustSignIn && _pausedAtTheDoor && State.Now is { State: VoiceState.Ready, IsPaused: false }) _voice.Pause(true);
         // It hasn't been started, or was paused, and would say so for ever.
         if (MustSignIn) (state, words) = (TrayState.Paused, "sign in to use it");
         _tray.Show(state, $"{AppInfo.Name}: {words}{(State.Now.Camera == true ? ", camera on" : "")}");

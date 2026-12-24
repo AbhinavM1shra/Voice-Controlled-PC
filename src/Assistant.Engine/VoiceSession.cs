@@ -1423,6 +1423,9 @@ public sealed partial class VoiceSession : IAsyncDisposable
         _bar?.Notice(Volatile.Read(ref _lastUtteranceId), text, warning);
     }
 
+    /// <summary>A gesture that had to wait longer than this is not done any more: the lane has given it up, too (<see cref="Assistant.Vision.VisionLane"/>).</summary>
+    internal static readonly TimeSpan GestureIsOld = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// Vision lane (Steps 4-6): a gesture's or a dwell's intent (source vision.gesture) onto Block 8, on the session's
     /// worker in order with speech, as a bar button's is: it carries the last utterance and a fresh snapshot of the
@@ -1438,10 +1441,18 @@ public sealed partial class VoiceSession : IAsyncDisposable
             return Task.FromResult<ActionResult?>(null);
         }
         var done = new TaskCompletionSource<ActionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var made = System.Diagnostics.Stopwatch.StartNew();
         Post(async () =>
         {
             try
             {
+                // The app before it didn't answer for long: by now something else is at that place. Only a button that is held always comes up.
+                if (made.Elapsed > GestureIsOld && intent.Action != IntentAction.PointerUp)
+                {
+                    Print($"  Vision: {line} (not done: it is {made.Elapsed.TotalSeconds:0} s old)");
+                    done.TrySetResult(null);
+                    return;
+                }
                 var snapshot = _screen.CaptureFocus();
                 var ready = intent with
                 {

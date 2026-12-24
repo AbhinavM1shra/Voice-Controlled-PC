@@ -250,7 +250,7 @@ internal sealed class EngineParts
             }
             // Not through the feed: the camera closes after that has ended, and "Camera on" has to be true until then.
             if (engine.Host.Bar is { } light) vision.LookChanged += look => light.Post(new Bar.CameraIs(global::VoicePc.MonoClock.Now, look.CameraOn, look.Gestures, look.Points, look.TwoPeople, look.Click, look.Thumbs));
-            if (engine.Host.Overlay is { } drawn) vision.Colors = () => drawn() is { } look ? new Assistant.Vision.LaneColors(look.Line, look.Halo, look.OnLine) : null;
+            if (engine.Host.Overlay is { } drawn) vision.Colors = () => engine.Host.Bar is not { HasFailed: true } && drawn() is { } look ? new Assistant.Vision.LaneColors(look.Line, look.Halo, look.OnLine) : null;
         }
         started.Add("listen once", listenOnce);
         // His close button is "Close voice control". What that ends is the host's to say.

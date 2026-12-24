@@ -550,6 +550,12 @@ public class LiveAppTests
             Until(() => app.SetUp?.IsVisible == true);
             Assert.False(app.Window.IsVisible);
             Assert.Equal(("set-up/02-sign-in", true), (app.SetUp!.View.SetUp.CurrentScreen, voice.Asked.Contains("pause")));
+            // "Wake up", the icon's menu or a microphone that is back doesn't let anybody in.
+            var pauses = voice.Asked.Count(a => a == "pause");
+            voice.Now = voice.Now with { State = VoiceState.Paused, IsPaused = true };
+            Stage.Wait();
+            voice.Now = voice.Now with { State = VoiceState.Ready, IsPaused = false };
+            Until(() => voice.Asked.Count(a => a == "pause") > pauses);
             // Closed, it is only away: the app is not open without the password.
             app.SetUp.Close();
             Assert.False(app.SetUp.IsVisible);

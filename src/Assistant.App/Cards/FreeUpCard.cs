@@ -15,7 +15,7 @@ internal sealed class FreeUpCard : CardViewModel
     private readonly IActivity _activity;
     private readonly Dispatcher _window = Dispatcher.CurrentDispatcher;
 
-    public FreeUpCard(IModels models, IActivity activity) : base("Free up space", "Remove a part you don’t use. You can add it back later.")
+    public FreeUpCard(IModels models, IActivity activity) : base("Free up space", $"Remove a part you don’t use. {(models.CanDownload ? "You can add it back later." : ModelWords.ComesBack(models))}")
     {
         (_models, _activity) = (models, activity);
         Width = 520;
@@ -50,7 +50,7 @@ internal sealed class FreeUpCard : CardViewModel
 
     private void Remove(ModelOf model, ModelNow here)
     {
-        if (!Asks($"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {FeaturesViewModel.Size(here.Bytes)}. You can get it again at any time.", "Remove")) return;
+        if (!Asks($"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {FeaturesViewModel.Size(here.Bytes)}. {ModelWords.ComesBack(_models)}", "Remove")) return;
         _ = BusyAsync(async () => Says = await _models.RemoveAsync(model) ?? "");
     }
 

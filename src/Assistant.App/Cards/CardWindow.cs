@@ -18,6 +18,9 @@ internal sealed class CardWindow : Window
     /// <summary>From the top of the screen, as in the design: the bar is above it.</summary>
     internal const double FromTop = 88;
 
+    /// <summary>A card that nobody has asked for goes by itself after this, but not while the pointer is over it.</summary>
+    internal static TimeSpan Stays { get; set; } = TimeSpan.FromMinutes(1);
+
     /// <summary>Room for the shadow.</summary>
     private const double Around = 32;
 
@@ -39,7 +42,18 @@ internal sealed class CardWindow : Window
         Closed += (_, _) => card.Closed();
         InputBindings.Add(new KeyBinding(new RelayCommand(Close), Key.Escape, ModifierKeys.None));
         AutomationProperties.SetIsDialog(this, true);
-        if (!wasAsked) SourceInitialized += (_, _) => CardSpot.NeverTakesTheKeyboard(this);
+        if (!wasAsked)
+        {
+            SourceInitialized += (_, _) => CardSpot.NeverTakesTheKeyboard(this);
+            // It is over everything, and neither the keyboard nor the voice reaches it. What it says is on the page Updates, too.
+            var goes = new System.Windows.Threading.DispatcherTimer { Interval = Stays };
+            goes.Tick += (_, _) =>
+            {
+                if (!IsMouseOver) Close();
+            };
+            goes.Start();
+            Closed += (_, _) => goes.Stop();
+        }
         SizeChanged += (_, _) =>
         {
             At = CardSpot.Put(this, Around, atBottom);

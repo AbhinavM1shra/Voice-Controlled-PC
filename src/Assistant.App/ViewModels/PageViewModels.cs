@@ -358,7 +358,7 @@ internal sealed class FeaturesViewModel : Observable
         _says.Clear();
         if (now is { IsHere: true, Getting: null })
         {
-            if (!AskView.Ask(from, $"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {Size(now.Bytes)}. You can get it again at any time.", "Remove")) return;
+            if (!AskView.Ask(from, $"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {Size(now.Bytes)}. {ModelWords.ComesBack(_models)}", "Remove")) return;
             await BusyAsync(async () => _says[model] = await _models.RemoveAsync(model) ?? "");
             return;
         }

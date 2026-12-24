@@ -406,11 +406,18 @@ public sealed class DownloaderTests : IDisposable
         }
         var to = Path.Combine(_models, "elsewhere");
         Directory.CreateDirectory(Path.Combine(to, "made-up", "more"));
-        File.WriteAllText(Path.Combine(to, "made-up", "more", "small.json"), "by hand");
+        // Another one with the same name: then it is not copied, or the only good one would be deleted afterwards.
+        var small = Path.Combine(to, "made-up", "more", "small.json");
+        File.WriteAllText(small, "by hand");
+        Assert.NotNull(Downloaded.Copy(_models, to, Version, _ => long.MaxValue));
+        Assert.Equal([small], Directory.EnumerateFiles(to, "*", SearchOption.AllDirectories));
+        Assert.Equal("by hand", File.ReadAllText(small));
+        // The same one, put there by hand, stays theirs.
+        File.Copy(Place("made-up/more/small.json"), small, overwrite: true);
         Assert.Null(Downloaded.Copy(_models, to, Version, _ => long.MaxValue));
         Assert.Equal(["made-up/large.bin"], Downloaded.FilesOf(to, Version));
         Assert.Null(Downloaded.Remove(to, Version));
-        Assert.Equal("by hand", File.ReadAllText(Path.Combine(to, "made-up", "more", "small.json")));
+        Assert.True(File.Exists(small));
         // The second file can't be read: the first one doesn't stay behind.
         var other = Path.Combine(_models, "other");
         using (new FileStream(Place("made-up/more/small.json"), FileMode.Open, FileAccess.Read, FileShare.None)) Assert.NotNull(Downloaded.Copy(_models, other, Version, _ => long.MaxValue));

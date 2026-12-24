@@ -95,7 +95,11 @@ public partial class WordsCard : UserControl
     {
         (_chosen, _told) = (word, "");
         Fill();
+        ChosenChanged?.Invoke();
     }
+
+    /// <summary>Another word is chosen now, or none.</summary>
+    internal event Action? ChosenChanged;
 
     /// <summary>What became of what was asked for the chosen word.</summary>
     internal void Tell(int id, int index, PanelAnswer answer)
@@ -147,6 +151,7 @@ public partial class WordsCard : UserControl
         foreach (var word in text.Words)
         {
             var view = new WordView(word.Text, _facts.Marks ? word.Unsure : Unsure.No, _chosen == (text.Id, word.Index)) { Margin = new Thickness(0, 0, WordView.Gap, WordView.Gap) };
+            if (_chosen == (text.Id, word.Index)) view.ToolTip = "Click again to leave it as it is";
             view.Click += (_, _) => Choose(_chosen == (text.Id, word.Index) ? null : (text.Id, word.Index));
             words.Children.Add(view);
         }

@@ -156,7 +156,8 @@ internal static class UpdateCards
         };
 
     /// <summary>A version has been ready for three days. The bar has said so when it was new; this comes also when the bar is hidden.</summary>
-    public static CardViewModel Restart(string version, Action restart) => new($"Version {version} is ready", "It has waited for three days. It installs the next time you start, or now. That takes a moment.")
+    /// <param name="byItself">It is installed at the next start. Else only when the user wants it.</param>
+    public static CardViewModel Restart(string version, Action restart, bool byItself = true) => new($"Version {version} is ready", $"It has waited for three days. {(byItself ? "It installs the next time you start, or now." : "It installs when you restart it here.")} That takes a moment.")
     {
         Second = new("Later", () => { }), Main = new("Restart now", restart),
     };
@@ -165,7 +166,7 @@ internal static class UpdateCards
     public static CardViewModel Remove(Action<bool> remove)
     {
         CardViewModel card = null!;
-        return card = new($"Remove {AppInfo.Name}?", "The app and what it has downloaded are deleted from this PC. Models that you have added yourself stay.")
+        return card = new($"Remove {AppInfo.Name}?", "The app and what it has downloaded are deleted from this PC. Models that you have copied there by hand stay.")
         {
             Tick = KeepWords, Second = new("Cancel", () => { }), Main = new("Remove", () => remove(card.IsTicked)),
         };

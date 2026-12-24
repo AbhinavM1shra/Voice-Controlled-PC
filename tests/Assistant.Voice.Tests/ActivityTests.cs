@@ -111,6 +111,27 @@ public sealed class ActivityTests : IDisposable
         Assert.Null(files.HistoryFor(new DictationConfig()).Last);
     }
 
+    /// <summary>Read again on 24 Dec 2026: deleted while the file of the last days was still being read, or could not be read, all of it came back.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_was_deleted_does_not_come_back_from_a_file_that_is_read_later(bool isHeld)
+    {
+        File.WriteAllText(File_, "{\"id\":\"old\",\"at\":\"2026-12-24T09:00:00+05:30\",\"did\":\"Opened Word\",\"heard\":\"open word\"}\n");
+        using var list = new ActivityList(File_, _clock);
+        using (isHeld ? new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None) : null)
+        {
+            list.Keep(true, 30);
+            list.Clear();
+            if (isHeld) await list.Saved;
+        }
+        list.Put(Entry("new"));
+        await list.Saved;
+        Assert.Equal(["new"], list.All.Select(e => e.Id));
+        Assert.DoesNotContain("open word", File.ReadAllText(File_));
+        Assert.Contains("new", File.ReadAllText(File_));
+    }
+
     [Fact]
     public async Task A_broken_file_is_kept_aside_and_a_line_cut_short_is_left_out()
     {

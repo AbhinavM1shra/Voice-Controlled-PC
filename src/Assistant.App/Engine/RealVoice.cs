@@ -187,6 +187,8 @@ internal sealed class RealVoice : IVoice
     private bool _microphoneGone;
     private volatile bool _looksForMicrophone;
     private volatile bool _waitsForMicrophone;
+    /// <summary>The engine that was paused; null: none, or it was woken up.</summary>
+    private VoiceEngine? _pausedIn;
 
     /// <summary>
     /// Says it once when the chosen microphone is not there. The engine goes on with the PC's own by itself, and takes the chosen one again when it is back;
@@ -196,6 +198,8 @@ internal sealed class RealVoice : IVoice
     {
         if (Bar is not { } bar || !_looksForMicrophone || Microphones is not { } there) return;
         var chosen = Wanted.Microphone;
+        // With no microphone at all there is none to go on with: the bar says that by itself.
+        if (chosen is not null && there.Count == 0) return;
         var gone = chosen is not null && !there.Any(m => m.Id.Equals(chosen.Id, StringComparison.OrdinalIgnoreCase));
         lock (_gate)
         {
@@ -832,7 +836,9 @@ internal sealed class RealVoice : IVoice
             if (now.HandsFree != Now.HandsFree) _wanted = _wanted with { HandsFree = now.HandsFree };
             if (now.IsBarShown != Now.IsBarShown && now.IsRunning) _wanted = _wanted with { IsBarShown = now.IsBarShown };
             broken = now.State == VoiceState.Broken && Now.State != VoiceState.Broken;
-            awake = Now.IsPaused && !now.IsPaused;
+            // Not when another engine begins: that one is paused again as soon as it runs.
+            awake = _pausedIn == engine && !now.IsPaused;
+            _pausedIn = now.IsPaused ? engine : awake ? null : _pausedIn;
             if (now.State != Now.State && now.State is (VoiceState.Failed or VoiceState.Broken or VoiceState.CantHear)) kind = engine.Problem?.Kind;
             Now = now;
         }

@@ -65,6 +65,9 @@ internal static class ModelWords
     /// <summary>What stands next to that button.</summary>
     public const string DownloadsLater = "Downloading it comes later";
 
+    /// <summary>What a removed model needs to come back.</summary>
+    public static string ComesBack(IModels models) => models.CanDownload ? "You can get it again at any time." : "To get it back you need the folder or USB stick with it.";
+
     /// <summary>It is missing, nothing is on its way, and only a folder can have it.</summary>
     public static bool NeedsFolder(IModels models, ModelOf model) => !models.CanDownload && models.Of(model) is { IsHere: false } now && now.Getting is null or { State: GetState.Failed or GetState.WrongFile };
 

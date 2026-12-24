@@ -55,6 +55,9 @@ public sealed class Downloader : IAsyncDisposable
     /// <summary>In the folder with the models. What is in it is not finished.</summary>
     public const string Unfinished = ".unfinished";
 
+    /// <summary>Beside its files: what came was wrong, also the second time.</summary>
+    internal const string WrongMark = ".wrong";
+
     /// <summary>The user is asked before more than this.</summary>
     public const long AskFrom = 100_000_000;
 
@@ -216,6 +219,13 @@ public sealed class Downloader : IAsyncDisposable
         }
         catch (WrongFileException e)
         {
+            // It was wrong twice. The user can try again; the next start of the program doesn't by itself, with gigabytes each time.
+            try
+            {
+                Directory.CreateDirectory(_unfinished);
+                File.WriteAllText(Path.Combine(_unfinished, WrongMark), "");
+            }
+            catch (Exception fails) when (fails is IOException or UnauthorizedAccessException) { }
             Say(DownloadState.WrongFile, problem: e.Message, says: _folder is null ? null : $"“{FolderSource.Short(e.File)}” is not the right file");
         }
         catch (IOException e) when (IsFull(e))
@@ -552,8 +562,12 @@ public static class Downloaded
                 {
                     stop.ThrowIfCancellationRequested();
                     var place = Inside(to, file.Name);
-                    // Somebody has put one there by hand: it stays theirs.
-                    if (File.Exists(place) && !IsOurs(to, version, file.Name)) continue;
+                    // Somebody has put one there by hand: it stays theirs. But it must be the same one, because ours is deleted afterwards.
+                    if (File.Exists(place) && !IsOurs(to, version, file.Name))
+                    {
+                        if (!IsWhole(place, file)) return $"There is another “{Path.GetFileName(file.Name)}” in that folder already.";
+                        continue;
+                    }
                     Directory.CreateDirectory(Path.GetDirectoryName(place)!);
                     copied.Add(file.Name + ".part");
                     File.Copy(Inside(from, file.Name), place + ".part", overwrite: true);
@@ -569,6 +583,12 @@ public static class Downloaded
                 return "It could not be written there.";
             }
         }
+    }
+
+    private static bool IsWhole(string path, FeatureFile file)
+    {
+        using var there = File.OpenRead(path);
+        return there.Length == file.Bytes && Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(there)) == file.Sha256;
     }
 
     private static void TryDelete(string path)

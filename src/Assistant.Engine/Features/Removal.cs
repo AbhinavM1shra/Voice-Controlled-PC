@@ -71,8 +71,17 @@ public sealed partial class Removal
         var models = Place(AppFolders.ModelsName);
         // The user may have chosen another folder for them; it is written down among their files, so this comes first.
         foreach (var folder in ((string?[])[models, ChosenFolder()]).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)) OurModels(folder);
+        // The user's own words before everything else that is only large, and more than once: a file of theirs can be in use for a moment.
+        if (!keeps)
+        {
+            for (var tries = 0; tries < 6 && Directory.Exists(Place(AppFolders.UserName)) && !IsLate(); tries++)
+            {
+                if (tries > 0) Thread.Sleep(300);
+                Tree(Place(AppFolders.UserName));
+            }
+        }
         foreach (var name in Always) Tree(Place(name));
-        if (!keeps) Tree(Place(AppFolders.UserName));
+        left.RemoveAll(path => !File.Exists(path) && !Directory.Exists(path));
         DeleteFile(mark.FullName);
         // Only when nothing is in it any more: a model of the user's own stays where it is.
         DeleteIfEmpty(_root);

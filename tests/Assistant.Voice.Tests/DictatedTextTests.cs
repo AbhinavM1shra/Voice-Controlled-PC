@@ -419,6 +419,17 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Empty(_hands.Typed);
     }
 
+    /// <summary>Each engine counts from 1. The panel keeps the words over a new start, and must not change the new engine's dictation with the same number.</summary>
+    [Fact]
+    public async Task A_word_from_before_a_new_start_has_no_number_for_the_new_engine()
+    {
+        await Dictate(Sentence);
+        var next = new Hands(this);
+        _text.Connect(next);
+        Assert.Equal(WordResult.Done, await _text.ChangeAsync(1, 1, "Raunak", misheard: false));
+        Assert.Equal(-1, Assert.Single(next.Typed).IntentId);
+    }
+
     /// <summary>An app that hangs: the words go in at once, and only aren't followed.</summary>
     [Fact]
     public async Task Typing_does_not_wait_for_an_app_that_does_not_answer()

@@ -51,7 +51,11 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "'$Version' i
 # ---- 1. The app, with .NET ------------------------------------------------------------------------------
 # In folders of its own, so that a copy that runs from the repository doesn't mind.
 $files = Join-Path $Out 'app'
-if (Test-Path $files) { Remove-Item -Recurse -Force $files }
+if (Test-Path $files) {
+    # Only what this script has made: with -Out somebody can name any folder.
+    if ((Get-ChildItem $files -Force | Select-Object -First 1) -and -not (Test-Path (Join-Path $files 'installed.txt'))) { throw "$files is not from this script. Choose another folder with -Out." }
+    Remove-Item -Recurse -Force $files
+}
 Invoke-Tool 'dotnet publish' publish $app -c Release -r win-x64 --self-contained -o $files --artifacts-path (Join-Path $Out 'build') "-p:Version=$Version" -v quiet --nologo
 if (-not (Test-Path (Join-Path $files 'installed.txt'))) { throw 'installed.txt is not there. Without it the app takes itself for a copy from the repository.' }
 

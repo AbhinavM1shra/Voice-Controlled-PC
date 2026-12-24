@@ -178,6 +178,16 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         try
         {
             Say(null);
+            // "Choose a folder", after a wrong file.
+            if (CurrentScreen == Problems + "06-download-problem" && to == Folder + "07-installing" && !_voice.Models.CanDownload)
+            {
+                if (await ModelWords.GetFromFolderAsync(_voice.Models, InFolder) is { Length: > 0 } why)
+                {
+                    Say(why);
+                    return;
+                }
+                if (_ended || Unfinished.Any(u => u.Now.State == GetState.WrongFile)) return; // they have changed their mind
+            }
             if (await LeaveAsync(CurrentScreen, to) is not { } next || _ended) return;
             // Only this page was wanted, and what can go wrong with it.
             Show(_for == SetUpFor.OnePage && next != _first && next.StartsWith(Folder, StringComparison.Ordinal) ? MainView.Home : next);
@@ -322,7 +332,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             case Problems + "05-no-internet":
                 return isMain ? to : Folder + "06-choose-features";
             case Problems + "06-download-problem":
-                if (isMain) foreach (var (model, _) in Unfinished) _voice.Models.Get(model);
+                if (isMain && _voice.Models.CanDownload) foreach (var (model, _) in Unfinished) _voice.Models.Get(model);
                 return isMain || to == Folder + "08-your-privacy" ? to : Folder + "06-choose-features";
             case Problems + "07-too-slow-on-this-pc":
                 if (isMain) ChooseForSlow();
@@ -593,7 +603,13 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     {
         var models = _voice.Models;
         var missing = Wanted.Zip(WantedModels, (w, m) => (w.Feature.IsHere, Model: m)).Where(w => !w.IsHere).Select(w => w.Model).ToList();
-        if (missing.Count == 0 || !models.CanDownload) return to;
+        if (missing.Count == 0) return to;
+        if (!models.CanDownload)
+        {
+            // What was being copied from a folder goes on, now that there is room for it.
+            foreach (var model in missing.Where(m => models.Of(m).Getting is { State: GetState.NoSpace })) models.Get(model, alsoMetered: false);
+            return to;
+        }
         if (_pc is { } pc && (pc.Talking.OnlySpace || LongerRequests.IsOn && pc.LongerRequests.OnlySpace)) return Problems + "04-not-enough-space";
         var metered = false;
         if (Inside() is { } from)
@@ -725,13 +741,17 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override bool CanGetFromFolder => InFolder.Count > 0;
 
-    public override string AgainName => _voice.Models.CanDownload ? base.AgainName : "Try again";
+    // The same folder would only give the same wrong file.
+    public override string AgainName => _voice.Models.CanDownload ? base.AgainName : "Choose a folder";
 
     private bool AllHere => Wanted.Zip(WantedModels, (w, model) => w.Feature.IsHere || _voice.Models.Of(model).IsHere).All(here => here);
 
     public override string InstallingHeading => AllHere ? "It’s all here" : HasDownload ? base.InstallingHeading : "Not everything is here yet";
 
-    public override string InstallingHelp => AllHere ? "Nothing more has to be downloaded." : HasDownload ? base.InstallingHelp : "You can carry on. What is here works.";
+    /// <summary>The speech model is on this PC. Without it nothing works.</summary>
+    private bool IsTalkingHere => _voice.Models.Of(ModelOf.Talking).IsHere;
+
+    public override string InstallingHelp => !AllHere && !HasDownload && !IsTalkingHere ? $"It can’t hear you without “{ModelWords.Name(ModelOf.Talking)}”." : AllHere ? "Nothing more has to be downloaded." : HasDownload ? base.InstallingHelp : "You can carry on. What is here works.";
 
     public override string InstallingRemark => "You can change what you use at any time, in Features.";
 
@@ -1045,7 +1065,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             return
             [
                 _heardOnce ? new("Icon.Mic", "Microphone", "Heard you") : starting ? new("Icon.Mic", "Microphone", "Still starting", false)
-                    : now.State is VoiceState.CantHear or VoiceState.Failed or VoiceState.Broken ? new("Icon.Mic", "Microphone", "Gives no sound", false, true) : new("Icon.Mic", "Microphone", "Not tried yet", false),
+                    : now.State == VoiceState.CantHear ? new("Icon.Mic", "Microphone", "Gives no sound", false, true)
+                    : now.State is VoiceState.Failed or VoiceState.Broken ? new("Icon.Mic", "Voice control", IsTalkingHere ? "Didn’t start" : "Its speech model is missing", false, true) : new("Icon.Mic", "Microphone", "Not tried yet", false),
                 .. Settings.FaceAndHands.IsOn ? (Check[])[_allows.Camera switch
                 {
                     Permission.Allowed => new("Icon.Camera", "Camera", "Allowed"),

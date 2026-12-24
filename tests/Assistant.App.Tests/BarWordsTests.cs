@@ -214,6 +214,10 @@ public sealed class BarWordsTests : IAsyncLifetime
     [Fact]
     public async Task A_suggestion_changes_the_word_and_says_that_it_was_misheard()
     {
+        // Changed their mind: a second click on the word closes it, and nothing is changed.
+        await OpenFix();
+        Click("Ramon, unsure");
+        await FixIsOpen(false);
         await OpenFix();
         Assert.Contains("Change “Ramon” to", See(p => Look.All<TextBlock>(p.Fix!).Select(t => t.Text).ToList()));
         Click("Raman", inFix: true);

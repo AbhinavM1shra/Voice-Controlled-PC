@@ -15,6 +15,9 @@ public interface IHostBar
     /// <summary>The user sees it.</summary>
     bool IsShown { get; }
 
+    /// <summary>It has given up after an error, and shows nothing any more: not that the camera is on, either.</summary>
+    bool HasFailed => false;
+
     /// <summary>Shows it or takes it away. Hidden, it goes on getting everything, plays its sounds and speaks to screen readers.</summary>
     void Show(bool on);
 

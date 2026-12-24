@@ -41,8 +41,8 @@
         </Grid>
       </Grid>
       <t:Stack x:Name="Message" t:Stack.Fill="True" Gap="2">
-        <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Label}" TextTrimming="CharacterEllipsis" />
-        <TextBlock x:Name="SmallText" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Label}" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="SmallText" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" TextWrapping="Wrap" MaxHeight="100" TextTrimming="CharacterEllipsis" />
       </t:Stack>
       <t:SoundBars x:Name="Level" BarWidth="3" Fill="{DynamicResource Brush.Primary.Base}" Height="24" VerticalAlignment="Center" />
       <Button x:Name="Does" Style="{DynamicResource Button.SecondarySmall}" Focusable="False" Click="OnButton" />
