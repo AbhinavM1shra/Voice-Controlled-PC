@@ -62,9 +62,14 @@ internal static class PracticeRules
 
     /// <summary>Why it is not done in practice, for the log; null: it is done.</summary>
     /// <param name="oursIsInFront">The window in front belongs to this program.</param>
-    public static string? WhyNot(IntentAction action, bool oursIsInFront) =>
+    /// <param name="pointIsOurs">So does the window under the point where it would click or scroll: that acts on whatever is there.</param>
+    /// <param name="spokenAtOurs">So does the window that the words were spoken at: dictation goes back to that one, and brings it to the front.</param>
+    public static string? WhyNot(IntentAction action, bool oursIsInFront, bool pointIsOurs = true, bool spokenAtOurs = true) =>
         !StaysInside.Contains(action) ? "practice: only what stays in this window is done"
-        : !oursIsInFront && !Always.Contains(action) ? "practice: another window is in front"
+        : Always.Contains(action) ? null
+        : !oursIsInFront ? "practice: another window is in front"
+        : !pointIsOurs ? "practice: that point is in another window"
+        : !spokenAtOurs ? "practice: it was said to another window"
         : null;
 
     public static PracticeHeard Of(string heard, IReadOnlyList<Intent> intents, bool acts, bool? yes)

@@ -13,6 +13,13 @@ internal sealed class FakeModels(bool canDownload = true) : IModels
 
     public List<string> Asked { get; } = [];
 
+    public static FakeModels AllByHand()
+    {
+        var models = new FakeModels(canDownload: false);
+        foreach (var model in (ModelOf[])[ModelOf.Talking, ModelOf.LongerRequests, ModelOf.FaceAndHands]) models.Set(model, m => m with { IsHere = true, IsOurs = false });
+        return models;
+    }
+
     public bool CanDownload => canDownload;
 
     public ModelNow Of(ModelOf model) => _now[model];
@@ -51,6 +58,7 @@ internal sealed class FakeModels(bool canDownload = true) : IModels
     public Task<string?> RemoveAsync(ModelOf model)
     {
         Asked.Add($"remove {model}");
+        if (WhyNotMoved is { } why) return Task.FromResult<string?>(why);
         Set(model, m => m with { IsHere = false, IsOurs = false });
         return Task.FromResult<string?>(null);
     }

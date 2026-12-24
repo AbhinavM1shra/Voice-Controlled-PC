@@ -109,7 +109,7 @@ public sealed class UserFiles
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                problem = $"{name} could not be deleted. {e.Message}";
+                problem = $"{name} could not be deleted. {UserFile.Why(e)}";
             }
         }
         return problem;
@@ -150,7 +150,7 @@ public sealed class UserFiles
             catch (Exception d) when (d is IOException or UnauthorizedAccessException)
             {
             }
-            return e.Message;
+            return UserFile.Why(e);
         }
     }
 

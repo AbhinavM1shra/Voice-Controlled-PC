@@ -19,7 +19,7 @@ public sealed record PcFacts(string Windows, int Build, string Architecture, str
 {
     /// <summary>Intel's graphics that OpenVINO can use: everything since 2015, which is after "HD Graphics 4600".</summary>
     public string? IntelGraphics => Graphics.FirstOrDefault(name => name.Contains("Intel", StringComparison.OrdinalIgnoreCase)
-        && !Regex.IsMatch(name, @"HD Graphics(\s*(Family)?\s*$|\s+[P]?[2-4]\d{3}\b)", RegexOptions.IgnoreCase) && !name.Contains("GMA", StringComparison.OrdinalIgnoreCase));
+        && !Regex.IsMatch(name, @"\bHD Graphics(\s*(Family)?\s*$|\s+[P]?[2-4]\d{3}\b)", RegexOptions.IgnoreCase) && !name.Contains("GMA", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Intel's own AI chip, which OpenVINO can use, too.</summary>
     public string? IntelAiChip => AiChip is { } chip && (chip.Contains("Intel", StringComparison.OrdinalIgnoreCase) || chip.Contains("AI Boost", StringComparison.OrdinalIgnoreCase)) ? chip : null;

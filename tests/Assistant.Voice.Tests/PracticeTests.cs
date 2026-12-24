@@ -36,6 +36,15 @@ public class PracticeTests
         Assert.NotNull(PracticeRules.WhyNot(action, oursIsInFront: false));
     }
 
+    /// <summary>These act on whatever window is at the point, and dictation goes back to the window it was spoken at.</summary>
+    [Fact]
+    public void A_point_or_words_of_another_window_are_not_done()
+    {
+        foreach (var action in (IntentAction[])[IntentAction.ClickPoint, IntentAction.ScrollPoint]) Assert.NotNull(PracticeRules.WhyNot(action, oursIsInFront: true, pointIsOurs: false));
+        Assert.NotNull(PracticeRules.WhyNot(IntentAction.TypeText, oursIsInFront: true, spokenAtOurs: false));
+        Assert.Null(PracticeRules.WhyNot(IntentAction.PauseListening, false, false, false));
+    }
+
     /// <summary>An action that is added later is not done in practice until somebody has thought about it.</summary>
     [Fact]
     public void Every_other_action_is_left_out()

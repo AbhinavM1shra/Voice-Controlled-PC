@@ -133,6 +133,32 @@ public sealed class ActivityTests : IDisposable
         Assert.Equal(["d"], broken.All.Select(e => e.Id));
     }
 
+    /// <summary>At the start another program had the file for a while. What was in it must not be written over by the first new line.</summary>
+    [Fact]
+    public async Task Old_lines_that_could_not_be_read_at_the_start_are_read_later()
+    {
+        using (var before = new ActivityList(File_, _clock))
+        {
+            before.Keep(true, 30);
+            before.Put(Entry("old"));
+            await before.Saved;
+        }
+        using var list = new ActivityList(File_, _clock);
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            list.Keep(true, 30);
+            await list.Saved;
+            Assert.NotNull(list.Problem);
+            list.Put(Entry("a"));
+            await list.Saved;
+        }
+        list.Put(Entry("b"));
+        await list.Saved;
+        Assert.Null(list.Problem);
+        Assert.Equal(["b", "a", "old"], list.All.Select(e => e.Id));
+        Assert.Equal(3, Lines().Length);
+    }
+
     [Fact]
     public async Task What_could_not_be_saved_is_saved_with_the_next_line()
     {

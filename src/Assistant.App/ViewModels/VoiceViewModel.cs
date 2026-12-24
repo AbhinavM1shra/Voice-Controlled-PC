@@ -93,10 +93,11 @@ internal sealed class VoiceViewModel : Observable
         [
             $"Microphone: {(found.Microphone ? "works" : "doesn’t answer")}.",
             $"Talk key: {(found.TalkKey ? "works" : "doesn’t answer")}.",
-            $"Longer requests: {found.LongerRequests switch { true => "work", false => "don’t answer", _ => "not in use" }}.",
+            $"Longer requests: {found.LongerRequests switch { true => "work", false => "don’t answer", _ when found.IsModelWanted => "not ready yet", _ => "not in use" }}.",
             .. found.Camera switch
             {
-                Permission.Allowed => (string[])["Camera: allowed."],
+                _ when !found.CameraAnswers => (string[])["Camera: doesn’t answer."],
+                Permission.Allowed => ["Camera: allowed."],
                 Permission.TurnedOff => ["Camera: turned off in Windows."],
                 Permission.BlockedByCompany => ["Camera: blocked by your company."],
                 _ => [],

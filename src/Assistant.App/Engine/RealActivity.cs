@@ -1,4 +1,5 @@
 using System.Globalization;
+using Assistant.Understand.Files;
 using Assistant.Voice;
 
 namespace Assistant.App.Engine;
@@ -49,7 +50,7 @@ internal sealed class RealActivity : IActivity
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return e.Message;
+            return UserFile.Why(e);
         }
     });
 

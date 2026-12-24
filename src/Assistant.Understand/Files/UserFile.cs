@@ -83,7 +83,7 @@ public sealed class UserFile(string path)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            problem = e.Message; // it is still in memory
+            problem = Why(e); // it is still in memory
         }
         if (Interlocked.Exchange(ref _problem, problem) != problem) ProblemChanged?.Invoke();
     }
@@ -107,4 +107,16 @@ public sealed class UserFile(string path)
             }
         }
     }
+
+    /// <summary>Why a file could not be read or written, for the user: Windows' own words have the whole path in them, and are long.</summary>
+    public static string Why(Exception error) => error switch
+    {
+        UnauthorizedAccessException => "Windows doesn’t allow it there.",
+        FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException => "That file or folder is no longer there.",
+        PathTooLongException => "The name of the folder is too long.",
+        InvalidDataException => error.Message, // our own words
+        IOException { HResult: var code } when (code & 0xFFFF) is 0x20 or 0x21 => "It is open in another program.",
+        IOException { HResult: var code } when (code & 0xFFFF) is 0x70 or 0x27 => "The disk is full.",
+        _ => "Try another place.",
+    };
 }

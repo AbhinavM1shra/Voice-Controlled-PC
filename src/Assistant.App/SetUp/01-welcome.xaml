@@ -4,7 +4,7 @@
              xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
              Heading="Talk to your PC. It gets things done."
              Subheading="Open apps, click buttons and write, all with your voice."
-             Remark="Set-up happens once. After this, it starts by itself."
+             Remark="{Binding WelcomeRemark}"
              Main="Get started" MainTo="set-up/02-sign-in">
   <s:SetUpPage.Picture>
     <t:AppMark Style="{DynamicResource AppMark.Large}" />

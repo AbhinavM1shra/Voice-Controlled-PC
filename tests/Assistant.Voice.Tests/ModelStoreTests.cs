@@ -118,6 +118,34 @@ public sealed class ModelStoreTests : IDisposable
         Assert.Equal((Models, true), (last.Folder, last.Of(Camera).IsOurs));
     }
 
+    /// <summary>What was half there goes from the old folder, which may be the drive that was too full, and is got again in the new one.</summary>
+    [Fact]
+    public async Task A_running_download_goes_on_in_the_new_folder()
+    {
+        _server.BytesPerSecond = 2_000_000;
+        var elsewhere = Path.Combine(_own, "other drive");
+        await using var store = New();
+        store.Get(Camera);
+        await Until(() => store.Of(Camera).Download is { Done: > 0 });
+        _server.BytesPerSecond = null;
+        Assert.Null(await store.MoveAsync(elsewhere));
+        await Until(() => store.Of(Camera).IsOurs);
+        Assert.True(File.Exists(Path.Combine(elsewhere, "vision", "face_detector.tflite")));
+        Assert.Empty(Directory.EnumerateFiles(Models, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task What_was_in_use_can_still_be_removed_later()
+    {
+        await using var store = New();
+        store.Get(Camera);
+        await Until(() => store.Of(Camera).IsOurs);
+        var file = Path.Combine(Models, "vision", "face_detector.tflite");
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.StartsWith("Some of it is in use", await store.RemoveAsync(Camera));
+        Assert.Null(await store.RemoveAsync(Camera));
+        Assert.False(File.Exists(file));
+    }
+
     [Fact]
     public async Task A_place_that_cannot_be_written_to_changes_nothing()
     {

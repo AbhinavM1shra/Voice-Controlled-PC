@@ -43,7 +43,7 @@ internal sealed class ShellViewModel : Observable
                 new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, live, voice.StartUp) })),
                 new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => Part(new DictationPage { DataContext = new DictationViewModel(app, settings) })),
                 new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => Part(new YourWordsPage { DataContext = _words })),
-                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => Part(new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(settings, Voice, live) })),
+                new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => Part(new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(settings, Voice, live, voice.Models) })),
             ]),
             new("Keep it safe",
             [

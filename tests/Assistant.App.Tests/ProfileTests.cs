@@ -125,6 +125,21 @@ public sealed class ProfileTests : IDisposable
         Assert.True(new OwnProfile(_folder, Few).IsSignedIn);
     }
 
+    /// <summary>Signing out is for now. "Stay signed in" is what the user has chosen, and stays that.</summary>
+    [Fact]
+    public async Task Signed_out_the_next_start_asks_and_the_choice_stays()
+    {
+        var profile = new OwnProfile(_folder, Few);
+        Assert.Null(await profile.CreateAsync("Asha", "asha", "blue-kettle-7", stay: true));
+        profile.SignOut();
+        await profile.Written;
+        profile = new OwnProfile(_folder, Few);
+        Assert.Equal((false, true), (profile.IsSignedIn, profile.StaysSignedIn));
+        Assert.Equal(SignIn.Done, await profile.SignInAsync("asha", "blue-kettle-7", profile.StaysSignedIn));
+        await profile.Written;
+        Assert.True(new OwnProfile(_folder, Few).IsSignedIn);
+    }
+
     [Fact]
     public async Task Set_up_remembers_its_page_and_what_was_wanted()
     {

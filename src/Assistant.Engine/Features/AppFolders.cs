@@ -37,6 +37,7 @@ public static class AppFolders
     {
         Own = Path.GetFullPath(own);
         Models = ModelsIn(Own, Repository, isDefault: string.Equals(Own, UserFile.DefaultFolder, StringComparison.OrdinalIgnoreCase));
+        ActLog.KeepsNames = false;
         if (IsInstalled) ActLog.Folder = Path.Combine(Own, LogsName);
     }
 

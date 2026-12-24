@@ -188,11 +188,13 @@ internal interface IPractises
 /// <summary>What "Check again" found. Each part was really used a moment ago.</summary>
 /// <param name="Microphone">It gives sound.</param>
 /// <param name="TalkKey">A tap of the key arrives.</param>
-/// <param name="LongerRequests">The language model answers; null: longer requests are off.</param>
+/// <param name="LongerRequests">The language model answers; null: longer requests are off, or see <paramref name="IsModelWanted"/>.</param>
 /// <param name="Camera">What Windows says about the camera. It is not opened for this.</param>
-internal sealed record CheckResult(bool Microphone, bool TalkKey, bool? LongerRequests, Permission Camera)
+/// <param name="CameraAnswers">The camera is on and gives pictures, or it is off.</param>
+/// <param name="IsModelWanted">Longer requests are on, but the language model has not answered yet: it may still start, or not be on this PC.</param>
+internal sealed record CheckResult(bool Microphone, bool TalkKey, bool? LongerRequests, Permission Camera, bool CameraAnswers = true, bool IsModelWanted = false)
 {
-    public bool AllAnswer => Microphone && TalkKey && LongerRequests != false;
+    public bool AllAnswer => Microphone && TalkKey && LongerRequests != false && CameraAnswers;
 }
 
 /// <summary>Things to say that belong together.</summary>

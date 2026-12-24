@@ -169,7 +169,8 @@ public sealed class ModelStore : IAsyncDisposable
     /// <param name="before">Lets go of the files first: the engine stops.</param>
     public async Task<string?> RemoveAsync(FeatureVersion version, Func<Task>? before = null)
     {
-        if (!Downloaded.Has(Folder, version)) return "It was added by hand, so it has to be removed by hand.";
+        // Not whether all of it is there: when something was in use the last time, the rest still has to go.
+        if (Downloaded.FilesOf(Folder, version) is null) return "It was added by hand, so it has to be removed by hand.";
         await ForgetAsync(version).ConfigureAwait(false);
         if (before is not null) await before().ConfigureAwait(false);
         var why = await Task.Run(() => Downloaded.Remove(Folder, version)).ConfigureAwait(false);
@@ -178,13 +179,14 @@ public sealed class ModelStore : IAsyncDisposable
         return why;
     }
 
-    /// <summary>Moves all that the app has downloaded to another folder, and gets everything there from now on. Null: done; or why not.</summary>
+    /// <summary>Moves all that the app has downloaded to another folder, and gets everything there from now on. Null: done; or why not, or what is left.</summary>
     public async Task<string?> MoveAsync(string to, Func<Task>? before = null)
     {
         var from = Folder;
         to = Path.GetFullPath(to);
         if (string.Equals(from.TrimEnd('\\'), to.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return null;
         // What is half here is got again there: it is not worth copying.
+        var running = All.Where(IsRunning).ToList();
         foreach (var version in All) await ForgetAsync(version).ConfigureAwait(false);
         var ours = All.Where(v => Downloaded.Has(from, v)).ToList();
         var why = await Task.Run(() =>
@@ -207,15 +209,27 @@ public sealed class ModelStore : IAsyncDisposable
         {
             // Only copies of ours were made there.
             foreach (var version in ours) if (Downloaded.Has(to, version)) Downloaded.Remove(to, version);
+            foreach (var version in running) Get(version);
             return why;
         }
         lock (_gate) _moved = string.Equals(to, _first, StringComparison.OrdinalIgnoreCase) ? null : to;
         _file?.Write(JsonSerializer.Serialize(new { version = 1, folder = _moved }));
         if (before is not null) await before().ConfigureAwait(false);
-        foreach (var version in ours) Downloaded.Remove(from, version);
+        var isLeft = false;
+        foreach (var version in All)
+        {
+            Downloaded.DeleteFolder(Path.Combine(from, Downloader.Unfinished, version.Id));
+            if (ours.Contains(version)) isLeft |= Downloaded.Remove(from, version) is not null;
+        }
+        foreach (var version in running) Get(version);
         Changed?.Invoke();
         FilesChanged?.Invoke();
-        return null;
+        return isLeft ? "It is moved. Some files in the old folder were in use, and are still there." : null;
+    }
+
+    private bool IsRunning(FeatureVersion version)
+    {
+        lock (_gate) return _downloads.GetValueOrDefault(version.Id)?.Now.State is DownloadState.Running or DownloadState.NoInternet or DownloadState.Metered;
     }
 
     /// <summary>What <see cref="FreeUpAsync"/> would free: half downloads that don't run, and a second version of longer requests.</summary>
@@ -239,9 +253,7 @@ public sealed class ModelStore : IAsyncDisposable
         var used = Disk.LanguageModel;
         foreach (var version in All)
         {
-            bool runs;
-            lock (_gate) runs = _downloads.GetValueOrDefault(version.Id)?.Now.State is DownloadState.Running or DownloadState.NoInternet or DownloadState.Metered;
-            if (!runs && UnfinishedOf(version) is { Done: > 0 } half) unneeded.Add((version, half.Done, true));
+            if (!IsRunning(version) && UnfinishedOf(version) is { Done: > 0 } half) unneeded.Add((version, half.Done, true));
             if (version.Part == Part.LongerRequests && Downloaded.Has(Folder, version) && used is not null && Disk.PlacesOf(version).Count == 0) unneeded.Add((version, version.Bytes, false));
         }
         return unneeded;

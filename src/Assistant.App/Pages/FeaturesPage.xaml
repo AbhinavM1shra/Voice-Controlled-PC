@@ -15,13 +15,13 @@
               <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always on" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Longer requests" app:Later.Works="True" Help="{Binding LongerRequestsHelp}" app:Row.Says="{Binding RemoveSays}">
+          <t:SettingsRow Title="Longer requests" app:Later.Works="True" Help="{Binding LongerRequestsHelp}" app:Row.Says="{Binding LongerRequestsSays}">
             <t:Controls>
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding LongerRequestsButton}" Tag="{Binding LongerRequestsModel}" app:NotYet.WithoutCommand="True" Command="{Binding Do}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.CanChange="{Binding CanDoLongerRequests}" app:Later.WhyOff="{Binding LongerRequestsWhyOff}" />
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding LongerRequests.IsOn}" />
             </t:Controls>
           </t:SettingsRow>
-          <t:SettingsRow Title="Face and hands" app:Later.Works="True" Help="{Binding FaceAndHandsHelp}" app:Row.Says="{Binding FaceAndHands.Says}">
+          <t:SettingsRow Title="Face and hands" app:Later.Works="True" Help="{Binding FaceAndHandsHelp}" app:Row.Says="{Binding FaceAndHandsSays}">
             <t:Controls>
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding FaceAndHandsButton}" Tag="{Binding FaceAndHandsModel}" app:NotYet.WithoutCommand="True" Command="{Binding Do}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.CanChange="{Binding CanDoFaceAndHands}" app:Later.WhyOff="{Binding FaceAndHandsWhyOff}" />
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceAndHands.IsOn}" app:Row.CanChange="{Binding FaceAndHands.CanChange}" />

@@ -76,6 +76,16 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
             Assert.DoesNotContain(Look.All<Button>(Row(page, "Talking and typing")), b => b.IsVisible);
             models.Set(ModelOf.Talking, m => m with { IsHere = false });
             Wait(() => Look.All<Button>(Row(page, "Talking and typing")).Any(b => b.IsVisible && Equals(b.Content, "Get it")));
+            // Why one can't go is said in its own row, until the next button.
+            models.Arrive(ModelOf.FaceAndHands);
+            models.WhyNotMoved = "Some of it is in use. Restart the PC and try again.";
+            Wait(() => Equals(ButtonIn(page, "Face and hands").Content, "Remove"));
+            Answering(true, () => Click(ButtonIn(page, "Face and hands")));
+            Wait(() => Row(page, "Face and hands").Help == models.WhyNotMoved);
+            Assert.DoesNotContain("in use", Row(page, "Longer requests").Help);
+            models.WhyNotMoved = null;
+            Answering(true, () => Click(ButtonIn(page, "Face and hands")));
+            Wait(() => Equals(ButtonIn(page, "Face and hands").Content, "Get it") && !Row(page, "Face and hands").Help.Contains("in use", StringComparison.Ordinal));
             // A small one needs no question.
             Click(ButtonIn(page, "Face and hands"));
             Assert.Equal("get FaceAndHands", models.Asked[^1]);

@@ -80,6 +80,32 @@ public sealed class HomeTests() : PageTest("settings/01-home")
     }, new FakeVoice(VoiceState.Ready) { SetUp = new SetUpParts(new SetUpProgress(null), new OwnProfile(null, 1000), new Assistant.App.Engine.WindowsUser(), () => throw new NotSupportedException()) });
 
     [Fact]
+    public void Without_the_models_for_it_face_and_hands_comes_later() => Page((page, _) =>
+    {
+        var button = Called(page, "Set up");
+        Assert.Equal((false, "Coming later", "Use your face and hands. Coming later"), (button.IsEnabled, button.ToolTip, HelpOf(button)));
+    }, new FakeVoice(VoiceState.Ready) { Models = new FakeModels(canDownload: false) });
+
+    /// <summary>A model has come or gone: the engine starts again, and stays quiet when the user had asked for that.</summary>
+    [Fact]
+    public async Task Other_models_do_not_end_a_pause()
+    {
+        var started = 0;
+        var voice = new RealVoice((_, print) =>
+        {
+            started++;
+            return VoiceTests.Made(print, _ => Task.CompletedTask);
+        }, new VoiceSettings()) { IsBusy = _ => false };
+        voice.OnModels(); // before the first start there is nothing to do
+        voice.Start();
+        await VoiceTests.Until(() => voice.Now.State == VoiceState.Ready);
+        Assert.Equal(1, started);
+        voice.OnModels();
+        await VoiceTests.Until(() => started == 2 && voice.Now is { State: VoiceState.Ready, IsRestarting: false });
+        await voice.StopAsync();
+    }
+
+    [Fact]
     public void A_report_is_saved_where_the_user_wants_it()
     {
         var save = Files.Save;

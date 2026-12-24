@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -80,5 +81,21 @@ public sealed class PasswordField : Control
         _shown.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_show, show ? "Hide password" : "Show password");
         if (hadFocus) (show ? (UIElement)_shown : _hidden).Focus();
+    }
+}
+
+/// <summary>
+/// The box of a password that the user wants to see. For screen readers and for our own voice control it is still a password box: what
+/// is in it is not read out, not dictated into, and not kept in Activity.
+/// </summary>
+public sealed class ShownPassword : TextBox
+{
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(TextBox owner) : TextBoxAutomationPeer(owner)
+    {
+        protected override bool IsPasswordCore() => true;
+
+        public override object? GetPattern(PatternInterface pattern) => pattern is PatternInterface.Value or PatternInterface.Text ? null : base.GetPattern(pattern);
     }
 }

@@ -1,4 +1,5 @@
 using Assistant.App.Engine;
+using Assistant.App.ViewModels;
 
 namespace Assistant.App.Tests;
 
@@ -57,10 +58,14 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public bool Acts { get; set; } = true;
 
+    /// <summary>The settings on the pages, for tests of set-up.</summary>
+    public ConnectedSettings? Shown { get; set; }
+
     /// <summary>As in this copy, which is for development.</summary>
     public IStartUp? StartUp { get; init; } = new RealStartUp(new Voice.StartWithWindows(null!, null));
 
-    public IModels Models { get; init; } = new Pretend.PretendModels();
+    /// <summary>Everything is here, and somebody has added it by hand.</summary>
+    public IModels Models { get; init; } = FakeModels.AllByHand();
 
     /// <summary>What typing a test sentence gives.</summary>
     public bool? Types { get; set; } = true;

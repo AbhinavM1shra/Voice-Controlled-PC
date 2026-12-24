@@ -29,7 +29,7 @@ internal sealed class HomeViewModel : Observable
             var ours = Dispatcher.CurrentDispatcher;
             models.Changed += () => ours.BeginInvoke(() =>
             {
-                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton)]) Changed(name);
+                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton), nameof(CanSetUpFace), nameof(FaceWhyOff)]) Changed(name);
             });
             PauseOrGoOn = new RelayCommand(() =>
             {
@@ -55,6 +55,11 @@ internal sealed class HomeViewModel : Observable
 
     /// <summary>Null with pretend data.</summary>
     public ICommand? SetUpFace { get; }
+
+    /// <summary>The models for face and hands are here, or can be got.</summary>
+    public bool CanSetUpFace => _live is null || _models is null || _models.Of(ModelOf.FaceAndHands).IsHere || _models.CanDownload;
+
+    public string? FaceWhyOff => CanSetUpFace ? null : Later.Words;
 
     /// <summary>Opens set-up where it was left.</summary>
     public ICommand? GoOn { get; }
@@ -158,10 +163,13 @@ internal sealed class FaceAndHandsViewModel : Observable
 
     /// <param name="voice">The engine; null with pretend data.</param>
     /// <param name="live">The real settings; null with pretend data.</param>
-    public FaceAndHandsViewModel(ConnectedSettings settings, VoiceViewModel? voice, LiveSettings? live)
+    /// <param name="models">Whether its models are here.</param>
+    public FaceAndHandsViewModel(ConnectedSettings settings, VoiceViewModel? voice, LiveSettings? live, IModels? models = null)
     {
-        (_settings, _voice) = (settings, live is null ? null : voice);
+        (_settings, _voice, _models) = (settings, live is null ? null : voice, models);
         if (live is null || voice is null) return;
+        var ours = Dispatcher.CurrentDispatcher;
+        if (models is not null) models.Changed += () => ours.BeginInvoke(() => Changed(""));
         ShowOrHideCamera = new RelayCommand(() => live.ShowCamera(!voice.Now.IsCameraShown));
         SetUpAgain = new RelayCommand(live.SetUpFace);
         foreach (var each in (Setting[])[FaceAndHands, PointWithHead, FaceGestures, HandGestures]) each.PropertyChanged += (_, _) => Changed("");
@@ -172,7 +180,10 @@ internal sealed class FaceAndHandsViewModel : Observable
 
     /// <summary>At the top of the page, when nothing on it does anything now.</summary>
     public string Message => _voice is null ? "" : !FaceAndHands.IsOn ? "Face and hands is off. You can turn it on in Features."
-        : !(PointWithHead.IsOn || FaceGestures.IsOn || HandGestures.IsOn) ? "Pointing, face gestures and hand gestures are all off, so the camera stays off." : "";
+        : !(PointWithHead.IsOn || FaceGestures.IsOn || HandGestures.IsOn) ? "Pointing, face gestures and hand gestures are all off, so the camera stays off."
+        : _models is { } models && !models.Of(ModelOf.FaceAndHands).IsHere ? "What it needs for this is not on this PC yet. See Features." : "";
+
+    private readonly IModels? _models;
 
     /// <summary>The camera can be used now.</summary>
     public bool CanUseCamera => _voice is null || Message.Length == 0 && _voice.Now is { IsRunning: true, IsRestarting: false };
@@ -214,7 +225,7 @@ internal sealed class FeaturesViewModel : Observable
     private readonly IModels _models;
     private readonly Choice _version;
     private PartSizes? _sizes;
-    private string _placeSays = "", _removeSays = "";
+    private string _placeSays = "";
     private bool _busy, _showing;
 
     public FeaturesViewModel(PretendApp app, ConnectedSettings settings, IParts parts, bool isReal, IModels? models = null)
@@ -232,6 +243,7 @@ internal sealed class FeaturesViewModel : Observable
             if (e.PropertyName == nameof(Choice.Selected) && !_showing) SwitchVersion();
         };
         ShowVersion();
+        settings.FaceAndHands.PropertyChanged += (_, _) => Changed(nameof(FaceAndHandsSays));
         var window = Dispatcher.CurrentDispatcher;
         _models.Changed += () => window.BeginInvoke(() =>
         {
@@ -309,10 +321,11 @@ internal sealed class FeaturesViewModel : Observable
     private async Task DoAsync(DependencyObject from, ModelOf model)
     {
         var now = _models.Of(model);
+        _says.Clear();
         if (now is { IsHere: true, Getting: null })
         {
             if (!AskView.Ask(from, $"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {Size(now.Bytes)}. You can get it again at any time.", "Remove")) return;
-            await BusyAsync(async () => RemoveSays = await _models.RemoveAsync(model) ?? "");
+            await BusyAsync(async () => _says[model] = await _models.RemoveAsync(model) ?? "");
             return;
         }
         switch (now.Getting?.State)
@@ -329,12 +342,12 @@ internal sealed class FeaturesViewModel : Observable
         }
     }
 
-    /// <summary>Why something was not removed; empty: it was.</summary>
-    public string RemoveSays
-    {
-        get => _removeSays;
-        private set => Set(ref _removeSays, value);
-    }
+    // Why something was not removed, until the next button.
+    private readonly Dictionary<ModelOf, string> _says = [];
+
+    public string LongerRequestsSays => _says.GetValueOrDefault(Longer) ?? "";
+
+    public string FaceAndHandsSays => _says.GetValueOrDefault(ModelOf.FaceAndHands) is { Length: > 0 } why ? why : FaceAndHands.Says;
 
     private async Task BusyAsync(Func<Task> work)
     {

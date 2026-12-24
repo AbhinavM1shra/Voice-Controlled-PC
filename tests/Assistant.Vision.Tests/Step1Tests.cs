@@ -265,6 +265,37 @@ public class Step1Tests
         Assert.True(state.Apply(VisionCommand.Calibrate).Warning);
     }
 
+    /// <summary>The app's logs have no names in them: the button under the pointer can be a person's chat.</summary>
+    [Fact]
+    public void In_the_app_the_log_has_no_names()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"vision-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            using (var log = new VisionLog(path, "20261224-101500-ab12") { WithoutNames = true })
+            {
+                log.Write(new Intent
+                {
+                    TMs = 1, IntentId = 1, UtteranceId = 1, SnapshotId = 1, Source = IntentSource.VisionGesture, Kind = IntentKind.Command, Action = IntentAction.Invoke,
+                    Target = new IntentTarget("c1", "Chat with Priya", "Button", "Messages"), Args = [], Confidence = 1, TStartMs = 0, TEndMs = 1,
+                });
+                log.Write(new VisionDeixis
+                {
+                    TMs = 1, Session = log.Session, UtteranceId = 1, Word = "this", WordStartMs = 0, WordEndMs = 1, FromMs = 0, ToMs = 1, Samples = 3, PointerSource = null,
+                    Candidates = [new DeixisCandidate("Chat with Priya", "Button", 1)], Choice = DeixisChoice.Control, ChoiceName = "Chat with Priya", Point = null, Why = "", IntentId = 1,
+                });
+            }
+            var text = File.ReadAllText(path);
+            Assert.DoesNotContain("Priya", text);
+            Assert.Contains("\"Button\"", text); // the rest is there
+            Assert.Equal(2, File.ReadAllLines(path).Length);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void The_log_writes_one_contract_line_per_message_and_settings_hold_numbers_and_names()
     {

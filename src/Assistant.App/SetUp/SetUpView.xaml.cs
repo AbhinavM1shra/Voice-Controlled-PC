@@ -38,6 +38,11 @@ public partial class SetUpView : UserControl
             // The password stays in its field: it is only read when a button wants it.
             real.Password = () => InTree<PasswordField>(real.Current!)?.Password ?? "";
             real.Inside = () => this;
+            real.OpenedAgain += () =>
+            {
+                InTree<PasswordField>(real.Current!)?.Clear();
+                if (IsLoaded) GoToPage();
+            };
         }
         // Not only a button opens a page: one moves on when its switches are on.
         _setUp.PropertyChanged += (_, e) =>

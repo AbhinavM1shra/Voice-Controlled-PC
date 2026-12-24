@@ -105,7 +105,8 @@ internal sealed class RealVoice : IVoice
         if (!startModelServer) options.Add("--no-slm-start");
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");
-        if (s.UsesCamera) options.Add("--gesture");
+        // Without its models it can't start; it does when they have arrived.
+        if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
         var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s), Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
             Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) }, new EngineHost { Print = print, Window = window, Files = files });
@@ -136,9 +137,10 @@ internal sealed class RealVoice : IVoice
     private bool _wasStarted;
 
     /// <summary>A model was got, removed or moved. The engine reads them when it starts.</summary>
-    private void OnModels() => Do(async () =>
+    internal void OnModels() => Do(async () =>
     {
         if (!_wasStarted) return; // the first start has them
+        var paused = Now.IsPaused; // it stays quiet when the user had asked for that
         if (_engine.State == EngineState.Ready)
         {
             await RestartAsync(anyway: true).ConfigureAwait(false);
@@ -146,7 +148,9 @@ internal sealed class RealVoice : IVoice
         }
         // It was stopped for this, or did not start for want of a model.
         await _engine.DisposeAsync().ConfigureAwait(false);
-        if (Renew(Wanted)) await StartAsync().ConfigureAwait(false);
+        if (!Renew(Wanted)) return;
+        await StartAsync().ConfigureAwait(false);
+        if (paused) _engine.SetPaused(true);
     });
 
     /// <summary>Stops the engine, so that the files of its models can go. <see cref="OnModels"/> starts it again.</summary>
@@ -267,7 +271,7 @@ internal sealed class RealVoice : IVoice
         if (IsStopping || engine != _engine) return null; // another one runs by now
         if (silent.Count > 0) Do(() => RestartAsync(anyway: true));
         // The engine's own names for its parts.
-        return new CheckResult(!silent.Contains("the microphone"), !silent.Contains("the talk key"), engine.AsksTheModel ? !silent.Contains("the language model") : null, camera);
+        return new CheckResult(!silent.Contains("the microphone"), !silent.Contains("the talk key"), engine.AsksTheModel ? !silent.Contains("the language model") : null, camera, !silent.Contains("the camera"), !engine.AsksTheModel && Wanted.LongerRequests);
     });
 
     public SetUpParts? SetUp { get; init; }
@@ -629,6 +633,7 @@ internal sealed class RealVoice : IVoice
     private void Update(VoiceEngine engine)
     {
         bool broken;
+        EngineProblemKind? kind = null;
         lock (_gate)
         {
             // What an engine says while it stops is no news: it stops because the app ends, or another one takes its place.
@@ -640,11 +645,12 @@ internal sealed class RealVoice : IVoice
             if (now.HandsFree != Now.HandsFree) _wanted = _wanted with { HandsFree = now.HandsFree };
             if (now.IsBarShown != Now.IsBarShown && now.IsRunning) _wanted = _wanted with { IsBarShown = now.IsBarShown };
             broken = now.State == VoiceState.Broken && Now.State != VoiceState.Broken;
-            // Only what kind of problem: its words can have the name of a folder in them.
-            if (now.State != Now.State && now.State is (VoiceState.Failed or VoiceState.Broken or VoiceState.CantHear)) Errors.Add($"voice control: {engine.Problem?.Kind}");
+            if (now.State != Now.State && now.State is (VoiceState.Failed or VoiceState.Broken or VoiceState.CantHear)) kind = engine.Problem?.Kind;
             Now = now;
         }
         Changed?.Invoke();
+        // Only what kind of problem: its words can have the name of a folder in them.
+        if (kind is { } known) Errors.Add($"voice control: {known}");
         // "It has stopped" is to be true of all of it: the talk key belongs to the other programs again.
         if (broken) Do(() => engine.DisposeAsync().AsTask());
     }

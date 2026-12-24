@@ -84,7 +84,12 @@ internal class SetUpViewModel : Observable
 
     public virtual string TalkKey => App.TalkKey;
 
-    /// <summary>On the welcome page.</summary>
+    /// <summary>On the welcome page, as the next one.</summary>
+    public virtual string WelcomeRemark => "Set-up happens once. After this, it starts by itself.";
+
+    /// <summary>It leaves out other people's voices.</summary>
+    public virtual bool IgnoresOthers => true;
+
     public virtual string HowToDictate => "Put the cursor in a text box and just talk";
 
     /// <summary>Why something typed or chosen on the page was not taken; empty: it was.</summary>
@@ -421,6 +426,9 @@ internal class SetUpViewModel : Observable
     public virtual string TestTook => $"The test took {App.TestSeconds.Took} seconds. It should take under {App.TestSeconds.Should}.";
 
     public Choice Slow => App.TooSlow;
+
+    /// <summary>There is a smaller version to go to.</summary>
+    public virtual bool CanUseSmaller => true;
 
     public virtual Switch MicrophoneAccess => App.WindowsMicrophone;
 

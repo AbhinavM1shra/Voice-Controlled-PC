@@ -2,6 +2,7 @@ using Assistant.Understand;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Dictation.Formatting;
+using Assistant.Understand.Files;
 using Assistant.Voice;
 
 namespace Assistant.App.Engine;
@@ -88,7 +89,10 @@ internal sealed class RealYourWords : IYourWords
     {
         get
         {
-            lock (_gate) return _apps.Value;
+            Lazy<AppIndex> apps;
+            lock (_gate) apps = _apps;
+            // It can take seconds, and the window's thread takes the lock, too.
+            return apps.Value;
         }
     }
 
@@ -104,7 +108,7 @@ internal sealed class RealYourWords : IYourWords
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            return new WordList([], [], e.Message);
+            return new WordList([], [], UserFile.Why(e));
         }
     });
 
@@ -123,7 +127,7 @@ internal sealed class RealYourWords : IYourWords
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return e.Message;
+            return UserFile.Why(e);
         }
     });
 

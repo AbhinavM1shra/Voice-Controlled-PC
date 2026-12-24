@@ -102,7 +102,11 @@ public sealed class ActivityList : IDisposable
         {
             var before = _keeps;
             (_keeps, _days) = (on && _path is not null, days);
-            if (_keeps && !before) Do(Load);
+            if (_keeps && !before)
+            {
+                _isRead = false;
+                Do(Load);
+            }
             else if (_keeps) Do(DropOldNow);
             else
             {
@@ -182,12 +186,17 @@ public sealed class ActivityList : IDisposable
                 try
                 {
                     // What is not in the file because of a problem before comes with the next line.
-                    if (_saveProblem is not null) Rewrite();
+                    if (_saveProblem is not null)
+                    {
+                        // When the old lines could not even be read, they must not be written over.
+                        if (_isRead) Rewrite();
+                        else Load();
+                    }
                     work();
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    problem = $"Your list could not be saved. {e.Message}";
+                    problem = $"Your list could not be saved. {UserFile.Why(e)}";
                 }
                 lock (_gate)
                 {
@@ -226,10 +235,14 @@ public sealed class ActivityList : IDisposable
             var now = _entries.Select(e => e.Id).ToHashSet();
             _entries.InsertRange(0, old.Where(e => !now.Contains(e.Id)));
         }
+        _isRead = true;
         DropOldNow();
         Rewrite();
         Changed?.Invoke();
     }
+
+    // What is in the file is in the list, too. Only what Do runs touches it, and Keep before that.
+    private volatile bool _isRead;
 
     private static ActivityEntry? Parse(string line)
     {

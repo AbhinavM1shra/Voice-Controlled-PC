@@ -21,8 +21,9 @@ internal sealed class OwnProfile : IProfile
     private const int Version = 1, SaltBytes = 16, HashBytes = 32;
 
     /// <param name="Number">A random number for this profile, for the time when it can be on more than one PC.</param>
+    /// <param name="IsSignedOut">The user has signed out. That is no word about the starts after the next sign-in.</param>
     /// <param name="Rounds">How the hash was made. A later version of the app can take more.</param>
-    private sealed record Saved(int Version, string Name, string Id, Guid Number, string Salt, string Hash, int Rounds, bool StaysSignedIn);
+    private sealed record Saved(int Version, string Name, string Id, Guid Number, string Salt, string Hash, int Rounds, bool StaysSignedIn, bool IsSignedOut = false);
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -43,7 +44,7 @@ internal sealed class OwnProfile : IProfile
         {
             if (_file.Read() is not { } text) return;
             _now = JsonSerializer.Deserialize<Saved>(text, Json) is { Name: not null, Id: not null, Salt: not null, Hash: not null, Rounds: > 0 } saved && IsWhole(saved) ? saved : throw new JsonException();
-            _signedIn = _now.StaysSignedIn;
+            _signedIn = _now is { StaysSignedIn: true, IsSignedOut: false };
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -115,7 +116,7 @@ internal sealed class OwnProfile : IProfile
         var given = await Task.Run(() => Hash(password, salt, profile.Rounds, known.Length)).ConfigureAwait(false);
         if (!CryptographicOperations.FixedTimeEquals(known, given)) return SignIn.WrongPassword;
         lock (_gate) _signedIn = true;
-        Change(p => p with { StaysSignedIn = stay });
+        Change(p => p with { StaysSignedIn = stay, IsSignedOut = false });
         return SignIn.Done;
     }
 
@@ -127,7 +128,7 @@ internal sealed class OwnProfile : IProfile
             _signedIn = false;
         }
         // Or the next start would sign in by itself.
-        Change(p => p with { StaysSignedIn = false });
+        Change(p => p with { IsSignedOut = true });
     }
 
     public string? Rename(string name, string id)
@@ -143,7 +144,7 @@ internal sealed class OwnProfile : IProfile
         if (WhyNotPassword(password) is { } weak) return weak;
         var (salt, hash) = await HashAsync(password).ConfigureAwait(false);
         lock (_gate) _signedIn = _now is not null;
-        Change(p => p with { Salt = salt, Hash = hash, Rounds = _rounds });
+        Change(p => p with { Salt = salt, Hash = hash, Rounds = _rounds, IsSignedOut = false });
         return null;
     }
 

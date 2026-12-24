@@ -57,9 +57,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         _stay = new Switch(_parts.Profile.StaysSignedIn);
         _practice = voice.Practise(this);
         voice.Changed += OnVoice;
-        Settings.LongerRequests.PropertyChanged += (_, _) => Changed("");
-        Settings.FaceAndHands.PropertyChanged += (_, _) => Changed("");
-        Settings.Microphone.PropertyChanged += (_, _) => Changed(nameof(Microphone));
+        // The settings stay when this window goes, so Close takes these away again.
+        foreach (var setting in Followed) setting.PropertyChanged += OnSetting;
 
         AddWord = new RelayCommand(() => _ = AddWordAsync());
         EnterWord = new RelayCommand(() => _ = AddWordAsync(), () => NewWord.Trim().Length > 0);
@@ -128,7 +127,9 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     public string StartAt(string screen) => _for switch
     {
         SetUpFor.SignIn => Folder + "02-sign-in",
-        SetUpFor.Everything when _resume is { } page && Screens.ScreenList.Find(page) is not null && page != Folder + "01-welcome" => MustSignIn ? Folder + "02-sign-in" : Again(page),
+        SetUpFor.Everything when _resume is { } page && Screens.ScreenList.Find(page) is not null && page != Folder + "01-welcome" => MustSignIn ? Folder + "02-sign-in"
+            // The profile can have been made on its own page meanwhile.
+            : _parts.Profile.IsSignedIn && string.CompareOrdinal(page, Folder + "04") < 0 ? Folder + "04-checking-your-pc" : Again(page),
         _ => screen,
     };
 
@@ -146,7 +147,12 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         _voice.Changed -= OnVoice;
         _voice.Models.Changed -= OnModels;
         _voice.YourWords.Changed -= OnWords;
+        foreach (var setting in Followed) setting.PropertyChanged -= OnSetting;
     }
+
+    private Setting[] Followed => [Settings.LongerRequests, Settings.FaceAndHands, Settings.Microphone];
+
+    private void OnSetting(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Changed("");
 
     public override string WhyNot => _whyNot ?? "";
 
@@ -160,7 +166,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override bool Go(string screen)
     {
-        _ = GoAsync(screen);
+        _ = Safely(() => GoAsync(screen));
         return true;
     }
 
@@ -193,6 +199,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         _first ??= screen;
         var forward = string.CompareOrdinal(screen, CurrentScreen) >= 0;
         while (_for != SetUpFor.OnePage && IsLeftOut(screen)) screen = Next(screen, forward);
+        // Gone on after a new start: what the PC has is not known yet.
+        if (_pc is null) screen = Again(screen);
         if (_for == SetUpFor.Practice && !IsPractice(screen))
         {
             Ended?.Invoke();
@@ -201,9 +209,44 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         // Whoever closes it at the sign-in still goes on where they were.
         if (_for == SetUpFor.Everything && screen.StartsWith(Folder, StringComparison.Ordinal) && !(MustSignIn && _resume is not null)) _parts.Progress.At(screen);
         BeforeItOpens(screen);
+        var again = Current is not null && screen == CurrentScreen;
         Open(screen);
         Changed("");
         AfterItOpened(screen);
+        if (_pc is null && screen != Folder + "04-checking-your-pc" && string.CompareOrdinal(screen, Folder + "04") > 0 && screen.StartsWith(Folder, StringComparison.Ordinal)) _ = Safely(LookBehindAsync);
+        // The page that is open already, with another problem: "Current" didn't change, so nobody would notice.
+        if (again) OpenedAgain?.Invoke();
+    }
+
+    /// <summary>The page that was open has opened once more, such as after a second wrong password.</summary>
+    public event Action? OpenedAgain;
+
+    private bool _looksBehind;
+
+    /// <summary>The PC and what Windows allows, without the page about them: set-up went on at a later one, or only one page is open.</summary>
+    private async Task LookBehindAsync()
+    {
+        if (_looksBehind) return;
+        _looksBehind = true;
+        _allows = await (_voice.Permissions?.LookAsync() ?? Task.FromResult(_allows));
+        var pc = await _parts.LookAtPc();
+        if (_ended) return;
+        _pc ??= pc;
+        Changed("");
+    }
+
+    /// <summary>What nobody waits for must not fail without a trace, and not leave a page that says nothing.</summary>
+    private async Task Safely(Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception e)
+        {
+            _voice.Note($"  ! in set-up: {e.GetType().Name}: {e.Message}", e);
+            if (!_ended) Say("That didn’t work. Try again.");
+        }
     }
 
     private string? _first;
@@ -213,7 +256,10 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     {
         "12-windows-permission-messages" => true, // answering Windows itself comes later
         "14-test-your-camera" => !Settings.FaceAndHands.IsOn || _allows.Camera is Permission.TurnedOff or Permission.BlockedByCompany || _pc is { Cameras: 0 },
-        "25-face-and-hands" => _pc is { FaceAndHands.Can: false } or { Cameras: 0 },
+        // What is turned off would only answer that it is.
+        "22-practise-click-this" => !Settings.ClickThis.IsOn,
+        "23-practise-dictation" => !Settings.Dictation.IsOn,
+        "25-face-and-hands" => _pc is { FaceAndHands.Can: false } or { Cameras: 0 } || !CanHaveFace,
         _ => false,
     } && screen.StartsWith(Folder, StringComparison.Ordinal);
 
@@ -233,8 +279,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         switch (from)
         {
             case Folder + "01-welcome":
-                // Nobody can sign in while there is no profile.
-                return _parts.Profile.Exists ? to : Folder + "03-create-your-profile";
+                // Nobody can sign in while there is no profile, and somebody who is signed in doesn't have to.
+                return !_parts.Profile.Exists ? Folder + "03-create-your-profile" : _parts.Profile.IsSignedIn ? Folder + "04-checking-your-pc" : to;
             case (Folder + "02-sign-in" or Problems + "01-wrong-password") when isMain:
                 _signIn = await _parts.Profile.SignInAsync(UserId, Password(), StaySignedIn.IsOn);
                 if (_signIn != SignIn.Done) return Problems + "01-wrong-password";
@@ -249,6 +295,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                     Say(why);
                     return null;
                 }
+                if (_newPassword) _parts.Profile.StaysSignedIn = StaySignedIn.IsOn;
                 return AfterSignIn(to);
             case Folder + "03-create-your-profile":
                 return _parts.Profile.Exists ? to : Folder + "01-welcome";
@@ -281,6 +328,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                 return isMain ? _afterSlow : Folder + "17-everything-works";
             case Folder + "17-everything-works" when to != Folder + "16-hands-free" && !_saidSlow && _seconds > ShouldTake:
                 (_saidSlow, _afterSlow) = (true, to);
+                if (!CanUseSmaller) Slow.Options[1].IsSelected = true;
                 return Problems + "07-too-slow-on-this-pc";
             case Folder + "11-permissions" when isMain:
                 await LookAtWindowsAsync();
@@ -307,6 +355,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             case Folder + "21-practise-numbers" when to == Folder + "20-practise-a-command-done":
                 return Folder + "18-practise-a-command-waiting";
             case Folder + "25-face-and-hands" when isMain:
+                if (!_voice.Models.Of(ModelOf.FaceAndHands).IsHere) _voice.Models.Get(ModelOf.FaceAndHands);
                 Settings.FaceAndHands.IsOn = true;
                 _live.SetUpFace();
                 return Folder + "26-ready";
@@ -314,6 +363,9 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                 return to;
         }
     }
+
+    // Its models are on this PC, or can be got.
+    private bool CanHaveFace => _pc is { FaceAndHands.IsHere: true } || _voice.Models.Of(ModelOf.FaceAndHands).IsHere || _voice.Models.CanDownload;
 
     private string AfterSignIn(string to)
     {
@@ -346,7 +398,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                 (_heardWords, _hearsYou) = ("", false);
                 break;
             case Folder + "14-test-your-camera":
-                (_sees, _dark) = (null, 0);
+                (_sees, _dark, _givesNothing) = (null, 0, false);
                 break;
             case var page when IsPractice(page):
                 StartPractice();
@@ -359,21 +411,24 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         switch (screen)
         {
             case Folder + "04-checking-your-pc":
-                _ = CheckPcAsync();
+                _ = Safely(CheckPcAsync);
                 break;
             case Folder + "11-permissions" or Problems + "08-microphone-blocked" or Problems + "10-blocked-by-your-company":
                 _ = LookAtWindowsAsync();
                 _look.Start();
                 break;
             case Folder + "10-your-apps":
-                _ = LookForAppsAsync();
+                _ = Safely(LookForAppsAsync);
                 break;
             case Folder + "17-everything-works":
-                _ = TestTypingAsync();
-                _ = TimeLongerRequestsAsync();
+                _ = Safely(TestTypingAsync);
+                _ = Safely(TimeLongerRequestsAsync);
                 break;
             case Folder + "07-installing":
                 OnModels();
+                break;
+            case Folder + "14-test-your-camera":
+                _ = Safely(WaitForCameraAsync);
                 break;
         }
     }
@@ -631,6 +686,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override string TestTook => FormattableString.Invariant($"The test took {_seconds ?? 0:0} seconds. It should take under {ShouldTake:0}.");
 
+    public override bool CanUseSmaller => _voice.Models.CanDownload || _voice.Models.Of(ModelOf.LongerRequestsSmaller).IsHere;
+
     private void ChooseForSlow()
     {
         if (Slow.Options[2].IsSelected) LongerRequests.IsOn = false;
@@ -672,6 +729,10 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     public override string KeepActivityHelp => $"So you can look back or copy text. Deleted after {Settings.DeleteAfter.Selected}";
 
     public override Switch KeepCorrections => Settings.LearnNames;
+
+    public override string WelcomeRemark => "You can close this at any time, and finish it later.";
+
+    public override bool IgnoresOthers => Settings.IgnoreOthers.IsOn;
 
     public override string HowToDictate => "Say “dictation mode”, and talk into any text box";
 
@@ -781,7 +842,9 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     {
         if (_voice.Permissions is not { } windows) return;
         var now = await windows.LookAsync();
-        if (_ended || now == _allows) return;
+        if (_ended) return;
+        (_startUp as StartUpSwitch)?.Look();
+        if (now == _allows) return;
         _allows = now;
         Changed("");
         if (CurrentScreen == Problems + "08-microphone-blocked" && now.Microphone == Permission.Allowed) Show(Folder + "13-test-your-microphone");
@@ -902,8 +965,22 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     public override string CameraSays => _sees is not null ? "" : _voice.Now.State switch
     {
         VoiceState.Failed or VoiceState.Broken => _voice.Now.Words,
+        _ when _givesNothing => "The camera gives no picture. Close other apps that use it, or go on without it.",
         _ => "The camera is starting. This takes a few seconds.",
     };
+
+    private bool _givesNothing;
+
+    /// <summary>With a new start of voice control the first picture can take a while. The tests don't wait so long.</summary>
+    internal static TimeSpan LongestCamera { get; set; } = TimeSpan.FromSeconds(25);
+
+    private async Task WaitForCameraAsync()
+    {
+        await Task.Delay(LongestCamera);
+        if (_ended || _sees is not null || CurrentScreen != Folder + "14-test-your-camera") return;
+        _givesNothing = true;
+        Changed("");
+    }
 
     public override IReadOnlyList<Line> CameraLines => _sees is not { } sees ? [] :
     [
@@ -953,7 +1030,12 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             [
                 _heardOnce ? new("Icon.Mic", "Microphone", "Heard you") : starting ? new("Icon.Mic", "Microphone", "Still starting", false)
                     : now.State is VoiceState.CantHear or VoiceState.Failed or VoiceState.Broken ? new("Icon.Mic", "Microphone", "Gives no sound", false, true) : new("Icon.Mic", "Microphone", "Not tried yet", false),
-                .. Settings.FaceAndHands.IsOn ? (Check[])[_allows.Camera == Permission.Allowed ? new("Icon.Camera", "Camera", "Allowed") : new("Icon.Camera", "Camera", "Turned off in Windows", false, true)] : [],
+                .. Settings.FaceAndHands.IsOn ? (Check[])[_allows.Camera switch
+                {
+                    Permission.Allowed => new("Icon.Camera", "Camera", "Allowed"),
+                    Permission.Unknown => new("Icon.Camera", "Camera", "Not known yet", false),
+                    _ => new("Icon.Camera", "Camera", "Turned off in Windows", false, true),
+                }] : [],
                 KeyWasPressed ? new("Icon.Computer", "Talk key", $"{TalkKey} works") : new("Icon.Computer", "Talk key", $"{TalkKey}, not tried yet", false),
                 _typingWorks switch
                 {
@@ -961,7 +1043,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                     false => new("Icon.File", "Typing", "The test sentence did not arrive", false, true),
                     _ => new("Icon.File", "Typing", "Not tried", false),
                 },
-                Settings.LongerRequests.IsOn ? new("Icon.Download", "Longer requests", OnItsWay is { Now: var getting } ? ModelWords.Says(getting) : _pc is { LongerRequests.IsHere: false } && !_voice.Models.Of(LongerModel).IsHere ? "Not on this PC yet" : "On this PC", OnItsWay is null && (_pc is not { LongerRequests.IsHere: false } || _voice.Models.Of(LongerModel).IsHere)) : new("Icon.Download", "Longer requests", "Off", false),
+                Settings.LongerRequests.IsOn ? new("Icon.Download", "Longer requests", OnItsWay is { Now: var getting } ? ModelWords.Says(getting) : _pc is null ? "Not known yet" : !_pc.LongerRequests.IsHere && !_voice.Models.Of(LongerModel).IsHere ? "Not on this PC yet" : "On this PC", OnItsWay is null && (_pc is { LongerRequests.IsHere: true } || _voice.Models.Of(LongerModel).IsHere)) : new("Icon.Download", "Longer requests", "Off", false),
             ];
         }
     }
@@ -970,7 +1052,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override string ReadyHeading => AllGood ? base.ReadyHeading : Ready.Any(r => r.IsProblem) ? "Something doesn’t work yet" : "Nearly there";
 
-    public override string ReadyHelp => AllGood ? base.ReadyHelp : "You can go on, and come back to it later. “Check again” on Home looks once more.";
+    public override string ReadyHelp => AllGood ? "“Check again” on Home looks at all this once more, whenever you like." : "You can go on, and come back to it later. “Check again” on Home looks once more.";
 
     public override string ReadyRemark => _typingWorks == true ? "The app typed the sentence in the box, to try it." : "";
 

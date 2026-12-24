@@ -355,6 +355,73 @@ public sealed class DownloaderTests : IDisposable
         Assert.Null(Downloaded.FilesOf(_models, Version));
     }
 
+    /// <summary>An address that never answers: .NET says "cancelled" then, and nobody has cancelled anything.</summary>
+    [Fact]
+    public async Task A_connection_that_is_never_made_is_no_internet_and_goes_on_later()
+    {
+        var silent = true;
+        await using var download = new Downloader(Version, _models, new Uri(_server.Address, "made-up/"), new DownloadHelp
+        {
+            IsMetered = () => false, Free = _ => _free, TryAgain = TimeSpan.FromMilliseconds(20), LongestWait = TimeSpan.FromMilliseconds(50),
+            Handler = new Silent(() => silent),
+        });
+        download.Start();
+        await Until(download, DownloadState.NoInternet);
+        silent = false;
+        await Until(download, DownloadState.Ready);
+    }
+
+    private sealed class Silent(Func<bool> isSilent) : DelegatingHandler(new SocketsHttpHandler())
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop) =>
+            isSilent() ? Task.FromException<HttpResponseMessage>(new TaskCanceledException("The request was canceled.", new TimeoutException())) : base.SendAsync(request, stop);
+    }
+
+    [Fact]
+    public async Task Something_unexpected_is_a_failure_and_not_a_download_that_never_ends()
+    {
+        await using var download = new Downloader(Version, _models, new Uri(_server.Address, "made-up/"), new DownloadHelp { IsMetered = () => throw new InvalidOperationException("strange"), Free = _ => _free });
+        download.Start();
+        await Until(download, DownloadState.Failed);
+        download.Start(); // and it can be tried again
+        await Until(download, DownloadState.Failed);
+        await download.PauseAsync();
+    }
+
+    [Fact]
+    public void A_whole_drive_can_have_the_models()
+    {
+        Assert.Equal("D:\\made-up\\large.bin", Downloaded.Inside("D:\\", "made-up/large.bin"));
+        Assert.Throws<ArgumentException>(() => Downloaded.Inside("D:\\", ""));
+        Assert.Throws<ArgumentException>(() => Downloaded.Inside("D:\\models", "../x"));
+    }
+
+    [Fact]
+    public async Task A_copy_leaves_files_that_are_there_by_hand_and_takes_its_own_back_when_it_fails()
+    {
+        await using (var download = New())
+        {
+            download.Start();
+            await Until(download, DownloadState.Ready);
+        }
+        var to = Path.Combine(_models, "elsewhere");
+        Directory.CreateDirectory(Path.Combine(to, "made-up", "more"));
+        File.WriteAllText(Path.Combine(to, "made-up", "more", "small.json"), "by hand");
+        Assert.Null(Downloaded.Copy(_models, to, Version, _ => long.MaxValue));
+        Assert.Equal(["made-up/large.bin"], Downloaded.FilesOf(to, Version));
+        Assert.Null(Downloaded.Remove(to, Version));
+        Assert.Equal("by hand", File.ReadAllText(Path.Combine(to, "made-up", "more", "small.json")));
+        // The second file can't be read: the first one doesn't stay behind.
+        var other = Path.Combine(_models, "other");
+        using (new FileStream(Place("made-up/more/small.json"), FileMode.Open, FileAccess.Read, FileShare.None)) Assert.NotNull(Downloaded.Copy(_models, other, Version, _ => long.MaxValue));
+        Assert.Empty(Directory.EnumerateFiles(other, "*", SearchOption.AllDirectories));
+        // And what is in use can be removed later.
+        using (new FileStream(Place("made-up/more/small.json"), FileMode.Open, FileAccess.Read, FileShare.None)) Assert.NotNull(Downloaded.Remove(_models, Version));
+        Assert.NotNull(Downloaded.FilesOf(_models, Version));
+        Assert.Null(Downloaded.Remove(_models, Version));
+        Assert.False(File.Exists(Place("made-up/more/small.json")));
+    }
+
     /// <summary>The app offers no download before we have copies of our own, and no address is anywhere else.</summary>
     [Fact]
     public void There_is_no_address_yet() => Assert.Null(DownloadPlace.Of(FeatureList.Talking));

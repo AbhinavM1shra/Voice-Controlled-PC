@@ -17,7 +17,7 @@
     <t:Card>
       <t:Stack Gap="{DynamicResource Gap.Cards}">
         <t:DoneLine Text="Two taps work" app:Row.IsThere="{Binding HasTappedTwice}" />
-        <t:DoneLine Text="It ignores other people’s voices" />
+        <t:DoneLine Text="It ignores other people’s voices" app:Row.IsThere="{Binding IgnoresOthers}" />
         <t:DoneLine Text="“Go to sleep” pauses it" />
         <t:DoneLine Text="“Wake up” starts it again" />
       </t:Stack>

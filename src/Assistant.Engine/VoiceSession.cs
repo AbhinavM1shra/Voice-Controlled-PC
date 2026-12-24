@@ -1238,14 +1238,32 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>Practice is on, and this gets what is heard. Then only what stays in this program's own window is done.</summary>
-    public Action<PracticeHeard>? Practice { get; set; }
+    public Action<PracticeHeard>? Practice
+    {
+        get => Volatile.Read(ref _practice);
+        set
+        {
+            var before = Interlocked.Exchange(ref _practice, value);
+            if (before is null || value is not null) return;
+            // What was said for practice and is still being worked out, such as by the language model, must not be done after it.
+            Interlocked.Increment(ref _stopGeneration);
+            _pipeline.Escalation.ForgetAll();
+        }
+    }
+
+    private Action<PracticeHeard>? _practice;
 
     /// <summary>Not in practice; null: it is done. The last look before anything is sent to Block 8.</summary>
     private string? NotInPractice(Intent intent)
     {
         if (Practice is null) return null;
         var windows = _windows.Platform.Windows;
-        return PracticeRules.WhyNot(intent.Action, windows.ProcessIdOf(windows.Foreground()) == Environment.ProcessId);
+        var pointIsOurs = intent.Args["x"] is not JsonValue atX || intent.Args["y"] is not JsonValue atY || !atX.TryGetValue<int>(out var x) || !atY.TryGetValue<int>(out var y)
+            || IsOurs(_windows.Platform.Pointer?.WindowAt(x, y) ?? 0);
+        var spokenAt = _screen.WindowOf(intent.SnapshotId);
+        return PracticeRules.WhyNot(intent.Action, IsOurs(windows.Foreground()), pointIsOurs, spokenAt == 0 || IsOurs(spokenAt));
+
+        bool IsOurs(nint window) => window != 0 && windows.ProcessIdOf(window) == Environment.ProcessId;
     }
 
     private bool PasswordHasFocus()

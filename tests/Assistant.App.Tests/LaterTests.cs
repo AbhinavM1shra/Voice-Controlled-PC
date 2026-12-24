@@ -39,8 +39,8 @@ public sealed class LaterTests : IDisposable
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
         Assert.Equal(screen is "settings/06-your-words" or "settings/01-home", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
-        var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept" or "Only when it is installed").ToList();
-        Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));
+        var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept" or "Only when it is installed" or "Added by hand").ToList();
+        Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || Hands.HelpOf(c).EndsWith("Added by hand", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));
         Assert.All(rows, r => Assert.DoesNotContain(Controls(r), c => c.IsEnabled));
         // And nothing that is "Coming later" looks as if it was on.
         Assert.All(rows.Where(r => r.Help == "Coming later").SelectMany(Look.All<CheckBox>), box => Assert.False(box.IsChecked));

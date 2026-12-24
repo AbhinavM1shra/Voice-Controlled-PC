@@ -48,6 +48,8 @@ public class PcCheckTests
     [InlineData("AMD Radeon 780M Graphics", "AMD IPU Device", false, false)] // OpenVINO is Intel's
     [InlineData("Microsoft Basic Display Adapter", "Intel AI Boost", false, true)]
     [InlineData("Intel UHD Graphics 620", null, true, true)]
+    [InlineData("Intel UHD Graphics", null, true, true)]
+    [InlineData("Intel HD Graphics", null, false, false)]
     [InlineData("Intel Iris Xe Graphics", null, true, true)]
     [InlineData("Intel HD Graphics 520", null, true, true)]
     [InlineData("Intel HD Graphics 4600", null, false, false)]

@@ -199,6 +199,28 @@ public class ControlTests
     });
 
     /// <summary>Nothing outside the field can read what was typed: it has no public text, only "something is typed".</summary>
+    /// <summary>Also while the user looks at it: for screen readers and our own voice control it is a password, so it is not read, dictated into or kept.</summary>
+    [Fact]
+    public void A_shown_password_is_still_a_password_for_everybody_else() => Wpf.Run(() =>
+    {
+        var field = new PasswordField();
+        var window = new Window { Content = field, Width = 300, Height = 120 };
+        Hands.InWindow(window, () =>
+        {
+            Look.All<PasswordBox>(field).Single().Password = "blue-kettle-7";
+            Look.All<ToggleButton>(field).Single().IsChecked = true;
+            Stage.Wait();
+            var shown = Look.All<TextBox>(field).Single(t => t.IsVisible);
+            Assert.Equal("blue-kettle-7", shown.Text);
+            var peer = UIElementAutomationPeer.CreatePeerForElement(shown);
+            Assert.True(peer.IsPassword());
+            Assert.Null(peer.GetPattern(PatternInterface.Value));
+            Assert.Null(peer.GetPattern(PatternInterface.Text));
+            var read = Engine.OwnWindowReader.Read(window.Dispatcher, new System.Windows.Interop.WindowInteropHelper(window).Handle)!;
+            Assert.DoesNotContain("kettle", System.Text.Json.JsonSerializer.Serialize(read));
+        });
+    });
+
     [Fact]
     public void The_password_field_gives_nothing_away()
     {

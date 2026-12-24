@@ -21,9 +21,14 @@ internal sealed class StartUpSwitch : Switch
         Look();
     }
 
-    /// <summary>Asks Windows again.</summary>
+    private (bool, bool, bool)? _seen;
+
+    /// <summary>Asks Windows again: the page is shown, or the user comes back from Windows Settings. What it says stays while nothing has changed.</summary>
     public void Look()
     {
+        var now = (_start.CanChange, _start.IsOn, _start.IsTurnedOffInWindows);
+        if (now == _seen && now.IsOn == IsOn) return;
+        _seen = now;
         _showing = true;
         IsOn = _start.IsOn;
         CanChange = _start.CanChange && !_start.IsTurnedOffInWindows;

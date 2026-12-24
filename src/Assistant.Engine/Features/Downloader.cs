@@ -113,7 +113,7 @@ public sealed class Downloader : IAsyncDisposable
             var before = _work;
             _work = Task.Run(async () =>
             {
-                await before.ConfigureAwait(false);
+                await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 await RunAsync(alsoMetered, stop).ConfigureAwait(false);
             });
         }
@@ -215,8 +215,9 @@ public sealed class Downloader : IAsyncDisposable
         {
             Say(DownloadState.NoSpace, missing: Math.Max(1, _version.Bytes - _done + Spare - _help.Free(_models)));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or InvalidDataException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
+            // Whatever it was: it must not look as if it still ran.
             Say(DownloadState.Failed, problem: $"{e.GetType().Name}: {e.Message}");
         }
         finally
@@ -334,7 +335,8 @@ public sealed class Downloader : IAsyncDisposable
 
     // What is broken off is tried again. A server that says "there is no such file" is not that.
     private static bool IsInternet(Exception e, CancellationToken stop) => !stop.IsCancellationRequested
-        && (e is HttpRequestException { StatusCode: null } or HttpIOException || e is IOException { InnerException: System.Net.Sockets.SocketException });
+        // A connection that isn't made in time is an OperationCanceledException, too.
+        && (e is HttpRequestException { StatusCode: null } or HttpIOException or OperationCanceledException || e is IOException { InnerException: System.Net.Sockets.SocketException });
 
     // ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL
     private static bool IsFull(IOException e) => (e.HResult & 0xFFFF) is 0x70 or 0x27;
@@ -459,7 +461,8 @@ public static class Downloaded
     {
         var root = Path.GetFullPath(folder);
         var path = Path.GetFullPath(Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar)));
-        return !Path.IsPathRooted(name) && path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? path : throw new ArgumentException($"\"{name}\" is not a file in the folder.", nameof(name));
+        // A whole drive, "D:\\", has its backslash already.
+        return !Path.IsPathRooted(name) && path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && path.Length > root.Length ? path : throw new ArgumentException($"\"{name}\" is not a file in the folder.", nameof(name));
     }
 
     /// <summary>The files of a version that are ours, or null: the downloader never got it.</summary>
@@ -523,25 +526,50 @@ public static class Downloaded
         if (FilesOf(from, version) is not { } files) return "It was added by hand.";
         if (string.Equals(Path.GetFullPath(from).TrimEnd('\\'), Path.GetFullPath(to).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return "It is there already.";
         var sizes = version.Files.Where(f => files.Contains(f.Name)).ToList();
+        var copied = new List<string>();
+        var why = CopyAll();
+        // What was copied until then is ours, and of no use.
+        if (why is not null) foreach (var name in copied) TryDelete(Inside(to, name));
+        return why;
+
+        string? CopyAll()
+        {
+            try
+            {
+                Directory.CreateDirectory(to);
+                if (sizes.Sum(f => f.Bytes) + Downloader.Spare > free(to)) return "There is not enough room.";
+                foreach (var file in sizes)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    var place = Inside(to, file.Name);
+                    // Somebody has put one there by hand: it stays theirs.
+                    if (File.Exists(place) && !IsOurs(to, version, file.Name)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(place)!);
+                    copied.Add(file.Name + ".part");
+                    File.Copy(Inside(from, file.Name), place + ".part", overwrite: true);
+                    if (new FileInfo(place + ".part").Length != file.Bytes) return "A file did not arrive whole.";
+                    copied.Add(file.Name);
+                    File.Move(place + ".part", place, overwrite: true);
+                }
+                Remember(to, version, [.. sizes.Select(f => f.Name).Where(copied.Contains)]);
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return "It could not be written there.";
+            }
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
         try
         {
-            Directory.CreateDirectory(to);
-            if (sizes.Sum(f => f.Bytes) + Downloader.Spare > free(to)) return "There is not enough room.";
-            foreach (var file in sizes)
-            {
-                stop.ThrowIfCancellationRequested();
-                var place = Inside(to, file.Name);
-                Directory.CreateDirectory(Path.GetDirectoryName(place)!);
-                File.Copy(Inside(from, file.Name), place + ".part", overwrite: true);
-                if (new FileInfo(place + ".part").Length != file.Bytes) return "A file did not arrive whole.";
-                File.Move(place + ".part", place, overwrite: true);
-            }
-            Remember(to, version, files);
-            return null;
+            File.Delete(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return $"It could not be written there. {e.Message}";
+            // It is only in the way.
         }
     }
 

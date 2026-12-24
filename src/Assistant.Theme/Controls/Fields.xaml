@@ -140,7 +140,7 @@
                 <TextBlock x:Name="Hint" Text="{TemplateBinding t:Ui.Hint}" Foreground="{DynamicResource Brush.Text.Tertiary}" VerticalAlignment="Center"
                            IsHitTestVisible="False" Visibility="Collapsed" />
                 <PasswordBox x:Name="PART_Hidden" Style="{StaticResource Password.Hidden}" AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}" />
-                <TextBox x:Name="PART_Shown" Style="{StaticResource Password.Shown}" AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}" />
+                <t:ShownPassword x:Name="PART_Shown" Style="{StaticResource Password.Shown}" AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}" />
               </Grid>
               <ToggleButton x:Name="PART_Show" Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.LookAway}" />
             </t:Stack>

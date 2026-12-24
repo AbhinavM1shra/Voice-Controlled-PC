@@ -16,6 +16,9 @@ public sealed class ActLog(string path)
     /// <summary>Say args that hold the user's words, never written to the log.</summary>
     public static IReadOnlyList<string> WordArgs { get; } = ["text", "heard"];
 
+    /// <summary>The names of what was clicked, too: "say.args.name". The app turns it off, because a name can be a person's chat.</summary>
+    public static bool KeepsNames { get; set; } = true;
+
     private readonly Lock _lock = new();
 
     public string Path { get; } = path;
@@ -53,6 +56,7 @@ public sealed class ActLog(string path)
         if (result["say"]?["args"] is JsonObject args)
         {
             foreach (var name in WordArgs) args.Remove(name);
+            if (!KeepsNames) args.Remove("name");
         }
         return result;
     }

@@ -42,11 +42,12 @@ public sealed class RealSetUpTests : IDisposable
     private SetUpParts Parts(PcLook? pc = null, string? windowsSays = null) => new(new SetUpProgress(_folder), new OwnProfile(_folder, 1000), new Person(windowsSays), () => Task.FromResult(pc ?? Good));
 
     /// <summary>One opening of the window, with a program behind it that is new each time.</summary>
-    private void SetUp(Action<SetUpView, RealSetUp, FakeVoice> check, SetUpParts? parts = null, string screen = "set-up/01-welcome", SetUpFor? why = null, IYourWords? words = null) => Wpf.Run(() =>
+    private void SetUp(Action<SetUpView, RealSetUp, FakeVoice> check, SetUpParts? parts = null, string screen = "set-up/01-welcome", SetUpFor? why = null, IYourWords? words = null, IModels? models = null) => Wpf.Run(() =>
     {
-        var voice = words is null ? new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts() } : new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), YourWords = words };
+        var voice = words is null ? new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), Models = models ?? FakeModels.AllByHand() } : new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), YourWords = words };
         var file = SettingsFile.Open(Path.Combine(_folder, "settings.json"));
         var live = new LiveSettings(file, voice);
+        voice.Shown = live.Shown;
         using var errors = new WpfErrors();
         var model = new RealSetUp(new PretendApp(), voice, live, why ?? RealSetUp.For(screen));
         var window = new SetUpWindow(new SetUpView(model.StartAt(screen), model));
@@ -59,10 +60,10 @@ public sealed class RealSetUpTests : IDisposable
     });
 
     /// <summary>Somebody who has a profile, and is asked for the password at each start.</summary>
-    private async Task MakeAsync()
+    private async Task MakeAsync(bool stay = false)
     {
         var made = new OwnProfile(_folder, 1000);
-        Assert.Null(await made.CreateAsync("Asha", "asha", Password, stay: false));
+        Assert.Null(await made.CreateAsync("Asha", "asha", Password, stay));
         await made.Written;
     }
 
@@ -244,6 +245,11 @@ public sealed class RealSetUpTests : IDisposable
             Enter(view, model, "02-sign-in");
             TypePassword(view, "something else");
             Enter(view, model, "01-wrong-password");
+            // The same page once more: the field is empty again and has the keyboard, so that it is noticed.
+            Stage.Wait();
+            TypePassword(view, "still wrong");
+            Press(Key.Enter);
+            LiveAppTests.Until(() => Look.All<PasswordField>(view).Single().Password.Length == 0);
             Stage.Wait();
             Assert.Contains("The ID and password don’t match.", Shown(view));
             Assert.Equal("", Look.All<PasswordField>(view).Single().Password); // not left there
@@ -327,7 +333,7 @@ public sealed class RealSetUpTests : IDisposable
             Enter(view, model, "07-installing");
             Stage.Wait();
             Assert.Contains("Longer requests: not on this PC. Getting it comes later", Shown(view));
-        }, Parts(weak with { LongerRequests = NotHere }));
+        }, Parts(weak with { LongerRequests = NotHere }), models: new FakeModels(canDownload: false));
     }
 
     [Fact]
@@ -490,5 +496,166 @@ public sealed class RealSetUpTests : IDisposable
             looks++;
             return Voice.AppIndex.Build([], new Dictionary<string, string>());
         }));
+    }
+
+    // ---- Found in the review of 24 December ------------------------------------------------------------
+
+    /// <summary>Gone on after a new start, at a page after the check: then it looks behind the page, and doesn't say what it can't know.</summary>
+    [Fact]
+    public async Task Gone_on_later_it_still_knows_the_PC()
+    {
+        await MakeAsync(stay: true);
+        var progress = new SetUpProgress(_folder);
+        progress.At("set-up/17-everything-works");
+        await progress.Written;
+        var look = new TaskCompletionSource<PcLook>();
+        SetUp((view, model, voice) =>
+        {
+            Assert.Equal("set-up/17-everything-works", model.CurrentScreen);
+            model.LongerRequests.IsOn = true;
+            model.FaceAndHands.IsOn = true;
+            Assert.Contains(model.Ready, c => c is { Title: "Longer requests", Result: "Not known yet", IsDone: false });
+            look.SetResult(Good with { LongerRequests = NotHere, Cameras = 0 });
+            LiveAppTests.Until(() => model.Ready.Any(c => c is { Title: "Longer requests", Result: "Not on this PC yet" }));
+            Assert.Contains(model.Ready, c => c is { Title: "Camera", Result: "Allowed" });
+            model.Show("set-up/24-practise-saying-yes");
+            Click(Called(view, "Skip"));
+            At(model, "26-ready"); // there is no camera
+        }, Parts() with { LookAtPc = () => look.Task }, models: new FakeModels(canDownload: false));
+        // And "Back" to the pages about the PC looks first.
+        progress = new SetUpProgress(_folder);
+        progress.At("set-up/08-your-privacy");
+        await progress.Written;
+        SetUp((view, model, _) =>
+        {
+            model.Show("set-up/07-installing");
+            Assert.Equal("set-up/04-checking-your-pc", model.CurrentScreen);
+        }, Parts() with { LookAtPc = () => new TaskCompletionSource<PcLook>().Task });
+    }
+
+    [Fact]
+    public async Task Somebody_who_is_signed_in_is_not_asked_for_a_profile()
+    {
+        var progress = new SetUpProgress(_folder);
+        progress.At("set-up/03-create-your-profile");
+        await progress.Written;
+        await MakeAsync(stay: true); // on the page "Your profile" meanwhile
+        SetUp((_, model, _) => At(model, "05-pc-check-done"));
+        SetUp((view, model, _) =>
+        {
+            model.Show("set-up/01-welcome");
+            Enter(view, model, "05-pc-check-done");
+        });
+    }
+
+    [Fact]
+    public async Task A_new_password_keeps_the_user_signed_in_when_they_want_that()
+    {
+        await MakeAsync(stay: false);
+        SetUp((view, model, _) =>
+        {
+            Enter(view, model, "02-sign-in");
+            Stage.Wait();
+            Click(Called(view, "Forgot password?"));
+            At(model, "02-forgot-your-password");
+            Enter(view, model, "03-create-your-profile");
+            model.StaySignedIn.IsOn = true;
+            TypePassword(view, "green-lamp-9");
+            Enter(view, model, "05-pc-check-done");
+        });
+        Assert.True(new OwnProfile(_folder, 1000).IsSignedIn);
+    }
+
+    [Fact]
+    public void A_camera_that_gives_nothing_is_said_after_a_while()
+    {
+        var longest = RealSetUp.LongestCamera;
+        RealSetUp.LongestCamera = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            SetUp((view, model, voice) =>
+            {
+                model.FaceAndHands.IsOn = true;
+                model.Show("set-up/14-test-your-camera");
+                LiveAppTests.Until(() => model.CameraSays.StartsWith("The camera gives no picture.", StringComparison.Ordinal));
+                voice.Practises!.OnCamera(true, true, 0.5); // it only took longer
+                LiveAppTests.Until(() => model.CameraSays.Length == 0);
+            });
+        }
+        finally
+        {
+            RealSetUp.LongestCamera = longest;
+        }
+    }
+
+    [Fact]
+    public void Practice_leaves_out_what_is_turned_off_and_face_and_hands_that_nobody_can_get()
+    {
+        SetUp((view, model, voice) =>
+        {
+            voice.Shown!.ClickThis.IsOn = false;
+            model.Show("set-up/21-practise-numbers");
+            Click(Called(view, "Skip"));
+            At(model, "23-practise-dictation");
+        });
+        File.Delete(Path.Combine(_folder, SetUpProgress.FileName)); // from the beginning
+        SetUp((view, model, voice) =>
+        {
+            (voice.Shown!.ClickThis.IsOn, voice.Shown.Dictation.IsOn) = (false, false);
+            model.Show("set-up/22-practise-click-this");
+            At(model, "24-practise-saying-yes"); // both are off
+            Click(Called(view, "Skip"));
+            At(model, "26-ready");
+        }, Parts(Good with { FaceAndHands = NotHere }), models: new FakeModels(canDownload: false));
+        // It can be got: then that begins, and the camera is used when it has arrived.
+        var models = new FakeModels();
+        SetUp((view, model, _) =>
+        {
+            model.Show("set-up/25-face-and-hands");
+            Click(Called(view, "Set it up"));
+            At(model, "26-ready");
+            Assert.Contains("get FaceAndHands", models.Asked);
+        }, Parts(Good with { FaceAndHands = NotHere }), models: models);
+    }
+
+    [Fact]
+    public void Too_slow_without_a_smaller_version_to_get_doesn_t_offer_one() => SetUp((view, model, voice) =>
+    {
+        model.LongerRequests.IsOn = true;
+        voice.Seconds = 20;
+        model.Show("set-up/17-everything-works");
+        LiveAppTests.Until(() => model.TestTook.Contains("20", StringComparison.Ordinal));
+        Click(Called(view, "Practise"));
+        At(model, "07-too-slow-on-this-pc");
+        Stage.Wait();
+        Assert.DoesNotContain("Use the smaller version", Shown(view));
+        Assert.True(model.Slow.Options[1].IsSelected);
+    });
+
+    [Fact]
+    public void A_closed_set_up_goes_out_of_memory()
+    {
+        var voice = new FakeVoice(VoiceState.Ready) { SetUp = Parts() };
+        var file = SettingsFile.Open(Path.Combine(_folder, "settings.json"));
+        var live = Wpf.Run(() => new LiveSettings(file, voice));
+        var gone = new WeakReference[3];
+        for (var i = 0; i < gone.Length; i++) gone[i] = Wpf.Run(Opened);
+        for (var i = 0; i < 20 && gone.Any(g => g.IsAlive); i++)
+        {
+            Wpf.Run(Stage.Wait);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        // WPF itself holds on to the last window for a while.
+        Assert.InRange(gone.Count(g => g.IsAlive), 0, 1);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference Opened()
+        {
+            var model = new RealSetUp(new PretendApp(), voice, live, SetUpFor.Practice);
+            var window = new SetUpWindow(new SetUpView(model.StartAt("set-up/18-practise-a-command-waiting"), model));
+            InWindow(window, () => { });
+            return new WeakReference(model);
+        }
     }
 }

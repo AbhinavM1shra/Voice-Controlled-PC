@@ -497,10 +497,14 @@ public class LiveAppTests
             Assert.Null(app.SetUp);
             Assert.Null(voice.Practises);
         }, setUp: parts);
-        // The next start asks first, and doesn't listen before.
+        // The next start asks first, and doesn't listen before. Started by Windows it only says so near the clock.
         parts.Profile.SignOut();
-        Live((app, voice, _, _) =>
+        Live((app, voice, windows, _) =>
         {
+            app.StartInBackground();
+            Stage.Wait();
+            Assert.DoesNotContain("start", voice.Asked);
+            Assert.Equal($"{Name}: sign in to use it", windows.Tip);
             app.Open();
             Until(() => app.SetUp?.IsVisible == true);
             Stage.Wait();

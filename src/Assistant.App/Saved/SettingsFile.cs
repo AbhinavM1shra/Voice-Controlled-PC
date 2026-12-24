@@ -50,7 +50,7 @@ internal sealed class SettingsFile
         {
             // The file may be good, so it is not written over.
             _canWrite = false;
-            _startProblem = $"Your settings could not be opened, so everything is as it was at first, and changes are not saved. {e.Message}";
+            _startProblem = $"Your settings could not be opened, so everything is as it was at first, and changes are not saved. {PlainWords.Why(e)}";
         }
     }
 
@@ -116,7 +116,7 @@ internal sealed class SettingsFile
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            problem = $"Your settings could not be saved. {e.Message}";
+            problem = $"Your settings could not be saved. {PlainWords.Why(e)}";
         }
         if (problem == _saveProblem) return;
         _saveProblem = problem;

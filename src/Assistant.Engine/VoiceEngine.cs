@@ -207,7 +207,9 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
                 if (_stopAsked) throw new OperationCanceledException(_cancel.Token);
                 stop.Token.ThrowIfCancellationRequested();
                 _parts = parts;
-                if (_practice is { } practice) SetPractice(practice); // now with its levels and keys
+                // Now with its levels and keys; or it has ended while this started, and then nothing holds the words back any more.
+                if (_practice is { } practice) SetPractice(practice);
+                else if (parts is not null) parts.Session.Practice = null;
                 handsFree = _options.HandsFree;
                 ApplySwitches();
                 State = EngineState.Ready;

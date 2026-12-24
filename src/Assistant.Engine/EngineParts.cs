@@ -382,7 +382,7 @@ internal sealed class EngineParts
             if (options.Models is { Camera: { } camera, CameraCache: var cache }) config = config with { Models = config.Models with { Folder = camera, CacheFolder = cache } };
             // The app keeps it next to its other logs, and needs none for the mouse alone.
             var log = new Assistant.Vision.VisionLog(options.Gestures is null ? Assistant.Vision.VisionLog.DefaultPath(RepoRoot(), LogSession.Id)
-                : options.Gesture.Camera && options.LogPath is { } voiceLog ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(voiceLog))!, "vision", LogSession.Id + ".jsonl") : "", LogSession.Id);
+                : options.Gesture.Camera && options.LogPath is { } voiceLog ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(voiceLog))!, "vision", LogSession.Id + ".jsonl") : "", LogSession.Id) { WithoutNames = options.Gestures is not null };
             pipeline.Escalation.ExcludedPhrases = visionPhrases!.Commands.Keys.Concat(Assistant.Vision.DeixisGrammar.Load().Phrases())
                 .Select(Assistant.Understand.Text.TextNorm.Simplify).ToHashSet(StringComparer.Ordinal);
             return new Assistant.Vision.VisionLane(options.Gesture, config, log, clock,

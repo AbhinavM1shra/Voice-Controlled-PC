@@ -32,7 +32,7 @@ public sealed class VisionLog(string path, string session) : IDisposable
     public void Write(IContractMessage message)
     {
         if (Path.Length == 0) return;
-        var line = ContractJson.Serialize(message);
+        var line = WithoutNames ? Nameless(ContractJson.ToNode(message)).ToJsonString(ContractJson.Options) : ContractJson.Serialize(message);
         lock (_gate)
         {
             if (_disposed) return;
@@ -44,6 +44,27 @@ public sealed class VisionLog(string path, string session) : IDisposable
             _writer.WriteLine(line);
             Lines++;
         }
+    }
+
+    /// <summary>The app: no names of buttons, chats or people in it. The console's log has them, for whoever develops the gestures.</summary>
+    public bool WithoutNames { get; init; }
+
+    private static JsonNode Nameless(JsonNode node)
+    {
+        switch (node)
+        {
+            case JsonObject all:
+                foreach (var (name, value) in all.ToList())
+                {
+                    if (name is "name" or "choice_name" or "text" && value is JsonValue) all[name] = "";
+                    else if (value is not null) Nameless(value);
+                }
+                break;
+            case JsonArray list:
+                foreach (var each in list) if (each is not null) Nameless(each);
+                break;
+        }
+        return node;
     }
 
     public void Dispose()

@@ -106,6 +106,7 @@ internal sealed class LiveApp
     private void OnProfile()
     {
         if (_quitting) return;
+        ShowState();
         if (!MustSignIn)
         {
             StartVoice();
@@ -144,7 +145,11 @@ internal sealed class LiveApp
     /// Windows has started it: it listens, and no window is in the user's way. When somebody has to sign in, or set-up was never
     /// finished, that waits until the icon is clicked.
     /// </summary>
-    public void StartInBackground() => StartVoice();
+    public void StartInBackground()
+    {
+        // Nobody has signed in, and there is no window that would hold back what is said.
+        if (!MustSignIn) StartVoice();
+    }
 
     /// <summary>Shows the window, in front of all others.</summary>
     public void Open()
@@ -264,6 +269,8 @@ internal sealed class LiveApp
             VoiceState.Broken => (TrayState.Wrong, "it has stopped"),
             _ => (TrayState.Wrong, "it didn’t start"),
         };
+        // It hasn't been started, or was paused, and would say so for ever.
+        if (MustSignIn) (state, words) = (TrayState.Paused, "sign in to use it");
         _tray.Show(state, $"{AppInfo.Name}: {words}");
     }
 }

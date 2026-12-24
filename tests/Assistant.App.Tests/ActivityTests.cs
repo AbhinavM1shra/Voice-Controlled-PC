@@ -181,7 +181,7 @@ public sealed class ActivityTests : IDisposable
             Assert.EndsWith(",₹5", File.ReadAllLines(Path.Combine(_folder, "What I said and did.csv"))[1]);
             Files.Save = (_, _, _) => _folder; // a folder can't be written to
             Click(Called(page, "Save"));
-            Wait(() => Row(page, "Save to a file").Help.Contains("denied", StringComparison.Ordinal));
+            Wait(() => Row(page, "Save to a file").Help.Contains("Windows doesn’t allow it there.", StringComparison.Ordinal));
         }
         finally
         {

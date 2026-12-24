@@ -113,7 +113,7 @@ public static class ReportFile
             {
                 // It was never made.
             }
-            return e.Message;
+            return UserFile.Why(e);
         }
     }
 
