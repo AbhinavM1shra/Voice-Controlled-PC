@@ -8,8 +8,9 @@ namespace Assistant.Act.Tests;
 
 /// <summary>
 /// Block 10's side of the recovery commands: the delete of the last dictation ("make that a
-/// command", "scratch that") presses Backspace for exactly the length Block 10 logged when it
-/// typed it, and only while that type_text is still the last thing it did, in the same element.
+/// command", "scratch that") takes exactly what Block 10 typed, and only while that type_text is
+/// still the last thing it did, in the same element, and stands right before the cursor
+/// (<see cref="OwnTextTests"/>).
 /// And Block 11's hint for a command-mode kind none: "Heard '...'. Say 'type that' to type it."
 /// </summary>
 public class RecoveryTests
@@ -47,7 +48,7 @@ public class RecoveryTests
         using var _ = run;
         var typed = Intents.Dictation("Select all.");
         Assert.Equal(ActionStatus.Done, (await Valid(run.Executor.Run(typed))).Status);
-        Assert.Equal(new TypedRecord(typed.IntentId, 11, fake.Body, "OUTLOOK.EXE") with { LastChar = '.' }, run.Executor.LastTyped);
+        Assert.Equal(new TypedRecord(typed.IntentId, 11, fake.Body, "OUTLOOK.EXE") with { LastChar = '.', Text = "Select all." }, run.Executor.LastTyped);
 
         var result = await Valid(run.Executor.Run(DeleteLast(typed.IntentId)));
 
@@ -55,7 +56,7 @@ public class RecoveryTests
         Assert.Equal(ExecMethod.Keyboard, result.Method);
         Assert.Equal(SayKeys.DeletedDictation, result.Say!.Key);
         Assert.Equal(11, result.Say.Args["chars"]!.GetValue<int>());
-        Assert.Equal(11, Backspaces(fake));
+        Assert.Equal((1, ""), (Backspaces(fake), fake.Body.Editor!.Text)); // once, for all that is selected
         Assert.Null(run.Executor.LastTyped); // used up
     }
 
@@ -94,7 +95,7 @@ public class RecoveryTests
         var result = await run.Executor.Run(DeleteLast(typed.IntentId));
 
         Assert.Equal(ActionStatus.Done, result.Status);
-        Assert.Equal(12, Backspaces(fake));
+        Assert.Equal((1, ""), (Backspaces(fake), fake.Body.Editor!.Text));
     }
 
     [Fact]
@@ -126,7 +127,7 @@ public class RecoveryTests
 
         await run.Executor.Run(DeleteLast(typed.IntentId));
 
-        Assert.Equal(6, Backspaces(fake));
+        Assert.Equal((1, ""), (Backspaces(fake), fake.Body.Editor!.Text));
     }
 
     [Fact]
@@ -225,7 +226,7 @@ public class RecoveryTests
 
         Assert.Equal(ActionStatus.Done, result.Status);
         Assert.Equal(SayKeys.DeletedDictation, result.Say!.Key);
-        Assert.Equal(12, Backspaces(fake));
+        Assert.Equal((1, ""), (Backspaces(fake), fake.Body.Editor!.Text));
     }
 
     // ---- Block 11's hint -----------------------------------------------------------------------

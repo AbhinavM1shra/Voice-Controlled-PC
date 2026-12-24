@@ -102,7 +102,7 @@ internal static class PracticeRules
     [
         IntentAction.Invoke, IntentAction.Toggle, IntentAction.Expand, IntentAction.Collapse, IntentAction.Focus, IntentAction.ClickPoint, IntentAction.ClickNumber,
         IntentAction.ShowNumbers, IntentAction.Scroll, IntentAction.ScrollPoint, IntentAction.ScrollTo, IntentAction.TypeText, IntentAction.Select, IntentAction.Delete,
-        IntentAction.Undo, IntentAction.NewLine, IntentAction.NewParagraph, IntentAction.SetMode, IntentAction.PauseListening, IntentAction.Stop, IntentAction.Describe,
+        IntentAction.Undo, IntentAction.Redo, IntentAction.NewLine, IntentAction.NewParagraph, IntentAction.SetMode, IntentAction.PauseListening, IntentAction.Stop, IntentAction.Describe,
         IntentAction.AskUser, IntentAction.None,
     ];
 

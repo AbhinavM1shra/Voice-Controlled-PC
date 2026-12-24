@@ -54,6 +54,24 @@ internal sealed class Hands(TheWindow window) : IDisposable
         _windows.Platform.Input.Type(text, CancellationToken.None);
     }
 
+    /// <summary>The user types or presses keys in the test window, and nowhere else.</summary>
+    public void Type(string text)
+    {
+        InTestWindow();
+        _windows.Platform.Input.Type(text, CancellationToken.None);
+    }
+
+    public void Press(int times, params Key[] keys)
+    {
+        InTestWindow();
+        for (var i = 0; i < times; i++) _windows.Platform.Input.Press(keys);
+    }
+
+    private void InTestWindow()
+    {
+        if (Windows.ProcessIdOf(Windows.Foreground()) != Windows.ProcessIdOf(window.Handle)) throw new InvalidOperationException("The test window does not have the keyboard.");
+    }
+
     public void EnterInCard()
     {
         if (Windows.ProcessIdOf(Windows.Foreground()) != Environment.ProcessId) throw new InvalidOperationException("The card does not have the keyboard.");

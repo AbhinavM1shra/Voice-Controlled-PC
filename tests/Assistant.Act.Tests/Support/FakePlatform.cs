@@ -14,6 +14,10 @@ public sealed class FakeUiElement : IUiElement
     public bool IsPassword { get; set; }
     public int ProcessId { get; set; } = 100;
     public nint WindowHandle { get; set; }
+    /// <summary>What it does with keys; null: it holds no text, or doesn't say.</summary>
+    public FakeEditor? Editor { get; set; }
+    public CaretPlace? ReadCursor() => Editor?.Place;
+    public BeforeCursor SelectBeforeCursor(string text) => Editor?.Select(text) ?? BeforeCursor.CantRead;
     /// <summary>[x, y, width, height]; null: it is not to be seen.</summary>
     public int[]? Place { get; set; }
     public IUiElement? Parent { get; set; }
@@ -301,11 +305,15 @@ public sealed class FakeInput : IInput
     public List<string> Typed { get; } = [];
     public Action<Key[]>? OnPress { get; set; }
 
+    /// <summary>The box that has the keyboard.</summary>
+    public Func<FakeEditor?> Into { get; set; } = () => null;
+
     public IReadOnlyList<string> HeldModifiers() => Held();
 
     public void Press(params Key[] chord)
     {
         Pressed.Add(string.Join('+', chord));
+        Into()?.Press(chord);
         OnPress?.Invoke(chord);
     }
 
@@ -315,6 +323,7 @@ public sealed class FakeInput : IInput
     public void Type(string text, CancellationToken cancel)
     {
         Typed.Add(text);
+        Into()?.Type(text);
         OnType?.Invoke(cancel);
     }
 
@@ -367,7 +376,8 @@ public sealed class FakePlatform
             WindowState = WindowVisual.Normal,
         };
         Tree.Windows[1] = Window;
-        Body = new FakeUiElement { Name = "Message body", ControlType = "Document", AutomationId = "Body", Parent = Window };
+        Body = new FakeUiElement { Name = "Message body", ControlType = "Document", AutomationId = "Body", Parent = Window, Editor = new FakeEditor() };
+        Input.Into = () => (Tree.Focused as FakeUiElement)?.Editor;
         Tree.Focused = Body;
         Tree.Descendants.Add(Body);
     }

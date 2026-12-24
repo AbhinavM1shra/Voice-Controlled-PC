@@ -115,7 +115,7 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Equal("Remind Raunak about the meeting in room Buddha.", Words());
         Assert.Equal(Unsure.No, _text.All[0].Words[1].Unsure); // the user has said what it is
         Assert.Equal(["Ramon>Raunak undo"], _hands.Told);
-        Assert.Equal([new TypeOver("Raunak", 42, 1, '.') { Window = 1 }], _hands.Typed);
+        Assert.Equal([new TypeOver("Raunak", 42, 1, '.') { Window = 1, Over = 5, Tail = Sentence.Length - "Remind Ramon".Length }], _hands.Typed);
         Assert.Equal(["Remind Raunak about the meeting in room Buddha."], _hands.Watched);
     }
 

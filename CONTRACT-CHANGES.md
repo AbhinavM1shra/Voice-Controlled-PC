@@ -791,3 +791,15 @@ a `value` or a change upwards does, as before. Settings `gesture.hands.volume`, 
   desktop or the taskbar is in front; the words are on the clipboard. No message shape changed.
 - type_text no longer fails with `focus_changed` at once: the window the words were spoken at is
   brought back first, and the error comes only when that does not work (understand.yaml `dictation.return_to_app`).
+
+## "Scratch that" and "undo" take away only their own text (25 Dec 2026)
+
+- New say keys, all with no args, on a result with status `blocked` and error `nothing_to_delete`:
+  **`failed.not_before_cursor`** (what Block 10 typed does not stand right before the cursor of the same box any
+  more), **`failed.cant_read_box`** (the box does not say what stands in it) and **`failed.nothing_to_undo`** (`undo`
+  in a text whose last change was not Block 10's own). No message shape changed.
+- `delete` of the last dictation selects that text and presses Backspace once; it was once for each character.
+  Refused, it is `blocked` and no longer `failed`: nothing was pressed, and it can be said again.
+- `undo` in a text takes back only what Block 10 did last there: text it typed (`deleted.dictation`), or anything else
+  with Ctrl+Z when the text around the cursor is still as Block 10 left it (`undo.done`). Where no text can be, as in a
+  list of files, it is Ctrl+Z as before.

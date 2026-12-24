@@ -191,6 +191,7 @@ public sealed partial class BarFeed
                 return new Did(now, id, DidKind.Stopped, "Stopped");
         }
         if (result.Say?.Key == SayKeys.TypedToClipboard) return new Did(now, id, DidKind.Failed, "Your words are on the clipboard") { Why = "There is no text box here. Press Ctrl+V where you want them" };
+        if (WhyKept(result.Say) is { } kept) return new Did(now, id, DidKind.Failed, intent.Action == IntentAction.Undo ? "Nothing was undone" : "Nothing was deleted") { Why = kept };
         return result.Error switch
         {
             ActionErrors.TargetGone or ActionErrors.AppNotFound when name.Length > 0 => new Did(now, id, DidKind.NotFound, $"Couldn’t find “{name}”") { Name = name, Why = result.Error == ActionErrors.AppNotFound ? "No app on this PC has that name" : "" },
@@ -238,6 +239,16 @@ public sealed partial class BarFeed
             : name.Contains("delete", StringComparison.OrdinalIgnoreCase) || intent.Action == IntentAction.Delete ? "Nothing was deleted"
             : "Nothing was done";
     }
+
+    /// <summary>"Scratch that" or "undo" that has taken nothing away, because it would not have been the app's own words (25 Dec 2026); null: something else.</summary>
+    internal static string? WhyKept(SayMessage? say) => say?.Key switch
+    {
+        SayKeys.FailedNotBeforeCursor => "My last words aren’t right before the cursor any more",
+        SayKeys.FailedCantReadBox => "I can’t read this box, so I don’t know which words are mine",
+        SayKeys.FailedNothingToUndo => "I only undo what I did last here. Press Ctrl+Z for the rest",
+        SayKeys.FailedNothingToDelete => "I have done something else since your last words",
+        _ => null,
+    };
 
     private static string Because(ActionResult result) => result switch
     {

@@ -77,6 +77,12 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     /// </summary>
     public TypedRecord? GoesOnAfter { get; init; }
 
+    /// <summary>What Block 10 changed last, for "undo"; null: nothing, or something that can't be taken back.</summary>
+    public OwnChange? LastChange { get; init; }
+
+    /// <summary>What <see cref="LastChange"/> is afterwards: a handler has changed a text and knows how that is taken back.</summary>
+    public OwnChange? Change { get; set; }
+
     /// <summary>Phase 4: what a handler kept while acting for its after-check (the field and its text before typing, the window opened, ...).</summary>
     public object? CheckState { get; set; }
 
@@ -146,8 +152,8 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
 
 /// <summary>
 /// The last type_text Block 10 finished, while no other action that could change the text or the
-/// focus has run since. "make that a command" and "scratch that" remove exactly this: Backspace x
-/// <see cref="Chars"/>.
+/// focus has run since. "make that a command" and "scratch that" remove exactly this, when
+/// <see cref="Text"/> still stands right before the cursor.
 /// </summary>
 /// <param name="IntentId">The type_text intent.</param>
 /// <param name="Chars">Characters typed: the length the act log keeps.</param>
@@ -158,9 +164,33 @@ public sealed record TypedRecord(int IntentId, int Chars, Platform.IUiElement? E
     /// <summary>Spaces Block 10 put before the dictated words (included in <see cref="Chars"/>); "bold that" leaves them out.</summary>
     public int LeadingSpaces { get; init; }
 
+    /// <summary>
+    /// What was typed, all of it, as it is looked for before it is taken away (25 Dec 2026). In memory only: it goes into no log. Null: not known, or a password;
+    /// then it can't be taken away.
+    /// </summary>
+    public string? Text { get; init; }
+
     /// <summary>The last character typed, if known.</summary>
     public char? LastChar { get; init; }
 
     /// <summary>The character before it, when it went on after an earlier dictation; null: it did not, or nobody knows.</summary>
     public char? CharBefore { get; init; }
+}
+
+/// <summary>
+/// The last thing Block 10 changed in a text, for "undo" (25 Dec 2026). Ctrl+Z takes back whatever came last in that box, and many apps take what the user has
+/// typed by hand together with it. So text of its own is taken away exactly as it is, and Ctrl+Z is only pressed when everything around the cursor is still as
+/// Block 10 left it.
+/// </summary>
+/// <param name="Element">The box; null: UI Automation could not say, and then nothing is taken back.</param>
+public sealed record OwnChange(Platform.IUiElement? Element)
+{
+    /// <summary>Text that was put in, and that is all.</summary>
+    public TypedRecord? Typed { get; init; }
+
+    /// <summary>Something else that was seen to change the text, such as a cut: what stood around the cursor right after it.</summary>
+    public Platform.CaretPlace? After { get; init; }
+
+    /// <summary>"Undo" took this away last: "redo" brings it back, and there is nothing more to undo.</summary>
+    public TypedRecord? TookAway { get; init; }
 }

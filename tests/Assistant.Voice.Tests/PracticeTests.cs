@@ -30,6 +30,8 @@ public class PracticeTests
     [InlineData(IntentAction.ClickPoint)]
     [InlineData(IntentAction.TypeText)]
     [InlineData(IntentAction.ShowNumbers)]
+    [InlineData(IntentAction.Undo)]
+    [InlineData(IntentAction.Redo)]
     public void What_stays_in_it_is_done_only_while_it_is_in_front(IntentAction action)
     {
         Assert.Null(PracticeRules.WhyNot(action, oursIsInFront: true));
@@ -50,7 +52,7 @@ public class PracticeTests
     public void Every_other_action_is_left_out()
     {
         var done = Enum.GetValues<IntentAction>().Where(a => PracticeRules.WhyNot(a, true) is null).ToList();
-        Assert.Equal(23, done.Count);
+        Assert.Equal(24, done.Count);
         Assert.Equal([IntentAction.AskUser, IntentAction.None, IntentAction.PauseListening, IntentAction.SetMode, IntentAction.Stop], done.Where(a => PracticeRules.WhyNot(a, false) is null).OrderBy(a => a.ToString()));
     }
 

@@ -53,11 +53,13 @@ public sealed class ListHandler(ActPlatform platform) : OsHandler(platform)
         switch (context.Intent.Action)
         {
             case IntentAction.ListStart:
+                Typed(context.LastTyped is null ? marker : "\n" + marker);
                 if (context.LastTyped is not null) input.Press(Key.Enter);
                 if (marker.Length > 0) input.Type(marker, cancel);
                 return Done(SayKeys.ListStarted, ("list_type", context.Arg("list_type") ?? "bullet"));
 
             case IntentAction.ListNext:
+                Typed("\n" + marker);
                 input.Press(Key.Enter);
                 if (marker.Length > 0) input.Type(marker, cancel);
                 return context.IntArg("item_number") is { } number && context.Arg("list_type") == "numbered"
@@ -99,6 +101,13 @@ public sealed class ListHandler(ActPlatform platform) : OsHandler(platform)
 
             default:
                 return Task.FromResult(ActOutcome.NotSupported(context.Intent.Action));
+        }
+
+        // For "undo": in Word the marker turns into a real list, and then it isn't found and stays.
+        void Typed(string text)
+        {
+            var focused = FocusedOrNull();
+            if (text.Length > 0) context.Change = new OwnChange(focused) { Typed = new TypedRecord(context.Intent.IntentId, text.Length, focused, null) { Text = text } };
         }
     }
 
@@ -142,6 +151,8 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
         var style = Style(context)!;
         var scope = context.Arg("scope") ?? (style.StartsWith("heading", StringComparison.Ordinal) || style == "normal" ? "paragraph" : "that");
         var rich = FormatTarget.IsRich(context);
+        // Not for "undo" (no context.Change): the text is the same afterwards, so nobody can see whether the app has done it. Had it not, Ctrl+Z would take away
+        // what the user typed last.
         return Task.FromResult(style switch
         {
             "heading_1" or "heading_2" or "heading_3" or "normal" => Paragraph(context, style, scope, rich, cancel),
@@ -176,7 +187,10 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
             input.Type(open, cancel);
             input.Repeat(chars, cancel, Key.Right);
             input.Type(close, cancel);
-            context.KeepTyped(typed with { Chars = typed.Chars + open.Length + close.Length, LastChar = close[^1] });
+            context.KeepTyped(typed with
+            {
+                Chars = typed.Chars + open.Length + close.Length, LastChar = close[^1], Text = typed.Text is { } text ? $"{text[..typed.LeadingSpaces]}{open}{text[typed.LeadingSpaces..]}{close}" : null,
+            });
         }
         return Formatted(style, scope);
     }
@@ -218,7 +232,7 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
             // "scratch that" takes the mark with the words. After an opening mark nothing is kept: the
             // words follow it with no space.
             if (!on && context.LastTyped is { } typed && StillWhereTyped(context, typed, FocusedOrNull()))
-                context.KeepTyped(typed with { Chars = typed.Chars + text.Length, LastChar = text[^1] });
+                context.KeepTyped(typed with { Chars = typed.Chars + text.Length, LastChar = text[^1], Text = typed.Text is null ? null : typed.Text + text });
         }
         return Formatted(style, scope);
     }

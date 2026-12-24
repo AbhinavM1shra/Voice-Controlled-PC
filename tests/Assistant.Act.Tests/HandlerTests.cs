@@ -924,7 +924,6 @@ public class HandlerTests
 
     [Theory]
     [InlineData(IntentAction.Paste, "Ctrl+V", SayKeys.PasteDone, true)]
-    [InlineData(IntentAction.Undo, "Ctrl+Z", SayKeys.UndoDone, false)]
     [InlineData(IntentAction.GoBack, "Alt+Left", SayKeys.GoBackDone, false)]
     [InlineData(IntentAction.NewParagraph, "Enter", SayKeys.NewParagraphDone, true)]
     public async Task Shortcut_keys(IntentAction action, string keys, string sayKey, bool undoable)

@@ -33,6 +33,8 @@ internal sealed class TheWindow : IDisposable
 
     public string Text { get { lock (_gate) return _texts["Message"]; } }
 
+    public string Subject { get { lock (_gate) return _texts["Subject"]; } }
+
     public (int Start, int Length) Caret { get; private set; }
 
     public IReadOnlyList<(int Start, string Word, (int X, int Y, int Width, int Height) At)> Words { get { lock (_gate) return _words; } }

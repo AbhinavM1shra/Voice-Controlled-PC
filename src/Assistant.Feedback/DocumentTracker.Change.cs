@@ -12,6 +12,11 @@ public sealed record TypeOver(string Text, int IntentId, int Longer, char? LastC
 {
     /// <summary>The window with the selected word: only there may it be typed, and in no other that comes to the front meanwhile.</summary>
     public nint Window { get; init; }
+
+    /// <summary>So many characters are replaced, and so many of the dictation come after them (-1: not known). With both it is known how the whole of it stands afterwards.</summary>
+    public int Over { get; init; }
+
+    public int Tail { get; init; } = -1;
 }
 
 /// <summary>A word that was changed or taken out for the user, and what is needed to take that back.</summary>
@@ -182,7 +187,13 @@ public sealed partial class DocumentTracker
         var last = StandingEnd(utterance, before);
         var left = start <= last && start + length >= last ? start + text.Length : last + text.Length - length;
         // "Scratch that" and the next dictation go by how long this one is and what its last character is.
-        var what = new TypeOver(text, utterance.IntentId, text.Length - length, left > 0 && left <= after.Length ? after[left - 1] : null) { Window = window };
+        var what = new TypeOver(text, utterance.IntentId, text.Length - length, left > 0 && left <= after.Length ? after[left - 1] : null)
+        {
+            Window = window, Over = Letters(before.AsSpan(start, length)), Tail = start + length <= last ? Letters(before.AsSpan(start + length, last - start - length)) : -1,
+        };
+
+        // As they were typed: a line end is one key.
+        static int Letters(ReadOnlySpan<char> text) => text.Length - text.Count("\r\n");
         TextEdit? edit = null;
         if (await type(what, cancel).ConfigureAwait(false))
         {

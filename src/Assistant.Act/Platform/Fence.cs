@@ -258,6 +258,8 @@ public sealed class Fence(string program, IWindowManager windows)
         public WindowVisual? WindowState => element.WindowState;
         public string? Value => element.Value;
         public string? ReadText(int maxChars) => element.ReadText(maxChars);
+        public CaretPlace? ReadCursor() => element.ReadCursor();
+        public BeforeCursor SelectBeforeCursor(string text) => Inside().SelectBeforeCursor(text);
         public (double Value, double Min, double Max)? Range => element.Range;
         public bool? IsSelected => element.IsSelected;
         public int ChildWindowCount() => element.ChildWindowCount();

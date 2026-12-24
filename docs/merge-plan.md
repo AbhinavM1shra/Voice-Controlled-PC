@@ -40,7 +40,7 @@ From Qwen3-4B to Qwen3.5-4B, one step at a time:
 
 ## One fault to know about before the merge
 
-In `main`, too, a number (or "click delete") can press **another button with the same name**: the first one in the window, and not the one with the number. It is fixed in `ui-night-2` (commit 67fa3df, and the one after it for `Executor.cs`). Whoever uses `main` before the merge should take these changes over first.
+In `main`, too, a number (or "click delete") can press **another button with the same name**: the first one in the window, and not the one with the number. It is fixed in `ui-night-2` (commit 67fa3df, and the one after it for `Executor.cs`). Whoever uses `main` before the merge should take these changes over first. "Scratch that" and "undo" there can also delete text that was typed by hand; that is fixed in `ui-night-3`.
 
 ## What we have to decide together, in this order
 

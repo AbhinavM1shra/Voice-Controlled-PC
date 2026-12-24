@@ -34,6 +34,7 @@ public sealed class Executor : IDisposable, IIntentRunner
     private readonly HashSet<int> _approvedPlans = [];
     private TypedRecord? _lastTyped;
     private TypedRecord? _goesOnAfter;
+    private OwnChange? _lastChange;
     private (int UtteranceId, FocusedApp App)? _broughtUp;
     private int? _actedIn; // the last utterance that did something other than type
     private bool _disposed;
@@ -501,6 +502,7 @@ public sealed class Executor : IDisposable, IIntentRunner
         {
             LastTyped = LastTyped,
             GoesOnAfter = Volatile.Read(ref _goesOnAfter),
+            LastChange = Volatile.Read(ref _lastChange),
             AskedOn = work.AskedOn,
             ExpectedApp = ExpectedApp(intent, screen, work.AskedOn),
             TargetControl = TargetControl(intent, screen, work.AskedOn, out var targetWindow),
@@ -658,6 +660,7 @@ public sealed class Executor : IDisposable, IIntentRunner
     private void Track(Intent intent, ActOutcome outcome, ActContext? context)
     {
         TypedRecord? next;
+        KeepChange(intent, outcome, context);
         // A type_text that changed a word of an earlier dictation says itself what that one is now.
         if (intent.Action == IntentAction.TypeText && context is { TypedAfterSet: true } && outcome.Status == ActionStatus.Done)
         {
@@ -673,6 +676,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             next = outcome is { Status: ActionStatus.Done, TextLength: > 0 }
                 ? new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, context?.Screen?.FocusedApp.Process)
                 {
+                    Text = outcome.TypedText,
                     LeadingSpaces = outcome.LeadingSpaces,
                     LastChar = outcome.LastChar,
                     CharBefore = outcome.CharBefore,
@@ -680,7 +684,7 @@ public sealed class Executor : IDisposable, IIntentRunner
                 : null;
         }
         else if (context is { TypedAfterSet: true }) next = context.TypedAfter; // format: "bold that" keeps it
-        else if (intent.Action == IntentAction.Delete && outcome.Status != ActionStatus.NotSupported) next = null;
+        else if (intent.Action == IntentAction.Delete && outcome.Status is not (ActionStatus.NotSupported or ActionStatus.Blocked)) next = null;
         else if (InternalHandler.Actions.Contains(intent.Action)
             || outcome.Status is ActionStatus.NotSupported or ActionStatus.Blocked or ActionStatus.Already) return;
         else next = null;
@@ -688,10 +692,28 @@ public sealed class Executor : IDisposable, IIntentRunner
         {
             // All of the last dictation is gone: what comes next goes on after the one before it (24 Dec 2026: "on Friday.Our new office").
             if (intent.Action != IntentAction.Delete || outcome.Status == ActionStatus.Done || _lastTyped is not null)
-                _goesOnAfter = intent.Action == IntentAction.Delete && outcome.Status == ActionStatus.Done && _lastTyped is { CharBefore: { } before } gone && outcome.TextLength == gone.Chars
+                _goesOnAfter = intent.Action is IntentAction.Delete or IntentAction.Undo && outcome.Say?.Key == SayKeys.DeletedDictation && _lastTyped is { CharBefore: { } before } gone && outcome.TextLength == gone.Chars
                     ? new TypedRecord(0, 0, gone.Element, gone.Process) { LastChar = before } : null;
             _lastTyped = next;
         }
+    }
+
+    /// <summary>
+    /// Keeps <see cref="OwnChange"/>: what a handler says it has changed, or the text that was typed. Whatever else ran ends it, because then something else can
+    /// be what Ctrl+Z takes back. What did not act, and settings, leave it as it is.
+    /// </summary>
+    private void KeepChange(Intent intent, ActOutcome outcome, ActContext? context)
+    {
+        if (InternalHandler.Actions.Contains(intent.Action) || outcome.Status is ActionStatus.NotSupported or ActionStatus.Blocked or ActionStatus.Already) return;
+        OwnChange? change = null;
+        if (outcome.Status == ActionStatus.Done)
+        {
+            change = context?.Change;
+            // Not a changed word on the panel: that one has an "Undo" of its own.
+            if (change is null && intent.Action == IntentAction.TypeText && context is not { TypedAfterSet: true } && outcome is { TextLength: > 0, TypedText: { } text })
+                change = new OwnChange(outcome.TypedInto) { Typed = new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, null) { Text = text } };
+        }
+        Volatile.Write(ref _lastChange, change);
     }
 
     private ActionResult Publish(Intent intent, ActOutcome outcome, IReadOnlyList<string> notes, string? note,

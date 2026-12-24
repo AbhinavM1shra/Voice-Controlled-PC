@@ -282,6 +282,12 @@ public static class SayKeys
     public const string DeletedDictation = "deleted.dictation";
     /// <summary>{}: "make that a command" or "scratch that", but what Block 10 typed last is not that dictation; nothing was removed.</summary>
     public const string FailedNothingToDelete = "failed.nothing_to_delete";
+    /// <summary>{}: "scratch that" or "undo" (25 Dec 2026): what Block 10 typed no longer stands right before the cursor of the same box; nothing was removed.</summary>
+    public const string FailedNotBeforeCursor = "failed.not_before_cursor";
+    /// <summary>{}: "scratch that" or "undo" (25 Dec 2026): the box does not say what stands in it, so nothing was removed.</summary>
+    public const string FailedCantReadBox = "failed.cant_read_box";
+    /// <summary>{}: "undo" in a text (25 Dec 2026): the last change there was not Block 10's own; nothing was undone.</summary>
+    public const string FailedNothingToUndo = "failed.nothing_to_undo";
     /// <summary>{}: "scratch that" or "make that a command" with no dictation since the last command (Part 2's kind none, reason no_dictation). Block 11: "Nothing to scratch."</summary>
     public const string FailedNoDictation = "failed.no_dictation";
     /// <summary>

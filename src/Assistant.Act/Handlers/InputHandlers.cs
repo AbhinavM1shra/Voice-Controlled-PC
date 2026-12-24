@@ -7,7 +7,7 @@ namespace Assistant.Act.Handlers;
 
 /// <summary>
 /// Shortcut keys: copy (Ctrl+C, verified by the clipboard sequence number), paste (Ctrl+V),
-/// undo (Ctrl+Z), go_back (Alt+Left), select with scope all (Ctrl+A), new_line (Shift+Enter in
+/// undo (Ctrl+Z, and in a text only for what Block 10 did last there: <see cref="UndoAsync"/>), go_back (Alt+Left), select with scope all (Ctrl+A), new_line (Shift+Enter in
 /// rich text, else Enter), new_paragraph (Enter); since 2026-12-09 (review issue 5) cut (Ctrl+X,
 /// verified like copy) and redo (Ctrl+Y). Only copy and cut can be verified.
 /// </summary>
@@ -29,6 +29,10 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
     {
         var input = Platform.Input;
         var undoIt = Undo.Of(IntentAction.Undo);
+        // For "undo" afterwards: only what changes a text needs to know it.
+        var changes = context.Intent.Action is IntentAction.Cut or IntentAction.Paste or IntentAction.Redo;
+        var focused = changes || context.Intent.Action is IntentAction.NewLine or IntentAction.NewParagraph ? FocusedOrNull() : null;
+        var before = changes ? focused?.ReadCursor() : null;
         // A dictation pasted a moment ago: the clipboard must be the user's own again first.
         if (context.Intent.Action is IntentAction.Copy or IntentAction.Cut or IntentAction.Paste && Platform.Insertion is { } insertion)
         {
@@ -48,24 +52,33 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
             case IntentAction.Cut:
             {
                 // 2026-12-09 (review issue 5): verified like copy, by the clipboard sequence number.
-                var before = Windows.ClipboardSequence();
+                var clip = Windows.ClipboardSequence();
                 input.Press(Key.Ctrl, Key.X);
                 bool cut;
                 using (context.Verifying())
                 {
-                    cut = await WaitForAsync(() => Windows.ClipboardSequence() != before, Timings.ChangeWait, cancel).ConfigureAwait(false);
+                    cut = await WaitForAsync(() => Windows.ClipboardSequence() != clip, Timings.ChangeWait, cancel).ConfigureAwait(false);
                 }
+                if (cut) await ChangedAsync().ConfigureAwait(false);
                 return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.CutDone), verified: cut) with { Undo = undoIt };
             }
             case IntentAction.Redo:
+                // What "undo" took away was no Ctrl+Z, so Ctrl+Y would not bring it back.
+                if (context.LastChange is { TookAway: { } gone, After: { } left } last && IsSame(last.Element, focused) && before == left)
+                {
+                    await BringBackAsync(focused!, left, cancel).ConfigureAwait(false);
+                    context.Change = new OwnChange(focused) { Typed = gone };
+                    return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.RedoDone)) with { Undo = undoIt };
+                }
                 input.Press(Key.Ctrl, Key.Y);
+                await ChangedAsync().ConfigureAwait(false);
                 return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.RedoDone)) with { Undo = undoIt };
             case IntentAction.Paste:
                 input.Press(Key.Ctrl, Key.V);
+                await ChangedAsync().ConfigureAwait(false);
                 return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.PasteDone)) with { Undo = undoIt };
             case IntentAction.Undo:
-                input.Press(Key.Ctrl, Key.Z);
-                return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.UndoDone));
+                return await UndoAsync(context, cancel).ConfigureAwait(false);
             case IntentAction.GoBack:
                 input.Press(Key.Alt, Key.Left);
                 return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.GoBackDone));
@@ -75,14 +88,72 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
             case IntentAction.NewLine:
                 if (context.Screen?.FocusedField?.Kind == FieldKind.RichText) input.Press(Key.Shift, Key.Enter);
                 else input.Press(Key.Enter);
+                context.Change = new OwnChange(focused) { Typed = LineEnd(context, focused) };
                 return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.NewLineDone)) with { Undo = undoIt };
             case IntentAction.NewParagraph:
                 input.Press(Key.Enter);
+                context.Change = new OwnChange(focused) { Typed = LineEnd(context, focused) };
                 return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.NewParagraphDone)) with { Undo = undoIt };
             default:
                 return ActOutcome.NotSupported(context.Intent.Action);
         }
+
+        async Task ChangedAsync() => context.Change = await SeenAsync(focused, before, cancel).ConfigureAwait(false);
     }
+
+    private static TypedRecord LineEnd(ActContext context, IUiElement? focused) => new(context.Intent.IntentId, 1, focused, null) { Text = "\n" };
+
+    /// <summary>
+    /// "Undo". In a text it must never take away what the user has typed (25 Dec 2026), and Ctrl+Z does that: many apps count what was typed by hand and what was
+    /// dictated right after it as one step. So it takes back what Block 10 did last in this box, and only when it finds everything as it left it: its own words
+    /// exactly as they stand, anything else with Ctrl+Z. Where no text can be, as in a list of files, it is Ctrl+Z as ever.
+    /// </summary>
+    private async Task<ActOutcome> UndoAsync(ActContext context, CancellationToken cancel)
+    {
+        var focused = FocusedOrNull();
+        var now = focused?.ReadCursor();
+        if (focused is not null && now is null && NoText.Contains(focused.ControlType))
+        {
+            Platform.Input.Press(Key.Ctrl, Key.Z);
+            return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.UndoDone));
+        }
+        if (context.LastChange is not { TookAway: null } change) return Kept(context, SayKeys.FailedNothingToUndo, "nothing of its own to undo");
+        if (change.Typed is { } typed)
+        {
+            var taken = await TakeAwayAsync(context, typed, cancel).ConfigureAwait(false);
+            if (taken.Status == ActionStatus.Done) context.Change = await SeenAsync(focused, now, cancel).ConfigureAwait(false) is { } seen ? seen with { TookAway = typed } : null;
+            return taken;
+        }
+        if (now is null || !IsSame(change.Element, focused) || now != change.After) return Kept(context, SayKeys.FailedNothingToUndo, "the text is another one since the last change");
+        await BringBackAsync(focused!, now, cancel).ConfigureAwait(false);
+        return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.UndoDone));
+    }
+
+    /// <summary>Ctrl+Z. Many apps select what comes back, and the next words would replace that: then the cursor goes to its end.</summary>
+    private async Task BringBackAsync(IUiElement focused, CaretPlace before, CancellationToken cancel)
+    {
+        Platform.Input.Press(Key.Ctrl, Key.Z);
+        if (await SettledAsync(focused, before, cancel, selected: true).ConfigureAwait(false) is { Selected.Length: > 0 }) Platform.Input.Press(Key.Right);
+    }
+
+    private static bool IsSame(IUiElement? then, IUiElement? now)
+    {
+        try
+        {
+            return then is not null && now is not null && then.SameAs(now);
+        }
+        catch (ActException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>What has the focus where no text is typed. Everything else may hold one, also when it can't be read.</summary>
+    private static readonly HashSet<string> NoText = new(StringComparer.Ordinal)
+    {
+        "Button", "CheckBox", "RadioButton", "SplitButton", "Hyperlink", "Image", "List", "ListItem", "Tree", "TreeItem", "Tab", "TabItem", "Menu", "MenuBar", "MenuItem",
+        "ToolBar", "Slider", "ScrollBar", "Thumb", "Header", "HeaderItem", "ProgressBar", "StatusBar", "ToolTip",
+    };
 }
 
 /// <summary>
@@ -119,6 +190,8 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         // Not when the box has been emptied since, as after sending a message (24 Dec 2026, the first real run: " The garden looks green").
         var goesOn = !sensitive && !OverSelection(context) && text.Length > 0 && (context.LastTyped ?? context.GoesOnAfter) is { LastChar: not null } before
             && StillWhereTyped(context, before, focused) && !IsEmpty(focused) ? before.LastChar : null;
+        // What really stands before the cursor, when the box says it: the user can have typed on, or moved the cursor (25 Dec 2026: two spaces after "by hand. ").
+        if (goesOn is not null && focused?.ReadCursor() is { } place) goesOn = place.Before.Length > 0 ? place.Before[^1] : null;
         var spaces = goesOn is not null && NeedsSpace(goesOn, text[0]) ? 1 : 0;
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
@@ -128,7 +201,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         // Again right before the key: a message can have come to the front since the first look.
         if (WindowOfFix(context.Intent) is { } only && only != 0 && Windows.Foreground() != only)
             return Task.FromResult(ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, "")));
-        if (fixes is not null) context.KeepTyped(Fixed(context.LastTyped, fixes));
+        if (fixes is not null) context.KeepTyped(Fixed(context.LastTyped, fixes, text));
         if (fixes is not null && text.Length == 0) Platform.Input.Press(Key.Delete);
         if (text.Length > 0)
         {
@@ -153,6 +226,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             Say = say,
             Undo = text.Length > 0 ? Undo.Of(IntentAction.Undo) : null,
             TextLength = text.Length,
+            TypedText = sensitive ? null : text,
             TypedInto = focused,
             LeadingSpaces = spaces,
             CharBefore = goesOn,
@@ -160,7 +234,10 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         });
     }
 
-    /// <summary>{intent_id, longer, last_char, window}: the dictation that a word is changed in, how much longer that makes it, what it ends with then, and the window it is in.</summary>
+    /// <summary>
+    /// {intent_id, longer, last_char, window, over, tail}: the dictation that a word is changed in, how much longer that makes it, what it ends with then, the
+    /// window it is in, how many characters are replaced, and how many of the dictation come after them.
+    /// </summary>
     public const string FixesArg = "fixes";
 
     /// <summary>
@@ -171,11 +248,15 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         intent.Action == IntentAction.TypeText && intent.Args[FixesArg] is JsonObject fixes ? (nint)(fixes["window"]?.GetValue<long>() ?? 0) : null;
 
     /// <summary>What was typed last, when a word is changed: "scratch that" takes away as much as is there now, and the next dictation goes on after it.</summary>
-    private static TypedRecord? Fixed(TypedRecord? last, JsonObject fixes)
+    private static TypedRecord? Fixed(TypedRecord? last, JsonObject fixes, string text)
     {
         if (last is null || last.IntentId != (fixes["intent_id"]?.GetValue<int>() ?? 0)) return last;
         var chars = last.Chars + (fixes["longer"]?.GetValue<int>() ?? 0);
-        return chars <= 0 ? null : last with { Chars = chars, LastChar = fixes["last_char"]?.GetValue<string>() is { Length: > 0 } end ? end[0] : null };
+        // As it stands now. When that can't be worked out nobody knows it, and then it is not taken away.
+        string? stands = null;
+        if (last.Text is { } was && fixes["over"]?.GetValue<int>() is { } over && fixes["tail"]?.GetValue<int>() is { } tail && over >= 0 && tail >= 0 && was.Length - tail - over is >= 0 and var at)
+            stands = string.Concat(was.AsSpan(0, at), text, was.AsSpan(at + over));
+        return chars <= 0 ? null : last with { Chars = chars, Text = stands, LastChar = fixes["last_char"]?.GetValue<string>() is { Length: > 0 } end ? end[0] : null };
     }
 
     private static bool OverSelection(ActContext context) =>
@@ -212,7 +293,8 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var pasted = false;
         string? before = null;
         // Something typed here just before: the written text starts on a paragraph of its own.
-        if (context.LastTyped is { } last && StillWhereTyped(context, last, focused))
+        var goesOn = context.LastTyped is { } last && StillWhereTyped(context, last, focused);
+        if (goesOn)
         {
             input.Press(Key.Enter);
             typed++;
@@ -251,6 +333,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             Say = Say.Of(SayKeys.Typed, ("chars", typed), ("text", all)),
             Undo = Undo.Of(IntentAction.Undo),
             TextLength = typed,
+            TypedText = (goesOn ? "\n" : "") + string.Join('\n', blocks.Select(b => b.Text)),
             TypedInto = focused,
             LeadingSpaces = 0,
             LastChar = all.Length > 0 ? all[^1] : null,
@@ -313,9 +396,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
 /// <summary>
 /// delete. Only the recovery form is supported: args.scope last_dictation ("make that a command",
 /// "scratch that")
-/// removes what Block 10 typed for args.intent_id, by pressing Backspace once per character it
-/// logged, and only if that type_text is still the last thing Block 10 did and focus is still
-/// on the element (else on the app) it typed into. Anything else fails nothing_to_delete and
+/// removes what Block 10 typed for args.intent_id: only if that type_text is still the last thing
+/// Block 10 did, and exactly that text still stands right before the cursor in the same box
+/// (<see cref="OsHandler.TakeAwayAsync"/>, 25 Dec 2026). Anything else is nothing_to_delete and
 /// removes nothing. Every other delete ("delete that") stays not_supported.
 /// </summary>
 public sealed class DeleteHandler(ActPlatform platform) : OsHandler(platform)
@@ -326,31 +409,19 @@ public sealed class DeleteHandler(ActPlatform platform) : OsHandler(platform)
     protected override ActOutcome? Refuse(ActContext context) =>
         context.Arg("scope") == ScopeLastDictation ? null : ActOutcome.NotSupported(IntentAction.Delete);
 
-    protected override Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var typed = context.LastTyped;
         if (typed is null || typed.IntentId != context.IntArg("intent_id"))
         {
             context.Note(typed is null ? "nothing typed since the last action" : $"the last type_text is intent {typed.IntentId}");
-            return Task.FromResult(NothingToDelete());
+            return NothingToDelete();
         }
-        if (!StillWhereTyped(context, typed, FocusedOrNull()))
-        {
-            context.Note("focus is not where that text was typed");
-            return Task.FromResult(NothingToDelete());
-        }
-
-        var pressed = Platform.Input.Repeat(typed.Chars, cancel, Key.Backspace);
-        if (pressed < typed.Chars) context.Note($"stopped after {pressed} of {typed.Chars}");
-        return Task.FromResult(new ActOutcome
-        {
-            Status = ActionStatus.Done,
-            Method = ExecMethod.Keyboard,
-            Verified = null,
-            Say = Say.Of(SayKeys.DeletedDictation, ("chars", pressed)),
-            Undo = Undo.Of(IntentAction.Undo),
-            TextLength = pressed,
-        });
+        var focused = FocusedOrNull();
+        var before = focused?.ReadCursor();
+        var taken = await TakeAwayAsync(context, typed, cancel).ConfigureAwait(false);
+        if (taken.Status == ActionStatus.Done) context.Change = await SeenAsync(focused, before, cancel).ConfigureAwait(false);
+        return taken;
     }
 
     private static ActOutcome NothingToDelete() =>

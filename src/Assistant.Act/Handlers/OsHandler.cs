@@ -139,6 +139,59 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         return typed.Process is null || string.Equals(typed.Process, context.Screen?.FocusedApp.Process, StringComparison.OrdinalIgnoreCase);
     }
 
+    // ---- Taking away what Block 10 has typed (25 Dec 2026) ----------------------------------------------------------
+
+    /// <summary>
+    /// Takes exactly <paramref name="typed"/> away: when it still stands right before the cursor, in the same box. It gets selected, and one Backspace takes away
+    /// what is selected, so nothing else can go. Until then Backspace was pressed once for each letter, also when the user had typed on or moved the cursor.
+    /// When it is not there, or the box can't be read, nothing is pressed (blocked), and what was typed stays known: the cursor can be put back.
+    /// </summary>
+    protected async Task<ActOutcome> TakeAwayAsync(ActContext context, TypedRecord typed, CancellationToken cancel)
+    {
+        var window = Windows.Foreground();
+        var focused = FocusedOrNull();
+        if (typed.Text is not { Length: > 0 } text || typed.Element is null || focused is null) return Kept(context, SayKeys.FailedCantReadBox, "what was typed, or the box, is not known");
+        if (!StillWhereTyped(context, typed, focused)) return Kept(context, SayKeys.FailedNotBeforeCursor, "focus is not where that text was typed");
+        var found = BeforeCursor.CantRead;
+        // Right after it was typed or pasted an app can still be busy with it.
+        await WaitForAsync(() => (found = focused.SelectBeforeCursor(text)) != BeforeCursor.SomethingElse, Timings.ChangeWait, cancel).ConfigureAwait(false);
+        if (found == BeforeCursor.CantRead) return Kept(context, SayKeys.FailedCantReadBox, "the box does not say what stands before the cursor");
+        if (found == BeforeCursor.SomethingElse) return Kept(context, SayKeys.FailedNotBeforeCursor, "that text does not stand right before the cursor");
+        // It is selected now, and nothing else. Again right before the key: a message can have come to the front.
+        if (Windows.Foreground() != window) return Kept(context, SayKeys.FailedNotBeforeCursor, "another window has come to the front");
+        Platform.Input.Press(Key.Backspace);
+        return new ActOutcome
+        {
+            Status = ActionStatus.Done,
+            Method = ExecMethod.Keyboard,
+            Verified = null,
+            Say = Say.Of(SayKeys.DeletedDictation, ("chars", typed.Chars)),
+            Undo = Undo.Of(IntentAction.Undo),
+            TextLength = typed.Chars,
+        };
+    }
+
+    /// <summary>Nothing was taken away or undone, and why.</summary>
+    protected static ActOutcome Kept(ActContext context, string say, string note)
+    {
+        context.Note(note);
+        return ActOutcome.Blocked(ActionErrors.NothingToDelete, Say.Of(say));
+    }
+
+    /// <summary>What stands around the cursor once the app has done what it was told: another text than <paramref name="before"/>, or the same when it takes too long.</summary>
+    /// <param name="selected">Something may be selected then. Otherwise a selection is only on the way to it.</param>
+    protected async Task<CaretPlace?> SettledAsync(IUiElement? focused, CaretPlace? before, CancellationToken cancel, bool selected = false)
+    {
+        if (focused is null || before is null) return null;
+        CaretPlace? now = null;
+        await Waits.UntilAsync(() => (now = focused.ReadCursor()) is null || now != before && (selected || now.Selected.Length == 0), Timings.ChangeWait, TimeSpan.FromMilliseconds(15), cancel).ConfigureAwait(false);
+        return now;
+    }
+
+    /// <summary>For "undo" with Ctrl+Z: only when the change was seen. Had the app done nothing, Ctrl+Z would take back the user's own last typing.</summary>
+    protected async Task<OwnChange?> SeenAsync(IUiElement? focused, CaretPlace? before, CancellationToken cancel) =>
+        await SettledAsync(focused, before, cancel).ConfigureAwait(false) is { Selected.Length: 0 } after && after != before ? new OwnChange(focused) { After = after } : null;
+
     /// <summary>What to call the foreground app: the intent's app, else the app table's name for its process, else the process.</summary>
     protected string AppLabel(ActContext context, nint window)
     {

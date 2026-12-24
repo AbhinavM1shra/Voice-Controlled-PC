@@ -45,6 +45,15 @@ public interface IUiElement
     bool CanSelect { get; }
     void Select();
 
+    /// <summary>
+    /// Selects <paramref name="text"/> when exactly that stands right before the cursor of this box and nothing is selected there. Otherwise nothing changes. The
+    /// next key replaces what is selected, so only call it right before one.
+    /// </summary>
+    BeforeCursor SelectBeforeCursor(string text) => BeforeCursor.CantRead;
+
+    /// <summary>What stands around the cursor of this box; null: it doesn't say.</summary>
+    CaretPlace? ReadCursor() => null;
+
     /// <summary>Clicks its clickable point with the mouse. False: it has none (off screen).</summary>
     bool TryClick();
 

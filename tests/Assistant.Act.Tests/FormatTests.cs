@@ -64,7 +64,7 @@ public class FormatTests
         Assert.Equal(before, run.Executor.LastTyped); // "scratch that" still removes it
 
         await run.Executor.Run(DeleteLast(typed.IntentId));
-        Assert.Equal(12, fake.Input.Pressed.Count(p => p == "Backspace"));
+        Assert.Equal((1, ""), (fake.Input.Pressed.Count(p => p == "Backspace"), fake.Body.Editor!.Text));
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class FormatTests
         Assert.Equal('*', run.Executor.LastTyped.LastChar);
 
         await run.Executor.Run(DeleteLast(typed.IntentId));
-        Assert.Equal(16, fake.Input.Pressed.Count(p => p == "Backspace"));
+        Assert.Equal((1, ""), (fake.Input.Pressed.Count(p => p == "Backspace"), fake.Body.Editor!.Text));
     }
 
     [Theory]
@@ -393,7 +393,7 @@ public class FormatTests
     {
         var (fake, run) = Desktop();
         using var _ = run;
-        fake.Tree.Focused = new FakeUiElement { ControlType = "Edit", TextValue = "Hello." };
+        fake.Tree.Focused = new FakeUiElement { ControlType = "Edit", TextValue = "Hello.", Editor = new FakeEditor() };
         var first = await run.Executor.Run(Intents.Dictation("Hello."));
         var second = await run.Executor.Run(Intents.Dictation("How are you."));
         Assert.Equal(ActionStatus.Done, (await run.Executor.Run(DeleteLast(second.IntentId))).Status);

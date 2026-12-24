@@ -1,0 +1,67 @@
+namespace Assistant.Act.Platform;
+
+/// <summary>What stands right before the cursor, compared with what Block 10 has typed.</summary>
+public enum BeforeCursor
+{
+    /// <summary>The box doesn't say what stands in it, or where the cursor is.</summary>
+    CantRead,
+
+    /// <summary>Other text, or something is selected.</summary>
+    SomethingElse,
+
+    /// <summary>Exactly this text, and it is selected now.</summary>
+    Selected,
+}
+
+/// <summary>The text around the cursor, at most <see cref="Reach"/> characters on each side.</summary>
+public sealed record CaretPlace(string Before, string Selected, string After)
+{
+    public const int Reach = 200;
+}
+
+/// <summary>
+/// Whether two texts are the same words (25 Dec 2026). "Scratch that" and "undo" take only text away that Block 10 has typed itself, so what stands in the box
+/// is compared with it. Apps write some of it in their own way: another line end, a curly quote. A text that has become longer or shorter is another one.
+/// </summary>
+public static class OwnText
+{
+    public static bool Same(string stands, string typed) => string.Equals(Normal(stands), Normal(typed), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Each line end as "\n", each kind of quote, dash and space as the one of the keyboard, and nothing that can't be seen.</summary>
+    public static string Normal(string text)
+    {
+        var normal = new System.Text.StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            switch (c)
+            {
+                case '\r':
+                    normal.Append('\n');
+                    if (i + 1 < text.Length && text[i + 1] == '\n') i++;
+                    break;
+                case '\v' or '\u2028' or '\u2029':
+                    normal.Append('\n');
+                    break;
+                case '\u00A0' or '\u202F':
+                    normal.Append(' ');
+                    break;
+                case '\u2018' or '\u2019' or '\u02BC':
+                    normal.Append('\'');
+                    break;
+                case '\u201C' or '\u201D':
+                    normal.Append('"');
+                    break;
+                case '\u2013' or '\u2014':
+                    normal.Append('-');
+                    break;
+                case '\u200B' or '\uFEFF' or '\u00AD':
+                    break;
+                default:
+                    normal.Append(c);
+                    break;
+            }
+        }
+        return normal.ToString();
+    }
+}

@@ -19,6 +19,8 @@ public sealed record ActOutcome
     public UndoStep? Undo { get; init; }
     /// <summary>type_text only: how many characters were typed. The log keeps this; never the text.</summary>
     public int? TextLength { get; init; }
+    /// <summary>type_text only: what was typed, for the check before it is taken away. In memory only, never in a result or a log; null for a password.</summary>
+    public string? TypedText { get; init; }
     /// <summary>type_text only: the element that had focus when typing, if UI Automation could say.</summary>
     public Platform.IUiElement? TypedInto { get; init; }
     /// <summary>type_text only: spaces Block 10 put before the text (a dictation right after its own); part of <see cref="TextLength"/>.</summary>

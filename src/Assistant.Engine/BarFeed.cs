@@ -334,6 +334,7 @@ public sealed partial class BarFeed(AppClock clock)
                 ActionStatus.Done or ActionStatus.Already => (StepStatus.Succeeded, PlanOutcome.Succeeded, (string?)null),
                 ActionStatus.Cancelled => (StepStatus.Cancelled, PlanOutcome.Cancelled, "Stopped"),
                 ActionStatus.Dropped => (StepStatus.Cancelled, PlanOutcome.Cancelled, $"Not done: {step.Title}"),
+                _ when WhyKept(result.Say) is { } kept => (StepStatus.Failed, PlanOutcome.Failed, $"{(result.Action == IntentAction.Undo ? "Nothing was undone" : "Nothing was deleted")}. {kept}"),
                 _ when result.Say?.Key == SayKeys.TypedToClipboard => (StepStatus.Failed, PlanOutcome.Failed, OnClipboard),
                 _ when result.Error == ActionErrors.DialogWaiting => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: waiting for your answer"),
                 _ when result.Say?.Key == SayKeys.FailedCheck => (StepStatus.Failed, PlanOutcome.Failed, $"{step.Title}: {Text(result.Say, "why")}"),

@@ -20,6 +20,8 @@ Write down for each number: ok, or what you saw, and the time.
 | 1 | Hold Right Shift, say "open notepad" | Notepad opens |
 | 2 | "Dictation mode", then two sentences | They are typed |
 | 3 | "Scratch that" | The last one goes away |
+| 3b | Dictate a sentence, type a word by hand after it, "scratch that". The same with "undo". Do it in Notepad, in Word and in a text box in the browser | Nothing goes away, and the bar says why |
+| 3c | Delete that word by hand again, "scratch that" | Now the dictated sentence goes away, and nothing else. If the bar says "I can’t read this box", write down which app |
 | 4 | "Command mode", "show numbers", then a number | It clicks that button |
 | 4b | In a window where the same button is in every row (a list of mails or files): "show numbers", then the number of one further down | Each row has its number, and exactly that one is clicked |
 | 5 | Put the mouse on a button, say "click this" | It clicks |

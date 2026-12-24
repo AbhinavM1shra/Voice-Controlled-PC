@@ -4,7 +4,7 @@
 
 ## Known, and left as it is
 
-- **"Undo" and "scratch that" go by the number of letters.** They take away as many as were typed, also when you have typed on or moved the cursor since.
+- **"Bold that" still goes by the number of letters.** When you have typed on by hand since, it makes other words bold. It deletes nothing. ("Scratch that" and "undo" are fixed: `night-3-report.md`.)
 - **A command inside a dictation.** "Can you open the window for a minute?" is taken as a request in dictation mode, and not typed. See the report: it is for Krish to decide.
 - **The speech model repeats itself at times.** One voice's "Click Bold" was heard once as "click click click … Click Bold". Nothing was clicked.
 - **"What you can say" is longer than the screen** and can't be scrolled by voice.

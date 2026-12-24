@@ -220,6 +220,23 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
         ? text.DocumentRange.GetText(maxChars)
         : Raw.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault);
 
+    public BeforeCursor SelectBeforeCursor(string text) => Reading(() => CaretText.Select(Raw, text), BeforeCursor.CantRead);
+
+    public CaretPlace? ReadCursor() => Reading(() => CaretText.Read(Raw), null);
+
+    // An app that can't answer says it in many ways, and none of them is a failed action here.
+    private T Reading<T>(Func<T> read, T otherwise)
+    {
+        try
+        {
+            return uia.Run(read);
+        }
+        catch (Exception e) when (e is ActException or InvalidOperationException or System.NotSupportedException or FlaUI.Core.Exceptions.FlaUIException or ArgumentException or TimeoutException or System.Runtime.InteropServices.COMException)
+        {
+            return otherwise;
+        }
+    }
+
     public bool TrySetValue(string text) => uia.Run(() =>
     {
         if (Raw.Patterns.Value.PatternOrDefault is not { } value || value.IsReadOnly.ValueOrDefault) return false;

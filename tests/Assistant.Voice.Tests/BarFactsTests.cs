@@ -89,6 +89,22 @@ public class BarFactsTests
         Assert.Equal((kind, words, why), (did.Kind, did.Words, did.Why));
     }
 
+    /// <summary>"Scratch that" and "undo" that took nothing away say so, and why: also for a screen reader.</summary>
+    [Theory]
+    [InlineData(IntentAction.Delete, SayKeys.FailedNotBeforeCursor, "Nothing was deleted", "My last words aren’t right before the cursor any more")]
+    [InlineData(IntentAction.Undo, SayKeys.FailedNotBeforeCursor, "Nothing was undone", "My last words aren’t right before the cursor any more")]
+    [InlineData(IntentAction.Delete, SayKeys.FailedCantReadBox, "Nothing was deleted", "I can’t read this box, so I don’t know which words are mine")]
+    [InlineData(IntentAction.Undo, SayKeys.FailedNothingToUndo, "Nothing was undone", "I only undo what I did last here. Press Ctrl+Z for the rest")]
+    public async Task What_was_left_alone_says_why(IntentAction action, string key, string words, string why)
+    {
+        var intent = Make(action, new JsonObject { ["scope"] = "last_dictation", ["recovery"] = "scratch_that" });
+        var did = Of(intent, ActionStatus.Blocked, ActionErrors.NothingToDelete, new SayMessage(key, []))!;
+        Assert.Equal((DidKind.Failed, words, why, false), (did.Kind, did.Words, did.Why, did.CanUndo));
+        var rig = new Rig(i => Result(i, ActionStatus.Blocked, ActionErrors.NothingToDelete, new SayMessage(key, [])));
+        await rig.Bus.Publish(intent with { IntentId = 5 });
+        Assert.Equal($"{words}. {why}", Assert.Single(rig.Got.OfType<global::VoicePc.Execution.PlanFinished>()).Message);
+    }
+
     /// <summary>Every code that Block 10 has gives words, and none shows the code itself.</summary>
     [Fact]
     public void Every_error_has_words() => Assert.All(ActionErrors.All.Where(e => e is not (ActionErrors.DuplicateIntentId or ActionErrors.DialogWaiting)), error =>
