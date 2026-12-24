@@ -414,6 +414,21 @@ public sealed partial class VisionLane : IAsyncDisposable
 
     private volatile bool _calibrateWhenOpen;
 
+    /// <summary>What this command would turn off is on now: only then words that are nearly right count as the command. Any thread.</summary>
+    public bool IsOn(VisionCommand off)
+    {
+        lock (_gate) return State.IsOn(off);
+    }
+
+    /// <summary>
+    /// The phrases that the speech model should know now, besides those of the commands: until 24 Dec 2026 it was not given them, and heard
+    /// "pointer of" for "pointer off". The camera's words when it is there to be used, the pointing ones ("click this") when pointing is on.
+    /// <para>Not the ones with "on": given "pointer on", it hears "pointer on" for "pointer off" (17 of 112 sentences by the voices of Windows). Without
+    /// them it is right as often for "on" as before, and more often for the rest.</para>
+    /// </summary>
+    public IEnumerable<string> PhrasesToHear(VisionPhrases phrases) =>
+        (Flag.Camera ? phrases.Commands.Keys.Where(p => !p.Split(' ').Contains("on")) : []).Concat(_choices.Pointing ? Grammar.Phrases() : []);
+
     /// <summary>
     /// Resolves each pointing word from the pointer samples around it and plans the intents, against the utterance's
     /// own snapshot. Runs on the voice session's worker, after the words were heard, so the samples are all in.

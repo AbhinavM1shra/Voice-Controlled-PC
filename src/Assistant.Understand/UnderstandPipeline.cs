@@ -292,6 +292,13 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         return route.Decision.Mode == Mode.Command && route.Match is { } match && _commands.FindsNoControl(match, screen);
     }
 
+    /// <summary>These words are a command, whatever is on the screen: nobody else may take them. Reads only, as <see cref="MissesControl"/> does.</summary>
+    public bool IsCommand(SpeechResult speech, ScreenSnapshot screen)
+    {
+        var route = _router.Route(speech, screen, State, _clock);
+        return route.Decision.Mode == Mode.Command && route.Match is not null;
+    }
+
     public void Forget(int intentId) => Escalation.Forget(intentId);
 
     /// <summary>

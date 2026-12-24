@@ -117,6 +117,16 @@ public sealed class VisionState(GestureFlag flag, GestureConfig config)
         }
     }
 
+    /// <summary>What this command would turn off is on now, and does something.</summary>
+    public bool IsOn(VisionCommand off) => CameraOn && off switch
+    {
+        VisionCommand.CameraOff => true,
+        VisionCommand.GesturesOff => GesturesOn,
+        VisionCommand.PointerOff => PointerOn && Flag.Head,
+        VisionCommand.DwellOff => DwellOn && Flag.Head,
+        _ => false,
+    };
+
     /// <summary>Pointer, recenter and calibrate without a head pointer: the mouse is the pointer.</summary>
     private VisionReply NoHead() => new($"With {Flag.Text} the pointer is the mouse: there is no head pointer.", false, true);
 

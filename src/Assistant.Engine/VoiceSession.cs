@@ -895,7 +895,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
         // biased towards: what was typed must not pull the next decode to itself (15 Dec 2026).
         var names = (_lastFull?.Controls ?? []).Skip(1).Select(c => c.Name)
             .Where(n => n.Length is > 0 and <= 40 && !CommandPhrases.ReadsLikeText(n)).Distinct().Take(MaxHotwordControls);
-        _speech.SetScreenHotwords(names, Block4Phrases.For(_data, mode, Options.ExtraHotwords));
+        _speech.SetScreenHotwords(names, Block4Phrases.For(_data, mode, Options.ExtraHotwords,
+            _vision is { } vision && _visionPhrases is { } said ? vision.PhrasesToHear(said) : null));
         if (mode == Mode.Command && snapshot.Controls.Count > 1) _pipeline.Prewarm(snapshot);
     }
 
@@ -987,10 +988,11 @@ public sealed partial class VoiceSession : IAsyncDisposable
 
         // Vision lane (18 Dec 2026): "camera off" and the other vision commands said alone never reach Part 2 or Block 6b.
         // With --gesture the lane does them; without it they only get "Gestures are off. Start with --gesture."
-        if (_visionPhrases?.Match(speech.Text) is { } visionCommand)
+        // 24 Dec 2026: "pointer of" is "pointer off", too, while the pointer is on and no command is called that.
+        if (CameraWords.Of(speech.Text, _visionPhrases, _vision is { } lane ? lane.IsOn : null, _mode.Current, () => _pipeline.IsCommand(speech, _lastFull ?? _screen.CaptureFocus())) is { } forTheCamera)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
-            VisionCommandHeard(speech, visionCommand, times);
+            VisionCommandHeard(speech, forTheCamera.Command, times, forTheCamera.IsNear);
             return;
         }
 
@@ -1327,11 +1329,12 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <see cref="VisionSaid"/>); without, Block 11 says gestures are off. One utterance log line either way, with the
     /// command's id (no words).
     /// </summary>
-    private void VisionCommandHeard(SpeechResult speech, Assistant.Vision.VisionCommand command, UtteranceTimes times)
+    private void VisionCommandHeard(SpeechResult speech, Assistant.Vision.VisionCommand command, UtteranceTimes times, bool isNear = false)
     {
         var id = Assistant.Vision.VisionPhrases.Wire(command);
         var entry = VoiceLog.Entry(speech, [], [], times, Options.LogWords);
         entry["vision_command"] = id;
+        if (isNear) entry["near_match"] = true; // the words were not quite these
         var done = false;
         if (_vision is null)
         {

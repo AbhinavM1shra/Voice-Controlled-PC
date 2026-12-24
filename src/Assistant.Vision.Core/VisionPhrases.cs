@@ -31,7 +31,20 @@ public sealed class VisionPhrases
 {
     private readonly Dictionary<string, VisionCommand> _commands;
 
-    private VisionPhrases(Dictionary<string, VisionCommand> commands) => _commands = commands;
+    private readonly Dictionary<string, VisionCommand> _near;
+
+    private VisionPhrases(Dictionary<string, VisionCommand> commands, Dictionary<string, VisionCommand> near) => (_commands, _near) = (commands, near);
+
+    /// <summary>What the speech model makes of some of them when it mishears them, normalised. Only for turning something off.</summary>
+    public IReadOnlyDictionary<string, VisionCommand> NearMatches => _near;
+
+    /// <summary>
+    /// The command that these words, said alone, probably are: "pointer of". The caller must know that no command matches them, and that the thing is on.
+    /// </summary>
+    public VisionCommand? MatchNear(string heard) => _near.TryGetValue(Normalize(heard), out var command) ? command : null;
+
+    /// <summary>The commands that a near match may stand for: they only turn something off.</summary>
+    public static IReadOnlyList<VisionCommand> TurnOff { get; } = [VisionCommand.PointerOff, VisionCommand.CameraOff, VisionCommand.GesturesOff, VisionCommand.DwellOff];
 
     /// <summary>Every phrase, normalised (<see cref="Normalize"/>), with its command.</summary>
     public IReadOnlyDictionary<string, VisionCommand> Commands => _commands;
@@ -70,7 +83,19 @@ public sealed class VisionPhrases
         }
         foreach (var missing in Enum.GetValues<VisionCommand>().Where(c => !commands.ContainsValue(c)))
             throw new InvalidDataException($"gestures.yaml voice_commands: no phrase for {Wire(missing)}.");
-        return new VisionPhrases(commands);
+        var near = new Dictionary<string, VisionCommand>(StringComparer.Ordinal);
+        foreach (var (id, phrases) in dto.NearMatches)
+        {
+            var command = CommandOf(id, "near_matches");
+            if (!TurnOff.Contains(command)) throw new InvalidDataException($"gestures.yaml near_matches.{id}: only what turns something off may be heard in words that are nearly right.");
+            foreach (var phrase in phrases)
+            {
+                var key = Normalize(phrase);
+                if (key.Length == 0) throw new InvalidDataException($"gestures.yaml near_matches.{id}: an empty phrase.");
+                if (commands.ContainsKey(key) || !near.TryAdd(key, command)) throw new InvalidDataException($"gestures.yaml near_matches: \"{phrase}\" is given twice.");
+            }
+        }
+        return new VisionPhrases(commands, near);
     }
 
     /// <summary>The command's id in gestures.yaml and the logs: camera_on, gestures_off, ...</summary>
@@ -86,10 +111,10 @@ public sealed class VisionPhrases
         return text.ToString();
     }
 
-    private static VisionCommand CommandOf(string id) =>
+    private static VisionCommand CommandOf(string id, string section = "voice_commands") =>
         Enum.GetValues<VisionCommand>().FirstOrDefault(c => Wire(c) == id) is var c && Wire(c) == id
             ? c
-            : throw new InvalidDataException($"gestures.yaml voice_commands: '{id}' is not one of {string.Join(", ", Enum.GetValues<VisionCommand>().Select(Wire))}.");
+            : throw new InvalidDataException($"gestures.yaml {section}: '{id}' is not one of {string.Join(", ", Enum.GetValues<VisionCommand>().Select(Wire))}.");
 
     /// <summary>
     /// Lower case, letters, digits and apostrophes only, single spaces, a leading or trailing "please" dropped:
@@ -119,6 +144,9 @@ public sealed class GesturesYaml
 {
     /// <summary>Command id (camera_on ...) to the phrases that say it.</summary>
     public Dictionary<string, List<string>> VoiceCommands { get; set; } = [];
+
+    /// <summary>What is heard instead of them, for the ones that turn something off (fixes 1).</summary>
+    public Dictionary<string, List<string>> NearMatches { get; set; } = [];
 
     /// <summary>"click this", "scroll here" (Step 2): read by <see cref="DeixisGrammar"/>.</summary>
     public DeixisYaml? Deixis { get; set; }

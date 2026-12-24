@@ -422,8 +422,9 @@ once "Key 0x.. seems stuck; ignoring it." Other keys and the mouse still do. All
 `data/understand.yaml`.
 
 **Voice commands** (said alone): "camera on" / "camera off" (also **Ctrl+Alt+X**),
-"gestures on" / "gestures off", "pointer on" / "pointer off", "recenter", "calibrate",
-"dwell on" / "dwell off" (a click after resting on a control for 1 s). Pointing phrases: "click this", "double click this", "right click this", "open this",
+"gestures on" / "gestures off", "pointer on" / "pointer off" (also "start pointing", "stop pointing" and "use the
+mouse"), "recenter", "calibrate", "dwell on" / "dwell off" (a click after resting on a control for 1 s). What the speech
+model often makes of the "off" ones ("pointer of") counts, too, while the thing is on (`near_matches`). Pointing phrases: "click this", "double click this", "right click this", "open this",
 "select this", "what is this", "close that", "click here", "scroll here", "scroll up here",
 "drag this here". The camera turns itself off after 5 minutes with no face.
 

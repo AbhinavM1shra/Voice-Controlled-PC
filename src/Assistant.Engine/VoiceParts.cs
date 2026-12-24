@@ -217,9 +217,11 @@ public static class Block4Phrases
     /// The command phrases live in the mode; while dictating also the user's vocabulary (formatting.yaml, 12 Dec 2026)
     /// and, with <paramref name="extra"/>, understand.yaml hotwords.extra first (feedback round 3).
     /// </summary>
-    public static IEnumerable<string> For(UnderstandData data, Mode mode, bool extra = false)
+    /// <param name="gestures">The camera's and the pointer's words (gestures.yaml), when they are on: only while commands are said (24 Dec 2026).</param>
+    public static IEnumerable<string> For(UnderstandData data, Mode mode, bool extra = false, IEnumerable<string>? gestures = null)
     {
         var phrases = CommandPhrases.Hotwords(data.Commands, mode);
+        if (mode == Mode.Command && gestures is not null) return phrases.Union(gestures);
         if (mode != Mode.Dictation) return phrases;
         return (extra ? data.Config.ExtraHotwords : []).Concat(phrases).Concat(data.Formatting.Hotwords);
     }

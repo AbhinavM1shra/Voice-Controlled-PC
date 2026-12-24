@@ -9,12 +9,21 @@ voice_commands:
   camera_off: ["camera off", "turn the camera off", "turn off the camera", "stop the camera"]
   gestures_on: ["gestures on", "turn gestures on", "turn on gestures"]
   gestures_off: ["gestures off", "turn gestures off", "turn off gestures"]
-  pointer_on: ["pointer on", "turn the pointer on", "turn on the pointer", "resume pointer", "resume the pointer"]
-  pointer_off: ["pointer off", "turn the pointer off", "turn off the pointer", "pause pointer", "pause the pointer"]
+  pointer_on: ["pointer on", "turn the pointer on", "turn on the pointer", "resume pointer", "resume the pointer", "start pointing"]
+  pointer_off: ["pointer off", "turn the pointer off", "turn off the pointer", "pause pointer", "pause the pointer", "stop pointing", "use the mouse"]
   recenter: ["recenter", "re center", "recentre", "re centre", "recenter the pointer", "recentre the pointer", "center the pointer", "centre the pointer"]
   calibrate: ["calibrate", "calibrate the pointer", "calibrate gestures", "calibrate the camera"]
   dwell_on: ["dwell on", "dwell click on", "turn dwell on", "turn on dwell"]
   dwell_off: ["dwell off", "dwell click off", "turn dwell off", "turn off dwell"]
+
+# near_matches (fixes 1, 24 Dec 2026): what the speech model makes of "pointer off" and the others when it mishears them.
+# Only for turning something off: turning the camera on always needs the exact words. Used only when these are all the words,
+# no command is called that, and the thing is on now. The speech model is never given them.
+near_matches:
+  pointer_off: ["pointer of", "point off", "point of", "pointed off", "turn of the pointer", "turn the pointer of"]
+  camera_off: ["camera of", "turn of the camera", "turn the camera of"]
+  gestures_off: ["gestures of", "turn of gestures", "turn gestures of"]
+  dwell_off: ["dwell of", "well off", "well of", "turn of dwell", "turn dwell of"]
 
 # deixis: point and speak (Step 2). <this> is one of this_words and means the control the pointer was on
 # around the word (from understand.yaml gesture.deixis.before_word_ms before it to its end); <here> is one of
