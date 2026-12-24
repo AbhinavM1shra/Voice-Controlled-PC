@@ -16,7 +16,7 @@
          program that shows the theme needs this line. -->
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- The app's version. It is only here: About, the report and the installer read it, and scripts/make-setup.ps1 can build another one. -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

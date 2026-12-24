@@ -70,7 +70,8 @@ public partial class WholeTests
                 var (opened, tips) = (new List<string>(), new List<ToolTip>());
                 using var catching = new Catch(opened, tips);
                 // The windows on top and the end of set-up close themselves, so they need to be real windows.
-                var closes = stage.View is DialogView || (stage.View is SetUpView && item.Opens == MainView.Home);
+                // Only the gesture guide stays below what it opens.
+                var closes = stage.View is DialogView and not GestureGuideView || (stage.View is SetUpView && item.Opens == MainView.Home);
                 var went = closes ? Closing(name, item) : Going(stage, name, item, opened);
                 if (item.Opens is null) later++;
                 else links++;

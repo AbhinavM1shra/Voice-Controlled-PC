@@ -102,19 +102,34 @@ public sealed class MarkWatchTests
     }
 
     [Fact]
-    public void An_app_that_is_slow_to_answer_gets_none_and_is_not_asked_any_more()
+    public void An_app_that_is_slow_to_answer_gets_none_and_is_left_alone_for_a_while()
     {
-        var asked = 0;
+        var (asked, now) = (0, TimeSpan.Zero);
         var slow = new Words(Here, There) { Sleeps = 80 };
         var watch = new MarkWatch(() => _want, _ =>
         {
             asked++;
             return slow;
-        }, marks => _shown.Add($"{marks.Marks.Count}"));
+        }, marks => _shown.Add($"{marks.Marks.Count}")) { Now = () => now };
         for (var i = 0; i < 8; i++) watch.Look();
         Assert.Equal(1, asked);
         Assert.Equal("0", _shown[^1]);
+        // It may have been the whole PC that was busy: it is asked again, and when it is still slow only much later.
+        now = MarkWatch.Rest;
+        for (var i = 0; i < 8; i++) watch.Look();
+        Assert.Equal(2, asked);
+        now += MarkWatch.Rest;
+        watch.Look();
+        Assert.Equal(2, asked);
+        now += MarkWatch.Rest;
+        slow.Sleeps = 0;
+        watch.Look();
+        watch.Look();
+        Assert.Equal((3, "2"), (asked, _shown[^1]));
         // Another field is another matter.
+        slow.Sleeps = 80;
+        for (var n = 0; n < 5; n++) watch.Look();
+        Assert.Equal("0", _shown[^1]);
         _want = First with { Key = "another" };
         slow.Sleeps = 0;
         watch.Look();

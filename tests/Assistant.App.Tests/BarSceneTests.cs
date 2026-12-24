@@ -14,9 +14,12 @@ public class BarSceneTests
     private static readonly string[] Folders = ["commands/", "dictation/", "every-start/", "face-and-hands/"];
 
     /// <summary>A screen of the design that shows what is over the user's own apps, and not one of our windows.</summary>
-    public static bool IsOnTheScreen(string name) => Folders.Any(f => name.StartsWith(f, StringComparison.Ordinal))
+    public static bool IsOnTheScreen(string name) => Folders.Any(f => name.StartsWith(f, StringComparison.Ordinal)) && !IsSetUp(name)
         // Of the updates those that are only on the bar.
         || name is "updates/01-update-ready" or "updates/02-updating" or "updates/05-still-downloading" or "updates/08-message-from-the-developers" or "updates/09-feature-not-installed";
+
+    /// <summary>Set-up for face and hands and the gesture guide are windows of ours, in the same folder of the design (<see cref="FaceSetUpTests"/>).</summary>
+    private static bool IsSetUp(string name) => name.StartsWith(Folders[3], StringComparison.Ordinal) && string.CompareOrdinal(name, "face-and-hands/08") < 0;
 
     public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s.IsBuilt && IsOnTheScreen(s.Name)).Select(s => s.Name)];
 

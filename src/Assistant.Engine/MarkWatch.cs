@@ -31,7 +31,15 @@ internal sealed class MarkWatch(Func<MarkedWords?> want, Func<MarkedWords, IHeld
     /// <summary>So often in a row it may be slow.</summary>
     private const int Patience = 4;
 
-    private readonly HashSet<string> _tooSlow = [];
+    /// <summary>
+    /// So long it is left alone then, twice as long each time after that. Not for good: a whole PC that is busy for two seconds makes every app slow, and
+    /// then the marks stayed away until the next start (24 Dec 2026).
+    /// </summary>
+    internal static readonly TimeSpan Rest = TimeSpan.FromSeconds(30), LongRest = TimeSpan.FromMinutes(8);
+
+    internal Func<TimeSpan> Now { get; init; } = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
+
+    private readonly Dictionary<string, (TimeSpan Until, TimeSpan Rested)> _tooSlow = [];
     private MarkedWords? _for;
     private IHeldWords? _held;
     private IReadOnlyList<WordMark> _shown = [];
@@ -40,7 +48,7 @@ internal sealed class MarkWatch(Func<MarkedWords?> want, Func<MarkedWords, IHeld
     public void Look()
     {
         var words = want();
-        if (words is null || _tooSlow.Contains(words.Key))
+        if (words is null || _tooSlow.TryGetValue(words.Key, out var rests) && Now() < rests.Until)
         {
             (_for, _held) = (null, null);
             Show(0, []);
@@ -69,7 +77,8 @@ internal sealed class MarkWatch(Func<MarkedWords?> want, Func<MarkedWords, IHeld
     {
         _slow = now ? _slow + 1 : 0;
         if (_slow < Patience) return false;
-        _tooSlow.Add(words.Key);
+        var rest = _tooSlow.TryGetValue(words.Key, out var before) ? TimeSpan.FromTicks(Math.Min(before.Rested.Ticks * 2, LongRest.Ticks)) : Rest;
+        _tooSlow[words.Key] = (Now() + rest, rest);
         (_for, _held, _slow) = (null, null, 0);
         Show(0, []);
         return true;

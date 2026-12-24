@@ -98,13 +98,18 @@ internal sealed partial class Run
         voices.Noise = 0.90;
         try
         {
-            for (var i = 0; i < 2; i++) await SayAsync(Unsure[(number + 1 + i * 3) % Unsure.Length]);
+            // At times it is sure of all the words, also of the wrong ones. Then there is nothing to mark, and it hears one more.
+            for (var i = 0; i < 2 || i < 6 && WhyNone() == Sure; i++) await SayAsync(Unsure[(number + 1 + i * 3) % Unsure.Length]);
         }
         finally
         {
             voices.Noise = 0;
         }
-        if (await MarksAsync() is { } a) return $"at first: {a}";
+        if (await MarksAsync() is { } a)
+        {
+            Picture($"i{number}-wrong");
+            return $"at first: {a}";
+        }
         Picture($"i{number}-1");
         var before = window.Words.Count > 0 ? window.Words[^1] : default;
         window.Do("scrollby -30");
@@ -135,8 +140,7 @@ internal sealed partial class Run
 
         string? Look()
         {
-            if (!Bar.Ask(c => c.Marks.IsShown)) return "no marks are shown";
-            var marks = Bar.Ask(c => Program.Hidden<WordMarks>(c.Marks, "_marks")).Marks;
+            if (Bar.Ask(c => c.Marks.IsShown ? Program.Hidden<WordMarks>(c.Marks, "_marks") : null)?.Marks is not { } marks) return $"no marks are shown: {WhyNone()}";
             window.Do();
             var (words, box) = (window.Words, window.Place("Message"));
             using var picture = Shot(box);
@@ -150,8 +154,43 @@ internal sealed partial class Run
             }
             if (under.Count != marks.Count) return $"{marks.Count} marks, and {under.Count} words with a line";
             _steps.Add($"{under.Count} lines, under {string.Join(" ", under)}");
-            return under.Count == 0 ? "it was sure of every word" : null;
+            return under.Count == 0 ? Sure : null;
         }
+    }
+
+    private const string Sure = "it was sure of every word";
+
+    /// <summary>What the marks have to go by: whether any word is unsure, and how long the box takes to answer. The slow ones get no marks.</summary>
+    private string WhyNone()
+    {
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        if (Session.Dictated is not { } dictated || Program.Hidden<object?>(dictated, "_following") is not { } following) return "nothing is followed";
+        var tracker = (Assistant.Feedback.DocumentTracker)following.GetType().GetProperty("Tracker", Any)!.GetValue(following)!;
+        if (tracker.Utterances.FirstOrDefault(u => u.NotFollowed is not null) is { } lost) return $"not followed, {lost.NotFollowed}";
+        if (tracker.MarkedInFront() is not { } marked) return Sure;
+        var watch = Stopwatch.StartNew();
+        var held = tracker.Hold(marked);
+        var holding = watch.ElapsedMilliseconds;
+        watch.Restart();
+        var still = held?.IsStill();
+        return $"{marked.Words.Count} unsure words, held {(held is null ? "not" : $"with {held.Boxes.Count(b => b.Count > 0)} places")} in {holding} ms, still {still} in {watch.ElapsedMilliseconds} ms";
+    }
+
+    /// <summary>When the list closes, and what the bar was told then; null for as long as it is open.</summary>
+    private Func<string?> WhenItCloses()
+    {
+        var (since, told) = (Stopwatch.StartNew(), (string?)null);
+        var before = "";
+        return () => told ??= Bar.Ask(c =>
+        {
+            var now = $"{c.Facts.News?.ToString() ?? "no news"}, {c.View.Message.IsVisible}, mouse over it {c.View.IsMouseOver}, question {c.Facts.Question is not null}, in vain {c.Facts.InVain is not null}, bar {Program.Hidden<BarWishes>(c, "_wishes").IsShown}, last {c.Facts.Lines.FirstOrDefault()}";
+            if (Program.Hidden<OpenList>(c, "_open") == OpenList.Help && c.Cards.Card is ListCard)
+            {
+                before = now;
+                return null;
+            }
+            return $"after {since.ElapsedMilliseconds} ms, open {Program.Hidden<OpenList>(c, "_open")}; before: {before}; then: {now}";
+        });
     }
 
     /// <summary>How much of the word's lower edge has the colour of a mark. A dotted line has it for half.</summary>
@@ -197,6 +236,7 @@ internal sealed partial class Run
     {
         window.Do("move 160 170");
         var question = number % 2 == 0;
+        Func<Task<string?>> closes = () => Task.FromResult<string?>(null);
         if (question)
         {
             await SayAsync("command mode");
@@ -212,11 +252,12 @@ internal sealed partial class Run
             await Task.Delay(500);
             ClickOn(await FindAsync<Button>(c => c.View, b => b.Name == "HelpButton", "the help button"));
             await FindAsync<ListCard>(c => c.Cards.Window, _ => true, "the card with the list");
+            closes = Watching(WhenItCloses());
         }
         await SayAsync(Pair(number, 0), asks: question);
         // On the card, but on none of its buttons; and on the bar.
         if (Bar.Ask(c => c.Cards.Card) is { } card) ClickNearTop(card);
-        else if (!question) return "the card has gone";
+        else if (!question) return $"the card has gone: {await closes()}";
         else _steps.Add("the question had gone by itself");
         await Task.Delay(200);
         hands.Click(OnBar().X, OnBar().Y);

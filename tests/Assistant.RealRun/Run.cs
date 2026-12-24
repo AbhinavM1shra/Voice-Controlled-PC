@@ -43,6 +43,8 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
         try
         {
             window.Do("clear", "scroll 0", "focus Message");
+            // The list with what can be said stays open until somebody closes it, and it covers half the window.
+            Bar.Ask(c => typeof(BarControl).GetMethod("Open", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(c, [OpenList.None]));
             await QuietAsync();
             wrong = row switch
             {

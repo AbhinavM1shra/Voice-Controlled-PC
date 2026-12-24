@@ -1449,7 +1449,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 // The app before it didn't answer for long: by now something else is at that place. Only a button that is held always comes up.
                 if (made.Elapsed > GestureIsOld && intent.Action != IntentAction.PointerUp)
                 {
-                    Print($"  Vision: {line} (not done: it is {made.Elapsed.TotalSeconds:0} s old)");
+                    Print($"  Vision: {line} (not done: it is {(int)made.Elapsed.TotalSeconds} s old)");
                     done.TrySetResult(null);
                     return;
                 }

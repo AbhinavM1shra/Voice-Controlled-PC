@@ -135,10 +135,13 @@ public sealed class DownloaderTests : IDisposable
     {
         _server.BytesPerSecond = 2_000_000;
         await using var download = New();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         download.Start();
         await Until(download, DownloadState.Running);
         for (var until = Environment.TickCount64 + 10_000; download.Now.BytesPerSecond == 0; await Task.Delay(5)) Assert.True(Environment.TickCount64 < until);
-        Assert.InRange(download.Now.BytesPerSecond, 200_000, 8_000_000);
+        // On a PC that is busy the server gives less than it is told to. The speed has to fit what really came.
+        var now = download.Now;
+        Assert.InRange(now.BytesPerSecond, now.Done / watch.Elapsed.TotalSeconds / 10, 8_000_000);
         Assert.NotNull(download.Now.Left);
         await download.PauseAsync();
         var paused = download.Now;

@@ -5,6 +5,7 @@ using Assistant.App.Engine;
 using Assistant.App.Pretend;
 using Assistant.App.Screens;
 using Assistant.App.ViewModels;
+using Assistant.Bar;
 using Assistant.Voice;
 using static Assistant.App.Tests.Hands;
 
@@ -261,6 +262,50 @@ public class VoiceTests
             return checks > 1;
         });
         await voice.StopAsync();
+    }
+
+    /// <summary>"It goes on when the headset is connected" was forgotten when voice control started again meanwhile, and then it never went on.</summary>
+    [Fact]
+    public async Task Waiting_for_a_microphone_lasts_over_a_new_start()
+    {
+        var engines = new List<VoiceEngine>();
+        await using var bar = new OwnBar(new Saved.AppSettings());
+        var voice = new RealVoice((_, print) =>
+        {
+            engines.Add(Made(print, _ => Task.CompletedTask));
+            return engines[^1];
+        }, new VoiceSettings { Microphone = new MicrophoneChoice("{7}", "Headset") })
+        {
+            Bar = bar,
+            AfterSleep = TimeSpan.FromMilliseconds(20),
+            IsBusy = _ => false,
+            Check = _ => Task.FromResult<IReadOnlyList<string>>(["the microphone"]),
+        };
+        voice.Start();
+        await Until(() => voice.Now.State == VoiceState.Ready);
+        voice.OnBarPressed(BarAct.WaitForMicrophone);
+        engines[0].OnMode(Contracts.Mode.Sleep);
+        Assert.Equal("Headset", WaitsFor());
+        voice.WokeUp();
+        await Until(() => engines.Count == 2 && voice.Now is { State: VoiceState.Ready or VoiceState.Paused, IsRestarting: false });
+        Assert.Equal("Headset", WaitsFor());
+        // Only when the user wakes it up, it doesn't wait any more.
+        engines[1].OnMode(Contracts.Mode.Sleep);
+        Assert.Equal("Headset", WaitsFor());
+        engines[1].OnMode(Contracts.Mode.Command);
+        await Until(() => WaitsFor().Length == 0);
+        await voice.StopAsync();
+
+        string WaitsFor()
+        {
+            var waits = "";
+            bar.Change(w =>
+            {
+                waits = w.WaitsFor;
+                return w;
+            });
+            return waits;
+        }
     }
 
     [Fact]

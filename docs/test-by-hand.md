@@ -1,6 +1,8 @@
 # Test by hand
 
-For Krish, whenever there is time. Rounds 1 and 2 take about 15 minutes each. Close important documents first: the app really clicks and types.
+For Krish, whenever there is time. Brought up to date on 25 December 2026, after the second night. Rounds 1 and 2 take about 15 minutes each. Close important documents first: the app really clicks and types.
+
+My own tries in the night used Windows' voices, no camera and only one test window. So your voice, your camera and real apps are what is missing. **Begin with round 2**: its set-up is new, and nobody has seen it with a camera.
 
 **Start** (PowerShell):
 
@@ -27,7 +29,8 @@ Write down for each number: ok, or what you saw, and the time.
 
 | # | Do this | This should happen |
 |---|---|---|
-| 8 | Page Face and hands, "Set up again" | The head pointer reaches all corners afterwards |
+| 8 | Page Face and hands, "Set up again", and go through all pages. Look away for a few seconds at one of the dots | It waits, and goes on when you are back. The head pointer reaches all corners afterwards |
+| 8b | Page Face and hands, "Gesture guide" | Each picture fits what the gesture does |
 | 9 | Thumbs up, then one finger up | Louder, then it scrolls |
 | 10 | One hand at your chin, thumbs up with the other | Louder within about 2 seconds |
 | 11 | "Pointer off", then "start pointing" | The head pointer stops, then works again |
@@ -39,8 +42,9 @@ Write down for each number: ok, or what you saw, and the time.
 | # | Do this | This should happen |
 |---|---|---|
 | 14 | Dictate three sentences with a few names | Lines are under the unsure words, also after scrolling |
-| 15 | On the panel click a word, "Fix", type another one, Enter | The word changes, and the cursor is where it was |
-| 16 | Dictate one more sentence, then "scratch that" | Only the last sentence goes away |
+| 15 | On the panel click a word, "Fix", type another one, Enter | The word changes, has a green line for four seconds, and the cursor is where it was |
+| 16 | Dictate one more sentence, "scratch that", then another sentence | Only the last sentence went away, and there is a space before the new one |
+| 16b | "Start a numbered list", "laptop", "next item", "charger", "end list" | The bar says "Typed a list in Word" |
 
 ## Round 4: the rest
 
@@ -49,4 +53,5 @@ Write down for each number: ok, or what you saw, and the time.
 | 17 | Start without `--skip-set-up` and go through set-up by voice | It can be finished without the mouse |
 | 18 | General: light and dark, the bar at the top and at the bottom | It changes at once |
 | 19 | Close the lid for a minute, open it, say a command | It listens again |
-| 20 | Use it for 10 minutes for your real work | Write down every time it annoys you |
+| 20 | Quit the app and start it with `--in-background` in place of `--skip-set-up`, as Windows would | No window opens. A message near the clock says once that it is ready |
+| 21 | Use it for 10 minutes for your real work | Write down every time it annoys you |

@@ -159,7 +159,7 @@ internal sealed class RealVoice : IVoice
         }
     }
 
-    private void OnBarPressed(BarAct act)
+    internal void OnBarPressed(BarAct act)
     {
         switch (act)
         {
