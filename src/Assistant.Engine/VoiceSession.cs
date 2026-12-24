@@ -512,6 +512,8 @@ public sealed class VoiceSession : IAsyncDisposable
         Activity?.Watch(_bus);
         if (_bar is not null)
         {
+            _bar.StepsOf = _pipeline.Escalation.PlanSteps;
+            _windows.Overlay.Changed += TellNumbers;
             _speech.OnEvent += _bar.Speech; // his Blocks 1-4: mic, levels, captions, transcripts
             _bar.Watch(_bus);               // Block 8: each intent and its action.result
         }
@@ -839,6 +841,14 @@ public sealed class VoiceSession : IAsyncDisposable
         }
     }
 
+    private void TellNumbers()
+    {
+        var overlay = _windows.Overlay;
+        // The numbers on the choices of "which one" belong to that question.
+        var shown = overlay.GridShown ? Bar.NumbersShown.Grid : overlay is { IsShown: true, Subset: null } ? Bar.NumbersShown.Numbers : Bar.NumbersShown.None;
+        _bar?.Fact(now => new Bar.NumbersAre(now, shown));
+    }
+
     /// <summary>Focus moved: the focused app and field only (fast), so the mode follows before the next word.</summary>
     private Task FocusMovedAsync()
     {
@@ -862,6 +872,7 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         Volatile.Write(ref _lastSnapshotId, snapshot.SnapshotId);
         if (snapshot.Controls.Count > 1) _lastFull = snapshot;
+        _bar?.Front(snapshot.FocusedApp.Name);
         if (_mode.Update(snapshot))
         {
             Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)}, {snapshot.FocusedApp.Name}{(snapshot.FocusedField is { } f ? $" \"{f.Name}\"" : "")})");
@@ -1032,6 +1043,9 @@ public sealed class VoiceSession : IAsyncDisposable
         understanding.Dispose();
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results);
+        // With --no-act nothing comes after this: our bar says what it would do.
+        if (!Options.Act && results.Select(r => r.intent).OfType<Intent>().Where(i => i.Kind is not (IntentKind.None or IntentKind.Clarify)).ToList() is { Count: > 0 } would)
+            _bar?.Fact(now => new Bar.Did(now, speech.UtteranceId, Bar.DidKind.Done, ActivityWords.Would(would)));
         var actions = new List<ActionResult>();
         var refused = new List<string>();
         var windowChanged = false;
@@ -1420,6 +1434,7 @@ public sealed class VoiceSession : IAsyncDisposable
                 if (yes && !ThumbsUpAnswers(reason))
                 {
                     VisionSaid("Say yes for this one.", warning: true);
+                    _bar?.Fact(now => new Bar.ThumbNotTaken(now, TooEarly: false));
                     done.TrySetResult(Assistant.Vision.GestureAnswer.Risky);
                     return;
                 }
@@ -1487,10 +1502,13 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>Block 6b's model started or stopped answering: say so on the bar too (third field run, 10 Dec: it stopped, and only the console said so).</summary>
-    public void ModelChanged(bool up) =>
+    public void ModelChanged(bool up)
+    {
         _bar?.Notice(Volatile.Read(ref _lastUtteranceId), up
             ? "The language model is answering again: longer commands work."
             : "The language model stopped answering: only exact commands work until it is back.", warning: !up);
+        if (!up) _bar?.Fact(now => new Bar.OnlyShortCommands(now));
+    }
 
     /// <summary>How long a new window gets to draw its controls before block 6b reads it for the next round.</summary>
     private static readonly TimeSpan SettleBeforeNextRound = TimeSpan.FromMilliseconds(350);
@@ -1865,6 +1883,7 @@ public sealed class VoiceSession : IAsyncDisposable
             if (!_data.Formatting.User.Add(fix.Term, [fix.Heard], learned: true)) continue;
             Print($"  (learnt a word from your corrections: \"vocabulary\" lists them)");
             _bar?.Notice(Volatile.Read(ref _lastUtteranceId), $"Learnt “{fix.Term}”.");
+            _bar?.Fact(now => new Bar.WordFixed(now, fix.Heard, fix.Term, Learnt: true));
         }
     }
 
@@ -1965,6 +1984,25 @@ public sealed class VoiceSession : IAsyncDisposable
             return;
         }
         Report(await _bus.Publish(intent).ConfigureAwait(false));
+    });
+
+    /// <summary>The bar's "Undo" under typed words: what "scratch that" does. On the session's worker, in order with speech.</summary>
+    public void UndoPressed() => Post(async () =>
+    {
+        Print("");
+        Print("  (the bar's Undo: the same as \"scratch that\")");
+        if (!Options.Act || Practice is not null || OnOwnConsole() is not null) return;
+        var snapshot = _screen.CaptureFocus();
+        var now = _clock.NowMs;
+        var said = new SpeechResult
+        {
+            TMs = now, UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)), Text = "scratch that", Confidence = 1, Words = [new WordInfo("scratch", 0, 0, 1), new WordInfo("that", 0, 0, 1)],
+            Activation = Contracts.Activation.PushToTalk, EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 0, LatencyMs = 0, Model = "",
+        };
+        if (_pipeline.Process(said, snapshot).intent is not { } intent) return;
+        var result = await _bus.Publish(intent with { Source = IntentSource.Key }).ConfigureAwait(false);
+        Settle(result);
+        Report(result);
     });
 
     /// <summary>history: the last dictations; history clear: forgets them.</summary>

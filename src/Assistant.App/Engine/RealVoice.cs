@@ -149,6 +149,8 @@ internal sealed class RealVoice : IVoice
 
     public void SetAppearance(Theme.Appearance appearance) => Bar?.Change(w => w with { Appearance = appearance });
 
+    public void PlaceBar(bool atBottom) => Bar?.Change(w => w with { AtBottom = atBottom });
+
     public IParts Parts { get; init; } = new RealParts();
 
     /// <summary>--models-from: a server of one's own, to try the downloads with.</summary>
@@ -404,6 +406,8 @@ internal sealed class RealVoice : IVoice
 
     public void Pause(bool on) => Do(() =>
     {
+        // Said, it sleeps; pressed, it is paused. The bar says which.
+        Bar?.Change(w => w with { PausedByHand = on });
         _engine.SetPaused(on);
         return Task.CompletedTask;
     });

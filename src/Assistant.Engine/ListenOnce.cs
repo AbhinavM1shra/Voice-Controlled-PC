@@ -27,6 +27,9 @@ public sealed class ListenOnce : IDisposable
     /// <summary>Hands-free is on for this one utterance only: the user has not turned it on.</summary>
     public bool IsOpen => Volatile.Read(ref _state) != 0;
 
+    /// <summary><see cref="IsOpen"/> is another one. Raised on any thread, which must not be made to wait.</summary>
+    public event Action<bool>? Changed;
+
     /// <summary>Opens the microphone for one utterance; false when it was open already (hands-free or the talk key).</summary>
     public bool Start()
     {
@@ -38,6 +41,7 @@ public sealed class ListenOnce : IDisposable
             _timer?.Dispose();
             _timer = new Timer(_ => TimedOut(), null, _wait, Timeout.InfiniteTimeSpan);
         }
+        Changed?.Invoke(true);
         return true;
     }
 
@@ -68,6 +72,7 @@ public sealed class ListenOnce : IDisposable
             _timer = null;
             if (_speech.Activation.HandsFree) _speech.SetHandsFree(false);
         }
+        Changed?.Invoke(false);
     }
 
     public void Dispose()

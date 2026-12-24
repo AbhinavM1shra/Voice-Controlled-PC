@@ -72,6 +72,7 @@ public sealed partial class VisionLane
         // An intent that never got a result frees the cursor after 5 s, not at the next intent (21 Dec 2026).
         Freeze();
         FaceSeen(result);
+        PeopleSeen(result);
         // Step 9: the user's own keyboard and mouse (gestures give way to them).
         foreach (var key in _input.Poll(_clock.NowMs, _head?.CursorAt, acting: !_acting.IsEmpty, holdingButton: _hands?.Dragging == true))
             _say($"Key 0x{key:X2} seems stuck; ignoring it.", false);
@@ -107,6 +108,24 @@ public sealed partial class VisionLane
             if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen && Mentioned(seen, result.Hand) is { } line) _say(line, false);
             ShowLive(result.Hand, whyNot);
         }
+    }
+
+    private long _twoSinceTMs = -1, _oneSinceTMs = -1;
+
+    /// <summary>More than one face for a third of a second, or one again for as long: a face at the door for one picture is no news.</summary>
+    private void PeopleSeen(FrameResult result)
+    {
+        var two = _faces is not null && result.Face is { Faces: > 1 };
+        if (two == _twoPeople)
+        {
+            (_twoSinceTMs, _oneSinceTMs) = (-1, -1);
+            return;
+        }
+        ref var since = ref two ? ref _twoSinceTMs : ref _oneSinceTMs;
+        if (since < 0) since = result.FrameTMs;
+        if (result.FrameTMs - since < 350) return;
+        _twoPeople = two;
+        LookAgain();
     }
 
     /// <summary>A thumb up or down that is turned off is a hand in no pose.</summary>
@@ -297,6 +316,7 @@ public sealed partial class VisionLane
             if (!_choices.Head) return;
             VisionReply reply;
             lock (_gate) reply = State.TogglePointer();
+            LookAgain();
             head.PointerOn = State.PointerOn;
             if (State.PointerOn) head.Recenter();
             head.ShowLabel(State.PointerOn ? "Pointer on" : "Pointer paused");

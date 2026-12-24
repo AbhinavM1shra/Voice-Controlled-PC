@@ -85,6 +85,18 @@ public sealed class VisionEngine : IAsyncDisposable
 
     public bool Running => _running;
 
+    /// <summary>The camera is open, or is just being opened: from here on its light can be on. Raised when that changes, on any thread.</summary>
+    public bool IsCameraOpen { get; private set; }
+
+    public event Action? CameraChanged;
+
+    private void SetCamera(bool open)
+    {
+        if (IsCameraOpen == open) return;
+        IsCameraOpen = open;
+        CameraChanged?.Invoke();
+    }
+
     public VisionCamera? Camera => _camera?.Info;
 
     public IReadOnlyDictionary<string, string> Devices => _models?.Devices ?? new Dictionary<string, string>();
@@ -151,6 +163,7 @@ public sealed class VisionEngine : IAsyncDisposable
                 }
                 if (_hands) _hand = new HandTracker(models.PalmDetector!, models.HandLandmarks!, models.Embedder, models.Classifier, _config.Hands);
             }
+            SetCamera(true);
             _camera = await Vision.Camera.OpenAsync(CameraChoice, _clock, cancel).ConfigureAwait(false);
             _face?.Reset();
             _presence?.Reset();
@@ -174,6 +187,7 @@ public sealed class VisionEngine : IAsyncDisposable
         }
         finally
         {
+            if (!_running) SetCamera(false);
             _switch.Release();
         }
     }
@@ -195,6 +209,7 @@ public sealed class VisionEngine : IAsyncDisposable
                 _camera = null;
                 await camera.DisposeAsync().ConfigureAwait(false);
             }
+            SetCamera(false);
             Last = null;
         }
         finally

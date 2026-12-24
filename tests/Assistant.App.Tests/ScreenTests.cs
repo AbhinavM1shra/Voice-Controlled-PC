@@ -47,7 +47,7 @@ public class ScreenTests
 
     [Theory]
     [InlineData("--screen", "settings/99-nothing", "no screen")]
-    [InlineData("--screen", "controls/11-status-bar", "not built yet")]
+    [InlineData("--screen", "controls/10-gesture", "not built yet")]
     [InlineData("--screen", "set-up/27-more", "no screen")]
     [InlineData("--screens", null, "needs a value")]
     [InlineData("--scale", "big", "number")]
@@ -63,7 +63,7 @@ public class ScreenTests
         try
         {
             var said = new List<string>();
-            var screens = ((string[])["controls/01-button", "settings/04-general", "controls/11-status-bar"]).Select(n => ScreenList.Find(n)!).ToList();
+            var screens = ((string[])["controls/01-button", "settings/04-general", "controls/10-gesture"]).Select(n => ScreenList.Find(n)!).ToList();
             var count = Pictures.Save(screens, Wpf.App.Theme, folder, 150, said.Add);
             var files = Directory.EnumerateFiles(folder, "*.png", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).ToHashSet();
             Assert.Equal(3, count);

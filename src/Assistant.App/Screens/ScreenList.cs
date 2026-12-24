@@ -22,7 +22,7 @@ internal static class ScreenList
         Sheet("08-menu-item", 2640, 280, ControlSheets.MenuItems),
         Sheet("09-choice-card", 1248, 232, ControlSheets.ChoiceCards),
         Sheet("10-gesture", 2144, 719, null),
-        Sheet("11-status-bar", 2416, 2152, null),
+        Sheet("11-status-bar", 2416, 2152, BarSheets.States),
         Sheet("13-confirmation-card", 1776, 939, null),
         // Ours only: the controls that have no sheet in the design, and the states it does not draw.
         Sheet("our-controls", 1240, 960, ControlSheets.OurControls),

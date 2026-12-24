@@ -19,8 +19,8 @@ public sealed partial class VisionLane : IAsyncDisposable
     private readonly Action<string, bool> _say;
     // The lane's lines go to the console from a task of their own: the frame thread never waits on the console (a
     // paused or slow console window would stall the camera).
-    private readonly System.Threading.Channels.Channel<(string Line, bool Warning)> _sayQueue =
-        System.Threading.Channels.Channel.CreateUnbounded<(string, bool)>(new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
+    private readonly System.Threading.Channels.Channel<(string Line, bool Warning, LaneNews? News)> _sayQueue =
+        System.Threading.Channels.Channel.CreateUnbounded<(string, bool, LaneNews?)>(new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
     private readonly Task _sayer;
     private readonly Lock _gate = new();
     private readonly CpuMeter _cpu = new();
@@ -57,14 +57,15 @@ public sealed partial class VisionLane : IAsyncDisposable
         _log = log;
         _clock = clock;
         _clockOffset = clockOffset;
-        _say = (line, warning) => _sayQueue.Writer.TryWrite((line, warning));
+        _say = (line, warning) => _sayQueue.Writer.TryWrite((line, warning, null));
         _sayer = Task.Run(async () =>
         {
-            await foreach (var (line, warning) in _sayQueue.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (var (line, warning, news) in _sayQueue.Reader.ReadAllAsync().ConfigureAwait(false))
             {
                 try
                 {
-                    say(line, warning);
+                    if (line.Length > 0) say(line, warning);
+                    if (news is not null) News?.Invoke(news);
                 }
                 catch (Exception e) when (e is IOException or ObjectDisposedException)
                 {
@@ -76,6 +77,38 @@ public sealed partial class VisionLane : IAsyncDisposable
         Grammar = DeixisGrammar.Load();
         History = new PointerHistory(config.Deixis.HistoryS, config.Deixis.SampleHz);
     }
+
+    /// <summary>What happened, for a program that says it in its own words. After the lane's own line about it, on one thread.</summary>
+    public event Action<LaneNews>? News;
+
+    /// <summary>A line as always, and the same for whoever shows it in another way.</summary>
+    private void Say(string line, bool warning, LaneNews news) => _sayQueue.Writer.TryWrite((line, warning, news));
+
+    /// <summary><see cref="Look"/> is another one. Raised on any thread, which must not be made to wait.</summary>
+    public event Action<LaneLook>? LookChanged;
+
+    /// <summary>What the camera and the gestures do now.</summary>
+    public LaneLook Look { get; private set; }
+
+    private volatile bool _twoPeople;
+
+    /// <summary>Call it when something of it may have changed: it says so only when it has.</summary>
+    private void LookAgain()
+    {
+        var camera = _engine?.IsCameraOpen == true;
+        var gestures = camera && State.GesturesOn && (_faces is not null || _choices.Hands && _hands is not null);
+        var click = !gestures || _faces is null && _blink is null ? "" : _choices.Allows(Gestures.Eyebrows) ? "Raise your eyebrows" : _choices.Allows(Gestures.BlinkTwice) ? "Blink twice" : "";
+        if (click.Length == 0 && camera && State.DwellOn) click = "Hold still";
+        var now = new LaneLook(camera, gestures, camera && _head is not null && _choices.Head && State.PointerOn, camera && _twoPeople, click);
+        lock (_lookGate)
+        {
+            if (now == Look) return;
+            Look = now;
+            LookChanged?.Invoke(now);
+        }
+    }
+
+    private readonly Lock _lookGate = new();
 
     /// <summary>The pointing phrases (data/gestures.yaml deixis:).</summary>
     public DeixisGrammar Grammar { get; }
@@ -147,6 +180,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         if (!Flag.Camera) return;
         _engine = new VisionEngine(_config, Flag.Hands, _clock, _root, faceMesh: Flag.Head) { CameraChoice = CameraOf(_choices), HandsOn = _choices.Hands };
         _engine.Failed += message => _say(message, true);
+        _engine.CameraChanged += LookAgain;
         // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
         if (Flag.Head)
         {
@@ -186,6 +220,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     {
                         await engine.StartAsync(_stop.Token).ConfigureAwait(false);
                         CameraOpened();
+                        LookAgain();
                         if (engine.MissingCamera is { } missing) _say($"“{missing}” isn’t connected, so it uses the camera in front.", true);
                         FirstRunCalibration();
                     }
@@ -204,7 +239,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     var reason = e is UnauthorizedAccessException
                         ? "Windows does not let this app use the camera (Settings, Privacy and security, Camera)."
                         : e.Message.Split('\n')[0].Trim();
-                    _say($"The camera is off: {reason} The mouse still points.", true);
+                    Say($"The camera is off: {reason} The mouse still points.", true, new LaneNews(LaneNewsKind.CameraFailed, reason));
                 }
                 catch (OperationCanceledException)
                 {
@@ -255,6 +290,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         _choices = choices;
         if (_engine is not { } engine) return;
         lock (_gate) State.Use(choices);
+        LookAgain();
         if (_head is { } head)
         {
             (head.PointerOn, head.DwellOn) = (State.PointerOn, State.DwellOn);
@@ -360,6 +396,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         VisionReply reply;
         lock (_gate) reply = State.Apply(command);
         if (reply.Changed) _log.Write(Session(VisionEvent.Change, why));
+        LookAgain();
         _say(reply.Say, reply.Warning);
         if (reply.Changed && command is VisionCommand.CameraOn or VisionCommand.CameraOff) SwitchCamera(command == VisionCommand.CameraOn, why);
         if (_head is { } head && !reply.Warning)

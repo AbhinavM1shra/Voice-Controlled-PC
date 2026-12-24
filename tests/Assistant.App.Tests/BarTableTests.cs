@@ -1,0 +1,214 @@
+using System.Windows;
+using Assistant.App.Screens;
+using Assistant.Bar;
+using Assistant.Theme;
+using VoicePc;
+using VoicePc.Execution;
+using VoicePc.Feedback;
+using VoicePc.Speech;
+using BarState = VoicePc.Feedback.BarState;
+
+namespace Assistant.App.Tests;
+
+/// <summary>Stage 6, step 2: the table from what happens to what the bar shows. Every row looks and reads as in the design's sheet.</summary>
+public class BarTableTests
+{
+    /// <summary>A later stage: Windows' permission messages.</summary>
+    private static readonly string[] NotBuilt = ["App asks", "Windows asks", "Needs a password", "Permission given", "Permission refused"];
+
+    /// <summary>What we say in place of the design's words, because those would not be true here.</summary>
+    private static readonly Dictionary<string, string> Ours = new()
+    {
+        // It knows that this one needs the voice, and not always that it sends something.
+        ["Sending needs your voice, not a thumbs up"] = "This needs your voice, not a thumbs up",
+        // Paused, it still listens for "wake up", and a double tap doesn't wake it.
+        ["It isn’t listening. Tap Right Shift twice to carry on"] = "Say “wake up” or press this sign to carry on",
+        // There is no such command.
+        ["Say “add it”, or find it in Features"] = "You can add it in Features",
+        // The microphone by its name: it need not be a headset.
+        ["Your headset isn’t connected"] = "“Headset” isn’t connected",
+    };
+
+    private static List<(string State, bool Dark, List<LayoutItem> Items)> Design { get; } = Read();
+
+    public static TheoryData<string> States => [.. Design.Where(d => !d.Dark && !NotBuilt.Contains(d.State)).Select(d => d.State)];
+
+    [Fact]
+    public void Every_state_of_the_sheet_is_there_but_the_five_about_permissions()
+    {
+        Assert.Equal(48, Design.Count(d => !d.Dark));
+        Assert.Equal(Design.Where(d => !d.Dark).Select(d => d.State).Except(NotBuilt).Order(StringComparer.Ordinal), BarExamples.All(AppInfo.Name).Select(e => e.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(States))]
+    public void A_state_is_like_the_design(string state) => Wpf.Run(() =>
+    {
+        using var stage = Hands.Open("controls/11-status-bar");
+        foreach (var (_, dark, items) in Design.Where(d => d.State == state))
+        {
+            var colors = ThemeManager.Load(dark ? ColorSet.Dark : ColorSet.Light);
+            var ours = items.Select(i => i.IsText && Ours.TryGetValue(i.Name, out var words) ? i with { Name = words } : i).ToList();
+            // "Paused" keeps its own chip: it does hear "wake up".
+            if (state == "Paused") ours = [.. ours.Where(i => i.Control != "Chip" && i.Name != "Off")];
+            Assert.Equal([], Look.Differences(stage.View, ours, _ => colors));
+        }
+    });
+
+    private static List<(string, bool, List<LayoutItem>)> Read()
+    {
+        var all = new List<(string, bool, List<LayoutItem>)>();
+        foreach (var item in LayoutFile.Read("controls/11-status-bar"))
+        {
+            if (item.Depth == 1) all.Add((item.Name["State=".Length..item.Name.IndexOf(',')], item.Name.Contains("Theme=Dark", StringComparison.Ordinal), []));
+            else if (item.Depth > 1) all[^1].Item3.Add(item);
+        }
+        return all;
+    }
+
+    // ---- What comes first --------------------------------------------------------------------------------------
+
+    private static readonly TimeSpan T0 = TimeSpan.FromMinutes(1);
+    private static readonly BarState Ready = new() { Mic = MicState.Ready, Mode = RecognitionMode.Command };
+    private static readonly BarFacts Facts = new() { AppName = "Voice control" };
+    private static readonly Did Done = new(T0, 1, DidKind.Done, "Clicked Send in Mail");
+
+    private static string Title(BarState s, BarFacts f) => BarTable.Look(s, f).Title;
+
+    [Fact]
+    public void What_the_user_must_know_or_answer_comes_first()
+    {
+        var question = Ready with { Hint = new(NoticeKind.Question, "Click Send? Say yes or no.") };
+        Assert.Equal("Waiting for your yes", Title(question, Facts with { News = Done, Numbers = NumbersShown.Numbers }));
+        // Somebody answers without the key: the question stays. With the key it shows that it listens.
+        Assert.Equal("Waiting for your yes", Title(question with { Mic = MicState.Hearing, HandsFree = true }, Facts));
+        Assert.Equal("Listening", Title(question with { Mic = MicState.Hearing, TalkKeyHeld = true }, Facts));
+        Assert.Equal("No microphone found", Title(question with { Problem = "No microphone found" }, Facts));
+        Assert.Equal("Starting", Title(question with { Problem = "No microphone found" }, Facts with { Phase = BarPhase.Starting }));
+    }
+
+    [Fact]
+    public void Speaking_is_shown_at_once_and_what_was_told_waits()
+    {
+        Assert.Equal("Clicked Send in Mail", Title(Ready, Facts with { News = Done }));
+        Assert.Equal("Listening", Title(Ready with { Mic = MicState.Hearing }, Facts with { News = Done }));
+        Assert.Equal("open notep", BarTable.Look(Ready with { Mic = MicState.Hearing, Caption = new(CaptionKind.Live, "open notep", [], 1) }, Facts).Small);
+        // Hands-free it always listens: then the news is what there is to see.
+        Assert.Equal("Clicked Send in Mail", Title(Ready with { Mic = MicState.Listening, HandsFree = true }, Facts with { News = Done }));
+    }
+
+    [Fact]
+    public void What_a_gesture_does_never_says_working()
+    {
+        var acting = Ready with { Now = new("Scroll down", StepKind.Command, StepStatus.Running, 1, 1, false), CanStop = true };
+        Assert.Equal("Ready", Title(acting, Facts));
+        var said = BarTable.Look(acting, Facts with { Heard = "scroll down" });
+        Assert.Equal(("Working on it", "Heard “scroll down”", null), (said.Title, said.Small, said.Button));
+        Assert.Equal("Stop", BarTable.Look(acting, Facts with { Heard = "scroll down", IsLong = true }).Button!.Words);
+    }
+
+    [Fact]
+    public void His_hints_are_shown_while_they_are_the_newest()
+    {
+        var hint = Ready with { Hint = new(NoticeKind.Warning, "Paused: you took control.") };
+        Assert.Equal("Ready", Title(hint, Facts));
+        Assert.Equal(("Paused: you took control", BarSign.Warning), (BarTable.Look(hint, Facts with { HintIsNews = true }).Title, BarTable.Look(hint, Facts with { HintIsNews = true }).Sign));
+        var two = BarTable.Look(Ready with { Hint = new(NoticeKind.Info, "Didn't get that, so nothing was done. Try saying it another way.") }, Facts with { HintIsNews = true });
+        Assert.Equal(("Didn't get that, so nothing was done", "Try saying it another way"), (two.Title, two.Small));
+        // Asleep it hears others speak, and has nothing to say about that.
+        var asleep = Ready with { Mic = MicState.Sleeping, Mode = RecognitionMode.Sleep, Hint = new(NoticeKind.Info, "Sleeping. Say “wake up” to continue.") };
+        Assert.Equal("Asleep", Title(asleep, Facts with { HintIsNews = true }));
+    }
+
+    [Fact]
+    public void The_chip_is_the_mode_and_the_sign_says_what_a_click_does()
+    {
+        var camera = new CameraIs(T0, IsOn: true, Gestures: true, Points: true, TwoPeople: false, "");
+        Assert.Equal(BarChip.Pointing, BarTable.Look(Ready, Facts with { Camera = camera }).Chip);
+        Assert.Equal(BarChip.Dictation, BarTable.Look(Ready with { Mode = RecognitionMode.Dictation }, Facts with { Camera = camera }).Chip);
+        Assert.Equal("Say “click this” to click", BarTable.Look(Ready, Facts with { Camera = camera }).Small);
+        Assert.Equal(("Turn hands-free on", "Turn hands-free off"), (BarTable.Look(Ready, Facts).Press, BarTable.Look(Ready with { Mic = MicState.Listening, HandsFree = true }, Facts).Press));
+        Assert.Null(BarTable.Look(Ready, Facts with { News = Done }).Press);
+        Assert.Equal("Wake up", BarTable.Look(Ready with { Mic = MicState.Sleeping, Mode = RecognitionMode.Sleep }, Facts).Press);
+        Assert.Null(BarTable.Look(Ready, Facts with { Phase = BarPhase.Starting }).Press);
+    }
+
+    [Fact]
+    public void A_fix_can_only_be_undone_when_it_can()
+    {
+        Assert.Null(BarTable.Look(Ready, Facts with { News = new WordFixed(T0, "Ramon", "Rahul", Learnt: true) }).Button);
+        Assert.Null(BarTable.Look(Ready, Facts with { News = new Did(T0, 1, DidKind.Typed, "Typed 1 word in Mail") }).Button);
+        Assert.Equal("", BarTable.Look(Ready, Facts with { News = new WordFixed(T0, "Ramon", "Rahul", Learnt: false) }).Small);
+    }
+
+    // ---- Over time ---------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void News_is_over_after_a_few_seconds_or_when_somebody_speaks()
+    {
+        var memory = new BarMemory();
+        memory.Apply(Done, T0);
+        Assert.False(memory.Tick(T0 + TimeSpan.FromSeconds(5)));
+        Assert.True(memory.Tick(T0 + TimeSpan.FromSeconds(6)));
+        Assert.Null(memory.Now.News);
+        memory.Apply(Done, T0);
+        memory.Apply(new UtteranceStarted(T0, 2, 0, T0, T0, T0, default, false, RecognitionMode.Command, false), T0);
+        Assert.Null(memory.Now.News);
+        // The newest wins, whether it is ours or a hint of his.
+        memory.Apply(Done, T0);
+        memory.Apply(new UserNotice(T0, NoticeKind.Warning, "Something"), T0, newHint: true);
+        Assert.Equal((null, true), (memory.Now.News, memory.Now.HintIsNews));
+        memory.Apply(Done, T0);
+        Assert.Equal((Done, false), (memory.Now.News, memory.Now.HintIsNews));
+    }
+
+    [Fact]
+    public void A_longer_request_shows_its_steps_until_it_is_over()
+    {
+        var memory = new BarMemory();
+        memory.Apply(new Steps(T0, 1, ["Open Mail", "Click Send"], 0), T0);
+        Assert.Equal(("Step 1 of 2: Open Mail", "Next: Click Send"), Lines());
+        memory.Apply(new Steps(T0, 1, ["Open Mail", "Click Send"], 1), T0);
+        Assert.Equal(("Step 2 of 2: Click Send", "Then it’s done"), Lines());
+        memory.Apply(new Did(T0, 1, DidKind.Done, "Did all 2 steps"), T0);
+        Assert.Equal(("Did all 2 steps", ""), Lines());
+
+        (string, string) Lines() => BarTable.Look(Ready, memory.Now) is var look ? (look.Title, look.Small) : default;
+    }
+
+    [Fact]
+    public void A_stop_button_comes_when_it_takes_long()
+    {
+        var memory = new BarMemory();
+        memory.Apply(new PlanQueued(T0, 1, 1, [new PlanStepInfo(0, StepKind.Command, "Open Mail", "open_app")], false), T0);
+        Assert.False(memory.Tick(T0 + TimeSpan.FromSeconds(1)));
+        Assert.True(memory.Tick(T0 + BarMemory.Long));
+        Assert.True(memory.Now.IsLong);
+        memory.Apply(new PlanFinished(T0, 1, PlanOutcome.Succeeded, null), T0 + BarMemory.Long);
+        Assert.False(memory.Now.IsLong);
+    }
+
+    [Fact]
+    public void How_far_a_download_is_is_told_once()
+    {
+        var memory = new BarMemory();
+        AppNote Got(int percent) => new(T0, AppNoteKind.Downloading) { Name = "longer requests", Percent = percent };
+        memory.Apply(Got(1), T0);
+        memory.Apply(Got(2), T0 + TimeSpan.FromSeconds(1));
+        Assert.Equal(2, ((AppNote)memory.Now.News!).Percent);
+        memory.Tick(T0 + TimeSpan.FromSeconds(12));
+        memory.Apply(Got(3), T0 + TimeSpan.FromSeconds(13));
+        Assert.Null(memory.Now.News);
+    }
+
+    /// <summary>What an engine said about itself is not true of the next one.</summary>
+    [Fact]
+    public void Another_start_forgets_everything_but_the_app()
+    {
+        var memory = new BarMemory();
+        memory.Change(f => f with { AppName = "Voice control", TalkKey = "Right Ctrl" });
+        foreach (var fact in (BarFact[])[Done, new InFront(T0, "Mail"), new NumbersAre(T0, NumbersShown.Grid), new CameraIs(T0, true, true, true, false), new ListensOnce(T0, true)]) memory.Apply(fact, T0);
+        memory.Restart();
+        Assert.Equal(new BarFacts { AppName = "Voice control", TalkKey = "Right Ctrl" }, memory.Now);
+    }
+}

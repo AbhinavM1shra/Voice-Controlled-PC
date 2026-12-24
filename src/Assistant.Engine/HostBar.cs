@@ -43,6 +43,9 @@ public sealed record HostBarButtons
     /// <summary>What "stop" does.</summary>
     public required Action Stop { get; init; }
 
+    /// <summary>What "scratch that" does.</summary>
+    public required Action Undo { get; init; }
+
     /// <summary>The answer to the question on the bar: the same way as a spoken "yes" or "no".</summary>
     public required Action<bool> Answer { get; init; }
 

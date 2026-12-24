@@ -122,6 +122,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) => Asked.Add($"colours: {appearance}");
 
+    public void PlaceBar(bool atBottom) => Asked.Add(atBottom ? "bar at the bottom" : "bar at the top");
+
     public void ShowBar(bool on) => Asked.Add(on ? "show the bar" : "hide the bar");
 
     public IReadOnlyList<SayGroup> WhatCanISay() => [new("Apps", [new("open <app>", ""), new("close window", "It asks first")]), new("Tips", [new("stop", "Stops what is running")])];

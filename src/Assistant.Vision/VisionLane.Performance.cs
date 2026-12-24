@@ -83,7 +83,7 @@ public sealed partial class VisionLane
             lock (_gate) reply = State.IdleOff();
             if (!reply.Changed) return;
             SwitchCamera(on: false, string.Create(CultureInfo.InvariantCulture, $"no face for {_config.Camera.IdleOffMinutes:0.#} minutes"));
-            _say(reply.Say, true);
+            Say(reply.Say, true, new LaneNews(LaneNewsKind.CameraIdle, Minutes: _config.Camera.IdleOffMinutes));
         }
     }
 

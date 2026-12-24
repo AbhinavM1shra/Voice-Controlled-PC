@@ -155,7 +155,7 @@ internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings setting
 
     public Switch StartWithWindows { get; } = startUp is null ? app.StartWithWindows : new StartUpSwitch(startUp);
 
-    public Choice BarPosition => app.BarPosition;
+    public Choice BarPosition => settings.BarPosition;
 
     public Switch Sounds => settings.Sounds;
 

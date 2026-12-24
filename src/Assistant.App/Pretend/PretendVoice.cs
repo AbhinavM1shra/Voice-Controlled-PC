@@ -81,6 +81,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) { }
 
+    public void PlaceBar(bool atBottom) { }
+
     public void ShowBar(bool on)
     {
     }

@@ -21,6 +21,7 @@
     <Project Path="src/VoicePc.Feedback/VoicePc.Feedback.csproj" />
     <Project Path="src/VoicePc.Bar/VoicePc.Bar.csproj" />
     <Project Path="src/Assistant.Theme/Assistant.Theme.csproj" />
+    <Project Path="src/Assistant.Bar.Facts/Assistant.Bar.Facts.csproj" />
     <Project Path="src/Assistant.Bar/Assistant.Bar.csproj" />
     <Project Path="src/Assistant.App/Assistant.App.csproj" />
   </Folder>

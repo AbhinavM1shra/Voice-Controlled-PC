@@ -32,8 +32,9 @@ internal sealed class BarControl
     private readonly DispatcherTimer _wave;
     private FeedbackModel _model = new();
     private BarButtons? _buttons;
-    private BarFacts _facts = new();
+    private readonly BarMemory _memory = new();
     private BarWishes _wishes = new();
+    private HintView? _hint;
     private double _loud;
     private bool _over;
     private bool _closed;
@@ -46,7 +47,7 @@ internal sealed class BarControl
         _colors = new ThemeManager(_look) { Appearance = bar.Wishes.Appearance };
         _colors.FollowWindows();
         _view.Pressed += OnPressed;
-        _window = new OnTopWindow(bar.Wishes.AppName, _look, "Shadow.Bar", 32) { Content = _view, Where = size => new Point((MainScreen.Now.Room.Width - size.Width) / 2, FromEdge) };
+        _window = new OnTopWindow(bar.Wishes.AppName, _look, "Shadow.Bar", 32) { Content = _view, Where = Place };
         _window.MouseEnter += (_, _) => Over(true);
         _window.MouseLeave += (_, _) => Over(false);
         // It is always there, so that a screen reader hears it also while the bar is hidden.
@@ -54,7 +55,8 @@ internal sealed class BarControl
         _speaker.Show();
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) =>
         {
-            if (_model.Tick(MonoClock.Now)) Render();
+            var now = MonoClock.Now;
+            if (_model.Tick(now) | _memory.Tick(now)) Render();
         }, Dispatcher.CurrentDispatcher);
         _wave = new DispatcherTimer(DispatcherPriority.Render, Dispatcher.CurrentDispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _wave.Tick += (_, _) => Wave();
@@ -73,7 +75,7 @@ internal sealed class BarControl
 
     internal BarState State => _model.Snapshot(MonoClock.Now);
 
-    internal BarFacts Facts => _facts;
+    internal BarFacts Facts => _memory.Now;
 
     /// <summary>What was heard, the newest first; also from before the last new start of voice control.</summary>
     internal IReadOnlyList<HistoryEntry> History => [.. State.History, .. _bar.HeardBefore];
@@ -115,13 +117,22 @@ internal sealed class BarControl
 
     private volatile nint[] _handles = [];
 
+    /// <summary>In the middle of the main screen, at the top or above the taskbar.</summary>
+    private Point Place(Size size)
+    {
+        var room = MainScreen.Now.Room;
+        return new Point((room.Width - size.Width) / 2, _wishes.AtBottom ? room.Height - FromEdge - size.Height : FromEdge);
+    }
+
     private void Use(BarWishes wishes)
     {
+        var moves = wishes.AtBottom != _wishes.AtBottom;
         _wishes = wishes;
         if (_colors.Appearance != wishes.Appearance) _colors.Appearance = wishes.Appearance;
-        _facts = _facts with { AppName = wishes.AppName, Phase = wishes.Phase, Why = wishes.Why };
+        _memory.Change(f => f with { AppName = wishes.AppName, Phase = wishes.Phase, Why = wishes.Why, PausedByHand = wishes.PausedByHand });
         Render();
         _window.Show(wishes.IsShown);
+        if (moves) _window.Place();
         _handles = [.. _window.Handles];
         if (!wishes.IsShown) Over(false);
         Move();
@@ -135,12 +146,18 @@ internal sealed class BarControl
                 // What was heard stays; what the last engine was doing is over.
                 _bar.KeepHeard();
                 _buttons = buttons;
-                _facts = _facts with { TalkKey = buttons?.TalkKey ?? _facts.TalkKey };
-                _model = new FeedbackModel(new FeedbackOptions { TalkKeyName = _facts.TalkKey }, RecognitionMode.Command, buttons?.FollowsFocus ?? false);
+                _memory.Restart();
+                _memory.Change(f => f with { TalkKey = buttons?.TalkKey ?? f.TalkKey });
+                _model = new FeedbackModel(new FeedbackOptions { TalkKeyName = Facts.TalkKey }, RecognitionMode.Command, buttons?.FollowsFocus ?? false);
                 break;
             case SpeechEvent e:
-                foreach (var cue in _model.Apply(e, MonoClock.Now)) Give(cue);
-                if (e is InputLevel) _loud = State.Level;
+                var now = MonoClock.Now;
+                var hint = _hint;
+                foreach (var cue in _model.Apply(e, now)) Give(cue);
+                var state = _model.Snapshot(now);
+                _hint = state.Hint;
+                _memory.Apply(e, now, newHint: state is { Problem: null, Hint: not null } && (e is VoicePc.Execution.UserNotice || state.Hint != hint));
+                if (e is InputLevel) _loud = state.Level;
                 break;
         }
     }
@@ -157,7 +174,7 @@ internal sealed class BarControl
         if (_closed) return;
         var state = State;
         _bar.HeardNow = state.History;
-        _view.Show(BarTable.Look(state, _facts, _over));
+        _view.Show(BarTable.Look(state, Facts, _over));
         _view.ShowTools(_over, canHelp: false);
         _view.ShowMode(_buttons is null ? null : "Click to change between commands and dictation");
         if (_view.Look is { HasLevel: true } != _wave.IsEnabled) Move();
@@ -209,7 +226,8 @@ internal sealed class BarControl
                 Do(() => buttons.Mode(next));
                 break;
             case BarPress.Button when _view.Look?.Button is { Does: var act }:
-                if (act == BarAct.Stop && _buttons is { } engine) Do(engine.Stop);
+                if (act == BarAct.Stop && _buttons is { } running) Do(running.Stop);
+                else if (act == BarAct.Undo && _buttons is { } typed) Do(typed.Undo);
                 else _bar.OnPressed(act);
                 break;
             case BarPress.Close:

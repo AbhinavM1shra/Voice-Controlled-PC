@@ -36,7 +36,7 @@
           <t:SettingsRow Title="Start with Windows" app:Later.Works="True" Help="Starts by itself, with no questions" app:Row.Says="{Binding StartWithWindows.Says}">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartWithWindows.IsOn}" app:Row.CanChange="{Binding StartWithWindows.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Bar position" Help="Where the status bar sits">
+          <t:SettingsRow Title="Bar position" app:Later.Works="True" Help="Where the status bar sits">
             <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding BarPosition.Options}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Sounds" app:Later.Works="True" Help="When it starts listening, asks or can’t do something">

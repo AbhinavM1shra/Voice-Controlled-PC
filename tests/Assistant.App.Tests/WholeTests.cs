@@ -128,11 +128,13 @@ public partial class WholeTests
         Assert.Equal(["Assistant.Bar", "Assistant.Engine", "Assistant.Theme"], References("Assistant.App").Order(StringComparer.Ordinal));
         Assert.Equal([], References("Assistant.Theme"));
         // The bar and the engine don't know each other: the app joins them.
-        Assert.Equal(["Assistant.Theme", "VoicePc.Feedback"], References("Assistant.Bar").Order(StringComparer.Ordinal));
+        // Both know the list of what one tells the other, which is in a project of its own.
+        Assert.Equal(["Assistant.Bar.Facts", "Assistant.Theme", "VoicePc.Feedback"], References("Assistant.Bar").Order(StringComparer.Ordinal));
+        Assert.Equal(["VoicePc.Core"], References("Assistant.Bar.Facts"));
         Assert.DoesNotContain("Assistant.Bar", Engine());
         foreach (var assembly in (System.Reflection.Assembly[])[typeof(App).Assembly, typeof(ThemeManager).Assembly, typeof(Bar.StatusBar).Assembly])
         {
-            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc" or "Assistant.Bar" or "Velopack")) && n is not ("VoicePc.Core" or "VoicePc.Feedback"));
+            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc" or "Assistant.Bar" or "Velopack")) && n is not ("Assistant.Bar.Facts" or "VoicePc.Core" or "VoicePc.Feedback"));
             Assert.Equal([], others);
             Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("System.Net", StringComparison.Ordinal));
         }

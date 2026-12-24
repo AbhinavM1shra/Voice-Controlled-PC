@@ -139,7 +139,8 @@ public class BarFeedTests
         using var rig = new Rig();
 
         await rig.Bus.Publish(OpenApp()).WaitAsync(Wait);
-        var events = rig.Events;
+        // Without what the feed says for our own bar, which his leaves out.
+        var events = rig.Events.Where(e => e is not Assistant.Bar.BarFact).ToList();
 
         Assert.Collection(events,
             e => Assert.False(Assert.IsType<PlanQueued>(e).Preview),

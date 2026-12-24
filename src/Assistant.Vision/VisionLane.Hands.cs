@@ -72,7 +72,7 @@ public sealed partial class VisionLane
             case ThumbUse.Volume when _config.Hands.Volume:
                 return false; // the volume says so itself
             case ThumbUse.Ignored when _bus?.Pending is not null:
-                _say("Lower your thumb, then show it again to answer.", true);
+                Say("Lower your thumb, then show it again to answer.", true, new LaneNews(LaneNewsKind.ThumbTooEarly));
                 LogHand(e, null, GestureSuppressed.Refractory);
                 return false;
             case ThumbUse.Answer:

@@ -41,6 +41,21 @@ public enum BarAct
     /// <summary>What "stop" does.</summary>
     Stop,
 
+    /// <summary>What "scratch that" does.</summary>
+    Undo,
+
+    /// <summary>Put the word back that was changed.</summary>
+    UndoFix,
+
+    /// <summary>Get the part that is missing.</summary>
+    Add,
+
+    /// <summary>Restart into the new version.</summary>
+    Restart,
+
+    /// <summary>The message was read.</summary>
+    Ok,
+
     /// <summary>It did not start, or has stopped with an error.</summary>
     TryAgain,
 }

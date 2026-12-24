@@ -22,7 +22,7 @@ namespace Assistant.Voice;
 /// The stream comes out of <see cref="Published"/> one event at a time, in order, on the thread
 /// that produced it. In memory only: it writes and logs nothing.
 /// </summary>
-public sealed class BarFeed(AppClock clock)
+public sealed partial class BarFeed(AppClock clock)
 {
     /// <summary>How long Block 9's question stays on the bar: its answer window.</summary>
     public static readonly TimeSpan QuestionHold = TimeSpan.FromSeconds(10);
@@ -69,6 +69,7 @@ public sealed class BarFeed(AppClock clock)
             // "what can I say" (practice-run gap 1, 10 Dec): his model opens help on the route event itself,
             // as his router publishes it, not on the summary above.
             foreach (var help in routes.OfType<CommandRoute>().Where(r => r.Match?.Id == CommandIds.WhatCanISay)) Emit(help);
+            SayWhatWasHeard(speech.UtteranceId, results);
         }
     }
 
@@ -260,6 +261,7 @@ public sealed class BarFeed(AppClock clock)
             var now = Now();
             Emit(new PlanQueued(now, intent.IntentId, intent.UtteranceId, [step], Preview: false));
             Emit(new StepStarted(now, intent.IntentId, 0));
+            StepBegins(intent);
         }
     }
 
@@ -283,6 +285,7 @@ public sealed class BarFeed(AppClock clock)
                 {
                     Emit(new UserNotice(now, NoticeKind.Info, Notice(result.Say)!) { UtteranceId = result.UtteranceId }); // gap 1, 10 Dec
                 }
+                SayWhyNothingRan(result);
                 return;
             }
             if (result.Status == ActionStatus.NeedsConfirm)
@@ -326,6 +329,7 @@ public sealed class BarFeed(AppClock clock)
             {
                 Emit(new UserNotice(now, NoticeKind.Hint, overlayHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
             }
+            StepEnds(result);
         }
     }
 

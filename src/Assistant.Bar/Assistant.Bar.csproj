@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Assistant.Bar.Facts\Assistant.Bar.Facts.csproj" />
     <ProjectReference Include="..\Assistant.Theme\Assistant.Theme.csproj" />
     <ProjectReference Include="..\VoicePc.Feedback\VoicePc.Feedback.csproj" />
   </ItemGroup>

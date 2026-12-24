@@ -23,6 +23,8 @@ public sealed record BarButtons
 
     public Action Stop { get; init; } = () => { };
 
+    public Action Undo { get; init; } = () => { };
+
     public Action<bool> Answer { get; init; } = _ => { };
 
     /// <summary>What can be said in a mode. Called on the bar's thread: a list that is ready.</summary>
@@ -42,9 +44,15 @@ public sealed record BarWishes
 
     public Appearance Appearance { get; init; }
 
+    /// <summary>Above the taskbar, with its cards above it; otherwise at the top of the screen.</summary>
+    public bool AtBottom { get; init; }
+
     public bool Sounds { get; init; } = true;
 
     public BarPhase Phase { get; init; }
+
+    /// <summary>The user has pressed "Pause", and not said "go to sleep".</summary>
+    public bool PausedByHand { get; init; }
 
     /// <summary>Why voice control has stopped.</summary>
     public string Why { get; init; } = "";

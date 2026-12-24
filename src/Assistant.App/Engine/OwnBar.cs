@@ -1,5 +1,5 @@
+using Assistant.App.Saved;
 using Assistant.Bar;
-using Assistant.Theme;
 using Assistant.Voice;
 using VoicePc.Speech;
 
@@ -16,7 +16,8 @@ internal sealed class OwnBar : IHostBar, IAsyncDisposable
     private StatusBar? _bar;
     private bool _ended;
 
-    public OwnBar(VoiceSettings settings, Appearance appearance) => _first = new BarWishes { AppName = AppInfo.Name, Sounds = settings.Sounds, Appearance = appearance };
+    public OwnBar(AppSettings settings) =>
+        _first = new BarWishes { AppName = AppInfo.Name, Sounds = settings.Voice.Sounds, Appearance = settings.Appearance, AtBottom = settings.BarAtBottom };
 
     /// <summary>The user has hidden it with its ✕.</summary>
     public event Action? HiddenByUser;
@@ -72,7 +73,7 @@ internal sealed class OwnBar : IHostBar, IAsyncDisposable
 
     public void Connect(HostBarButtons? buttons) => Now?.Connect(buttons is null ? null : new BarButtons
     {
-        TalkKey = buttons.TalkKey, FollowsFocus = buttons.FollowsFocus, HandsFree = buttons.HandsFree, Mode = buttons.Mode, Stop = buttons.Stop, Answer = buttons.Answer,
+        TalkKey = buttons.TalkKey, FollowsFocus = buttons.FollowsFocus, HandsFree = buttons.HandsFree, Mode = buttons.Mode, Stop = buttons.Stop, Undo = buttons.Undo, Answer = buttons.Answer,
         Help = buttons.Help, PlaysSound = buttons.PlaysSound,
     });
 

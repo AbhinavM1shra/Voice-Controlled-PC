@@ -179,7 +179,7 @@ internal static class ControlSheets
         }
     }
 
-    private static FrameworkElement Sheet(double width, double height, Action<Canvas> fill)
+    internal static FrameworkElement Sheet(double width, double height, Action<Canvas> fill)
     {
         var both = new Grid { Width = width, Height = height, UseLayoutRounding = true };
         both.ColumnDefinitions.Add(new ColumnDefinition());
@@ -199,7 +199,7 @@ internal static class ControlSheets
         }
     }
 
-    private static void Put(Canvas sheet, double left, double top, FrameworkElement control)
+    internal static void Put(Canvas sheet, double left, double top, FrameworkElement control)
     {
         Canvas.SetLeft(control, left);
         Canvas.SetTop(control, top);

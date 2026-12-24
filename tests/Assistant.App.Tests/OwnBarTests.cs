@@ -128,6 +128,9 @@ public class OwnBarTests
             await using var stage = new BarStage();
             stage.Connect();
             Assert.Equal(new Rect(440, 12, 560, 64), stage.See(c => c.Window.OnScreen));
+            stage.Bar.Change(w => w with { AtBottom = true });
+            Assert.Equal(new Rect(440, 824, 560, 64), stage.See(c => c.Window.OnScreen));
+            stage.Bar.Change(w => w with { AtBottom = false });
             // Another main screen, at 150% and with the taskbar at the left.
             MainScreen.Look = () => new MainScreen(100, 0, 2820, 1800, 1.5);
             var window = stage.See(c => c.Window.Handle);
@@ -208,7 +211,7 @@ public class OwnBarTests
         BarThread.Before = Wpf.MoveToHiddenDesktop;
         var feed = new BarFeed(new Assistant.Speech.VoicePc.AppClock(TimeSpan.Zero));
         var pressed = new List<string>();
-        var own = new OwnBar(new VoiceSettings(), Appearance.Light);
+        var own = new OwnBar(new Assistant.App.Saved.AppSettings { Appearance = Appearance.Light });
         var start = new TaskCompletionSource();
         var voice = new RealVoice((_, print) =>
         {
@@ -218,7 +221,7 @@ public class OwnBarTests
                 await start.Task;
                 await engine.UseBarAsync(started.Add("bar", new HostBarKeeper(feed, engine, engine.Host.Bar!, new HostBarButtons
                 {
-                    TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => pressed.Add("hands-free"), Mode = _ => { }, Stop = () => { }, Answer = _ => { }, Help = _ => [], PlaysSound = _ => true,
+                    TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => pressed.Add("hands-free"), Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = _ => { }, Help = _ => [], PlaysSound = _ => true,
                 })));
                 return null;
             });

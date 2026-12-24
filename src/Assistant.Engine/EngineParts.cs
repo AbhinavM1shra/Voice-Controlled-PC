@@ -222,6 +222,12 @@ internal sealed class EngineParts
             vision.Note = print;
             listenOnce = new ListenOnce(speech, TimeSpan.FromMilliseconds(vision.Config.Face.ListenWaitMs));
             vision.ListenOnce = listenOnce.Start;
+            if (feed is not null)
+            {
+                listenOnce.Changed += open => feed.Fact(now => new Bar.ListensOnce(now, open));
+                vision.LookChanged += look => feed.Fact(now => new Bar.CameraIs(now, look.CameraOn, look.Gestures, look.Points, look.TwoPeople, look.Click));
+                vision.News += news => feed.Fact(now => news.Kind == Assistant.Vision.LaneNewsKind.ThumbTooEarly ? new Bar.ThumbNotTaken(now, TooEarly: true) : new Bar.CameraWentOff(now, news.Minutes, news.Why));
+            }
         }
         started.Add("listen once", listenOnce);
         // His close button is "Close voice control". What that ends is the host's to say.
@@ -234,6 +240,7 @@ internal sealed class EngineParts
             HandsFree = () => speech.Activation.ToggleHandsFree(),
             Mode = session.ModePressed,
             Stop = () => { _ = session.StopPressedAsync(); },
+            Undo = session.UndoPressed,
             Answer = session.AnswerPressed,
             Help = help,
             PlaysSound = length => PauseFor(speech.Activation, length),

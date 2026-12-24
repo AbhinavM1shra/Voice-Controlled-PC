@@ -291,6 +291,9 @@ internal interface IVoice
     /// <summary>The status bar gets the colours of the app's other windows.</summary>
     void SetAppearance(Assistant.Theme.Appearance appearance);
 
+    /// <summary>The status bar goes to the bottom of the screen, or back to the top.</summary>
+    void PlaceBar(bool atBottom);
+
     /// <summary>Shows the status bar or takes it away. Without it voice still works, and a question brings it back.</summary>
     void ShowBar(bool on);
 

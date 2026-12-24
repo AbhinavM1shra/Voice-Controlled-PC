@@ -17,12 +17,12 @@ internal sealed class ConnectedSettings
     /// <summary>Why "Delete after" can't be changed while the list isn't kept.</summary>
     public const string OnlyWhenKept = "When the list is kept";
 
-    public static readonly string[] Styles = ["Tidy", "Word for word"], Numbers = ["1,000,000", "10,00,000"];
+    public static readonly string[] Styles = ["Tidy", "Word for word"], Numbers = ["1,000,000", "10,00,000"], Positions = ["Top", "Bottom"];
 
     /// <summary>With pretend data: they change, and nothing happens.</summary>
     public ConnectedSettings(PretendApp app)
     {
-        Appearance = new Choice(Enum.GetNames<Appearance>());
+        (Appearance, BarPosition) = (new Choice(Enum.GetNames<Appearance>()), app.BarPosition);
         Microphone = app.Microphone;
         TalkKey = new Choice(app.TalkKey);
         (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
@@ -39,6 +39,7 @@ internal sealed class ConnectedSettings
     {
         var voice = saved.Voice;
         Appearance = new Choice(Enum.GetNames<Appearance>(), saved.Appearance.ToString());
+        BarPosition = new Choice(Positions, Positions[saved.BarAtBottom ? 1 : 0]);
         Microphone = new Choice([("", DefaultMicrophone), .. voice.Microphone is { } m ? ((string, string)[])[(m.Id, m.Name)] : []], voice.Microphone?.Id ?? "");
         TalkKey = new Choice([.. TalkKeys.All.Select(k => (k, TalkKeys.NameOf(k)))], voice.TalkKey);
         Documents = new Choice(Styles, Styles[voice.TidyDocuments ? 0 : 1]);
@@ -59,6 +60,9 @@ internal sealed class ConnectedSettings
 
     /// <summary>Windows, Light or Dark.</summary>
     public Choice Appearance { get; }
+
+    /// <summary>Where the status bar is: Top or Bottom.</summary>
+    public Choice BarPosition { get; }
 
     public Choice Microphone { get; }
 

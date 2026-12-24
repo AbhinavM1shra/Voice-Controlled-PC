@@ -40,6 +40,7 @@ public sealed class SavedTests : IDisposable
         },
         Window = new WindowPlace(-1200, 40, 1500, 900, 150, true),
         KnowsTheIcon = true,
+        BarAtBottom = true,
         Updates = new UpdateWishes(ByThemselves: false, EveryHours: 168, Early: true, MayAsk: false, AsksWhenMetered: false),
         AsksBigDownloads = false,
     };

@@ -47,7 +47,7 @@ public static class Startup
             }
             if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
             voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside, updates,
-                options.OldBar ? null : new OwnBar(settings.Start.Voice, settings.Start.Appearance));
+                options.OldBar ? null : new OwnBar(settings.Start));
             if (voice.WhyNot is { } why)
             {
                 copy?.Dispose();

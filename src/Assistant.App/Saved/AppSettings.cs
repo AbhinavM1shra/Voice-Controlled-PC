@@ -8,6 +8,9 @@ internal sealed record AppSettings
 {
     public Appearance Appearance { get; init; } = Appearance.Windows;
 
+    /// <summary>The status bar is above the taskbar, and not at the top of the screen.</summary>
+    public bool BarAtBottom { get; init; }
+
     /// <summary>What the engine runs with.</summary>
     public VoiceSettings Voice { get; init; } = new();
 

@@ -32,6 +32,11 @@ internal sealed class LiveSettings
             Save(_now with { Appearance = appearance });
             _voice.SetAppearance(appearance);
         };
+        Shown.BarPosition.PropertyChanged += (_, _) =>
+        {
+            Save(_now with { BarAtBottom = Shown.BarPosition.Selected.Name == ConnectedSettings.Positions[1] });
+            _voice.PlaceBar(_now.BarAtBottom);
+        };
         _parts =
         [
             OneOf(Shown.Microphone, s => s.Microphone?.Id ?? "", (s, m) => s with { Microphone = m.Id.Length > 0 ? new MicrophoneChoice(m.Id, m.Name) : null }),

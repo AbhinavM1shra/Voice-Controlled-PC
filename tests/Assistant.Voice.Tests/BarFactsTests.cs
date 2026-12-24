@@ -1,0 +1,204 @@
+using System.Text.Json.Nodes;
+using Assistant.Bar;
+using Assistant.Contracts;
+using Assistant.Speech.VoicePc;
+using VoicePc;
+using VoicePc.Feedback;
+using VoicePc.Speech;
+using Mode = Assistant.Contracts.Mode;
+
+namespace Assistant.Voice.Tests;
+
+/// <summary>Stage 6, step 2: what the feed says for our own bar, next to the partner's events: what became of each request, and in which words.</summary>
+public class BarFactsTests
+{
+    private static readonly TimeSpan T0 = TimeSpan.FromSeconds(1);
+
+    private static Intent Make(IntentAction action, JsonObject? args = null, IntentTarget? target = null, int id = 1, IntentKind kind = IntentKind.Command, IntentSource source = IntentSource.Speech) => new()
+    {
+        TMs = 1000, IntentId = id, UtteranceId = 7, SnapshotId = 900, Source = source, Kind = kind, Action = action, Target = target, Args = args ?? [], Confidence = 0.9, TStartMs = 500, TEndMs = 900,
+    };
+
+    private static ActionResult Result(Intent intent, ActionStatus status, string? error = null, SayMessage? say = null) => new()
+    {
+        TMs = 2000, IntentId = intent.IntentId, UtteranceId = intent.UtteranceId, SnapshotId = 900, Action = intent.Action, Target = intent.Target, Status = status, Verified = null, Method = ExecMethod.Shell,
+        StateBefore = null, StateAfter = null, Error = error, Sensitive = false, Say = say, Undo = null, ExecMs = 1, VerifyMs = 0,
+    };
+
+    private static Did? Of(Intent intent, ActionStatus status, string? error = null, SayMessage? say = null) => BarFeed.WhatItDid(T0, intent, Result(intent, status, error, say), "Notepad");
+
+    private static readonly Intent Send = Make(IntentAction.Invoke, target: new IntentTarget("c1", "Send", "Button", "Mail"));
+
+    private static Intent Type(string text) => Make(IntentAction.TypeText, new JsonObject { ["text"] = text }, kind: IntentKind.Dictation);
+
+    [Fact]
+    public void What_was_done_is_said_with_the_app()
+    {
+        Assert.Equal((DidKind.Done, "Clicked Send in Mail"), Short(Of(Send, ActionStatus.Done)));
+        var typed = Of(Type("Running late, see you at 7."), ActionStatus.Done)!;
+        Assert.Equal((DidKind.Typed, "Typed 6 words in Notepad", 6, "Notepad", true), (typed.Kind, typed.Words, typed.Count, typed.App, typed.CanUndo));
+        Assert.False(Of(Type("secret"), ActionStatus.Done, say: new SayMessage(SayKeys.TypedPassword, new JsonObject { ["chars"] = 6 }))!.CanUndo);
+        Assert.Equal((DidKind.Volume, "Volume is 50%"), Short(Of(Make(IntentAction.SystemSet), ActionStatus.Done, say: Value("volume", "50%"))));
+        Assert.Equal((DidKind.Volume, "Sound is off"), Short(Of(Make(IntentAction.SystemSet), ActionStatus.Done, say: Value("mute", "on"))));
+        Assert.Equal((DidKind.Done, "Dark mode is on"), Short(Of(Make(IntentAction.SystemSet), ActionStatus.Done, say: Value("dark_mode", "on"))));
+        Assert.Equal("You showed your thumb", Of(Make(IntentAction.SystemSet, source: IntentSource.VisionGesture), ActionStatus.Done, say: Value("volume", "60%"))!.Why);
+    }
+
+    [Theory]
+    [InlineData(ActionErrors.TargetGone, DidKind.NotFound, "Couldn’t find “Send”", "")]
+    [InlineData(ActionErrors.FocusChanged, DidKind.OtherWindow, "Stopped: a different window is in front", "")]
+    [InlineData(ActionErrors.ElevatedWindow, DidKind.CantControl, "Can’t control this window", "")]
+    [InlineData(ActionErrors.NotEnabled, DidKind.Failed, "Couldn’t click Send", "It can’t be used right now")]
+    [InlineData(ActionErrors.AppNotResponding, DidKind.Failed, "Couldn’t click Send", "The app doesn’t answer")]
+    [InlineData(ActionErrors.Exception, DidKind.Failed, "Couldn’t click Send", "Something went wrong")]
+    public void What_did_not_work_says_why(string error, DidKind kind, string words, string why)
+    {
+        var did = Of(Send, ActionStatus.Failed, error)!;
+        Assert.Equal((kind, words, why), (did.Kind, did.Words, did.Why));
+    }
+
+    /// <summary>Every code that Block 10 has gives words, and none shows the code itself.</summary>
+    [Fact]
+    public void Every_error_has_words() => Assert.All(ActionErrors.All.Where(e => e is not (ActionErrors.DuplicateIntentId or ActionErrors.DialogWaiting)), error =>
+    {
+        var did = Of(Send, ActionStatus.Failed, error)!;
+        Assert.DoesNotContain("_", did.Words + did.Why, StringComparison.Ordinal);
+        Assert.NotEqual("", did.Words);
+    });
+
+    [Fact]
+    public void What_was_not_wanted_or_not_heard()
+    {
+        Assert.Equal((DidKind.Declined, "Nothing was sent"), Short(Of(Send, ActionStatus.Dropped)));
+        Assert.Equal((DidKind.Declined, "Nothing was closed"), Short(Of(Make(IntentAction.CloseWindow), ActionStatus.Dropped)));
+        Assert.Equal((DidKind.Declined, "Nothing was done"), Short(Of(Make(IntentAction.OpenApp), ActionStatus.Dropped)));
+        Assert.Equal(DidKind.NotHeard, Of(Send, ActionStatus.Dropped, say: new SayMessage(SayKeys.FailedNotCaught, []))!.Kind);
+        Assert.Equal(DidKind.Stopped, Of(Send, ActionStatus.Cancelled)!.Kind);
+        Assert.Equal(DidKind.Failed, Of(Type("hello"), ActionStatus.Failed, say: new SayMessage(SayKeys.TypedToClipboard, new JsonObject { ["chars"] = 5 }))!.Kind);
+    }
+
+    /// <summary>The bar shows these in another way, or the user has just seen it.</summary>
+    [Fact]
+    public void Some_things_are_not_told()
+    {
+        Assert.Null(Of(Make(IntentAction.ShowNumbers), ActionStatus.Done));
+        Assert.Null(Of(Make(IntentAction.PauseListening), ActionStatus.Done));
+        Assert.Null(Of(Make(IntentAction.SetMode, new JsonObject { ["mode"] = "listening" }), ActionStatus.Done));
+        Assert.NotNull(Of(Make(IntentAction.SetMode, new JsonObject { ["mode"] = "dictation" }), ActionStatus.Done));
+        Assert.Null(Of(Make(IntentAction.Scroll, source: IntentSource.VisionGesture), ActionStatus.Done));
+        Assert.NotNull(Of(Make(IntentAction.Scroll), ActionStatus.Done));
+    }
+
+    // ---- Through the feed ------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task His_events_are_the_same_and_ours_come_after_them()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done));
+        await rig.Bus.Publish(Send with { IntentId = 5 });
+        Assert.Equal(["PlanQueued", "StepStarted", "StepFinished", "PlanFinished", "Did"], rig.Names);
+        // His model, and so his bar, makes of it what it did before.
+        var model = new FeedbackModel();
+        foreach (var e in rig.Got) model.Apply(e, T0);
+        Assert.Equal(new ResultView(ResultKind.Success, "Click Send"), model.Snapshot(T0).Result);
+    }
+
+    [Fact]
+    public async Task A_longer_request_tells_its_steps_and_one_end()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done));
+        rig.Feed.StepsOf = _ => ["Open Mail", "Click New", "Click Send"];
+        for (var step = 1; step <= 3; step++)
+            await rig.Bus.Publish(Send with { IntentId = 10 + step, Args = new JsonObject { ["plan_id"] = 3, ["plan_step"] = step, ["plan_steps"] = 3 } });
+        var ours = rig.Got.OfType<BarFact>().ToList();
+        Assert.Equal([0, 1, 2], ours.OfType<Steps>().Select(s => s.Done));
+        Assert.Equal("Did all 3 steps", Assert.Single(ours.OfType<Did>()).Words);
+    }
+
+    [Fact]
+    public async Task A_step_that_fails_is_the_end_of_it()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Failed, ActionErrors.TargetGone));
+        rig.Feed.StepsOf = _ => ["Open Mail", "Click Send"];
+        await rig.Bus.Publish(Send with { IntentId = 11, Args = new JsonObject { ["plan_id"] = 3, ["plan_step"] = 1, ["plan_steps"] = 2 } });
+        Assert.Equal(DidKind.NotFound, Assert.Single(rig.Got.OfType<Did>()).Kind);
+    }
+
+    [Fact]
+    public async Task An_app_that_asks_before_it_closes_is_no_failure()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done, say: new SayMessage(SayKeys.CloseDialogShown, new JsonObject { ["app"] = "Notepad" })));
+        await rig.Bus.Publish(Make(IntentAction.CloseWindow, id: 6));
+        Assert.Equal("Notepad", Assert.Single(rig.Got.OfType<AppAsks>()).App);
+        Assert.Empty(rig.Got.OfType<Did>());
+    }
+
+    [Fact]
+    public void Words_that_were_not_understood_are_told()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done));
+        rig.Feed.Routed(Heard("hm"), []);
+        Assert.Equal(DidKind.NotHeard, rig.Got.OfType<Did>().Single().Kind);
+        rig.Got.Clear();
+        rig.Feed.Routed(Heard("see you tomorow"), [(Decision(Mode.Dictation), Make(IntentAction.TypeText, new JsonObject { ["reason"] = "unsure" }, kind: IntentKind.None))]);
+        Assert.Equal(DidKind.NotTyped, rig.Got.OfType<Did>().Single().Kind);
+        rig.Got.Clear();
+        // Asleep it hears others, and says nothing about it.
+        rig.Feed.Routed(Heard("hello"), [(Decision(Mode.Sleep), null)]);
+        Assert.Empty(rig.Got.OfType<BarFact>());
+        rig.Feed.Routed(Heard("bold"), [(Decision(Mode.Command), Make(IntentAction.AskUser, new JsonObject { ["question"] = "The Bold button or the Italic button?" }, kind: IntentKind.Clarify))]);
+        Assert.Equal("The Bold button or the Italic button?", rig.Got.OfType<WhichOne>().Single().Question);
+    }
+
+    [Fact]
+    public void The_app_in_front_is_told_once()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done));
+        foreach (var app in (string[])["Mail", "Mail", "Notepad"]) rig.Feed.Front(app);
+        Assert.Equal(["Mail", "Notepad"], rig.Got.OfType<InFront>().Select(f => f.App));
+    }
+
+    private static (DidKind, string) Short(Did? did) => (did!.Kind, did.Words);
+
+    private static SayMessage Value(string property, string value) => new(SayKeys.SystemValue, new JsonObject { ["property"] = property, ["value"] = value });
+
+    private static SpeechResult Heard(string text) => new()
+    {
+        TMs = 1000, UtteranceId = 7, Text = text, Confidence = 0.9, Words = [], Activation = Contracts.Activation.PushToTalk, EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 800, LatencyMs = 100, Model = "test",
+    };
+
+    private static ModeDecision Decision(Mode mode) => new()
+    {
+        TMs = 1000, UtteranceId = 7, SnapshotId = 900, Mode = mode, NormalizedText = "", Checks = new ModeChecks(true, true, true, true), DictationStyle = DictationStyle.Clean,
+    };
+
+    private sealed class Rig : IIntentRunner
+    {
+        private readonly Func<Intent, ActionResult> _run;
+
+        public Rig(Func<Intent, ActionResult> run)
+        {
+            _run = run;
+            Bus = new IntentBus(this, new SystemClock());
+            Feed.Published += Got.Add;
+            Feed.Watch(Bus);
+        }
+
+        public BarFeed Feed { get; } = new(new AppClock(TimeSpan.Zero));
+        public IntentBus Bus { get; }
+        public List<SpeechEvent> Got { get; } = [];
+        public IEnumerable<string> Names => Got.Select(e => e.GetType().Name);
+        public event Action<ActionResult>? ResultReady;
+        public Intent? Pending => null;
+
+        public Task<ActionResult> Run(Intent intent)
+        {
+            var result = _run(intent);
+            ResultReady?.Invoke(result);
+            return Task.FromResult(result);
+        }
+
+        public Task<ActionResult>? Confirm() => null;
+        public ActionResult? Reject() => null;
+    }
+}

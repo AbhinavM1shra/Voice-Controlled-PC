@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the app's own status bar has to know and the partner's events don't say (stage 6 of the new UI, 24 Dec 2026). The engine says it
+       and the bar shows it; so that neither has to know the other, it is a project of its own. Records only. -->
+  <PropertyGroup>
+    <RootNamespace>Assistant.Bar</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VoicePc.Core\VoicePc.Core.csproj" />
+  </ItemGroup>
+
+</Project>

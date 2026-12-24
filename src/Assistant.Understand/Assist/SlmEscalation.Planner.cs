@@ -740,6 +740,12 @@ public sealed partial class SlmEscalation
         lock (_runs) return _runs.TryGetValue(intentId, out var run) ? [.. run.Steps.Select(s => s.Tool)] : null;
     }
 
+    /// <summary>The steps of that plan in words, for the status bar: "Open Notepad", "Type “hello”". Null when it is not a queued plan step.</summary>
+    public IReadOnlyList<string>? PlanSteps(int intentId)
+    {
+        lock (_runs) return _runs.TryGetValue(intentId, out var run) ? [.. run.Steps.Select(s => SlmPlanner.ReadBack([s]))] : null;
+    }
+
     /// <summary>"stop": every queued plan ends here; no later step is sent.</summary>
     public int ForgetAll()
     {

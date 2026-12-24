@@ -66,7 +66,7 @@ internal sealed class BarStage : IAsyncDisposable
 
     public BarButtons Buttons => new()
     {
-        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Answer = yes => Ask(yes ? "yes" : "no"),
+        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Undo = () => Ask("undo"), Answer = yes => Ask(yes ? "yes" : "no"),
         PlaysSound = _ => true,
     };
 
@@ -94,6 +94,8 @@ internal sealed class BarStage : IAsyncDisposable
         var status = outcome == PlanOutcome.Succeeded ? StepStatus.Succeeded : StepStatus.Failed;
         Bar.Post(new StepFinished(now, id, 0, status, message));
         Bar.Post(new PlanFinished(now, id, outcome, message));
+        // And what our feed says next to that.
+        Bar.Post(outcome == PlanOutcome.Succeeded ? new Did(now, id, DidKind.Done, title) : new Did(now, id, DidKind.Failed, message ?? title));
     }
 
     /// <summary>Looks at it on its own thread, after everything that was posted.</summary>

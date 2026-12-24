@@ -40,6 +40,9 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
 
     public bool IsShown => _shown;
 
+    /// <summary>The numbers or the grid came or went. Raised on the thread that did it.</summary>
+    public event Action? Changed;
+
     /// <summary>How long the last drawing took, in milliseconds (for the console).</summary>
     public long LastDrawMs { get; private set; }
 
@@ -59,6 +62,7 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
         _shown = true;
         var copy = numbers.ToList();
         Post(() => Draw(copy));
+        Changed?.Invoke();
     }
 
     public void Hide()
@@ -67,6 +71,7 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
         _subset = null;
         _grid = false;
         Post(HideAll);
+        Changed?.Invoke();
     }
 
     public bool GridShown => _shown && _grid;
@@ -81,6 +86,7 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
         _shown = true;
         var copy = cells.ToList();
         Post(() => DrawGrid(copy));
+        Changed?.Invoke();
     }
 
     private void DrawGrid(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells)
