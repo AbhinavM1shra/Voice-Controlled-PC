@@ -40,7 +40,7 @@ internal sealed class ShellViewModel : Observable
             new("Set it up",
             [
                 new("Features", "settings/03-features", "Icon.Extension", () => Features()),
-                new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, live) })),
+                new("General", "settings/04-general", "Icon.Tune", () => Part(new GeneralPage { DataContext = new GeneralViewModel(app, settings, live, voice.StartUp) })),
                 new("Dictation", "settings/05-dictation", "Icon.Keyboard", () => Part(new DictationPage { DataContext = new DictationViewModel(app, settings) })),
                 new("Your words", YourWordsViewModel.Screens[0], "Icon.Book", () => Part(new YourWordsPage { DataContext = _words })),
                 new("Face and hands", "settings/07-face-and-hands", "Icon.Smiley", () => Part(new FaceAndHandsPage { DataContext = new FaceAndHandsViewModel(settings, Voice, live) })),
@@ -49,7 +49,7 @@ internal sealed class ShellViewModel : Observable
             [
                 new("Permissions", "settings/08-permissions", "Icon.Shield", () => Part(new PermissionsPage { DataContext = new PermissionsViewModel(app, voice.Permissions) })),
                 new("Privacy", "settings/09-privacy", "Icon.Lock", () => Part(new PrivacyPage { DataContext = new PrivacyViewModel(app, settings, voice, live) })),
-                new("Updates", "settings/10-updates", "Icon.Update", () => Part(new UpdatesPage { DataContext = new UpdatesViewModel(app, isReal) })),
+                new("Updates", "settings/10-updates", "Icon.Update", () => Part(new UpdatesPage { DataContext = new UpdatesViewModel(app, isReal ? voice : null) })),
             ]),
         ];
         SetUpAt = screen =>

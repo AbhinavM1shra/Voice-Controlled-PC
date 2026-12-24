@@ -12,16 +12,22 @@ namespace Assistant.App;
 /// <param name="Settings">--settings: keep the settings in this file, and not in the user's own.</param>
 /// <param name="UserFolder">--user-folder: keep the settings, words and all other files of the user in this folder.</param>
 /// <param name="SkipSetUp">--skip-set-up: don't open set-up, also when it is not finished. For tests.</param>
+/// <param name="InBackground">--in-background: Windows has started it, so it opens no window: it is near the clock.</param>
+/// <param name="Beside">--beside: also while another copy runs. For tests, so only with --no-act and --user-folder.</param>
+/// <param name="ModelsFrom">--models-from: an address on this PC to download models from, to try it with a server of one's own.</param>
 /// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
 /// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, string? Play = null, bool PlayRound = false, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
                       --no-act                     it shows what it would do, and does nothing
                       --no-slm-start               don't start the model server for longer requests
                       --skip-set-up                don't open set-up by itself
+                      --beside                     also while another copy runs; for tests, with --no-act and --user-folder
+                      --models-from <address>      download models from this address, which has to be on this PC; for tests
+                      --in-background              no window, only the icon near the clock
                       --settings <file>            keep the settings in this file
                       --user-folder <folder>       keep the settings, words and all other files of the user in this folder
         Assistant.App --pretend                    the main window with pretend data, without voice control
@@ -49,6 +55,12 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                     options = options with { PlayRound = true };
                     continue;
 #endif
+                case "--beside":
+                    options = options with { Beside = true };
+                    continue;
+                case "--in-background":
+                    options = options with { InBackground = true };
+                    continue;
                 case "--skip-set-up":
                     options = options with { SkipSetUp = true };
                     continue;
@@ -75,6 +87,9 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--user-folder" when value is not null:
                     options = options with { UserFolder = value };
                     break;
+                case "--models-from" when Uri.TryCreate(value, UriKind.Absolute, out var from) && from is { IsLoopback: true, Scheme: "http" or "https" }:
+                    options = options with { ModelsFrom = value };
+                    break;
 #if DEBUG
                 case "--play" when value is not null:
                     options = options with { Play = value };
@@ -85,7 +100,7 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--scale" when int.TryParse(value, out var percent) && percent is >= 100 and <= 400:
                     options = options with { Percent = percent };
                     break;
-                case "--screen" or "--screens" or "--settings" or "--user-folder":
+                case "--screen" or "--screens" or "--settings" or "--user-folder" or "--models-from":
                     return new Options(Error: $"{option} needs a value.");
                 case "--scale":
                     return new Options(Error: "--scale needs a number from 100 to 400.");
@@ -93,6 +108,7 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                     return new Options(Error: $"Unknown option \"{option}\".");
             }
         }
-        return options;
+        // Two copies that act, or that write the same files, would get in each other's way.
+        return options is { Beside: true } and not { NoAct: true, UserFolder: not null } ? new Options(Error: "--beside needs --no-act and --user-folder.") : options;
     }
 }

@@ -33,8 +33,8 @@
     <t:Column>
       <t:Card Title="App">
         <t:RowList>
-          <t:SettingsRow Title="Start with Windows" Help="Starts by itself, with no questions">
-            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartWithWindows.IsOn}" />
+          <t:SettingsRow Title="Start with Windows" app:Later.Works="True" Help="Starts by itself, with no questions" app:Row.Says="{Binding StartWithWindows.Says}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartWithWindows.IsOn}" app:Row.CanChange="{Binding StartWithWindows.CanChange}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Bar position" Help="Where the status bar sits">
             <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding BarPosition.Options}" />

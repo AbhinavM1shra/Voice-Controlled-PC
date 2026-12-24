@@ -247,7 +247,7 @@ internal class SetUpViewModel : Observable
 
     public Switch AllowTyping => App.AllowTyping;
 
-    public Switch StartWithWindows => App.StartWithWindows;
+    public virtual Switch StartWithWindows => App.StartWithWindows;
 
     /// <summary>What Windows says; with pretend data the page has tick boxes instead.</summary>
     public virtual PermissionState MicrophoneState => new(Permission.Allowed, "To hear you", "");

@@ -10,7 +10,10 @@
       <t:Card Title="On this PC">
         <t:RowList>
           <t:SettingsRow Title="Talking and typing" app:Later.Works="True" Help="{Binding TalkingHelp}">
-            <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always on" />
+            <t:Controls>
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding TalkingButton}" Tag="{Binding TalkingModel}" Command="{Binding Do}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.IsThere="{Binding NeedsTalking}" />
+              <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always on" />
+            </t:Controls>
           </t:SettingsRow>
           <t:SettingsRow Title="Longer requests" app:Later.Works="True" Help="{Binding LongerRequestsHelp}" app:Row.Says="{Binding RemoveSays}">
             <t:Controls>

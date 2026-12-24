@@ -256,7 +256,8 @@ internal interface IVoice
     IReadOnlyList<string> Lines { get; }
 
     /// <summary>Adds a line of the app's own to them.</summary>
-    void Note(string line);
+    /// <param name="error">What kind it is and where in the program goes into the report, too; its words don't.</param>
+    void Note(string line, Exception? error = null);
 
     /// <summary>True: the same as saying "go to sleep". False: the same as "wake up".</summary>
     void Pause(bool on);
@@ -312,11 +313,20 @@ internal interface IVoice
     /// <summary>Getting, removing and moving the models.</summary>
     IModels Models { get; }
 
+    /// <summary>Starting with Windows; null with pretend data.</summary>
+    IStartUp? StartUp { get; }
+
     /// <summary>What Windows lets it do; null with pretend data.</summary>
     IPermissions? Permissions { get; }
 
     /// <summary>One zip file with the user's settings, lists and kept activity. Null: it is there; or why not.</summary>
     Task<string?> SaveCopyAsync(string to);
+
+    /// <summary>
+    /// A zip file for whoever helps with a problem: the version, what this PC can do, the settings and the last errors. It has no
+    /// spoken words, and no names of people or folders. Null: it is there; or why not.
+    /// </summary>
+    Task<string?> SaveReportAsync(string to);
 
     /// <summary>Forgets all that the user has taught it, and what was said and done. The settings stay. Null: it is gone; or what is not.</summary>
     Task<string?> ForgetEverythingAsync();

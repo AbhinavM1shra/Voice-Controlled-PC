@@ -767,6 +767,10 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override string OtherApps => _allows.IsAdministrator ? base.OtherApps : "Not in windows that run as administrator";
 
+    public override Switch StartWithWindows => _startUp ??= _voice.StartUp is { } start ? new StartUpSwitch(start) : base.StartWithWindows;
+
+    private Switch? _startUp;
+
     public override string AllowMain => "Next";
 
     public override string AllowHeading => _allows.Microphone is Permission.TurnedOff or Permission.BlockedByCompany ? "Windows doesn’t let it hear you" : "What Windows lets it do";

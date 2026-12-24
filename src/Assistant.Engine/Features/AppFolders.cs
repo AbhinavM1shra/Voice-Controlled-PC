@@ -15,6 +15,9 @@ public static class AppFolders
     /// <summary>In the user's folder, too: logs without any words.</summary>
     public const string LogsName = "logs";
 
+    /// <summary>Next to the program: publishing the app puts it there.</summary>
+    public const string InstalledMark = "installed.txt";
+
     /// <summary>The folder with Assistant.slnx above this program; null: this is an installed copy.</summary>
     public static string? Repository { get; } = FindRepository(AppContext.BaseDirectory);
 
@@ -42,6 +45,7 @@ public static class AppFolders
 
     internal static string? FindRepository(string start)
     {
+        if (File.Exists(Path.Combine(start, InstalledMark))) return null;
         for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
             if (File.Exists(Path.Combine(folder.FullName, "Assistant.slnx"))) return folder.FullName;
         return null;

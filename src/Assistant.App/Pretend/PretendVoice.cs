@@ -37,6 +37,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public bool Acts => false;
 
+    public IStartUp? StartUp => null;
+
     public IModels Models { get; } = new PretendModels();
 
     public void Dictate(bool on)
@@ -53,7 +55,9 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IReadOnlyList<string> Lines => [];
 
-    public void Note(string line)
+    public Task<string?> SaveReportAsync(string to) => Task.FromResult<string?>(null);
+
+    public void Note(string line, Exception? error = null)
     {
     }
 

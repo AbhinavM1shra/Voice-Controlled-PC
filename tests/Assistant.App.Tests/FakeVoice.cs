@@ -57,6 +57,9 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public bool Acts { get; set; } = true;
 
+    /// <summary>As in this copy, which is for development.</summary>
+    public IStartUp? StartUp { get; init; } = new RealStartUp(new Voice.StartWithWindows(null!, null));
+
     public IModels Models { get; init; } = new Pretend.PretendModels();
 
     /// <summary>What typing a test sentence gives.</summary>
@@ -84,7 +87,13 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public List<string> Noted { get; } = [];
 
-    public void Note(string line) => Noted.Add(line);
+    public void Note(string line, Exception? error = null) => Noted.Add(line);
+
+    public Task<string?> SaveReportAsync(string to)
+    {
+        Asked.Add($"report {to}");
+        return Task.FromResult(Problem);
+    }
 
     public void Dictate(bool on) => Asked.Add(on ? "dictate" : "commands");
 

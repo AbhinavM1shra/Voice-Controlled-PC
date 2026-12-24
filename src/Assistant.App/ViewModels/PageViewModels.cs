@@ -102,7 +102,8 @@ internal sealed class HomeViewModel : Observable
 
 /// <summary>General: talking to it, and the app itself.</summary>
 /// <param name="live">The real settings; null with pretend data.</param>
-internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings, LiveSettings? live)
+/// <param name="startUp">Starting with Windows; null with pretend data.</param>
+internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings settings, LiveSettings? live, IStartUp? startUp = null)
 {
     public Choice Microphone => settings.Microphone;
 
@@ -119,7 +120,7 @@ internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings setting
 
     public Switch IgnoreOthers => settings.IgnoreOthers;
 
-    public Switch StartWithWindows => app.StartWithWindows;
+    public Switch StartWithWindows { get; } = startUp is null ? app.StartWithWindows : new StartUpSwitch(startUp);
 
     public Choice BarPosition => app.BarPosition;
 
@@ -267,6 +268,13 @@ internal sealed class FeaturesViewModel : Observable
     public string LongerRequestsButton => NameOf(Longer);
 
     public string FaceAndHandsButton => NameOf(ModelOf.FaceAndHands);
+
+    public string TalkingButton => NameOf(ModelOf.Talking);
+
+    public ModelOf TalkingModel => ModelOf.Talking;
+
+    /// <summary>Nothing works without it, so it can't be removed; but it can be missing.</summary>
+    public bool NeedsTalking => _isReal && _models.CanDownload && !_models.Of(ModelOf.Talking).IsHere;
 
     public ModelOf LongerRequestsModel => Longer;
 
@@ -553,8 +561,39 @@ internal sealed class PrivacyViewModel : Observable
 }
 
 /// <summary>Updates: new versions, and help.</summary>
-internal sealed class UpdatesViewModel(PretendApp app, bool isReal = false)
+internal sealed class UpdatesViewModel : Observable
 {
+    private readonly PretendApp app;
+    private readonly bool isReal;
+    private string _reportSays = "";
+
+    /// <param name="voice">The real engine; null with pretend data.</param>
+    public UpdatesViewModel(PretendApp app, IVoice? voice = null)
+    {
+        (this.app, isReal) = (app, voice is not null);
+        if (voice is null) return;
+        SaveReport = new RelayCommand(async () =>
+        {
+            if (Files.Save("Save a report", $"{AppInfo.Name} report {DateTime.Now:yyyy-MM-dd}", "Zip file|*.zip") is not { } to) return;
+            ReportSays = "Looking at this PC…";
+            ReportSays = await voice.SaveReportAsync(to) is { } why ? $"It could not be saved. {why}" : "Saved. Look into it before you give it to anybody";
+        });
+    }
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? SaveReport { get; }
+
+    public string ReportButton => isReal ? "Save" : "Send a report";
+
+    public string ReportHelp => isReal ? "Saves a report you can look into. No spoken words, no names" : "You see everything before it’s sent";
+
+    /// <summary>How the last one went, in place of the row's small text.</summary>
+    public string ReportSays
+    {
+        get => _reportSays;
+        private set => Set(ref _reportSays, value);
+    }
+
     public string AboutHelp => isReal ? $"Version {AppInfo.Version}, languages and licences" : "Version, languages and licences";
 
     public string Version => $"Version {app.Version}. {app.LastCheck}";

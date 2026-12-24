@@ -140,6 +140,12 @@ internal sealed class LiveApp
 
     private static ThemeManager Colors => ((App)Application.Current).Theme;
 
+    /// <summary>
+    /// Windows has started it: it listens, and no window is in the user's way. When somebody has to sign in, or set-up was never
+    /// finished, that waits until the icon is clicked.
+    /// </summary>
+    public void StartInBackground() => StartVoice();
+
     /// <summary>Shows the window, in front of all others.</summary>
     public void Open()
     {
@@ -202,7 +208,7 @@ internal sealed class LiveApp
     private void OnWindowError(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
-        _voice.Note($"  ! in a window: {e.Exception}");
+        _voice.Note($"  ! in a window: {e.Exception}", e.Exception);
         if (_sayingAnError) return;
         _sayingAnError = true;
         try

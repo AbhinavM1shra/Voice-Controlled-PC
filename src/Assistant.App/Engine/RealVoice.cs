@@ -71,7 +71,7 @@ internal sealed class RealVoice : IVoice
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
     /// <param name="play">A recording, or a folder with some, that it hears instead of the microphone. For tests.</param>
     /// <param name="folder">Where the user's own files are.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false)
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false)
     {
         var played = play is null ? null : PlayedFiles.Open(play, playRound);
         RealVoice voice = null!;
@@ -81,13 +81,15 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         AppFolders.Use(folder);
         var store = new ModelStore(AppFolders.Models, folder, AppFolders.DeveloperModels is { } developer ? [developer] : []);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, AppFolders.Own)), settings, new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, AppFolders.Own)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             SettingsFile = settingsFile,
             SetUp = SetUpParts.In(folder, () => store.Disk),
             Parts = new RealParts(store),
             Models = new RealModels(store, () => voice.LetGoAsync()),
             Store = store,
+            Disk = () => store.Disk,
+            Errors = new ErrorList(folder),
             Acts = act,
             NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
         };
@@ -120,6 +122,11 @@ internal sealed class RealVoice : IVoice
     };
 
     public IParts Parts { get; init; } = new RealParts();
+
+    /// <summary>--models-from: a server of one's own, to try the downloads with.</summary>
+    public static void DownloadFrom(string address) => DownloadPlace.Ours = new Uri(address.TrimEnd('/') + "/");
+
+    public IStartUp? StartUp { get; init; } = new RealStartUp();
 
     public IModels Models { get; init; } = new Pretend.PretendModels();
 
@@ -242,7 +249,7 @@ internal sealed class RealVoice : IVoice
             }
             catch (Exception e)
             {
-                Note($"  ! the check after sleep: {e.GetType().Name}: {e.Message}");
+                Note($"  ! the check after sleep: {e.GetType().Name}: {e.Message}", e);
             }
             finally
             {
@@ -324,13 +331,27 @@ internal sealed class RealVoice : IVoice
 
     public Task<double?> TimeLongerRequestAsync() => Task.Run(() => _engine.TimeLongerRequestAsync());
 
-    public void Note(string line) => Keep(line);
+    public void Note(string line, Exception? error = null)
+    {
+        Keep(line);
+        if (error is not null) Errors.Add("in the app", error);
+    }
+
+    private ErrorList Errors { get; init; } = new(null);
+
+    private Func<PartsOnDisk> Disk { get; init; } = () => new PartsOnDisk();
+
+    public Task<string?> SaveReportAsync(string to) => Task.Run(async () => await ReportFile.SaveAsync(to, $"{AppInfo.Name} {AppInfo.Version}", await PcCheck.OfThisPcAsync(Disk()).ConfigureAwait(false), SettingsFile, Errors).ConfigureAwait(false));
 
     /// <summary>
     /// An error on a thread that nothing has caught; the windows' own thread is not one of them. Without this it would end the
     /// app. Now it is said on Home and in the icon, and the engine is stopped.
     /// </summary>
-    public void OnError(Exception e) => _engine.OnError(e);
+    public void OnError(Exception e)
+    {
+        Errors.Add("in voice control", e);
+        _engine.OnError(e);
+    }
 
     public void Pause(bool on) => Do(() =>
     {
@@ -446,6 +467,7 @@ internal sealed class RealVoice : IVoice
                 _microphones?.Dispose();
                 _cameras?.Dispose();
                 await _yourWords.SavedAsync().ConfigureAwait(false);
+                await Errors.Saved.ConfigureAwait(false);
             });
         }
     }
@@ -598,7 +620,7 @@ internal sealed class RealVoice : IVoice
                 catch (Exception e)
                 {
                     // What is asked after this must still be done.
-                    Note($"  ! {e.GetType().Name}: {e.Message}");
+                    Note($"  ! {e.GetType().Name}: {e.Message}", e);
                 }
             });
         }
@@ -618,6 +640,8 @@ internal sealed class RealVoice : IVoice
             if (now.HandsFree != Now.HandsFree) _wanted = _wanted with { HandsFree = now.HandsFree };
             if (now.IsBarShown != Now.IsBarShown && now.IsRunning) _wanted = _wanted with { IsBarShown = now.IsBarShown };
             broken = now.State == VoiceState.Broken && Now.State != VoiceState.Broken;
+            // Only what kind of problem: its words can have the name of a folder in them.
+            if (now.State != Now.State && now.State is (VoiceState.Failed or VoiceState.Broken or VoiceState.CantHear)) Errors.Add($"voice control: {engine.Problem?.Kind}");
             Now = now;
         }
         Changed?.Invoke();
@@ -638,8 +662,16 @@ internal sealed class RealVoice : IVoice
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? problem?.Text ?? "" : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown);
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? Words(problem) : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown);
     }
+
+    // The engine's own words about a missing model name files and scripts, for whoever builds the app.
+    private string Words(EngineProblem? problem) => problem switch
+    {
+        null => "",
+        { Kind: EngineProblemKind.MissingModels } when AppFolders.IsInstalled || Models.CanDownload => Models.CanDownload ? "Its speech model is not on this PC. You can get it in Features." : "Its speech model is not on this PC.",
+        _ => problem.Text,
+    };
 
     private void Keep(string line)
     {

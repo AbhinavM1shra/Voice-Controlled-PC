@@ -20,6 +20,9 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 | `--user-folder <folder>` | It keeps the settings and all your files (below) in this folder. Use it for tests |
 | `--play <file or folder>` | Only in a Debug build: it hears these .wav files instead of the microphone, one after the other, and stays open. Everything else is as always, so turn hands-free on, or hold the talk key. With `--play-round` it begins again after the last one |
 | `--skip-set-up` | Set-up doesn't open by itself, also when it was never finished |
+| `--in-background` | No window, only the icon near the clock. Windows starts an installed copy this way |
+| `--beside` | For tests, with `--no-act` and `--user-folder`: it starts although another copy runs |
+| `--models-from <address>` | For tests: download models from this address, which has to be on this PC |
 | `--pretend` | Only the main window, with pretend data: no engine, microphone or saving |
 
 Closing the window only hides it. The app stays near the clock: click its icon to open the window, or right-click it and
@@ -56,6 +59,27 @@ is done, whatever is said.
 There is one profile on a PC. Signed out, only the sign-in opens, and it doesn't listen. A forgotten password is replaced after
 Windows has confirmed the user with a PIN, face or fingerprint.
 
+### Models
+
+[ModelStore.cs](../Assistant.Engine/Features/ModelStore.cs) finds, gets, removes and moves the models, and
+[Downloader.cs](../Assistant.Engine/Features/Downloader.cs) gets one: it goes on where it stopped, checks the size and SHA-256 of each file, and
+only then puts all of them in place. What each version needs, and its files, is in
+[FeatureList.cs](../Assistant.Engine/Features/FeatureList.cs). `check pc` in the voice console says what this PC can run.
+
+There is no address to download from yet: `DownloadPlace.Ours` is the one place for it. A file is then at
+`<address>/<version>/<file>`. Until then what is missing says "Coming later". Models that somebody has added by hand are used, and
+never removed or moved.
+
+### A copy that runs without this repository
+
+```powershell
+dotnet publish src/Assistant.App -c Release -r win-x64 --self-contained -o C:\somewhere\VoiceControl
+```
+
+It needs neither .NET nor this folder. The file `installed.txt` next to it says that it is an installed copy: then everything it keeps is in
+`%LOCALAPPDATA%\VoiceAccess`, the models in `models`, the logs in `logs` and what OpenVINO makes of the models in `cache`
+([AppFolders.cs](../Assistant.Engine/Features/AppFolders.cs)). Only such a copy can start with Windows.
+
 ## Your files
 
 They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git. The console uses those marked with *, too.
@@ -69,6 +93,8 @@ They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git.
 | `correction-pairs.json` * | What you have corrected so far: two short pieces of text each, never a sentence |
 | `personal_phrases.tsv` * | Other ways to say a command, which you said yes to |
 | `app-names.json` * | Your short names for apps |
+| `models.json` | Where the models are, when you have moved them |
+| `errors.txt` | The last 40 errors for "Save a report": what kind, and where in the program. No words and no names |
 | `activity.jsonl` | What you said and what was done, with the text of dictations. Only while "Keep this list" is on |
 | `vision-profile.dat` * | How your head moves, for "Face and hands". Only numbers, encrypted |
 | `quietened.json` * | Only while other apps are made quieter for you: how loud they were |
@@ -85,8 +111,8 @@ it, which no other program gets.
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
-In the app, what is not connected yet is turned off and says "Coming later". All pages work, except for downloads (Features),
-answering Windows' own questions (Permissions) and updates. With `--pretend` all of it can be tried.
+In the app, what is not connected yet is turned off and says "Coming later": answering Windows' own questions (Permissions), updates,
+and downloads, until there is a place to download from. With `--pretend` all of it can be tried.
 
 ## Look at one screen
 

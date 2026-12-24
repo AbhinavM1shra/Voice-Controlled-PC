@@ -80,6 +80,31 @@ public sealed class HomeTests() : PageTest("settings/01-home")
     }, new FakeVoice(VoiceState.Ready) { SetUp = new SetUpParts(new SetUpProgress(null), new OwnProfile(null, 1000), new Assistant.App.Engine.WindowsUser(), () => throw new NotSupportedException()) });
 
     [Fact]
+    public void A_report_is_saved_where_the_user_wants_it()
+    {
+        var save = Files.Save;
+        try
+        {
+            Page((page, voice) =>
+            {
+                Files.Save = (_, _, _) => null;
+                Click(Called(page, "Save"));
+                Files.Save = (_, name, _) => $"D:\\{name}.zip";
+                Click(Called(page, "Save"));
+                Wait(() => Row(page, "Something not working?").Help == "Saved. Look into it before you give it to anybody");
+                Assert.Matches(@"^report D:\\Voice control report \d{4}-\d\d-\d\d\.zip$", Assert.Single(voice.Asked));
+                voice.Problem = "The disk is full.";
+                Click(Called(page, "Save"));
+                Wait(() => Row(page, "Something not working?").Help == "It could not be saved. The disk is full.");
+            }, other: "settings/10-updates");
+        }
+        finally
+        {
+            Files.Save = save;
+        }
+    }
+
+    [Fact]
     public void About_has_the_real_version_and_every_licence()
     {
         var show = Windows.ShowOnTop;

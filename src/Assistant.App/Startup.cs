@@ -29,14 +29,15 @@ public static class Startup
         if (options is { Screen: null, Pictures: null, Pretend: false })
         {
             // Before anything is loaded, so that opening it a second time shows the window at once.
-            copy = OneCopy.First();
-            if (copy is null) return 0;
+            copy = options.Beside ? null : OneCopy.First();
+            if (copy is null && !options.Beside) return 0;
             var folder = Path.GetFullPath(options.UserFolder ?? SettingsFile.DefaultFolder);
+            if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
             settings = SettingsFile.Open(options.Settings ?? Path.Combine(folder, SettingsFile.Name));
-            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound);
+            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside);
             if (voice.WhyNot is { } why)
             {
-                copy.Dispose();
+                copy?.Dispose();
                 MessageBox.Show(why, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                 return 1;
             }
@@ -63,12 +64,14 @@ public static class Startup
             voice!.OnError(e);
             return true;
         });
-        new LiveApp(voice!, new LiveSettings(settings!, voice!), copy, stopped =>
+        var live = new LiveApp(voice!, new LiveSettings(settings!, voice!), copy, stopped =>
         {
             // Windows ends the model server with this process, however it ends (SlmServer's job).
             if (stopped) app.Shutdown();
             else Process.GetCurrentProcess().Kill();
-        }) { SkipsSetUp = options.SkipSetUp }.Open();
+        }) { SkipsSetUp = options.SkipSetUp };
+        if (options.InBackground) live.StartInBackground();
+        else live.Open();
         app.Run();
         // Also when something in the engine has left a thread behind.
         Environment.Exit(0);

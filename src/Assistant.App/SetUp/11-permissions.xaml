@@ -54,7 +54,9 @@
           </t:Controls>
         </t:SettingsRow>
         <t:SettingsRow Title="Click and type in other apps" Help="{Binding OtherApps}" />
-        <t:SettingsRow Title="Start with Windows" Help="Coming later" />
+        <t:SettingsRow Title="Start with Windows" Help="Ready as soon as you sign in" app:Row.Says="{Binding StartWithWindows.Says}">
+          <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartWithWindows.IsOn}" app:Row.CanChange="{Binding StartWithWindows.CanChange}" />
+        </t:SettingsRow>
       </t:RowList>
     </t:Card>
   </t:Stack>

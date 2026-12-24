@@ -20,7 +20,7 @@ public sealed class LaterTests : IDisposable
 
     [Theory]
     [InlineData("settings/01-home", "Practise again|Check again|Add names|Set up")]
-    [InlineData("settings/10-updates", "Open")]
+    [InlineData("settings/10-updates", "Save|Open")]
     [InlineData("settings/03-features", "Longer requests|Face and hands|Dictation|Point and say “click this”|Lists and bold by voice")]
     [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
     [InlineData("settings/08-permissions", "Change|Change")]
@@ -39,7 +39,7 @@ public sealed class LaterTests : IDisposable
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
         Assert.Equal(screen is "settings/06-your-words" or "settings/01-home", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
-        var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept").ToList();
+        var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept" or "Only when it is installed").ToList();
         Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));
         Assert.All(rows, r => Assert.DoesNotContain(Controls(r), c => c.IsEnabled));
         // And nothing that is "Coming later" looks as if it was on.

@@ -45,8 +45,8 @@
       <t:Column>
         <t:Card Title="Help">
           <t:RowList>
-            <t:SettingsRow Title="Something not working?" Help="You see everything before it’s sent">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Send a report" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="Something not working?" app:Later.Works="True" Help="{Binding ReportHelp}" app:Row.Says="{Binding ReportSays}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding ReportButton}" app:NotYet.WithoutCommand="True" Command="{Binding SaveReport}" />
             </t:SettingsRow>
             <t:SettingsRow Title="About" app:Later.Works="True" Help="{Binding AboutHelp}">
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Open" app:Go.To="settings/17-about" />

@@ -191,6 +191,12 @@ public sealed class ModelStoreTests : IDisposable
         Assert.NotNull(AppFolders.Repository);
         Assert.Equal(AppFolders.Repository, AppFolders.FindRepository(AppContext.BaseDirectory));
         Assert.Null(AppFolders.FindRepository(_own));
+        // Also a published copy that happens to be inside the repository.
+        var published = Directory.CreateDirectory(Path.Combine(_own, "repository", "logs", "published")).FullName;
+        File.WriteAllText(Path.Combine(_own, "repository", "Assistant.slnx"), "");
+        Assert.Equal(Path.Combine(_own, "repository"), AppFolders.FindRepository(published));
+        File.WriteAllText(Path.Combine(published, AppFolders.InstalledMark), "");
+        Assert.Null(AppFolders.FindRepository(published));
         Assert.Equal(Path.Combine("C:\\own", "models"), AppFolders.ModelsIn("C:\\own", repository: null, isDefault: true));
         Assert.Equal(Path.Combine("C:\\repo", "models"), AppFolders.ModelsIn("C:\\own", "C:\\repo", isDefault: true));
         // For tests: the repository's own models stay as they are.

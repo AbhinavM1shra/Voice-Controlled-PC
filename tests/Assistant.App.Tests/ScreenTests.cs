@@ -23,6 +23,13 @@ public class ScreenTests
         var pictures = Options.Parse(["--screens", "out", "--scale", "150"]);
         Assert.Equal(("out", 150), (pictures.Pictures, pictures.Percent));
         Assert.Equal(new Options(NoAct: true, NoModelServer: true), Options.Parse(["--no-act", "--no-slm-start"]));
+        Assert.Equal(new Options(SkipSetUp: true, InBackground: true), Options.Parse(["--skip-set-up", "--in-background"]));
+        // Two copies at once only for tests, and models only from this PC.
+        Assert.NotNull(Options.Parse(["--beside"]).Error);
+        Assert.NotNull(Options.Parse(["--beside", "--no-act"]).Error);
+        Assert.Equal(new Options(NoAct: true, UserFolder: "x", Beside: true), Options.Parse(["--beside", "--no-act", "--user-folder", "x"]));
+        Assert.Equal("http://127.0.0.1:5000", Options.Parse(["--models-from", "http://127.0.0.1:5000"]).ModelsFrom);
+        foreach (var address in (string[])["http://example.com/", "file:///C:/x", "nonsense"]) Assert.NotNull(Options.Parse(["--models-from", address]).Error);
         Assert.Equal(new Options(Pretend: true), Options.Parse(["--pretend"]));
         Assert.Equal(new Options(UserFolder: "me"), Options.Parse(["--user-folder", "me"]));
 #if DEBUG

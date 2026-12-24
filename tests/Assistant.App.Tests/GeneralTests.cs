@@ -228,4 +228,38 @@ public sealed class GeneralTests : IDisposable
 
     [DllImport("user32.dll")]
     private static extern int GetKeyboardLayoutList(int size, nint[]? layouts);
+
+    private sealed class FakeStart : Engine.IStartUp
+    {
+        public bool CanChange { get; set; } = true;
+
+        public bool IsOn { get; set; }
+
+        public bool IsTurnedOffInWindows { get; set; }
+
+        public string? WhyNot { get; set; }
+
+        public string? Set(bool on)
+        {
+            if (WhyNot is null) IsOn = on;
+            return WhyNot;
+        }
+    }
+
+    /// <summary>Part C, step 5: Windows has this setting, and the switch says what Windows does.</summary>
+    [Fact]
+    public void Start_with_windows_is_what_windows_says()
+    {
+        var start = new FakeStart();
+        var on = new ViewModels.StartUpSwitch(start);
+        on.IsOn = true;
+        Assert.Equal((true, "", true), (start.IsOn, on.Says, on.CanChange));
+        start.WhyNot = "Windows didn’t allow it.";
+        on.IsOn = false;
+        Assert.Equal((true, "Windows didn’t allow it."), (on.IsOn, on.Says)); // it is still on
+        (start.WhyNot, start.IsOn, start.IsTurnedOffInWindows) = (null, false, true);
+        on.Look();
+        Assert.Equal((false, false, "Turned off in Windows Settings, under Startup apps"), (on.IsOn, on.CanChange, on.Says));
+        Assert.Equal((false, "Only when it is installed"), (new ViewModels.StartUpSwitch(new FakeStart { CanChange = false }).CanChange, new ViewModels.StartUpSwitch(new FakeStart { CanChange = false }).Says));
+    }
 }

@@ -450,6 +450,20 @@ public class LiveAppTests
         }, setUp: Parts(), skips: true);
     }
 
+    /// <summary>Part C, step 5: started by Windows.</summary>
+    [Fact]
+    public void In_the_background_it_listens_without_a_window() => Live((app, voice, _, _) =>
+    {
+        app.StartInBackground();
+        Stage.Wait();
+        Assert.Equal(["start"], voice.Asked);
+        Assert.False(app.Window.IsVisible);
+        Assert.Null(app.SetUp);
+        app.Open(); // a click on the icon: and there set-up is, which was never finished
+        Until(() => app.SetUp?.IsVisible == true);
+        Assert.Equal(["start"], voice.Asked);
+    }, setUp: Parts());
+
     /// <summary>Part B, step 2: signed out the main window is gone and it doesn't listen, until the password is there.</summary>
     [Fact]
     public async Task Signed_out_it_only_shows_the_sign_in()

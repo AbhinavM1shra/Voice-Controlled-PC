@@ -72,6 +72,10 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
             Answering(true, () => Click(button));
             Assert.Equal(("remove LongerRequests", "Remove longer requests?"), (models.Asked[^1], _questions[^1]));
             Wait(() => Equals(button.Content, "Get it"));
+            // Without the first one nothing works: it has a button only while it is missing.
+            Assert.DoesNotContain(Look.All<Button>(Row(page, "Talking and typing")), b => b.IsVisible);
+            models.Set(ModelOf.Talking, m => m with { IsHere = false });
+            Wait(() => Look.All<Button>(Row(page, "Talking and typing")).Any(b => b.IsVisible && Equals(b.Content, "Get it")));
             // A small one needs no question.
             Click(ButtonIn(page, "Face and hands"));
             Assert.Equal("get FaceAndHands", models.Asked[^1]);

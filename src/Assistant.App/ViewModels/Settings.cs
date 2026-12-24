@@ -24,7 +24,7 @@ internal abstract class Setting : Observable
 }
 
 /// <summary>A setting that is on or off.</summary>
-internal sealed class Switch(bool isOn) : Setting
+internal class Switch(bool isOn) : Setting
 {
     private bool _isOn = isOn;
 
