@@ -78,6 +78,8 @@ public sealed partial class VisionLane
             _say($"Key 0x{key:X2} seems stuck; ignoring it.", false);
         var speaking = Speaking(_clock.NowMs);
         var gesturesOn = State.GesturesOn;
+        // Switched off while they were measured: then nobody goes on with it, and the hands would wait for its end for ever (found on 24 Dec 2026).
+        if (_gestureCalibration is not null && _faces is null) StopMeasuring("the face gestures were turned off");
         var calibrating = _gestureCalibration is not null || _head?.Calibrating == true;
         Record(result, speaking, gesturesOn, calibrating);
         if (_head is { } head && (_faces is not null || _blink is not null)) OnFaceFrame(result, _faces, head, speaking, gesturesOn);
@@ -231,6 +233,13 @@ public sealed partial class VisionLane
         CalibrateGestures();
     }
 
+    private void StopMeasuring(string why)
+    {
+        _gestureCalibration = null;
+        _head?.ShowPrompt(null, 0);
+        _log.Write(Session(VisionEvent.Change, $"gesture calibration stopped: {why}"));
+    }
+
     private void CalibrateGestures()
     {
         if (_faces is null) return;
@@ -353,7 +362,7 @@ public sealed partial class VisionLane
         ActionResult? result = null;
         try
         {
-            result = await publish(intent, line).ConfigureAwait(false);
+            result = await AnswerOf(publish(intent, line)).ConfigureAwait(false);
             if (e.Gesture.Action == FaceAction.Listen)
             {
                 if (result?.Status == ActionStatus.Done && ListenOnce?.Invoke() == true)

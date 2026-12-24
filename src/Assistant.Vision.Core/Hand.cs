@@ -79,6 +79,8 @@ public static class HandModel
 /// One hand, followed as MediaPipe's Hand Landmarker does in video mode (Step 3): the palm detector finds it, the
 /// landmark model follows it in a rectangle grown from its own landmarks, and the detector runs again when the
 /// hand's presence falls below hands.min_presence. With the embedder and classifier, its gesture too. One frame at a time.
+/// <para>MediaPipe holds on to its one hand for as long as it is in the picture. On 24 Dec 2026 that was a hand at rest, for 90 seconds, and nothing the
+/// other hand did was seen. So while the hand it follows does nothing (<see cref="InUse"/>), it looks for another one now and then, and goes over to it.</para>
 /// </summary>
 public sealed class HandTracker(IVisionModel detector, IVisionModel landmarks, IVisionModel? embedder, IVisionModel? classifier, HandsConfig config)
 {
@@ -90,10 +92,52 @@ public sealed class HandTracker(IVisionModel detector, IVisionModel landmarks, I
     private readonly float[] _hand = new float[HandModel.Landmarks * 3];
     private readonly float[] _world = new float[HandModel.Landmarks * 3];
     private RotatedRect? _rect;
+    private long _usedTMs, _lookedTMs;
+
+    /// <summary>A hand that does nothing for this long may be at rest; and so often another one is looked for then.</summary>
+    public const int RestMs = 1000, LookAgainMs = 600;
+
+    /// <summary>Whether the hand that it follows does something now, or may be about to; null: it is never left for another one.</summary>
+    public Func<HandObservation, long, bool>? InUse { get; init; }
+
+    /// <summary>So many times it went over to another hand.</summary>
+    public int Changes { get; private set; }
 
     public void Reset() => _rect = null;
 
     public HandObservation? Process(VideoFrame frame)
+    {
+        var seen = Follow(frame);
+        if (InUse is not { } inUse || seen is null || seen.Detected || inUse(seen, frame.TMs))
+        {
+            _usedTMs = frame.TMs;
+            return seen;
+        }
+        if (frame.TMs - _usedTMs < RestMs || frame.TMs - _lookedTMs < LookAgainMs) return seen;
+        _lookedTMs = frame.TMs;
+        var held = _rect;
+        foreach (var palm in Detect(frame))
+        {
+            var rect = RectOf(palm);
+            if (held is not { } at || IsSame(rect, at)) continue;
+            if (Look(frame, rect, detected: true) is not { } other) continue;
+            _usedTMs = frame.TMs;
+            Changes++;
+            return other;
+        }
+        _rect = held;
+        return seen;
+    }
+
+    /// <summary>The same hand: the two rectangles have nearly the same middle.</summary>
+    private static bool IsSame(RotatedRect one, RotatedRect other)
+    {
+        var (dx, dy) = (one.Cx - other.Cx, one.Cy - other.Cy);
+        var near = 0.35f * MathF.Max(MathF.Max(one.W, one.H), MathF.Max(other.W, other.H));
+        return dx * dx + dy * dy < near * near;
+    }
+
+    private HandObservation? Follow(VideoFrame frame)
     {
         var detected = false;
         if (_rect is null)
@@ -103,7 +147,12 @@ public sealed class HandTracker(IVisionModel detector, IVisionModel landmarks, I
             if (palms.Count == 0) return null;
             _rect = RectOf(palms[0]);
         }
-        var rect = _rect.Value;
+        return Look(frame, _rect.Value, detected);
+    }
+
+    /// <summary>The hand in this rectangle, which it follows from now on; null: there is none.</summary>
+    private HandObservation? Look(VideoFrame frame, RotatedRect rect, bool detected)
+    {
         ImageSampler.Crop(frame, rect, HandModel.LandmarksInput, HandModel.LandmarksInput, _input, 0f, 1f, zeroBorder: false);
         var outputs = landmarks.Run(_input);
         var presence = outputs[1][0];

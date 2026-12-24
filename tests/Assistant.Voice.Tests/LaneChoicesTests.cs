@@ -7,7 +7,7 @@ namespace Assistant.Voice.Tests;
 /// The page Face and hands (24 Dec 2026): what the user can turn off while the camera runs. The lane is the real one, and
 /// gets made-up faces and hands: the camera is never opened, no model is loaded, and the pointer is not moved.
 /// </summary>
-public sealed class LaneChoicesTests : IAsyncLifetime
+public sealed partial class LaneChoicesTests : IAsyncLifetime
 {
     private sealed class Clock : IClock
     {
@@ -31,12 +31,12 @@ public sealed class LaneChoicesTests : IAsyncLifetime
     /// <summary>The mouse is the pointer in these tests, so that nobody's pointer moves.</summary>
     private static LaneChoices Only(params string[] on) => new() { Head = false, On = on.ToHashSet() };
 
-    private VisionLane Start(LaneChoices choices)
+    private VisionLane Start(LaneChoices choices, string log = "", TimeSpan? answer = null)
     {
         var data = GestureConfig.Load();
         // Nobody's real keys may hold these gestures back, and any window may be zoomed.
         var config = data with { Face = data.Face with { QuietAfterInputMs = 0 }, Hands = data.Hands with { QuietAfterInputMs = 0, ZoomApps = ["a", "e", "i", "o", "u"] } };
-        var lane = new VisionLane(new GestureFlag(GestureMode.All, false) { Choices = choices }, config, new VisionLog("", "test"), _clock, () => 0, (line, _) =>
+        var lane = new VisionLane(new GestureFlag(GestureMode.All, false) { Choices = choices }, config, new VisionLog(log, "test"), _clock, () => 0, (line, _) =>
         {
             // The clock here runs fast, so a real click or key of whoever uses the PC meanwhile looks as if it was held for seconds.
             if (line.StartsWith("Key 0x", StringComparison.Ordinal)) return;
@@ -44,6 +44,7 @@ public sealed class LaneChoicesTests : IAsyncLifetime
         }, profile: Path.Combine(_folder, "profile.dat"))
         {
             NoCamera = true,
+            LongestAnswer = answer ?? TimeSpan.FromSeconds(10),
             Publish = (intent, _) =>
             {
                 _done.Add(intent);

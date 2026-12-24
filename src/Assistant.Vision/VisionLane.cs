@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Assistant.Contracts;
 
 namespace Assistant.Vision;
@@ -187,6 +188,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 3: the camera and the models (not with --gesture=mouse).
         if (!Flag.Camera) return;
         _engine = new VisionEngine(_config, Flag.Hands, _clock, _root, faceMesh: Flag.Head) { CameraChoice = CameraOf(_choices), HandsOn = _choices.Hands };
+        _engine.HandInUse = HandInUse;
         _engine.Failed += message => _say(message, true);
         _engine.CameraChanged += LookAgain;
         // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
@@ -235,6 +237,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     else
                     {
                         await engine.StopAsync().ConfigureAwait(false);
+                        if (_gestureCalibration is not null) StopMeasuring("the camera went off");
                         _head?.CameraOff();
                         await ReleaseHeldButtonAsync().ConfigureAwait(false);
                     }
@@ -308,11 +311,60 @@ public sealed partial class VisionLane : IAsyncDisposable
         engine.HandsOn = choices.Hands;
         StartFaceGestures();
         StartHandGestures();
+        if (choices with { Steadiness = before.Steadiness, On = before.On } != before || !IsSame(choices.On, before.On)) _log.Write(Session(VisionEvent.Change, "the user's choices"));
         if (choices.Camera == before.Camera) return;
         engine.CameraChoice = CameraOf(choices);
         if (!State.CameraOn) return;
         SwitchCamera(on: false, "another camera");
         SwitchCamera(on: true, "another camera");
+    }
+
+    private static bool IsSame(IReadOnlySet<string>? one, IReadOnlySet<string>? other) => one is null || other is null ? one == other : one.SetEquals(other);
+
+    /// <summary>What the rest of voice control does, for the log: without it nobody can tell afterwards why nothing happened. Set by the engine.</summary>
+    public Func<LaneSurroundings>? Around { get; set; }
+
+    /// <summary>Something of <see cref="Around"/> is another one now. Not on a thread that must not wait: it writes to the log.</summary>
+    /// <param name="why">"paused", "hands-free on".</param>
+    public void AroundChanged(string why)
+    {
+        if (Flag.Camera) _log.Write(Session(VisionEvent.Change, why));
+    }
+
+    /// <summary>An engine that takes longer than this to answer is busy with something else, or no longer answers at all.</summary>
+    internal TimeSpan LongestAnswer { get; init; } = TimeSpan.FromSeconds(10);
+
+    private int _unanswered;
+
+    /// <summary>
+    /// What became of a gesture. Without an answer it is logged all the same, and the next one can go on: on 24 Dec 2026 nobody could tell from the log
+    /// whether there had been gestures at all.
+    /// </summary>
+    private async Task<ActionResult?> AnswerOf(Task<ActionResult?> doing)
+    {
+        if (await Task.WhenAny(doing, Task.Delay(LongestAnswer)).ConfigureAwait(false) == doing)
+        {
+            Interlocked.Exchange(ref _unanswered, 0);
+            return await doing.ConfigureAwait(false);
+        }
+        _ = doing.ContinueWith(t => t.Exception, TaskScheduler.Default); // nobody waits for it any more
+        if (Interlocked.Exchange(ref _unanswered, 1) == 0) _log.Write(Session(VisionEvent.Change, "the engine does not answer to a gesture"));
+        return null;
+    }
+
+    private JsonObject Settings()
+    {
+        var settings = VisionLog.Settings(_config);
+        var around = Around?.Invoke();
+        settings["now"] = new JsonObject
+        {
+            ["head"] = _choices.Head, ["face"] = _choices.Face, ["hands"] = _choices.Hands,
+            ["gestures"] = _choices.On is { } on ? new JsonArray([.. on.Order(StringComparer.Ordinal).Select(g => (JsonNode)g)]) : null,
+            ["measuring"] = _gestureCalibration is not null || _head?.Calibrating == true,
+            ["other_hand"] = _engine?.HandChanges ?? 0,
+            ["paused"] = around?.Paused, ["hands_free"] = around?.HandsFree, ["practice"] = around?.Practice,
+        };
+        return settings;
     }
 
     private CameraConfig CameraOf(LaneChoices choices) => choices.Camera is { Length: > 0 } name ? _config.Camera with { Name = name } : _config.Camera;
@@ -425,6 +477,8 @@ public sealed partial class VisionLane : IAsyncDisposable
                     CalibrateGestures(); // the head moves nothing, so only the face is of interest
                     break;
                 case VisionCommand.Calibrate:
+                    // Asked for again while the face is measured: it begins with the head once more, and not after that.
+                    if (_gestureCalibration is not null) StopMeasuring("asked for again");
                     head.Calibrate();
                     break;
                 case VisionCommand.DwellOn or VisionCommand.DwellOff:
@@ -521,7 +575,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         ActionResult? result = null;
         try
         {
-            result = await publish(intent, $"dwell click on {ControlKinds.Describe(target)}").ConfigureAwait(false);
+            result = await AnswerOf(publish(intent, $"dwell click on {ControlKinds.Describe(target)}")).ConfigureAwait(false);
             if (result?.Status == ActionStatus.Done) Tell("dwell", "click");
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -628,7 +682,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         DwellOn = State.DwellOn,
         Camera = _engine?.Camera,
         Devices = new Dictionary<string, string>(_engine?.Devices ?? new Dictionary<string, string>()),
-        Settings = VisionLog.Settings(_config),
+        Settings = Settings(),
         ClockOffsetMs = _clockOffset(),
         Why = why,
     };

@@ -83,8 +83,25 @@ public sealed partial class VisionLane
         }
     }
 
+    private string? _sign;
+    private long _signTMs, _handDidMs = long.MinValue / 4;
+
+    /// <summary>
+    /// The hand that is followed has just done something, or makes a sign that may become something. Otherwise it may be at rest, at the chin or on the
+    /// keyboard, and the camera looks whether the other hand is there (<see cref="HandTracker"/>). A sign that leads to nothing for this long is a resting
+    /// hand that only looks like one.
+    /// </summary>
+    private bool HandInUse(HandObservation hand, long tMs)
+    {
+        if (_hands?.Dragging == true || _clock.NowMs - Volatile.Read(ref _handDidMs) < 1500) return true;
+        var sign = Gestures.Of(Fingers.Pose(hand, _config.Hands.FingerUpRatio, _config.Hands.ThumbOutRatio)) ?? (hand.GestureScore >= _config.Hands.MinScore ? Gestures.Of(hand.Gesture) : null);
+        if (sign != _sign) (_sign, _signTMs) = (sign, tMs);
+        return sign is not null && tMs - _signTMs < (_choices.Allows(sign) ? 8000 : 3000);
+    }
+
     private void HandleHand(HandGestureEvent e)
     {
+        Volatile.Write(ref _handDidMs, _clock.NowMs);
         if (e.Outcome == GestureOutcome.Suppressed)
         {
             LogHand(e, null, e.Reason);
@@ -156,6 +173,7 @@ public sealed partial class VisionLane
 
     private void HandleTouchpad(TouchpadEvent e)
     {
+        Volatile.Write(ref _handDidMs, _clock.NowMs);
         var name = e.Action switch
         {
             TouchpadAction.ScrollUp => $"Scroll up {e.Amount}",
@@ -298,7 +316,7 @@ public sealed partial class VisionLane
         ActionResult? result = null;
         try
         {
-            result = await publish(intent, line).ConfigureAwait(false);
+            result = await AnswerOf(publish(intent, line)).ConfigureAwait(false);
             if (result?.Status is ActionStatus.Done or ActionStatus.Already) Tell(e.Gesture, e.ActionWire);
         }
         catch (Exception x) when (x is not OutOfMemoryException)
@@ -340,7 +358,7 @@ public sealed partial class VisionLane
         ActionResult? result = null;
         try
         {
-            result = await publish(intent, line).ConfigureAwait(false);
+            result = await AnswerOf(publish(intent, line)).ConfigureAwait(false);
             if (result?.Status == ActionStatus.Done && e.Action != HandAction.Stop) Tell(e.Gesture, e.ActionWire);
         }
         catch (Exception x) when (x is not OutOfMemoryException)

@@ -1,5 +1,11 @@
 namespace Assistant.Vision;
 
+/// <summary>What the rest of voice control does while the camera runs, for the camera's log.</summary>
+/// <param name="Paused">It only listens for "wake up".</param>
+/// <param name="HandsFree">It listens without the talk key.</param>
+/// <param name="Practice">Set-up is open: only what stays in our own window is done.</param>
+public sealed record LaneSurroundings(bool Paused, bool HandsFree, bool Practice);
+
 /// <summary>What the camera and the gestures do now, for a program that shows it (stage 6 of the new UI, 24 Dec 2026).</summary>
 /// <param name="CameraOn">The camera is open, or just opening: its light can be on.</param>
 /// <param name="Gestures">Face or hands do something.</param>

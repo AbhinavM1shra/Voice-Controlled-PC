@@ -127,6 +127,12 @@ public sealed class VisionEngine : IAsyncDisposable
     /// <summary>False: the hand models are loaded, but don't run (the user has turned hand gestures off meanwhile).</summary>
     public volatile bool HandsOn = true;
 
+    /// <summary>Whether the hand that is followed does something, at this frame's time: otherwise another one is looked for. On the frame thread.</summary>
+    public Func<HandObservation, long, bool>? HandInUse { get; set; }
+
+    /// <summary>So many times another hand was followed.</summary>
+    public int HandChanges => _hand?.Changes ?? 0;
+
     /// <summary>Step 9's level: 1 fewer frames while speaking, 2 also blendshapes every other frame, 3 also no hands.</summary>
     public int StepDown
     {
@@ -161,7 +167,7 @@ public sealed class VisionEngine : IAsyncDisposable
                 {
                     _presence = new FacePresence(models.FaceDetector, _config.Face.MinPresence, _config.Hands.FaceCheckMs);
                 }
-                if (_hands) _hand = new HandTracker(models.PalmDetector!, models.HandLandmarks!, models.Embedder, models.Classifier, _config.Hands);
+                if (_hands) _hand = new HandTracker(models.PalmDetector!, models.HandLandmarks!, models.Embedder, models.Classifier, _config.Hands) { InUse = (hand, at) => HandInUse?.Invoke(hand, at) ?? true };
             }
             SetCamera(true);
             _camera = await Vision.Camera.OpenAsync(CameraChoice, _clock, cancel).ConfigureAwait(false);

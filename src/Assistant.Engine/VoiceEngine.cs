@@ -466,7 +466,9 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         {
             _stopPractice?.Invoke();
             _stopPractice = null;
+            var changes = _practice is null != listener is null;
             _practice = listener;
+            if (changes) _parts?.Vision?.AroundChanged(listener is null ? "practice off" : "practice on");
             if (listener is null || _parts is not { } parts) return;
             void Level(global::VoicePc.Speech.SpeechEvent e)
             {
@@ -644,6 +646,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
             if (HandsFree == on) return;
             HandsFree = on;
         }
+        _parts?.Vision?.AroundChanged(on ? "hands-free on" : "hands-free off");
         Changed?.Invoke();
     }
 
@@ -655,6 +658,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
             if (Paused == (mode == Mode.Sleep)) return;
             Paused = mode == Mode.Sleep;
         }
+        _parts?.Vision?.AroundChanged(mode == Mode.Sleep ? "paused" : "listening again");
         Changed?.Invoke();
     }
 

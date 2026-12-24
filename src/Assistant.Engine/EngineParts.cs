@@ -226,6 +226,8 @@ internal sealed class EngineParts
             vision.Note = print;
             listenOnce = new ListenOnce(speech, TimeSpan.FromMilliseconds(vision.Config.Face.ListenWaitMs));
             vision.ListenOnce = listenOnce.Start;
+            // For its log: why nothing happened can only be told with these.
+            vision.Around = () => new Assistant.Vision.LaneSurroundings(engine.Paused, speech.Activation.HandsFree, engine.PracticeFromTheStart is not null);
             if (feed is not null)
             {
                 listenOnce.Changed += open => feed.Fact(now => new Bar.ListensOnce(now, open));
