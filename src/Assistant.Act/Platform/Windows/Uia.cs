@@ -196,6 +196,8 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
         return true;
     }
 
+    public (int X, int Y)? ClickPoint => uia.Run(() => Raw.TryGetClickablePoint(out var p) ? (p.X, p.Y) : ((int, int)?)null);
+
     public ExpandValue? ExpandState => uia.Run(() => Raw.Patterns.ExpandCollapse.PatternOrDefault?.ExpandCollapseState.ValueOrDefault) switch
     {
         null => null,

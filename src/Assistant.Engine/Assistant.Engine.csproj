@@ -36,6 +36,7 @@
     <InternalsVisibleTo Include="Assistant.Voice.Tests" />
     <!-- An engine with made-up parts, for the tests of the app. The app itself uses only the public part. -->
     <InternalsVisibleTo Include="Assistant.App.Tests" />
+    <InternalsVisibleTo Include="Assistant.RealRun" />
   </ItemGroup>
 
   <ItemGroup>

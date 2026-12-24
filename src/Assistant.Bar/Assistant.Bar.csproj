@@ -13,6 +13,7 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <InternalsVisibleTo Include="Assistant.App.Tests" />
+    <InternalsVisibleTo Include="Assistant.RealRun" />
   </ItemGroup>
 
   <ItemGroup>

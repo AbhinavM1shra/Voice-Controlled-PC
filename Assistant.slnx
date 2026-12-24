@@ -32,5 +32,7 @@
     <Project Path="tests/Assistant.Voice.Tests/Assistant.Voice.Tests.csproj" />
     <Project Path="tests/VoicePc.Tests/VoicePc.Tests.csproj" />
     <Project Path="tests/Assistant.App.Tests/Assistant.App.Tests.csproj" />
+    <Project Path="tests/Assistant.TestWindow/Assistant.TestWindow.csproj" />
+    <Project Path="tests/Assistant.RealRun/Assistant.RealRun.csproj" />
   </Folder>
 </Solution>

@@ -62,6 +62,27 @@ public sealed class PlayedFilesTests : IDisposable
         Assert.Null(PlayedFiles.Open(Path.Combine(_folder, "missing.wav")));
     }
 
+    /// <summary>A test says one thing, looks what has happened, and then says the next.</summary>
+    [Fact]
+    public void Files_that_come_later_are_heard_when_they_are_there()
+    {
+        var list = PlayedFiles.Following(_folder);
+        Save("old.txt", 0.1f);
+        Assert.True(list.IsDone);
+        using var microphone = list.AsMicrophone();
+        var heard = new ConcurrentQueue<string>();
+        list.Plays += (file, ended) => { if (ended) heard.Enqueue(Path.GetFileName(file)); };
+        microphone.Start();
+        foreach (var (name, count) in new[] { ("1.wav", 1), ("2.wav", 2) })
+        {
+            Save(name, 0.2f, 0.1);
+            Assert.True(SpinWait.SpinUntil(() => heard.Count == count, TimeSpan.FromSeconds(20)));
+        }
+        microphone.Stop();
+        Assert.Equal(["1.wav", "2.wav"], heard);
+        Assert.Equal(2, list.Played);
+    }
+
     private static PlayedFiles Fast(PlayedFiles list) => new(list.Files, list.Round) { Speed = 100, Between = TimeSpan.FromMilliseconds(500) };
 
     // What came, with the same loudness only once.

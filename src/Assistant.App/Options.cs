@@ -20,8 +20,10 @@ namespace Assistant.App;
 /// <param name="UpdatesFrom">--updates-from: a folder on this PC to take new versions from, to try that. Only an installed copy can.</param>
 /// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
 /// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
+/// <param name="PlayNew">--play-new: --play names a folder, and it hears what comes into it from now on.</param>
+/// <param name="OnlyIn">--only-in: it really clicks and types, but only in the windows of this process, and ends when another window comes to the front or somebody uses the PC. For tests, only in a Debug build, with --play and --user-folder.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, string? Only = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, string? Only = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, bool PlayNew = false, string? OnlyIn = null, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
@@ -58,6 +60,9 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, s
 #if DEBUG
                 case "--play-round":
                     options = options with { PlayRound = true };
+                    continue;
+                case "--play-new":
+                    options = options with { PlayNew = true };
                     continue;
 #endif
                 case "--beside":
@@ -104,8 +109,11 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, s
                 case "--play" when value is not null:
                     options = options with { Play = value };
                     break;
-                case "--play":
-                    return new Options(Error: "--play needs a value.");
+                case "--only-in" when value is { Length: > 0 }:
+                    options = options with { OnlyIn = value };
+                    break;
+                case "--play" or "--only-in":
+                    return new Options(Error: $"{option} needs a value.");
 #endif
                 case "--only" when value is not null:
                     options = options with { Only = value };
@@ -121,6 +129,9 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, s
                     return new Options(Error: $"Unknown option \"{option}\".");
             }
         }
+        // It must not hear the room, and not write to the user's own words.
+        if (options is { OnlyIn: not null } and not { Play: not null, UserFolder: not null }) return new Options(Error: "--only-in needs --play and --user-folder.");
+        if (options is { PlayNew: true, Play: null } or { PlayNew: true, PlayRound: true }) return new Options(Error: "--play-new needs --play with a folder, and not --play-round.");
         // Two copies that act, or that write the same files, would get in each other's way.
         return options is { Beside: true } and not { NoAct: true, UserFolder: not null } ? new Options(Error: "--beside needs --no-act and --user-folder.") : options;
     }

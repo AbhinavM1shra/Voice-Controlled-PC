@@ -47,7 +47,7 @@ public static class Startup
             }
             if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
             voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside, updates,
-                new OwnBar(settings.Start));
+                new OwnBar(settings.Start), options.PlayNew, options.OnlyIn);
             if (voice.WhyNot is { } why)
             {
                 copy?.Dispose();
@@ -88,6 +88,11 @@ public static class Startup
         if (options.InBackground) live.StartInBackground();
         else live.Open();
         app.Run();
+        if (voice!.WhyStopped is { } broke)
+        {
+            Say($"Stopped: {broke}.");
+            Environment.Exit(3);
+        }
         // Also when something in the engine has left a thread behind.
         Environment.Exit(0);
         return 0;

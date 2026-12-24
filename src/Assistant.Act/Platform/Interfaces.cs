@@ -48,6 +48,9 @@ public interface IUiElement
     /// <summary>Clicks its clickable point with the mouse. False: it has none (off screen).</summary>
     bool TryClick();
 
+    /// <summary>Where <see cref="TryClick"/> clicks, in pixels of the screen; null: nowhere, or it can't say.</summary>
+    (int X, int Y)? ClickPoint => null;
+
     /// <summary>Null: no ExpandCollapse pattern.</summary>
     ExpandValue? ExpandState { get; }
     void Expand();

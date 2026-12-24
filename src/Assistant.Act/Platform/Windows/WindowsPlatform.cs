@@ -11,7 +11,8 @@ public sealed class WindowsPlatform : IDisposable
     private readonly NumberOverlay _overlay;
 
     /// <param name="host">The program this runs in, when its own windows can be used by voice.</param>
-    public WindowsPlatform(ActTimings? timings = null, HostProgram? host = null)
+    /// <param name="onlyIn">For tests: the name of the only process that anything may be done to; null: all.</param>
+    public WindowsPlatform(ActTimings? timings = null, HostProgram? host = null, string? onlyIn = null)
     {
         _uia = new UiaThread(uiaTimeout: TimeSpan.FromSeconds(2), callWait: TimeSpan.FromSeconds(5));
         var actTimings = timings ?? new ActTimings();
@@ -23,9 +24,15 @@ public sealed class WindowsPlatform : IDisposable
             Pointer = new Win32Pointer(),
             Grid = new MouseGrid(),
         };
+        if (onlyIn is null) return;
+        Fence = new Fence(onlyIn, Platform.Windows);
+        Platform = Fence.Around(Platform);
     }
 
     public ActPlatform Platform { get; }
+
+    /// <summary>For tests: what keeps everything inside one program; null: nothing does.</summary>
+    public Fence? Fence { get; }
 
     /// <summary>The UI Automation thread, for <see cref="LiveScreenModel"/>.</summary>
     internal UiaThread Uia => _uia;

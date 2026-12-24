@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A window of our own for tests/Assistant.RealRun, which really clicks and types (24 Dec 2026). It is never shipped, it opens no file, and nothing
+       refers to it. The name of its process is what the app's - -only-in gets, so no other program may have it. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+    <ApplicationManifest>..\..\src\Assistant.App\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+</Project>

@@ -25,6 +25,13 @@ public class ScreenTests
         Assert.Equal(new Options(NoAct: true, NoModelServer: true), Options.Parse(["--no-act", "--no-slm-start"]));
         Assert.Equal(new Options(SkipSetUp: true, InBackground: true), Options.Parse(["--skip-set-up", "--in-background"]));
         // Two copies at once only for tests, and models only from this PC.
+        // It really clicks and types, so never with the microphone or the user's own files.
+        Assert.NotNull(Options.Parse(["--only-in", "Test"]).Error);
+        Assert.NotNull(Options.Parse(["--only-in", "Test", "--play", "x"]).Error);
+        Assert.NotNull(Options.Parse(["--only-in", "Test", "--user-folder", "x"]).Error);
+        Assert.NotNull(Options.Parse(["--play", "x", "--user-folder", "x", "--only-in"]).Error);
+        Assert.NotNull(Options.Parse(["--play-new"]).Error);
+        Assert.Equal(new Options(OnlyIn: "Test", Play: "x", PlayNew: true, UserFolder: "y"), Options.Parse(["--only-in", "Test", "--play", "x", "--play-new", "--user-folder", "y"]));
         Assert.NotNull(Options.Parse(["--beside"]).Error);
         Assert.NotNull(Options.Parse(["--beside", "--no-act"]).Error);
         Assert.Equal(new Options(NoAct: true, UserFolder: "x", Beside: true), Options.Parse(["--beside", "--no-act", "--user-folder", "x"]));

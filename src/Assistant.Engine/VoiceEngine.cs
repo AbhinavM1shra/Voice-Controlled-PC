@@ -112,6 +112,9 @@ public sealed record EngineHost
     /// <summary>The program's own status bar; null: the engine opens the partner's, as in the console.</summary>
     public IHostBar? Bar { get; init; }
 
+    /// <summary>For tests that act in one program only (<see cref="VoiceOptions.OnlyIn"/>): why nothing is done any more. Called once, from any thread.</summary>
+    public Action<string>? FenceBroke { get; init; }
+
     /// <summary>How that looks now: asked each time something is drawn, on a thread of its own; null: as in the console.</summary>
     public Func<HostOverlay?>? Overlay { get; init; }
 
@@ -637,6 +640,12 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     void IBarOwner.Print(string line) => Print(line);
 
     /// <summary>The microphone's state: no sound is a problem to show, not a reason to stop, because it comes back by itself.</summary>
+    internal void OnFence(string why)
+    {
+        Print($"  ! Stopped: {why}. Nothing more is clicked or typed.");
+        Host.FenceBroke?.Invoke(why);
+    }
+
     internal void OnMicrophone(EngineProblem? problem)
     {
         lock (_gate)

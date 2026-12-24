@@ -23,6 +23,8 @@
     <!-- The WPF SDK leaves System.IO out of the implicit usings (its Path clashes with System.Windows.Shapes.Path). -->
     <Using Include="System.IO" />
     <InternalsVisibleTo Include="Assistant.App.Tests" />
+    <!-- tests/Assistant.RealRun: it really clicks and types, in a window of our own. -->
+    <InternalsVisibleTo Include="Assistant.RealRun" />
   </ItemGroup>
 
   <ItemGroup>

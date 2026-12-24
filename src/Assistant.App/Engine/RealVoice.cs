@@ -40,6 +40,12 @@ internal sealed class RealVoice : IVoice
     private bool _stopping;
     private string? NothingToPlay { get; init; }
 
+    /// <summary>The recordings that it hears instead of the microphone; null: the microphone.</summary>
+    public PlayedFiles? Played { get; private init; }
+
+    /// <summary>A test that acts in one program only has ended, and this is why; null: it has not.</summary>
+    public string? WhyStopped { get; private set; }
+
     /// <param name="make">Makes an engine with these settings, which prints to what it is given. An engine starts once, so each start needs a new one.</param>
     /// <param name="turn">Keeps it apart from the voice console, and from a copy of the app that is still stopping. Null in tests.</param>
     /// <param name="files">What the user has added and taught, for each engine and for our pages. Null in tests: only in memory.</param>
@@ -74,9 +80,11 @@ internal sealed class RealVoice : IVoice
     /// <param name="folder">Where the user's own files are.</param>
     /// <param name="updates">New versions; null: this copy is not installed.</param>
     /// <param name="bar">The app's own status bar; null: the engine opens the partner's.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false, IUpdates? updates = null, OwnBar? bar = null)
+    /// <param name="playNew"><paramref name="play"/> is a folder, and it hears what comes into it. For tests.</param>
+    /// <param name="onlyIn">It acts only in the windows of this process, and the app ends when it would act anywhere else. For tests.</param>
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false, IUpdates? updates = null, OwnBar? bar = null, bool playNew = false, string? onlyIn = null)
     {
-        var played = play is null ? null : PlayedFiles.Open(play, playRound);
+        var played = play is null ? null : playNew ? PlayedFiles.Following(play) : PlayedFiles.Open(play, playRound);
         RealVoice voice = null!;
         // Made on the thread of our windows.
         var ours = Dispatcher.CurrentDispatcher;
@@ -86,7 +94,11 @@ internal sealed class RealVoice : IVoice
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
         // One for all engines, so that the panel keeps its words when voice control starts again. Without our bar there is no panel.
         var dictated = bar is null ? null : new DictatedText(files);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._overlay, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared), dictated), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._overlay, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared), dictated, onlyIn, why =>
+        {
+            voice.WhyStopped = why;
+            voice.QuitAsked?.Invoke();
+        }), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             Bar = bar,
             Panel = dictated is null || bar is null ? null : new OwnPanel(dictated, bar),
@@ -100,13 +112,14 @@ internal sealed class RealVoice : IVoice
             Disk = () => store.Disk,
             Errors = new ErrorList(folder),
             Acts = act,
+            Played = played,
             NothingToPlay = play is not null && played is null ? $"There is no .wav file at {Path.GetFullPath(play)}." : null,
         };
         store.FilesChanged += voice.OnModels;
         return voice;
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostOverlay?>? overlay, UserFiles files, PlayedFiles? played, ModelPlaces? models = null, DictatedText? dictated = null)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostOverlay?>? overlay, UserFiles files, PlayedFiles? played, ModelPlaces? models = null, DictatedText? dictated = null, string? onlyIn = null, Action<string>? fenceBroke = null)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -117,8 +130,8 @@ internal sealed class RealVoice : IVoice
         // Without its models it can't start; it does when they have arrived.
         if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
-        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
-            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Overlay = overlay, Dictated = dictated });
+        var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, OnlyIn = onlyIn, TalkKey = s.TalkKey,
+            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Overlay = overlay, Dictated = dictated, FenceBroke = fenceBroke });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);

@@ -18,7 +18,8 @@ powershell -ExecutionPolicy Bypass -File scripts\app.ps1
 | `--no-slm-start` | It doesn't start the model server for longer requests |
 | `--settings <file>` | It keeps the settings in this file, and not in yours |
 | `--user-folder <folder>` | It keeps the settings and all your files (below) in this folder. Use it for tests |
-| `--play <file or folder>` | Only in a Debug build: it hears these .wav files instead of the microphone, one after the other, and stays open. Everything else is as always, so turn hands-free on, or hold the talk key. With `--play-round` it begins again after the last one |
+| `--play <file or folder>` | Only in a Debug build: it hears these .wav files instead of the microphone, one after the other, and stays open. Everything else is as always, so turn hands-free on, or hold the talk key. With `--play-round` it begins again after the last one. With `--play-new` the value is a folder, and it hears each file that comes into it |
+| `--only-in <process>` | Only in a Debug build, with `--play` and `--user-folder`: it really clicks and types, but only in the windows of this program. As soon as another window is in front, or somebody uses the mouse or the keyboard, it does nothing more and ends. `tests/Assistant.RealRun` uses it |
 | `--skip-set-up` | Set-up doesn't open by itself, also when it was never finished |
 | `--in-background` | No window, only the icon near the clock. Windows starts an installed copy this way |
 | `--beside` | For tests, with `--no-act` and `--user-folder`: it starts although another copy runs |

@@ -85,16 +85,18 @@ internal sealed class EngineParts
         var assist = LanguageAssist.Create(data.Config.Slm);
         started.Add("model client", assist as IDisposable);
         started.Starting = EngineProblemKind.Other;
-        var windows = started.Add("windows", new WindowsPlatform(host: program));
+        var windows = started.Add("windows", new WindowsPlatform(host: program, onlyIn: options.OnlyIn));
+        var fence = windows.Fence;
+        if (fence is not null) fence.Broke += engine.OnFence;
         if (engine.Host.Overlay is { } overlay)
             windows.Overlay.Look = () => overlay() is { } look ? new NumbersLook(System.Drawing.Color.FromArgb(unchecked((int)look.Line)), System.Drawing.Color.FromArgb(unchecked((int)look.OnLine)), look.NumberFont) : null;
         var screen = new LiveScreenModel(windows, clock);
-        var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
+        var capabilities = fence is null ? Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input) : Assistant.Act.Platform.Fence.Capabilities;
         var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
         // Phase 1 (17 Dec 2026, act.check_keys, off by default): press_keys reads the screen before and after.
         // 20 Dec 2026 (understand.yaml dictation): long text is pasted, never at the desktop, and into the window spoken at.
         var dictation = data.Config.Dictation;
-        var insertion = new Assistant.Act.Platform.TextInsertion(new Win32Clipboard())
+        var insertion = new Assistant.Act.Platform.TextInsertion(fence?.Around(new Win32Clipboard()) ?? new Win32Clipboard())
         {
             Paste = dictation.Paste,
             PasteOverChars = dictation.PasteOverChars,
@@ -291,7 +293,7 @@ internal sealed class EngineParts
         // Vision lane: the camera hotkey (gesture.hotkey, Ctrl+Alt+X), with --gesture only.
         var cameraHotkey = started.Add("camera hotkey", vision is null ? null : MarkHotkey.Register(Hotkey.Parse(vision.Config.Hotkey), () => vision.HotkeyPressed()));
         // 20 Dec 2026: other apps' sound goes down while the user speaks. Never for a replayed file.
-        var quietAudio = started.Add("other apps' sound", options.WavPath is not null || QuietAudioWhileSpeaking.IsOff(dictation) ? null
+        var quietAudio = started.Add("other apps' sound", options.WavPath is not null || fence is not null || QuietAudioWhileSpeaking.IsOff(dictation) ? null
             : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), files.In(QuietAudioWhileSpeaking.JournalName), why => print($"  (other apps' sound: {why})")));
         if (quietAudio is not null) speech.OnEvent += quietAudio.On;
         foreach (var note in speech.Notes) print($"  {note}");

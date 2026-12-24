@@ -558,6 +558,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>The physical keyboard (through the talk-key hook) and a mouse hook feed the takeover watch.</summary>
     private void StartTakeoverWatch()
     {
+        if (_windows.Fence is { } fence) _speech.OnUserKey += () => fence.Break("somebody uses the keyboard");
         if (_takeover is null) return;
         _takeover.TookOver += why => _ = Task.Run(() => TookOverAsync(why));
         _speech.OnUserKey += () => _takeover.OnKey(injected: false);
@@ -565,6 +566,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             _mouseHook = new LowLevelMouseHook(e =>
             {
+                SeePerson(e);
                 if (!_takeover.Armed) return;
                 if (e.Kind == MouseHookKind.Move) _takeover.OnMouseMove(e.Dx, e.Dy, e.Injected);
                 else _takeover.OnMouseButton(e.Injected);
@@ -574,7 +576,19 @@ public sealed partial class VoiceSession : IAsyncDisposable
         catch (Exception e)
         {
             Print($"  (no mouse hook, {e.Message}: only the keyboard stops an action you take over)");
+            _windows.Fence?.Break("it can't be seen whether somebody uses the mouse");
         }
+    }
+
+    private int _personMoved;
+
+    /// <summary>For tests that really act (<see cref="Assistant.Act.Platform.Fence"/>): as soon as a person uses the mouse, nothing more is done. The hook must not wait.</summary>
+    private void SeePerson(MouseHookEvent e)
+    {
+        const int Shakes = 8; // pixels: a mouse on a table that somebody touched
+        if (_windows.Fence is not { Broken: null } fence || e.Injected) return;
+        if (e.Kind == MouseHookKind.Move && Interlocked.Add(ref _personMoved, Math.Abs(e.Dx) + Math.Abs(e.Dy)) <= Shakes) return;
+        ThreadPool.QueueUserWorkItem(_ => fence.Break("somebody uses the mouse"));
     }
 
     /// <summary>
@@ -1297,14 +1311,19 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>Not in practice; null: it is done. The last look before anything is sent to Block 8.</summary>
     private string? NotInPractice(Intent intent)
     {
-        if (Practice is null) return null;
+        var fence = _windows.Fence;
+        if (Practice is null && fence is null) return null;
         var windows = _windows.Platform.Windows;
         var pointIsOurs = intent.Args["x"] is not JsonValue atX || intent.Args["y"] is not JsonValue atY || !atX.TryGetValue<int>(out var x) || !atY.TryGetValue<int>(out var y)
             || IsOurs(_windows.Platform.Pointer?.WindowAt(x, y) ?? 0);
         var spokenAt = _screen.WindowOf(intent.SnapshotId);
-        return PracticeRules.WhyNot(intent.Action, IsOurs(windows.Foreground()), pointIsOurs, spokenAt == 0 || IsOurs(spokenAt));
+        var inFront = IsOurs(windows.Foreground());
+        var why = PracticeRules.WhyNot(intent.Action, inFront, pointIsOurs, spokenAt == 0 || IsOurs(spokenAt));
+        // A test that really acts ends when it would have acted anywhere else.
+        if (why is not null && !inFront) fence?.WhyNot();
+        return why;
 
-        bool IsOurs(nint window) => window != 0 && windows.ProcessIdOf(window) == Environment.ProcessId;
+        bool IsOurs(nint window) => window != 0 && (fence?.IsInside(window) ?? windows.ProcessIdOf(window) == Environment.ProcessId);
     }
 
     private bool PasswordHasFocus()

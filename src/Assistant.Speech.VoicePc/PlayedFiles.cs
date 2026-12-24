@@ -12,14 +12,25 @@ namespace Assistant.Speech.VoicePc;
 public sealed class PlayedFiles
 {
     private readonly Lock _gate = new();
+    private readonly List<string> _files;
     private int _next;
 
     /// <param name="round">After the last file it begins again with the first.</param>
     public PlayedFiles(IReadOnlyList<string> files, bool round = false)
     {
         if (files.Count == 0) throw new ArgumentException("There is nothing to play.", nameof(files));
-        (Files, Round) = (files, round);
+        (_files, Round) = ([.. files], round);
     }
+
+    private PlayedFiles(string folder) => (_files, _follows, Between) = ([], folder, TimeSpan.FromSeconds(0.5));
+
+    /// <summary>
+    /// What comes into this folder from now on, as soon as it is there: a test says something, looks what happened, and then says the next.
+    /// Move a finished file into it; one that is still being written could be cut off.
+    /// </summary>
+    public static PlayedFiles Following(string folder) => new(Directory.CreateDirectory(folder).FullName);
+
+    private readonly string? _follows;
 
     /// <summary>One .wav file, or all in a folder and the folders in it, by name; null: there are none.</summary>
     public static PlayedFiles? Open(string path, bool round = false)
@@ -30,7 +41,7 @@ public sealed class PlayedFiles
         return files.Count == 0 ? null : new PlayedFiles(files, round);
     }
 
-    public IReadOnlyList<string> Files { get; }
+    public IReadOnlyList<string> Files => _files;
 
     public bool Round { get; }
 
@@ -55,7 +66,14 @@ public sealed class PlayedFiles
     /// <summary>A file begins or has ended. Raised on the thread that plays.</summary>
     public event Action<string, bool>? Plays;
 
-    private string? Next => Round ? Files[_next % Files.Count] : _next < Files.Count ? Files[_next] : null;
+    private string? Next
+    {
+        get
+        {
+            if (_follows is not null && _next == _files.Count) _files.AddRange(Directory.EnumerateFiles(_follows, "*.wav").Except(_files, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
+            return Round ? _files[_next % _files.Count] : _next < _files.Count ? _files[_next] : null;
+        }
+    }
 
     /// <summary>What the engine opens in place of the microphone.</summary>
     public IAudioSource AsMicrophone() => new Source(this);

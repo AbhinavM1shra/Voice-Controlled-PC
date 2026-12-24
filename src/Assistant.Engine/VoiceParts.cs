@@ -23,6 +23,8 @@ public sealed record VoiceOptions
     public string? MicrophoneId { get; init; }
     /// <summary>Recordings in place of the microphone, with the bar, the talk key and everything else; null: the microphone. Only the app's --play has it.</summary>
     public PlayedFiles? Played { get; init; }
+    /// <summary>For tests that really click and type: the name of the only process that it may be done to; null: any. Only the app's --only-in has it.</summary>
+    public string? OnlyIn { get; init; }
     /// <summary>How the user wants dictation typed; null: as data/ says.</summary>
     public DictationChoices? Dictation { get; init; }
     /// <summary>What the user has turned off in the app; null: nothing.</summary>
