@@ -24,5 +24,6 @@ Abhinav needs the commit for this, so it has to be pushed first. The server is s
 
 ## For you to decide
 
-1. **Is the strict "undo" right?** Looser would be: press Ctrl+Z, look what is gone, and bring it back if it was yours.
-2. **Should the app go on offering int4 for PCs with 16 GB?** One answer in three is wrong. I suggest saying so at the download.
+Decided on 25 December: "undo" stays as strict as it is.
+
+1. **Should the app go on offering int4 for PCs with 16 GB?** One answer in three is wrong. I suggest saying so at the download.
