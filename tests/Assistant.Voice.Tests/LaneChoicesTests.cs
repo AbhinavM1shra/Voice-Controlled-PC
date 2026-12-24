@@ -38,6 +38,8 @@ public sealed class LaneChoicesTests : IAsyncLifetime
         var config = data with { Face = data.Face with { QuietAfterInputMs = 0 }, Hands = data.Hands with { QuietAfterInputMs = 0, ZoomApps = ["a", "e", "i", "o", "u"] } };
         var lane = new VisionLane(new GestureFlag(GestureMode.All, false) { Choices = choices }, config, new VisionLog("", "test"), _clock, () => 0, (line, _) =>
         {
+            // The clock here runs fast, so a real click or key of whoever uses the PC meanwhile looks as if it was held for seconds.
+            if (line.StartsWith("Key 0x", StringComparison.Ordinal)) return;
             lock (_said) _said.Add(line);
         }, profile: Path.Combine(_folder, "profile.dat"))
         {

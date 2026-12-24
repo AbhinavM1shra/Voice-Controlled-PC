@@ -108,7 +108,7 @@ public class BarKeeperTests : IBarOwner
         Assert.False(_keeper.IsShown);
 
         using var bus = Ask();
-        await Until(() => _bars.Count == 2 && _bars[1].Posted > 0);
+        await Until(() => _bars.Count == 2 && Shown.Hint is not null); // the mode can come first
         Assert.Equal((NoticeKind.Question, "Close window? Say yes or no."), (Shown.Hint!.Kind, Shown.Hint.Text));
         Assert.InRange(Shown.QuestionLeft.TotalSeconds, 5, 10.01);
         Assert.Contains("came back", _news);
@@ -145,12 +145,12 @@ public class BarKeeperTests : IBarOwner
         Assert.Empty(_bars);
 
         _feed.Warn(4, "Not run: Chrome is still in front.");
-        await Until(() => _bars.Count == 1 && _bars[0].Posted > 0);
+        await Until(() => _bars.Count == 1 && Shown.Hint is not null); // the mode comes first
         Assert.Equal("Not run: Chrome is still in front.", Shown.Hint!.Text);
 
         _keeper.Hide();
         Plan(5, PlanOutcome.Failed, "Click Send: not found");
-        await Until(() => _bars.Count == 2 && _bars[1].Posted > 0);
+        await Until(() => _bars.Count == 2 && Shown.Result is not null);
         Assert.Equal((ResultKind.Failure, "Click Send: not found"), (Shown.Result!.Kind, Shown.Result.Text));
     }
 

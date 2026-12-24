@@ -184,7 +184,7 @@ internal sealed class EngineParts
 
         // Block 11: the partner's status bar, in this process on its own UI thread (never for a replayed
         // file). BarFeed turns our path into his events; his buttons come back as Block 8 intents.
-        var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) { NoDictation = data.Config.Dictation.IsOff } : null;
+        var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) { NoDictation = data.Config.Dictation.IsOff, FollowsFocus = BarFeed.SaysItFollows(options, data) } : null;
         // Feedback experiment 1 (--feedback only): its own log of the words dictated and what the tester does to them.
         var feedback = FeedbackLog.For(options, data.Config.Feedback, clock);
         // ... and where each dictation landed in the document (UI Automation's text pattern), read every 300 ms.
@@ -232,7 +232,7 @@ internal sealed class EngineParts
             // "Right Shift" in the app, "RightShift" in the console as always.
             TalkKeyName = engine.Host.Window is null ? speech.TalkKeyName : engine.TalkKeyName,
             StartMode = mode?.Mode ?? global::VoicePc.RecognitionMode.Command,
-            FollowsFocus = mode is not { Policy: global::VoicePc.Routing.ModePolicy.Manual },
+            FollowsFocus = feed.FollowsFocus && mode is not { Policy: global::VoicePc.Routing.ModePolicy.Manual },
             OnStop = () => { _ = session.StopPressedAsync(); },
             // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
             OnAnswer = session.AnswerPressed,

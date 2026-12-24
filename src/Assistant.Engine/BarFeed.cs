@@ -88,10 +88,19 @@ public sealed class BarFeed(AppClock clock)
         var shown = SpeechMapping.RecognitionModeOf(mode);
         lock (_lock)
         {
-            Emit(new RoutingModeChanged(Now(), shown, chosen ? ModePolicy.Manual : ModePolicy.Auto,
-                shown is RecognitionMode.Sleep or RecognitionMode.Spelling ? RecognitionMode.Command : shown, chosen ? "chosen" : "focus"));
+            Emit(new RoutingModeChanged(Now(), shown, chosen || !FollowsFocus ? ModePolicy.Manual : ModePolicy.Auto,
+                shown is RecognitionMode.Sleep or RecognitionMode.Spelling ? RecognitionMode.Command : shown, chosen ? "chosen" : FollowsFocus ? "focus" : "default"));
         }
     }
+
+    /// <summary>
+    /// False: only the user changes the mode, and a text box doesn't (the app, without "Start by itself in a text box"). The bar then
+    /// says "fixed" and not "follows focus", and a click on its mode goes from one to the other.
+    /// </summary>
+    public bool FollowsFocus { get; init; } = true;
+
+    /// <summary>What <see cref="FollowsFocus"/> is for these options. The console's bar always said that it follows, and still does.</summary>
+    internal static bool SaysItFollows(VoiceOptions options, Assistant.Understand.UnderstandData data) => options.Dictation is null || data.Config.Routing.ModeFollowsFocus;
 
     /// <summary>Nothing is typed by voice, so nothing offers it.</summary>
     public bool NoDictation { get; init; }

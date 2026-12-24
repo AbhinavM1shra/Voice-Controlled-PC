@@ -82,6 +82,44 @@ public class Block11BarTests
         Assert.Equal(shown, model.Snapshot(Now).Mode);
     }
 
+    /// <summary>Without "Start by itself in a text box" only the user changes the mode, so the bar's tip must not say that it follows focus.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_bar_says_that_the_mode_follows_focus_only_when_it_does(bool follows)
+    {
+        var feed = new BarFeed(new AppClock(TimeSpan.FromSeconds(50))) { FollowsFocus = follows };
+        var model = new FeedbackModel(followsFocus: follows);
+        var said = new List<string?>();
+        feed.Published += e => said.AddRange(model.Apply(e, Now).Select(c => c.Announcement));
+
+        feed.ModeChanged(Mode.Command, chosen: false);
+        Assert.Equal((RecognitionMode.Command, follows), (model.Snapshot(Now).Mode, model.Snapshot(Now).FollowsFocus));
+        feed.ModeChanged(Mode.Dictation, chosen: true); // "dictation mode": it stays, either way
+        Assert.False(model.Snapshot(Now).FollowsFocus);
+        Assert.Equal(["Dictation mode"], said);
+        // "Default mode", or a click on the bar's mode. It is news for a screen reader when it was the user, and not a text box.
+        feed.ModeChanged(Mode.Command, chosen: false);
+        Assert.Equal((RecognitionMode.Command, follows), (model.Snapshot(Now).Mode, model.Snapshot(Now).FollowsFocus));
+        Assert.Equal(follows ? ["Dictation mode"] : ["Dictation mode", "Command mode"], said);
+    }
+
+    [Fact]
+    public void Only_the_app_tells_the_bar_that_the_mode_is_fixed()
+    {
+        Assert.True(Follows(null, null)); // the console, as always
+        Assert.False(Follows(false, null));
+        Assert.True(Follows(true, null));
+        Assert.False(Follows(true, new FeatureChoices(Dictation: false))); // then no text box starts it
+
+        static bool Follows(bool? startsInTextBoxes, FeatureChoices? features)
+        {
+            var options = VoiceOptions.Parse([]) with { Dictation = startsInTextBoxes is { } starts ? new DictationChoices(true, false, false, true) { StartsInTextBoxes = starts } : null, Features = features };
+            var data = options.Dictation?.In(Data) ?? Data;
+            return BarFeed.SaysItFollows(options, features?.In(data) ?? data);
+        }
+    }
+
     [Fact]
     public void A_refused_action_is_a_warning_on_the_bar()
     {
