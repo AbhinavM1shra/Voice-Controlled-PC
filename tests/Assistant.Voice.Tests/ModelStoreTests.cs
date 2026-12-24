@@ -225,24 +225,23 @@ public sealed class ModelStoreTests : IDisposable
         Assert.Equal(Path.Combine(_own, "repository"), AppFolders.FindRepository(published));
         File.WriteAllText(Path.Combine(published, AppFolders.InstalledMark), "");
         Assert.Null(AppFolders.FindRepository(published));
-        Assert.Equal(Path.Combine("C:\\own", "models"), AppFolders.ModelsIn("C:\\own", repository: null, isDefault: true));
-        Assert.Equal(Path.Combine("C:\\repo", "models"), AppFolders.ModelsIn("C:\\own", "C:\\repo", isDefault: true));
-        // For tests: the repository's own models stay as they are.
-        Assert.Equal(Path.Combine("C:\\test", "models"), AppFolders.ModelsIn("C:\\test", "C:\\repo", isDefault: false));
     }
 
     [Fact]
     public async Task The_engine_gets_the_folder_of_each_kind_of_model()
     {
         await using var store = New();
-        Assert.Equal(new ModelPlaces(Models, null, Path.Combine(_own, "cache", "vision"), null), ModelPlaces.Of(store.Disk, _own));
+        Assert.Equal(new ModelPlaces(Models, null, Path.Combine(_own, "cache", "vision"), null), ModelPlaces.Of(store.Disk, Path.Combine(_own, "cache"), isShared: true));
         store.Get(Camera);
         store.Get(Smaller);
         await Until(() => store.Of(Camera).IsOurs && store.Of(Smaller).IsOurs);
-        Assert.Equal(new ModelPlaces(Models, Path.Combine(Models, "vision"), Path.Combine(_own, "cache", "vision"), Models), ModelPlaces.Of(store.Disk, _own));
+        Assert.Equal(new ModelPlaces(Models, Path.Combine(Models, "vision"), Path.Combine(_own, "cache", "vision"), Models), ModelPlaces.Of(store.Disk, Path.Combine(_own, "cache"), isShared: true));
         // As in the repository, where the console has made one.
         Directory.CreateDirectory(Path.Combine(Models, "vision", "cache"));
-        Assert.Equal(Path.Combine(Models, "vision", "cache"), ModelPlaces.Of(store.Disk, _own).CameraCache);
+        Assert.Equal(Path.Combine(Models, "vision", "cache"), ModelPlaces.Of(store.Disk, Path.Combine(_own, "cache"), isShared: true).CameraCache);
+        // An installed copy writes nothing next to the models: they can be in its program folder, or on a stick.
+        var alone = ModelPlaces.Of(store.Disk, Path.Combine(_own, "cache"), isShared: false);
+        Assert.Equal((Path.Combine(_own, "cache", "vision"), Path.Combine(_own, "cache", "requests")), (alone.CameraCache, alone.LanguageCache));
     }
 
     // ---- The model server's port ------------------------------------------------------------------------

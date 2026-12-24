@@ -352,9 +352,9 @@ internal sealed class EngineParts
             if (why is null && options.ModelServerWhenWanted && !engine.LongerRequests)
             {
                 why = "longer requests are off";
-                late = started.Add("late model server", new LateModelServer(() => Announced(SlmServer.TryStart(assist, data.Config.Slm, out _, models: options.Models?.Language))));
+                late = started.Add("late model server", new LateModelServer(() => Announced(SlmServer.TryStart(assist, data.Config.Slm, out _, models: options.Models?.Language, cache: options.Models?.LanguageCache))));
             }
-            var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why, models: options.Models?.Language) : null;
+            var server = why is null ? SlmServer.TryStart(assist, data.Config.Slm, out why, models: options.Models?.Language, cache: options.Models?.LanguageCache) : null;
             if (Announced(server) is not null) return server;
             print($"  Block 6b model: {slm.Status()}");
             print($"    Not answering, and not started ({why}): a command the grammar does not know gets no second try.");

@@ -82,6 +82,19 @@ internal static class ScreenList
         SetUp("set-up-problems/08-microphone-blocked"),
         SetUp("set-up-problems/09-camera-covered"),
         SetUp("set-up-problems/10-blocked-by-your-company"),
+
+        Update("updates/01-update-ready"),
+        Update("updates/02-updating"),
+        Update("updates/03-whats-new"),
+        Update("updates/04-better-model-ready"),
+        Update("updates/05-still-downloading"),
+        Update("updates/06-couldnt-check-for-updates"),
+        Update("updates/07-update-went-wrong"),
+        Update("updates/08-message-from-the-developers"),
+        Update("updates/09-feature-not-installed"),
+        Update("updates/10-free-up-space"),
+        Update("updates/11-send-a-report"),
+        Update("updates/12-remove-voice-control"),
     ];
 
     /// <summary>The screen with this name; null when there is none. Capitals and a file ending don't matter.</summary>
@@ -98,6 +111,8 @@ internal static class ScreenList
     private static Screen Sheet(string name, double width, double height, Func<FrameworkElement>? draw) => new("controls/" + name, width, height, draw);
 
     private static Screen Main(string name) => new(name, 1280, 800, () => new MainView(name));
+
+    private static Screen Update(string name, Func<FrameworkElement>? draw = null) => new(name, 1440, 900, draw);
 
     private static Screen SetUp(string name) => new(name, 960, 760, () => new SetUpView(name));
 }

@@ -20,7 +20,7 @@ internal interface IStartUp
 /// <summary>Windows' own list of programs.</summary>
 internal sealed class RealStartUp(StartWithWindows? start = null) : IStartUp
 {
-    private readonly StartWithWindows _start = start ?? StartWithWindows.OfThisProgram();
+    private readonly StartWithWindows _start = start ?? StartWithWindows.OfThisProgram(AppInfo.Id);
 
     public bool CanChange => _start.Now != StartState.NotThisCopy;
 

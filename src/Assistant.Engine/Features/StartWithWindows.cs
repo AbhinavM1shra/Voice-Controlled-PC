@@ -30,22 +30,21 @@ public enum StartState
 
 /// <summary>Starts the app when the user signs in to Windows, near the clock and without a window. Only for an installed copy.</summary>
 /// <param name="program">The app's own .exe file; null: this copy can't be started so.</param>
-public sealed class StartWithWindows(IStartList list, string? program)
+/// <param name="id">The app's ID, which is its name in Windows' list. It stays the same when the app gets another name.</param>
+public sealed class StartWithWindows(IStartList list, string? program, string id)
 {
-    /// <summary>The app's name in Windows' list. It stays the same when the app gets another name.</summary>
-    public const string Name = "VoiceAccess";
 
     /// <summary>The option it starts with then.</summary>
     public const string Option = "--in-background";
 
     /// <summary>For this program: only an installed copy has a place that stays.</summary>
-    public static StartWithWindows OfThisProgram() => new(new RegistryStartList(), AppFolders.IsInstalled ? Environment.ProcessPath : null);
+    public static StartWithWindows OfThisProgram(string id) => new(new RegistryStartList(), AppFolders.IsInstalled ? Environment.ProcessPath : null, id);
 
     private string Command => $"\"{program}\" {Option}";
 
     public StartState Now => program is null ? StartState.NotThisCopy
-        : list.Get(Name) is not { } command || !command.Equals(Command, StringComparison.OrdinalIgnoreCase) ? StartState.Off // or an older copy in another place
-        : list.IsTurnedOffInWindows(Name) ? StartState.TurnedOffInWindows : StartState.On;
+        : list.Get(id) is not { } command || !command.Equals(Command, StringComparison.OrdinalIgnoreCase) ? StartState.Off // or an older copy in another place
+        : list.IsTurnedOffInWindows(id) ? StartState.TurnedOffInWindows : StartState.On;
 
     /// <summary>Null: done; or why not, for the user.</summary>
     public string? Set(bool on)
@@ -53,8 +52,8 @@ public sealed class StartWithWindows(IStartList list, string? program)
         if (program is null) return "Only an installed copy can start with Windows.";
         try
         {
-            if (on) list.Set(Name, Command);
-            else list.Delete(Name);
+            if (on) list.Set(id, Command);
+            else list.Delete(id);
             return null;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)

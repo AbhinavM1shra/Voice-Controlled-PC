@@ -15,8 +15,14 @@ public sealed class UserFile(string path)
 
     public string Path { get; } = path;
 
-    /// <summary>%LOCALAPPDATA%\VoiceAccess, where all of them are unless the program was told another folder.</summary>
-    public static string DefaultFolder => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess");
+    /// <summary>In %LOCALAPPDATA%: the folder of the console, and of an app that is built from the repository.</summary>
+    public const string RepositoryFolderName = "VoiceAccess";
+
+    /// <summary>
+    /// Where all of them are unless the program was told another folder: %LOCALAPPDATA%\VoiceAccess. An installed copy of the app sets its own
+    /// folder at its start (AppFolders.Use), so that it never writes to that one.
+    /// </summary>
+    public static string DefaultFolder { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), RepositoryFolderName);
 
     /// <summary>Done when everything asked of <see cref="Write"/> so far is on the disk, or could not be written.</summary>
     public Task Written { get; private set; } = Task.CompletedTask;

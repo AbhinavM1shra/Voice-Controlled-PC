@@ -66,7 +66,7 @@ internal sealed class RealVoice : IVoice
         Now = Look(_engine);
     }
 
-    /// <summary>Call it on the thread of the windows.</summary>
+    /// <summary>Call it on the thread of the windows, and AppFolders.Use before it.</summary>
     /// <param name="act">False: it understands and shows what it would do, and does nothing.</param>
     /// <param name="startModelServer">False: longer requests only work when their model already runs.</param>
     /// <param name="play">A recording, or a folder with some, that it hears instead of the microphone. For tests.</param>
@@ -77,11 +77,11 @@ internal sealed class RealVoice : IVoice
         RealVoice voice = null!;
         // Made on the thread of our windows.
         var ours = Dispatcher.CurrentDispatcher;
-        var window = new HostWindow(AppInfo.Name, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
+        var window = new HostWindow(AppInfo.SpokenName, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
         var files = new UserFiles(folder);
-        AppFolders.Use(folder);
-        var store = new ModelStore(AppFolders.Models, folder, AppFolders.DeveloperModels is { } developer ? [developer] : []);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, AppFolders.Own)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        var places = AppFolders.Now;
+        var store = new ModelStore(places.Models, folder, AppFolders.DeveloperModels is { } developer ? [developer] : []);
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             SettingsFile = settingsFile,
             SetUp = SetUpParts.In(folder, () => store.Disk),

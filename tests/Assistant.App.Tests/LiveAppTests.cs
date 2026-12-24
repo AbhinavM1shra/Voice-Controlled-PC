@@ -34,6 +34,9 @@ public class LiveAppTests
         // While the first one stops, the next one is a copy of its own.
         first.Dispose();
         using var next = OneCopy.First(name);
+        // An installed copy and one from the repository never run together: they want the same talk key. So the name is not the app's ID.
+        Assert.Equal("Assistant.App", typeof(OneCopy).GetMethod(nameof(OneCopy.First))!.GetParameters()[0].DefaultValue);
+        Assert.NotEqual("Assistant.App", AppInfo.Id);
         Assert.NotNull(next);
     }
 

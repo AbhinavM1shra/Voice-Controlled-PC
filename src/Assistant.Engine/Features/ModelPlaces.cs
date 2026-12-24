@@ -11,12 +11,14 @@ namespace Assistant.Voice;
 /// <param name="Camera">The folder with the camera's models.</param>
 /// <param name="CameraCache">Where OpenVINO keeps what it has made of them.</param>
 /// <param name="Language">The folder with "OpenVINO/Qwen3-4B-int8-ov" and the like.</param>
-public sealed record ModelPlaces(string? Speech, string? Camera, string CameraCache, string? Language)
+/// <param name="LanguageCache">Where the model server keeps what it has made of them; null: next to them, as its script has it.</param>
+public sealed record ModelPlaces(string? Speech, string? Camera, string CameraCache, string? Language, string? LanguageCache = null)
 {
-    /// <param name="own">The user's folder, for the cache. Models with a cache next to them, as the console makes it, keep that one: it takes a while to make.</param>
-    public static ModelPlaces Of(PartsOnDisk disk, string own) => new(disk.SpeechFolder ?? disk.Models, disk.CameraFolder,
-        disk.CameraFolder is { } camera && Path.Combine(camera, "cache") is var next && Directory.Exists(next) ? next : Path.Combine(own, "cache", "vision"),
-        disk.LanguageModel is { } model ? Path.GetDirectoryName(Path.GetDirectoryName(model)) : null);
+    /// <param name="cache">The folder for the caches.</param>
+    /// <param name="isShared">Models with a cache next to them, as the console makes it, keep that one: it takes a while to make. False: nothing is ever written next to the models.</param>
+    public static ModelPlaces Of(PartsOnDisk disk, string cache, bool isShared) => new(disk.SpeechFolder ?? disk.Models, disk.CameraFolder,
+        isShared && disk.CameraFolder is { } camera && Path.Combine(camera, "cache") is var next && Directory.Exists(next) ? next : Path.Combine(cache, "vision"),
+        disk.LanguageModel is { } model ? Path.GetDirectoryName(Path.GetDirectoryName(model)) : null, isShared ? null : Path.Combine(cache, "requests"));
 }
 
 /// <summary>The model server's port. When another program has it (24 Dec 2026), the app takes the next free one, and not that program's answers.</summary>

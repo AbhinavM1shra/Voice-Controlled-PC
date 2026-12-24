@@ -31,7 +31,7 @@ public static class Startup
             // Before anything is loaded, so that opening it a second time shows the window at once.
             copy = options.Beside ? null : OneCopy.First();
             if (copy is null && !options.Beside) return 0;
-            var folder = Path.GetFullPath(options.UserFolder ?? SettingsFile.DefaultFolder);
+            var folder = OwnPlaces.Use(options.UserFolder);
             if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
             settings = SettingsFile.Open(options.Settings ?? Path.Combine(folder, SettingsFile.Name));
             voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside);

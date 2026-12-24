@@ -1,6 +1,6 @@
-This is an installed copy of the app. Because this file is here, it keeps everything in one folder of yours:
+This is an installed copy of the app. Because this file is here, it keeps everything in folders of its own:
 
-%LOCALAPPDATA%\VoiceAccess          your settings, words and lists
-%LOCALAPPDATA%\VoiceAccess\models   what it has downloaded
-%LOCALAPPDATA%\VoiceAccess\logs     logs without any words
-%LOCALAPPDATA%\VoiceAccess\cache    made again when it is deleted
+%LOCALAPPDATA%\VoiceControlTestData\user     your settings, words and lists
+%LOCALAPPDATA%\VoiceControlTestData\models   models
+%LOCALAPPDATA%\VoiceControlTestData\logs     logs without any words
+%LOCALAPPDATA%\VoiceControlTestData\cache    made again when it is deleted

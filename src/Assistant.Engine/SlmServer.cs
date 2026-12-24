@@ -49,7 +49,8 @@ public sealed partial class SlmServer : IDisposable
     /// Returns null with the reason when it does not start one.
     /// </summary>
     /// <param name="models">The folder with "OpenVINO/Qwen3-4B-int8-ov"; null: the script looks for it.</param>
-    public static SlmServer? TryStart(ILanguageAssist assist, SlmConfig config, out string why, string? script = null, string? models = null)
+    /// <param name="cache">Where the server keeps what it makes of them; null: next to them.</param>
+    public static SlmServer? TryStart(ILanguageAssist assist, SlmConfig config, out string why, string? script = null, string? models = null, string? cache = null)
     {
         script ??= DefaultScript;
         if (assist is not OpenVinoAssist) { why = "6b is off (slm.enabled: false)"; return null; }
@@ -58,7 +59,7 @@ public sealed partial class SlmServer : IDisposable
         try
         {
             why = "";
-            string[] where = models is null ? [] : ["-Repository", models];
+            string[] where = [.. models is null ? (string[])[] : ["-Repository", models], .. cache is null ? (string[])[] : ["-CacheDir", cache]];
             return Start(script, ["-Port", port.ToString(CultureInfo.InvariantCulture), .. where]);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)

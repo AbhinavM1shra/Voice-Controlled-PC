@@ -1,0 +1,40 @@
+4 Better model ready  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+4 Better model ready [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Notepad [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Notepad" [136,99 48.6x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x48]  row, gap 16, pad 0 16 0 16, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      File [136,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "File" [157.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Edit [216,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Edit" [236.4,142.3 23.2x19.5]  Inter Regular 13, #1b1b1b
+      View [296,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "View" [312.9,142.3 30.1x19.5]  Inter Regular 13, #1b1b1b
+      Bold [376,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Bold" [394.3,142.3 27.4x19.5]  Inter Regular 13, #1b1b1b
+      Italic [456,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Italic" [473.5,142.3 29x19.5]  Inter Regular 13, #1b1b1b
+      List [536,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "List" [557.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Link [616,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Link" [635.3,142.3 25.3x19.5]  Inter Regular 13, #1b1b1b
+    Page [120,176 760x80]  column, gap 10, pad 28, fills width
+      Line [148,204 135.1x24]  row, gap 4, centred across
+        "Agenda for Friday" [148,204 135.1x24]  Inter Regular 16, #1b1b1b
+  Better model ready [490,88 460x172.8]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Words [514,112 412x68.8]  column, gap 4, fills width
+      "Better speech recognition is ready" [514,112 412x27]  Text.Title, Text.Primary, fills width
+      "482 MB. The one you have keeps working until the new one passes its test." [514,143 412x37.8]  Text.Body, Text.Secondary, fills width
+    Buttons [514,196.8 412x40]  row, gap 8, at the end, fills width
+      Button / Later [754.5,196.8 66x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium)
+      Button / Download [828.5,196.8 97.5x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens updates/05-still-downloading
+  State=Ready, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Ready)
+    Microphone [452,24 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [460,32 24x24]  Text.Primary
+    Message [504,25.5 388.6x37.1]  column, gap 2, fills width
+      "Ready" [504,25.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak. Tap it twice for hands-free" [504,46.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [904.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [914.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary

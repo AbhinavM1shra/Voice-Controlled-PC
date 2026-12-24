@@ -28,7 +28,7 @@ public class VisionProfileTests : IDisposable
         Assert.NotNull(loaded);
         Assert.Equal(profile with { Gestures = loaded.Gestures }, loaded);
         Assert.Equal(new GestureRange(0.05, 0.71), loaded.Gestures["raise_eyebrows"]);
-        var bytes = File.ReadAllText(store.Path, System.Text.Encoding.Latin1);
+        var bytes = File.ReadAllText(store.Path!, System.Text.Encoding.Latin1);
         Assert.DoesNotContain("raise_eyebrows", bytes);
         Assert.DoesNotContain("NeutralYaw", bytes);
     }
@@ -38,9 +38,9 @@ public class VisionProfileTests : IDisposable
     {
         var store = new ProfileStore(Path.Combine(_folder, "vision-profile.dat"));
         store.Save(new HeadProfile(0, 0, 15, -15, 10, -10));
-        var bytes = File.ReadAllBytes(store.Path);
+        var bytes = File.ReadAllBytes(store.Path!);
         bytes[^1] ^= 0xFF;
-        File.WriteAllBytes(store.Path, bytes);
+        File.WriteAllBytes(store.Path!, bytes);
         Assert.Null(store.Load());
     }
 }

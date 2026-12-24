@@ -79,13 +79,23 @@ never removed or moved.
 dotnet publish src/Assistant.App -c Release -r win-x64 --self-contained -o C:\somewhere\VoiceControl
 ```
 
-It needs neither .NET nor this folder. The file `installed.txt` next to it says that it is an installed copy: then everything it keeps is in
-`%LOCALAPPDATA%\VoiceAccess`, the models in `models`, the logs in `logs` and what OpenVINO makes of the models in `cache`
-([AppFolders.cs](../Assistant.Engine/Features/AppFolders.cs)). Only such a copy can start with Windows.
+It needs neither .NET nor this folder. The file `installed.txt` next to it says that it is an installed copy. Such a copy has folders of its own,
+named after its ID in [AppInfo.cs](AppInfo.cs), and never uses those of a copy from the repository
+([AppFolders.cs](../Assistant.Engine/Features/AppFolders.cs)):
+
+| Folder in `%LOCALAPPDATA%` | What is in it |
+|---|---|
+| `VoiceControlTest` | The program. Only the installer writes here |
+| `VoiceControlTestData\user` | Your files, as below |
+| `VoiceControlTestData\models` | Models |
+| `VoiceControlTestData\logs`, `cache` | Logs without any words, and what OpenVINO makes of the models |
+
+Only an installed copy can start with Windows. It still never runs together with a copy from the repository or with the voice console: all of them want
+the talk key.
 
 ## Your files
 
-They are all in `%LOCALAPPDATA%\VoiceAccess`, on this PC only, and never in git. The console uses those marked with *, too.
+They are all in `%LOCALAPPDATA%\VoiceAccess` (an installed copy: see above), on this PC only, and never in git. The console uses those marked with *, too.
 
 | File | What is in it |
 |---|---|

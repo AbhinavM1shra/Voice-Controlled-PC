@@ -58,7 +58,8 @@ public partial class WholeTests
     {
         var wrong = new List<string>();
         var (links, later) = (0, 0);
-        foreach (var name in LayoutFile.Names)
+        var built = LayoutFile.Names.Where(n => ScreenList.Find(n)!.IsBuilt).ToList();
+        foreach (var name in built)
         {
             var items = LayoutFile.Read(name).Where(i => i.Rest.Contains("CLICK opens", StringComparison.Ordinal)).ToList();
             if (items.Count == 0) continue;
@@ -77,7 +78,7 @@ public partial class WholeTests
         }
         Assert.Equal([], wrong);
         // As many as the text files have, so none was missed by reading them wrongly.
-        var lines = LayoutFile.Names.SelectMany(n => File.ReadLines(Path.Combine(LayoutFile.Folder, n + ".layout.txt"))).Count(l => l.Contains("CLICK opens", StringComparison.Ordinal));
+        var lines = built.SelectMany(n => File.ReadLines(Path.Combine(LayoutFile.Folder, n + ".layout.txt"))).Count(l => l.Contains("CLICK opens", StringComparison.Ordinal));
         Assert.Equal((lines, 10), (links + later, later));
 
         static string? Going(Stage stage, string name, LayoutItem item, List<string> opened)

@@ -62,7 +62,7 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     public ConnectedSettings? Shown { get; set; }
 
     /// <summary>As in this copy, which is for development.</summary>
-    public IStartUp? StartUp { get; init; } = new RealStartUp(new Voice.StartWithWindows(null!, null));
+    public IStartUp? StartUp { get; init; } = new RealStartUp(new Voice.StartWithWindows(null!, null, AppInfo.Id));
 
     /// <summary>Everything is here, and somebody has added it by hand.</summary>
     public IModels Models { get; init; } = FakeModels.AllByHand();

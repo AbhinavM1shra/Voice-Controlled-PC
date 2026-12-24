@@ -5,18 +5,18 @@ namespace Assistant.Vision;
 
 /// <summary>
 /// The calibration profile on disk (Step 4): head ranges and gesture ranges, numbers only, encrypted with DPAPI for
-/// this Windows user (the folder itself is not encrypted), in %LOCALAPPDATA%\VoiceAccess\vision-profile.dat next to
-/// the personal phrases. A file that does not decrypt or parse is ignored (calibrate again).
+/// this Windows user (the folder itself is not encrypted), in the user's folder next to the personal phrases. A file that does not decrypt
+/// or parse is ignored (calibrate again).
 /// </summary>
-public sealed class ProfileStore(string? path = null)
+/// <param name="path">The file; null: nothing is kept.</param>
+public sealed class ProfileStore(string? path)
 {
     private static readonly byte[] Entropy = "VoicePc vision profile v1"u8.ToArray();
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
     public const string FileName = "vision-profile.dat";
 
-    public string Path { get; } = path ?? System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAccess", FileName);
+    public string? Path { get; } = path;
 
     public HeadProfile? Load()
     {
@@ -34,6 +34,7 @@ public sealed class ProfileStore(string? path = null)
 
     public void Save(HeadProfile profile)
     {
+        if (Path is null) return;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         var secret = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(profile, Json), Entropy, DataProtectionScope.CurrentUser);
         var temp = Path + ".tmp";
