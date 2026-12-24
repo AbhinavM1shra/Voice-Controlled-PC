@@ -13,8 +13,10 @@ namespace Assistant.Voice;
 /// <param name="Language">The folder with "OpenVINO/Qwen3-4B-int8-ov" and the like.</param>
 public sealed record ModelPlaces(string? Speech, string? Camera, string CameraCache, string? Language)
 {
-    /// <param name="missing">The folder to name when there is no speech model.</param>
-    public static ModelPlaces Of(PartsOnDisk disk, string own) => new(disk.SpeechFolder ?? disk.Models, disk.CameraFolder, Path.Combine(own, "cache", "vision"), disk.LanguageModel is { } model ? Path.GetDirectoryName(Path.GetDirectoryName(model)) : null);
+    /// <param name="own">The user's folder, for the cache. Models with a cache next to them, as the console makes it, keep that one: it takes a while to make.</param>
+    public static ModelPlaces Of(PartsOnDisk disk, string own) => new(disk.SpeechFolder ?? disk.Models, disk.CameraFolder,
+        disk.CameraFolder is { } camera && Path.Combine(camera, "cache") is var next && Directory.Exists(next) ? next : Path.Combine(own, "cache", "vision"),
+        disk.LanguageModel is { } model ? Path.GetDirectoryName(Path.GetDirectoryName(model)) : null);
 }
 
 /// <summary>The model server's port. When another program has it (24 Dec 2026), the app takes the next free one, and not that program's answers.</summary>

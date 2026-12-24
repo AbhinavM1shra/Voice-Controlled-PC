@@ -444,4 +444,5 @@ internal class SetUpViewModel : Observable
 }
 
 /// <summary>A line with a tick, or with a warning.</summary>
-internal sealed record Line(string Text, bool IsProblem = false);
+/// <param name="IsWaiting">It is neither: not done yet, and nothing is wrong.</param>
+internal sealed record Line(string Text, bool IsProblem = false, bool IsWaiting = false);

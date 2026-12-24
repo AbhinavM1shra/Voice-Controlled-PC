@@ -711,7 +711,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     // The one with the bar is not in the list, too.
     public override IReadOnlyList<Line> Installing => [.. Wanted.Zip(WantedModels, (w, model) => (w.Name, Here: w.Feature.IsHere || _voice.Models.Of(model).IsHere, _voice.Models.Of(model).Getting, Model: model))
         .Where(w => CurrentScreen != Folder + "07-installing" || OnItsWay is not { Model: var shown } || shown != w.Model)
-        .Select(w => w.Here ? new Line($"{w.Name}: ready") : w.Getting is { } getting ? new Line($"{w.Name}: {ModelWords.Says(getting)}", IsProblem: getting.State is GetState.WrongFile or GetState.Failed or GetState.NoSpace)
+        .Select(w => w.Here ? new Line($"{w.Name}: ready") : w.Getting is { } getting ? new Line($"{w.Name}: {ModelWords.Says(getting)}", IsProblem: getting.State is GetState.WrongFile or GetState.Failed or GetState.NoSpace, IsWaiting: getting.State is not (GetState.WrongFile or GetState.Failed or GetState.NoSpace))
             : new Line($"{w.Name}: not on this PC.{(_voice.Models.CanDownload ? "" : " Getting it comes later")}", IsProblem: true))];
 
     private bool AllHere => Wanted.Zip(WantedModels, (w, model) => w.Feature.IsHere || _voice.Models.Of(model).IsHere).All(here => here);
@@ -984,7 +984,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override IReadOnlyList<Line> CameraLines => _sees is not { } sees ? [] :
     [
-        new(sees.Face ? "Face found" : "No face yet", !sees.Face), new(sees.Hand ? "Hand found" : "No hand yet. Hold one up", !sees.Hand),
+        new(sees.Face ? "Face found" : "No face yet", IsWaiting: !sees.Face), new(sees.Hand ? "Hand found" : "No hand yet. Hold one up", IsWaiting: !sees.Hand),
         new(sees.Light < TooDark ? "Too dark. Turn a light on" : "Enough light", sees.Light < TooDark),
     ];
 

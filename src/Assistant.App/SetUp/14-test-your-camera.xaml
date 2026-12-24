@@ -23,7 +23,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" />
+              <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" IsWaiting="{Binding IsWaiting}" />
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </t:Repeater>

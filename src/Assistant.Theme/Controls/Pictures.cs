@@ -38,6 +38,15 @@ public sealed class DoneLine : Control
         set => SetValue(IsProblemProperty, value);
     }
 
+    public static readonly DependencyProperty IsWaitingProperty = DependencyProperty.Register(nameof(IsWaiting), typeof(bool), typeof(DoneLine), new PropertyMetadata(false));
+
+    /// <summary>Neither done nor a problem: it isn't there yet.</summary>
+    public bool IsWaiting
+    {
+        get => (bool)GetValue(IsWaitingProperty);
+        set => SetValue(IsWaitingProperty, value);
+    }
+
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(DoneLine), new PropertyMetadata(""));
 
     public string Text

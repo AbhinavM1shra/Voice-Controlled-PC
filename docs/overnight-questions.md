@@ -60,3 +60,13 @@ Nobody could answer, so I chose what is easiest to undo. For each: the question,
     `RealSetUp.ShouldTake`.
 22. **Another program on port 8000**: the app takes the next free port for its model server (8001 to 8020). A model server that already
     answers there is used, as before.
+
+## Part D
+
+23. **The app's logs have no names of buttons any more** (`act-log.jsonl`, and the camera's log), because a button can be a person's
+    chat. The console's logs still have them. If you need them to look for a mistake in the app: `ActLog.KeepsNames` and
+    `VisionLog.WithoutNames`.
+24. **"Stay signed in" and signing out:** signing out asks for the password at the next start, also with "Stay signed in" on. The switch
+    itself stays as you left it.
+25. **Set-up's camera page waits 25 seconds** for the first picture before it says that the camera gives none. To change:
+    `RealSetUp.LongestCamera`.

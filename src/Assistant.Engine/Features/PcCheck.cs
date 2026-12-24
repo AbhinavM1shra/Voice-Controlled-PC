@@ -62,6 +62,24 @@ public sealed class PcCheck
         return new PcCheck(await PcFacts.ReadAsync(disk.Models).ConfigureAwait(false), version => disk.PlacesOf(version).Count > 0);
     }
 
+    /// <summary>The console's "check pc": says what this PC can run, and saves it when a file is named.</summary>
+    /// <param name="file">Null or empty: it is only said.</param>
+    public static async Task SayAsync(string? file, Action<string> print, PartsOnDisk? disk = null)
+    {
+        var report = (await OfThisPcAsync(disk).ConfigureAwait(false)).Report();
+        print(string.Join('\n', report.TrimEnd().Split('\n').Select(line => "  " + line.TrimEnd())));
+        if (file?.Trim().Trim('"') is not { Length: > 0 } path) return;
+        try
+        {
+            await File.WriteAllTextAsync(path, report).ConfigureAwait(false);
+            print($"  (saved: {path})");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            print($"  (not saved: {e.Message})");
+        }
+    }
+
     /// <summary>All of it as text, for a file: nothing in it says whose PC this is.</summary>
     public string Report()
     {

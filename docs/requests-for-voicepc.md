@@ -86,3 +86,12 @@ open upwards.
 **Now:** the bar is always at the top. The setting "Bar position" in the app says "Coming later".
 
 **Priority:** low, together with the bar's new look.
+
+## 8. Play a sound when asked (24 Dec 2026, the app)
+
+**Wanted:** one public method that plays the sound for "it listens now", such as `Earcons.Play(EarconKind.Listening)`.
+
+**Now:** `VoicePc.Bar.Earcons` is internal. Set-up's page "Test your microphone" has a button "Play a sound" in the design, to hear
+whether the speakers work; it is left out.
+
+**Priority:** low.

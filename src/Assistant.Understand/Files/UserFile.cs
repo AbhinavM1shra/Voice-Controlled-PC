@@ -111,7 +111,7 @@ public sealed class UserFile(string path)
     /// <summary>Why a file could not be read or written, for the user: Windows' own words have the whole path in them, and are long.</summary>
     public static string Why(Exception error) => error switch
     {
-        UnauthorizedAccessException => "Windows doesn’t allow it there.",
+        UnauthorizedAccessException => "Windows doesn’t allow it there, or another program has it open.",
         FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException => "That file or folder is no longer there.",
         PathTooLongException => "The name of the folder is too long.",
         InvalidDataException => error.Message, // our own words

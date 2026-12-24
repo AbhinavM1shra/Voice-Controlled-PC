@@ -86,6 +86,30 @@ public class PcCheckTests
         foreach (var secret in (string[])[Environment.UserName, Environment.MachineName, "Users", "\\"]) Assert.DoesNotContain(secret, report, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>What the console says to "check pc", and to "check pc" with a file.</summary>
+    [Fact]
+    public async Task It_can_be_said_and_saved()
+    {
+        var folder = Directory.CreateTempSubdirectory("assistant-voice-tests-").FullName;
+        try
+        {
+            var said = new List<string>();
+            await PcCheck.SayAsync("", said.Add, new PartsOnDisk([folder], folder, folder));
+            Assert.Contains("Talking and typing, Parakeet v2 int8: ", Assert.Single(said));
+            Assert.DoesNotContain("(on this PC)", said[0]); // this folder is empty
+            var file = Path.Combine(folder, "this pc.txt");
+            await PcCheck.SayAsync($" \"{file}\" ", said.Add, new PartsOnDisk([folder], folder, folder));
+            Assert.Contains("Memory: ", File.ReadAllText(file));
+            Assert.Equal($"  (saved: {file})", said[^1]);
+            await PcCheck.SayAsync(Path.Combine(folder, "none", "x.txt"), said.Add, new PartsOnDisk([folder], folder, folder));
+            Assert.StartsWith("  (not saved: ", said[^1]);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary>The speech model is in VoicePc's own list, too. When that changes, this one has to.</summary>
     [Fact]
     public void The_list_of_files_is_right()

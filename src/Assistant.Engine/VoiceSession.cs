@@ -1655,6 +1655,12 @@ public sealed class VoiceSession : IAsyncDisposable
     /// </summary>
     private async Task<ActionResult?> AnswerAsync(bool yes)
     {
+        // The question was there before practice began, and is about another window: a yes that is said for practice is not for it.
+        if (yes && _bus.Pending is { } waiting && NotInPractice(waiting) is { } practised)
+        {
+            Print($"  (the question about {ContractEnum.ToWire(waiting.Action)} is dropped: {practised})");
+            yes = false;
+        }
         if (!yes)
         {
             var rejected = await _bus.Reject().ConfigureAwait(false);

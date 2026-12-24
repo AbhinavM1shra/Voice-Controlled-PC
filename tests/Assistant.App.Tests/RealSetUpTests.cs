@@ -397,7 +397,7 @@ public sealed class RealSetUpTests : IDisposable
         Assert.Contains("The camera is starting", Shown(view));
         voice.Practises!.OnCamera(true, false, 0.4);
         LiveAppTests.Until(() => model.CameraLines.Count == 3);
-        Assert.Equal([("Face found", false), ("No hand yet. Hold one up", true), ("Enough light", false)], model.CameraLines.Select(l => (l.Text, l.IsProblem)));
+        Assert.Equal([("Face found", false), ("No hand yet. Hold one up", true), ("Enough light", false)], model.CameraLines.Select(l => (l.Text, l.IsWaiting)));
         Click(Called(view, "Show the picture"));
         Assert.Contains("show the camera", voice.Asked);
         for (var i = 0; i < 11; i++) voice.Practises.OnCamera(false, false, 0.001);
@@ -497,6 +497,28 @@ public sealed class RealSetUpTests : IDisposable
             return Voice.AppIndex.Build([], new Dictionary<string, string>());
         }));
     }
+
+    /// <summary>For screen readers and for voice: every control of every page has a name, and the keyboard begins somewhere.</summary>
+    [Fact]
+    public void Every_control_of_the_real_pages_has_a_name() => SetUp((view, model, voice) =>
+    {
+        model.FaceAndHands.IsOn = true;
+        model.Show("set-up/04-checking-your-pc");
+        At(model, "05-pc-check-done");
+        var pages = ScreenList.All.Select(s => s.Name).Where(n => n.StartsWith("set-up", StringComparison.Ordinal)).ToList();
+        Assert.Equal(36, pages.Count);
+        foreach (var page in pages.Where(p => p is not ("set-up/04-checking-your-pc" or "set-up/12-windows-permission-messages")))
+        {
+            model.Show(page);
+            Assert.Equal(page, model.CurrentScreen);
+            Stage.Wait();
+            view.UpdateLayout();
+            foreach (var control in Look.All<Control>(view).Where(c => c is { IsVisible: true, Focusable: true, IsTabStop: true }))
+                Assert.False(string.IsNullOrWhiteSpace(NameOf(control)), $"{page}: a {control.GetType().Name} has no name");
+            LiveAppTests.Until(() => view.IsKeyboardFocusWithin);
+            Assert.NotEqual("nothing", Focused);
+        }
+    });
 
     // ---- Found in the review of 24 December ------------------------------------------------------------
 

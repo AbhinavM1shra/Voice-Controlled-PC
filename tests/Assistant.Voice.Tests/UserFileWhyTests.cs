@@ -19,7 +19,7 @@ public sealed class UserFileWhyTests
             File.Delete(path);
         }
         Assert.Equal("That file or folder is no longer there.", UserFile.Why(Assert.Throws<FileNotFoundException>(() => File.ReadAllText(path))));
-        Assert.Equal("Windows doesn’t allow it there.", UserFile.Why(new UnauthorizedAccessException("C:\\Users\\somebody")));
+        Assert.Equal("Windows doesn’t allow it there, or another program has it open.", UserFile.Why(new UnauthorizedAccessException("C:\\Users\\somebody")));
         Assert.Equal("The disk is full.", UserFile.Why(new IOException("x", unchecked((int)0x80070070))));
         Assert.Equal("Try another place.", UserFile.Why(new IOException("something about C:\\Users\\somebody")));
     }

@@ -266,21 +266,7 @@ while (!quit.Task.IsCompleted)
                 break;
             case "check" when arg.StartsWith("pc", StringComparison.OrdinalIgnoreCase):
                 // "check pc", or "check pc C:\somewhere\this-pc.txt"
-                _ = Task.Run(async () =>
-                {
-                    var report = (await PcCheck.OfThisPcAsync()).Report();
-                    engine.Print(string.Join('\n', report.TrimEnd().Split('\n').Select(l => "  " + l.TrimEnd())));
-                    if (arg["pc".Length..].Trim().Trim('"') is not { Length: > 0 } file) return;
-                    try
-                    {
-                        await File.WriteAllTextAsync(file, report);
-                        engine.Print($"  (saved: {file})");
-                    }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                    {
-                        engine.Print($"  (not saved: {e.Message})");
-                    }
-                });
+                _ = Task.Run(() => PcCheck.SayAsync(arg["pc".Length..], engine.Print));
                 break;
             case "report":
                 parts.Session.FeedbackReportTyped();

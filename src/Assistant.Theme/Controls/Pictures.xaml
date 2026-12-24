@@ -61,6 +61,11 @@
               <Setter TargetName="Sign" Property="AutomationProperties.Name" Value="Problem" />
               <Setter TargetName="Sign" Property="Foreground" Value="{DynamicResource Brush.Status.Error}" />
             </Trigger>
+            <Trigger Property="IsWaiting" Value="True">
+              <Setter TargetName="Sign" Property="Data" Value="{DynamicResource Icon.ArrowClockwise}" />
+              <Setter TargetName="Sign" Property="AutomationProperties.Name" Value="Not yet" />
+              <Setter TargetName="Sign" Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
