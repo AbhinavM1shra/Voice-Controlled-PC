@@ -743,6 +743,7 @@ internal sealed class UpdatesViewModel : Observable
 
     private void Connect(IVoice voice, ConnectedSettings settings)
     {
+        ShowCard = card => Windows.Show(new CardWindow(card, wasAsked: true, settings.IsBarAtBottom));
         DoUpdate = new RelayCommand(() => _ = PressedAsync());
         ReadMessage = new RelayCommand(voice.Updates.ReadMessage);
         _removal = voice.Removal;

@@ -14,7 +14,9 @@ public class BarSceneTests
     private static readonly string[] Folders = ["commands/", "dictation/", "every-start/", "face-and-hands/"];
 
     /// <summary>A screen of the design that shows what is over the user's own apps, and not one of our windows.</summary>
-    public static bool IsOnTheScreen(string name) => Folders.Any(f => name.StartsWith(f, StringComparison.Ordinal));
+    public static bool IsOnTheScreen(string name) => Folders.Any(f => name.StartsWith(f, StringComparison.Ordinal))
+        // Of the updates those that are only on the bar.
+        || name is "updates/01-update-ready" or "updates/02-updating" or "updates/05-still-downloading" or "updates/08-message-from-the-developers" or "updates/09-feature-not-installed";
 
     public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s.IsBuilt && IsOnTheScreen(s.Name)).Select(s => s.Name)];
 
@@ -29,6 +31,8 @@ public class BarSceneTests
         // The microphone by its name: it need not be a headset.
         ["Your headset isn’t connected"] = "“Headset” isn’t connected",
         ["Wait for headset"] = "Wait for it",
+        // There is no such command.
+        ["Say “add it”, or find it in Features"] = "You can add it in Features",
         // Paused, it still listens for "wake up", and a double tap doesn't wake it.
         ["It isn’t listening. Tap Right Shift twice to carry on"] = "Say “wake up” or press this sign to carry on",
     };

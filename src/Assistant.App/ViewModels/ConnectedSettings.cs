@@ -64,6 +64,8 @@ internal sealed class ConnectedSettings
     /// <summary>Where the status bar is: Top or Bottom.</summary>
     public Choice BarPosition { get; }
 
+    public bool IsBarAtBottom => BarPosition.Selected.Name == Positions[1];
+
     public Choice Microphone { get; }
 
     public Choice TalkKey { get; }

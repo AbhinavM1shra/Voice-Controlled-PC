@@ -37,10 +37,6 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public bool IsBusy => false;
 
-    public void ShowWords(string words)
-    {
-    }
-
     public void Tell(Assistant.Bar.AppNoteKind what, string name = "", string text = "", int percent = 0)
     {
     }
@@ -92,6 +88,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     public void SetAppearance(Assistant.Theme.Appearance appearance) { }
 
     public void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine) { }
+
+    public void KeepFree(System.Windows.Rect? card) { }
 
     public void PlaceBar(bool atBottom) { }
 

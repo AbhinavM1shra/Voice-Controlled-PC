@@ -20,7 +20,6 @@ internal sealed class BarControl
     /// <summary>From the top of the screen, or from the taskbar.</summary>
     internal const double FromEdge = 12;
 
-    private static readonly Size BarSize = new(560, 64);
 
     private readonly StatusBar _bar;
     private readonly Func<bool> _isCurrent;
@@ -82,7 +81,7 @@ internal sealed class BarControl
             if (_buttons is { } buttons) Do(buttons.CameraOff);
         };
         _gesture = new OnTopWindow($"{bar.Wishes.AppName}: gesture", _look, "Shadow.Popover", 22, clicksGoThrough: true) { Content = _message, Where = PlaceMessage };
-        _cards = new BarCards(bar.Wishes.AppName, _look, () => new Rect(Place(BarSize), BarSize), () => _wishes.AtBottom);
+        _cards = new BarCards(bar.Wishes.AppName, _look, () => CardSpot.BarAt(MainScreen.Now.Room, _wishes.AtBottom), () => _wishes.AtBottom, () => _wishes.KeepFree);
         _cards.Answered += OnAnswered;
         _cards.AskAgain += OnAskAgain;
         _cards.Pressed += OnCardPressed;
@@ -157,7 +156,7 @@ internal sealed class BarControl
     private Point PlaceMessage(Size size)
     {
         var room = MainScreen.Now.Room;
-        return new Point((room.Width - size.Width) / 2, room.Height - FromEdge - BarSize.Height - 2 * FromEdge - size.Height);
+        return new Point((room.Width - size.Width) / 2, room.Height - FromEdge - CardSpot.Bar.Height - 2 * FromEdge - size.Height);
     }
 
     /// <summary>A gesture did something; null: that was a second ago.</summary>
@@ -181,7 +180,7 @@ internal sealed class BarControl
 
     private void Use(BarWishes wishes)
     {
-        var moves = wishes.AtBottom != _wishes.AtBottom;
+        var moves = wishes.AtBottom != _wishes.AtBottom || wishes.KeepFree != _wishes.KeepFree;
         _wishes = wishes;
         if (_colors.Appearance != wishes.Appearance) _colors.Appearance = wishes.Appearance;
         _memory.Change(f => f with { AppName = wishes.AppName, Phase = wishes.Phase, Why = wishes.Why, PausedByHand = wishes.PausedByHand, WaitsFor = wishes.WaitsFor });
@@ -303,6 +302,12 @@ internal sealed class BarControl
                 if (act == BarAct.Stop && _buttons is { } running) Do(running.Stop);
                 else if (act == BarAct.Undo && _buttons is { } typed) Do(typed.Undo);
                 else _bar.OnPressed(act);
+                // What was told has its answer.
+                if (Facts.News is AppNote)
+                {
+                    _memory.Change(f => f with { News = null });
+                    Render();
+                }
                 break;
             case BarPress.Help:
                 Open(_open == OpenList.Help ? OpenList.None : OpenList.Help);

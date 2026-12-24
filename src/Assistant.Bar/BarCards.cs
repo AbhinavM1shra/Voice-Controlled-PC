@@ -62,10 +62,10 @@ internal sealed class BarCards : IDisposable
     private IReadOnlyList<Rect> _keepFree = [];
     private bool _outlined;
 
-    public BarCards(string appName, ResourceDictionary look, Func<Rect> bar, Func<bool> atBottom)
+    public BarCards(string appName, ResourceDictionary look, Func<Rect> bar, Func<bool> atBottom, Func<Rect?> keepFree)
     {
         (_bar, _atBottom) = (bar, atBottom);
-        _window = new OnTopWindow($"{appName}: card", look, "Shadow.Dialog", 24) { Where = size => CardPlace.Of(size, MainScreen.Now.Room, _bar(), _atBottom(), _keepFree) };
+        _window = new OnTopWindow($"{appName}: card", look, "Shadow.Dialog", 24) { Where = size => CardPlace.Of(size, MainScreen.Now.Room, _bar(), _atBottom(), keepFree() is { } other ? [.. _keepFree, other] : _keepFree) };
         _outlines = new Outlines(look);
         _outlines.Gone += () =>
         {

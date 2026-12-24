@@ -8,6 +8,7 @@ using Assistant.App.Saved;
 using Assistant.App.SetUp;
 using Assistant.App.Tray;
 using Assistant.App.ViewModels;
+using Assistant.Bar;
 using Assistant.Theme;
 
 namespace Assistant.App;
@@ -54,13 +55,30 @@ internal sealed class LiveApp
         LinesWindow.Attach(_window, _voice);
 #endif
         var ours = _window.Dispatcher;
-        if (_copy is not null) _copy.Opened += () => ours.BeginInvoke(Open);
+        if (_copy is not null) _copy.Opened += () => ours.BeginInvoke(() =>
+        {
+            Open();
+            _voice.Tell(AppNoteKind.AlreadyOpen);
+        });
         _voice.OpenAsked += () => ours.BeginInvoke(Open);
         if (_voice.SetUp is { } people) people.Profile.Changed += () => ours.BeginInvoke(OnProfile);
         Updates.Changed += () => ours.BeginInvoke(OnUpdates);
         Updates.RestartAsked += RestartToUpdate;
         _voice.Removal.Asked += RemoveApp;
         _voice.Models.Changed += () => ours.BeginInvoke(OnModels);
+        _voice.BarPressed += act => ours.BeginInvoke(() => OnBarPressed(act));
+    }
+
+    /// <summary>A button under something that the app has told on the bar.</summary>
+    private void OnBarPressed(BarAct act)
+    {
+        if (_quitting) return;
+        switch (act)
+        {
+            case BarAct.Restart: Updates.AskRestart(); break;
+            case BarAct.Ok: Updates.ReadMessage(); break;
+            case BarAct.Add: OpenAt("settings/03-features"); break;
+        }
     }
 
     // ---- New versions ----------------------------------------------------------------------------------------
@@ -70,7 +88,7 @@ internal sealed class LiveApp
     private DispatcherTimer? _minute;
     private CardWindow? _card;
     private string? _toldOf, _toldMessage;
-    private bool _restarting, _toldOfModel;
+    private bool _restarting;
 
     internal CardWindow? Card => _card;
 
@@ -145,34 +163,38 @@ internal sealed class LiveApp
 
     private void ShowCard(CardViewModel card)
     {
-        var window = _card = new CardWindow(card, wasAsked: false);
-        window.Closed += (_, _) => _card = null;
+        var window = _card = new CardWindow(card, wasAsked: false, _settings.Shown.IsBarAtBottom);
+        window.Placed += at => _voice.KeepFree(at);
+        window.Closed += (_, _) =>
+        {
+            _card = null;
+            _voice.KeepFree(null);
+        };
         Windows.Show(window);
     }
 
-    // The status bar has no buttons for these words: they are on the page Updates and in the icon's menu.
+    // On the bar, with a button; and they stay on the page Updates and in the icon's menu.
     private void OnUpdates()
     {
         if (_quitting) return;
         if (Updates.Now is { State: UpdateState.Ready, Version: var version } && _toldOf != version)
         {
             _toldOf = version;
-            _voice.ShowWords($"Version {version} is ready. {UpdateWords.Ready}");
+            _voice.Tell(AppNoteKind.UpdateReady, version!, UpdateWords.Help(Updates.Now, isOff: false, _settings.Shown.UpdateByItself.IsOn, DateTimeOffset.Now));
         }
         if (Updates.Message is { } message && _toldMessage != message.Id)
         {
             _toldMessage = message.Id;
-            _voice.ShowWords($"{message.Title}. {message.Text}");
+            _voice.Tell(AppNoteKind.Message, message.Title, message.Text);
         }
     }
 
     private void OnModels()
     {
-        if (_quitting || _toldOfModel) return;
-        var longer = ((ModelOf[])[ModelOf.LongerRequests, ModelOf.LongerRequestsSmaller]).Any(m => _voice.Models.Of(m) is { IsHere: false, Getting.State: GetState.Running });
-        if (!longer || !_voice.Models.Of(ModelOf.Talking).IsHere) return;
-        _toldOfModel = true;
-        _voice.ShowWords("Getting longer requests ready. Short commands work now");
+        if (_quitting || !_voice.Models.Of(ModelOf.Talking).IsHere) return;
+        // The bar tells it once, and goes on counting while it does.
+        if (((ModelOf[])[ModelOf.LongerRequests, ModelOf.LongerRequestsSmaller]).Select(_voice.Models.Of).FirstOrDefault(m => m is { IsHere: false, Getting.State: GetState.Running }) is { Getting: { } getting })
+            _voice.Tell(AppNoteKind.Downloading, "longer requests", percent: (int)getting.Percent);
     }
 
     /// <summary>
@@ -184,7 +206,7 @@ internal sealed class LiveApp
         if (_quitting || _restarting || Updates.Now is not { State: UpdateState.Ready, Version: var version }) return;
         _restarting = true;
         while (_voice.IsBusy) await Task.Delay(100);
-        _voice.ShowWords($"Updating to version {version}. It comes back by itself in a moment");
+        _voice.Tell(AppNoteKind.Updating, version!);
         await Task.Delay(ReadingTime);
         if (_quitting) return;
         var stopped = Leave();

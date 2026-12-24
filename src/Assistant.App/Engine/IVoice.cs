@@ -251,9 +251,6 @@ internal interface IVoice
     /// <summary>Something is being said, done, typed or asked right now.</summary>
     bool IsBusy { get; }
 
-    /// <summary>Shows these words on the status bar for a moment, when it is there.</summary>
-    void ShowWords(string words);
-
     /// <summary>Tells something of the app's own on the status bar, when it is there. The bar has the words for each kind.</summary>
     void Tell(AppNoteKind what, string name = "", string text = "", int percent = 0);
 
@@ -301,6 +298,9 @@ internal interface IVoice
 
     /// <summary>The colours of what is drawn over other apps: the numbers, the grid, and the line around what the head points at.</summary>
     void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine);
+
+    /// <summary>A card of the app's own is here, in the design's pixels, so the bar's cards open beside it; null: it is closed.</summary>
+    void KeepFree(System.Windows.Rect? card);
 
     /// <summary>The status bar goes to the bottom of the screen, or back to the top.</summary>
     void PlaceBar(bool atBottom);

@@ -59,6 +59,9 @@ public sealed record BarWishes
 
     public bool Sounds { get; init; } = true;
 
+    /// <summary>A card of the app's own is there, in the design's pixels: the bar's cards go beside it. Null: none.</summary>
+    public System.Windows.Rect? KeepFree { get; init; }
+
     public BarPhase Phase { get; init; }
 
     /// <summary>The user has pressed "Pause", and not said "go to sleep".</summary>

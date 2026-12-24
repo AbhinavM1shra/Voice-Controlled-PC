@@ -208,6 +208,8 @@ internal sealed class RealVoice : IVoice
         static uint Of(System.Windows.Media.Color c) => (uint)(c.A << 24 | c.R << 16 | c.G << 8 | c.B);
     }
 
+    public void KeepFree(System.Windows.Rect? card) => Bar?.Change(w => w with { KeepFree = card });
+
     public void PlaceBar(bool atBottom) => Bar?.Change(w => w with { AtBottom = atBottom });
 
     public IParts Parts { get; init; } = new RealParts();
@@ -299,12 +301,6 @@ internal sealed class RealVoice : IVoice
 
     public IRemoval Removal { get; init; } = new NoRemoval();
 
-    public void ShowWords(string words) => Do(() =>
-    {
-        _engine.Tell(words);
-        return Task.CompletedTask;
-    });
-
     public void Tell(AppNoteKind what, string name = "", string text = "", int percent = 0) => Bar?.Tell(what, name, text, percent);
 
     public event Action<BarAct>? BarPressed;
@@ -361,7 +357,7 @@ internal sealed class RealVoice : IVoice
                 if (Now.State == VoiceState.Broken) TryAgain();
                 var engine = _engine;
                 if (IsStopping || engine.State != EngineState.Ready) return;
-                var silent = await Check(engine).ConfigureAwait(false);
+                var silent = await CheckAsync(engine).ConfigureAwait(false);
                 if (silent.Count > 0 && engine == _engine) Do(() => RestartAsync(anyway: true));
             }
             catch (Exception e)
@@ -375,11 +371,25 @@ internal sealed class RealVoice : IVoice
         });
     }
 
+    // The bar says that it is being done.
+    private async Task<IReadOnlyList<string>> CheckAsync(VoiceEngine engine)
+    {
+        Bar?.Change(w => w with { Phase = BarPhase.Checking });
+        try
+        {
+            return await Check(engine).ConfigureAwait(false);
+        }
+        finally
+        {
+            Bar?.Say(Now);
+        }
+    }
+
     public Task<CheckResult?> CheckAsync() => Task.Run<CheckResult?>(async () =>
     {
         var engine = _engine;
         if (IsStopping || engine.State != EngineState.Ready) return null;
-        var silent = await Check(engine).ConfigureAwait(false);
+        var silent = await CheckAsync(engine).ConfigureAwait(false);
         var camera = (await Permissions.LookAsync().ConfigureAwait(false)).Camera;
         if (IsStopping || engine != _engine) return null; // another one runs by now
         if (silent.Count > 0) Do(() => RestartAsync(anyway: true));

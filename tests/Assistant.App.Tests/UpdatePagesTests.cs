@@ -217,16 +217,20 @@ public sealed class UpdatePagesTests() : PageTest("settings/10-updates")
         App(updates, (app, voice, cards, _) =>
         {
             updates.Now = new UpdateNow(UpdateState.Ready, "1.3.0");
-            LiveAppTests.Until(() => voice.Words.Count == 1);
+            LiveAppTests.Until(() => voice.Told.Count == 1);
             updates.Now = updates.Now with { Looked = Noon };
             updates.Message = new DeveloperMessage("1", "Dictation in Word has a problem", "A fix is on its way");
             updates.Now = updates.Now with { Looked = Noon.AddDays(1) };
-            LiveAppTests.Until(() => voice.Words.Count == 2);
-            Assert.Equal(["Version 1.3.0 is ready. It installs next time you start", "Dictation in Word has a problem. A fix is on its way"], voice.Words);
+            LiveAppTests.Until(() => voice.Told.Count == 2);
+            Assert.Equal(["UpdateReady 1.3.0 It installs next time you start", "Message Dictation in Word has a problem A fix is on its way"], voice.Told);
             menu = app.MenuNow;
             Assert.Equal("&Open|&Pause|Show the &bar|&Restart to version 1.3.0|O&K: Dictation in Word has a problem|&Quit", string.Join('|', menu.Select(m => m.Words)));
             menu[4].Do();
             Assert.Null(updates.Message);
+            // The same with the buttons on the bar.
+            updates.Message = new DeveloperMessage("2", "Another one", "");
+            voice.PressOnBar(Assistant.Bar.BarAct.Ok);
+            LiveAppTests.Until(() => updates.Message is null);
             Assert.Empty(cards); // it never restarts by itself, and only asks after three days
             Assert.DoesNotContain("install", updates.Asked);
         });
@@ -258,13 +262,13 @@ public sealed class UpdatePagesTests() : PageTest("settings/10-updates")
         {
             LiveAppTests.Until(() => voice.Asked.Contains("start"));
             voice.IsBusy = true; // something is being typed
-            updates.AskRestart();
-            updates.AskRestart(); // pressed twice
+            voice.PressOnBar(Assistant.Bar.BarAct.Restart);
+            voice.PressOnBar(Assistant.Bar.BarAct.Restart); // pressed twice
             for (var i = 0; i < 30; i++) Stage.Wait();
             Assert.DoesNotContain("stop", voice.Asked);
             voice.IsBusy = false;
             LiveAppTests.Until(() => ended.Count == 1);
-            Assert.Contains("Updating to version 1.3.0. It comes back by itself in a moment", voice.Words);
+            Assert.Contains("Updating 1.3.0", voice.Told);
             Assert.Contains("stop", voice.Asked);
             Assert.Equal(installs ? "install" : "install|start again", string.Join('|', updates.Asked.Where(a => a is "install" or "start again")));
         });
@@ -278,7 +282,10 @@ public sealed class UpdatePagesTests() : PageTest("settings/10-updates")
         {
             Assert.Contains("&Add face and hands", app.MenuNow.Select(m => m.Words));
             ((FakeModels)voice.Models).Set(ModelOf.LongerRequests, GetState.Running);
-            LiveAppTests.Until(() => voice.Words.Contains("Getting longer requests ready. Short commands work now"));
+            LiveAppTests.Until(() => voice.Told.Any(t => t.StartsWith("Downloading longer requests", StringComparison.Ordinal)));
+            // "Add" on the bar opens the page where it can be added.
+            voice.PressOnBar(Assistant.Bar.BarAct.Add);
+            LiveAppTests.Until(() => app.Window.View.Shell.Current.Screen == "settings/03-features");
         }, models: new FakeModels());
     }
 

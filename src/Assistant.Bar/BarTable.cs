@@ -39,7 +39,8 @@ public static class BarTable
     private static BarLook? First(BarState s, BarFacts f) => s switch
     {
         _ when f.Phase == BarPhase.Starting => Busy("Starting", "This takes a few seconds"),
-        _ when f.Phase == BarPhase.Checking => Busy("Checking everything works", f.Camera is { IsOn: true } ? "Microphone, camera and speech" : "Microphone and speech"),
+        // Meanwhile it works as always.
+        { TalkKeyHeld: false, Mic: not MicState.Hearing, Hint: not { Kind: NoticeKind.Question } } when f.Phase == BarPhase.Checking => Busy("Checking everything works", f.Camera is { IsOn: true } ? "Microphone, camera and speech" : "Microphone and speech"),
         _ when f.Phase == BarPhase.Stopped => new($"{f.AppName} has stopped", f.Why, BarSign.Error, "Icon.ErrorFilled") { Chip = BarChip.Off, Button = new("Try again", BarAct.TryAgain) },
         { Problem: not null } => Problem(s),
         { Mic: MicState.MutedInWindows } => new("Your microphone is muted", "Unmute it in Quick Settings or with the mute key", BarSign.Ready, "Icon.MicOff") { Chip = BarChip.Off },
@@ -125,7 +126,7 @@ public static class BarTable
         AppNoteKind.AlreadyOpen => Info($"{f.AppName} is already open", $"Hold {f.TalkKey} and speak"),
         AppNoteKind.Downloading => Busy($"Getting {note.Name} ready", $"{note.Percent}% done. Short commands work now"),
         AppNoteKind.NotInstalled => new($"{note.Name} isn’t installed", "You can add it in Features", BarSign.Info, "Icon.Download") { Button = new("Add", BarAct.Add) },
-        AppNoteKind.UpdateReady => new($"Version {note.Name} is ready", "It installs next time you start", BarSign.Info, "Icon.Update") { Button = new("Restart now", BarAct.Restart) },
+        AppNoteKind.UpdateReady => new($"Version {note.Name} is ready", note.Text.Length > 0 ? note.Text : "It installs next time you start", BarSign.Info, "Icon.Update") { Button = new("Restart now", BarAct.Restart) },
         AppNoteKind.Updating => Busy($"Updating to version {note.Name}", "It comes back by itself in a moment") with { Chip = BarChip.Off },
         _ => Info(note.Name, note.Text) with { Button = new("OK", BarAct.Ok) },
     };
@@ -157,7 +158,7 @@ public static class BarTable
         _ => BarChip.Commands,
     };
 
-    private static string? Press(BarState s, BarFacts f, BarLook look) => f.Phase != BarPhase.Running ? null : look switch
+    private static string? Press(BarState s, BarFacts f, BarLook look) => f.Phase is not (BarPhase.Running or BarPhase.Checking) ? null : look switch
     {
         { Icon: "Icon.Moon" or "Icon.Pause", Sign: BarSign.Quiet } => "Wake up",
         { Icon: "Icon.Mic", Sign: BarSign.Ready or BarSign.Listening } => s.HandsFree ? "Turn hands-free off" : "Turn hands-free on",

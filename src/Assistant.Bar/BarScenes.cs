@@ -96,6 +96,11 @@ public static class BarScenes
         ["face-and-hands/16-gestures-wait-while-you-talk"] = app => On(Bar("Gestures waiting", app), Light()),
         ["face-and-hands/17-two-people-in-view"] = app => On(Bar("Two people", app), Light()),
         ["face-and-hands/19-camera-turned-itself-off"] = app => On(Bar("Camera off", app)),
+        ["updates/01-update-ready"] = app => On(Bar("Update ready", app)),
+        ["updates/02-updating"] = app => On(Bar("Updating", app)),
+        ["updates/05-still-downloading"] = app => On(Bar("Downloading", app)),
+        ["updates/08-message-from-the-developers"] = app => On(Bar("Notice", app)),
+        ["updates/09-feature-not-installed"] = app => On(Bar("Not installed", app)),
         ["every-start/07-paused"] = app => On(Bar("Paused", app)),
     };
 

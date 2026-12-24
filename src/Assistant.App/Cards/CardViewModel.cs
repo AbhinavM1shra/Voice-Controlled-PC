@@ -155,7 +155,7 @@ internal static class UpdateCards
             Second = new(reportName, report), Main = new("OK", seen),
         };
 
-    /// <summary>A version has been ready for three days. The design has it only on the bar, which has no such buttons.</summary>
+    /// <summary>A version has been ready for three days. The bar has said so when it was new; this comes also when the bar is hidden.</summary>
     public static CardViewModel Restart(string version, Action restart) => new($"Version {version} is ready", "It has waited for three days. It installs the next time you start, or now. That takes a moment.")
     {
         Second = new("Later", () => { }), Main = new("Restart now", restart),

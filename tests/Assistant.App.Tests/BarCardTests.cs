@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
+using Assistant.App.Screens;
 using Assistant.Bar;
 using VoicePc;
 using VoicePc.Execution;
@@ -316,5 +317,72 @@ public class BarCardTests
         Final(stage, id, words);
         stage.Bar.Post(new UtteranceRouted(MonoClock.Now, id, words, [new CommandRoute(MonoClock.Now, id, words, RecognitionMode.Command, RouteReason.CommandMode, words, null, 1)]));
         if (did is not null) stage.Bar.Post(did);
+    }
+
+    // ---- Step 5: what the app tells, and its own cards ---------------------------------------------------------------
+
+    [Fact]
+    public async Task What_the_app_tells_has_a_button_that_answers_it()
+    {
+        await using var stage = new BarStage();
+        stage.Connect();
+        void Tell(AppNoteKind kind, string name = "", string text = "", int percent = 0) => stage.Bar.Post(new AppNote(MonoClock.Now, kind) { Name = name, Text = text, Percent = percent });
+        Tell(AppNoteKind.UpdateReady, "1.3");
+        Assert.Equal(("Version 1.3 is ready", "It installs next time you start"), (stage.Look.Title, stage.Look.Small));
+        stage.Press("Restart now");
+        Tell(AppNoteKind.Message, "Dictation in Word has a problem", "A fix is on its way");
+        stage.Press("OK");
+        await BarStage.Until(() => stage.Asked.SequenceEqual(["Restart", "Ok"]));
+        Assert.Equal("Ready", stage.Look.Title);
+        Tell(AppNoteKind.NotInstalled, "Face and hands");
+        stage.Press("Add");
+        await BarStage.Until(() => stage.Asked.SequenceEqual(["Restart", "Ok", "Add"]));
+        // Somebody speaks, and it is over.
+        Tell(AppNoteKind.UpdateReady, "1.3");
+        stage.Hold(true);
+        Assert.Equal("Listening", stage.Look.Title);
+        stage.Hold(false);
+        Tell(AppNoteKind.Updating, "1.3");
+        Assert.Equal(("Updating to version 1.3", BarChip.Off, BarSign.Working), (stage.Look.Title, stage.Look.Chip, stage.Look.Sign));
+    }
+
+    /// <summary>The cards of stage 7 are windows of the app. They are where the bar's cards are, and a question goes beside them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_card_of_the_app_is_where_the_others_are_and_never_has_the_keyboard(bool atBottom)
+    {
+        var look = MainScreen.Look;
+        MainScreen.Look = () => new MainScreen(0, 0, 1440, 852, 1);
+        try
+        {
+            var (window, at) = Wpf.Run(() =>
+            {
+                var card = new Cards.CardWindow(Cards.UpdateCards.Restart("1.3", () => { }), wasAsked: false, atBottom);
+                card.Show();
+                Stage.Wait();
+                return (card, card.At);
+            });
+            Wpf.Run(() =>
+            {
+                Assert.Equal((720, atBottom ? 764 : 88), (Math.Round(at.X + at.Width / 2), Math.Round(atBottom ? at.Bottom : at.Top)));
+                Assert.Equal([], Look.All<UIElement>(window).Where(e => e.Focusable && e is Control).Select(e => e.GetType().Name));
+                Assert.Equal(3, (int)Hands.SendMessage(new WindowInteropHelper(window).Handle, 0x21, 0, 0)); // clicked, it stays inactive
+                Assert.False(window.IsActive);
+            });
+            await using var stage = new BarStage();
+            stage.Connect();
+            stage.Bar.Change(w => w with { AtBottom = atBottom, KeepFree = at });
+            Ask(stage, Send());
+            var question = stage.See(c => c.Cards.Window.OnScreen);
+            Assert.False(question.IntersectsWith(at), $"{question} and {at}");
+            stage.Bar.Change(w => w with { KeepFree = null });
+            Assert.Equal(720, Math.Round(stage.See(c => c.Cards.Window.OnScreen) is var middle ? middle.X + middle.Width / 2 : 0));
+            Wpf.Run(window.Close);
+        }
+        finally
+        {
+            MainScreen.Look = look;
+        }
     }
 }

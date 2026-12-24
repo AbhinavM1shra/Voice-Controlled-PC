@@ -353,9 +353,6 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         return (await slm.TestAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false)).Answered ? since.Elapsed.TotalSeconds : null;
     }
 
-    /// <summary>Shows words of the app's own on the status bar for a moment. Nothing happens while there is no bar.</summary>
-    public void Tell(string words) => _parts?.Session.Tell(words);
-
     /// <summary>True does the same as saying "dictation mode", false the same as "command mode".</summary>
     public void SetDictation(bool on) => _parts?.Session.ModePressed(on ? global::VoicePc.Routing.ControlAction.DictationMode : global::VoicePc.Routing.ControlAction.AutoMode);
 

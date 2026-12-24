@@ -81,7 +81,7 @@ internal sealed class ShellViewModel : Observable
             var features = new FeaturesViewModel(app, settings, voice.Parts, isReal, voice.Models);
             var page = Part(new FeaturesPage { DataContext = features });
             features.Inside = () => page;
-            features.ShowFreeUp = () => Windows.Show(new CardWindow(new FreeUpCard(voice.Models, voice.Activity), wasAsked: true));
+            features.ShowFreeUp = () => Windows.Show(new CardWindow(new FreeUpCard(voice.Models, voice.Activity), wasAsked: true, settings.IsBarAtBottom));
             return page;
         }
 

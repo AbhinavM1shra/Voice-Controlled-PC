@@ -59,10 +59,6 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     public bool IsBusy { get; set; }
 
     /// <summary>What was to be on the status bar.</summary>
-    public List<string> Words { get; } = [];
-
-    public void ShowWords(string words) => Words.Add(words);
-
     /// <summary>What the app told on the bar.</summary>
     public List<string> Told { get; } = [];
 
@@ -134,6 +130,11 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     public (System.Windows.Media.Color Line, System.Windows.Media.Color Halo, System.Windows.Media.Color OnLine)? Overlay { get; private set; }
 
     public void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine) => Overlay = (line, halo, onLine);
+
+    /// <summary>Where a card of the app is.</summary>
+    public System.Windows.Rect? Kept { get; private set; }
+
+    public void KeepFree(System.Windows.Rect? card) => Kept = card;
 
     public void PlaceBar(bool atBottom) => Asked.Add(atBottom ? "bar at the bottom" : "bar at the top");
 

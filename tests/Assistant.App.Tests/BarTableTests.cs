@@ -83,6 +83,9 @@ public class BarTableTests
         Assert.Equal("Listening", Title(question with { Mic = MicState.Hearing, TalkKeyHeld = true }, Facts));
         Assert.Equal("No microphone found", Title(question with { Problem = "No microphone found" }, Facts));
         Assert.Equal("Starting", Title(question with { Problem = "No microphone found" }, Facts with { Phase = BarPhase.Starting }));
+        // While it is being checked it works as always.
+        var checking = Facts with { Phase = BarPhase.Checking };
+        Assert.Equal(("Checking everything works", "Waiting for your yes", "Listening"), (Title(Ready, checking), Title(question, checking), Title(Ready with { TalkKeyHeld = true }, checking)));
     }
 
     [Fact]
