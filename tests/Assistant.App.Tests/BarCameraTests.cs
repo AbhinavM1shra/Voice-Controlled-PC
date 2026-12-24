@@ -131,6 +131,30 @@ public class BarCameraTests
         Rect Place() => stage.See(c => ((OnTopWindow)c.Windows.Single(w => w.Title.EndsWith("gesture", StringComparison.Ordinal))).OnScreen);
     }
 
+    /// <summary>The user looks for it on the page "Change gestures", so it has the name that it has there.</summary>
+    [Fact]
+    public async Task A_gesture_that_is_off_is_called_as_on_its_page()
+    {
+        await using (var stage = new BarStage(new BarWishes { AppName = AppInfo.Name, IsShown = false, Phase = BarPhase.Running }))
+        {
+            stage.Connect();
+            stage.Bar.Post(new SmallNote(MonoClock.Now, SmallNoteKind.GestureIsOff, "two_fingers"));
+            Assert.Equal("Two fingers is off. Turn it on in Change gestures.", Message(stage));
+            await BarStage.Until(() => stage.Said.Contains("Two fingers is off. Turn it on in Change gestures."));
+        }
+        Wpf.Run(() =>
+        {
+            foreach (var gesture in new ViewModels.GestureSwitches().All)
+            {
+                var words = GestureWords.Of(new SmallNote(default, SmallNoteKind.GestureIsOff, gesture.Id));
+                Assert.Equal($"{gesture.Name} is off. Turn it on in Change gestures.", words.Text);
+                Assert.True(Wpf.App.TryFindResource(words.Icon) is not null, words.Icon);
+            }
+            Assert.NotNull(Wpf.App.TryFindResource(GestureWords.Of(new SmallNote(default, SmallNoteKind.NothingToClick)).Icon));
+        });
+        Assert.Contains("One finger scrolls", new ViewModels.GestureSwitches(isReal: true).All.Single(g => g.Id == "two_fingers").Does);
+    }
+
     /// <summary>All that the engine can say has words and a picture.</summary>
     [Fact]
     public void Every_gesture_has_words_and_a_picture() => Wpf.Run(() =>

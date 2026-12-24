@@ -234,6 +234,7 @@ internal sealed class EngineParts
                 vision.News += news => feed.Fact(now => news.Kind switch
                 {
                     Assistant.Vision.LaneNewsKind.Gesture => new Bar.GestureDid(now, news.Gesture, news.Action),
+                    Assistant.Vision.LaneNewsKind.GestureIsOff => new Bar.SmallNote(now, Bar.SmallNoteKind.GestureIsOff, news.Gesture),
                     Assistant.Vision.LaneNewsKind.ThumbTooEarly => new Bar.ThumbNotTaken(now, TooEarly: true),
                     _ => new Bar.CameraWentOff(now, news.Minutes, news.Why),
                 });

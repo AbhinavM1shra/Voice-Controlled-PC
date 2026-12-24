@@ -202,6 +202,7 @@ public sealed partial class VisionLane : IAsyncDisposable
             _engine.FaceObserved += _head.OnFrame;
         }
         // Step 5: face gestures, after the head pointer on each frame; Step 6: hand gestures with --gesture=all.
+        if (Flag.Choices is not null) _switchedOff = new SwitchedOff(_config.Face.DoubleBlink, _config.Face);
         StartFaceGestures();
         StartHandGestures();
         _engine.Observed += OnGestureFrame;

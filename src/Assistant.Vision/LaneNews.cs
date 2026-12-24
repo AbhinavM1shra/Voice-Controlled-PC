@@ -28,6 +28,9 @@ public enum LaneNewsKind
 
     /// <summary>A gesture did something: <see cref="LaneNews.Gesture"/> and <see cref="LaneNews.Action"/>.</summary>
     Gesture,
+
+    /// <summary>The camera saw a gesture that the user has switched off. Once for each until the next start; <see cref="LaneNews.Gesture"/> is its name in <see cref="Gestures"/>.</summary>
+    GestureIsOff,
 }
 
 /// <summary>Something that happened in the lane, for a program that shows it in words of its own. It comes right after the lane's own line about it.</summary>

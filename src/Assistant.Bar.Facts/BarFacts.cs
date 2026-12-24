@@ -170,7 +170,7 @@ public enum SmallNoteKind
 }
 
 /// <summary>A sentence for the small message of the gestures, where the user is looking. It is there for about three seconds, also while the bar is hidden.</summary>
-/// <param name="Gesture">The gesture, as the page "Change gestures" calls it: "Two fingers".</param>
+/// <param name="Gesture">The gesture that is off, by the engine's name: "two_fingers".</param>
 public sealed record SmallNote(TimeSpan Time, SmallNoteKind Kind, string Gesture = "") : BarFact(Time)
 {
     /// <summary>The place that it is about, in the screen's pixels: the message is next to it. Null: where the gestures' messages always are.</summary>

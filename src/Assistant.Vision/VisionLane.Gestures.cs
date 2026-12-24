@@ -82,7 +82,7 @@ public sealed partial class VisionLane
         if (_gestureCalibration is not null && _faces is null) StopMeasuring("the face gestures were turned off");
         var calibrating = _gestureCalibration is not null || _head?.Calibrating == true;
         Record(result, speaking, gesturesOn, calibrating);
-        if (_head is { } head && (_faces is not null || _blink is not null)) OnFaceFrame(result, _faces, head, speaking, gesturesOn);
+        if (_head is { } head && (_faces is not null || _blink is not null || _switchedOff is not null && _choices.Face)) OnFaceFrame(result, _faces, head, speaking, gesturesOn);
         if (_hands is { } hands && !calibrating && _choices.Hands)
         {
             // A face in view (with --gesture=hands, the face detector's last check): someone is at the PC, facing it.
@@ -105,11 +105,24 @@ public sealed partial class VisionLane
                 foreach (var e in pad.Update(result.Hand, whyNot, result.FrameTMs))
                 {
                     if (_choices.Allows(Gestures.Of(e.Action))) HandleTouchpad(e);
+                    else if (e.Outcome == GestureOutcome.Fired) IsOff(_switchedOff?.Made(Gestures.Of(e.Action), _choices));
                 }
             }
+            IsOff(_switchedOff?.Hand(result.Hand, _config.Hands, _choices, whyNot is null, result.FrameTMs));
             if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen && Mentioned(seen, result.Hand) is { } line) _say(line, false);
             ShowLive(result.Hand, whyNot);
         }
+    }
+
+    /// <summary>Only for the app, where the user can switch a gesture off and forget about it. In the console all are on.</summary>
+    private SwitchedOff? _switchedOff;
+
+    /// <summary>A gesture that is switched off was shown: it does nothing, and the user hears why. Once for each.</summary>
+    private void IsOff(string? gesture)
+    {
+        if (gesture is null) return;
+        _log.Write(Session(VisionEvent.Change, $"{gesture} was shown, and is off"));
+        News?.Invoke(new LaneNews(LaneNewsKind.GestureIsOff) { Gesture = gesture });
     }
 
     private long _twoSinceTMs = -1, _oneSinceTMs = -1;
@@ -256,6 +269,7 @@ public sealed partial class VisionLane
         {
             faces?.Reset();
             _blink?.Reset();
+            _switchedOff?.Reset();
             if (calibration.Add(result.Face, result.DoneTMs)) GestureCalibrationStep(calibration);
             head.ShowPrompt(calibration.Done ? null : calibration.Prompt, calibration.Progress);
             return;
@@ -264,6 +278,7 @@ public sealed partial class VisionLane
         {
             faces?.Reset();
             _blink?.Reset();
+            _switchedOff?.Reset();
             return;
         }
         var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, speaking, _input.Since(_clock.NowMs));
@@ -273,6 +288,7 @@ public sealed partial class VisionLane
         }
         // 21 Dec 2026: two quick blinks click, as raised eyebrows do.
         if (_blink?.Update(result.Face, whyNot, result.FrameTMs) is { } blink) Handle(blink, head);
+        IsOff(_switchedOff?.Face(result.Face, whyNot, _choices, result.FrameTMs));
     }
 
     private void GestureCalibrationStep(GestureCalibration calibration)

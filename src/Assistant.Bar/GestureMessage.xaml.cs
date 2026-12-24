@@ -62,8 +62,36 @@ public sealed record GestureWords(string Icon, string Text)
     public static GestureWords Of(SmallNote note) => note.Kind switch
     {
         SmallNoteKind.NothingToClick => new("Icon.Touch", "Nothing to click here. Say “click here” to click this spot."),
-        _ => new("Icon.InfoFilled", $"{note.Gesture} is off. Turn it on in Change gestures."),
+        _ => IsOff(note.Gesture),
     };
+
+    // Its name as on the page "Change gestures", because that is where the user looks for it.
+    private static GestureWords IsOff(string gesture)
+    {
+        var (icon, name) = gesture switch
+        {
+            "smile" => ("Icon.FaceSmile", "Smile"),
+            "raise_eyebrows" => ("Icon.FaceBrows", "Raise your eyebrows"),
+            "double_blink" => ("Icon.FaceBlink", "Blink twice"),
+            "open_mouth" => ("Icon.FaceOpen", "Open your mouth"),
+            "tilt" => ("Icon.FaceTilt", "Tilt your head"),
+            "mouth_left" => ("Icon.FaceLeft", "Mouth to the left"),
+            "mouth_right" => ("Icon.FaceRight", "Mouth to the right"),
+            "thumbs_up" => ("Icon.ThumbUp", "Thumbs up"),
+            "thumbs_down" => ("Icon.ThumbDown", "Thumbs down"),
+            "one_finger" => ("Icon.Hand1", "One finger"),
+            "two_fingers" => ("Icon.Hand2", "Two fingers"),
+            "three_fingers" => ("Icon.Hand3", "Three fingers"),
+            "four_fingers" => ("Icon.Hand4", "Four fingers"),
+            "thumb_sideways" => ("Icon.HandSide", "Thumb to the side"),
+            "rock_sign" => ("Icon.HandRock", "Rock sign"),
+            "call_me" => ("Icon.HandCall", "Call me sign"),
+            "little_finger" => ("Icon.HandLittle", "Little finger"),
+            "thumb_and_finger" => ("Icon.HandL", "Thumb and finger"),
+            _ => ("Icon.InfoFilled", "This gesture"),
+        };
+        return new(icon, $"{name} is off. Turn it on in Change gestures.");
+    }
 
     // "Volume is 60%" is a sentence for the bar; here it is only the thing.
     private static string Setting(string setting, string otherwise) => setting.Length > 0 ? setting.Replace(" is ", " ", StringComparison.Ordinal) : otherwise;

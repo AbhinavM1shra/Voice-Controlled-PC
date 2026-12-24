@@ -107,7 +107,8 @@ internal sealed class GestureSwitches(bool isReal = false)
         new("thumbs_down", "Thumbs down", "No. Quieter if nothing’s being asked", true),
         new("one_finger", "One finger", "Point up or down to scroll", true),
         new("three_fingers", "Three fingers", "Swipe left or right to change app", true),
-        new("two_fingers", "Two fingers", "Point sideways to change tab, up or down for top or end", false),
+        // Krish showed two fingers to scroll, as on a touchpad (24 Dec 2026).
+        new("two_fingers", "Two fingers", "Point sideways to change tab, up or down for top or end" + (isReal ? ". One finger scrolls" : ""), false),
     ];
 
     public IReadOnlyList<Gesture> More { get; } =
