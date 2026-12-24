@@ -22,7 +22,7 @@ It works for real: in our own window the app typed, clicked, asked and stopped. 
 | j | Clicks on bar and card | 4 | 3 | once the card had closed by itself; I don't know why |
 
 - Only rows a to d were tried ten times. In most of the tries of a and b, and in the first two of h, spaces were not compared.
-- Seven more tries are not counted: my test program was wrong there, not the app.
+- Ten more tries are not counted: my test program was wrong there, not the app. In four more of row i no word was unsure, so there was nothing to mark.
 - For g, pasting was turned off. Normally text over 40 letters is pasted at once, so there is nothing to stop.
 - The voices were Windows' own, not a person's.
 
@@ -35,20 +35,22 @@ It works for real: in our own window the app typed, clicked, asked and stopped. 
 5. The bar said "Didn't catch that" over a true message, and nothing at all for a number that isn't there. It said "Say wake up" also when the talk key has to be held. The help offered three phrases that do nothing.
 6. Six tests with a time limit. "Stop" was only the test: for real it took 0.1 s.
 
+Without a test of its own yet: when a change on the panel fails, the selection goes back to where the cursor was.
+
 ## Found, checked in the code, not fixed
 
 - "Undo" on the bar takes away as many letters as were typed, also when you have typed on or moved the cursor since.
-- Long answers on the bar are cut to one line, and the rest can't be read anywhere.
-- "Gestures wait while you speak" is true for the face and not for the hands.
+- Long answers on the bar are cut to one line.
 - The card to change a word has no "Cancel".
 
 ## Reported by the two reviewers, not checked yet
 
+- "Gestures wait while you speak" is true for the face and not for the hands.
 - Moving the models to a folder that has another file with the same name can delete the good one.
 - With the bar broken for good, only the icon's tip says that the camera is on. Signed out, "wake up" still wakes it.
 - "You can get it again at any time" is not true while there is no address for downloads.
 - Set-up: "Try again" after a full disk or a wrong file leads back to the same page.
-- 13 smaller ones. Why the memory rises to 1,450 MB is not looked into yet.
+- The smaller ones are in `docs/night-2-findings.md`. Why the memory rises to 1,450 MB is not looked into yet.
 
 ## For you to decide
 
