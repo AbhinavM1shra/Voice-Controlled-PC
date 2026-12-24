@@ -101,10 +101,12 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     /// <summary>Nothing is heard, worked out or done any more.</summary>
     private async Task QuietAsync(double seconds = 20)
     {
-        var quiet = Stopwatch.StartNew();
-        for (var w = Stopwatch.StartNew(); quiet.ElapsedMilliseconds < 350; await Task.Delay(20))
+        var (quiet, text) = (Stopwatch.StartNew(), window.Text);
+        for (var w = Stopwatch.StartNew(); quiet.ElapsedMilliseconds < (_asking ? 1000 : 350); await Task.Delay(20))
         {
-            if (((IVoice)voice).IsBusy && !_asking) quiet.Restart();
+            // While a question waits it is always busy: then it is quiet when no letter comes any more.
+            if (((IVoice)voice).IsBusy && !_asking || window.Text != text) quiet.Restart();
+            text = window.Text;
             if (w.Elapsed.TotalSeconds > seconds) throw new TimeoutException("it is still busy");
         }
     }

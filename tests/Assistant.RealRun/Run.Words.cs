@@ -58,7 +58,7 @@ internal sealed partial class Run
         await SayAsync(Pair(number + 3, 0));
         return Same($"{Pair(number, 0)} {Pair(number + 3, 0)}", "after dictating on") ?? NoClicks();
 
-        static string Replace(string text, string from, string to) => text.IndexOf(from, StringComparison.OrdinalIgnoreCase) is >= 0 and var at ? text[..at] + to + text[(at + from.Length)..] : text;
+        static string Replace(string text, string from, string to) => System.Text.RegularExpressions.Regex.Match(text, $@"(?<!\w(?=\w)){System.Text.RegularExpressions.Regex.Escape(from)}(?!\w)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } at ? text[..at.Index] + to + text[(at.Index + from.Length)..] : text;
     }
 
     /// <summary>Clicks a word on the panel, in the newest dictation.</summary>
