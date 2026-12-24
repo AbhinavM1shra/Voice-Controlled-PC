@@ -7,7 +7,7 @@ For Krish and Abhinav. Written on 25 December 2026, after a trial merge in a sep
 - **There is nothing new in Abhinav's `main`.** Its last commit is still `d4c244d` ("goal lane", 23 December). `voice-pipeline` is at `e300f71`, which is Krish's.
 - `d4c244d` has been part of our code since the merge of 23 December (`134ce93`). So taking `main` into `ui-night-2` changes nothing.
 - The other way round, `ui-night-2` into `main`, works **without a conflict**, and the result is file for file the same as `ui-night-2`.
-- It builds, and all 6,025 tests pass (2 are skipped). They were run on `ui-night-2`, which has the same files.
+- It builds, and all 6,042 tests pass (2 are skipped). They were run on `ui-night-2`, which has the same files.
 
 What Abhinav would get: about 190 commits, about 960 new files and 121 changed ones. Most of it is new projects next to the old ones: the app with its windows, the bar, the engine as a library, the camera and gestures, the installer.
 
@@ -37,6 +37,10 @@ From Qwen3-4B to Qwen3.5-4B, one step at a time:
 3. Measure its memory on a PC with 16 GB and on one with 32 GB, and set what the app asks for from that.
 4. Decide about pictures of the window. The Privacy page must say so before the app may use them.
 5. Make it the default for new installs. Whoever has Qwen3-4B keeps it until they choose the other one.
+
+## One fault to know about before the merge
+
+In `main`, too, a number (or "click delete") can press **another button with the same name**: the first one in the window, and not the one with the number. It is fixed in `ui-night-2` (commit 67fa3df, and the one after it for `Executor.cs`). Whoever uses `main` before the merge should take these changes over first.
 
 ## What we have to decide together, in this order
 

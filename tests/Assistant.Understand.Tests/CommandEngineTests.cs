@@ -96,6 +96,20 @@ public class CommandEngineTests
         Assert.Equal("c21", intent.Target!.ControlId);
     }
 
+    /// <summary>A "Send" in every row: the name means the first of the list, which is the nearest one, and each can be had by its number.</summary>
+    [Theory]
+    [InlineData("click send", "c1")]
+    [InlineData("click 40", "c40")]
+    [InlineData("click 42", "c42")]
+    public void Each_of_several_with_the_same_name_has_its_number(string said, string id)
+    {
+        var run = new Run();
+        var rows = Enumerable.Range(40, 3).Select(i => new ControlInfo($"c{i}", "Send", "Button", "SendButton", [12, 40 * i, 64, 56], [ControlPattern.Invoke], true));
+        var screen = run.Screen.Current with { Controls = [.. run.Screen.Current.Controls, .. rows] };
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{said} | 0.93"), screen);
+        Assert.Equal((IntentKind.Command, id, "Send"), (intent!.Kind, intent.Target!.ControlId, intent.Target.Name));
+    }
+
     [Fact]
     public void Two_different_names_about_as_close_still_ask()
     {

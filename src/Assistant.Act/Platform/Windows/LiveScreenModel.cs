@@ -778,8 +778,10 @@ public static class Landmarks
 
     /// <summary>
     /// The controls for a snapshot: the actionable controls as <see cref="ScreenReading.Choose"/>
-    /// picks them, plus up to <paramref name="maxText"/> named text labels (merged), with no two
-    /// alike (same name, type and landmark).
+    /// picks them, plus up to <paramref name="maxText"/> named text labels (merged). First no two alike
+    /// (same name, type and landmark), then the others with a name that is there already, a "Delete" in
+    /// every row: each has a number of its own (25 Dec 2026). They come last, so that a name means the
+    /// nearest one, and what the language model is told stays as short as it was.
     /// </summary>
     public static IReadOnlyList<ControlInfo> Choose(ScreenReading.SeenControl window, IReadOnlyList<ScreenReading.SeenControl> seen, int[]? focus, int max, int maxText)
     {
@@ -790,14 +792,22 @@ public static class Landmarks
         var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var actionable = ScreenReading.Choose(window, merged, focus, max);
         var result = new List<ControlInfo>();
+        var more = new List<ControlInfo>();
         foreach (var c in actionable)
         {
             if (unique.Add($"{c.Name}|{c.ControlType}|{c.Landmark}")) result.Add(c with { Id = $"c{result.Count + 1}" });
+            else more.Add(c);
         }
         foreach (var c in labels)
         {
             if (unique.Add($"{c.Name}|{c.ControlType}|{c.Landmark}"))
                 result.Add(new ControlInfo($"c{result.Count + 1}", c.Name, c.ControlType, c.AutomationId, c.Rect, [], true) { Landmark = c.Landmark, State = c.State });
+        }
+        foreach (var c in more)
+        {
+            // Some apps have the same thing twice at the same place: one number is enough there.
+            if (!result.Any(r => r.Patterns.Count > 0 && r.ControlType == c.ControlType && r.Name.Equals(c.Name, StringComparison.OrdinalIgnoreCase) && SameName.IsThere(r.Rect, c.Rect)))
+                result.Add(c with { Id = $"c{result.Count + 1}" });
         }
         return result;
     }

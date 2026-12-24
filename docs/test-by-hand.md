@@ -21,6 +21,7 @@ Write down for each number: ok, or what you saw, and the time.
 | 2 | "Dictation mode", then two sentences | They are typed |
 | 3 | "Scratch that" | The last one goes away |
 | 4 | "Command mode", "show numbers", then a number | It clicks that button |
+| 4b | In a window where the same button is in every row (a list of mails or files): "show numbers", then the number of one further down | Each row has its number, and exactly that one is clicked |
 | 5 | Put the mouse on a button, say "click this" | It clicks |
 | 6 | "Close this window", then "no" | It asks, and Notepad stays open |
 | 7 | "Set the volume to 50" | The volume is 50% |

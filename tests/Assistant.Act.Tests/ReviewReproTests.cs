@@ -79,6 +79,28 @@ public class ReviewReproTests
         Assert.Equal(["Invoke"], send.Calls);
     }
 
+    /// <summary>"Click 9", a "Send" in every row: the one with the number is pressed after the yes, also when the screen has been read so often meanwhile that its own reading is forgotten.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(40)]
+    public async Task After_the_yes_the_one_with_the_number_is_pressed(int readings)
+    {
+        var fake = new FakePlatform();
+        var rows = Enumerable.Range(0, 3).Select(i => fake.AddControl("Send", "Button", "SendButton")).ToList();
+        for (var i = 0; i < rows.Count; i++) (rows[i].CanInvoke, rows[i].Place) = (true, [900, 200 + 40 * i, 64, 32]);
+        var before = Screens.Outlook();
+        before = before with { Controls = [.. before.Controls, new ControlInfo("c9", "Send", "Button", "SendButton", [900, 240, 64, 32], [ControlPattern.Invoke], true)] };
+        var screen = new StaticScreen(before);
+        using var t = new TestExecutor(HandlerSet.Create(fake.Platform), new SafetyOptions { RiskWords = ["send"] }, screen: screen);
+
+        var asked = await t.Executor.Run(Intents.Command(IntentAction.ClickNumber, 0.95, new IntentTarget("c9", "Send", "Button", "Outlook"))).WaitAsync(Wait);
+        Assert.Equal(ActionStatus.NeedsConfirm, asked.Status);
+        for (var i = 1; i <= readings; i++) screen.Current = Screens.Outlook(snapshotId: 900 + i);
+        await t.Executor.Confirm()!.WaitAsync(Wait);
+
+        Assert.Equal([[], ["Invoke"], []], rows.Select(r => r.Calls));
+    }
+
     [Fact]
     public async Task A_screen_model_that_knows_no_app_does_not_block_the_yes()
     {

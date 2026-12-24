@@ -6,7 +6,6 @@
 
 - **"Undo" and "scratch that" go by the number of letters.** They take away as many as were typed, also when you have typed on or moved the cursor since.
 - **A command inside a dictation.** "Can you open the window for a minute?" is taken as a request in dictation mode, and not typed. See the report: it is for Krish to decide.
-- **Buttons with the same name.** The second of two with the same name and kind, in the same part of the window, never gets a number (`Landmarks.Choose` in `LiveScreenModel.cs`).
 - **The speech model repeats itself at times.** One voice's "Click Bold" was heard once as "click click click … Click Bold". Nothing was clicked.
 - **"What you can say" is longer than the screen** and can't be scrolled by voice.
 - **The cross of the dictation panel** turns its switch off for good, and doesn't say so.

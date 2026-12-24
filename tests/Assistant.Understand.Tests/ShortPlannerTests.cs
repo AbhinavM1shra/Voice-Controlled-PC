@@ -307,6 +307,32 @@ public class ShortPlannerTests
     private static readonly OpenWindow Rota = new("Excel", "rota");
     private static readonly OpenWindow Code = new("Visual Studio Code", "ActionCatalog.cs");
 
+    /// <summary>
+    /// Since 25 Dec 2026 the list has every "Delete" of a window, so that each has a number. The model is told exactly what it was told before: measured with
+    /// all 676 sentences of the planner benches and up to ten times as many controls.
+    /// </summary>
+    [Theory]
+    [InlineData(FakeApp.Outlook)]
+    [InlineData(FakeApp.Word)]
+    [InlineData(FakeApp.Calculator)]
+    public void Further_controls_of_the_same_name_change_nothing_for_the_model(FakeApp app)
+    {
+        var once = new FakeScreenModel(new ScriptedClock(9_500), app).Current;
+        var again = Enumerable.Range(1, 12).SelectMany(row => once.Controls.Where(c => c.Patterns.Count > 0 && !c.Patterns.Contains(ControlPattern.Window)).Select(c => c with { Rect = [c.Rect[0], c.Rect[1] + 40 * row, c.Rect[2], c.Rect[3]] }));
+        var many = once with { Controls = [.. once.Controls, .. again.Select((c, i) => c with { Id = $"c{once.Controls.Count + i + 1}" })] };
+        Assert.True(many.Controls.Count > 4 * once.Controls.Count);
+        var menu = new SlmPrompt(new ActionCatalog(V2.Commands), V2.Config.Slm);
+        Assert.Equal(menu.Menu(once).Select(m => (m.Label, m.Control?.Id)), menu.Menu(many).Select(m => (m.Label, m.Control?.Id)));
+        foreach (var heard in (string[])["send it and close the window", "make the text bold", "seven times eight", $"click {once.Controls[^1].Name}"])
+        {
+            var (one, two) = (new UnderstandPipeline(V2, new ScriptedClock(10_000)), new UnderstandPipeline(V2, new ScriptedClock(10_000)));
+            var (a, b) = (one.Escalation.ShortRequest(heard, once, one.State), two.Escalation.ShortRequest(heard, many, two.State));
+            Assert.Equal(a.UserPrompt, b.UserPrompt);
+            Assert.Equal(a.Turns, b.Turns);
+            Assert.Equal(one.Escalation.Planner.User(heard, once, one.State), two.Escalation.Planner.User(heard, many, two.State));
+        }
+    }
+
     [Fact]
     public void The_window_before_is_the_one_used_last_and_never_the_next_one_behind()
     {

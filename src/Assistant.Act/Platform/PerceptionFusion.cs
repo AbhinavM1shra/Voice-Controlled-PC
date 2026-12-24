@@ -200,7 +200,8 @@ public static class OcrTrigger
         if (snapshot.Controls.Count == 0 || snapshot.FocusedApp.Process.Length == 0) return null;
         if (snapshot.Controls.Any(c => c.Source is not null)) return null; // already fused
         if (alwaysFor is not null && alwaysFor.Contains(snapshot.FocusedApp.Process, StringComparer.OrdinalIgnoreCase)) return App;
-        var named = snapshot.Controls.Skip(1).Count(c => c.Patterns.Count > 0 && c.Name.Length > 0);
+        // Different ones: a list of twenty "More" says as little about a window as one.
+        var named = snapshot.Controls.Skip(1).Where(c => c.Patterns.Count > 0 && c.Name.Length > 0).DistinctBy(c => $"{c.Name}|{c.ControlType}|{c.Landmark}", StringComparer.OrdinalIgnoreCase).Count();
         if (named < sparseBelow) return Sparse;
         if (unnamedCount >= unnamedAtLeast) return Unnamed;
         return null;

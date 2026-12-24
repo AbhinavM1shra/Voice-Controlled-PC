@@ -114,6 +114,8 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
         var (fx, fy) = focus is null ? (0.0, 0.0) : Centre(focus);
         return screen.Controls
             .Where(c => c.Enabled && c.Patterns.Count > 0 && !IsPassword(c, screen))
+            // Forty lines "Delete" tell the model no more than one, and would push out what else is there.
+            .DistinctBy(c => $"{c.Name}|{c.ControlType}|{c.Landmark}", StringComparer.OrdinalIgnoreCase)
             .OrderBy(c => { var (x, y) = Centre(c); return (x - fx) * (x - fx) + (y - fy) * (y - fy); })
             .Take(config.MaxControls)
             .ToList();

@@ -73,19 +73,23 @@ public class ContextV2Tests
     }
 
     [Fact]
-    public void Detailed_choice_keeps_labels_and_no_two_alike()
+    public void Detailed_choice_keeps_labels_and_gives_the_same_name_again_at_the_end()
     {
         var window = new Seen("Settings", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true, false, Landmarks.Content);
         Seen[] seen =
         [
             new("Night light", "Button", "", [100, 100, 40, 20], [ControlPattern.Toggle], true, false, Landmarks.Content, "unchecked", 0),
             new("Night light", "Button", "", [100, 140, 40, 20], [ControlPattern.Toggle], true, false, Landmarks.Content, "unchecked", 0),
+            new("Night light", "Button", "", [101, 140, 42, 22], [ControlPattern.Toggle], true, false, Landmarks.Content, "unchecked", 0), // the same one again
             new("Brightness", "Slider", "", [100, 200, 200, 20], [ControlPattern.RangeValue], true, false, Landmarks.Content, "value=100", 0),
             new("Change brightness", "Text", "", [100, 180, 100, 20], [], true, false, Landmarks.Content, null, 0),
+            new("Change brightness", "Text", "", [100, 400, 100, 20], [], true, false, Landmarks.Content, null, 4), // text that can't be pressed: once is enough
             new("Off screen label", "Text", "", [100, 1800, 100, 20], [], true, true, Landmarks.Content, null, 0),
         ];
         var controls = Landmarks.Choose(window, seen, focus: null, max: 10, maxText: 5);
-        Assert.Single(controls, c => c.Name == "Night light");
+        // 25 Dec 2026: each has a number, also with the same name. The first of each name stand first, as they did before.
+        Assert.Equal([("c1", "Settings"), ("c2", "Brightness"), ("c3", "Night light"), ("c4", "Change brightness"), ("c5", "Night light")], controls.Select(c => (c.Id, c.Name)));
+        Assert.Equal([140, 100], controls.Where(c => c.Name == "Night light").Select(c => c.Rect[1])); // the nearer one to the middle of the window is the first
         Assert.Contains(controls, c => c.Name == "Change brightness" && c.Patterns.Count == 0);
         Assert.DoesNotContain(controls, c => c.Name == "Off screen label");
         Assert.Equal("value=100", controls.Single(c => c.Name == "Brightness").State);
