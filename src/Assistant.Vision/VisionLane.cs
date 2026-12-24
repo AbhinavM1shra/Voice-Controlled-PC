@@ -194,7 +194,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
         if (Flag.Head)
         {
-            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn, Colors = Colors };
+            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, Held = _guided, DwellOn = State.DwellOn, Colors = Colors };
             if (_choices.Steadiness is { } steadiness) _head.Steady(steadiness);
             _head.CalibrationEnded += HeadCalibrated;
             _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
@@ -239,6 +239,7 @@ public sealed partial class VisionLane : IAsyncDisposable
                     {
                         await engine.StopAsync().ConfigureAwait(false);
                         if (_gestureCalibration is not null) StopMeasuring("the camera went off");
+                        MeasureEnded(MeasureProblem.NotThere);
                         _head?.CameraOff();
                         await ReleaseHeldButtonAsync().ConfigureAwait(false);
                     }
@@ -539,7 +540,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     /// <summary>For tests: one frame's result, as the camera's thread gives it.</summary>
     internal void Feed(FrameResult result)
     {
-        if (!State.PointerOn) _head?.OnFrame(result); // the real pointer stays where it is
+        if (!State.PointerOn || _guided) _head?.OnFrame(result); // the real pointer stays where it is
         OnGestureFrame(result);
     }
 
@@ -589,7 +590,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     /// <summary>A dwell click: click_point at the target's centre, source vision.gesture, through the session; and its vision.gesture line.</summary>
     private async Task DwellClickAsync(ControlRef target, int heldMs)
     {
-        if (Publish is not { } publish) return;
+        if (_guided || Publish is not { } publish) return;
         _head?.ShowLabel("Click");
         var now = _clock.NowMs;
         var intent = GestureIntents.Click("dwell", target.Centre, target, "left", 1, 0.95, now - heldMs, now);

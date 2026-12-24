@@ -31,7 +31,7 @@ internal enum SetUpFor
 /// so leaving it in the middle loses nothing. While it is open, what is said does nothing in other windows
 /// (<see cref="IVoice.Practise"/>). Use it on the window's thread.
 /// </summary>
-internal sealed class RealSetUp : SetUpViewModel, IPractises
+internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 {
     private const string Folder = "set-up/", Problems = "set-up-problems/";
 
@@ -92,6 +92,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         SayYes = new RelayCommand(() => Answered(true));
         SayNo = new RelayCommand(() => Answered(false));
         Practice.PropertyChanged += (_, _) => OnClicked();
+        MeasureAgain = new RelayCommand(Measure);
+        CantMakeIt = new RelayCommand(CantMake);
         // The user comes back from Windows Settings, or the page about it is open and Windows says something else now.
         _look = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => _ = LookAtWindowsAsync(), _window);
         _look.Stop();
@@ -144,6 +146,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         _ended = true;
         _look.Stop();
         if (_types) _voice.Dictate(false);
+        EndFace(isFinished: false);
         _practice.Dispose();
         _voice.Changed -= OnVoice;
         _voice.Models.Changed -= OnModels;
@@ -210,6 +213,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         _first ??= screen;
         var forward = string.CompareOrdinal(screen, CurrentScreen) >= 0;
         while (_for != SetUpFor.OnePage && IsLeftOut(screen)) screen = Next(screen, forward);
+        // Nothing on this PC can run the models: that is said, and what works without them.
+        if (screen == Folder + "25-face-and-hands" && _pc is { FaceAndHands.Can: false, Cameras: > 0 }) screen = CantDoIt;
         // Gone on after a new start: what the PC has is not known yet.
         if (_pc is null) screen = Again(screen);
         if (_for == SetUpFor.Practice && !IsPractice(screen))
@@ -270,7 +275,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         // What is turned off would only answer that it is.
         "22-practise-click-this" => !Settings.ClickThis.IsOn,
         "23-practise-dictation" => !Settings.Dictation.IsOn,
-        "25-face-and-hands" => _pc is { FaceAndHands.Can: false } or { Cameras: 0 } || !CanHaveFace,
+        "25-face-and-hands" => _pc is { Cameras: 0 } || _pc is not { FaceAndHands.Can: false } && !CanHaveFace,
         _ => false,
     } && screen.StartsWith(Folder, StringComparison.Ordinal);
 
@@ -287,6 +292,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     private async Task<string?> LeaveAsync(string from, string to)
     {
         var isMain = Current?.MainTo == to;
+        if (IsFacePage(from)) return LeaveFace(from, to);
         switch (from)
         {
             case Folder + "01-welcome":
@@ -366,10 +372,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             case Folder + "21-practise-numbers" when to == Folder + "20-practise-a-command-done":
                 return Folder + "18-practise-a-command-waiting";
             case Folder + "25-face-and-hands" when isMain:
-                if (!_voice.Models.Of(ModelOf.FaceAndHands).IsHere) _voice.Models.Get(ModelOf.FaceAndHands);
-                Settings.FaceAndHands.IsOn = true;
-                _live.SetUpFace();
-                return Folder + "26-ready";
+                return await BeginFaceAsync();
             default:
                 return to;
         }
@@ -391,6 +394,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     private void BeforeItOpens(string screen)
     {
         _look.Stop();
+        if (IsFacePage(screen)) BeforeFaceOpens(screen);
+        else EndFace(isFinished: false); // only when it was left in a way that no button does
         // What is said on this one page is typed, without "dictation mode".
         var types = screen == Folder + "23-practise-dictation";
         if (types != _types) _voice.Dictate(_types = types);
@@ -419,6 +424,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     private void AfterItOpened(string screen)
     {
+        if (IsFacePage(screen)) AfterFaceOpened(screen);
         switch (screen)
         {
             case Folder + "04-checking-your-pc":
@@ -985,6 +991,11 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     void IPractises.OnCamera(bool face, bool hand, double light) => _window.BeginInvoke(() =>
     {
+        if (!_ended && IsFacePage(CurrentScreen))
+        {
+            OnFaceCamera(face, hand, light);
+            return;
+        }
         if (_ended || CurrentScreen != Folder + "14-test-your-camera") return;
         // For three seconds, because a camera that has just opened is black for a moment.
         _dark = light < Black ? _dark + 1 : 0;
@@ -1066,7 +1077,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             [
                 _heardOnce ? new("Icon.Mic", "Microphone", "Heard you") : starting ? new("Icon.Mic", "Microphone", "Still starting", false)
                     : now.State == VoiceState.CantHear ? new("Icon.Mic", "Microphone", "Gives no sound", false, true)
-                    : now.State is VoiceState.Failed or VoiceState.Broken ? new("Icon.Mic", "Voice control", IsTalkingHere ? "Didn’t start" : "Its speech model is missing", false, true) : new("Icon.Mic", "Microphone", "Not tried yet", false),
+                    : now.State is VoiceState.Failed or VoiceState.Broken ? new("Icon.Mic", AppInfo.Name, IsTalkingHere ? "Didn’t start" : "Its speech model is missing", false, true) : new("Icon.Mic", "Microphone", "Not tried yet", false),
                 .. Settings.FaceAndHands.IsOn ? (Check[])[_allows.Camera switch
                 {
                     Permission.Allowed => new("Icon.Camera", "Camera", "Allowed"),

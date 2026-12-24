@@ -192,7 +192,45 @@ internal interface IPractises
     /// <summary>What the camera sees, a few times a second while it is on.</summary>
     /// <param name="light">How light the picture is, from 0 (black) to 1.</param>
     void OnCamera(bool face, bool hand, double light);
+
+    /// <summary>How far measuring is (<see cref="IVoice.MeasureFace"/>), several times a second.</summary>
+    void OnMeasured(FaceMeasured now) { }
+
+    /// <summary>A gesture was made while set-up guides: what it would do, as "scroll_up".</summary>
+    void OnGesture(string did) { }
 }
+
+/// <summary>What set-up measures.</summary>
+internal enum FaceMeasure
+{
+    Nothing,
+
+    /// <summary>Where the head points, at five dots.</summary>
+    Head,
+
+    /// <summary>How far one gesture of the face goes.</summary>
+    Gesture,
+}
+
+/// <summary>Why measuring came to nothing.</summary>
+internal enum FaceProblem
+{
+    None,
+    NoFace,
+
+    /// <summary>The head turned too little, or the gesture was too small.</summary>
+    TooSmall,
+
+    /// <summary>The gesture is off, or the camera went off.</summary>
+    NotThere,
+}
+
+/// <param name="Point">Which of the five dots, from 1.</param>
+/// <param name="Progress">Through this dot or this moment: 0 to 1.</param>
+/// <param name="Rests">The gesture: the face should be at rest now.</param>
+/// <param name="Times">The gesture: how often it has been made.</param>
+/// <param name="Level">The gesture: how far it is made now, 0 to 1.</param>
+internal sealed record FaceMeasured(FaceMeasure What, int Point = 1, double Progress = 0, bool Rests = true, int Times = 0, double Level = 0, bool IsDone = false, FaceProblem Problem = FaceProblem.None);
 
 /// <summary>What "Check again" found. Each part was really used a moment ago.</summary>
 /// <param name="Microphone">It gives sound.</param>
@@ -339,8 +377,16 @@ internal interface IVoice
     /// <summary>Opens or closes a small window with what the camera sees. <see cref="VoiceNow.IsCameraShown"/> says when that is done.</summary>
     void ShowCamera(bool on);
 
-    /// <summary>Measures again how the user moves head and face. The screen says what to do. When the camera is only just being turned on, it does that then.</summary>
-    void SetUpFace();
+    /// <summary>
+    /// The pages of set-up go through face and hands now: nothing is measured by itself, the pointer stays where it is, and gestures do nothing but come to
+    /// <see cref="IPractises.OnGesture"/>. It holds over a new start of voice control, which turning the camera on needs.
+    /// </summary>
+    /// <param name="points">When it ends: the head moves the pointer from now on, also when "pointer off" was said before.</param>
+    void GuideFace(bool on, bool points = false);
+
+    /// <summary>Begins to measure while <see cref="GuideFace"/> is on, or stops. <see cref="IPractises.OnMeasured"/> says how it goes.</summary>
+    /// <param name="gesture">The engine's name for the gesture of the face.</param>
+    void MeasureFace(FaceMeasure what, string? gesture = null);
 
     /// <summary>
     /// Listens to how loud the microphone is, for up to 5 seconds. What is said meanwhile is not recorded, and nothing is done

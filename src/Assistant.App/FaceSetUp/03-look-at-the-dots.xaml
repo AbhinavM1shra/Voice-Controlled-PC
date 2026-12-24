@@ -1,0 +1,17 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="2" IsFace="True"
+             Heading="Follow the dot with your head"
+             Subheading="Hold still on each dot until its ring fills. There are five."
+             BackTo="face-and-hands/02-sit-in-view"
+             Other="Not now" OtherTo="set-up/26-ready"
+             Main="{Binding AfterDots}" MainTo="face-and-hands/04-practise-a-gesture">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:DotMap Point="{Binding DotPoint}" Progress="{Binding DotProgress}" />
+    <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding DotSays}" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+    <Button Style="{DynamicResource Button.SecondarySmall}" Content="Try again" HorizontalAlignment="Center" app:NotYet.WithoutCommand="True" Command="{Binding MeasureAgain}" app:Row.IsThere="{Binding CanMeasureAgain}" />
+  </t:Stack>
+</s:SetUpPage>

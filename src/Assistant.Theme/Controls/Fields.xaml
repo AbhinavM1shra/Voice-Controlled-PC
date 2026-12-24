@@ -364,6 +364,12 @@
     </Setter>
   </Style>
 
+  <!-- How far a gesture goes. -->
+  <Style x:Key="ProgressBar.Thick" TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource {x:Type ProgressBar}}">
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource Brush.State.OffSubtle}" />
+  </Style>
+
   <!-- The time that is left to answer. -->
   <Style x:Key="ProgressBar.Thin" TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource {x:Type ProgressBar}}">
     <Setter Property="Height" Value="4" />

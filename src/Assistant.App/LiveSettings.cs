@@ -234,8 +234,6 @@ internal sealed class LiveSettings
     /// <summary>Opens or closes the window with the camera's picture.</summary>
     public void ShowCamera(bool on) => _voice.ShowCamera(on);
 
-    public void SetUpFace() => _voice.SetUpFace();
-
     private static bool IsSame(MicrophoneChoice one, MicrophoneChoice other) => one.Id.Equals(other.Id, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"Test" next to the microphone: listens for a moment, and says in the row what it heard.</summary>

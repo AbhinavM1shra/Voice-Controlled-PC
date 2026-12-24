@@ -86,9 +86,14 @@ public partial class SetUpView : UserControl
         return null;
     }
 
+    private static readonly string[] FaceSteps = ["Choose", "Camera", "Point", "Face", "Hands"];
+    private IReadOnlyList<string>? _usual;
+
     private void ShowPage(SetUpPage page)
     {
         Steps.Visibility = page.Step < 0 ? Visibility.Collapsed : Visibility.Visible;
+        _usual ??= Steps.Names;
+        Steps.Names = page.IsFace ? FaceSteps : _usual;
         Watch();
         if (IsLoaded) GoToPage();
     }

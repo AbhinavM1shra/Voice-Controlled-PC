@@ -1,0 +1,28 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="4" IsFace="True"
+             Heading="Point one finger to scroll"
+             Subheading="Up scrolls up. Down scrolls down. Lower your hand to stop."
+             Remark="Take your hands off the keyboard and mouse first. Gestures wait while you use them."
+             BackTo="face-and-hands/04-practise-a-gesture"
+             Other="Not now" OtherTo="set-up/26-ready"
+             Main="Finish" MainTo="set-up/26-ready">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:GesturePicture Icon="{DynamicResource Icon.Hand1}" />
+    <t:Card>
+      <t:Stack Gap="{DynamicResource Gap.Cards}">
+        <t:PageSketch Place="{Binding ScrollPlace}" />
+        <t:Repeater ItemsSource="{Binding ScrollLines}" Focusable="False" AutomationProperties.LiveSetting="Polite">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" IsWaiting="{Binding IsWaiting}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </t:Repeater>
+      </t:Stack>
+    </t:Card>
+  </t:Stack>
+</s:SetUpPage>

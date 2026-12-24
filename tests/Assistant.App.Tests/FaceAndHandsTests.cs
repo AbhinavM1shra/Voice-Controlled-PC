@@ -73,7 +73,8 @@ public sealed class FaceAndHandsTests() : PageTest("settings/07-face-and-hands")
         Page((page, voice) =>
         {
             Assert.Equal("Face and hands is off. You can turn it on in Features.", page.Message);
-            Assert.Equal((false, false), (Called(page, "Show").IsEnabled, Called(page, "Set up again").IsEnabled));
+            // Setting it up turns it on.
+            Assert.Equal((false, true), (Called(page, "Show").IsEnabled, Called(page, "Set up again").IsEnabled));
             Assert.True(Called(page, "Change gestures").IsEnabled);
             Toggle(Box(page, Hand));
             Assert.False(voice.Used[^1].HandGestures);
@@ -121,11 +122,7 @@ public sealed class FaceAndHandsTests() : PageTest("settings/07-face-and-hands")
             voice.Now = voice.Now with { IsCameraShown = false };
             Stage.Wait();
             Assert.True(Called(page, "Show").IsEnabled);
-            Click(Called(page, "Set up again"));
-            Assert.Equal("set up the face", voice.Asked[^1]);
-            Toggle(Box(page, Head));
-            Toggle(Box(page, Face));
-            Assert.Equal((false, true), (Called(page, "Set up again").IsEnabled, Called(page, "Show").IsEnabled)); // hands need no set-up
+            Assert.True(Called(page, "Set up again").IsEnabled);
         });
     }
 

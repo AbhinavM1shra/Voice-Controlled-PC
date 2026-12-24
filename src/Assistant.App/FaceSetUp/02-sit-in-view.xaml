@@ -1,0 +1,29 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="1" IsFace="True"
+             Heading="Can it see you?"
+             Subheading="Sit so your face and one hand are in the frame."
+             Remark="The camera light stays on while it’s watching."
+             BackTo="face-and-hands/01-choose-what-to-use"
+             Other="Not now" OtherTo="set-up/26-ready"
+             Main="{Binding AfterCamera}" MainTo="face-and-hands/03-look-at-the-dots">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <t:CameraPicture Style="{DynamicResource CameraPicture.Large}" />
+    <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding FaceCameraSays}" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" app:Row.With="{Binding FaceCameraSays}" />
+    <t:Repeater ItemsSource="{Binding SeenLines}" Focusable="False" HorizontalAlignment="Center">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <t:Stack Orientation="Horizontal" Gap="{DynamicResource Gap.Results}" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <t:DoneLine Text="{Binding Text}" IsProblem="{Binding IsProblem}" IsWaiting="{Binding IsWaiting}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </t:Repeater>
+  </t:Stack>
+</s:SetUpPage>

@@ -76,7 +76,7 @@ public sealed class HomeTests() : PageTest("settings/01-home")
         {
             foreach (var words in (string[])["Set up", "Practise again", "Go on"]) Click(Called(page, words));
         }
-        Assert.Equal(["set-up/25-face-and-hands", "set-up/18-practise-a-command-waiting", "set-up/01-welcome"], opened);
+        Assert.Equal(["face-and-hands/01-choose-what-to-use", "set-up/18-practise-a-command-waiting", "set-up/01-welcome"], opened);
     }, new FakeVoice(VoiceState.Ready) { SetUp = new SetUpParts(new SetUpProgress(null), new OwnProfile(null, 1000), new Assistant.App.Engine.WindowsUser(), () => throw new NotSupportedException()) });
 
     [Fact]

@@ -1,0 +1,22 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="0" IsFace="True"
+             Heading="Use your face and hands too"
+             Subheading="Pick any of these. You can still use your voice for everything."
+             Remark="No images are saved."
+             Other="Not now" OtherTo="set-up/26-ready"
+             Main="Next" MainTo="face-and-hands/02-sit-in-view">
+  <t:Stack Gap="{DynamicResource Gap.Page}">
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Face gestures" t:Ui.Help="Smile to talk. Raise your eyebrows to click." IsChecked="{Binding WantsFace.IsOn}" />
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Point with your head" t:Ui.Help="Move your head to move the pointer" IsChecked="{Binding WantsPointing.IsOn}" />
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Hand gestures" t:Ui.Help="{Binding HandsHelp}" IsChecked="{Binding WantsHands.IsOn}" />
+    <t:Controls>
+      <TextBlock t:Stack.Fill="True" Style="{DynamicResource Text.Label}" Text="Camera" />
+      <ComboBox Width="{DynamicResource Size.DropDownLong}" ItemsSource="{Binding FaceCamera.Options}" SelectedItem="{Binding FaceCamera.Selected}" AutomationProperties.Name="Camera" app:Row.CanChange="{Binding FaceCamera.CanChange}" />
+    </t:Controls>
+    <t:Note Kind="Error" app:Row.WhyNot="{Binding WhyNot}" />
+  </t:Stack>
+</s:SetUpPage>

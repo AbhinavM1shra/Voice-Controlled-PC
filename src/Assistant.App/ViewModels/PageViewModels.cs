@@ -40,7 +40,7 @@ internal sealed class HomeViewModel : Observable
             });
         }
         GetFromFolder = new RelayCommand(() => _ = GetFromFolderAsync());
-        SetUpFace = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/25-face-and-hands")));
+        SetUpFace = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("face-and-hands/01-choose-what-to-use")));
         GoOn = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/01-welcome")));
         if (setUp is not null)
         {
@@ -204,7 +204,6 @@ internal sealed class FaceAndHandsViewModel : Observable
         var ours = Dispatcher.CurrentDispatcher;
         if (models is not null) models.Changed += () => ours.BeginInvoke(() => Changed(""));
         ShowOrHideCamera = new RelayCommand(() => live.ShowCamera(!voice.Now.IsCameraShown));
-        SetUpAgain = new RelayCommand(live.SetUpFace);
         foreach (var each in (Setting[])[FaceAndHands, PointWithHead, FaceGestures, HandGestures]) each.PropertyChanged += (_, _) => Changed("");
         voice.PropertyChanged += (_, _) => Changed("");
     }
@@ -221,8 +220,8 @@ internal sealed class FaceAndHandsViewModel : Observable
     /// <summary>The camera can be used now.</summary>
     public bool CanUseCamera => _voice is null || Message.Length == 0 && _voice.Now is { IsRunning: true, IsRestarting: false };
 
-    /// <summary>There is a face to set up.</summary>
-    public bool CanSetUp => _voice is null || CanUseCamera && (PointWithHead.IsOn || FaceGestures.IsOn);
+    /// <summary>Its models are here, and voice control runs. What is off is turned on by it.</summary>
+    public bool CanSetUp => _voice is null || _voice.Now is { IsRunning: true, IsRestarting: false } && _models?.Of(ModelOf.FaceAndHands).IsHere != false;
 
     public Choice Camera => _settings.Camera;
 
@@ -233,8 +232,8 @@ internal sealed class FaceAndHandsViewModel : Observable
 
     public string ShowName => _voice?.Now.IsCameraShown == true ? "Hide" : "Show";
 
-    /// <summary>Null with pretend data.</summary>
-    public ICommand? SetUpAgain { get; }
+    /// <summary>The design has two buttons here. The gesture guide needs a way in, too.</summary>
+    public bool IsReal => _voice is not null;
 
     public Switch PointWithHead => _settings.PointWithHead;
 

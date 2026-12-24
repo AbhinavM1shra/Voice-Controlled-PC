@@ -1,0 +1,29 @@
+7 If this PC can’t do it  (960 x 760)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+7 If this PC can’t do it [0,0 960x760]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 960x32]  row, gap 8, pad 0 0 0 12, centred across, fill Surface.Container, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+    App mark [12,7 18x18]  row, centred along, centred across, fill Primary.Base, corner 5
+      Icon.Mic [15.5,10.5 11x11]  Primary.OnPrimary
+    "Set up Voice control" [38,7.9 822x16.2]  Text.HelperMedium, Text.Secondary, fills width
+    Window buttons [868,0 92x32]  row
+      Minimise [868,0 46x32]  row, centred along, centred across
+        Icon.Minimise [883,8 16x16]  Text.Secondary
+      Close [914,0 46x32]  row, centred along, centred across
+        Icon.CloseOutlined [929,8 16x16]  Text.Secondary
+  Page [0,32 960x656]  column, gap 32, pad 32 0 24 0, centred along, centred across, fills width, fills height
+    Column [200,247.7 560x232.7]  column, gap 20, centred across
+      Heading [200,247.7 560x72]  column, gap 8, pad 0 0 4 0, fills width
+        "This PC can’t follow gestures" [200,247.7 560x38.4]  Text.Greeting, Text.Primary, center, fills width
+        "It needs a graphics or AI chip that this PC doesn’t have." [200,294.1 560x21.6]  Text.Subject, Text.Secondary, center, fills width
+      Card [200,339.7 560x101.8]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        “Show numbers” [224,363.7 512x18.9]  row, gap 16, fills width
+          "“Show numbers”" [224,363.7 160x18.9]  Text.Label, Text.Primary
+          "Click anything without the mouse" [400,363.7 336x18.9]  Text.Body, Text.Secondary, fills width
+        “Click this” [224,398.5 512x18.9]  row, gap 16, fills width
+          "“Click this”" [224,398.5 160x18.9]  Text.Label, Text.Primary
+          "Point with your mouse and say it" [400,398.5 336x18.9]  Text.Body, Text.Secondary, fills width
+      "Your voice still does everything." [200,461.4 560x18.9]  Text.Body, Text.Secondary, center, fills width
+  Buttons [0,688 960x72]  row, gap 8, pad 0 24 0 24, centred across, fill Surface.Container, border top/right/bottom/left 0.5 0 0 0 Border.Default, fills width
+    Space [24,723.5 815.5x1]  fills width
+    Button / Carry on [847.5,704 88.5x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens set-up/26-ready

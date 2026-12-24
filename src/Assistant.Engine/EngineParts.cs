@@ -342,6 +342,8 @@ internal sealed class EngineParts
             foreach (var line in vision.StartLines()) print(line);
             if (cameraHotkey is null) print($"  Vision: the hotkey {vision.Config.Hotkey} is taken by another program; say \"camera on\" / \"camera off\" instead.");
             vision.Watch(bus);
+            // Before the camera opens: the first run would begin to measure by itself.
+            vision.Guided = engine.Guides;
             vision.Start();
         }
         print(data.Config.Thresholds.NearPhraseAccept > 0

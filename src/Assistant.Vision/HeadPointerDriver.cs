@@ -66,6 +66,9 @@ public sealed class HeadPointerDriver : IDisposable
     /// <summary>The cursor moves with the head ("pointer off" and the silent open mouth pause it).</summary>
     public volatile bool PointerOn = true;
 
+    /// <summary>A program's set-up is open: the cursor stays where the user puts it, whatever <see cref="PointerOn"/> says.</summary>
+    public volatile bool Held;
+
     /// <summary>Dwell clicks count ("dwell on").</summary>
     public volatile bool DwellOn;
 
@@ -113,6 +116,14 @@ public sealed class HeadPointerDriver : IDisposable
     public void Calibrate() => _calibration = new HeadCalibration(_config.Calibration, _clock.NowMs);
 
     public bool Calibrating => _calibration is not null;
+
+    /// <summary>Which of the dots, from 1.</summary>
+    public int CalibrationPoint => (int)(_calibration?.Point ?? default) + 1;
+
+    public double CalibrationProgress => _calibration?.Progress ?? 0;
+
+    /// <summary>Ends it without a result: what was measured before stays. The dot goes with the next frame.</summary>
+    public void StopCalibrating() => _calibration = null;
 
     /// <summary>Shows a fired gesture's name by the pointer for pointer.label_ms.</summary>
     public void ShowLabel(string label)
@@ -167,7 +178,8 @@ public sealed class HeadPointerDriver : IDisposable
         if (result.Face is not { } face)
         {
             _dwell.Reset();
-            _calibration?.Add(null, result.DoneTMs);
+            // Nobody there at the end of a dot ends it, too. Until 24 Dec 2026 only a face did: then it measured for ever, and all gestures waited for its end.
+            if (_calibration is { } without && without.Add(null, result.DoneTMs) && without.Done) EndCalibration(without);
             Show(screen, cameraFace: false);
             return;
         }
@@ -202,7 +214,7 @@ public sealed class HeadPointerDriver : IDisposable
         // The mouse moved by hand (or Block 10 moved the cursor): the head waits until it has been still mouse_yield_ms.
         var at = Cursor.Position();
         var waiting = _yield.Waiting(now, at, Frozen);
-        if (!PointerOn || Frozen || waiting)
+        if (!PointerOn || Held || Frozen || waiting)
         {
             if (waiting && at is { } held) _point = (held.X, held.Y);
             _dwell.Reset();
@@ -292,6 +304,11 @@ public sealed class HeadPointerDriver : IDisposable
         if (_calibration is { } c)
         {
             _overlay.Show(new OverlayState(null, null, 0, null, 0, cameraFace, (Pixel(screen, HeadCalibration.Where(c.Point)), c.Progress)));
+            return;
+        }
+        if (Held)
+        {
+            _overlay.Show(new OverlayState(null, null, 0, null, 0, cameraFace, null));
             return;
         }
         (int X, int Y)? cursor = PointerOn ? Point : null;

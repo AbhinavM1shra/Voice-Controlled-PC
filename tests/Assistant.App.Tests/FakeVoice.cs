@@ -181,7 +181,9 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void ShowCamera(bool on) => Asked.Add(on ? "show the camera" : "hide the camera");
 
-    public void SetUpFace() => Asked.Add("set up the face");
+    public void GuideFace(bool on, bool points = false) => Asked.Add(on ? "guide the face" : points ? "the face is done, and the head points" : "the face is done");
+
+    public void MeasureFace(FaceMeasure what, string? gesture = null) => Asked.Add($"measure {what}{(gesture is null ? "" : $" {gesture}")}");
 
     /// <summary>What the next test of the microphone says.</summary>
     public TaskCompletionSource<MicrophoneHears?> Hears { get; set; } = new();

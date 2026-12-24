@@ -14,7 +14,9 @@ internal sealed record LayoutItem(int Depth, string Name, bool IsText, Rect Boun
     public string? Control => Regex.Match(Rest, @"control: ([A-Za-z ]+?) \(") is { Success: true } m ? m.Groups[1].Value : null;
 
     /// <summary>The screen this opens, by its file name; null for no link and for links to a later stage.</summary>
-    public string? Opens => Regex.Match(Rest, @"CLICK opens ([a-z][a-z0-9/-]+)$") is { Success: true } m ? m.Groups[1].Value : null;
+    public string? Opens => Regex.Match(Rest, @"CLICK opens ([a-z][a-z0-9/-]+)$") is { Success: true } m ? m.Groups[1].Value
+        // That stage has come (24 Dec 2026), and the design's older files still call it a later one.
+        : Rest.EndsWith("CLICK opens \"1 Choose what to use\" (a later stage)", StringComparison.Ordinal) ? "face-and-hands/01-choose-what-to-use" : null;
 }
 
 /// <summary>Reads design/ui-v8/&lt;name&gt;.layout.txt. The brief says how the files are written.</summary>

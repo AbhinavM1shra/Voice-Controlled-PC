@@ -112,6 +112,7 @@ public sealed partial class VisionLane
             if (_seen?.Update(result.Hand, result.FrameTMs, _touchpad?.Seen ?? FingerPose.None) is { } seen && Mentioned(seen, result.Hand) is { } line) _say(line, false);
             ShowLive(result.Hand, whyNot);
         }
+        TellMeasure(result);
     }
 
     /// <summary>Only for the app, where the user can switch a gesture off and forget about it. In the console all are on.</summary>
@@ -236,6 +237,7 @@ public sealed partial class VisionLane
     private void HeadCalibrated(string line, bool warning, bool faceSeen, bool calibrated)
     {
         _log.Write(Session(VisionEvent.Change, calibrated ? "calibrated" : "calibration failed"));
+        if (MeasureEnded(calibrated ? MeasureProblem.None : faceSeen ? MeasureProblem.TooSmall : MeasureProblem.NoFace)) return;
         if (!faceSeen || _faces is null)
         {
             _say(line, warning);
@@ -251,6 +253,7 @@ public sealed partial class VisionLane
         _gestureCalibration = null;
         _head?.ShowPrompt(null, 0);
         _log.Write(Session(VisionEvent.Change, $"gesture calibration stopped: {why}"));
+        MeasureEnded(MeasureProblem.NotThere);
     }
 
     private void CalibrateGestures()
@@ -271,7 +274,7 @@ public sealed partial class VisionLane
             _blink?.Reset();
             _switchedOff?.Reset();
             if (calibration.Add(result.Face, result.DoneTMs)) GestureCalibrationStep(calibration);
-            head.ShowPrompt(calibration.Done ? null : calibration.Prompt, calibration.Progress);
+            if (!_guided) head.ShowPrompt(calibration.Done ? null : calibration.Prompt, calibration.Progress);
             return;
         }
         if (head.Calibrating)
@@ -295,7 +298,7 @@ public sealed partial class VisionLane
     {
         if (!calibration.Done)
         {
-            _say(calibration.Prompt, false);
+            if (!_guided) _say(calibration.Prompt, false);
             return;
         }
         _gestureCalibration = null;
@@ -303,6 +306,7 @@ public sealed partial class VisionLane
         if (calibration.Failed is { } failed)
         {
             _log.Write(Session(VisionEvent.Change, "gesture calibration failed"));
+            if (MeasureEnded(MeasureProblem.NoFace)) return;
             _say($"Gesture calibration stopped: {failed}. Say \"calibrate\" to try again.", true);
             return;
         }
@@ -319,13 +323,14 @@ public sealed partial class VisionLane
         try
         {
             if (_head is { } head) head.SaveProfile((head.Profile ?? HeadProfile.Default(_config.Calibration)) with { Gestures = ranges });
-            _say("Face gestures calibrated." + skipped, calibration.Skipped.Count > 0);
+            if (!_guided) _say("Face gestures calibrated." + skipped, calibration.Skipped.Count > 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             _say($"Face gestures calibrated for now; the profile was not saved ({e.Message})." + skipped, true);
         }
         _log.Write(Session(VisionEvent.Change, "gestures calibrated"));
+        MeasureEnded(calibration.Skipped.Count > 0 ? MeasureProblem.TooSmall : MeasureProblem.None);
     }
 
     private void Handle(FaceGestureEvent e, HeadPointerDriver head)
@@ -335,6 +340,11 @@ public sealed partial class VisionLane
         if (e.Outcome == GestureOutcome.Suppressed)
         {
             LogGesture(e, action, null, e.Reason);
+            return;
+        }
+        if (IsOnlyShown(action))
+        {
+            LogGesture(e, action, null, null);
             return;
         }
         var now = _clock.NowMs;

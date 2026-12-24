@@ -492,9 +492,10 @@ public sealed class RealSetUpTests : IDisposable
         {
             Window.GetWindow(view)!.Closed += (_, _) => closed = true;
             Click(Called(view, "Set it up"));
+            LiveAppTests.Until(() => model.CurrentScreen == "face-and-hands/01-choose-what-to-use");
+            Click(Called(view, "Not now"));
             LiveAppTests.Until(() => closed);
-            Assert.True(model.FaceAndHands.IsOn);
-            Assert.Contains("set up the face", voice.Asked);
+            Assert.False(model.FaceAndHands.IsOn);
         }, screen: "set-up/25-face-and-hands");
         Assert.Null(new SetUpProgress(_folder).Page); // that was not set-up itself
     }
@@ -697,7 +698,11 @@ public sealed class RealSetUpTests : IDisposable
         {
             model.Show("set-up/25-face-and-hands");
             Click(Called(view, "Set it up"));
+            LiveAppTests.Until(() => model.CurrentScreen == "face-and-hands/01-choose-what-to-use");
+            Stage.Wait();
+            Click(Called(view, "Next"));
             At(model, "26-ready");
+            Assert.True(model.FaceAndHands.IsOn);
             Assert.Contains("get FaceAndHands", models.Asked);
         }, Parts(Good with { FaceAndHands = NotHere }), models: models);
     }

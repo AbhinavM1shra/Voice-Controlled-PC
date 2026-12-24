@@ -38,7 +38,7 @@ internal static class Go
         return parent switch
         {
             MainView main => OpenFromMain(from, main.Shell, screen),
-            SetUpView setUp => OpenFromSetUp(setUp, screen),
+            SetUpView setUp => OpenFromSetUp(setUp, screen, isOther: from == setUp.Other),
             _ => false,
         };
     }
@@ -46,7 +46,7 @@ internal static class Go
     private static bool OpenFromMain(DependencyObject from, ShellViewModel shell, string screen)
     {
         if (shell.Open(screen)) return true;
-        if (screen.StartsWith("set-up", StringComparison.Ordinal))
+        if (screen.StartsWith("set-up", StringComparison.Ordinal) || screen.StartsWith("face-and-hands/", StringComparison.Ordinal))
         {
             if (ScreenList.Find(screen) is not { IsBuilt: true }) return false;
             SetUpWindow.Show(from, shell.SetUpAt(screen));
@@ -56,6 +56,7 @@ internal static class Go
         DialogView? view = screen switch
         {
             "settings/16-change-gestures" => new GesturesView { DataContext = new GesturesViewModel(shell.Settings.Gestures) },
+            GestureGuideView.Screen => new GestureGuideView { DataContext = new GestureGuideViewModel(shell.Settings, isReal: !shell.Voice.IsPretend) },
             "settings/17-about" => new AboutView { DataContext = new AboutViewModel(shell.App, !shell.Voice.IsPretend) },
             _ => null,
         };
@@ -63,8 +64,9 @@ internal static class Go
         return view is not null;
     }
 
-    private static bool OpenFromSetUp(SetUpView setUp, string screen)
+    private static bool OpenFromSetUp(SetUpView setUp, string screen, bool isOther)
     {
+        setUp.SetUp.IsLeftByOther = isOther;
         if (setUp.SetUp.Go(screen)) return true;
         if (screen != MainView.Home) return false;
         // Without a window there is nothing to close: that is a picture or a test.

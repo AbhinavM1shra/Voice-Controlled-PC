@@ -276,6 +276,12 @@ public sealed class GestureCalibration
 
     public bool Done { get; private set; }
 
+    /// <summary>The face should be at rest now.</summary>
+    public bool Rests => !Done && Resting;
+
+    /// <summary>How often the gesture that is asked for now has been made.</summary>
+    public int Made => Done ? _config.GestureRepeats : _step % (_config.GestureRepeats * 2) / 2;
+
     /// <summary>What to do now, for the bar and the overlay.</summary>
     public string Prompt => Done ? "" : Resting
         ? $"Relax your face. Next: {Gesture.Prompt.ToLowerInvariant()}."

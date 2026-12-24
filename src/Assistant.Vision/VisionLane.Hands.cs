@@ -107,6 +107,11 @@ public sealed partial class VisionLane
             LogHand(e, null, e.Reason);
             return;
         }
+        if (IsOnlyShown(e.ActionWire))
+        {
+            LogHand(e, null, null);
+            return;
+        }
         var now = _clock.NowMs;
         _lastHand = $"{e.Gesture} ({e.ActionWire})";
         switch (e.Action)
@@ -227,7 +232,7 @@ public sealed partial class VisionLane
             return;
         }
         _lastHand = $"{e.Gesture} ({e.ActionWire})";
-        if (Publish is not { } publish)
+        if (IsOnlyShown(e.ActionWire) || Publish is not { } publish)
         {
             LogTouchpad(e, null, null);
             return;

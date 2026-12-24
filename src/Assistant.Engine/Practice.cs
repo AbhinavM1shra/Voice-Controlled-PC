@@ -37,7 +37,56 @@ public sealed record PracticeHeard(string Text, PracticeKind Kind, string What, 
 /// <param name="Heard">Something was said, and dealt with.</param>
 /// <param name="Key">The talk key is held or not, and hands-free is on or not.</param>
 /// <param name="Camera">What the camera sees, four times a second while it is on.</param>
-public sealed record PracticeListener(Action<double> Level, Action<PracticeHeard> Heard, Action<bool, bool> Key, Action<CameraSees> Camera);
+public sealed record PracticeListener(Action<double> Level, Action<PracticeHeard> Heard, Action<bool, bool> Key, Action<CameraSees> Camera)
+{
+    /// <summary>How far measuring the head or the face is (<see cref="VoiceEngine.Guide"/>).</summary>
+    public Action<FaceProgress> Measured { get; init; } = _ => { };
+
+    /// <summary>A gesture was made while the program guides through its set-up: what it would do, as "scroll_up".</summary>
+    public Action<string> GestureMade { get; init; } = _ => { };
+}
+
+/// <summary>What a program's own set-up has measured (<see cref="VoiceEngine.Measure"/>).</summary>
+public enum FaceStep
+{
+    Nothing,
+
+    /// <summary>Where the head points, at five dots.</summary>
+    Head,
+
+    /// <summary>How far one gesture of the face goes.</summary>
+    Gesture,
+}
+
+/// <summary>Why measuring came to nothing.</summary>
+public enum FaceTrouble
+{
+    None,
+    NoFace,
+
+    /// <summary>The head turned too little, or the gesture was too small to be used.</summary>
+    TooSmall,
+
+    /// <summary>The gesture is off, or the camera went off.</summary>
+    NotThere,
+}
+
+/// <summary>How far measuring is.</summary>
+/// <param name="Point">Which of the five dots, from 1.</param>
+/// <param name="Progress">Through this dot or this moment: 0 to 1.</param>
+/// <param name="Rests">The gesture: the face should be at rest now.</param>
+/// <param name="Times">The gesture: how often it has been made.</param>
+/// <param name="Level">The gesture: how far it is made now, 0 to 1.</param>
+public sealed record FaceProgress(FaceStep Step, int Point, double Progress, bool Rests, int Times, double Level, bool IsDone, FaceTrouble Trouble)
+{
+    internal static FaceProgress Of(Assistant.Vision.MeasureNow now) => new(now.What == Assistant.Vision.Measuring.Head ? FaceStep.Head : FaceStep.Gesture, now.Point, now.Progress, now.Rests, now.Times, now.Level, now.IsDone, now.Problem switch
+    {
+        Assistant.Vision.MeasureProblem.None => FaceTrouble.None,
+        Assistant.Vision.MeasureProblem.NoFace => FaceTrouble.NoFace,
+        Assistant.Vision.MeasureProblem.TooSmall => FaceTrouble.TooSmall,
+        _ => FaceTrouble.NotThere,
+    });
+}
 
 /// <summary>What the camera sees now. No picture is kept or handed on.</summary>
 /// <param name="Light">How light the picture is, from 0 (black) to 1.</param>

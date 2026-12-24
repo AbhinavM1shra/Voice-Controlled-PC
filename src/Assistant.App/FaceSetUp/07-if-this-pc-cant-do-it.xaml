@@ -1,0 +1,17 @@
+<s:SetUpPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Assistant.App.SetUp"
+             xmlns:app="clr-namespace:Assistant.App"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Step="-1"
+             Heading="This PC can’t follow gestures"
+             Subheading="{Binding CantFollow}"
+             Remark="Your voice still does everything."
+             Main="Carry on" MainTo="set-up/26-ready">
+  <t:Card>
+    <t:Stack Gap="{DynamicResource Gap.Cards}">
+      <t:Idea Say="“Show numbers”" Does="Click anything without the mouse" />
+      <t:Idea Say="“Click this”" Does="Point with your mouse and say it" />
+    </t:Stack>
+  </t:Card>
+</s:SetUpPage>

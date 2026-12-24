@@ -29,6 +29,9 @@ public class SetUpPage : ContentControl
         set => SetValue(StepProperty, value);
     }
 
+    /// <summary>It belongs to setting up face and hands, which has steps of its own.</summary>
+    public bool IsFace { get; set; }
+
     /// <summary>Something above the heading, such as a large icon.</summary>
     public object? Picture
     {

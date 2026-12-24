@@ -44,6 +44,11 @@ something is the matter. Most settings count at once. The rest needs a new start
 until nobody speaks: `VoiceSettings.StartedAs` in [IVoice.cs](Engine/IVoice.cs) says which. Face and hands only starts again for a
 face or a hand that it didn't look for before; single gestures, the camera and steadiness count at once.
 
+Setting up face and hands is five pages of set-up (`FaceSetUp/`, `ViewModels/RealSetUp.Face.cs`). They open from "Set up again" on the page Face and
+hands, from Home and at the end of set-up. The measuring is the camera lane's own: `IVoice.GuideFace` tells it that these pages are open, and
+`IVoice.MeasureFace` asks for one thing. Meanwhile the pointer stays still and gestures are only told to the page. Of the lane's own drawing only the five
+dots stay, because they have to be in the corners of the real screen. The voice console still has its own "calibrate".
+
 "Start by itself in a text box" on the page Dictation is `routing.mode_follows_focus` of `data/understand.yaml`, for the app only: its
 own switch counts and not the file, which is the console's. Home, set-up and the bar's "What can I say" follow it.
 

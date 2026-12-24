@@ -137,7 +137,11 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
     }
 
-    public void SetUpFace()
+    public void GuideFace(bool on, bool points = false)
+    {
+    }
+
+    public void MeasureFace(FaceMeasure what, string? gesture = null)
     {
     }
 

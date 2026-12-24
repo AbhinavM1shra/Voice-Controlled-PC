@@ -327,6 +327,9 @@ public sealed class HeadCalibration(CalibrationConfig config, long startMs)
 
     public string? Failed { get; private set; }
 
+    /// <summary>The centre and the four corners.</summary>
+    public const int Points = 5;
+
     /// <summary><see cref="Failed"/> when no face was seen at a point.</summary>
     public const string NoFace = "no face was seen";
 

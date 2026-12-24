@@ -15,10 +15,10 @@ namespace Assistant.App.ViewModels;
 /// chosen on it is still there after "Back". This one has the pretend data of the design; <see cref="RealSetUp"/> does what the
 /// pages say.
 /// </summary>
-internal class SetUpViewModel : Observable
+internal partial class SetUpViewModel : Observable
 {
     // The folders in design/ui-v8, and ours with the same file names.
-    private static readonly (string Design, string Ours)[] Folders = [("set-up/", "SetUp"), ("set-up-problems/", "SetUpProblems")];
+    private static readonly (string Design, string Ours)[] Folders = [("set-up/", "SetUp"), ("set-up-problems/", "SetUpProblems"), ("face-and-hands/", "FaceSetUp")];
 
     private readonly Dictionary<string, SetUpPage> _pages = [];
     private SetUpPage? _current;
@@ -53,6 +53,9 @@ internal class SetUpViewModel : Observable
 
     /// <summary>A button at the bottom, or a page that moves on by itself, wants this screen. False: that is no page of set-up.</summary>
     public virtual bool Go(string screen) => Open(screen);
+
+    /// <summary>It is the grey button at the right that is pressed now, such as "Not now". On one page both lead to the same place.</summary>
+    public bool IsLeftByOther { get; set; }
 
     public string Title { get; } = $"Set up {AppInfo.Name}";
 

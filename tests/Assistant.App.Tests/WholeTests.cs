@@ -80,7 +80,7 @@ public partial class WholeTests
         Assert.Equal([], wrong);
         // As many as the text files have, so none was missed by reading them wrongly.
         var lines = built.SelectMany(n => File.ReadLines(Path.Combine(LayoutFile.Folder, n + ".layout.txt"))).Count(l => l.Contains("CLICK opens", StringComparison.Ordinal));
-        Assert.Equal((lines, 10), (links + later, later));
+        Assert.Equal((lines, 7), (links + later, later));
 
         static string? Going(Stage stage, string name, LayoutItem item, List<string> opened)
         {

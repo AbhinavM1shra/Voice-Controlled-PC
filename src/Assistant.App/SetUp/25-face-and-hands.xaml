@@ -7,7 +7,7 @@
              Subheading="It takes a minute and works alongside your voice."
              BackTo="set-up/24-practise-saying-yes"
              Other="Not now" OtherTo="set-up/26-ready"
-             Main="Set it up" MainTo="">
+             Main="Set it up" MainTo="face-and-hands/01-choose-what-to-use">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <t:GestureCard Icon="{DynamicResource Icon.FaceSmile}" Title="Smile" Does="Starts listening, with no key to hold" />
     <t:GestureCard Icon="{DynamicResource Icon.Hand1}" Title="One finger" Does="Point up or down to scroll" />

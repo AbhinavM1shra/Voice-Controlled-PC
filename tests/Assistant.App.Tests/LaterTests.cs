@@ -22,7 +22,7 @@ public sealed class LaterTests : IDisposable
     [InlineData("settings/01-home", "Practise again|Check again|Add names|Set up")]
     [InlineData("settings/10-updates", "Look|Save|Open")]
     [InlineData("settings/03-features", "Longer requests|Face and hands|Free up space|Dictation|Point and say “click this”|Lists and bold by voice")]
-    [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
+    [InlineData("settings/07-face-and-hands", "Camera|Turn off when no one’s there|Change gestures|Set up again|Gesture guide|Point with your head|Face gestures|Hand gestures|Click by holding still|Steadiness")]
     [InlineData("settings/08-permissions", "Change|Change")]
     [InlineData("settings/09-privacy", "Words you correct|Save a copy|Forget")]
     [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]

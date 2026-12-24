@@ -1,0 +1,73 @@
+5 Practise hands  (960 x 760)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+5 Practise hands [0,0 960x760]  column, fill Surface.Canvas, corner 8, Shadow.Dialog
+  Title bar [0,0 960x32]  row, gap 8, pad 0 0 0 12, centred across, fill Surface.Container, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+    App mark [12,7 18x18]  row, centred along, centred across, fill Primary.Base, corner 5
+      Icon.Mic [15.5,10.5 11x11]  Primary.OnPrimary
+    "Set up Voice control" [38,7.9 822x16.2]  Text.HelperMedium, Text.Secondary, fills width
+    Window buttons [868,0 92x32]  row
+      Minimise [868,0 46x32]  row, centred along, centred across
+        Icon.Minimise [883,8 16x16]  Text.Secondary
+      Close [914,0 46x32]  row, centred along, centred across
+        Icon.CloseOutlined [929,8 16x16]  Text.Secondary
+  Page [0,32 960x656]  column, gap 32, pad 32 0 24 0, centred across, fills width, fills height
+    Where you are [200,64 560x48.2]  row
+      Choose [200,64 112x48.2]  column, gap 8, centred across
+        Dot and line [200,64 112x24]
+          Line [256,75 56x2]  fill Primary.Base
+          Done [248,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [250,70 12x12]  Primary.OnPrimary
+        "Choose" [234.7,96 42.6x16.2]  Text.Helper, Text.Tertiary
+      Camera [312,64 112x48.2]  column, gap 8, centred across
+        Dot and line [312,64 112x24]
+          Line [312,75 56x2]  fill Primary.Base
+          Line [368,75 56x2]  fill Primary.Base
+          Done [360,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [362,70 12x12]  Primary.OnPrimary
+        "Camera" [346.5,96 42.9x16.2]  Text.Helper, Text.Tertiary
+      Point [424,64 112x48.2]  column, gap 8, centred across
+        Dot and line [424,64 112x24]
+          Line [424,75 56x2]  fill Primary.Base
+          Line [480,75 56x2]  fill Primary.Base
+          Done [472,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [474,70 12x12]  Primary.OnPrimary
+        "Point" [465.6,96 28.8x16.2]  Text.Helper, Text.Tertiary
+      Face [536,64 112x48.2]  column, gap 8, centred across
+        Dot and line [536,64 112x24]
+          Line [536,75 56x2]  fill Primary.Base
+          Line [592,75 56x2]  fill Primary.Base
+          Done [584,68 16x16]  row, centred along, centred across, fill Primary.Base, corner 8
+            Icon.CheckOutlined [586,70 12x12]  Primary.OnPrimary
+        "Face" [578.8,96 26.4x16.2]  Text.Helper, Text.Tertiary
+      Hands [648,64 112x48.2]  column, gap 8, centred across
+        Dot and line [648,64 112x24]
+          Line [648,75 56x2]  fill Primary.Base
+          Now [692,64 24x24]  row, centred along, centred across, fill Surface.Canvas, border 2 Primary.Base, corner 12
+            "5" [700.4,68.8 7.2x14.4]  Text.Number, Primary.Base
+        "Hands" [686,96 36x16.2]  Text.HelperBold, Text.Primary
+    Column [200,144.2 560x500.9]  column, gap 20, centred across
+      Heading [200,144.2 560x72]  column, gap 8, pad 0 0 4 0, fills width
+        "Point one finger to scroll" [200,144.2 560x38.4]  Text.Greeting, Text.Primary, center, fills width
+        "Up scrolls up. Down scrolls down. Lower your hand to stop." [200,190.6 560x21.6]  Text.Subject, Text.Secondary, center, fills width
+      Copy this [424,236.2 112x112]  row, centred along, centred across, fill Tint.Primary, corner 56
+        Icon.Hand1 [444,256.2 72x72]  Primary.OnTonal
+      Card [200,368.2 560x238]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Card, fills width
+        Page [224,392.2 512x150]  fill State.OffSubtle, corner 12
+          Lines [248,412.2 440x130]  column, gap 14
+            Line [248,412.2 420x10]  fill Border.Default, corner 5
+            Line [248,436.2 380x10]  fill Border.Default, corner 5
+            Line [248,460.2 440x10]  fill Border.Default, corner 5
+            Line [248,484.2 300x10]  fill Border.Default, corner 5
+            Line [248,508.2 400x10]  fill Border.Default, corner 5
+            Line [248,532.2 360x10]  fill Border.Default, corner 5
+          Scroll bar [720,452.2 6x48]  fill Primary.Base, corner 3
+        Result [224,558.2 109.4x24]  row, gap 8, centred across
+          Icon.CheckCircleFilled [224,558.2 24x24]  Status.Success
+          "It’s scrolling" [256,560.7 77.4x18.9]  Text.Label, Text.Primary
+      "Take your hands off the keyboard and mouse first. Gestures wait while you use them." [200,626.2 560x18.9]  Text.Body, Text.Secondary, center, fills width
+  Buttons [0,688 960x72]  row, gap 8, pad 0 24 0 24, centred across, fill Surface.Container, border top/right/bottom/left 0.5 0 0 0 Border.Default, fills width
+    Button / Back [24,704 63.6x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens face-and-hands/04-practise-a-gesture
+    Space [95.6,723.5 666.1x1]  fills width
+    Button / Not now [769.8,704 88.1x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium), CLICK opens set-up/26-ready
+    Button / Finish [865.8,704 70.2x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens set-up/26-ready

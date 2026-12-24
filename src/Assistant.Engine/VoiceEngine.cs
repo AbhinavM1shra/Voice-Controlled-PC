@@ -233,6 +233,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
                 if (_stopAsked) throw new OperationCanceledException(_cancel.Token);
                 stop.Token.ThrowIfCancellationRequested();
                 _parts = parts;
+                if (parts?.Vision is { } lane) lane.Guided = _guides;
                 // Now with its levels and keys; or it has ended while this started, and then nothing holds the words back any more.
                 if (_practice is { } practice) SetPractice(practice);
                 else if (parts is not null) parts.Session.Practice = null;
@@ -468,11 +469,34 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         if (_parts?.Vision is { } vision) Task.Run(() => vision.Show(on));
     }
 
-    /// <summary>Measures the user's head and face again, and turns the camera on for it. False: there is no camera to do it with.</summary>
-    public bool SetUpFace()
+    /// <summary>The head moves the pointer from now on, also when "pointer off" was said before. Without the camera nothing happens.</summary>
+    public void PointWithHead()
+    {
+        if (_parts?.Vision is { State.PointerOn: false } vision) Task.Run(() => vision.Command(Assistant.Vision.VisionCommand.PointerOn, "set-up"));
+    }
+
+    /// <summary>
+    /// The program's own pages go through setting up the camera now: nothing is measured by itself, the pointer stays still, and gestures are only told to
+    /// <see cref="PracticeListener.GestureMade"/>. It can be set before the start, and a new engine needs it again.
+    /// </summary>
+    public void Guide(bool on)
+    {
+        lock (_gate)
+        {
+            _guides = on;
+            if (_parts?.Vision is { } vision) vision.Guided = on;
+        }
+    }
+
+    internal bool Guides => _guides;
+
+    private volatile bool _guides;
+
+    /// <summary>Measures the head, or one gesture of the face, while <see cref="Guide"/> is on. <see cref="PracticeListener.Measured"/> says how it goes. False: there is no camera to do it with.</summary>
+    public bool Measure(FaceStep what, string? gesture = null)
     {
         if (_parts?.Vision is not { Flag.Camera: true } vision) return false;
-        Task.Run(vision.SetUp);
+        vision.Measure(what switch { FaceStep.Head => Assistant.Vision.Measuring.Head, FaceStep.Gesture => Assistant.Vision.Measuring.Face, _ => Assistant.Vision.Measuring.Nothing }, gesture);
         return true;
     }
 
@@ -506,12 +530,21 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
             parts.Speech.OnEvent += Level;
             parts.Speech.Activation.Changed += Key;
             if (parts.Vision?.Engine is { } sees) sees.Observed += Look;
+            void Measured(Assistant.Vision.MeasureNow now) => listener.Measured(FaceProgress.Of(now));
+            if (parts.Vision is { } lane)
+            {
+                lane.Measured += Measured;
+                lane.GestureMade += listener.GestureMade;
+            }
             _stopPractice = () =>
             {
                 parts.Session.Practice = null;
                 parts.Speech.OnEvent -= Level;
                 parts.Speech.Activation.Changed -= Key;
                 if (parts.Vision?.Engine is { } saw) saw.Observed -= Look;
+                if (parts.Vision is not { } before) return;
+                before.Measured -= Measured;
+                before.GestureMade -= listener.GestureMade;
             };
         }
     }

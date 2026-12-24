@@ -25,7 +25,8 @@
       </t:Card>
       <t:Buttons>
         <Button Style="{DynamicResource Button.Primary}" Content="Change gestures" app:Go.To="settings/16-change-gestures" />
-        <Button Style="{DynamicResource Button.Secondary}" Content="Set up again" app:NotYet.WithoutCommand="True" Command="{Binding SetUpAgain}" app:Row.CanChange="{Binding CanSetUp}" />
+        <Button Style="{DynamicResource Button.Secondary}" Content="Set up again" app:Go.To="face-and-hands/01-choose-what-to-use" app:Row.CanChange="{Binding CanSetUp}" />
+        <Button Style="{DynamicResource Button.Secondary}" Content="Gesture guide" app:Go.To="face-and-hands/06-gesture-guide" app:Row.IsThere="{Binding IsReal}" />
       </t:Buttons>
     </t:Column>
     <t:Column>

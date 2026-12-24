@@ -456,7 +456,17 @@ internal sealed class RealVoice : IVoice
             PracticeKind.No => HeardKind.No,
             PracticeKind.Other => HeardKind.Other,
             _ => HeardKind.Nothing,
-        }, heard.What, heard.Did)), who.OnKey, sees => who.OnCamera(sees.Face, sees.Hand, sees.Light));
+        }, heard.What, heard.Did)), who.OnKey, sees => who.OnCamera(sees.Face, sees.Hand, sees.Light))
+        {
+            Measured = m => who.OnMeasured(new FaceMeasured(m.Step == FaceStep.Head ? FaceMeasure.Head : FaceMeasure.Gesture, m.Point, m.Progress, m.Rests, m.Times, m.Level, m.IsDone, m.Trouble switch
+            {
+                FaceTrouble.None => FaceProblem.None,
+                FaceTrouble.NoFace => FaceProblem.NoFace,
+                FaceTrouble.TooSmall => FaceProblem.TooSmall,
+                _ => FaceProblem.NotThere,
+            })),
+            GestureMade = who.OnGesture,
+        };
         Use(listener);
         return new Practice(() => Use(null));
 
@@ -621,15 +631,25 @@ internal sealed class RealVoice : IVoice
         return Task.CompletedTask;
     });
 
-    public void SetUpFace() => Do(() =>
+    private bool _guides;
+
+    public void GuideFace(bool on, bool points = false)
     {
-        // Just turned on: then the engine starts again with the camera first.
-        _faceIsNext = !_engine.SetUpFace() && NeedsRestart;
+        // At once, so that an engine that starts at this very moment knows it.
+        lock (_gate) _guides = on;
+        Do(() =>
+        {
+            _engine.Guide(on);
+            if (!on && points) _engine.PointWithHead();
+            return Task.CompletedTask;
+        });
+    }
+
+    public void MeasureFace(FaceMeasure what, string? gesture = null) => Do(() =>
+    {
+        _engine.Measure(what switch { FaceMeasure.Head => FaceStep.Head, FaceMeasure.Gesture => FaceStep.Gesture, _ => FaceStep.Nothing }, gesture);
         return Task.CompletedTask;
     });
-
-    // Only touched by what Do runs, one after the other.
-    private bool _faceIsNext;
 
     public IYourWords YourWords => _yourWords;
 
@@ -704,11 +724,7 @@ internal sealed class RealVoice : IVoice
         var before = _running;
         WentBack? back = null;
         // Changed back meanwhile, or it does not run: then "Try again" takes the new settings.
-        if (!(anyway || NeedsRestart) || _engine.State != EngineState.Ready)
-        {
-            _faceIsNext = false;
-            return;
-        }
+        if (!(anyway || NeedsRestart) || _engine.State != EngineState.Ready) return;
         lock (_gate) _restarting = true;
         Update(_engine);
         try
@@ -729,11 +745,9 @@ internal sealed class RealVoice : IVoice
             }
             // The user had asked for quiet, and has not asked for anything else.
             if (paused) _engine.SetPaused(true);
-            if (_faceIsNext) _engine.SetUpFace();
         }
         finally
         {
-            _faceIsNext = false;
             // Both at once: "it went back" is the last word about this start.
             lock (_gate) (_restarting, _wentBack) = (false, back ?? _wentBack);
             Update(_engine);
@@ -756,6 +770,7 @@ internal sealed class RealVoice : IVoice
             if (_stopping) return false;
             _engine = _make(settings, Keep);
             if (_practice is { } practice) _engine.SetPractice(practice);
+            if (_guides) _engine.Guide(true);
             _running = settings;
             return true;
         }

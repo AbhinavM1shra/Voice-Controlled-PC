@@ -135,3 +135,33 @@ public sealed class Flow : Panel
         return new Size(widest, y + line);
     }
 }
+
+/// <summary>Cards in three columns, row by row. Each keeps its own height, and a row is as high as its highest.</summary>
+public sealed class CardGrid : Panel
+{
+    private const int Columns = 3;
+    private const double Across = 16, Down = 20;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        var width = Width(available.Width);
+        foreach (UIElement child in InternalChildren) child.Measure(new Size(width, double.PositiveInfinity));
+        var heights = Heights();
+        return new Size(double.IsInfinity(available.Width) ? Columns * width + (Columns - 1) * Across : available.Width, heights.Sum() + Math.Max(0, heights.Count - 1) * Down);
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        var (width, heights, top) = (Width(final.Width), Heights(), 0.0);
+        for (var i = 0; i < InternalChildren.Count; i++)
+        {
+            if (i > 0 && i % Columns == 0) top += heights[i / Columns - 1] + Down;
+            InternalChildren[i].Arrange(new Rect(i % Columns * (width + Across), top, width, InternalChildren[i].DesiredSize.Height));
+        }
+        return final;
+    }
+
+    private new static double Width(double all) => double.IsInfinity(all) ? 320 : Math.Max(0, (all - (Columns - 1) * Across) / Columns);
+
+    private List<double> Heights() => [.. InternalChildren.Cast<UIElement>().Chunk(Columns).Select(row => row.Max(c => c.DesiredSize.Height))];
+}

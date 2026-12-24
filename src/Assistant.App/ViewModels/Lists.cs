@@ -83,6 +83,9 @@ internal sealed class PhraseRow(Phrase phrase) : ItemRow<Phrase>(phrase)
 internal sealed record Gesture(string Id, string Name, string Does, bool StartsOn)
 {
     public Switch Use { get; } = new(StartsOn);
+
+    /// <summary>The same picture as in the message when it was made.</summary>
+    public Geometry Icon => (Geometry)Application.Current.FindResource(Assistant.Bar.GestureWords.IconOf(Id));
 }
 
 /// <summary>All gestures, each with its switch, as the window "Change gestures" shows them.</summary>

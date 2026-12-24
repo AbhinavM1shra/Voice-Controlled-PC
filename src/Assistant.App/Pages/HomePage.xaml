@@ -43,7 +43,7 @@
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add names" app:Go.To="settings/06-your-words" />
             </t:SettingsRow>
             <t:SettingsRow Title="Use your face and hands" app:Later.Works="True" Help="Optional. Needs a camera">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:NotYet.WithoutCommand="True" Command="{Binding SetUpFace}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.CanChange="{Binding CanSetUpFace}" app:Later.WhyOff="{Binding FaceWhyOff}" />
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Set up" app:Go.To="face-and-hands/01-choose-what-to-use" Command="{Binding SetUpFace}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.CanChange="{Binding CanSetUpFace}" app:Later.WhyOff="{Binding FaceWhyOff}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

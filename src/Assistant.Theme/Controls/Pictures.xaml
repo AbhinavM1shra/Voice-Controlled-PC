@@ -243,4 +243,56 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <!-- On the page "Can it see you?". -->
+  <Style x:Key="CameraPicture.Large" TargetType="{x:Type t:CameraPicture}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Height" Value="260" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:CameraPicture}">
+          <Grid SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource Brush.State.OffSubtle}" CornerRadius="{DynamicResource Corner.Card}" />
+            <Border CornerRadius="{DynamicResource Corner.Card}" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+            <Canvas Width="560" HorizontalAlignment="Center">
+              <Rectangle Canvas.Left="176" Canvas.Top="40" Width="128" Height="164" RadiusX="64" RadiusY="64" Stroke="{DynamicResource Brush.Primary.Base}" StrokeThickness="3"
+                         StrokeDashArray="0 2" StrokeDashCap="Round" />
+              <t:Icon Canvas.Left="196" Canvas.Top="76" Width="88" Height="88" Data="{DynamicResource Icon.FaceSmile}" Foreground="{DynamicResource Brush.Primary.Base}" />
+              <t:Icon Canvas.Left="352" Canvas.Top="104" Width="88" Height="88" Data="{DynamicResource Icon.Palm}" Foreground="{DynamicResource Brush.Primary.Base}" />
+            </Canvas>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:GesturePicture}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type t:GesturePicture}">
+          <Grid Width="112" Height="112">
+            <Ellipse Fill="{DynamicResource Brush.Tint.Primary}" />
+            <Ellipse Stroke="{DynamicResource Brush.Contrast.Line}" />
+            <t:Icon Width="72" Height="72" Data="{TemplateBinding Icon}" Foreground="{DynamicResource Brush.Primary.OnTonal}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type t:DotMap}">
+    <Setter Property="Height" Value="300" />
+    <Setter Property="Back" Value="{DynamicResource Brush.Surface.Container}" />
+    <Setter Property="Edge" Value="{DynamicResource Brush.Border.Low}" />
+    <Setter Property="Quiet" Value="{DynamicResource Brush.Border.Default}" />
+    <Setter Property="Now" Value="{DynamicResource Brush.Primary.Base}" />
+  </Style>
+
+  <Style TargetType="{x:Type t:PageSketch}">
+    <Setter Property="Height" Value="150" />
+    <Setter Property="Back" Value="{DynamicResource Brush.State.OffSubtle}" />
+    <Setter Property="Ink" Value="{DynamicResource Brush.Border.Default}" />
+    <Setter Property="Bar" Value="{DynamicResource Brush.Primary.Base}" />
+  </Style>
 </ResourceDictionary>
