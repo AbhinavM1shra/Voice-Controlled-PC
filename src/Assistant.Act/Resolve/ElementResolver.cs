@@ -86,6 +86,7 @@ public sealed class ElementResolver(ActPlatform platform) : IElementResolver
         var automationId = context.Snapshot?.Controls.FirstOrDefault(c => c.Id == target.ControlId)?.AutomationId;
 
         var queries = new List<ElementQuery>();
+        // In a list every row has the same one.
         if (!string.IsNullOrEmpty(automationId)) queries.Add(new ElementQuery(automationId, null, type));
         if (target.Name.Length > 0)
         {
@@ -95,9 +96,18 @@ public sealed class ElementResolver(ActPlatform platform) : IElementResolver
         return queries;
     }
 
+    /// <summary>Where the target is by the screen the user spoke at, also when its window has been moved since; null: not known.</summary>
+    private (int X, int Y, int Width, int Height)? PlaceOf(ActContext context)
+    {
+        if (context.TargetControl?.Rect is not { } was || !ScreenRect.IsUsable(was)) return null;
+        var (dx, dy) = context.TargetWindowRect is { Count: 4 } then && platform.Pointer?.WindowRect(platform.Windows.Foreground()) is { Count: 4 } now ? (now[0] - then[0], now[1] - then[1]) : (0, 0);
+        return (was[0] + dx, was[1] + dy, was[2], was[3]);
+    }
+
     private async Task<IUiElement?> FindControlAsync(ActContext context, CancellationToken cancel)
     {
-        var queries = Queries(context);
+        var at = PlaceOf(context);
+        var queries = Queries(context).Select(q => q with { At = at }).ToList();
         if (queries.Count == 0) return null;
         if (!context.SnapshotMatches) context.Note("snapshot is not current: finding the target by name");
 

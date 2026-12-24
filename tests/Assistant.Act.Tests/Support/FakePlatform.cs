@@ -14,6 +14,8 @@ public sealed class FakeUiElement : IUiElement
     public bool IsPassword { get; set; }
     public int ProcessId { get; set; } = 100;
     public nint WindowHandle { get; set; }
+    /// <summary>[x, y, width, height]; null: it is not to be seen.</summary>
+    public int[]? Place { get; set; }
     public IUiElement? Parent { get; set; }
     public List<string> Calls { get; } = [];
 
@@ -161,7 +163,12 @@ public sealed class FakeUiTree : IUiTree
     public IUiElement? FindFirst(IUiElement root, ElementQuery query)
     {
         lock (Queries) Queries.Add(query);
-        lock (Descendants) return Descendants.FirstOrDefault(e => Matches(e, query));
+        lock (Descendants)
+        {
+            var found = Descendants.Where(e => Matches(e, query)).ToList();
+            if (query.At is not { } at || found.Count < 2) return found.FirstOrDefault();
+            return SameName.At([.. found.Select(e => e.Place)], at) is >= 0 and var there ? found[there] : null;
+        }
     }
 
     public IUiElement? FindFirstScrollable(IUiElement root)

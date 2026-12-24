@@ -71,6 +71,46 @@ public static class ScreenRect
     }
 }
 
+/// <summary>
+/// Which of several controls with the same name is meant (25 Dec 2026). Until then the first one in the window was taken: the number stood on one "Share" and
+/// another one was pressed.
+/// </summary>
+public static class SameName
+{
+    /// <summary>The place of the one that is where <paramref name="at"/> says; -1: none is.</summary>
+    /// <param name="places">Of each of them, [x, y, width, height]; null or without a size: it is not to be seen.</param>
+    public static int At(IReadOnlyList<IReadOnlyList<int>?> places, (int X, int Y, int Width, int Height) at)
+    {
+        int[] was = [at.X, at.Y, at.Width, at.Height];
+        var (best, most) = (-1, 0.0);
+        for (var i = 0; i < places.Count; i++)
+        {
+            if (places[i] is not { } place || !IsThere(place, was)) continue;
+            var fits = Shared(place, was);
+            if (fits > most) (best, most) = (i, fits);
+        }
+        return best;
+    }
+
+    /// <summary>The middle of each is in the other: also when it has grown a little, and never the one in the next row.</summary>
+    public static bool IsThere(IReadOnlyList<int> a, IReadOnlyList<int> b)
+    {
+        if (!ScreenRect.IsUsable(a) || !ScreenRect.IsUsable(b)) return false;
+        var ((ax, ay), (bx, by)) = (ScreenRect.Centre(a), ScreenRect.Centre(b));
+        return ScreenRect.Contains(a, bx, by) && ScreenRect.Contains(b, ax, ay);
+    }
+
+    // The part of both together that both have.
+    private static double Shared(IReadOnlyList<int> a, IReadOnlyList<int> b)
+    {
+        var width = Math.Min(a[0] + a[2], b[0] + b[2]) - Math.Max(a[0], b[0]);
+        var height = Math.Min(a[1] + a[3], b[1] + b[3]) - Math.Max(a[1], b[1]);
+        if (width <= 0 || height <= 0) return 0;
+        var both = (double)width * height;
+        return both / ((double)a[2] * a[3] + (double)b[2] * b[3] - both);
+    }
+}
+
 /// <summary>One number label of the numbers overlay, in physical screen pixels.</summary>
 public sealed record Badge(int Number, int Monitor, int X, int Y, int Width, int Height);
 

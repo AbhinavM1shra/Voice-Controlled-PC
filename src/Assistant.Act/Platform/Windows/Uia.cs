@@ -304,9 +304,17 @@ internal sealed class UiaTree(UiaThread uia) : IUiTree
             if (parts.Count == 0) return null;
             ConditionBase condition = parts.Count == 1 ? parts[0] : new AndCondition([.. parts]);
             var found = raw.FindAllDescendants(condition);
+            if (query.At is { } at && found.Length > 1)
+            {
+                var there = SameName.At([.. found.Select(e => e.Properties.IsOffscreen.ValueOrDefault ? null : Place(e))], at);
+                return there < 0 ? null : found[there];
+            }
             return found.FirstOrDefault(e => !e.Properties.IsOffscreen.ValueOrDefault) ?? found.FirstOrDefault();
         }));
     }
+
+    private static int[] Place(AutomationElement element) =>
+        element.Properties.BoundingRectangle.ValueOrDefault is var r ? [(int)r.X, (int)r.Y, (int)r.Width, (int)r.Height] : [];
 
     public string? PageAddress(nint window) => window == 0 ? null : uia.Run(() =>
         uia.Automation.FromHandle(window).FindFirstDescendant(cf => cf.ByControlType(UiaControlType.Document))?.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault);

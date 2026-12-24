@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Assistant.Act.Execution;
 using Assistant.Act.Platform;
 using Assistant.Act.Resolve;
 using Assistant.Act.Tests.Support;
@@ -82,6 +83,50 @@ public class ResolveTests
             [new ElementQuery("SendButton", null, "Button"), new ElementQuery(null, "Send", "Button"), new ElementQuery(null, "Send", null)],
             fake.Tree.Queries.Take(3));
     }
+
+    /// <summary>
+    /// A "Share" in every row, and the number is on the second one. Until 25 Dec 2026 the first in the window was pressed. In lists all of them often have the
+    /// same automation id, too.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("ShareButton")]
+    public async Task Of_several_with_the_same_name_the_one_at_its_place_is_found(string id)
+    {
+        var fake = new FakePlatform();
+        var rows = Enumerable.Range(0, 4).Select(i => fake.AddControl("Share", "Button", id)).ToList();
+        for (var i = 0; i < 4; i++) rows[i].Place = [900, 200 + 40 * i, 80, 32];
+
+        foreach (var row in new[] { 2, 0, 3 })
+        {
+            var seen = new ControlInfo("c9", "Share", "Button", id, [900, 200 + 40 * row, 80, 32], [ControlPattern.Invoke], true);
+            Assert.Same(rows[row], await Found(fake, seen));
+        }
+        // The list was scrolled by half a row, or it is a longer one by now: none is pressed, and not just any.
+        Assert.Null(await Found(fake, new ControlInfo("c9", "Share", "Button", id, [900, 600, 80, 32], [ControlPattern.Invoke], true)));
+        // With one alone the place doesn't matter: it may have moved.
+        lock (fake.Tree.Descendants) fake.Tree.Descendants.RemoveAll(e => rows.Skip(1).Contains(e));
+        Assert.Same(rows[0], await Found(fake, new ControlInfo("c9", "Share", "Button", id, [900, 600, 80, 32], [ControlPattern.Invoke], true)));
+    }
+
+    private static Task<IUiElement?> Found(FakePlatform fake, ControlInfo seen)
+    {
+        var intent = Intents.Command(IntentAction.ClickNumber, target: new IntentTarget(seen.Id, seen.Name, seen.ControlType, "Outlook"));
+        var context = new ActContext(intent, fake.Screen with { Controls = [.. fake.Screen.Controls, seen] }, TimeProvider.System) { TargetControl = seen, TargetWindowRect = fake.Screen.Controls[0].Rect };
+        return new ElementResolver(fake.Platform).ResolveAsync(context, TargetKind.Control, default);
+    }
+
+    [Theory]
+    [InlineData(900, 240, 80, 32, 1)] // exactly there
+    [InlineData(904, 244, 80, 32, 1)] // a little beside it
+    [InlineData(890, 236, 100, 40, 1)] // it has grown under the mouse
+    [InlineData(900, 268, 80, 32, 2)] // nearer to the next one
+    [InlineData(900, 260, 80, 32, -1)] // just between two: nobody knows
+    [InlineData(700, 240, 80, 32, -1)]
+    [InlineData(900, 400, 80, 32, -1)]
+    [InlineData(900, 240, 80, 400, -1)] // a large one around some of them is another thing
+    public void The_one_at_a_place(int x, int y, int width, int height, int which) =>
+        Assert.Equal(which, SameName.At([[900, 200, 80, 32], [900, 240, 80, 32], [900, 280, 80, 32], null, [900, 240, 0, 0]], (x, y, width, height)));
 
     [Fact]
     public async Task An_old_snapshot_searches_by_name_only_and_notes_it()

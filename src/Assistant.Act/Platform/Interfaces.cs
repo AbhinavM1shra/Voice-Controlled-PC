@@ -91,7 +91,14 @@ public interface IUiElement
 
 /// <param name="AutomationId">Null or empty: any.</param>
 /// <param name="ControlType">Null or empty: any. A UI Automation control type name.</param>
-public sealed record ElementQuery(string? AutomationId, string? Name, string? ControlType);
+public sealed record ElementQuery(string? AutomationId, string? Name, string? ControlType)
+{
+    /// <summary>
+    /// Where it was on the screen when it was read; null: not known. It decides only between several that fit: a "Delete" in every row. When none of them is
+    /// there, none is found: the wrong one must not be pressed.
+    /// </summary>
+    public (int X, int Y, int Width, int Height)? At { get; init; }
+}
 
 /// <summary>Finding elements.</summary>
 public interface IUiTree
