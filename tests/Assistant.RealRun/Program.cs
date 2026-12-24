@@ -20,10 +20,25 @@ internal static class Program
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static App.App _app = null!;
 
+    /// <summary>What goes wrong before the first try is said here, and not in a message from Windows that waits for somebody to close it.</summary>
     [STAThread]
     private static int Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        try
+        {
+            return Go(args);
+        }
+        catch (Exception e)
+        {
+            Say($"FAILED: {e}");
+            Environment.Exit(1);
+            return 1;
+        }
+    }
+
+    private static int Go(string[] args)
+    {
         if (args is not [var place, var rows, var often, .. var more] || !int.TryParse(often, out var times))
         {
             Console.WriteLine("Assistant.RealRun <folder> <rows, such as abc> <times> [first number] [rounds]");

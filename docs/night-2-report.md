@@ -56,6 +56,16 @@ Found: it wasn't our objects (12 MB), but what Windows keeps for drawing the bar
 
 Measured for one minute each, with much faster changes than on 24 December, and without the language model and the camera. At rest the processor time is the same; each change costs about twice as much.
 
+## The message from Windows in the night
+
+"Assistant.App.Tests.exe, unknown software exception (0xe0434352)" was **my own program that measures the memory, and not the app**. Windows' log has it at 01:00:30; the message stays until somebody closes it.
+
+- **Which run:** the first one for the table above, three copies at once. All three ended right at the start, before anything was measured. The numbers are from the runs after it.
+- **Why:** this program starts the engine by calling a method of the app by its name (`RealVoice.Make`). On the evening before I had given that method two more values, and the program still gave the old number. No compiler sees that.
+- **The app can't fail this way:** it calls none of its own methods by name. So there was nothing to fix in it.
+- I saw it at 01:05, corrected my program and measured again, but I didn't write it down here. That was a mistake.
+- The test program for the real clicks had ended like this once, too (24 December, 20:30). It now says what went wrong as text, without a message from Windows.
+
 ## For you to decide
 
 1. **In dictation mode, should "Can you open…" be typed?** Now it is a request, and the bar offers to type it. I suggest leaving it until you have tried it for a week.
