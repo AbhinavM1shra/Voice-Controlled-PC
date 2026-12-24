@@ -99,7 +99,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         var gestures = camera && State.GesturesOn && (_faces is not null || _choices.Hands && _hands is not null);
         var click = !gestures || _faces is null && _blink is null ? "" : _choices.Allows(Gestures.Eyebrows) ? "Raise your eyebrows" : _choices.Allows(Gestures.BlinkTwice) ? "Blink twice" : "";
         if (click.Length == 0 && camera && State.DwellOn) click = "Hold still";
-        var now = new LaneLook(camera, gestures, camera && _head is not null && _choices.Head && State.PointerOn, camera && _twoPeople, click);
+        var now = new LaneLook(camera, gestures, camera && _head is not null && _choices.Head && State.PointerOn, camera && _twoPeople, click, gestures && _choices.Hands && _hands is not null && _choices.Allows(Gestures.ThumbsUp) && _choices.Allows(Gestures.ThumbsDown));
         lock (_lookGate)
         {
             if (now == Look) return;

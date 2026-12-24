@@ -41,6 +41,16 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
     }
 
+    public void Tell(Assistant.Bar.AppNoteKind what, string name = "", string text = "", int percent = 0)
+    {
+    }
+
+    public event Action<Assistant.Bar.BarAct>? BarPressed
+    {
+        add { }
+        remove { }
+    }
+
     public IUpdates Updates { get; } = new NoUpdates();
 
     public IRemoval Removal { get; } = new NoRemoval();
@@ -80,6 +90,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     }
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) { }
+
+    public void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text) { }
 
     public void PlaceBar(bool atBottom) { }
 

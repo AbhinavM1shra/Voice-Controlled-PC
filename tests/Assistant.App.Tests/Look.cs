@@ -26,7 +26,7 @@ internal static class Look
         var chips = All<Chip>(view).ToList();
         var menus = All<ComboBox>(view).ToList();
         var cards = All<Card>(view).ToList();
-        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile or SoundBars or BarPicture or GestureCard or SayThis or BigKey or NumberLabel or CameraPicture or LockedCard or RemovableChip or StepBar or PasswordField).ToList();
+        var others = All<FrameworkElement>(view).Where(e => e is Slider or ProgressBar or Banner or Avatar or AppTile or SoundBars or BarPicture or Bar.BarView or GestureCard or SayThis or BigKey or NumberLabel or CameraPicture or LockedCard or RemovableChip or StepBar or PasswordField).ToList();
         foreach (var item in items)
         {
             if (item.IsText) CompareText(item);

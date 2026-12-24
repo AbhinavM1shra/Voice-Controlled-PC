@@ -1,3 +1,4 @@
+using VoicePc;
 using VoicePc.Execution;
 using VoicePc.Routing;
 using VoicePc.Speech;
@@ -19,6 +20,9 @@ public sealed record BarFacts
     /// <summary>The user has pressed "Pause", and not said "go to sleep".</summary>
     public bool PausedByHand { get; init; }
 
+    /// <summary>It is paused until this microphone is there; empty: not for that.</summary>
+    public string WaitsFor { get; init; } = "";
+
     /// <summary>The app that dictated words go to; empty: not known.</summary>
     public string App { get; init; } = "";
 
@@ -30,6 +34,24 @@ public sealed record BarFacts
 
     /// <summary>The partner's own hint is newer than that, so it is not told yet.</summary>
     public bool HintIsNews { get; init; }
+
+    /// <summary>The question that waits for an answer.</summary>
+    public Asks? Question { get; init; }
+
+    /// <summary>The chosen microphone is not there, and the user has not said what to do.</summary>
+    public AppNote? MicrophoneGone { get; init; }
+
+    /// <summary>"What you can say" is open.</summary>
+    public bool HelpIsOpen { get; init; }
+
+    /// <summary>A question whose yes came too late: it can be asked again.</summary>
+    public AskedInVain? InVain { get; init; }
+
+    /// <summary>A password box has the keyboard: no words are shown or kept.</summary>
+    public bool IsSecret { get; init; }
+
+    /// <summary>What was heard, the newest first. In memory only.</summary>
+    public IReadOnlyList<HeardLine> Lines { get; init; } = [];
 
     /// <summary>The steps of a longer request that is being done.</summary>
     public Steps? Steps { get; init; }
@@ -58,13 +80,21 @@ public sealed class BarMemory
     private string _downloading = "";
     private TimeSpan? _busySince;
 
+    /// <summary>So many lines are kept of what was heard.</summary>
+    public const int LinesKept = 100;
+
+    private TimeSpan _vainUntil, _goneUntil;
+    private bool _asleep;
+    /// <summary>What was said while a question was open and was no request of its own: the answer, if there is one.</summary>
+    private (long Id, string Words)? _reply;
+
     public BarFacts Now { get; private set; } = new();
 
     /// <summary>Another start: what the last engine said is not true of the next.</summary>
     public void Restart()
     {
-        Now = new BarFacts { AppName = Now.AppName, Phase = Now.Phase, Why = Now.Why, TalkKey = Now.TalkKey };
-        _busySince = null;
+        Now = new BarFacts { AppName = Now.AppName, Phase = Now.Phase, Why = Now.Why, TalkKey = Now.TalkKey, Lines = [.. Now.Lines.Select(l => l with { Id = 0 })] };
+        (_busySince, _reply, _asleep) = (null, null, false);
     }
 
     public void Change(Func<BarFacts, BarFacts> change) => Now = change(Now);
@@ -76,20 +106,41 @@ public sealed class BarMemory
         if (newHint) Now = Now with { HintIsNews = true, News = null };
         switch (e)
         {
-            case InFront front: Now = Now with { App = front.App }; break;
+            case InFront front: Now = Now with { App = front.App, IsSecret = front.IsSecret }; break;
+            case RoutingModeChanged mode: _asleep = mode.Mode == RecognitionMode.Sleep; break;
             case NumbersAre numbers: Now = Now with { Numbers = numbers.Shown }; break;
             case ListensOnce once: Now = Now with { Smiled = once.IsOpen }; break;
             case CameraIs camera: Now = Now with { Camera = camera }; break;
             case Steps steps: Now = Now with { Steps = steps.Done < steps.Titles.Count ? steps : null }; break;
-            case UtteranceStarted: Now = Now with { News = null, HintIsNews = false, Heard = "" }; break;
+            case UtteranceStarted: Now = Now with { News = null, HintIsNews = false, Heard = "", InVain = null }; break;
             case TranscriptFinal final:
-                Now = Now with { Heard = final.Transcript.Text.Trim() };
+                var words = final.Transcript.Text.Trim();
+                if (!Now.IsSecret) Now = Now with { Heard = words };
+                if (Now.Question is not null && !Now.IsSecret) _reply = (final.Segment.Id, words);
                 _busySince ??= now;
                 break;
-            case UtteranceRouted routed when routed.Routes.All(r => r is not (CommandRoute or DictationTextRoute or DictationCommandRoute)): _busySince = null; break;
+            case UtteranceRouted routed:
+                if (routed.Routes.All(r => r is not (CommandRoute or DictationTextRoute or DictationCommandRoute))) _busySince = null;
+                if (_reply?.Id == routed.UtteranceId) _reply = null; // a request of its own
+                if (routed.Text.Trim() is { Length: > 0 } said && !_asleep && !Now.IsSecret) Keep(new HeardLine(routed.UtteranceId, said.TrimEnd('.', ',', ' '), "", "", HeardKind.Done));
+                break;
             case PlanQueued: _busySince ??= now; break;
-            case PlanFinished: _busySince = null; break;
-            case BarFact news: Tell(news, now); break;
+            case PlanFinished plan:
+                _busySince = null;
+                if (Now.Question?.Question == plan.PlanId) Now = Now with { Question = null };
+                break;
+            case Asks asks:
+                Now = Now with { Question = asks, News = null, InVain = null };
+                _busySince = null;
+                _reply = null;
+                break;
+            case AskedInVain vain: (Now, _vainUntil) = (Now with { InVain = vain }, now + TimeSpan.FromSeconds(20)); break;
+            case AppNote { Kind: AppNoteKind.MicrophoneGone } gone: (Now, _goneUntil) = (Now with { MicrophoneGone = gone }, now + BarCards.MicrophoneCard); break;
+            case AppNote { Kind: AppNoteKind.MicrophoneBack }: Now = Now with { MicrophoneGone = null }; break;
+            case BarFact news:
+                if (news is Did did) Became(did);
+                if (news is not Did { IsQuiet: true }) Tell(news, now);
+                break;
         }
         Now = Now with { IsLong = _busySince is { } since && now - since >= Long };
     }
@@ -99,8 +150,32 @@ public sealed class BarMemory
     {
         var before = Now;
         if (Now.News is not null && now >= _newsUntil) Now = Now with { News = null };
+        if (Now.Question is { } asks && now >= asks.Time + asks.Lasts) Now = Now with { Question = null };
+        // Without an answer it goes on with the PC's own.
+        if (Now.MicrophoneGone is not null && now >= _goneUntil) Now = Now with { MicrophoneGone = null };
+        if (Now.InVain is not null && now >= _vainUntil) Now = Now with { InVain = null };
         Now = Now with { IsLong = _busySince is { } since && now - since >= Long };
         return Now != before;
+    }
+
+    private void Keep(HeardLine line) => Now = Now with { Lines = [line, .. Now.Lines.Where(l => l.Id != line.Id || l.Id == 0).Take(LinesKept - 1)] };
+
+    /// <summary>What became of something in the list.</summary>
+    private void Became(Did did)
+    {
+        if (Now.Lines.FirstOrDefault(l => l.Id == did.UtteranceId && l.Id != 0) is not { } line) return;
+        var (outcome, kind) = did.Kind switch
+        {
+            DidKind.NotHeard => ("Didn’t catch that. Nothing was done", HeardKind.NotCaught),
+            DidKind.NotTyped => ("Not sure, so nothing was typed", HeardKind.NotCaught),
+            DidKind.NotACommand => ("Not a command. Nothing was done", HeardKind.NotCaught),
+            DidKind.Declined => ("Cancelled", HeardKind.Stopped),
+            DidKind.Stopped => ("Stopped", HeardKind.Stopped),
+            DidKind.Done or DidKind.Typed or DidKind.Volume => (did.Words, HeardKind.Done),
+            _ => (did.Words, HeardKind.Failed),
+        };
+        Now = Now with { Lines = [.. Now.Lines.Select(l => l == line ? line with { Outcome = outcome, Kind = kind, Answer = _reply?.Words.TrimEnd('.', ',', ' ') ?? line.Answer } : l)] };
+        _reply = null;
     }
 
     private void Tell(BarFact news, TimeSpan now)
@@ -123,7 +198,7 @@ public sealed class BarMemory
             WhichOne => TimeSpan.FromSeconds(20),
             AppAsks => TimeSpan.FromSeconds(30),
             AppNote { Kind: AppNoteKind.Message or AppNoteKind.UpdateReady } => TimeSpan.FromSeconds(30),
-            AppNote { Kind: AppNoteKind.Updating or AppNoteKind.MicrophoneGone } => TimeSpan.FromMinutes(5),
+            AppNote { Kind: AppNoteKind.Updating } => TimeSpan.FromMinutes(5),
             AppNote { Kind: AppNoteKind.Downloading or AppNoteKind.NotInstalled } => TimeSpan.FromSeconds(12),
             _ => TimeSpan.FromSeconds(6),
         };

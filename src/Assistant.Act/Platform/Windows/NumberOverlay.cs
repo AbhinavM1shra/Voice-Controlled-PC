@@ -38,6 +38,9 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
         ready.Wait(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>The design's look, asked for each time something is drawn, on the overlay's thread; null: the console's.</summary>
+    public Func<NumbersLook?>? Look { get; set; }
+
     public bool IsShown => _shown;
 
     /// <summary>The numbers or the grid came or went. Raised on the thread that did it.</summary>
@@ -106,13 +109,115 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
             if (hwnd == 0) return;
             _windows[key] = hwnd;
         }
-        PaintGrid(hwnd, cells, area, monitor.Scale);
+        if (Look?.Invoke() is { } look) PaintGridAsDesigned(hwnd, cells, area, monitor.Scale, look);
+        else PaintGrid(hwnd, cells, area, monitor.Scale);
         foreach (var (other, window) in _windows)
         {
             if (other != key) ShowWindow(window, SwHide);
         }
         LastDrawn = cells.Count;
         LastDrawMs = started.ElapsedMilliseconds;
+    }
+
+    // ---- The design's look -----------------------------------------------------------------------------------------
+
+    /// <summary>How far the shadow under a label goes.</summary>
+    private const int ShadowAround = 6;
+
+    private void PaintAsDesigned(nint hwnd, IReadOnlyList<Badge> badges, double scale, NumbersLook look)
+    {
+        var around = (int)Math.Ceiling(ShadowAround * scale);
+        var area = ScreenRect.Union(badges.Select(b => (IReadOnlyList<int>)[b.X - around, b.Y - around, b.Width + 2 * around, b.Height + 2 * around]));
+        if (area is null) return;
+        using var bitmap = new Bitmap(area[2], area[3], PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            Prepare(g);
+            using var font = NumberFont(look, 12 * scale);
+            foreach (var b in badges) Label(g, new RectangleF(b.X - area[0], b.Y - area[1], b.Width, b.Height), b.Number, font, scale, look);
+        }
+        Present(hwnd, bitmap, area);
+    }
+
+    private void PaintGridAsDesigned(nint hwnd, IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells, IReadOnlyList<int> area, double scale, NumbersLook look)
+    {
+        using var bitmap = new Bitmap(area[2], area[3], PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            Prepare(g);
+            using var tint = new SolidBrush(Color.FromArgb(20, look.Fill));
+            using var halo = new Pen(Color.FromArgb(150, look.Text), (float)Math.Max(3, 3 * scale));
+            using var line = new Pen(look.Fill, (float)Math.Max(1.5, 1.5 * scale));
+            g.FillRectangle(tint, 0, 0, area[2], area[3]);
+            // The lines first, so that none runs over a number. A light one under each, for a dark app.
+            foreach (var pen in (Pen[])[halo, line])
+                foreach (var (_, rect) in cells) g.DrawRectangle(pen, rect[0] - area[0] + 1, rect[1] - area[1] + 1, rect[2] - 2, rect[3] - 2);
+            foreach (var (number, rect) in cells)
+            {
+                // As large as its square allows: from the size of a label to twice that.
+                var size = Math.Clamp(Math.Min(rect[2], rect[3]) * 0.25 / 22, scale, 2 * scale);
+                var (width, height) = NumberBadges.DesignSize(number, size);
+                using var font = NumberFont(look, 12 * size);
+                Label(g, new RectangleF(rect[0] - area[0] + (rect[2] - width) / 2f, rect[1] - area[1] + (rect[3] - height) / 2f, width, height), number, font, size, look);
+            }
+        }
+        Present(hwnd, bitmap, area);
+    }
+
+    private static void Prepare(Graphics g)
+    {
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+    }
+
+    private static void Label(Graphics g, RectangleF box, int number, Font font, double scale, NumbersLook look)
+    {
+        // The design's shadow is a soft one of 6 px, 2 px down: some faint shapes over each other look the same.
+        using var shadow = new SolidBrush(Color.FromArgb(14, 0, 0, 0));
+        for (var i = 1; i <= 3; i++)
+        {
+            var wide = RectangleF.Inflate(box, (float)(i * scale), (float)(i * scale));
+            wide.Offset(0, (float)scale);
+            using var around = Rounded(wide, wide.Height / 2);
+            g.FillPath(shadow, around);
+        }
+        using var fill = new SolidBrush(look.Fill);
+        using var text = new SolidBrush(look.Text);
+        using var path = Rounded(box, box.Height / 2);
+        using var format = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.FillPath(fill, path);
+        g.DrawString(number.ToString(System.Globalization.CultureInfo.InvariantCulture), font, text, box, format);
+    }
+
+    private PrivateFontCollection? _fonts;
+    private nint _fontFile;
+
+    private Font NumberFont(NumbersLook look, double size)
+    {
+        if (look.Font is { } file && _fonts is null)
+        {
+            // Windows reads it from this memory for as long as the font is used.
+            _fontFile = Marshal.AllocCoTaskMem(file.Length);
+            Marshal.Copy(file, 0, _fontFile, file.Length);
+            _fonts = new PrivateFontCollection();
+            _fonts.AddMemoryFont(_fontFile, file.Length);
+        }
+        if (_fonts?.Families is [var family, ..])
+            foreach (var style in (FontStyle[])[FontStyle.Regular, FontStyle.Bold])
+                if (family.IsStyleAvailable(style)) return new Font(family, (float)size, style, GraphicsUnit.Pixel);
+        return new Font("Segoe UI Semibold", (float)size, FontStyle.Regular, GraphicsUnit.Pixel);
+    }
+
+    /// <summary>The picture of the labels, for the tests: the same drawing without a window.</summary>
+    public Bitmap Picture(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers, int width, int height, NumbersLook look)
+    {
+        var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bitmap);
+        Prepare(g);
+        using var font = NumberFont(look, 12);
+        foreach (var b in NumberBadges.PlaceAsDesigned(numbers, [new ScreenMonitor([0, 0, width, height], 1)])) Label(g, new RectangleF(b.X, b.Y, b.Width, b.Height), b.Number, font, 1, look);
+        return bitmap;
     }
 
     private static void PaintGrid(nint hwnd, IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> cells, IReadOnlyList<int> area, double scale)
@@ -155,6 +260,8 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
         _shown = false;
         if (_threadId != 0) PostThreadMessageW(_threadId, WmQuit, 0, 0);
         _thread.Join(TimeSpan.FromSeconds(2));
+        _fonts?.Dispose();
+        if (_fontFile != 0) Marshal.FreeCoTaskMem(_fontFile);
     }
 
     private void Post(Action action)
@@ -207,7 +314,8 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
         if (!_shown || _grid) return;
         var started = System.Diagnostics.Stopwatch.StartNew();
         var monitors = Displays.All();
-        var badges = NumberBadges.Place(numbers, monitors);
+        var look = Look?.Invoke();
+        var badges = look is null ? NumberBadges.Place(numbers, monitors) : NumberBadges.PlaceAsDesigned(numbers, monitors);
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var group in badges.GroupBy(b => b.Monitor))
         {
@@ -220,7 +328,8 @@ public sealed class NumberOverlay : INumberOverlay, IDisposable
                 if (hwnd == 0) continue;
                 _windows[key] = hwnd;
             }
-            Paint(hwnd, [.. group], monitor.Scale);
+            if (look is null) Paint(hwnd, [.. group], monitor.Scale);
+            else PaintAsDesigned(hwnd, [.. group], monitor.Scale, look);
         }
         foreach (var (key, hwnd) in _windows)
         {

@@ -46,8 +46,17 @@ public sealed record HostBarButtons
     /// <summary>What "scratch that" does.</summary>
     public required Action Undo { get; init; }
 
-    /// <summary>The answer to the question on the bar: the same way as a spoken "yes" or "no".</summary>
-    public required Action<bool> Answer { get; init; }
+    /// <summary>
+    /// The answer to the question with this number (<see cref="Bar.Asks.Question"/>): the same way as a spoken "yes" or "no". Nothing happens when another
+    /// question is asked by now, or none.
+    /// </summary>
+    public required Action<int, bool> Answer { get; init; }
+
+    /// <summary>The words that question is about are typed and not done, as with "type that".</summary>
+    public required Action<int> TypeIt { get; init; }
+
+    /// <summary>The question with this number got its yes too late: it is asked once more, about the screen as it is now.</summary>
+    public required Action<int> AskAgain { get; init; }
 
     /// <summary>What can be said in a mode.</summary>
     public required Func<RecognitionMode, IReadOnlyList<HelpSection>> Help { get; init; }
@@ -115,7 +124,8 @@ internal sealed class HostBarKeeper : IBarKeeper
     private void OnEvent(SpeechEvent e)
     {
         _bar.Post(e);
-        if (!BarKeeper.MustBeSeen(e) || _bar.IsShown || _stopped || _owner.IsStopping) return;
+        // "What can I say" is only there on the bar.
+        if (!BarKeeper.MustBeSeen(e) && e is not CommandRoute { Match.Id: CommandIds.WhatCanISay } || _bar.IsShown || _stopped || _owner.IsStopping) return;
         _bar.Show(true);
         _owner.OnBarCameBack();
     }

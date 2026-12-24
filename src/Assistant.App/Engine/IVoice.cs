@@ -1,3 +1,5 @@
+using Assistant.Bar;
+
 namespace Assistant.App.Engine;
 
 /// <summary>How voice control is doing.</summary>
@@ -252,6 +254,12 @@ internal interface IVoice
     /// <summary>Shows these words on the status bar for a moment, when it is there.</summary>
     void ShowWords(string words);
 
+    /// <summary>Tells something of the app's own on the status bar, when it is there. The bar has the words for each kind.</summary>
+    void Tell(AppNoteKind what, string name = "", string text = "", int percent = 0);
+
+    /// <summary>A button under something that <see cref="Tell"/> has put there. Raised on any thread.</summary>
+    event Action<BarAct>? BarPressed;
+
     /// <summary>New versions of the app.</summary>
     IUpdates Updates { get; }
 
@@ -290,6 +298,9 @@ internal interface IVoice
 
     /// <summary>The status bar gets the colours of the app's other windows.</summary>
     void SetAppearance(Assistant.Theme.Appearance appearance);
+
+    /// <summary>The colours of the numbers and the grid on the screen, and of nothing else.</summary>
+    void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text);
 
     /// <summary>The status bar goes to the bottom of the screen, or back to the top.</summary>
     void PlaceBar(bool atBottom);

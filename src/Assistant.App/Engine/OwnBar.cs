@@ -71,9 +71,15 @@ internal sealed class OwnBar : IHostBar, IAsyncDisposable
 
     public void Post(SpeechEvent e) => Now?.Post(e);
 
+    /// <summary>Something of the app's own.</summary>
+    public void Tell(AppNoteKind what, string name, string text, int percent) => Now?.Post(new AppNote(global::VoicePc.MonoClock.Now, what) { Name = name, Text = text, Percent = percent });
+
+    /// <summary>What was heard is gone from it.</summary>
+    public void Forget() => Now?.Forget();
+
     public void Connect(HostBarButtons? buttons) => Now?.Connect(buttons is null ? null : new BarButtons
     {
-        TalkKey = buttons.TalkKey, FollowsFocus = buttons.FollowsFocus, HandsFree = buttons.HandsFree, Mode = buttons.Mode, Stop = buttons.Stop, Undo = buttons.Undo, Answer = buttons.Answer,
+        TalkKey = buttons.TalkKey, FollowsFocus = buttons.FollowsFocus, HandsFree = buttons.HandsFree, Mode = buttons.Mode, Stop = buttons.Stop, Undo = buttons.Undo, Answer = buttons.Answer, TypeIt = buttons.TypeIt, AskAgain = buttons.AskAgain,
         Help = buttons.Help, PlaysSound = buttons.PlaysSound,
     });
 

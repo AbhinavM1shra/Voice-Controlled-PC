@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Threading;
+using Assistant.Bar;
 using Assistant.Speech.VoicePc;
 using Assistant.Voice;
 
@@ -83,7 +84,7 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._numbers, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             Bar = bar,
             SettingsFile = settingsFile,
@@ -102,7 +103,7 @@ internal sealed class RealVoice : IVoice
         return voice;
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostNumbers?>? numbers, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -114,7 +115,7 @@ internal sealed class RealVoice : IVoice
         if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
         var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
-            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar });
+            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Numbers = numbers });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);
@@ -142,12 +143,70 @@ internal sealed class RealVoice : IVoice
         }
     }
 
-    private void OnBarPressed(Assistant.Bar.BarAct act)
+    private void OnBarPressed(BarAct act)
     {
-        if (act == Assistant.Bar.BarAct.TryAgain) TryAgain();
+        switch (act)
+        {
+            case BarAct.TryAgain:
+                TryAgain();
+                break;
+            case BarAct.WaitForMicrophone when Wanted.Microphone is { } missing:
+                Bar?.Change(w => w with { WaitsFor = missing.Name });
+                _waitsForMicrophone = true;
+                Pause(true);
+                break;
+            case BarAct.UseThisMicrophone:
+                break; // it does already
+            default:
+                BarPressed?.Invoke(act);
+                break;
+        }
+    }
+
+    // ---- The chosen microphone -------------------------------------------------------------------------------------
+
+    private bool _microphoneGone;
+    private volatile bool _looksForMicrophone;
+    private volatile bool _waitsForMicrophone;
+
+    /// <summary>
+    /// Says it once when the chosen microphone is not there. The engine goes on with the PC's own by itself, and takes the chosen one again when it is back;
+    /// only when the user would rather wait, it is paused until then.
+    /// </summary>
+    private void LookForMicrophone()
+    {
+        if (Bar is not { } bar || !_looksForMicrophone || Microphones is not { } there) return;
+        var chosen = Wanted.Microphone;
+        var gone = chosen is not null && !there.Any(m => m.Id.Equals(chosen.Id, StringComparison.OrdinalIgnoreCase));
+        lock (_gate)
+        {
+            if (gone == _microphoneGone) return;
+            _microphoneGone = gone;
+        }
+        bar.Tell(gone ? AppNoteKind.MicrophoneGone : AppNoteKind.MicrophoneBack, chosen?.Name ?? "", "", 0);
+        if (gone || !_waitsForMicrophone) return;
+        Pause(false);
     }
 
     public void SetAppearance(Theme.Appearance appearance) => Bar?.Change(w => w with { Appearance = appearance });
+
+    /// <summary>The numbers on the screen; null: as in the voice console. The engine asks for it each time it draws them.</summary>
+    private volatile HostNumbers? _numbers;
+    private static readonly Lazy<byte[]?> NumberFont = new(() =>
+    {
+        using var file = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assistant.Theme;component/Fonts/RobotoMono-Bold.ttf", UriKind.Absolute))?.Stream;
+        if (file is null) return null;
+        var bytes = new MemoryStream();
+        file.CopyTo(bytes);
+        return bytes.ToArray();
+    });
+
+    public void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text)
+    {
+        _numbers = new HostNumbers(Of(fill), Of(text), NumberFont.Value);
+
+        static uint Of(System.Windows.Media.Color c) => (uint)(c.A << 24 | c.R << 16 | c.G << 8 | c.B);
+    }
 
     public void PlaceBar(bool atBottom) => Bar?.Change(w => w with { AtBottom = atBottom });
 
@@ -213,6 +272,7 @@ internal sealed class RealVoice : IVoice
         var problem = await _files.ForgetEverythingAsync().ConfigureAwait(false);
         // What the engine prints has spoken words in it.
         lock (_lines) _lines.Clear();
+        Bar?.Forget();
         // Its memory of the last sentences, and of head and face, goes with it.
         if (Now.IsRunning) Do(() => RestartAsync(anyway: true));
         return problem;
@@ -245,6 +305,10 @@ internal sealed class RealVoice : IVoice
         return Task.CompletedTask;
     });
 
+    public void Tell(AppNoteKind what, string name = "", string text = "", int percent = 0) => Bar?.Tell(what, name, text, percent);
+
+    public event Action<BarAct>? BarPressed;
+
     public VoiceNow Now { get; private set; }
 
     public event Action? Changed;
@@ -267,6 +331,8 @@ internal sealed class RealVoice : IVoice
             bar.Open();
             bar.Show(Wanted.IsBarShown);
         }
+        _looksForMicrophone = true;
+        LookForMicrophone();
         Do(StartAsync);
         // What was being downloaded when the program ended goes on. It reads folders, so not here.
         if (Store is { } store) Task.Run(store.GoOn);
@@ -428,6 +494,7 @@ internal sealed class RealVoice : IVoice
     public void Use(VoiceSettings settings)
     {
         lock (_gate) _wanted = settings;
+        LookForMicrophone();
         Do(() =>
         {
             ApplyAtOnce(settings);
@@ -478,7 +545,11 @@ internal sealed class RealVoice : IVoice
         _ => null,
     });
 
-    private void OnMicrophones() => MicrophonesChanged?.Invoke();
+    private void OnMicrophones()
+    {
+        MicrophonesChanged?.Invoke();
+        LookForMicrophone();
+    }
 
     public IReadOnlyList<string>? Cameras => _cameras?.Now;
 
@@ -692,7 +763,7 @@ internal sealed class RealVoice : IVoice
 
     private void Update(VoiceEngine engine)
     {
-        bool broken;
+        bool broken, awake;
         EngineProblemKind? kind = null;
         lock (_gate)
         {
@@ -705,10 +776,17 @@ internal sealed class RealVoice : IVoice
             if (now.HandsFree != Now.HandsFree) _wanted = _wanted with { HandsFree = now.HandsFree };
             if (now.IsBarShown != Now.IsBarShown && now.IsRunning) _wanted = _wanted with { IsBarShown = now.IsBarShown };
             broken = now.State == VoiceState.Broken && Now.State != VoiceState.Broken;
+            awake = Now.IsPaused && !now.IsPaused;
             if (now.State != Now.State && now.State is (VoiceState.Failed or VoiceState.Broken or VoiceState.CantHear)) kind = engine.Problem?.Kind;
             Now = now;
         }
         Bar?.Say(Now);
+        if (awake)
+        {
+            // However it was woken up: the next time it can be asked to sleep in words.
+            _waitsForMicrophone = false;
+            Bar?.Change(w => w with { PausedByHand = false, WaitsFor = "" });
+        }
         Changed?.Invoke();
         // Only what kind of problem: its words can have the name of a folder in them.
         if (kind is { } known) Errors.Add($"voice control: {known}");

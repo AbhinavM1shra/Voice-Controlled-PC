@@ -34,6 +34,9 @@ public static class ActivityWords
         _ => $"Couldn’t {Small(Plan(intent))}",
     };
 
+    /// <summary>What it asks about: "Click Send", "Close Notepad".</summary>
+    internal static string Asked(Intent intent) => Plan(intent);
+
     // The bar's words for what is about to be done, and better ones where those name the whole title of a window.
     private static string Plan(Intent intent) => intent.Action switch
     {

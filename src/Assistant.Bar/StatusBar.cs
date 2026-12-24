@@ -25,7 +25,14 @@ public sealed record BarButtons
 
     public Action Undo { get; init; } = () => { };
 
-    public Action<bool> Answer { get; init; } = _ => { };
+    /// <summary>Yes or no to the question with this number.</summary>
+    public Action<int, bool> Answer { get; init; } = (_, _) => { };
+
+    /// <summary>Type the words that question is about.</summary>
+    public Action<int> TypeIt { get; init; } = _ => { };
+
+    /// <summary>Ask that question once more.</summary>
+    public Action<int> AskAgain { get; init; } = _ => { };
 
     /// <summary>What can be said in a mode. Called on the bar's thread: a list that is ready.</summary>
     public Func<RecognitionMode, IReadOnlyList<HelpSection>>? Help { get; init; }
@@ -53,6 +60,9 @@ public sealed record BarWishes
 
     /// <summary>The user has pressed "Pause", and not said "go to sleep".</summary>
     public bool PausedByHand { get; init; }
+
+    /// <summary>It is paused until this microphone is there; empty: not for that.</summary>
+    public string WaitsFor { get; init; } = "";
 
     /// <summary>Why voice control has stopped.</summary>
     public string Why { get; init; } = "";
@@ -160,6 +170,13 @@ public sealed class StatusBar : IAsyncDisposable
         Wake();
     }
 
+    /// <summary>What was heard is gone from it.</summary>
+    public void Forget()
+    {
+        Tell(new Forgotten());
+        Wake();
+    }
+
     public async ValueTask DisposeAsync()
     {
         BarThread? thread;
@@ -195,20 +212,14 @@ public sealed class StatusBar : IAsyncDisposable
         lock (_gate) return [.. _lasting.Values];
     }
 
-    private IReadOnlyList<HistoryEntry> _before = [];
-    private IReadOnlyList<HistoryEntry> _now = [];
-
-    /// <summary>What was heard since voice control started the last time, the newest first. Only in memory: it goes with the app.</summary>
-    internal IReadOnlyList<HistoryEntry> HeardNow { set => Volatile.Write(ref _now, value); }
-
-    /// <summary>What was heard before that.</summary>
-    internal IReadOnlyList<HistoryEntry> HeardBefore => Volatile.Read(ref _before);
-
-    /// <summary>Another start, or another bar: what was heard until here is kept.</summary>
-    internal void KeepHeard()
+    /// <summary>What was heard, the newest first, for as long as the app is open: another bar goes on with it. Only in memory.</summary>
+    internal IReadOnlyList<HeardLine> Lines
     {
-        lock (_gate) (_before, _now) = ([.. _now.Concat(_before).Take(100)], []);
+        get => Volatile.Read(ref _lines);
+        set => Volatile.Write(ref _lines, value);
     }
+
+    private IReadOnlyList<HeardLine> _lines = [];
 
     internal void OnHidden() => Task.Run(() => HiddenByUser?.Invoke());
 
@@ -255,7 +266,7 @@ public sealed class StatusBar : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (one is Connected or CaptureStatusChanged or VoicePc.Speech.ActivationChanged or RoutingModeChanged) _lasting[one.GetType()] = one;
+            if (one is Connected or CaptureStatusChanged or VoicePc.Speech.ActivationChanged or RoutingModeChanged or InFront or CameraIs or NumbersAre or Asks) _lasting[one.GetType()] = one;
             // Nobody reads them: it has given up, or hangs. What lasts is kept above.
             if (_thread is null || _news.Count > 5000) return;
             _news.Enqueue(one);
@@ -278,6 +289,8 @@ public sealed class StatusBar : IAsyncDisposable
     }
 
     internal sealed record Connected(BarButtons? Buttons);
+
+    internal sealed record Forgotten;
 }
 
 /// <summary>One thread with a bar on it.</summary>

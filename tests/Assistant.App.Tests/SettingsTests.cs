@@ -20,7 +20,7 @@ namespace Assistant.App.Tests;
 /// </summary>
 public class SettingsTests
 {
-    public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s is { IsSheet: false, IsBuilt: true }).Select(s => s.Name)];
+    public static TheoryData<string> Screens => [.. ScreenList.All.Where(s => s is { IsSheet: false, IsBuilt: true } && !BarSceneTests.IsOnTheScreen(s.Name)).Select(s => s.Name)];
 
     // The buttons without a link that the brief does want to work: the lists, and the two of "Edit a word".
     private static readonly string[] Working = ["Button / Put back as they were", "Button / Add", "Button / Ignore", "Button / Edit"];

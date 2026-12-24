@@ -81,10 +81,10 @@ public class BarFactsTests
     [Fact]
     public void Some_things_are_not_told()
     {
-        Assert.Null(Of(Make(IntentAction.ShowNumbers), ActionStatus.Done));
-        Assert.Null(Of(Make(IntentAction.PauseListening), ActionStatus.Done));
-        Assert.Null(Of(Make(IntentAction.SetMode, new JsonObject { ["mode"] = "listening" }), ActionStatus.Done));
-        Assert.NotNull(Of(Make(IntentAction.SetMode, new JsonObject { ["mode"] = "dictation" }), ActionStatus.Done));
+        Assert.True(Of(Make(IntentAction.ShowNumbers), ActionStatus.Done)!.IsQuiet); // it is in the list of what was heard
+        Assert.True(Of(Make(IntentAction.PauseListening), ActionStatus.Done)!.IsQuiet);
+        Assert.True(Of(Make(IntentAction.SetMode, new JsonObject { ["mode"] = "listening" }), ActionStatus.Done)!.IsQuiet);
+        Assert.False(Of(Make(IntentAction.SetMode, new JsonObject { ["mode"] = "dictation" }), ActionStatus.Done)!.IsQuiet);
         Assert.Null(Of(Make(IntentAction.Scroll, source: IntentSource.VisionGesture), ActionStatus.Done));
         Assert.NotNull(Of(Make(IntentAction.Scroll), ActionStatus.Done));
     }
@@ -130,7 +130,7 @@ public class BarFactsTests
         var rig = new Rig(intent => Result(intent, ActionStatus.Done, say: new SayMessage(SayKeys.CloseDialogShown, new JsonObject { ["app"] = "Notepad" })));
         await rig.Bus.Publish(Make(IntentAction.CloseWindow, id: 6));
         Assert.Equal("Notepad", Assert.Single(rig.Got.OfType<AppAsks>()).App);
-        Assert.Empty(rig.Got.OfType<Did>());
+        Assert.True(Assert.Single(rig.Got.OfType<Did>()).IsQuiet);
     }
 
     [Fact]

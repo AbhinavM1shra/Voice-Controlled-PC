@@ -6,6 +6,7 @@ using Assistant.Bar;
 using Assistant.Theme;
 using VoicePc;
 using VoicePc.Execution;
+using VoicePc.Feedback;
 using VoicePc.Speech;
 using VoicePc.Routing;
 using StatusBar = Assistant.Bar.StatusBar;
@@ -66,7 +67,8 @@ internal sealed class BarStage : IAsyncDisposable
 
     public BarButtons Buttons => new()
     {
-        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Undo = () => Ask("undo"), Answer = yes => Ask(yes ? "yes" : "no"),
+        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Undo = () => Ask("undo"), Answer = (question, yes) => Ask($"{(yes ? "yes" : "no")} to {question}"), TypeIt = question => Ask($"type {question}"), AskAgain = question => Ask($"ask {question} again"),
+        Help = mode => [new HelpSection($"In {mode}", [new HelpItem("open <app>"), new HelpItem("stop", "Stops whatever it’s doing")])],
         PlaysSound = _ => true,
     };
 
@@ -107,6 +109,13 @@ internal sealed class BarStage : IAsyncDisposable
     });
 
     public BarLook Look => See(c => c.View.Look!);
+
+    /// <summary>The mouse comes over the bar, which then has three more buttons.</summary>
+    public void Hover() => See(c =>
+    {
+        c.Window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+        return 0;
+    });
 
     public void Press(string name) => See(c =>
     {

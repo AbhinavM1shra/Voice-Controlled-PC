@@ -50,6 +50,12 @@ public enum BarAct
     /// <summary>Get the part that is missing.</summary>
     Add,
 
+    /// <summary>Don't listen until the chosen microphone is there.</summary>
+    WaitForMicrophone,
+
+    /// <summary>Go on with the PC's own.</summary>
+    UseThisMicrophone,
+
     /// <summary>Restart into the new version.</summary>
     Restart,
 

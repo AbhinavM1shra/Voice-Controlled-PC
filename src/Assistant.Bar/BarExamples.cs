@@ -43,7 +43,7 @@ public static class BarExamples
         yield return ("Working", ready with { Caption = new(CaptionKind.Final, "Click send", [], 1) }, send);
         yield return ("Doing steps", ready, facts with { Steps = new(time, 1, ["Open Notepad", "Type “Running late”", "Press Ctrl+S"], 1) });
         yield return ("Waiting for yes", asks, send);
-        yield return ("Say yes", asks, send with { News = new ThumbNotTaken(time, TooEarly: false) });
+        yield return ("Say yes", asks, send with { Question = new Asks(time, 1, 1, AskWhy.Risky, "Click Send", TimeSpan.FromSeconds(10)) { Button = "Send" }, News = new ThumbNotTaken(time, TooEarly: false) });
         yield return ("Thumb too early", asks, send with { News = new ThumbNotTaken(time, TooEarly: true) });
         yield return ("Which one", ready, facts with { News = new WhichOne(time, 1, "The Bold button or the Italic button?") });
         yield return ("App question", ready, facts with { News = new AppAsks(time, "Notepad") });
@@ -66,7 +66,7 @@ public static class BarExamples
         yield return ("Muted in Windows", ready with { Mic = MicState.MutedInWindows }, facts);
         yield return ("No sound", ready with { Hint = new(NoticeKind.Warning, FeedbackModel.SilenceText) }, facts);
         yield return ("Checking", ready, facts with { Phase = BarPhase.Checking, Camera = camera with { Points = false } });
-        yield return ("Microphone changed", ready, facts with { News = new AppNote(time, AppNoteKind.MicrophoneGone) { Name = "Headset" } });
+        yield return ("Microphone changed", ready, facts with { MicrophoneGone = new AppNote(time, AppNoteKind.MicrophoneGone) { Name = "Headset" } });
         yield return ("Already open", ready, facts with { News = new AppNote(time, AppNoteKind.AlreadyOpen) });
         yield return ("Paused", asleep, facts with { PausedByHand = true });
         yield return ("Downloading", ready, facts with { News = new AppNote(time, AppNoteKind.Downloading) { Name = "longer requests", Percent = 64 } });

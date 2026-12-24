@@ -224,6 +224,51 @@ internal static class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool UpdateLayeredWindow(nint window, nint screen, nint at, nint size, nint picture, nint from, uint key, ref Blend blend, uint how);
 
+    /// <summary>The scale of the screen at a place: 1.5 at 150%.</summary>
+    public static double ScaleAt(int x, int y)
+    {
+        const uint nearest = 2;
+        return GetDpiForMonitor(MonitorFromPoint(new Spot { X = x, Y = y }, nearest), 0, out var dots, out _) == 0 ? dots / 96.0 : 1;
+    }
+
+    public static void Place(nint window, int x, int y, int width, int height)
+    {
+        const uint noOrder = 0x4, noActivate = 0x10, noOwnerOrder = 0x200;
+        // Twice: on a screen with another scale the first one makes Windows change its size again.
+        for (var i = 0; i < 2; i++) SetWindowPos(window, 0, x, y, width, height, noOrder | noActivate | noOwnerOrder);
+    }
+
+    /// <summary>A window's place; null: it is gone, hidden or minimized.</summary>
+    public static (int, int, int, int)? WhereIs(nint window) =>
+        window != 0 && IsWindowVisible(window) && !IsIconic(window) && GetWindowRect(window, out var at) ? (at.Left, at.Top, at.Right, at.Bottom) : null;
+
+    /// <summary>It is the window in front, or one of this program's is, which never is by itself.</summary>
+    public static bool IsInFront(nint window)
+    {
+        var front = GetForegroundWindow();
+        if (front == window || front == 0) return true;
+        _ = GetWindowThreadProcessId(front, out var program);
+        return program == Environment.ProcessId;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint window, out Box place);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out int program);
+
     public static MainScreen MainScreenNow()
     {
         const uint primary = 1;

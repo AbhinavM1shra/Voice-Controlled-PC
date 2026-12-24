@@ -1,9 +1,11 @@
 using System.Windows;
+using System.Windows.Controls;
 using Assistant.App.Cards;
 using Assistant.App.Dialogs;
 using Assistant.App.Pretend;
 using Assistant.App.SetUp;
 using Assistant.App.ViewModels;
+using Assistant.Bar;
 
 namespace Assistant.App.Screens;
 
@@ -22,8 +24,8 @@ internal static class ScreenList
         Sheet("08-menu-item", 2640, 280, ControlSheets.MenuItems),
         Sheet("09-choice-card", 1248, 232, ControlSheets.ChoiceCards),
         Sheet("10-gesture", 2144, 719, null),
-        Sheet("11-status-bar", 2416, 2152, BarSheets.States),
-        Sheet("13-confirmation-card", 1776, 939, null),
+        Sheet("11-status-bar", 2416, 2152, () => ControlSheets.Sheet(2416, 2152, sheet => Put(sheet, BarScenes.States(AppInfo.Name)))),
+        Sheet("13-confirmation-card", 1776, 939, () => ControlSheets.Sheet(1776, 939, sheet => Put(sheet, BarScenes.Questions()))),
         // Ours only: the controls that have no sheet in the design, and the states it does not draw.
         Sheet("our-controls", 1240, 960, ControlSheets.OurControls),
         Sheet("our-states", 1640, 500, ControlSheets.OurStates),
@@ -157,7 +159,19 @@ internal static class ScreenList
 
     private static Screen Main(string name) => new(name, 1280, 800, () => new MainView(name));
 
-    private static Screen OnScreen(string name, Func<FrameworkElement>? draw = null) => new(name, 1440, 900, draw);
+    /// <summary>Only what is ours on the user's screen. What Assistant.Bar has no parts for is not built.</summary>
+    private static Screen OnScreen(string name) => new(name, 1440, 900, !BarScenes.Has(name) ? null : () =>
+    {
+        var screen = new Canvas { Width = 1440, Height = 900 };
+        screen.SetResourceReference(Panel.BackgroundProperty, "Brush.Surface.Canvas");
+        Put(screen, BarScenes.Of(name, AppInfo.Name));
+        return screen;
+    });
+
+    private static void Put(Canvas screen, IEnumerable<(double Left, double Top, FrameworkElement Part)> parts)
+    {
+        foreach (var (left, top, part) in parts) ControlSheets.Put(screen, left, top, part);
+    }
 
     private static Screen Update(string name, Func<FrameworkElement>? draw = null) => new(name, 1440, 900, draw);
 

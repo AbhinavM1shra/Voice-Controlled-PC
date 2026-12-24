@@ -513,6 +513,8 @@ public sealed class VoiceSession : IAsyncDisposable
         if (_bar is not null)
         {
             _bar.StepsOf = _pipeline.Escalation.PlanSteps;
+            _bar.PlaceOf = PlaceOf;
+            _bar.ThumbsUpAnswers = ThumbsUpAnswers;
             _windows.Overlay.Changed += TellNumbers;
             _speech.OnEvent += _bar.Speech; // his Blocks 1-4: mic, levels, captions, transcripts
             _bar.Watch(_bus);               // Block 8: each intent and its action.result
@@ -841,6 +843,12 @@ public sealed class VoiceSession : IAsyncDisposable
         }
     }
 
+    /// <summary>Where the control is that an intent is about, for our bar's outline.</summary>
+    private Bar.OnScreen? PlaceOf(Intent intent) => intent.Target?.ControlId is { } id ? PlaceOf(id) : null;
+
+    private Bar.OnScreen? PlaceOf(string controlId) =>
+        _screen.Current.Controls.FirstOrDefault(c => c.Id == controlId)?.Rect is [var x, var y, > 0 and var width, > 0 and var height] ? new Bar.OnScreen(_windows.Platform.Windows.Foreground(), x, y, width, height) : null;
+
     private void TellNumbers()
     {
         var overlay = _windows.Overlay;
@@ -872,7 +880,7 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         Volatile.Write(ref _lastSnapshotId, snapshot.SnapshotId);
         if (snapshot.Controls.Count > 1) _lastFull = snapshot;
-        _bar?.Front(snapshot.FocusedApp.Name);
+        _bar?.Front(snapshot.FocusedApp.Name, snapshot.FocusedField?.IsPassword == true);
         if (_mode.Update(snapshot))
         {
             Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)}, {snapshot.FocusedApp.Name}{(snapshot.FocusedField is { } f ? $" \"{f.Name}\"" : "")})");
@@ -1691,7 +1699,7 @@ public sealed class VoiceSession : IAsyncDisposable
             DropHeld("you said no");
             return rejected;
         }
-        var asked = _bus.Pending; // a near miss's yes teaches its wording (15 Dec 2026)
+        var asked = _lastAsked = _bus.Pending; // a near miss's yes teaches its wording (15 Dec 2026)
         Interlocked.Increment(ref _acting);
         ActionResult? confirmed;
         try
@@ -1816,8 +1824,42 @@ public sealed class VoiceSession : IAsyncDisposable
     /// The island's Yes or No on Block 9's question: on the session's worker, in order with speech,
     /// exactly as a spoken "yes" or "no" (so a yes rechecks the app the question was asked on). Any thread.
     /// </summary>
-    public void AnswerPressed(bool yes) => Post(async () =>
+    public void AnswerPressed(bool yes) => AnswerPressed(null, yes);
+
+    /// <summary>The same for one question: a click that comes when another one is asked by now does nothing.</summary>
+    public void AnswerPressed(int question, bool yes) => AnswerPressed((int?)question, yes);
+
+    /// <summary>"Type it" on the card: what "type that" does, when that question still waits.</summary>
+    public void TypeItPressed(int question) => Post(async () =>
     {
+        if (_bus.Pending?.IntentId != question) return;
+        Print("");
+        Print("  (the bar's \"Type it\": the same as \"type that\")");
+        // Said, it is a clear new command and takes the question's place; here the question goes first.
+        await AnswerAsync(false).ConfigureAwait(false);
+        await SayPressedAsync("type that").ConfigureAwait(false);
+    });
+
+    /// <summary>"Ask me again" on the card: the same request, about the screen as it is now. Block 9 asks as it did before.</summary>
+    public void AskAgainPressed(int question) => Post(async () =>
+    {
+        if (_lastAsked is not { } asked || asked.IntentId != question || !Options.Act || Practice is not null || OnOwnConsole() is not null) return;
+        _lastAsked = null;
+        Print("");
+        Print("  (the bar's \"Ask me again\")");
+        var fresh = CaptureSafely();
+        Prepare(fresh);
+        var again = _pipeline.Rebind(asked, fresh) with { IntentId = _bus.NextId(), TMs = _clock.NowMs };
+        var result = await _bus.Publish(again).ConfigureAwait(false);
+        Settle(result);
+        Report(result);
+    });
+
+    private Intent? _lastAsked;
+
+    private void AnswerPressed(int? question, bool yes) => Post(async () =>
+    {
+        if (question is { } its && _bus.Pending is { } other && other.IntentId != its) return;
         Print("");
         Print($"  (Block 11: the bar's {(yes ? "Yes" : "No")} button)");
         if (_bus.Pending is null)
@@ -1991,19 +2033,25 @@ public sealed class VoiceSession : IAsyncDisposable
     {
         Print("");
         Print("  (the bar's Undo: the same as \"scratch that\")");
+        await SayPressedAsync("scratch that").ConfigureAwait(false);
+    });
+
+    /// <summary>One of the recovery commands, from a button: understood and done as if it had been said.</summary>
+    private async Task SayPressedAsync(string words)
+    {
         if (!Options.Act || Practice is not null || OnOwnConsole() is not null) return;
         var snapshot = _screen.CaptureFocus();
         var now = _clock.NowMs;
         var said = new SpeechResult
         {
-            TMs = now, UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)), Text = "scratch that", Confidence = 1, Words = [new WordInfo("scratch", 0, 0, 1), new WordInfo("that", 0, 0, 1)],
+            TMs = now, UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)), Text = words, Confidence = 1, Words = [.. words.Split(' ').Select(w => new WordInfo(w, 0, 0, 1))],
             Activation = Contracts.Activation.PushToTalk, EndReason = EndReason.KeyReleased, Profile = Profile.Default, AudioMs = 0, LatencyMs = 0, Model = "",
         };
         if (_pipeline.Process(said, snapshot).intent is not { } intent) return;
         var result = await _bus.Publish(intent with { Source = IntentSource.Key }).ConfigureAwait(false);
         Settle(result);
         Report(result);
-    });
+    }
 
     /// <summary>history: the last dictations; history clear: forgets them.</summary>
     public Task HistoryAsync(string arg)
@@ -2310,6 +2358,9 @@ public sealed class VoiceSession : IAsyncDisposable
             .Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
         var current = _screen.Current.SnapshotId == snapshot.SnapshotId ? _screen.Current : snapshot;
         var numbers = ShowNumbersHandler.Numbered([.. current.Controls.Where(c => ids.Contains(c.Id))]);
+        // Our bar draws a line around each of them.
+        if (clarify.Args["question"]?.GetValue<string>() is { } question)
+            _bar?.Fact(now => new Bar.WhichOne(now, clarify.UtteranceId, question) { Places = [.. ids.OfType<string>().Select(PlaceOf).OfType<Bar.OnScreen>()] });
         if (numbers.Count < 2) return;
         overlay.Show(numbers, numbers.Select(n => n.Number).ToHashSet());
         Print($"  (numbers on the choices: {string.Join(", ", numbers.Select(n => n.Number))}; say the number)");

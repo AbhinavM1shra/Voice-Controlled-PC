@@ -9,7 +9,67 @@ namespace Assistant.Bar;
 public abstract record BarFact(TimeSpan Time) : SpeechEvent(Time);
 
 /// <summary>This app has the keyboard, so what is dictated goes there.</summary>
-public sealed record InFront(TimeSpan Time, string App) : BarFact(Time);
+/// <param name="IsSecret">A password box has it: the bar shows none of the words, and keeps none.</param>
+public sealed record InFront(TimeSpan Time, string App, bool IsSecret = false) : BarFact(Time);
+
+/// <summary>Something on the screen, in real pixels, and the window it is in.</summary>
+public sealed record OnScreen(nint Window, int X, int Y, int Width, int Height);
+
+/// <summary>Why it asks before it does something.</summary>
+public enum AskWhy
+{
+    /// <summary>It can't be taken back: a button such as "Send" or "Delete", or keys such as Ctrl+Enter.</summary>
+    Risky,
+    CloseWindow,
+
+    /// <summary>It is not sure that it heard right.</summary>
+    Unsure,
+
+    /// <summary>The words are close to a command, and none themselves.</summary>
+    DidYouMean,
+
+    /// <summary>In a text box: a command, or words to type?</summary>
+    DoOrType,
+
+    /// <summary>A longer text that the language model has written.</summary>
+    WrittenText,
+}
+
+/// <summary>It asks before it does something, and waits <paramref name="Lasts"/> for the answer.</summary>
+/// <param name="Question">The answer has to be for this one: the next question has another number.</param>
+/// <param name="Does">What it would do: "Click Send", "Press Ctrl+Enter".</param>
+public sealed record Asks(TimeSpan Time, long UtteranceId, int Question, AskWhy Why, string Does, TimeSpan Lasts) : BarFact(Time)
+{
+    /// <summary>The button it is about; empty: none.</summary>
+    public string Button { get; init; } = "";
+
+    /// <summary>The app it is about; empty: not known.</summary>
+    public string App { get; init; } = "";
+
+    /// <summary>All steps, when there is more than one: the yes is for all of them.</summary>
+    public IReadOnlyList<string> Steps { get; init; } = [];
+
+    /// <summary>What it heard.</summary>
+    public string Heard { get; init; } = "";
+
+    /// <summary>How many words it would type.</summary>
+    public int Words { get; init; }
+
+    /// <summary>A thumbs up is not enough.</summary>
+    public bool NeedsVoice { get; init; }
+
+    /// <summary>After a yes it does it for these words without asking.</summary>
+    public bool Learns { get; init; }
+
+    /// <summary>There was a yes, but not a clear one, so it asks once more.</summary>
+    public bool WasUnclear { get; init; }
+
+    /// <summary>Where the button is.</summary>
+    public OnScreen? Place { get; init; }
+}
+
+/// <summary>The user said yes, and by then the screen was another one: nothing was done, and it can ask again.</summary>
+public sealed record AskedInVain(TimeSpan Time, int Question, string Button) : BarFact(Time);
 
 /// <summary>What became of something that was said.</summary>
 public enum DidKind
@@ -63,6 +123,9 @@ public sealed record Did(TimeSpan Time, long UtteranceId, DidKind Kind, string W
 
     /// <summary>"Scratch that" would take it away again.</summary>
     public bool CanUndo { get; init; }
+
+    /// <summary>The bar shows it in another way, such as the numbers on the screen. It is only for the list of what was heard.</summary>
+    public bool IsQuiet { get; init; }
 }
 
 /// <summary>A request with more steps than one. It is over when <paramref name="Done"/> is all of them, or with the next <see cref="Did"/>.</summary>
@@ -88,7 +151,8 @@ public sealed record ListensOnce(TimeSpan Time, bool IsOpen) : BarFact(Time);
 /// <param name="Points">The head moves the pointer.</param>
 /// <param name="TwoPeople">It sees more than one face, and waits.</param>
 /// <param name="Click">What clicks where the head points: "Raise your eyebrows"; empty: only the voice does.</param>
-public sealed record CameraIs(TimeSpan Time, bool IsOn, bool Gestures, bool Points, bool TwoPeople, string Click = "") : BarFact(Time);
+/// <param name="Thumbs">A thumb up or down answers a question.</param>
+public sealed record CameraIs(TimeSpan Time, bool IsOn, bool Gestures, bool Points, bool TwoPeople, string Click = "", bool Thumbs = false) : BarFact(Time);
 
 /// <summary>The camera went off by itself.</summary>
 /// <param name="Minutes">Nobody was there for this long; 0: another reason.</param>
@@ -113,7 +177,11 @@ public sealed record NumbersAre(TimeSpan Time, NumbersShown Shown) : BarFact(Tim
 public sealed record AppAsks(TimeSpan Time, string App) : BarFact(Time);
 
 /// <summary>It asks which of a few things was meant.</summary>
-public sealed record WhichOne(TimeSpan Time, long UtteranceId, string Question) : BarFact(Time);
+public sealed record WhichOne(TimeSpan Time, long UtteranceId, string Question) : BarFact(Time)
+{
+    /// <summary>Where they are.</summary>
+    public IReadOnlyList<OnScreen> Places { get; init; } = [];
+}
 
 /// <summary>The language model gives no answer, so only the short commands work.</summary>
 public sealed record OnlyShortCommands(TimeSpan Time) : BarFact(Time);
@@ -141,6 +209,9 @@ public enum AppNoteKind
 
     /// <summary>The chosen microphone, <see cref="AppNote.Name"/>, is not connected.</summary>
     MicrophoneGone,
+
+    /// <summary>It is there again.</summary>
+    MicrophoneBack,
 }
 
 /// <summary>Something that the app tells on the bar.</summary>

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Assistant.App.Cards;
 using Assistant.App.Engine;
@@ -45,6 +46,7 @@ internal sealed class LiveApp
         State.PropertyChanged += (_, _) => ShowState();
         ShowState();
         Colors.Changed += OnColorsChanged;
+        ColourNumbers();
         _wake = new WakeWatch(_voice.WokeUp);
         Application.Current.DispatcherUnhandledException += OnWindowError;
         Application.Current.SessionEnding += OnWindowsEnds;
@@ -412,7 +414,14 @@ internal sealed class LiveApp
         _window.View.Shell.Open(page);
     }
 
-    private void OnColorsChanged(object? sender, EventArgs e) => _tray.Draw();
+    private void OnColorsChanged(object? sender, EventArgs e)
+    {
+        _tray.Draw();
+        ColourNumbers();
+    }
+
+    /// <summary>The numbers on the screen have the colours of our windows. The engine draws them.</summary>
+    private void ColourNumbers() => _voice.SetNumbers(((SolidColorBrush)Application.Current.FindResource("Brush.Overlay.Line")).Color, ((SolidColorBrush)Application.Current.FindResource("Brush.Overlay.OnLine")).Color);
 
     private void ShowState()
     {

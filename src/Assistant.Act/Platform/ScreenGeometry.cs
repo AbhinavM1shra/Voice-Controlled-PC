@@ -98,6 +98,48 @@ public static class NumberBadges
         return ((int)Math.Round(((2 * Padding) + (digits * DigitWidth)) * scale), (int)Math.Round(BaseHeight * scale));
     }
 
+    /// <summary>The design's label at 100%: 22 high, 7.2 for each digit and 7 beside them.</summary>
+    public static (int Width, int Height) DesignSize(int number, double scale)
+    {
+        var digits = number.ToString(System.Globalization.CultureInfo.InvariantCulture).Length;
+        return ((int)Math.Round((14 + digits * 7.2) * scale), (int)Math.Round(22 * scale));
+    }
+
+    /// <summary>
+    /// The design's place: in the middle under the control, just over its edge, so that its words can be read. Where that would cover another control or
+    /// another label, as in a menu, the label is where <see cref="Place(IReadOnlyList{ValueTuple{int, IReadOnlyList{int}}}, IReadOnlyList{ScreenMonitor})"/> puts it.
+    /// </summary>
+    public static IReadOnlyList<Badge> PlaceAsDesigned(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers, IReadOnlyList<ScreenMonitor> monitors)
+    {
+        var badges = new List<Badge>(numbers.Count);
+        foreach (var (number, rect) in numbers)
+        {
+            if (!ScreenRect.IsUsable(rect)) continue;
+            var m = ScreenRect.MonitorOf(rect, monitors);
+            if (m < 0) continue;
+            var monitor = monitors[m];
+            var (width, height) = DesignSize(number, monitor.Scale);
+            var over = (int)Math.Round(6 * monitor.Scale);
+            var (x, y) = (rect[0] + (rect[2] - width) / 2, rect[1] + rect[3] - over);
+            var (bx, by) = ScreenRect.Clamp(x, y, width, height, monitor.Bounds);
+            // Inside its own control it may cover the edge; the others stay free.
+            // One of a list has its label where the others have theirs, also the last one.
+            var covers = by != y || numbers.Any(o => o.Number != number && ScreenRect.IsUsable(o.Rect) && !Holds(o.Rect, rect) && !Holds(rect, o.Rect) && IsNextInColumn(o.Rect, rect)) || numbers.Any(o => o.Number != number && ScreenRect.IsUsable(o.Rect) && Meets(o.Rect[0], o.Rect[1], o.Rect[2], o.Rect[3]) && !Holds(o.Rect, rect)) || badges.Any(b => Meets(b.X, b.Y, b.Width, b.Height));
+            if (covers) (bx, by) = ScreenRect.Clamp(rect[0], rect[3] >= height ? rect[1] + (rect[3] - height) / 2 : rect[1], width, height, monitor.Bounds);
+            badges.Add(new Badge(number, m, bx, by, width, height));
+
+            bool Meets(int ox, int oy, int ow, int oh) => bx < ox + ow && ox < bx + width && by < oy + oh && oy < by + height;
+        }
+        return badges;
+
+        static bool IsNextInColumn(IReadOnlyList<int> a, IReadOnlyList<int> b) =>
+            a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && (Math.Abs(a[1] + a[3] - b[1]) <= 4 || Math.Abs(b[1] + b[3] - a[1]) <= 4);
+
+        // A list around its items, a window around everything: that is not something the label covers.
+        static bool Holds(IReadOnlyList<int> outer, IReadOnlyList<int> inner) =>
+            outer[0] <= inner[0] && outer[1] <= inner[1] && outer[0] + outer[2] >= inner[0] + inner[2] && outer[1] + outer[3] >= inner[1] + inner[3];
+    }
+
     public static IReadOnlyList<Badge> Place(IReadOnlyList<(int Number, IReadOnlyList<int> Rect)> numbers, IReadOnlyList<ScreenMonitor> monitors)
     {
         var badges = new List<Badge>(numbers.Count);

@@ -18,14 +18,24 @@ public sealed partial class BarFeed
     /// <summary>The steps of the longer request that an intent is a part of, in words; null: it is not.</summary>
     public Func<int, IReadOnlyList<string>?>? StepsOf { get; set; }
 
+    /// <summary>Where the control is that an intent is about; null: it is about none, or that is not known.</summary>
+    public Func<Intent, OnScreen?>? PlaceOf { get; set; }
+
+    /// <summary>The camera may see a thumb now, so a question says whether that is an answer.</summary>
+    public Func<string?, bool> ThumbsUpAnswers { get; set; } = _ => true;
+
+    private Asks? _asked;
+    private bool _secret;
+
     /// <summary>Another app has the keyboard, or the same one still.</summary>
-    public void Front(string app)
+    /// <param name="secret">A password box has it.</param>
+    public void Front(string app, bool secret = false)
     {
         lock (_lock)
         {
-            if (app == _front) return;
-            _front = app;
-            Emit(new InFront(Now(), app));
+            if (app == _front && secret == _secret) return;
+            (_front, _secret) = (app, secret);
+            Emit(new InFront(Now(), app, secret));
         }
     }
 
@@ -49,6 +59,38 @@ public sealed partial class BarFeed
         if (PlanStep(intent) is { } step && StepsOf?.Invoke(intent.IntentId) is { Count: > 1 } titles) Emit(new Steps(Now(), intent.UtteranceId, titles, step - 1));
     }
 
+    /// <summary>The parts of the question that his bar gets as one sentence.</summary>
+    private void SayWhatItAsks(ActionResult result)
+    {
+        if (!_intents.TryGetValue(result.IntentId, out var intent)) return;
+        var reason = Text(result.Say, "reason");
+        // From the first risky step on, when the ones before it are done.
+        var from = Number(result.Say, "plan_from") is { } first ? first - 1 : 0;
+        IReadOnlyList<string> steps = StepsOf?.Invoke(intent.IntentId) is { Count: > 1 } all && all.Count - from > 1 ? [.. all.Skip(from)] : [];
+        var typing = ActivityWords.IsTyping(intent);
+        Emit(_asked = new Asks(Now(), result.UtteranceId, result.IntentId, reason switch
+        {
+            Assistant.Act.Safety.GateReasons.CloseWindow => AskWhy.CloseWindow,
+            Assistant.Act.Safety.GateReasons.RiskyControl or Assistant.Act.Safety.GateReasons.RiskyKeys => AskWhy.Risky,
+            Assistant.Act.Safety.GateReasons.NearCommand => AskWhy.DidYouMean,
+            Assistant.Act.Safety.GateReasons.TypeOrDo when !NoDictation => AskWhy.DoOrType,
+            Assistant.Act.Safety.GateReasons.WrittenText => AskWhy.WrittenText,
+            _ => AskWhy.Unsure,
+        }, ActivityWords.Asked(intent), QuestionHold)
+        {
+            Button = intent.Action is IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.ClickPoint or IntentAction.Toggle ? intent.Target?.Name ?? "" : "",
+            App = intent.Target?.App is { Length: > 0 } app ? app : _front,
+            Steps = steps,
+            Heard = Arg(intent, UnderstandPipeline.NearHeardArg) ?? Arg(intent, "heard") ?? "",
+            Words = typing ? WordsIn(ActivityWords.TextOf(intent)) : 0,
+            NeedsVoice = !ThumbsUpAnswers(reason),
+            Learns = intent.Args[UnderstandPipeline.LearnPhraseArg] is not null,
+            Place = PlaceOf?.Invoke(intent),
+        });
+    }
+
+    private static int? Number(SayMessage? say, string name) => say?.Args[name] is JsonValue v && v.TryGetValue<int>(out var number) ? number : null;
+
     private void StepEnds(ActionResult result)
     {
         if (!_intents.Remove(result.IntentId, out var intent)) return;
@@ -63,9 +105,15 @@ public sealed partial class BarFeed
         if (result.Say?.Key is SayKeys.CloseDialogShown or SayKeys.CloseAnswerDialog)
         {
             Emit(new AppAsks(Now(), Text(result.Say, "app")));
+            Emit(new Did(Now(), result.UtteranceId, DidKind.Done, $"{Text(result.Say, "app")} asks before it closes") { IsQuiet = true });
             return;
         }
-        if (WhatItDid(Now(), intent, result, _front) is { } did) Emit(did);
+        var did = WhatItDid(Now(), intent, result, _front);
+        if (did is not null) Emit(did);
+        if (_asked?.Question != result.IntentId) return;
+        // It had its yes, and the screen was another one by then.
+        if (did is { Kind: DidKind.OtherWindow or DidKind.NotFound } && _asked.Button.Length > 0) Emit(new AskedInVain(Now(), result.IntentId, _asked.Button));
+        else _asked = null;
     }
 
     /// <summary>What became of a request, for our bar; null: the bar shows it in another way, or a gesture did it and the user saw it.</summary>
@@ -77,8 +125,8 @@ public sealed partial class BarFeed
         switch (result.Status)
         {
             case ActionStatus.Done or ActionStatus.Already:
-                if (intent.Action is IntentAction.ShowNumbers or IntentAction.AskUser or IntentAction.PauseListening || result.Say?.Key == SayKeys.GridZoomed) return null;
-                if (intent.Action == IntentAction.SetMode && Arg(intent, "mode") is "sleep" or "listening") return null;
+                var quiet = intent.Action is IntentAction.ShowNumbers or IntentAction.AskUser or IntentAction.PauseListening || result.Say?.Key == SayKeys.GridZoomed
+                    || intent.Action == IntentAction.SetMode && Arg(intent, "mode") is "sleep" or "listening";
                 if (intent.Source is IntentSource.VisionGesture && intent.Action is IntentAction.Scroll or IntentAction.ScrollPoint or IntentAction.PressKeys or IntentAction.PointerDown or IntentAction.PointerMove or IntentAction.PointerUp) return null;
                 if (intent.Action == IntentAction.Stop) return new Did(now, id, DidKind.Stopped, "Stopped");
                 if (result.Say is { Key: SayKeys.SystemValue } value)
@@ -97,7 +145,7 @@ public sealed partial class BarFeed
                     return new Did(now, id, DidKind.Typed, words) { App = front, Count = WordsIn(ActivityWords.TextOf(intent)), CanUndo = !secret && result.Status == ActionStatus.Done };
                 }
                 if (intent.Action is IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.Toggle && intent.Target is { Name.Length: > 0, App: { Length: > 0 } app }) words += $" in {app}";
-                return new Did(now, id, DidKind.Done, words);
+                return new Did(now, id, DidKind.Done, words) { IsQuiet = quiet };
             case ActionStatus.Dropped when result.Say?.Key == SayKeys.FailedNotCaught:
                 return new Did(now, id, DidKind.NotHeard, "Didn’t catch that");
             case ActionStatus.Dropped when result.Say?.Key == SayKeys.PlanStepSkipped:

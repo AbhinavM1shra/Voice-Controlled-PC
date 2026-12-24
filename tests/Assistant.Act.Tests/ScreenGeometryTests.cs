@@ -128,4 +128,47 @@ public class ScreenGeometryTests
         IReadOnlyList<ControlInfo> fresh = [Window, C("c2", "Bold", 100)];
         Assert.Same(fresh, Numbering.Keep(fresh, []));
     }
+
+    // ---- The design's look (stage 6 of the new UI, 24 Dec 2026) ----------------------------------------------------
+
+    /// <summary>design/ui-v8/commands/12: buttons of 64 x 32 and their labels.</summary>
+    [Fact]
+    public void In_the_design_a_label_hangs_in_the_middle_under_its_button()
+    {
+        var one = new ScreenMonitor([0, 0, 1440, 900], 1);
+        var badges = NumberBadges.PlaceAsDesigned([.. Enumerable.Range(0, 7).Select(i => (i + 1, (IReadOnlyList<int>)[136 + 80 * i, 136, 64, 32]))], [one]);
+        Assert.Equal([.. Enumerable.Range(0, 7).Select(i => (157 + 80 * i, 162))], badges.Select(b => (b.X, b.Y)));
+        Assert.All(badges, b => Assert.Equal((21, 22), (b.Width, b.Height)));
+        Assert.Equal((43, 33), NumberBadges.DesignSize(42, 1.5));
+    }
+
+    [Fact]
+    public void It_never_covers_another_control_or_label()
+    {
+        var one = new ScreenMonitor([0, 0, 1440, 900], 1);
+        // A menu: rows under each other, in a list that has a number, too. And a button at the lower edge of the screen.
+        (int, IReadOnlyList<int>)[] numbers = [(1, [100, 100, 240, 144]), .. Enumerable.Range(0, 6).Select(i => (i + 2, (IReadOnlyList<int>)[100, 100 + 24 * i, 240, 24])), (9, [600, 870, 80, 30])];
+        var badges = NumberBadges.PlaceAsDesigned(numbers, [one]);
+        Assert.Equal(numbers.Length, badges.Count);
+        Assert.All(badges.Where(b => b.Number is > 1 and < 9), b => Assert.Equal(100, b.X)); // all of a list at the same place
+        foreach (var b in badges.Where(b => b.Number > 1))
+        {
+            Assert.True(b.Y + b.Height <= 900);
+            // Of the rows only its own.
+            Assert.DoesNotContain(numbers, n => n.Item1 > 1 && n.Item1 != b.Number && b.X < n.Item2[0] + n.Item2[2] && n.Item2[0] < b.X + b.Width && b.Y < n.Item2[1] + n.Item2[3] && n.Item2[1] < b.Y + b.Height);
+        }
+    }
+
+    [Fact]
+    public void A_label_is_drawn_in_the_colours_it_gets()
+    {
+        using var overlay = new Assistant.Act.Platform.Windows.NumberOverlay();
+        var look = new Assistant.Act.Platform.Windows.NumbersLook(System.Drawing.Color.FromArgb(255, 57, 78, 219), System.Drawing.Color.White);
+        using var picture = overlay.Picture([(8, [100, 40, 64, 32])], 300, 120, look);
+        // The label is at [121, 66 21 x 22]: its middle row at the left is the fill, somewhere in it is the number, and beside it nothing.
+        Assert.Equal(look.Fill.ToArgb(), picture.GetPixel(125, 77).ToArgb());
+        Assert.Contains(Enumerable.Range(126, 12), x => Enumerable.Range(70, 14).Any(y => picture.GetPixel(x, y).GetBrightness() > 0.95));
+        Assert.Equal(0, picture.GetPixel(60, 77).A);
+        Assert.Equal(0, picture.GetPixel(121, 50).A);
+    }
 }

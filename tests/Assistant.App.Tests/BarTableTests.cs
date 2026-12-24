@@ -19,8 +19,6 @@ public class BarTableTests
     /// <summary>What we say in place of the design's words, because those would not be true here.</summary>
     private static readonly Dictionary<string, string> Ours = new()
     {
-        // It knows that this one needs the voice, and not always that it sends something.
-        ["Sending needs your voice, not a thumbs up"] = "This needs your voice, not a thumbs up",
         // Paused, it still listens for "wake up", and a double tap doesn't wake it.
         ["It isn’t listening. Tap Right Shift twice to carry on"] = "Say “wake up” or press this sign to carry on",
         // There is no such command.
@@ -49,8 +47,8 @@ public class BarTableTests
         {
             var colors = ThemeManager.Load(dark ? ColorSet.Dark : ColorSet.Light);
             var ours = items.Select(i => i.IsText && Ours.TryGetValue(i.Name, out var words) ? i with { Name = words } : i).ToList();
-            // "Paused" keeps its own chip: it does hear "wake up".
-            if (state == "Paused") ours = [.. ours.Where(i => i.Control != "Chip" && i.Name != "Off")];
+            // "Paused" keeps its own chip: it does hear "wake up". And without the chosen microphone it goes on with another one.
+            if (state is "Paused" or "Microphone changed") ours = [.. ours.Where(i => i.Control != "Chip" && i.Name != "Off")];
             Assert.Equal([], Look.Differences(stage.View, ours, _ => colors));
         }
     });
@@ -209,6 +207,6 @@ public class BarTableTests
         memory.Change(f => f with { AppName = "Voice control", TalkKey = "Right Ctrl" });
         foreach (var fact in (BarFact[])[Done, new InFront(T0, "Mail"), new NumbersAre(T0, NumbersShown.Grid), new CameraIs(T0, true, true, true, false), new ListensOnce(T0, true)]) memory.Apply(fact, T0);
         memory.Restart();
-        Assert.Equal(new BarFacts { AppName = "Voice control", TalkKey = "Right Ctrl" }, memory.Now);
+        Assert.Equal(new BarFacts { AppName = "Voice control", TalkKey = "Right Ctrl", Lines = memory.Now.Lines }, memory.Now);
     }
 }

@@ -63,6 +63,15 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void ShowWords(string words) => Words.Add(words);
 
+    /// <summary>What the app told on the bar.</summary>
+    public List<string> Told { get; } = [];
+
+    public void Tell(Assistant.Bar.AppNoteKind what, string name = "", string text = "", int percent = 0) => Told.Add($"{what} {name} {text} {(percent > 0 ? percent : "")}".Trim());
+
+    public event Action<Assistant.Bar.BarAct>? BarPressed;
+
+    public void PressOnBar(Assistant.Bar.BarAct act) => BarPressed?.Invoke(act);
+
     public IUpdates Updates { get; init; } = new NoUpdates();
 
     public IRemoval Removal { get; init; } = new NoRemoval();
@@ -121,6 +130,10 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     public void Use(VoiceSettings settings) => Used.Add(settings);
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) => Asked.Add($"colours: {appearance}");
+
+    public (System.Windows.Media.Color Fill, System.Windows.Media.Color Text)? Numbers { get; private set; }
+
+    public void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text) => Numbers = (fill, text);
 
     public void PlaceBar(bool atBottom) => Asked.Add(atBottom ? "bar at the bottom" : "bar at the top");
 

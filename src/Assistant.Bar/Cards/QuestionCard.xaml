@@ -1,0 +1,49 @@
+<UserControl x:Class="Assistant.Bar.QuestionCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Focusable="False" UseLayoutRounding="True">
+  <!-- A question before it does something: design/ui-v8/controls/13-confirmation-card. Nothing here can have the keyboard. -->
+  <t:Card x:Name="Card" Style="{DynamicResource Card.Question}">
+    <t:Stack Gap="16">
+      <t:Stack Gap="4">
+        <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+        <TextBlock x:Name="Text" Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" TextWrapping="Wrap" />
+      </t:Stack>
+      <Grid x:Name="Note" SnapsToDevicePixels="True">
+        <Border Background="{DynamicResource Brush.Tint.Warning}" CornerRadius="12" />
+        <Border BorderBrush="{DynamicResource Brush.Contrast.Line}" BorderThickness="1" CornerRadius="12" />
+        <t:Stack Orientation="Horizontal" Gap="12" Margin="16">
+          <t:Icon Width="20" Height="20" VerticalAlignment="Top" Data="{DynamicResource Icon.InfoFilled}" Foreground="{DynamicResource Brush.Status.Warning}" />
+          <TextBlock x:Name="NoteText" t:Stack.Fill="True" Style="{DynamicResource Text.Body}" TextWrapping="Wrap" />
+        </t:Stack>
+      </Grid>
+      <!-- A long plan scrolls: the buttons are always there. -->
+      <ScrollViewer x:Name="StepsScroll" Focusable="False" MaxHeight="300" VerticalScrollBarVisibility="Auto">
+        <t:Stack x:Name="Steps" Gap="10" />
+      </ScrollViewer>
+      <t:Buttons>
+        <Button x:Name="No" t:Stack.Fill="True" Style="{DynamicResource Button.Secondary}" HorizontalAlignment="Stretch" Focusable="False" Click="OnNo" />
+        <Button x:Name="Yes" t:Stack.Fill="True" Style="{DynamicResource Button.Primary}" HorizontalAlignment="Stretch" Focusable="False" Click="OnYes" />
+      </t:Buttons>
+      <TextBlock x:Name="Hint" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" TextWrapping="Wrap" />
+      <t:Stack x:Name="Time" Gap="8">
+        <ProgressBar x:Name="Left" Style="{DynamicResource ProgressBar.Thin}" Maximum="1" />
+        <DockPanel LastChildFill="False">
+          <TextBlock x:Name="Closes" DockPanel.Dock="Right" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+          <TextBlock x:Name="Say" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+          <t:Stack x:Name="Thumbs" Orientation="Horizontal" Gap="16">
+            <t:Stack Orientation="Horizontal" Gap="8" Centre="True">
+              <t:Icon Width="20" Height="20" Data="{DynamicResource Icon.ThumbUp}" Foreground="{DynamicResource Brush.Primary.Base}" AutomationProperties.Name="Thumb up" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Yes" />
+            </t:Stack>
+            <t:Stack Orientation="Horizontal" Gap="8" Centre="True">
+              <t:Icon Width="20" Height="20" Data="{DynamicResource Icon.ThumbDown}" Foreground="{DynamicResource Brush.Text.Secondary}" AutomationProperties.Name="Thumb down" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="No" />
+            </t:Stack>
+          </t:Stack>
+        </DockPanel>
+      </t:Stack>
+    </t:Stack>
+  </t:Card>
+</UserControl>

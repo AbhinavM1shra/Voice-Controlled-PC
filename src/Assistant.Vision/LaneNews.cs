@@ -5,8 +5,9 @@ namespace Assistant.Vision;
 /// <param name="Gestures">Face or hands do something.</param>
 /// <param name="Points">The head moves the pointer.</param>
 /// <param name="TwoPeople">It sees more than one face, so face gestures wait.</param>
+/// <param name="Thumbs">A thumb up or down is a yes or a no.</param>
 /// <param name="Click">What the user can do to click where the head points: "Raise your eyebrows"; empty: nothing is on that does.</param>
-public readonly record struct LaneLook(bool CameraOn, bool Gestures, bool Points, bool TwoPeople, string Click);
+public readonly record struct LaneLook(bool CameraOn, bool Gestures, bool Points, bool TwoPeople, string Click, bool Thumbs);
 
 public enum LaneNewsKind
 {

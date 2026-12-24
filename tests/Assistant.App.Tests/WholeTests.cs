@@ -16,7 +16,7 @@ namespace Assistant.App.Tests;
 /// <summary>Step 8: what must be true for the whole app.</summary>
 public partial class WholeTests
 {
-    public static TheoryData<string> All => [.. ScreenList.All.Where(s => s.IsBuilt).Select(s => s.Name)];
+    public static TheoryData<string> All => [.. ScreenList.All.Where(s => s.IsBuilt && !BarSceneTests.IsOnTheScreen(s.Name)).Select(s => s.Name)];
 
     /// <summary>The screens and the control sheets.</summary>
     [Theory]
@@ -58,8 +58,8 @@ public partial class WholeTests
     {
         var wrong = new List<string>();
         var (links, later) = (0, 0);
-        // The cards' buttons close them or do something, which UpdatePagesTests looks at.
-        var built = LayoutFile.Names.Where(n => ScreenList.Find(n)!.IsBuilt && !n.StartsWith("updates/", StringComparison.Ordinal)).ToList();
+        // The cards' buttons close them or do something, which UpdatePagesTests and BarCardTests look at.
+        var built = LayoutFile.Names.Where(n => ScreenList.Find(n)!.IsBuilt && !n.StartsWith("updates/", StringComparison.Ordinal) && !BarSceneTests.IsOnTheScreen(n)).ToList();
         foreach (var name in built)
         {
             var items = LayoutFile.Read(name).Where(i => i.Rest.Contains("CLICK opens", StringComparison.Ordinal)).ToList();

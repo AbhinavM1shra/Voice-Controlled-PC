@@ -86,6 +86,8 @@ internal sealed class EngineParts
         started.Add("model client", assist as IDisposable);
         started.Starting = EngineProblemKind.Other;
         var windows = started.Add("windows", new WindowsPlatform(host: program));
+        if (engine.Host.Numbers is { } numbers)
+            windows.Overlay.Look = () => numbers() is { } look ? new NumbersLook(System.Drawing.Color.FromArgb(unchecked((int)look.Fill)), System.Drawing.Color.FromArgb(unchecked((int)look.Text)), look.Font) : null;
         var screen = new LiveScreenModel(windows, clock);
         var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
         var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
@@ -225,7 +227,7 @@ internal sealed class EngineParts
             if (feed is not null)
             {
                 listenOnce.Changed += open => feed.Fact(now => new Bar.ListensOnce(now, open));
-                vision.LookChanged += look => feed.Fact(now => new Bar.CameraIs(now, look.CameraOn, look.Gestures, look.Points, look.TwoPeople, look.Click));
+                vision.LookChanged += look => feed.Fact(now => new Bar.CameraIs(now, look.CameraOn, look.Gestures, look.Points, look.TwoPeople, look.Click, look.Thumbs));
                 vision.News += news => feed.Fact(now => news.Kind == Assistant.Vision.LaneNewsKind.ThumbTooEarly ? new Bar.ThumbNotTaken(now, TooEarly: true) : new Bar.CameraWentOff(now, news.Minutes, news.Why));
             }
         }
@@ -242,6 +244,8 @@ internal sealed class EngineParts
             Stop = () => { _ = session.StopPressedAsync(); },
             Undo = session.UndoPressed,
             Answer = session.AnswerPressed,
+            TypeIt = session.TypeItPressed,
+            AskAgain = session.AskAgainPressed,
             Help = help,
             PlaysSound = length => PauseFor(speech.Activation, length),
         }) : new BarKeeper(feed, engine, async mode => new BarWindow(await FeedbackBar.StartAsync(new FeedbackBarOptions

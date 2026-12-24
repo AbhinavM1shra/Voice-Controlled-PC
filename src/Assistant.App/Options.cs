@@ -19,9 +19,8 @@ namespace Assistant.App;
 /// <param name="UpdatesFrom">--updates-from: a folder on this PC to take new versions from, to try that. Only an installed copy can.</param>
 /// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
 /// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
-/// <param name="OldBar">--old-bar: the partner's status bar, to compare. Only in a Debug build, and only until step 3 of stage 6 is done.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, bool OldBar = false, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
@@ -55,9 +54,6 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                     options = options with { NoAct = true };
                     continue;
 #if DEBUG
-                case "--old-bar":
-                    options = options with { OldBar = true };
-                    continue;
                 case "--play-round":
                     options = options with { PlayRound = true };
                     continue;

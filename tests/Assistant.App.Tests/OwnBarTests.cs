@@ -36,7 +36,7 @@ public class OwnBarTests
 
         stage.Bar.Show(true);
         Assert.Equal((window, true), stage.See(c => (c.Window.Handle, c.Window.IsVisible)));
-        Assert.Equal(["click cent", "open notepad"], stage.See(c => c.History.Select(h => h.Heard).ToList()));
+        Assert.Equal(["click cent", "open notepad"], stage.See(c => c.Facts.Lines.Select(h => h.Words).ToList()));
         stage.Bar.Change(w => w with { Sounds = false });
         stage.Command("click dent", "Click Dent", PlanOutcome.Failed, "Click Dent: not found");
         stage.See(c => 0);
@@ -62,7 +62,7 @@ public class OwnBarTests
         stage.Bar.Connect(stage.Buttons with { TalkKey = "Right Ctrl" });
         stage.Bar.Post(new CaptureStatusChanged(MonoClock.Now, new CaptureStatus(MicrophoneState.Capturing, "Mic", null, null)));
         Assert.Equal(("Ready", "Hold Right Ctrl and speak. Tap it twice for hands-free", BarChip.Commands), (stage.Look.Title, stage.Look.Small, stage.Look.Chip));
-        Assert.Equal(["open notepad"], stage.See(c => c.History.Select(h => h.Heard).ToList()));
+        Assert.Equal(["open notepad"], stage.See(c => c.Facts.Lines.Select(h => h.Words).ToList()));
 
         stage.Bar.Change(w => w with { Phase = BarPhase.Stopped, Why = "There was an error." });
         Assert.Equal(("Voice control has stopped", "There was an error.", BarChip.Off), (stage.Look.Title, stage.Look.Small, stage.Look.Chip));
@@ -86,11 +86,7 @@ public class OwnBarTests
         await BarStage.Until(() => stage.Asked.Contains("mode: Wake"));
         // Its three buttons at the right are there while the mouse is over it.
         Assert.False(stage.See(c => c.View.CloseButton.IsVisible));
-        stage.See(c =>
-        {
-            c.Window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
-            return 0;
-        });
+        stage.Hover();
         stage.Press("Hide the bar");
         await BarStage.Until(() => stage.Asked.Contains("hidden by the user"));
         Assert.False(stage.Bar.IsShown);
@@ -177,7 +173,7 @@ public class OwnBarTests
         await BarStage.Until(() => stage.Asked.Contains("The bar did not answer"));
         var second = stage.See(c => c);
         Assert.NotSame(first, second);
-        Assert.Equal((BarChip.Dictation, true, "open notepad"), stage.See(c => (c.View.Look!.Chip, c.Window.IsVisible, c.History.Single().Heard)));
+        Assert.Equal((BarChip.Dictation, true, "open notepad"), stage.See(c => (c.View.Look!.Chip, c.Window.IsVisible, c.Facts.Lines.Single().Words)));
         // The first one was only slow: it goes when it can, and takes nothing with it.
         free.Set();
         await BarStage.Until(() => first.View.Dispatcher.HasShutdownFinished);
@@ -221,7 +217,7 @@ public class OwnBarTests
                 await start.Task;
                 await engine.UseBarAsync(started.Add("bar", new HostBarKeeper(feed, engine, engine.Host.Bar!, new HostBarButtons
                 {
-                    TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => pressed.Add("hands-free"), Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = _ => { }, Help = _ => [], PlaysSound = _ => true,
+                    TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => pressed.Add("hands-free"), Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = (_, _) => { }, TypeIt = _ => { }, AskAgain = _ => { }, Help = _ => [], PlaysSound = _ => true,
                 })));
                 return null;
             });

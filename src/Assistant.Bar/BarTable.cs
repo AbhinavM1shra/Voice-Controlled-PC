@@ -47,8 +47,8 @@ public static class BarTable
         { Hint: { Kind: NoticeKind.Question } question, TalkKeyHeld: false } => f.News switch
         {
             ThumbNotTaken { TooEarly: true } => new("Lower your thumb, then show it again", "It was already up when the question came", BarSign.Info, "Icon.ThumbUp"),
-            ThumbNotTaken => new("Say “yes” for this one", "This needs your voice, not a thumbs up", BarSign.Info, "Icon.ThumbUp"),
-            _ => Info("Waiting for your yes", f.Heard.Length > 0 ? Heard(f.Heard) : question.Text),
+            ThumbNotTaken => new("Say “yes” for this one", $"{(f.Question?.Button.Equals("send", StringComparison.OrdinalIgnoreCase) == true ? "Sending" : "This")} needs your voice, not a thumbs up", BarSign.Info, "Icon.ThumbUp"),
+            _ => Info("Waiting for your yes", f.Heard.Length > 0 ? Heard(f.Heard) : f.Question?.Heard is { Length: > 0 } words ? Heard(words) : f.Question is null ? question.Text : ""),
         },
         _ => null,
     };
@@ -77,7 +77,7 @@ public static class BarTable
     }
 
     private static BarLook Listening(BarState s, BarFacts f, bool speaks) => new("Listening",
-        s.Caption is { Kind: CaptionKind.Live, Text.Length: > 0 } live ? live.Text
+        !f.IsSecret && s.Caption is { Kind: CaptionKind.Live, Text.Length: > 0 } live ? live.Text
         : f.Smiled ? "You smiled. Say one thing"
         : speaks && f.Camera is { Gestures: true } ? "Gestures wait while you speak"
         : s.Mode == RecognitionMode.Dictation ? f.App.Length > 0 ? $"Your words will be typed in {f.App}" : "Your words will be typed"
@@ -127,7 +127,6 @@ public static class BarTable
         AppNoteKind.NotInstalled => new($"{note.Name} isn’t installed", "You can add it in Features", BarSign.Info, "Icon.Download") { Button = new("Add", BarAct.Add) },
         AppNoteKind.UpdateReady => new($"Version {note.Name} is ready", "It installs next time you start", BarSign.Info, "Icon.Update") { Button = new("Restart now", BarAct.Restart) },
         AppNoteKind.Updating => Busy($"Updating to version {note.Name}", "It comes back by itself in a moment") with { Chip = BarChip.Off },
-        AppNoteKind.MicrophoneGone => new($"{(note.Name.Length > 0 ? $"“{note.Name}”" : "Your microphone")} isn’t connected", "Use this PC’s microphone, or wait for it", BarSign.Warning, "Icon.Mic") { Chip = BarChip.Off },
         _ => Info(note.Name, note.Text) with { Button = new("OK", BarAct.Ok) },
     };
 
@@ -136,8 +135,10 @@ public static class BarTable
     private static BarLook Idle(BarState s, BarFacts f, bool over) => s.Mic switch
     {
         MicState.Starting => Busy("Starting", "This takes a few seconds"),
-        MicState.Sleeping when f.PausedByHand => new("Paused", "Say “wake up” or press this sign to carry on", BarSign.Quiet, "Icon.Pause"),
+        MicState.Sleeping when f.PausedByHand => new("Paused", f.WaitsFor.Length > 0 ? $"It goes on when “{f.WaitsFor}” is connected" : "Say “wake up” or press this sign to carry on", BarSign.Quiet, "Icon.Pause"),
         MicState.Sleeping => new("Asleep", "Say “wake up” to start again", BarSign.Quiet, "Icon.Moon"),
+        _ when f.MicrophoneGone is { } gone => new($"{(gone.Name.Length > 0 ? $"“{gone.Name}”" : "Your microphone")} isn’t connected", "Use this PC’s microphone, or wait for it", BarSign.Warning, "Icon.Mic"),
+        _ when f.HelpIsOpen => new("Here’s what you can say", "Click the cross to close it", BarSign.Success, "Icon.CheckCircleFilled"),
         _ when f.Camera is { IsOn: true, TwoPeople: true } => new("Gestures are paused", "It can see two people", BarSign.Warning, "Icon.FaceSmile"),
         _ when f.Numbers == NumbersShown.Numbers => Info("Numbers are on", "Say a number to click it"),
         _ when f.Numbers == NumbersShown.Grid => Info("The grid is on", "Say a number to look closer, or “click” and a number"),

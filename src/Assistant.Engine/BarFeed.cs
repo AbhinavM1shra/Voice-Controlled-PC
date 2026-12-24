@@ -115,7 +115,11 @@ public sealed partial class BarFeed(AppClock clock)
     /// <summary>17 Dec 2026: the question for <paramref name="utteranceId"/> is asked again, with its whole time (an unclear yes).</summary>
     public void AskAgain(int utteranceId, string text)
     {
-        lock (_lock) Emit(new UserNotice(Now(), NoticeKind.Question, text) { UtteranceId = utteranceId, Duration = QuestionHold });
+        lock (_lock)
+        {
+            Emit(new UserNotice(Now(), NoticeKind.Question, text) { UtteranceId = utteranceId, Duration = QuestionHold });
+            if (_asked is { } asked && asked.UtteranceId == utteranceId) Emit(_asked = asked with { Time = Now(), WasUnclear = true });
+        }
     }
 
     /// <summary>A notice for the bar: information (a plan read back) or a warning (a step that stopped a plan).</summary>
@@ -298,11 +302,13 @@ public sealed partial class BarFeed(AppClock clock)
                 if (_readBack.Remove(result.IntentId, out var whole))
                 {
                     Emit(new UserNotice(now, NoticeKind.Question, $"{whole}? Say yes or no.{typeIt}") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
+                    SayWhatItAsks(result);
                     return;
                 }
                 var more = result.Say?.Args["plan_steps"] is JsonValue steps && steps.TryGetValue<int>(out var n) && n > 1
                     ? $", then {n - 1} more step{(n == 2 ? "" : "s")}" : "";
                 Emit(new UserNotice(now, NoticeKind.Question, $"{step.Title}{more}? Say yes or no.{typeIt}") { UtteranceId = result.UtteranceId, Duration = QuestionHold });
+                SayWhatItAsks(result);
                 return;
             }
             _open.Remove(result.IntentId);

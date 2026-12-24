@@ -28,8 +28,8 @@ public class ControlTests
         var (light, dark) = (ThemeManager.Load(ColorSet.Light), ThemeManager.Load(ColorSet.Dark));
         // The light half is on the left. The sheets name whole controls, so take those too ("Selected=Yes, Theme=Light").
         var items = LayoutFile.Read(name).Select(i => i.Depth == 1 ? i with { Rest = $"control: {Kind(name)} ()" } : i);
-        // Row by row in BarTableTests: not all of its states are built, and a few say something else.
-        if (name == "controls/11-status-bar") return;
+        // In BarTableTests and BarSceneTests: not all states of the bar are built, and a few words are others.
+        if (name is "controls/11-status-bar" or "controls/13-confirmation-card") return;
         Assert.Empty(Look.Differences(stage.View, items, i => i.Bounds.X < screen.Width / 2 ? light : dark));
 
         static string Kind(string sheet) => sheet switch

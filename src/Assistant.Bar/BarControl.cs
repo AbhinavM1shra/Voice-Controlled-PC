@@ -20,6 +20,8 @@ internal sealed class BarControl
     /// <summary>From the top of the screen, or from the taskbar.</summary>
     internal const double FromEdge = 12;
 
+    private static readonly Size BarSize = new(560, 64);
+
     private readonly StatusBar _bar;
     private readonly Func<bool> _isCurrent;
     private readonly ResourceDictionary _look = new();
@@ -27,6 +29,8 @@ internal sealed class BarControl
     private readonly OnTopWindow _window;
     private readonly BarView _view = new();
     private readonly SpeakerWindow _speaker;
+    private readonly BarCards _cards;
+    private OpenList _open;
     private readonly Sounds _sounds = new();
     private readonly DispatcherTimer _tick;
     private readonly DispatcherTimer _wave;
@@ -56,11 +60,20 @@ internal sealed class BarControl
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) =>
         {
             var now = MonoClock.Now;
-            if (_model.Tick(now) | _memory.Tick(now)) Render();
+            var asked = Facts.Question;
+            var changed = _model.Tick(now) | _memory.Tick(now);
+            // His sentence goes with our card, and not a moment later.
+            if (asked is not null && Facts.Question is null) _model.DismissQuestion();
+            if (changed) Render();
         }, Dispatcher.CurrentDispatcher);
         _wave = new DispatcherTimer(DispatcherPriority.Render, Dispatcher.CurrentDispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _wave.Tick += (_, _) => Wave();
-        bar.KeepHeard();
+        _cards = new BarCards(bar.Wishes.AppName, _look, () => new Rect(Place(BarSize), BarSize), () => _wishes.AtBottom);
+        _cards.Answered += OnAnswered;
+        _cards.AskAgain += OnAskAgain;
+        _cards.Pressed += OnCardPressed;
+        _cards.ListClosed += () => Open(OpenList.None);
+        _memory.Change(f => f with { Lines = bar.Lines });
         foreach (var one in bar.Lasting()) Take(one);
     }
 
@@ -69,16 +82,15 @@ internal sealed class BarControl
     internal OnTopWindow Window => _window;
 
     /// <summary>All windows it has on the screen.</summary>
-    internal IReadOnlyList<Window> Windows => [_window, _speaker];
+    internal IReadOnlyList<Window> Windows => [_window, _speaker, _cards.Window, .. _cards.Outlines.Windows];
+
+    internal BarCards Cards => _cards;
 
     internal ThemeManager Colors => _colors;
 
     internal BarState State => _model.Snapshot(MonoClock.Now);
 
     internal BarFacts Facts => _memory.Now;
-
-    /// <summary>What was heard, the newest first; also from before the last new start of voice control.</summary>
-    internal IReadOnlyList<HistoryEntry> History => [.. State.History, .. _bar.HeardBefore];
 
     /// <summary>Takes in what is new, and shows it.</summary>
     public void Drain()
@@ -103,6 +115,7 @@ internal sealed class BarControl
         _tick.Stop();
         _wave.Stop();
         _colors.Dispose();
+        _cards.Dispose();
         _window.Close();
         _speaker.Close();
         _sounds.Dispose();
@@ -129,12 +142,17 @@ internal sealed class BarControl
         var moves = wishes.AtBottom != _wishes.AtBottom;
         _wishes = wishes;
         if (_colors.Appearance != wishes.Appearance) _colors.Appearance = wishes.Appearance;
-        _memory.Change(f => f with { AppName = wishes.AppName, Phase = wishes.Phase, Why = wishes.Why, PausedByHand = wishes.PausedByHand });
+        _memory.Change(f => f with { AppName = wishes.AppName, Phase = wishes.Phase, Why = wishes.Why, PausedByHand = wishes.PausedByHand, WaitsFor = wishes.WaitsFor });
         Render();
         _window.Show(wishes.IsShown);
         if (moves) _window.Place();
-        _handles = [.. _window.Handles];
-        if (!wishes.IsShown) Over(false);
+        if (!wishes.IsShown)
+        {
+            Over(false);
+            Open(OpenList.None);
+        }
+        ShowCards();
+        if (moves) _cards.Place();
         Move();
     }
 
@@ -144,13 +162,17 @@ internal sealed class BarControl
         {
             case StatusBar.Connected { Buttons: var buttons }:
                 // What was heard stays; what the last engine was doing is over.
-                _bar.KeepHeard();
                 _buttons = buttons;
                 _memory.Restart();
                 _memory.Change(f => f with { TalkKey = buttons?.TalkKey ?? f.TalkKey });
                 _model = new FeedbackModel(new FeedbackOptions { TalkKeyName = Facts.TalkKey }, RecognitionMode.Command, buttons?.FollowsFocus ?? false);
                 break;
+            case StatusBar.Forgotten:
+                _memory.Change(f => f with { Lines = [] });
+                break;
             case SpeechEvent e:
+                if (e is CommandRoute { Match.Id: CommandIds.WhatCanISay }) _open = OpenList.Help;
+                if (e is Did { Kind: DidKind.Stopped }) _open = OpenList.None;
                 var now = MonoClock.Now;
                 var hint = _hint;
                 foreach (var cue in _model.Apply(e, now)) Give(cue);
@@ -173,9 +195,11 @@ internal sealed class BarControl
     {
         if (_closed) return;
         var state = State;
-        _bar.HeardNow = state.History;
+        _bar.Lines = Facts.Lines;
+        _memory.Change(f => f with { HelpIsOpen = _open == OpenList.Help });
         _view.Show(BarTable.Look(state, Facts, _over));
-        _view.ShowTools(_over, canHelp: false);
+        _view.ShowTools(_over, canHelp: _buttons?.Help is not null);
+        ShowCards();
         _view.ShowMode(_buttons is null ? null : "Click to change between commands and dictation");
         if (_view.Look is { HasLevel: true } != _wave.IsEnabled) Move();
     }
@@ -230,11 +254,56 @@ internal sealed class BarControl
                 else if (act == BarAct.Undo && _buttons is { } typed) Do(typed.Undo);
                 else _bar.OnPressed(act);
                 break;
+            case BarPress.Help:
+                Open(_open == OpenList.Help ? OpenList.None : OpenList.Help);
+                break;
+            case BarPress.History:
+                Open(_open == OpenList.Heard ? OpenList.None : OpenList.Heard);
+                break;
             case BarPress.Close:
                 _bar.Change(w => w with { IsShown = false });
                 _bar.OnHidden();
                 break;
         }
+    }
+
+    private void Open(OpenList list)
+    {
+        if (_open == list) return;
+        _open = list;
+        Render();
+    }
+
+    private void ShowCards()
+    {
+        if (_closed) return;
+        var help = _buttons?.Help;
+        _cards.Show(Facts, _open, _model.Mode, help is null ? null : () => help(_model.Mode), _wishes.IsShown);
+        _handles = [.. _window.Handles, .. _cards.Handles];
+    }
+
+    // The card goes at once, and the engine finds out whether the question still waits.
+    private void OnAnswered(int question, CardAnswer answer)
+    {
+        _memory.Change(f => f with { Question = null });
+        _model.DismissQuestion();
+        Render();
+        if (_buttons is not { } buttons) return;
+        Do(answer == CardAnswer.TypeIt ? () => buttons.TypeIt(question) : () => buttons.Answer(question, answer == CardAnswer.Yes));
+    }
+
+    private void OnAskAgain(int question, bool again)
+    {
+        _memory.Change(f => f with { InVain = null });
+        Render();
+        if (again && _buttons is { } buttons) Do(() => buttons.AskAgain(question));
+    }
+
+    private void OnCardPressed(BarAct act)
+    {
+        _memory.Change(f => f with { MicrophoneGone = null });
+        Render();
+        _bar.OnPressed(act);
     }
 
     private void Do(Action what) => Task.Run(() =>
