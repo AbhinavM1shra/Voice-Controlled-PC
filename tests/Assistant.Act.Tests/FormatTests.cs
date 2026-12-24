@@ -387,6 +387,35 @@ public class FormatTests
         Assert.Equal(typed, fake.Input.Typed[1]);
     }
 
+    /// <summary>The second real run, 24 Dec 2026: after "scratch that" the next sentence was glued to the one before: "on Friday.Our new office".</summary>
+    [Fact]
+    public async Task After_scratch_that_the_next_dictation_goes_on_after_the_one_before()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        fake.Tree.Focused = new FakeUiElement { ControlType = "Edit", TextValue = "Hello." };
+        var first = await run.Executor.Run(Intents.Dictation("Hello."));
+        var second = await run.Executor.Run(Intents.Dictation("How are you."));
+        Assert.Equal(ActionStatus.Done, (await run.Executor.Run(DeleteLast(second.IntentId))).Status);
+
+        // It can't be asked to take back the first one, too: that is as before.
+        Assert.Null(run.Executor.LastTyped);
+        Assert.Equal(ActionErrors.NothingToDelete, (await run.Executor.Run(DeleteLast(first.IntentId))).Error);
+        await run.Executor.Run(Intents.Dictation("Bye."));
+        Assert.Equal(" Bye.", fake.Input.Typed[^1]);
+    }
+
+    [Fact]
+    public async Task After_scratch_that_of_the_only_dictation_nothing_is_put_before_the_next()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        var only = await run.Executor.Run(Intents.Dictation("Hello."));
+        await run.Executor.Run(DeleteLast(only.IntentId));
+        await run.Executor.Run(Intents.Dictation("Bye."));
+        Assert.Equal("Bye.", fake.Input.Typed[^1]);
+    }
+
     [Fact]
     public async Task No_space_when_typed_over_a_selected_word()
     {

@@ -12,7 +12,8 @@ namespace Assistant.Voice.Tests;
 /// </summary>
 public class StopAtOnceTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+    /// <summary>Longer than a busy PC needs for a turn. Whoever waits in vain for something waits for ever, so it can be long.</summary>
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     [Theory]
     [InlineData("stop", 0.95, true, false, true)]
@@ -42,13 +43,13 @@ public class StopAtOnceTests
         Assert.Equal(GateDecision.Run, new SafetyGate(new SafetyOptions()).Decide(stop));
     }
 
-    /// <summary>Types one character at a time until cancelled, like the real SendInput typing.</summary>
+    /// <summary>Types one character at a time until cancelled, like the real SendInput typing. It has no end of its own: only the stop can end it.</summary>
     private sealed class SlowTyping(TaskCompletionSource started) : IActionHandler
     {
         public Task<ActOutcome> ExecuteAsync(ActContext context, CancellationToken cancel)
         {
             started.TrySetResult();
-            for (var i = 0; i < 1000; i++)
+            for (var left = System.Diagnostics.Stopwatch.StartNew(); left.Elapsed < 3 * Wait;)
             {
                 if (cancel.WaitHandle.WaitOne(10)) cancel.ThrowIfCancellationRequested();
             }

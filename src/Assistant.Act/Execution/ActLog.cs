@@ -27,15 +27,7 @@ public sealed class ActLog(string path)
     {
         try
         {
-            var line = new JsonObject
-            {
-                ["time"] = LogSession.Now(),
-                ["session"] = LogSession.Id,
-                ["result"] = WithoutWords(ContractJson.ToNode(result)),
-                ["text_length"] = textLength,
-                ["notes"] = new JsonArray([.. notes.Select(n => (JsonNode?)JsonValue.Create(n))]),
-            };
-            var text = line.ToJsonString(ContractJson.Options) + "\n";
+            var text = Line(result, textLength, notes, KeepsNames).ToJsonString(ContractJson.Options) + "\n";
             lock (_lock)
             {
                 if (System.IO.Path.GetDirectoryName(Path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
@@ -51,13 +43,28 @@ public sealed class ActLog(string path)
         }
     }
 
-    private static JsonNode WithoutWords(JsonNode result)
+    /// <summary>What is written about a result.</summary>
+    public static JsonObject Line(ActionResult result, int? textLength, IReadOnlyList<string> notes, bool keepsNames) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["result"] = WithoutWords(ContractJson.ToNode(result), keepsNames),
+        ["text_length"] = textLength,
+        ["notes"] = new JsonArray([.. notes.Select(n => (JsonNode?)JsonValue.Create(keepsNames ? n : WithoutQuotes(n)))]),
+    };
+
+    /// <summary>A note tells the title of a window, or the name of a control, in quotes.</summary>
+    private static string WithoutQuotes(string note) => System.Text.RegularExpressions.Regex.Replace(note, "\"[^\"]*\"", "\"…\"");
+
+    private static JsonNode WithoutWords(JsonNode result, bool keepsNames)
     {
         if (result["say"]?["args"] is JsonObject args)
         {
             foreach (var name in WordArgs) args.Remove(name);
-            if (!KeepsNames) args.Remove("name");
+            if (!keepsNames) args.Remove("name");
         }
+        // "Click Rahul Sharma": the name of what was clicked is a word, too.
+        if (!keepsNames) (result["target"] as JsonObject)?.Remove("name");
         return result;
     }
 

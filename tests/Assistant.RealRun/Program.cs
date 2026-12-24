@@ -26,7 +26,7 @@ internal static class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         if (args is not [var place, var rows, var often, .. var more] || !int.TryParse(often, out var times))
         {
-            Console.WriteLine("Assistant.RealRun <folder> <rows, such as abc> <times> [slow]");
+            Console.WriteLine("Assistant.RealRun <folder> <rows, such as abc> <times> [first number] [rounds]");
             return 2;
         }
         var folder = Directory.CreateDirectory(place).FullName;
@@ -63,7 +63,11 @@ internal static class Program
             try
             {
                 await run.StartAsync();
-                foreach (var row in rows == "watch" ? ["watch"] : rows.Select(r => $"{r}")) for (var i = more is [var from] ? int.Parse(from) : 1; i <= times; i++) await run.TryAsync(row, i);
+                var from = more is [var first, ..] && int.TryParse(first, out var at) ? at : 1;
+                IEnumerable<string> all = rows == "watch" ? ["watch"] : rows.Select(r => $"{r}");
+                // "rounds": each row once, and then all again, so that each has had its turn when it has to stop.
+                foreach (var (row, i) in more.Contains("rounds") ? Enumerable.Range(from, times).SelectMany(i => all.Select(row => (row, i))) : all.SelectMany(row => Enumerable.Range(from, times).Select(i => (row, i))))
+                    await run.TryAsync(row, i);
                 code = 0;
             }
             catch (Stopped e)

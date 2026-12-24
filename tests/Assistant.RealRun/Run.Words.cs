@@ -91,7 +91,9 @@ internal sealed partial class Run
 
     private async Task<string?> UnderTheWords(int number)
     {
-        window.Do("move 30 170", "text " + string.Concat(Enumerable.Range(1, 30).Select(i => $"This is line number {i} of the letter.\\n")));
+        // The dictation goes into the middle of a letter, so that there is something to scroll to on both sides.
+        var above = string.Concat(Enumerable.Range(1, 30).Select(i => $"This is line number {i} of the letter.\\n"));
+        window.Do("move 30 170", $"text {above}{string.Concat(Enumerable.Repeat("\\n", 6))}", $"caret {above.Replace("\\n", "\r\n").Length}", "scrollby 1000");
         await DictationModeAsync();
         voices.Noise = 0.90;
         try

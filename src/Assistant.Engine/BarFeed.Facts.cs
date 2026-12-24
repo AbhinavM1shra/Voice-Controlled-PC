@@ -172,10 +172,13 @@ public sealed partial class BarFeed
         switch (result.Say?.Key)
         {
             case SayKeys.HeardTypeThat:
-                Emit(new Did(Now(), result.UtteranceId, DidKind.NotACommand, "That’s not a command") { Name = Text(result.Say, "heard"), CanUndo = false, Why = NoDictation ? "" : "Say “type that” to type it" });
+                Emit(new Did(Now(), result.UtteranceId, DidKind.NotACommand, "That’s not a command") { Name = _secret ? "" : Text(result.Say, "heard"), CanUndo = false, Why = NoDictation ? "" : "Say “type that” to type it" });
                 break;
             case SayKeys.FailedNoDictation:
                 Emit(new Did(Now(), result.UtteranceId, DidKind.Failed, "Nothing to take back") { Why = "Nothing was typed since the last command" });
+                break;
+            case SayKeys.FailedNoSuchNumber:
+                Emit(new Did(Now(), result.UtteranceId, DidKind.NotFound, $"There is no number {Number(result.Say, "number")}") { Why = "Say “show numbers” to see them again" });
                 break;
             case SayKeys.FailedNotSupportedYet:
                 Emit(new Did(Now(), result.UtteranceId, DidKind.Failed, "It can’t do that yet") { Why = "Say “what can I say” to see what works" });

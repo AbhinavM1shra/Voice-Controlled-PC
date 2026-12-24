@@ -111,14 +111,34 @@ public class BarTableTests
     [Fact]
     public void His_hints_are_shown_while_they_are_the_newest()
     {
-        var hint = Ready with { Hint = new(NoticeKind.Warning, "Paused: you took control.") };
+        var hint = Ready with { Hint = new(NoticeKind.Warning, "Stopped: you took control.") };
         Assert.Equal("Ready", Title(hint, Facts));
-        Assert.Equal(("Paused: you took control", BarSign.Warning), (BarTable.Look(hint, Facts with { HintIsNews = true }).Title, BarTable.Look(hint, Facts with { HintIsNews = true }).Sign));
+        Assert.Equal(("Stopped: you took control", BarSign.Warning), (BarTable.Look(hint, Facts with { HintIsNews = true }).Title, BarTable.Look(hint, Facts with { HintIsNews = true }).Sign));
         var two = BarTable.Look(Ready with { Hint = new(NoticeKind.Info, "Didn't get that, so nothing was done. Try saying it another way.") }, Facts with { HintIsNews = true });
         Assert.Equal(("Didn't get that, so nothing was done", "Try saying it another way"), (two.Title, two.Small));
         // Asleep it hears others speak, and has nothing to say about that.
         var asleep = Ready with { Mic = MicState.Sleeping, Mode = RecognitionMode.Sleep, Hint = new(NoticeKind.Info, "Sleeping. Say “wake up” to continue.") };
         Assert.Equal("Asleep", Title(asleep, Facts with { HintIsNews = true }));
+    }
+
+    /// <summary>Read again on 24 Dec 2026: "Say “wake up”" alone did nothing for whoever holds the key to speak, and that is how it is at first.</summary>
+    [Fact]
+    public void How_to_wake_it_is_true_with_and_without_hands_free()
+    {
+        var asleep = Ready with { Mic = MicState.Sleeping, Mode = RecognitionMode.Sleep };
+        Assert.Equal("Hold Right Shift and say “wake up” to start again", BarTable.Look(asleep, Facts).Small);
+        Assert.Equal("Say “wake up” to start again", BarTable.Look(asleep with { HandsFree = true }, Facts).Small);
+        Assert.Equal("Hold Right Shift and say “wake up” or press this sign to carry on", BarTable.Look(asleep, Facts with { PausedByHand = true }).Small);
+    }
+
+    [Fact]
+    public void No_word_that_was_said_at_a_password_box_is_shown()
+    {
+        var secret = Facts with { IsSecret = true };
+        var look = BarTable.Look(Ready, secret with { News = new Did(T0, 1, DidKind.NotACommand, "That’s not a command") });
+        Assert.Equal("That’s not a command", look.Title);
+        Assert.Equal("Spelling", Title(Ready with { Mode = RecognitionMode.Spelling, Spelling = "hunter2" }, secret));
+        Assert.Contains("hunter2", Title(Ready with { Mode = RecognitionMode.Spelling, Spelling = "hunter2" }, Facts));
     }
 
     [Fact]

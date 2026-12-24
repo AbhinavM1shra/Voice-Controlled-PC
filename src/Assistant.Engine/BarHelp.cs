@@ -19,11 +19,14 @@ public static class BarHelp
         ("On the screen", [IntentAction.Invoke, IntentAction.Toggle, IntentAction.Expand, IntentAction.Collapse, IntentAction.Focus, IntentAction.Scroll]),
         ("Numbers and keys", [IntentAction.ShowNumbers, IntentAction.ClickNumber, IntentAction.PressKeys]),
         ("Editing", [IntentAction.Select, IntentAction.Cut, IntentAction.Copy, IntentAction.Paste, IntentAction.Undo, IntentAction.Redo,
-            IntentAction.Delete, IntentAction.TypeText, IntentAction.Restore, IntentAction.NewLine, IntentAction.NewParagraph]),
+            IntentAction.Delete, IntentAction.TypeText, IntentAction.NewLine, IntentAction.NewParagraph]),
         ("Formatting", [IntentAction.Format]),
         ("Lists", [IntentAction.ListStart, IntentAction.ListNext, IntentAction.Indent, IntentAction.Outdent, IntentAction.ListEnd]),
-        ("Voice control", [IntentAction.Stop, IntentAction.PauseListening, IntentAction.SetMode, IntentAction.ShowChanges, IntentAction.CaptionsToggle]),
+        ("Voice control", [IntentAction.Stop, IntentAction.PauseListening, IntentAction.SetMode]),
     ];
+
+    /// <summary>These are understood, and nothing comes of them yet: there is no list of changes and there are no captions to switch, and "restore that" is not built.</summary>
+    private static readonly HashSet<IntentAction> NothingBehind = [IntentAction.ShowChanges, IntentAction.CaptionsToggle, IntentAction.Restore];
 
     /// <summary>The panel for the mode his bar shows.</summary>
     /// <param name="dictation">False: the user has turned dictation off, so what types or is about typed words is left out.</param>
@@ -46,7 +49,7 @@ public static class BarHelp
             _ => RouterMode.Normal,
         };
         var live = catalog.LiveIn(router)
-            .Where(c => c.Action != IntentAction.None && (mode != Mode.Dictation || !c.CommandModeOnly) && (dictation || !IsAboutTyping(c)))
+            .Where(c => c.Action != IntentAction.None && !NothingBehind.Contains(c.Action) && (mode != Mode.Dictation || !c.CommandModeOnly) && (dictation || !IsAboutTyping(c)))
             .ToList();
         var sections = new List<HelpSection>();
         foreach (var (title, actions) in Groups)

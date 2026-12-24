@@ -44,6 +44,8 @@ public partial class QuestionCard : UserControl
             Steps.Children.Add(step);
         }
         Time.Visibility = Shown(hasTime);
+        // A thumb down is a no, and there the left button is not one: it types the words.
+        thumbs = thumbs && !words.NoTypesIt;
         (Say.Visibility, Thumbs.Visibility) = (Shown(!thumbs), Shown(thumbs));
         AutomationProperties.SetName(this, $"{words.Title} {words.Text}");
     }

@@ -20,7 +20,8 @@ public class VoiceTests
         { nameof(VoiceState.Starting), "", "Starting…", "This takes a few seconds." },
         { nameof(VoiceState.Ready), "", "Everything’s working", "Hold F9 and say what you need." },
         { nameof(VoiceState.CantHear), Engine, "It can’t hear you", Engine },
-        { nameof(VoiceState.Paused), "", "Paused", "Say “wake up” or press Resume." },
+        // Without hands-free nothing is heard until the key is held.
+        { nameof(VoiceState.Paused), "", "Paused", "Hold F9 and say “wake up”, or press Resume." },
         { nameof(VoiceState.Failed), Engine, "Voice control didn’t start", Engine },
         { nameof(VoiceState.Broken), Engine, "Voice control has stopped", Engine },
     };

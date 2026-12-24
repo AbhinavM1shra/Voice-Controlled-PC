@@ -602,7 +602,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             Interlocked.Increment(ref _stopGeneration);
             Print("");
             Print($"  (you took control: {why}; stopped, and nothing more of what you said runs)");
-            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Paused: you took control.");
+            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Stopped: you took control.");
             if (Volatile.Read(ref _acting) > 0 || _pipeline.Escalation.ForgetAll() > 0)
             {
                 var stop = Pressed(IntentAction.Stop, [], Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
@@ -1079,7 +1079,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         }
         understanding.Dispose();
         times.IntentMs = _clock.NowMs;
-        _bar?.Routed(speech, results);
+        _bar?.Routed(speech, results, pointing is { Intents.Count: 0, Say: { } why } ? why : null);
         // With --no-act nothing comes after this: our bar says what it would do.
         if (!Options.Act && results.Select(r => r.intent).OfType<Intent>().Where(i => i.Kind is not (IntentKind.None or IntentKind.Clarify)).ToList() is { Count: > 0 } would)
             _bar?.Fact(now => new Bar.Did(now, speech.UtteranceId, Bar.DidKind.Done, ActivityWords.Would(would)));

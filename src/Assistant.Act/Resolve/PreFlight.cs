@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
+using Assistant.Act.Handlers;
 using Assistant.Act.Platform;
 using Assistant.Contracts;
 
@@ -21,7 +22,9 @@ public sealed class PreFlight(ActPlatform platform)
         // the screen was read from the window the user sees. When that window is the intent's app,
         // make it the active window now, as Windows would have, so the target lookup, the keys and
         // the checks below all go to it. Any other app stays as it is: focus_changed below.
-        if (FrontWindows.ForegroundIsHidden(windows) && windows.SeenInFront() is var seen and not 0
+        // A word that the panel changes stays in the window where it was selected: no other one is brought up for it, or typed in.
+        var only = TypeTextHandler.WindowOfFix(context.Intent);
+        if (only is null && FrontWindows.ForegroundIsHidden(windows) && windows.SeenInFront() is var seen and not 0
             && Expected(context) is { } wanted && SameProcess(windows.ProcessName(windows.ProcessIdOf(seen)), wanted.Process))
         {
             var hidden = windows.ProcessName(windows.ProcessIdOf(foreground));
@@ -48,7 +51,7 @@ public sealed class PreFlight(ActPlatform platform)
         var insertion = context.Intent.Action == IntentAction.TypeText ? platform.Insertion : null;
         // 20 Dec 2026: dictation goes where the user was when they spoke. Another window in front now
         // (a pop-up, a notification) is left for the one they spoke at; if that fails, nothing is typed.
-        if (insertion is { ReturnToApp: true } && WindowToReturnTo(context, foreground, process) is var start && start != 0)
+        if (only is null && insertion is { ReturnToApp: true } && WindowToReturnTo(context, foreground, process) is var start && start != 0)
         {
             var back = windows.BringToFront(start);
             context.Note(back ? $"brought back the window the words were for ({process} had come in front)" : "could not bring back the window the words were for");
@@ -72,7 +75,15 @@ public sealed class PreFlight(ActPlatform platform)
         // snapshot even after newer screen reads, else the screen Block 9 asked on). Otherwise the
         // target would be looked up by name, or the text typed, in whatever app is in front: a
         // command queued behind typing, or a "yes", after the user moved to another app.
-        if (Expected(context) is { } expected)
+        if (only is { } window)
+        {
+            if (window != 0 && foreground != window)
+            {
+                context.Note($"focus_changed: {process} is in front, and the word is in another window");
+                return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, process));
+            }
+        }
+        else if (Expected(context) is { } expected)
         {
             if (!SameProcess(process, expected.Process))
             {

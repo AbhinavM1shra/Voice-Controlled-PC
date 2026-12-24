@@ -33,6 +33,7 @@ public sealed class Executor : IDisposable, IIntentRunner
     private PendingConfirm? _pending;
     private readonly HashSet<int> _approvedPlans = [];
     private TypedRecord? _lastTyped;
+    private TypedRecord? _goesOnAfter;
     private (int UtteranceId, FocusedApp App)? _broughtUp;
     private int? _actedIn; // the last utterance that did something other than type
     private bool _disposed;
@@ -499,6 +500,7 @@ public sealed class Executor : IDisposable, IIntentRunner
         var context = new ActContext(intent, screen, _time)
         {
             LastTyped = LastTyped,
+            GoesOnAfter = Volatile.Read(ref _goesOnAfter),
             AskedOn = work.AskedOn,
             ExpectedApp = ExpectedApp(intent, screen, work.AskedOn),
             TargetControl = TargetControl(intent, screen, out var targetWindow),
@@ -672,6 +674,7 @@ public sealed class Executor : IDisposable, IIntentRunner
                 {
                     LeadingSpaces = outcome.LeadingSpaces,
                     LastChar = outcome.LastChar,
+                    CharBefore = outcome.CharBefore,
                 }
                 : null;
         }
@@ -680,7 +683,14 @@ public sealed class Executor : IDisposable, IIntentRunner
         else if (InternalHandler.Actions.Contains(intent.Action)
             || outcome.Status is ActionStatus.NotSupported or ActionStatus.Blocked or ActionStatus.Already) return;
         else next = null;
-        lock (_lock) _lastTyped = next;
+        lock (_lock)
+        {
+            // All of the last dictation is gone: what comes next goes on after the one before it (24 Dec 2026: "on Friday.Our new office").
+            if (intent.Action != IntentAction.Delete || outcome.Status == ActionStatus.Done || _lastTyped is not null)
+                _goesOnAfter = intent.Action == IntentAction.Delete && outcome.Status == ActionStatus.Done && _lastTyped is { CharBefore: { } before } gone && outcome.TextLength == gone.Chars
+                    ? new TypedRecord(0, 0, gone.Element, gone.Process) { LastChar = before } : null;
+            _lastTyped = next;
+        }
     }
 
     private ActionResult Publish(Intent intent, ActOutcome outcome, IReadOnlyList<string> notes, string? note,

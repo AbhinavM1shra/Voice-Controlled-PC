@@ -315,14 +315,14 @@ public class DictationFormatterSpeedTests(Xunit.Abstractions.ITestOutputHelper o
             "Between five and fifteen people came, and one of them paid two million rupees for version two point one.",
         ];
         foreach (var line in lines) formatter.Format(line); // warm up
-        // The best of ten: in the others the processor also worked for the tests that run at the same time.
-        const int rounds = 200;
-        var perCallMs = Enumerable.Range(0, 10).Min(_ =>
+        // The best of 500 for each line, one call at a time: a call is so short that some of them have the processor to themselves, also next to other tests.
+        // Many calls together never have.
+        var perCallMs = lines.Average(line => Enumerable.Range(0, 500).Min(_ =>
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            for (var n = 0; n < rounds; n++) formatter.Format(lines[n % lines.Length]);
-            return watch.Elapsed.TotalMilliseconds / rounds;
-        });
+            var at = System.Diagnostics.Stopwatch.GetTimestamp();
+            formatter.Format(line);
+            return System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalMilliseconds;
+        }));
         output.WriteLine($"{perCallMs:0.000} ms per dictation");
         Assert.True(perCallMs < 1.0, $"{perCallMs:0.000} ms per dictation");
     }

@@ -60,7 +60,8 @@ public sealed partial class BarFeed(AppClock clock)
     }
 
     /// <summary>Part 2's results for one utterance, in spoken order, as his router would have published them.</summary>
-    public void Routed(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results)
+    /// <param name="told">Nothing is done, and the user has been told why: "Nothing to click here".</param>
+    public void Routed(SpeechResult speech, IReadOnlyList<(ModeDecision Decision, Intent? Intent)> results, string? told = null)
     {
         var routes = results.Select(r => Route(clock.Mono(r.Decision.TMs), speech.UtteranceId, r.Decision, r.Intent)).ToList();
         lock (_lock)
@@ -69,7 +70,8 @@ public sealed partial class BarFeed(AppClock clock)
             // "what can I say" (practice-run gap 1, 10 Dec): his model opens help on the route event itself,
             // as his router publishes it, not on the summary above.
             foreach (var help in routes.OfType<CommandRoute>().Where(r => r.Match?.Id == CommandIds.WhatCanISay)) Emit(help);
-            SayWhatWasHeard(speech.UtteranceId, results);
+            if (told is null) SayWhatWasHeard(speech.UtteranceId, results);
+            else Emit(new Bar.Did(Now(), speech.UtteranceId, Bar.DidKind.Failed, told.TrimEnd('.')) { IsQuiet = true });
         }
     }
 
@@ -289,7 +291,7 @@ public sealed partial class BarFeed(AppClock clock)
             {
                 if (result.Say is { Key: SayKeys.HeardTypeThat } hint && hint.Args["heard"]?.GetValue<string>() is { } heard)
                 {
-                    Emit(new UserNotice(now, NoticeKind.Hint, NoDictation ? $"Heard “{heard}”. That’s not a command." : $"Heard “{heard}”. Say “type that” to type it.") { UtteranceId = result.UtteranceId });
+                    Emit(new UserNotice(now, NoticeKind.Hint, _secret ? "That’s not a command." : NoDictation ? $"Heard “{heard}”. That’s not a command." : $"Heard “{heard}”. Say “type that” to type it.") { UtteranceId = result.UtteranceId });
                 }
                 else if (result.Say?.Key is SayKeys.FailedNoDictation)
                 {

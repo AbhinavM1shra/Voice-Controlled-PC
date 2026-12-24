@@ -8,7 +8,11 @@ namespace Assistant.Feedback;
 /// <param name="IntentId">The dictation the word is of.</param>
 /// <param name="Longer">So much longer that dictation is afterwards; less than 0: shorter.</param>
 /// <param name="LastChar">Its last character afterwards; null: nothing is left of it.</param>
-public sealed record TypeOver(string Text, int IntentId, int Longer, char? LastChar);
+public sealed record TypeOver(string Text, int IntentId, int Longer, char? LastChar)
+{
+    /// <summary>The window with the selected word: only there may it be typed, and in no other that comes to the front meanwhile.</summary>
+    public nint Window { get; init; }
+}
 
 /// <summary>A word that was changed or taken out for the user, and what is needed to take that back.</summary>
 /// <param name="From">The word without its punctuation.</param>
@@ -163,13 +167,20 @@ public sealed partial class DocumentTracker
         var before = doc.Text;
         var old = before.Substring(start, length);
         var caret = _docs.Selection(doc.Element);
-        if (!(length > 0 ? _docs.Select(doc.Element, start, old) : _docs.PutCaret(doc.Element, start, 0))) return (PanelResult.TextMoved, null);
+        // The one that has the keyboard now, as was just looked at.
+        var window = doc.Window != 0 ? doc.Window : _docs.Foreground();
+        if (!(length > 0 ? _docs.Select(doc.Element, start, old) : _docs.PutCaret(doc.Element, start, 0)))
+        {
+            // It may have selected something all the same, and the user's next key would replace that.
+            if (caret is { } still) _docs.PutCaret(doc.Element, still.Start, still.Text.Length);
+            return (PanelResult.TextMoved, null);
+        }
 
         var after = string.Concat(before.AsSpan(0, start), text, before.AsSpan(start + length));
         var last = StandingEnd(utterance, before);
         var left = start <= last && start + length >= last ? start + text.Length : last + text.Length - length;
         // "Scratch that" and the next dictation go by how long this one is and what its last character is.
-        var what = new TypeOver(text, utterance.IntentId, text.Length - length, left > 0 && left <= after.Length ? after[left - 1] : null);
+        var what = new TypeOver(text, utterance.IntentId, text.Length - length, left > 0 && left <= after.Length ? after[left - 1] : null) { Window = window };
         TextEdit? edit = null;
         if (await type(what, cancel).ConfigureAwait(false))
         {

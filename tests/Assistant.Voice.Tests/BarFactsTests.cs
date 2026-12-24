@@ -45,6 +45,37 @@ public class BarFactsTests
         Assert.Equal("You gave a thumbs down", Of(Make(IntentAction.SystemSet, new JsonObject { ["change"] = "-5" }, source: IntentSource.VisionGesture), ActionStatus.Done, say: Value("volume", "50%"))!.Why);
     }
 
+    /// <summary>Read again on 24 Dec 2026: "click this" on an empty place said "Nothing to click here" and then "Didn’t catch that" over it, and "click 47" said nothing at all.</summary>
+    [Fact]
+    public async Task What_was_heard_well_is_never_called_not_heard()
+    {
+        var rig = new Rig(i => Result(i, ActionStatus.Dropped, say: new SayMessage(SayKeys.FailedNoSuchNumber, new JsonObject { ["number"] = 47 })));
+        var pointed = new ModeDecision { TMs = 1000, UtteranceId = 1, SnapshotId = 900, Mode = Mode.Command, NormalizedText = "click this", Checks = new ModeChecks(true, true, true, true), DictationStyle = DictationStyle.Clean };
+        rig.Feed.Routed(Fixtures.Speech("click this", 0.9), [(pointed, null)], "Nothing to click here. Say “click here” to click this spot.");
+        var told = Assert.Single(rig.Got.OfType<Did>());
+        Assert.Equal((DidKind.Failed, true), (told.Kind, told.IsQuiet)); // for the list; the message itself is there already
+
+        rig.Got.Clear();
+        rig.Feed.Routed(Fixtures.Speech("click", 0.9), [(pointed, null)]);
+        Assert.Equal(DidKind.NotHeard, Assert.Single(rig.Got.OfType<Did>()).Kind);
+
+        rig.Got.Clear();
+        await rig.Bus.Publish(Make(IntentAction.None, new JsonObject { ["reason"] = "no_such_number", ["number"] = 47 }, kind: IntentKind.None));
+        var number = Assert.Single(rig.Got.OfType<Did>());
+        Assert.Equal((DidKind.NotFound, "There is no number 47"), (number.Kind, number.Words));
+    }
+
+    /// <summary>A phrase that does nothing is not offered.</summary>
+    [Fact]
+    public void Only_what_works_is_offered()
+    {
+        var offered = string.Join(" ", BarHelp.Sections(Fixtures.Data.Commands, Mode.Command).SelectMany(s => s.Items).Select(i => i.Phrase));
+        Assert.DoesNotContain("show changes", offered);
+        Assert.DoesNotContain("captions", offered);
+        Assert.DoesNotContain("restore that", offered);
+        Assert.Contains("scratch that", offered);
+    }
+
     [Theory]
     [InlineData(ActionErrors.TargetGone, DidKind.NotFound, "Couldn’t find “Send”", "")]
     [InlineData(ActionErrors.FocusChanged, DidKind.OtherWindow, "Stopped: a different window is in front", "")]

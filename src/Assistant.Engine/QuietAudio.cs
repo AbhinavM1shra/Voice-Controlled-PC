@@ -76,6 +76,9 @@ public sealed class QuietAudioWhileSpeaking : IDisposable
 
     public const string JournalName = "quietened.json";
 
+    /// <summary>So long closing waits for the sound to come back. What isn't back by then the next start puts right.</summary>
+    internal TimeSpan LongestClose { get; init; } = TimeSpan.FromSeconds(3);
+
     /// <summary>Nothing in the settings needs this.</summary>
     public static bool IsOff(DictationConfig config) => config is { QuietAudio: Understand.Config.QuietAudio.Off, PauseMedia: false, KeepAwake: false };
 
@@ -222,7 +225,7 @@ public sealed class QuietAudioWhileSpeaking : IDisposable
         AppDomain.CurrentDomain.ProcessExit -= OnExit;
         _wanted.CompleteAdding();
         // It writes to the disk first, and on a busy PC that took longer than a second (24 Dec 2026): then the sound of other apps stayed low.
-        _thread.Join(TimeSpan.FromSeconds(3));
+        _thread.Join(LongestClose);
     }
 }
 

@@ -26,7 +26,7 @@ public static class BarExamples
         var handsFree = ready with { Mic = MicState.Listening, HandsFree = true, Level = 1 };
         var writes = held with { Mode = RecognitionMode.Dictation };
         var typed = ready with { Mode = RecognitionMode.Dictation };
-        var asleep = ready with { Mic = MicState.Sleeping, Mode = RecognitionMode.Sleep };
+        var asleep = ready with { Mic = MicState.Sleeping, Mode = RecognitionMode.Sleep, HandsFree = true };
         var asks = ready with { Hint = new(NoticeKind.Question, "Click Send? Say yes or no.") };
         var facts = new BarFacts { AppName = appName, TalkKey = "Right Shift", App = "Notepad" };
         var send = facts with { Heard = "click send" };

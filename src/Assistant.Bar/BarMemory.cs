@@ -131,7 +131,8 @@ public sealed class BarMemory
                 if (Now.Question?.Question == plan.PlanId) Now = Now with { Question = null };
                 break;
             case Asks asks:
-                Now = Now with { Question = asks, News = null, InVain = null };
+                // A request that was understood as a command doesn't bring its words along.
+                Now = Now with { Question = asks.Heard.Length > 0 || Now.IsSecret ? asks : asks with { Heard = Now.Heard.TrimEnd('.', ',', ' ') }, News = null, InVain = null };
                 _busySince = null;
                 _reply = null;
                 break;

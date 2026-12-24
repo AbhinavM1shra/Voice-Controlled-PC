@@ -72,6 +72,11 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     /// <summary>What Block 10 typed last, while nothing else has acted since: for the delete of the last dictation.</summary>
     public TypedRecord? LastTyped { get; init; }
 
+    /// <summary>
+    /// Right after "scratch that": where the text before the one that was taken away ends, for the space before the next one. It can't be taken back itself. Null: not known.
+    /// </summary>
+    public TypedRecord? GoesOnAfter { get; init; }
+
     /// <summary>Phase 4: what a handler kept while acting for its after-check (the field and its text before typing, the window opened, ...).</summary>
     public object? CheckState { get; set; }
 
@@ -155,4 +160,7 @@ public sealed record TypedRecord(int IntentId, int Chars, Platform.IUiElement? E
 
     /// <summary>The last character typed, if known.</summary>
     public char? LastChar { get; init; }
+
+    /// <summary>The character before it, when it went on after an earlier dictation; null: it did not, or nobody knows.</summary>
+    public char? CharBefore { get; init; }
 }

@@ -43,7 +43,7 @@ public sealed partial class VoiceSession : IWordHands
     async Task<bool> IWordHands.TypeOverAsync(TypeOver what, CancellationToken cancel)
     {
         if (!Options.Act || OnOwnConsole() is not null) return false;
-        var fixes = new JsonObject { ["intent_id"] = what.IntentId, ["longer"] = what.Longer, ["last_char"] = what.LastChar?.ToString() ?? "" };
+        var fixes = new JsonObject { ["intent_id"] = what.IntentId, ["longer"] = what.Longer, ["last_char"] = what.LastChar?.ToString() ?? "", ["window"] = (long)what.Window };
         var type = Pressed(IntentAction.TypeText, new JsonObject { ["text"] = what.Text, ["over_selection"] = true, [TypeTextHandler.FixesArg] = fixes },
             Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
         Print("");

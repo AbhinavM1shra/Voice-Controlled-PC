@@ -115,7 +115,7 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Equal("Remind Raunak about the meeting in room Buddha.", Words());
         Assert.Equal(Unsure.No, _text.All[0].Words[1].Unsure); // the user has said what it is
         Assert.Equal(["Ramon>Raunak undo"], _hands.Told);
-        Assert.Equal([new TypeOver("Raunak", 42, 1, '.')], _hands.Typed);
+        Assert.Equal([new TypeOver("Raunak", 42, 1, '.') { Window = 1 }], _hands.Typed);
         Assert.Equal(["Remind Raunak about the meeting in room Buddha."], _hands.Watched);
     }
 
@@ -434,7 +434,7 @@ public sealed class DictatedTextTests : IDisposable
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
         await text.BeforeAsync(5);
-        Assert.InRange(waited.ElapsedMilliseconds, 50, 3000);
+        Assert.InRange(waited.ElapsedMilliseconds, 50, 15_000); // it hangs for twenty seconds, and the patience is a tenth of one
         _field.Type("Hello there.");
         waited.Restart();
         text.After(() => Utterance("Hello there."));

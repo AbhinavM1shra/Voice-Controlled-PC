@@ -108,7 +108,7 @@ public static class BarTable
         DidKind.Volume => new(did.Words, Small(did, f), BarSign.Success, "Icon.Speaker"),
         DidKind.NotHeard => new("Didn’t catch that", "Nothing was done. Try saying it again", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.NotTyped => new("Not sure, so nothing was typed", "Say “type that” to type it anyway", BarSign.Warning),
-        DidKind.NotACommand => new($"“{did.Name}” is not a command", did.Why.Length > 0 ? did.Why : "Nothing was done", BarSign.Warning, "Icon.ArrowClockwise"),
+        DidKind.NotACommand => new(did.Name.Length > 0 ? $"“{did.Name}” is not a command" : "That’s not a command", did.Why.Length > 0 ? did.Why : "Nothing was done", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.Declined => new("Cancelled", did.Words, BarSign.Quiet, "Icon.CloseOutlined"),
         DidKind.Stopped => new("Stopped", Small(did, f), BarSign.Quiet, "Icon.CloseOutlined"),
         DidKind.NotFound => new(did.Words, did.Why.Length > 0 ? did.Why : "Say “show numbers” to pick it by number", BarSign.Error, "Icon.ErrorFilled"),
@@ -136,18 +136,21 @@ public static class BarTable
     private static BarLook Idle(BarState s, BarFacts f, bool over) => s.Mic switch
     {
         MicState.Starting => Busy("Starting", "This takes a few seconds"),
-        MicState.Sleeping when f.PausedByHand => new("Paused", f.WaitsFor.Length > 0 ? $"It goes on when “{f.WaitsFor}” is connected" : "Say “wake up” or press this sign to carry on", BarSign.Quiet, "Icon.Pause"),
-        MicState.Sleeping => new("Asleep", "Say “wake up” to start again", BarSign.Quiet, "Icon.Moon"),
+        MicState.Sleeping when f.PausedByHand => new("Paused", f.WaitsFor.Length > 0 ? $"It goes on when “{f.WaitsFor}” is connected" : $"{WakeUp(s, f)} or press this sign to carry on", BarSign.Quiet, "Icon.Pause"),
+        MicState.Sleeping => new("Asleep", $"{WakeUp(s, f)} to start again", BarSign.Quiet, "Icon.Moon"),
         _ when f.MicrophoneGone is { } gone => new($"{(gone.Name.Length > 0 ? $"“{gone.Name}”" : "Your microphone")} isn’t connected", "Use this PC’s microphone, or wait for it", BarSign.Warning, "Icon.Mic"),
         _ when f.HelpIsOpen => new("Here’s what you can say", "Click the cross to close it", BarSign.Success, "Icon.CheckCircleFilled"),
         _ when f.Camera is { IsOn: true, TwoPeople: true } => new("Gestures are paused", "It can see two people", BarSign.Warning, "Icon.FaceSmile"),
         _ when f.Numbers == NumbersShown.Numbers => Info("Numbers are on", "Say a number to click it"),
         _ when f.Numbers == NumbersShown.Grid => Info("The grid is on", "Say a number to look closer, or “click” and a number"),
-        _ when s.Spelling is { } spelled => Info(spelled.Length > 0 ? $"Spelled so far: {spelled}" : "Spelling", "Say letters or digits, then “done”"),
+        _ when s.Spelling is { } spelled => Info(spelled.Length > 0 && !f.IsSecret ? $"Spelled so far: {spelled}" : "Spelling", "Say letters or digits, then “done”"),
         MicState.Listening => Listening(s, f, speaks: false),
         _ when f.Camera is { IsOn: true, Points: true } camera => Info("Pointing is on", camera.Click.Length > 0 ? $"{camera.Click} or say “click this”" : "Say “click this” to click"),
         _ => new("Ready", over ? $"Hold {f.TalkKey} and speak" : $"Hold {f.TalkKey} and speak. Tap it twice for hands-free", BarSign.Ready, "Icon.Mic"),
     };
+
+    /// <summary>Without hands-free nothing is heard until the key is held, "wake up" neither.</summary>
+    private static string WakeUp(BarState s, BarFacts f) => s.HandsFree ? "Say “wake up”" : $"Hold {f.TalkKey} and say “wake up”";
 
     private static BarChip Chip(BarState s, BarFacts f) => s.Mode switch
     {

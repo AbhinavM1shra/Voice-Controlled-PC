@@ -40,7 +40,7 @@ public sealed class QuietAudioTests : IDisposable
 
     private static async Task Until(Func<bool> done)
     {
-        for (var i = 0; i < 300 && !done(); i++) await Task.Delay(10);
+        for (var i = 0; i < 2000 && !done(); i++) await Task.Delay(10);
         Assert.True(done());
     }
 
@@ -117,7 +117,8 @@ public sealed class QuietAudioTests : IDisposable
     [Fact]
     public async Task Closing_while_the_key_is_held_puts_the_sound_back()
     {
-        var quiet = new QuietAudioWhileSpeaking(new DictationConfig(), _platform, _journal);
+        // Closing waits for it. How long at most doesn't matter here, and next to other tests three seconds were too few.
+        var quiet = new QuietAudioWhileSpeaking(new DictationConfig(), _platform, _journal) { LongestClose = TimeSpan.FromSeconds(60) };
         quiet.On(Key(true));
         await Until(() => _platform.Sounds[1].Volume < 0.5f);
 

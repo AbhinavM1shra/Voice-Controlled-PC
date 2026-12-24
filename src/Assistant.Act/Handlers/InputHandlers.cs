@@ -117,13 +117,17 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         // "How are you." used to come out as "Hello.How are you." (2026-12-09). Never in a password.
         // Over a selected word (--feedback sets args.over_selection) the space before it is there already.
         // Not when the box has been emptied since, as after sending a message (24 Dec 2026, the first real run: " The garden looks green").
-        var spaces = !sensitive && !OverSelection(context) && text.Length > 0 && context.LastTyped is { } before
-            && NeedsSpace(before.LastChar, text[0]) && StillWhereTyped(context, before, focused) && !IsEmpty(focused) ? 1 : 0;
+        var goesOn = !sensitive && !OverSelection(context) && text.Length > 0 && (context.LastTyped ?? context.GoesOnAfter) is { LastChar: not null } before
+            && StillWhereTyped(context, before, focused) && !IsEmpty(focused) ? before.LastChar : null;
+        var spaces = goesOn is not null && NeedsSpace(goesOn, text[0]) ? 1 : 0;
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
         // Stage 6 of the new UI: a word of an earlier dictation is changed where it stands, from the program's own panel, which looks itself whether it arrived.
         var fixes = !sensitive && OverSelection(context) ? context.Intent.Args[FixesArg] as JsonObject : null;
         if (!sensitive && focused is not null && text.Length > 0 && fixes is null) context.CheckState = new TypedCheck(focused, ReadValue(focused), text);
+        // Again right before the key: a message can have come to the front since the first look.
+        if (WindowOfFix(context.Intent) is { } only && only != 0 && Windows.Foreground() != only)
+            return Task.FromResult(ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, "")));
         if (fixes is not null) context.KeepTyped(Fixed(context.LastTyped, fixes));
         if (fixes is not null && text.Length == 0) Platform.Input.Press(Key.Delete);
         if (text.Length > 0)
@@ -151,12 +155,20 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             TextLength = text.Length,
             TypedInto = focused,
             LeadingSpaces = spaces,
+            CharBefore = goesOn,
             LastChar = text.Length > 0 ? text[^1] : null,
         });
     }
 
-    /// <summary>{intent_id, longer, last_char}: the dictation that a word is changed in, how much longer that makes it, and what it ends with then.</summary>
+    /// <summary>{intent_id, longer, last_char, window}: the dictation that a word is changed in, how much longer that makes it, what it ends with then, and the window it is in.</summary>
     public const string FixesArg = "fixes";
+
+    /// <summary>
+    /// The one window that a changed word may be typed in; null: this is no such change. The program's panel has selected the word there. The window of the last
+    /// words, where dictation goes back to, can be another one (24 Dec 2026: after "switch to Outlook" and a click back into Word, "Remove" brought up Outlook and pressed Delete there).
+    /// </summary>
+    internal static nint? WindowOfFix(Intent intent) =>
+        intent.Action == IntentAction.TypeText && intent.Args[FixesArg] is JsonObject fixes ? (nint)(fixes["window"]?.GetValue<long>() ?? 0) : null;
 
     /// <summary>What was typed last, when a word is changed: "scratch that" takes away as much as is there now, and the next dictation goes on after it.</summary>
     private static TypedRecord? Fixed(TypedRecord? last, JsonObject fixes)

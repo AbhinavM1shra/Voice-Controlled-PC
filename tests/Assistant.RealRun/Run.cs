@@ -77,8 +77,21 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     private void LookOut()
     {
         if (voice.WhyStopped is { } why) throw new Stopped(why);
+        if (System.Windows.SystemParameters.PowerLineStatus == PowerLineStatus.Offline && Battery() < 30) throw new Stopped("the battery is below 30%");
         if (hands.WhyNot() is { } outside) throw new Stopped(outside);
     }
+
+    private static int Battery() => GetSystemPowerStatus(out var status) && status.Percent <= 100 ? status.Percent : 100;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PowerStatus
+    {
+        public byte Line, Charge, Percent, Saver;
+        public int Left, Whole;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool GetSystemPowerStatus(out PowerStatus status);
 
     private async Task UntilAsync(Func<bool> done, double seconds, string what)
     {
@@ -177,14 +190,14 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     {
         await SayAsync("command mode");
         Begin();
-        string[] wanted = ["Bold", "Italic", "Remember me", "Share 2", "Share"];
-        var name = wanted[number % wanted.Length];
+        string[] wanted = ["Bold", "Italic", "Remember me", "Share", "Share 2"];
+        var name = wanted[(number - 1) % wanted.Length];
         await SayAsync("show numbers");
         // Which number stands on that control: the one whose place is there.
         var place = window.Place(name);
         var screen = Program.Hidden<Assistant.Act.Platform.Windows.LiveScreenModel>(Session, "_screen").Current;
         var on = screen.Controls.FirstOrDefault(c => c.Rect is [var x, var y, var w, var h] && Math.Abs(x + w / 2 - place.X - place.Width / 2) < 12 && Math.Abs(y + h / 2 - place.Y - place.Height / 2) < 8);
-        if (on is null) return $"no number on {name}";
+        if (on is null) return $"no number on {name} at {place}; there are {string.Join(", ", screen.Controls.Select(c => $"{c.Id} {c.Name} {string.Join(".", c.Rect ?? [])}"))}";
         var said = $"click {on.Id[1..]}";
         await SayAsync(said);
         _steps.Add($"\"{said}\" for {name}");

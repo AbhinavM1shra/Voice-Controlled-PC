@@ -46,7 +46,8 @@ internal sealed class VoiceViewModel : Observable
         { State: VoiceState.Starting } => "This takes a few seconds.",
         { State: VoiceState.Ready, HandsFree: true } => $"Just say what you need. You don’t have to hold {Now.TalkKey}.",
         { State: VoiceState.Ready } => $"Hold {Now.TalkKey} and say what you need.",
-        { State: VoiceState.Paused } => "Say “wake up” or press Resume.",
+        { State: VoiceState.Paused, HandsFree: true } => "Say “wake up” or press Resume.",
+        { State: VoiceState.Paused } => $"Hold {Now.TalkKey} and say “wake up”, or press Resume.",
         _ => "",
     };
 

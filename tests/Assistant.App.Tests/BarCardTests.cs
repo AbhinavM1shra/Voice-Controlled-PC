@@ -160,6 +160,20 @@ public class BarCardTests
         Assert.Empty(Texts(stage));
     }
 
+    /// <summary>Read again on 24 Dec 2026: the card said "It heard “”.", and its thumb down stood under "Type it", although it types nothing.</summary>
+    [Fact]
+    public async Task A_command_that_could_be_text_says_what_was_heard_and_how_to_answer()
+    {
+        await using var stage = new BarStage();
+        stage.Connect();
+        stage.Bar.Post(new CameraIs(MonoClock.Now, IsOn: true, Gestures: true, Points: false, TwoPeople: false, "") { Thumbs = true });
+        Hear(stage, 72, "Bold that.");
+        Ask(stage, new Asks(MonoClock.Now, 72, 9, AskWhy.DoOrType, "Bold that", Ten));
+        var texts = Texts(stage);
+        Assert.Contains("It heard “Bold that”.", texts);
+        Assert.Contains("Say “yes” or “type that”", texts);
+    }
+
     [Fact]
     public async Task What_it_heard_is_a_list_with_answers_and_without_secrets()
     {

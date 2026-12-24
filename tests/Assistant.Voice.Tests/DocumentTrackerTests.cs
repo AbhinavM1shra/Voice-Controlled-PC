@@ -257,12 +257,14 @@ public class DocumentTrackerTests
     [Fact]
     public async Task Keys_that_reach_the_document_late_are_waited_for()
     {
-        await _tracker.BeforeTypingAsync();
+        // It looks until they are there. How long it does at most is another test's; here a busy PC must not be too slow for three looks.
+        var tracker = new DocumentTracker(_field, new FeedbackConfig { RecentUtterances = 3 }, _clock, TimeSpan.FromSeconds(60));
+        await tracker.BeforeTypingAsync();
         _field.Late.Enqueue("");
         _field.Late.Enqueue("Hel");
         _field.Type("Hello there.");
 
-        var view = await _tracker.AfterTypingAsync(Utterance(1, "Hello there."));
+        var view = await tracker.AfterTypingAsync(Utterance(1, "Hello there."));
 
         Assert.Null(view!.NotFollowed);
         Assert.Equal(["Hello", "there."], view.Words.Select(w => w.Now));

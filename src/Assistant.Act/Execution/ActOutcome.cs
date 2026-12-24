@@ -23,6 +23,9 @@ public sealed record ActOutcome
     public Platform.IUiElement? TypedInto { get; init; }
     /// <summary>type_text only: spaces Block 10 put before the text (a dictation right after its own); part of <see cref="TextLength"/>.</summary>
     public int LeadingSpaces { get; init; }
+
+    /// <summary>The character before what was typed, when it went on after an earlier dictation; null: it did not, or nobody knows.</summary>
+    public char? CharBefore { get; init; }
     /// <summary>type_text only: the last character typed, so the next dictation knows whether it needs a space.</summary>
     public char? LastChar { get; init; }
 
