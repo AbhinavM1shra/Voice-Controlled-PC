@@ -18,6 +18,9 @@ internal interface IActivity
     /// <summary>The newest first.</summary>
     IReadOnlyList<ActivityLine> Now { get; }
 
+    /// <summary>How much its file takes; 0: there is none. It asks the disk.</summary>
+    long Bytes { get; }
+
     /// <summary>What went wrong with its file; null: nothing.</summary>
     string? Problem { get; }
 

@@ -65,6 +65,8 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public IUpdates Updates { get; init; } = new NoUpdates();
 
+    public IRemoval Removal { get; init; } = new NoRemoval();
+
     public bool Acts { get; set; } = true;
 
     /// <summary>The settings on the pages, for tests of set-up.</summary>

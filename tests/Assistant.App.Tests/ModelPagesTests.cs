@@ -170,7 +170,7 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
             face = ButtonIn(page, "Face and hands");
             Assert.Equal(("Remove", false, "Comes with the app"), (face.Content, face.IsEnabled, face.ToolTip));
             Assert.Equal("Added by hand", Row(page, "Where they’re kept").Help);
-            Assert.All(Look.All<Button>(Row(page, "Where they’re kept")), b => Assert.False(b.IsEnabled));
+            Assert.False(Look.All<Button>(Row(page, "Where they’re kept")).First().IsEnabled); // "Move"
             Assert.All(Look.All<RadioButton>(Row(page, "Longer requests version")), b => Assert.False(b.IsEnabled));
         }, new FakeVoice(VoiceState.Ready) { Models = models });
     }
@@ -193,7 +193,7 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
 
             Assert.Equal("C: drive, 4.4 GB used", Row(page, "Where they’re kept").Help);
             var (move, free) = (Look.All<Button>(Row(page, "Where they’re kept")).First(), Look.All<Button>(Row(page, "Where they’re kept")).Last());
-            Assert.False(free.IsEnabled); // there is nothing to free
+            Assert.True(free.IsEnabled); // it shows how large each part is
             var pick = Files.Folder;
             try
             {
@@ -212,11 +212,13 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
             {
                 Files.Folder = pick;
             }
-            models.CanFreeUp = 2_000_000_000;
-            models.Set(ModelOf.Talking, m => m);
-            Wait(() => free.IsEnabled);
-            Answering(true, () => Click(free));
-            Assert.Equal(("free up", "Free up 1.9 GB?"), (models.Asked[^1], _questions[^1]));
+            // The card is tested with the page Updates (RemovePagesTests).
+            var show = Windows.Show;
+            var cards = new List<Window>();
+            Windows.Show = cards.Add;
+            Click(free);
+            Windows.Show = show;
+            Assert.Equal("Free up space", Assert.Single(cards).Title);
         }, new FakeVoice(VoiceState.Ready) { Models = models });
     }
 

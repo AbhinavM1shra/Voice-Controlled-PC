@@ -43,6 +43,8 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public IUpdates Updates { get; } = new NoUpdates();
 
+    public IRemoval Removal { get; } = new NoRemoval();
+
     public bool Acts => false;
 
     public IStartUp? StartUp => null;

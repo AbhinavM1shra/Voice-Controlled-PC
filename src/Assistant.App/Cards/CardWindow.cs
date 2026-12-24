@@ -33,7 +33,8 @@ internal sealed class CardWindow : Window
         var view = new CardView(card);
         // With large letters in Windows a card can be higher than the screen.
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = new Border { Padding = new Thickness(Around), Child = view } };
-        card.Close = Close;
+        (card.Close, card.Inside) = (Close, () => view);
+        Closed += (_, _) => card.Closed();
         InputBindings.Add(new KeyBinding(new RelayCommand(Close), Key.Escape, ModifierKeys.None));
         AutomationProperties.SetIsDialog(this, true);
         SizeChanged += (_, _) =>

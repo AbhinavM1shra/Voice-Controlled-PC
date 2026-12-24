@@ -36,7 +36,7 @@ internal sealed class ActivityViewModel : Observable
             Save = new RelayCommand(SaveList);
             DeleteAll = new RelayCommand<DependencyObject>(from =>
             {
-                if (AskView.Ask(from, "Delete all of it?", "The list is emptied, and “type that again” forgets what you dictated. This can’t be undone.", "Delete")) activity.DeleteAll();
+                if (AskView.Ask(from, "Delete all of it?", DeleteWords, "Delete")) activity.DeleteAll();
             });
             // "Today" becomes "Yesterday" while the page is open.
             var day = DateTime.Today;
@@ -92,6 +92,9 @@ internal sealed class ActivityViewModel : Observable
     }
 
     /// <summary>Null with pretend data.</summary>
+    /// <summary>Said before that, also on the card "Free up space".</summary>
+    public const string DeleteWords = "The list is emptied, and “type that again” forgets what you dictated. This can’t be undone.";
+
     public ICommand? DeleteAll { get; }
 
     /// <summary>Lines are about to come at the top. The page keeps what is being read where it is.</summary>

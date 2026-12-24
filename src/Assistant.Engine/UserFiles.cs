@@ -70,6 +70,9 @@ public sealed class UserFiles
     /// <summary>What was said and done. It has its own news, because it changes with every sentence.</summary>
     public ActivityList Activity => _activity.Value;
 
+    /// <summary>How much the list takes on the disk; 0: it isn't kept.</summary>
+    public long ActivityBytes => In(ActivityList.FileName) is { } file && new FileInfo(file) is { Exists: true } there ? there.Length : 0;
+
     /// <summary>Empties the list of what was said and done, its file, and what "type that again" remembers.</summary>
     public void ForgetActivity()
     {

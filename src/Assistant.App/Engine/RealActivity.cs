@@ -41,6 +41,8 @@ internal sealed class RealActivity : IActivity
 
     public void DeleteAll() => Task.Run(_files.ForgetActivity);
 
+    public long Bytes => _files.ActivityBytes;
+
     public Task<string?> SaveAsync(string path) => Task.Run(() =>
     {
         try

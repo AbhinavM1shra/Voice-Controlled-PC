@@ -117,6 +117,15 @@ itself: after three days it asks once. What a version has to say is in [WhatsNew
 come up twice, the third start puts the old one back and says so. That needs the new version to get as far as [Startup.cs](Startup.cs): one that ends before that can't do it.
 What is remembered for that is in `updates.json`, next to your settings.
 
+### Removing it
+
+"Remove" on the page Updates, and Windows Settings, both let the installer do it. It starts the app once more with an option of its own, and there
+[RealRemoval](Engine/IRemoval.cs) ends the app that runs, with its engine, microphone, camera and model server, takes its line out of Windows' start list, and deletes what the app
+has kept. "Keep my words and settings for next time" leaves the folder `user`. Models that you have added yourself always stay, also in a folder of your choice.
+
+What deletes is [Removal.cs](../Assistant.Engine/Features/Removal.cs): a fixed list of folders in `VoiceControlTestData`, no other path, and never through a link. Nothing of this works
+in a copy that is not installed in its own place. Velopack leaves its log behind, `%LOCALAPPDATA%\velopack\velopack_VoiceControlTest.log`; there are no words in it.
+
 Only an installed copy can start with Windows. It still never runs together with a copy from the repository or with the voice console: all of them want
 the talk key.
 

@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using Assistant.App.Cards;
 using Assistant.App.Engine;
 using Assistant.App.Pages;
 using Assistant.App.Pretend;
@@ -80,6 +81,7 @@ internal sealed class ShellViewModel : Observable
             var features = new FeaturesViewModel(app, settings, voice.Parts, isReal, voice.Models);
             var page = Part(new FeaturesPage { DataContext = features });
             features.Inside = () => page;
+            features.ShowFreeUp = () => Windows.Show(new CardWindow(new FreeUpCard(voice.Models, voice.Activity), wasAsked: true));
             return page;
         }
 

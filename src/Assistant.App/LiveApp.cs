@@ -57,6 +57,7 @@ internal sealed class LiveApp
         if (_voice.SetUp is { } people) people.Profile.Changed += () => ours.BeginInvoke(OnProfile);
         Updates.Changed += () => ours.BeginInvoke(OnUpdates);
         Updates.RestartAsked += RestartToUpdate;
+        _voice.Removal.Asked += RemoveApp;
         _voice.Models.Changed += () => ours.BeginInvoke(OnModels);
     }
 
@@ -76,6 +77,28 @@ internal sealed class LiveApp
 
     /// <summary>"Updating…" stays so long on the bar before the bar goes, too.</summary>
     public TimeSpan ReadingTime { get; init; } = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>The installer is removing the app, from Windows Settings: it has to end.</summary>
+    public QuitSignal? Quits
+    {
+        init
+        {
+            if (value is not null) value.Asked += () => _window.Dispatcher.BeginInvoke(Quit);
+        }
+    }
+
+    /// <summary>The user removes the app: everything stops as with Quit, and then the installer begins.</summary>
+    private async void RemoveApp(bool keepsUser)
+    {
+        if (_quitting || _restarting) return;
+        _restarting = true;
+        while (_voice.IsBusy) await Task.Delay(100);
+        if (_quitting) return;
+        var stopped = Leave();
+        var inTime = await Task.WhenAny(stopped, Task.Delay(LongestStop)) == stopped;
+        if (!_voice.Removal.Begin(keepsUser)) Tell($"It could not be removed from here. In Windows Settings, under Apps, you can remove “{AppInfo.Name}”.");
+        _end(inTime);
+    }
 
     // Once, when there is a window or the icon.
     private void WatchUpdates()

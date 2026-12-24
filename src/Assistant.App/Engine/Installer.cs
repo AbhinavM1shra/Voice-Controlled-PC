@@ -14,7 +14,8 @@ internal static class Installer
     /// <summary>What an installed copy runs first. When the program was only started for the installer, it ends in there.</summary>
     public static VelopackApp Of(string[] args) => VelopackApp.Build().SetArgs(args)
         // Never by itself at the start: when the app is opened a second time, that would end the copy that runs.
-        .SetAutoApplyOnStartup(false);
+        .SetAutoApplyOnStartup(false)
+        .OnBeforeUninstallFastCallback(_ => RealRemoval.OnRemoved());
 
     public static bool IsForInstaller(string[] args) => args.Length > 0 && args[0].StartsWith(OptionStart, StringComparison.OrdinalIgnoreCase);
 }

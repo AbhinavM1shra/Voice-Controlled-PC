@@ -270,7 +270,7 @@ internal sealed class FeaturesViewModel : Observable
         _version = new Choice([Smaller, Full], Full);
         Do = new RelayCommand<Button>(button => _ = DoAsync(button, (ModelOf)button.Tag));
         Move = new RelayCommand<DependencyObject>(from => _ = MoveAsync(from));
-        FreeUp = new RelayCommand<DependencyObject>(from => _ = FreeUpAsync(from));
+        FreeUp = new RelayCommand(() => ShowFreeUp());
         _version.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Choice.Selected) && !_showing) SwitchVersion();
@@ -457,7 +457,10 @@ internal sealed class FeaturesViewModel : Observable
 
     public bool CanMove => !_isReal || !_busy && (OurBytes > 0 || _models.CanDownload);
 
-    public bool CanFreeUp => !_isReal || !_busy && _models.CanFreeUp > 0;
+    public bool CanFreeUp => !_isReal || !_busy;
+
+    /// <summary>Opens the card "Free up space".</summary>
+    public Action ShowFreeUp { get; set; } = () => { };
 
     private async Task MoveAsync(DependencyObject from)
     {
@@ -467,11 +470,6 @@ internal sealed class FeaturesViewModel : Observable
             PlaceSays("Moving…");
             PlaceSays(await _models.MoveAsync(to) ?? "");
         });
-    }
-
-    private async Task FreeUpAsync(DependencyObject from)
-    {
-        if (AskView.Ask(from, $"Free up {Size(_models.CanFreeUp)}?", "This deletes unfinished downloads and a version of longer requests that isn’t used.", "Free up")) await BusyAsync(_models.FreeUpAsync);
     }
 
     private void PlaceSays(string words)
@@ -725,6 +723,21 @@ internal sealed class UpdatesViewModel : Observable
 
     private readonly IModels? _models;
 
+    // ---- Free up space, and remove --------------------------------------------------------------------------
+
+    /// <summary>The design has the card, and no row that opens it.</summary>
+    public bool IsReal => isReal;
+
+    public ICommand? FreeUp { get; private set; }
+
+    public ICommand? Remove { get; private set; }
+
+    public bool CanRemove => !isReal || _removal!.CanRemove;
+
+    public string? RemoveWhyOff => CanRemove ? null : "Only when it is installed";
+
+    private IRemoval? _removal;
+
     /// <summary>Something on the page, for a card that opens over it.</summary>
     public Action<CardViewModel> ShowCard { get; set; } = card => Windows.Show(new CardWindow(card, wasAsked: true));
 
@@ -732,6 +745,9 @@ internal sealed class UpdatesViewModel : Observable
     {
         DoUpdate = new RelayCommand(() => _ = PressedAsync());
         ReadMessage = new RelayCommand(voice.Updates.ReadMessage);
+        _removal = voice.Removal;
+        FreeUp = new RelayCommand(() => ShowCard(new FreeUpCard(voice.Models, voice.Activity)));
+        Remove = new RelayCommand(() => ShowCard(UpdateCards.Remove(_removal.Ask)));
         var window = Dispatcher.CurrentDispatcher;
         voice.Updates.Changed += () => window.BeginInvoke(() => Changed(""));
         voice.Models.Changed += () => window.BeginInvoke(() => Changed(""));

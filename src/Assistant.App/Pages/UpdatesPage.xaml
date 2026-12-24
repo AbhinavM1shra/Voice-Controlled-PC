@@ -47,6 +47,9 @@
             <t:SettingsRow Title="Face and hands isn’t installed" app:Later.Works="True" Help="It is on, and its models are not on this PC" app:Row.IsThere="{Binding NeedsFace}">
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Add" app:Go.To="settings/03-features" />
             </t:SettingsRow>
+            <t:SettingsRow Title="Free up space" app:Later.Works="True" Help="Remove a part you don’t use" app:Row.IsThere="{Binding IsReal}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Look" Command="{Binding FreeUp}" />
+            </t:SettingsRow>
             <t:SettingsRow Title="Ask before big downloads" app:Later.Works="True" Help="Anything over 100 MB, or when your internet is limited" app:Row.Says="{Binding AskBigDownloads.Says}">
               <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding AskBigDownloads.IsOn}" app:Row.CanChange="{Binding AskBigDownloads.CanChange}" />
             </t:SettingsRow>
@@ -62,8 +65,8 @@
             <t:SettingsRow Title="About" app:Later.Works="True" Help="{Binding AboutHelp}">
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Open" app:Go.To="settings/17-about" />
             </t:SettingsRow>
-            <t:SettingsRow Title="{Binding Source={x:Static app:AppInfo.Name}, StringFormat=Remove {0}}" Help="You can keep your words and settings">
-              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.Tip="True" />
+            <t:SettingsRow Title="{Binding Source={x:Static app:AppInfo.Name}, StringFormat=Remove {0}}" app:Later.Works="True" Help="You can keep your words and settings">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Remove" app:NotYet.WithoutCommand="True" Command="{Binding Remove}" app:Row.CanChange="{Binding CanRemove}" app:Later.WhyOff="{Binding RemoveWhyOff}" />
             </t:SettingsRow>
           </t:RowList>
         </t:Card>

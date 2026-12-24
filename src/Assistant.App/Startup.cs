@@ -76,12 +76,14 @@ public static class Startup
             voice!.OnError(e);
             return true;
         });
+        // Until the program has ended: then the installer goes on.
+        using var quits = OwnPlaces.IsInstalled && !options.Beside ? QuitSignal.Listen(AppInfo.Id) : null;
         var live = new LiveApp(voice!, new LiveSettings(settings!, voice!), copy, stopped =>
         {
             // Windows ends the model server with this process, however it ends (SlmServer's job).
             if (stopped) app.Shutdown();
             else Process.GetCurrentProcess().Kill();
-        }) { SkipsSetUp = options.SkipSetUp };
+        }) { SkipsSetUp = options.SkipSetUp, Quits = quits };
         if (options.InBackground) live.StartInBackground();
         else live.Open();
         app.Run();

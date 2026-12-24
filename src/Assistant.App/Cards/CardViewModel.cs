@@ -19,9 +19,6 @@ internal sealed record CardRow(string Title, string Help, CardButton? Button = n
 {
     public bool HasButton => Button is not null;
 
-    /// <summary>Two buttons "Remove" have to be told apart by their names.</summary>
-    public string ButtonName => $"{Button?.Words} {Title}";
-
     public bool HasNote => Note.Length > 0;
 }
 
@@ -45,6 +42,7 @@ internal class CardViewModel : Observable
     public IReadOnlyList<CardRow> Rows
     {
         get => _rows;
+        // Its own thing to say about it: a card can change while it is open.
         set
         {
             _rows = [.. value.Select(r => r with { Button = r.Button is { } button ? Ready(button) : null })];
@@ -107,6 +105,14 @@ internal class CardViewModel : Observable
     /// <summary>The window closes. Set by it.</summary>
     public Action Close { get; set; } = () => { };
 
+    /// <summary>Something in the window, for a question that opens on top of it. Set by it.</summary>
+    public Func<System.Windows.DependencyObject?> Inside { get; set; } = () => null;
+
+    /// <summary>The window has closed.</summary>
+    public virtual void Closed()
+    {
+    }
+
     private CardButton Ready(CardButton button) => button.Run is null ? button : button with
     {
         Command = new RelayCommand(() =>
@@ -155,6 +161,18 @@ internal static class UpdateCards
         Second = new("Later", () => { }), Main = new("Restart now", restart),
     };
 
+    /// <summary>12: the user wants to remove the app.</summary>
+    public static CardViewModel Remove(Action<bool> remove)
+    {
+        CardViewModel card = null!;
+        return card = new($"Remove {AppInfo.Name}?", "The app and what it has downloaded are deleted from this PC. Models that you have added yourself stay.")
+        {
+            Tick = KeepWords, Second = new("Cancel", () => { }), Main = new("Remove", () => remove(card.IsTicked)),
+        };
+    }
+
+    private const string KeepWords = "Keep my words and settings for next time";
+
     // ---- As in the design, for the pictures and the tests ----------------------------------------------------
 
     public static CardViewModel PretendNews() => WhatsNew("1.3", [FreeUp, new("Better at Indian names", "Speech recognition was updated"), new("Fixed: typing in Word", "It no longer skips the first letter")], null);
@@ -162,6 +180,21 @@ internal static class UpdateCards
     public static CardViewModel PretendModel() => BetterModel("Better speech recognition is ready", "482 MB", null, null);
 
     public static CardViewModel PretendNoAnswer() => NoAnswer(null);
+
+    public static CardViewModel PretendFreeUp() => new("Free up space", "Remove a part you don’t use. You can add it back later.")
+    {
+        Width = 520, Main = new("Done", null),
+        Rows =
+        [
+            new("Longer requests", "4.2 GB", new("Remove", null)), new("Old speech model", "661 MB. Kept in case the new one has problems", new("Remove", null)),
+            new("Activity and recordings", "38 MB", new("Delete", null)), new("Talking and typing", "661 MB", Note: "Needed"),
+        ],
+    };
+
+    public static CardViewModel PretendRemove() => new($"Remove {AppInfo.SpokenName}?", "The app, its models and its recordings are deleted from this PC.")
+    {
+        Tick = KeepWords, Second = new("Cancel", null), Main = new("Remove", null),
+    };
 
     public static CardViewModel PretendWentBack() => WentBack("1.2", "1.3", "Send a report", null, null);
 }

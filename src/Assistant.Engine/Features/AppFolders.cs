@@ -64,7 +64,8 @@ public static class AppFolders
         return _now;
     }
 
-    private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    /// <summary>%LOCALAPPDATA%.</summary>
+    public static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     /// <summary>The folder with all that an installed copy keeps.</summary>
     public static string DataOf(string id) => DataOf(id, Local);

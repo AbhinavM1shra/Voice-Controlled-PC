@@ -5,6 +5,8 @@ namespace Assistant.App.Pretend;
 /// <summary>The list of the design, for --pretend, the pictures and the tests.</summary>
 internal sealed class PretendActivity : IActivity
 {
+    public long Bytes => 0;
+
     public IReadOnlyList<ActivityLine> Now { get; } =
     [
         Line("Typed 17 words in Notepad", "You dictated, 3:42 pm", ["Copy", "Undo"], isDictation: true),

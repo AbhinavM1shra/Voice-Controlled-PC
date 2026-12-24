@@ -93,9 +93,9 @@ internal static class ScreenList
         Update("updates/07-update-went-wrong", () => new CardSheet(UpdateCards.PretendWentBack())),
         Update("updates/08-message-from-the-developers"),
         Update("updates/09-feature-not-installed"),
-        Update("updates/10-free-up-space"),
+        Update("updates/10-free-up-space", () => new CardSheet(UpdateCards.PretendFreeUp())),
         Update("updates/11-send-a-report"),
-        Update("updates/12-remove-voice-control"),
+        Update("updates/12-remove-voice-control", () => new CardSheet(UpdateCards.PretendRemove())),
     ];
 
     /// <summary>The screen with this name; null when there is none. Capitals and a file ending don't matter.</summary>

@@ -254,6 +254,8 @@ internal interface IVoice
     /// <summary>New versions of the app.</summary>
     IUpdates Updates { get; }
 
+    IRemoval Removal { get; }
+
     /// <summary>It really does what is said. False with --no-act.</summary>
     bool Acts { get; }
 

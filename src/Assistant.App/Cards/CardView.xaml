@@ -16,7 +16,7 @@
           <DataTemplate>
             <t:SettingsRow Title="{Binding Title}" Help="{Binding Help}">
               <t:Controls>
-                <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding Button.Words}" Command="{Binding Button.Command}" app:NotYet.WithoutCommand="True" app:Row.IsThere="{Binding HasButton}" AutomationProperties.Name="{Binding ButtonName}"
+                <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding Button.Words}" Command="{Binding Button.Command}" app:NotYet.WithoutCommand="True" app:Row.IsThere="{Binding HasButton}"
                         IsEnabled="{Binding DataContext.CanPress, RelativeSource={RelativeSource AncestorType={x:Type t:Card}}}" />
                 <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="{Binding Note}" app:Row.IsThere="{Binding HasNote}" />
               </t:Controls>

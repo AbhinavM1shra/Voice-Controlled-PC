@@ -86,6 +86,7 @@ internal sealed class RealVoice : IVoice
         {
             SettingsFile = settingsFile,
             Updates = updates ?? new NoUpdates(),
+            Removal = beside ? new NoRemoval() : RealRemoval.OfThisCopy(),
             SetUp = SetUpParts.In(folder, () => store.Disk),
             Parts = new RealParts(store),
             Models = new RealModels(store, () => voice.LetGoAsync()),
@@ -209,6 +210,8 @@ internal sealed class RealVoice : IVoice
     bool IVoice.IsBusy => _engine.State == EngineState.Ready && IsBusy(_engine);
 
     public IUpdates Updates { get; init; } = new NoUpdates();
+
+    public IRemoval Removal { get; init; } = new NoRemoval();
 
     public void ShowWords(string words) => Do(() =>
     {
