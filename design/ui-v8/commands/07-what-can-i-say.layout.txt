@@ -1,0 +1,78 @@
+7 What can I say?  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+7 What can I say? [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Notepad [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Notepad" [136,99 48.6x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x48]  row, gap 16, pad 0 16 0 16, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      File [136,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "File" [157.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Edit [216,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Edit" [236.4,142.3 23.2x19.5]  Inter Regular 13, #1b1b1b
+      View [296,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "View" [312.9,142.3 30.1x19.5]  Inter Regular 13, #1b1b1b
+      Bold [376,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Bold" [394.3,142.3 27.4x19.5]  Inter Regular 13, #1b1b1b
+      Italic [456,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Italic" [473.5,142.3 29x19.5]  Inter Regular 13, #1b1b1b
+      List [536,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "List" [557.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Link [616,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Link" [635.3,142.3 25.3x19.5]  Inter Regular 13, #1b1b1b
+    Page [120,176 760x80]  column, gap 10, pad 28, fills width
+      Line [148,204 135.1x24]  row, gap 4, centred across
+        "Agenda for Friday" [148,204 135.1x24]  Inter Regular 16, #1b1b1b
+  What you can say [480,88 480x532.4]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Header [504,112 432x27]  row, space between, centred across, fills width, CLICK opens commands/06-pointer-over-the-bar
+      "What you can say" [504,112 165.6x27]  Text.Title, Text.Primary
+      Icon.CloseOutlined [916,115.5 20x20]  Text.Secondary
+    Apps and windows [504,155 432x105.6]  column, gap 10, fills width
+      "Apps and windows" [504,155 123x18.9]  Text.Label, Text.Secondary
+      “Open Word” [504,183.9 432x18.9]  row, gap 16, fills width
+        "“Open Word”" [504,183.9 160x18.9]  Text.Label, Text.Primary
+        "Works for any app on your PC" [680,183.9 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Switch to Mail” [504,212.8 432x18.9]  row, gap 16, fills width
+        "“Switch to Mail”" [504,212.8 160x18.9]  Text.Label, Text.Primary
+        "Goes to an app that’s open" [680,212.8 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Close window” [504,241.7 432x18.9]  row, gap 16, fills width
+        "“Close window”" [504,241.7 160x18.9]  Text.Label, Text.Primary
+        "Asks first" [680,241.7 256x18.9]  Text.Body, Text.Secondary, fills width
+    On the screen [504,276.6 432x105.6]  column, gap 10, fills width
+      "On the screen" [504,276.6 91.3x18.9]  Text.Label, Text.Secondary
+      “Click Save” [504,305.5 432x18.9]  row, gap 16, fills width
+        "“Click Save”" [504,305.5 160x18.9]  Text.Label, Text.Primary
+        "Clicks a button by its name" [680,305.5 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Show numbers” [504,334.3 432x18.9]  row, gap 16, fills width
+        "“Show numbers”" [504,334.3 160x18.9]  Text.Label, Text.Primary
+        "Numbers every button" [680,334.3 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Click this” [504,363.2 432x18.9]  row, gap 16, fills width
+        "“Click this”" [504,363.2 160x18.9]  Text.Label, Text.Primary
+        "Clicks what you’re pointing at" [680,363.2 256x18.9]  Text.Body, Text.Secondary, fills width
+    While you write [504,398.1 432x105.6]  column, gap 10, fills width
+      "While you write" [504,398.1 102.7x18.9]  Text.Label, Text.Secondary
+      “New line” [504,427 432x18.9]  row, gap 16, fills width
+        "“New line”" [504,427 160x18.9]  Text.Label, Text.Primary
+        "Starts a new line" [680,427 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Bold that” [504,455.9 432x18.9]  row, gap 16, fills width
+        "“Bold that”" [504,455.9 160x18.9]  Text.Label, Text.Primary
+        "Makes your last words bold" [680,455.9 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Scratch that” [504,484.8 432x18.9]  row, gap 16, fills width
+        "“Scratch that”" [504,484.8 160x18.9]  Text.Label, Text.Primary
+        "Removes your last words" [680,484.8 256x18.9]  Text.Body, Text.Secondary, fills width
+    Your PC [504,519.7 432x76.7]  column, gap 10, fills width
+      "Your PC" [504,519.7 51.9x18.9]  Text.Label, Text.Secondary
+      “Volume to 50” [504,548.6 432x18.9]  row, gap 16, fills width
+        "“Volume to 50”" [504,548.6 160x18.9]  Text.Label, Text.Primary
+        "Also brightness, mute and dark mode" [680,548.6 256x18.9]  Text.Body, Text.Secondary, fills width
+      “Stop” [504,577.5 432x18.9]  row, gap 16, fills width
+        "“Stop”" [504,577.5 160x18.9]  Text.Label, Text.Primary
+        "Stops whatever it’s doing" [680,577.5 256x18.9]  Text.Body, Text.Secondary, fills width
+  Status bar / Here’s what you can say [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Done)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [460,32 24x24]  Status.Success
+    Message [504,25.5 388.6x37.1]  column, gap 2, fills width
+      "Here’s what you can say" [504,25.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Click the cross to close it" [504,46.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [904.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [914.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary

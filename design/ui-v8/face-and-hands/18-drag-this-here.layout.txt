@@ -1,0 +1,33 @@
+18 Drag this here  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+18 Drag this here [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Files [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Files" [136,99 26.2x18]  Inter Regular 12, #1b1b1b
+    List [120,128 760x236]  column, gap 4, pad 16, fills width
+      Archive [136,144 728x48]  row, gap 12, pad 0 12 0 12, centred across, fill #e8ebfc, corner 6, fills width
+        Icon.Folder [148,156 24x24]  #8f4e00
+        "Archive" [184,157.5 50.1x21]  Inter Regular 14, #1b1b1b
+      Test results [136,196 728x48]  row, gap 12, pad 0 12 0 12, centred across, corner 6, fills width
+        Icon.File [148,208 24x24]  #394edb
+        "Test results" [184,209.5 76.3x21]  Inter Regular 14, #1b1b1b
+      Demo script [136,248 728x48]  row, gap 12, pad 0 12 0 12, centred across, corner 6, fills width
+        Icon.File [148,260 24x24]  #394edb
+        "Demo script" [184,261.5 80.2x21]  Inter Regular 14, #1b1b1b
+      Weekly update [136,300 728x48]  row, gap 12, pad 0 12 0 12, centred across, corner 6, fills width
+        Icon.File [148,312 24x24]  #394edb
+        "Weekly update" [184,313.5 98.3x21]  Inter Regular 14, #1b1b1b
+  Outline glow [128,136 744x64]  border 4 Overlay.Halo, corner 12
+  Target outline [132,140 736x56]  border 3 Overlay.Line, corner 8
+  File being moved [420,170 220x48]  row, gap 12, pad 0 12 0 12, centred across, fill white, border 2 Overlay.Line, corner 8, Shadow.Dialog
+    Icon.File [432,182 24x24]  #394edb
+    "Test results" [468,183.5 76.3x21]  Inter Regular 14, #1b1b1b
+  Status bar / Moved “Test results” to Archive [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Done)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [460,32 24x24]  Status.Success
+    Message [504,25.5 388.6x37.1]  column, gap 2, fills width
+      "Moved “Test results” to Archive" [504,25.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “drag this here”" [504,46.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [904.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [914.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary

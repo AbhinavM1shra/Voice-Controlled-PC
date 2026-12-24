@@ -1,0 +1,57 @@
+12 Swipe to change app  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+12 Swipe to change app [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Notepad [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Notepad" [136,99 48.6x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x48]  row, gap 16, pad 0 16 0 16, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      File [136,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "File" [157.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Edit [216,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Edit" [236.4,142.3 23.2x19.5]  Inter Regular 13, #1b1b1b
+      View [296,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "View" [312.9,142.3 30.1x19.5]  Inter Regular 13, #1b1b1b
+      Bold [376,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Bold" [394.3,142.3 27.4x19.5]  Inter Regular 13, #1b1b1b
+      Italic [456,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Italic" [473.5,142.3 29x19.5]  Inter Regular 13, #1b1b1b
+      List [536,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "List" [557.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Link [616,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Link" [635.3,142.3 25.3x19.5]  Inter Regular 13, #1b1b1b
+    Page [120,176 760x80]  column, gap 10, pad 28, fills width
+      Line [148,204 135.1x24]  row, gap 4, centred across
+        "Agenda for Friday" [148,204 135.1x24]  Inter Regular 16, #1b1b1b
+  App / Mail [300,200 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [300,200 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Mail" [316,211 23.4x18]  Inter Regular 12, #1b1b1b
+    Toolbar [300,240 760x72]  row, pad 0 24 0 24, space between, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      "New message" [324,262.5 122.5x27]  Inter Semi Bold 18, #1b1b1b
+      Send [940,258 96x36]  row, centred along, centred across, fill #3d3d3d, corner 4
+        "Send" [970.7,265.5 34.7x21]  Inter Semi Bold 14, white
+    Message [300,312 760x279]  column, pad 0 24 0 24, fills width
+      To [324,312 712x49]  row, gap 12, pad 14 0 14 0, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+        "To" [324,326 56x21]  Inter Regular 14, #5c5c5c
+        "Rahul" [392,326 36.8x21]  Inter Regular 14, #1b1b1b
+      Subject [324,361 712x49]  row, gap 12, pad 14 0 14 0, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+        "Subject" [324,375 56x21]  Inter Regular 14, #5c5c5c
+        "Voice demo update" [392,375 128.1x21]  Inter Regular 14, #1b1b1b
+      Body [324,410 560x181]  column, gap 14, pad 24 0 24 0
+        "Hi Rahul," [324,434 58.5x21]  Inter Regular 14, #1b1b1b
+        "The voice demo now runs in Notepad and Word. I’ll share the test results on Friday, once we’ve been through the script again." [324,469 560x42]  Inter Regular 14, #1b1b1b
+        "Thanks,\nPriya" [324,525 52.6x42]  Inter Regular 14, #1b1b1b
+  Gesture seen [600,720 158.6x44]  row, gap 10, pad 8 16 8 10, centred across, fill Surface.Bar, corner 24, Shadow.Popover
+    Icon.Hand3 [610,728 28x28]  Primary.Base
+    "Next app: Mail" [648,732.5 94.6x18.9]  Text.Label, Text.Primary
+  Camera on [1296,32 100.1x28.2]  row, gap 8, pad 6 12 6 12, centred across, fill Surface.Bar, border 1 Border.Low, corner 14
+    Camera light [1308,42.1 8x8]  fill Status.Error
+    "Camera on" [1324,38 60.1x16.2]  Text.Helper, Text.Primary
+  State=Pointing, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Pointing)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Info, corner 20
+      Icon.InfoFilled [460,32 24x24]  Status.Info
+    Message [504,25.5 405.6x37.1]  column, gap 2, fills width
+      "Pointing is on" [504,25.5 405.6x18.9]  Text.Label, Text.Primary, fills width
+      "Raise your eyebrows or say “click this”" [504,46.3 405.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Pointing [921.6,29.9 66.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14
+      "Pointing" [931.6,35.9 46.4x16.2]  Text.HelperMedium, Primary.OnTonal

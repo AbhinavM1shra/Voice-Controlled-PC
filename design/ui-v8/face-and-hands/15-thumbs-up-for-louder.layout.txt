@@ -1,0 +1,36 @@
+15 Thumbs up for louder  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+15 Thumbs up for louder [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Mail [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Mail" [136,99 23.4x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x72]  row, pad 0 24 0 24, space between, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      "New message" [144,150.5 122.5x27]  Inter Semi Bold 18, #1b1b1b
+      Send [760,146 96x36]  row, centred along, centred across, fill #3d3d3d, corner 4
+        "Send" [790.7,153.5 34.7x21]  Inter Semi Bold 14, white
+    Message [120,200 760x279]  column, pad 0 24 0 24, fills width
+      To [144,200 712x49]  row, gap 12, pad 14 0 14 0, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+        "To" [144,214 56x21]  Inter Regular 14, #5c5c5c
+        "Rahul" [212,214 36.8x21]  Inter Regular 14, #1b1b1b
+      Subject [144,249 712x49]  row, gap 12, pad 14 0 14 0, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+        "Subject" [144,263 56x21]  Inter Regular 14, #5c5c5c
+        "Voice demo update" [212,263 128.1x21]  Inter Regular 14, #1b1b1b
+      Body [144,298 560x181]  column, gap 14, pad 24 0 24 0
+        "Hi Rahul," [144,322 58.5x21]  Inter Regular 14, #1b1b1b
+        "The voice demo now runs in Notepad and Word. I’ll share the test results on Friday, once we’ve been through the script again." [144,357 560x42]  Inter Regular 14, #1b1b1b
+        "Thanks,\nPriya" [144,413 52.6x42]  Inter Regular 14, #1b1b1b
+  Gesture seen [600,600 146x44]  row, gap 10, pad 8 16 8 10, centred across, fill Surface.Bar, corner 24, Shadow.Popover
+    Icon.ThumbUp [610,608 28x28]  Primary.Base
+    "Volume 60%" [648,612.5 82x18.9]  Text.Label, Text.Primary
+  Camera on [1296,32 100.1x28.2]  row, gap 8, pad 6 12 6 12, centred across, fill Surface.Bar, border 1 Border.Low, corner 14
+    Camera light [1308,42.1 8x8]  fill Status.Error
+    "Camera on" [1324,38 60.1x16.2]  Text.Helper, Text.Primary
+  Status bar / Volume is 60% [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Volume)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.Speaker [460,32 24x24]  Status.Success
+    Message [504,25.5 388.6x37.1]  column, gap 2, fills width
+      "Volume is 60%" [504,25.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "You gave a thumbs up" [504,46.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [904.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [914.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary

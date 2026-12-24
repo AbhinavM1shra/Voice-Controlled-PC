@@ -1,0 +1,39 @@
+1 Dictating  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+1 Dictating [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet), MOVES ON BY ITSELF after 2 s to dictation/02-unsure-words-marked
+  App / Notepad [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Notepad" [136,99 48.6x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x48]  row, gap 16, pad 0 16 0 16, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      File [136,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "File" [157.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Edit [216,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Edit" [236.4,142.3 23.2x19.5]  Inter Regular 13, #1b1b1b
+      View [296,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "View" [312.9,142.3 30.1x19.5]  Inter Regular 13, #1b1b1b
+      Bold [376,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Bold" [394.3,142.3 27.4x19.5]  Inter Regular 13, #1b1b1b
+      Italic [456,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Italic" [473.5,142.3 29x19.5]  Inter Regular 13, #1b1b1b
+      List [536,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "List" [557.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Link [616,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Link" [635.3,142.3 25.3x19.5]  Inter Regular 13, #1b1b1b
+    Page [120,176 760x56]  column, gap 10, pad 28, fills width
+  State=Dictating, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Dictating)
+    Microphone [452,24 40x40]  row, centred along, centred across, fill Primary.Base, corner 20
+      Icon.Mic [460,32 24x24]  Primary.OnPrimary
+    Message [504,25.5 349.6x37.1]  column, gap 2, fills width
+      "Listening" [504,25.5 349.6x18.9]  Text.Label, Text.Primary, fills width
+      "Your words will be typed in Notepad" [504,46.3 349.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Sound level [865.6,32 39x24]  row, gap 3, centred across
+      Level [865.6,40 3x8]  fill Primary.Base, corner 1.5
+      Level [871.6,37 3x14]  fill Primary.Base, corner 1.5
+      Level [877.6,33 3x22]  fill Primary.Base, corner 1.5
+      Level [883.6,38 3x12]  fill Primary.Base, corner 1.5
+      Level [889.6,34 3x20]  fill Primary.Base, corner 1.5
+      Level [895.6,39 3x10]  fill Primary.Base, corner 1.5
+      Level [901.6,41 3x6]  fill Primary.Base, corner 1.5
+    Chip / Dictation [916.6,29.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14
+      "Dictation" [926.6,35.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal

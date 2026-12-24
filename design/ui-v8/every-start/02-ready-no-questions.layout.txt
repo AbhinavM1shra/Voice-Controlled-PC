@@ -1,0 +1,21 @@
+2 Ready, no questions  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+2 Ready, no questions [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet), MOVES ON BY ITSELF after 3 s to commands/01-ready
+  Taskbar [0,852 1440x48]  row, gap 20, pad 0 16 0 16, at the end, centred across, fill #eef1f8
+    Icon.Mic [1314,866 20x20]  #394edb
+    Icon.Speaker [1354,866 20x20]  #1b1b1b
+    "11:52" [1394,866.3 30x19.5]  Inter Regular 13, #1b1b1b
+  State=Ready, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Ready)
+    Microphone [452,24 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [460,32 24x24]  Text.Primary
+    Message [504,25.5 388.6x37.1]  column, gap 2, fills width
+      "Ready" [504,25.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak. Tap it twice for hands-free" [504,46.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [904.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [914.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+  Ready message [1040,760 380x69.1]  row, gap 16, pad 16 16 16 24, centred across, fill Surface.Container, corner 24, Shadow.Toast
+    Icon.CheckCircleFilled [1064,782.5 24x24]  Status.Success
+    Words [1104,776 300x37.1]  column, gap 2, fills width
+      "Voice control is ready" [1104,776 142.3x18.9]  Text.Label, Text.Primary
+      "Microphone, camera and speech all work" [1104,796.9 300x16.2]  Text.Helper, Text.Secondary, fills width

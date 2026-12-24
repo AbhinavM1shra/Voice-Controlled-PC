@@ -1,0 +1,24 @@
+3 Only asks about what changed  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+3 Only asks about what changed [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  Taskbar [0,852 1440x48]  row, gap 20, pad 0 16 0 16, at the end, centred across, fill #eef1f8
+    Icon.Mic [1314,866 20x20]  #394edb
+    Icon.Speaker [1354,866 20x20]  #1b1b1b
+    "11:52" [1394,866.3 30x19.5]  Inter Regular 13, #1b1b1b
+  Microphone changed [500,88 440x186.1]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Words [524,112 392x49.9]  column, gap 4, fills width
+      "Your headset isn’t connected" [524,112 392x27]  Text.Title, Text.Primary, fills width
+      "You usually use it. Everything else is fine." [524,143 392x18.9]  Text.Body, Text.Secondary, fills width
+    Buttons [524,177.9 392x40]  row, gap 8, at the end, fills width
+      Button / Wait for headset [625.4,177.9 140.4x40]  row, pad 0 16 0 16, centred along, centred across, fill State.OffSubtle, corner 20, control: Button (Type=Secondary, Size=Medium)
+      Button / Use this PC’s mic [773.8,177.9 142.2x40]  row, pad 0 16 0 16, centred along, centred across, fill Primary.Base, corner 20, control: Button (Type=Primary, Size=Medium), CLICK opens commands/01-ready
+    "Closes by itself and uses this PC’s microphone." [524,233.9 392x16.2]  Text.Helper, Text.Secondary, fills width
+  State=Microphone changed, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Microphone changed)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Warning, corner 20
+      Icon.Mic [460,32 24x24]  Status.Warning
+    Message [504,25.5 433x37.1]  column, gap 2, fills width
+      "Your headset isn’t connected" [504,25.5 433x18.9]  Text.Label, Text.Primary, fills width
+      "Use this PC’s microphone, or wait for it" [504,46.3 433x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Off [949,29.9 39x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Off" [959,35.9 19x16.2]  Text.HelperMedium, Text.Primary

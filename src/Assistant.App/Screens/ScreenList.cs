@@ -96,6 +96,50 @@ internal static class ScreenList
         Update("updates/10-free-up-space", () => new CardSheet(UpdateCards.PretendFreeUp())),
         Update("updates/11-send-a-report"),
         Update("updates/12-remove-voice-control", () => new CardSheet(UpdateCards.PretendRemove())),
+
+        // Stage 6: the bar and its cards on the user's screen.
+        OnScreen("commands/01-ready"),
+        OnScreen("commands/02-listening"),
+        OnScreen("commands/03-working"),
+        OnScreen("commands/04-asking-before-it-sends"),
+        OnScreen("commands/05-done"),
+        OnScreen("commands/06-pointer-over-the-bar"),
+        OnScreen("commands/07-what-can-i-say"),
+        OnScreen("commands/08-what-it-heard"),
+        OnScreen("commands/09-doing-several-steps"),
+        OnScreen("commands/10-asking-when-a-step-is-risky"),
+        OnScreen("commands/11-asking-which-one"),
+        OnScreen("commands/12-numbers-on-screen"),
+        OnScreen("commands/13-did-you-mean"),
+        OnScreen("commands/14-the-app-asks-a-question"),
+        OnScreen("commands/15-change-the-volume"),
+        OnScreen("commands/16-asleep"),
+        OnScreen("dictation/01-dictating"),
+        OnScreen("dictation/02-unsure-words-marked"),
+        OnScreen("dictation/03-fixing-a-word"),
+        OnScreen("dictation/04-word-fixed"),
+        OnScreen("dictation/05-a-list-by-voice"),
+        OnScreen("dictation/06-do-that-or-type-it"),
+        OnScreen("dictation/07-not-sure-so-not-typed"),
+        OnScreen("every-start/01-starts-by-itself"),
+        OnScreen("every-start/02-ready-no-questions"),
+        OnScreen("every-start/03-only-asks-about-what-changed"),
+        OnScreen("every-start/04-if-you-signed-out"),
+        OnScreen("every-start/05-opened-twice-by-mistake"),
+        OnScreen("every-start/06-the-icon-near-the-clock"),
+        OnScreen("every-start/07-paused"),
+        OnScreen("face-and-hands/08-pointing-at-a-button"),
+        OnScreen("face-and-hands/09-say-click-this"),
+        OnScreen("face-and-hands/10-smile-to-talk"),
+        OnScreen("face-and-hands/11-point-to-scroll"),
+        OnScreen("face-and-hands/12-swipe-to-change-app"),
+        OnScreen("face-and-hands/13-thumbs-up-for-yes"),
+        OnScreen("face-and-hands/14-risky-needs-your-voice"),
+        OnScreen("face-and-hands/15-thumbs-up-for-louder"),
+        OnScreen("face-and-hands/16-gestures-wait-while-you-talk"),
+        OnScreen("face-and-hands/17-two-people-in-view"),
+        OnScreen("face-and-hands/18-drag-this-here"),
+        OnScreen("face-and-hands/19-camera-turned-itself-off"),
     ];
 
     /// <summary>The screen with this name; null when there is none. Capitals and a file ending don't matter.</summary>
@@ -112,6 +156,8 @@ internal static class ScreenList
     private static Screen Sheet(string name, double width, double height, Func<FrameworkElement>? draw) => new("controls/" + name, width, height, draw);
 
     private static Screen Main(string name) => new(name, 1280, 800, () => new MainView(name));
+
+    private static Screen OnScreen(string name, Func<FrameworkElement>? draw = null) => new(name, 1440, 900, draw);
 
     private static Screen Update(string name, Func<FrameworkElement>? draw = null) => new(name, 1440, 900, draw);
 

@@ -1,0 +1,71 @@
+8 What it heard  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+8 What it heard [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Notepad [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Notepad" [136,99 48.6x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x48]  row, gap 16, pad 0 16 0 16, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      File [136,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "File" [157.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Edit [216,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Edit" [236.4,142.3 23.2x19.5]  Inter Regular 13, #1b1b1b
+      View [296,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "View" [312.9,142.3 30.1x19.5]  Inter Regular 13, #1b1b1b
+      Bold [376,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Bold" [394.3,142.3 27.4x19.5]  Inter Regular 13, #1b1b1b
+      Italic [456,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Italic" [473.5,142.3 29x19.5]  Inter Regular 13, #1b1b1b
+      List [536,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "List" [557.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Link [616,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Link" [635.3,142.3 25.3x19.5]  Inter Regular 13, #1b1b1b
+    Page [120,176 760x80]  column, gap 10, pad 28, fills width
+      Line [148,204 135.1x24]  row, gap 4, centred across
+        "Agenda for Friday" [148,204 135.1x24]  Inter Regular 16, #1b1b1b
+  What it heard [480,88 480x428.6]  column, gap 16, pad 24, fill Surface.Container, corner 24, Shadow.Dialog
+    Header [504,112 432x27]  row, space between, centred across, fills width, CLICK opens commands/06-pointer-over-the-bar
+      "What it heard" [504,112 127.8x27]  Text.Title, Text.Primary
+      Icon.CloseOutlined [916,115.5 20x20]  Text.Secondary
+    List [504,155 432x305.4]  column, fills width
+      “Set the volume to 50” [504,155 432x61.1]  row, gap 12, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Icon.CheckCircleFilled [504,173.5 24x24]  Status.Success
+        Words [540,167 396x37.1]  column, gap 2, fills width
+          "“Set the volume to 50”" [540,167 396x18.9]  Text.Label, Text.Primary, fills width
+          "Volume is 50%" [540,187.9 396x16.2]  Text.Helper, Text.Secondary, fills width
+      “Click send”, then “yes” [504,216.1 432x61.1]  row, gap 12, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Icon.CheckCircleFilled [504,234.6 24x24]  Status.Success
+        Words [540,228.1 396x37.1]  column, gap 2, fills width
+          "“Click send”, then “yes”" [540,228.1 396x18.9]  Text.Label, Text.Primary, fills width
+          "Clicked Send in Mail" [540,249 396x16.2]  Text.Helper, Text.Secondary, fills width
+      “Click cent” [504,277.2 432x61.1]  row, gap 12, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Icon.ArrowClockwise [504,295.7 24x24]  Status.Warning
+        Words [540,289.2 396x37.1]  column, gap 2, fills width
+          "“Click cent”" [540,289.2 396x18.9]  Text.Label, Text.Primary, fills width
+          "Didn’t catch that. Nothing was done" [540,310 396x16.2]  Text.Helper, Text.Secondary, fills width
+      “Open Word” [504,338.2 432x61.1]  row, gap 12, pad 12 0 12 0, centred across, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Icon.CheckCircleFilled [504,356.8 24x24]  Status.Success
+        Words [540,350.2 396x37.1]  column, gap 2, fills width
+          "“Open Word”" [540,350.2 396x18.9]  Text.Label, Text.Primary, fills width
+          "Opened Word" [540,371.1 396x16.2]  Text.Helper, Text.Secondary, fills width
+      “Close window”, then “no” [504,399.3 432x61.1]  row, gap 12, pad 12 0 12 0, centred across, fills width
+        Icon.CloseOutlined [504,417.8 24x24]  Text.Secondary
+        Words [540,411.3 396x37.1]  column, gap 2, fills width
+          "“Close window”, then “no”" [540,411.3 396x18.9]  Text.Label, Text.Primary, fills width
+          "Cancelled" [540,432.2 396x16.2]  Text.Helper, Text.Secondary, fills width
+    "Cleared when you close Voice control." [504,476.4 212.7x16.2]  Text.Helper, Text.Secondary
+  State=Pointer over it, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Pointer over it)
+    Microphone [452,24 40x40]  row, centred along, centred across, fill State.OffSubtle, corner 20
+      Icon.Mic [460,32 24x24]  Text.Primary
+    Message [504,25.5 272.6x37.1]  column, gap 2, fills width
+      "Ready" [504,25.5 272.6x18.9]  Text.Label, Text.Primary, fills width
+      "Hold Right Shift and speak" [504,46.3 272.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [788.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [798.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary
+    Buttons [884,28 104x32]  row, gap 4
+      What can I say? [884,28 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.Help [890,34 20x20]  Text.Primary
+      What it heard [920,28 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.History [926,34 20x20]  Text.Primary
+      Close [956,28 32x32]  row, centred along, centred across, fill State.OffSubtle, corner 16
+        Icon.CloseOutlined [962,34 20x20]  Text.Primary

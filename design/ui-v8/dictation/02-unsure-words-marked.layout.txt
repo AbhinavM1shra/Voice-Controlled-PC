@@ -1,0 +1,90 @@
+2 Unsure words marked  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+2 Unsure words marked [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet)
+  App / Notepad [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Notepad" [136,99 48.6x18]  Inter Regular 12, #1b1b1b
+    Toolbar [120,128 760x48]  row, gap 16, pad 0 16 0 16, centred across, border top/right/bottom/left 0 0 1 0 #e5e5e5, fills width
+      File [136,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "File" [157.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Edit [216,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Edit" [236.4,142.3 23.2x19.5]  Inter Regular 13, #1b1b1b
+      View [296,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "View" [312.9,142.3 30.1x19.5]  Inter Regular 13, #1b1b1b
+      Bold [376,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Bold" [394.3,142.3 27.4x19.5]  Inter Regular 13, #1b1b1b
+      Italic [456,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Italic" [473.5,142.3 29x19.5]  Inter Regular 13, #1b1b1b
+      List [536,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "List" [557.2,142.3 21.6x19.5]  Inter Regular 13, #1b1b1b
+      Link [616,136 64x32]  row, centred along, centred across, fill #f3f3f3, corner 4
+        "Link" [635.3,142.3 25.3x19.5]  Inter Regular 13, #1b1b1b
+    Page [120,176 760x114]  column, gap 10, pad 28, fills width
+      Line [148,204 522.1x24]  row, gap 4, centred across
+        "Remind" [148,204 56.5x24]  Inter Regular 16, #1b1b1b
+        Mark / Ramon [208.5,204 56.3x24]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4, CLICK opens dictation/03-fixing-a-word
+          "Ramon" [210.5,204 52.3x24]  Inter Regular 16, #1b1b1b
+        "about the meeting on Friday at 3:30 in room" [268.8,204 330.7x24]  Inter Regular 16, #1b1b1b
+        Mark / Buddha. [603.5,204 66.6x24]  row, pad 0 2 0 2, fill Tint.Error, border top/right/bottom/left 0 0 2 0 Status.Error, corner 4
+          "Buddha." [605.5,204 62.6x24]  Inter Regular 16, #1b1b1b
+      Line [148,238 190.2x24]  row, gap 4, centred across
+        Mark / Preyavi [148,238 59.5x24]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4
+          "Preyavi" [150,238 55.5x24]  Inter Regular 16, #1b1b1b
+        "will join us there." [211.5,238 126.6x24]  Inter Regular 16, #1b1b1b
+  Theme=Light [1040,88 360x390.2]  column, gap 12, pad 20, fill Surface.Container, corner 24, Shadow.Dialog, control: Dictation panel
+    Header [1060,108 320x21.6]  row, space between, centred across, fills width
+      "Your dictation" [1060,108 106.3x21.6]  Text.SubjectBold, Text.Primary
+      Icon.CloseOutlined [1360,108.8 20x20]  Text.Secondary
+    Choice [1060,141.6 211.1x40]  row, gap 4, pad 4, fill Surface.OnContainer, corner 20
+      Recent [1064,145.6 64.4x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 16
+        "Recent" [1076,153.5 40.4x16.2]  Text.HelperBold, Primary.OnPrimary
+      All [1132.4,145.6 39.1x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+        "All" [1144.4,153.5 15.1x16.2]  Text.HelperBold, Text.Secondary
+      Unsure only [1175.5,145.6 91.6x32]  row, pad 0 12 0 12, centred along, centred across, corner 16
+        "Unsure only" [1187.5,153.5 67.6x16.2]  Text.HelperBold, Text.Secondary
+    List [1060,193.6 320x205.6]  column, fills width
+      Dictation [1060,193.6 320x111.8]  column, gap 10, pad 14 0 14 0, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Text [1060,207.6 245x41.8]  column, gap 4
+          Line [1060,207.6 245x18.9]  row, gap 4, centred across
+            "Remind" [1060,207.6 48.8x18.9]  Text.Body, Text.Primary
+            Word mark / Ramon [1112.8,207.6 48.8x18.9]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4
+              "Ramon" [1114.8,207.6 44.8x18.9]  Text.Body, Text.Primary
+            "about the meeting on" [1165.5,207.6 139.4x18.9]  Text.Body, Text.Primary
+          Line [1060,230.5 197.3x18.9]  row, gap 4, centred across
+            "Friday at 3:30 in room" [1060,230.5 140.4x18.9]  Text.Body, Text.Primary
+            Word mark / Buddha [1204.4,230.5 52.9x18.9]  row, pad 0 2 0 2, fill Tint.Error, border top/right/bottom/left 0 0 2 0 Status.Error, corner 4
+              "Buddha" [1206.4,230.5 48.9x18.9]  Text.Body, Text.Primary
+        Actions for “Ramon” [1060,259.4 197.7x32]  row, gap 8
+          Button / Fix [1060,259.4 40.8x32]  row, pad 0 12 0 12, centred along, centred across, fill Primary.Base, corner 20
+            "Fix" [1072,267.3 16.8x16.2]  Text.HelperBold, Primary.OnPrimary
+          Button / Remove [1108.8,259.4 69.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20
+            "Remove" [1120.8,267.3 45.9x16.2]  Text.HelperBold, Text.Primary
+          Button / It’s right [1186.7,259.4 70.9x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20
+            "It’s right" [1198.7,267.3 46.9x16.2]  Text.HelperBold, Text.Primary
+      Dictation [1060,305.4 320x46.9]  column, gap 10, pad 14 0 14 0, border top/right/bottom/left 0 0 0.5 0 Border.Default, fills width
+        Text [1060,319.4 162.3x18.9]  column, gap 4
+          Line [1060,319.4 162.3x18.9]  row, gap 4, centred across
+            Word mark / Preyavi [1060,319.4 50.4x18.9]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4
+              "Preyavi" [1062,319.4 46.4x18.9]  Text.Body, Text.Primary
+            "will join us there." [1114.4,319.4 107.9x18.9]  Text.Body, Text.Primary
+      Dictation [1060,352.3 320x46.9]  column, gap 10, pad 14 0 14 0, fills width
+        Text [1060,366.3 213x18.9]  column, gap 4
+          Line [1060,366.3 213x18.9]  row, gap 4, centred across
+            "Order 23 chairs and seven tables." [1060,366.3 213x18.9]  Text.Body, Text.Primary
+    Key [1060,411.2 320x18.9]  row, gap 12, centred across, fills width
+      Word mark / Unsure [1060,411.2 49.6x18.9]  row, pad 0 2 0 2, fill Tint.Warning, dotted border top/right/bottom/left 0 0 2 0 Status.Warning, corner 4
+        "Unsure" [1062,411.2 45.6x18.9]  Text.Body, Text.Primary
+      Word mark / Very unsure [1121.6,411.2 80.9x18.9]  row, pad 0 2 0 2, fill Tint.Error, border top/right/bottom/left 0 0 2 0 Status.Error, corner 4
+        "Very unsure" [1123.6,411.2 76.9x18.9]  Text.Body, Text.Primary
+    "Click any word to fix it, marked or not." [1060,442 320x16.2]  Text.Helper, Text.Secondary, fills width
+  State=Typed, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Typed)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [460,32 24x24]  Status.Success
+    Message [504,25.5 334.4x37.1]  column, gap 2, fills width
+      "Typed 17 words in Notepad" [504,25.5 334.4x18.9]  Text.Label, Text.Primary, fills width
+      "Say “scratch that” to remove them" [504,46.3 334.4x16.2]  Text.Helper, Text.Secondary, fills width
+    Button / Undo [850.4,28 54.2x32]  row, pad 0 12 0 12, centred along, centred across, fill State.OffSubtle, corner 20
+      "Undo" [862.4,35.9 30.2x16.2]  Text.HelperBold, Text.Primary
+    Chip / Dictation [916.6,29.9 71.4x28.2]  row, pad 6 10 6 10, fill Tint.Primary, corner 14
+      "Dictation" [926.6,35.9 51.4x16.2]  Text.HelperMedium, Primary.OnTonal

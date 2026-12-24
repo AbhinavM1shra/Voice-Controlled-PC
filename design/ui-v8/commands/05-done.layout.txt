@@ -1,0 +1,18 @@
+5 Done  (1440 x 900)
+Sizes are [left,top width x height] in px, measured from the top left of this window.
+
+5 Done [0,0 1440x900]  fill light on the left, dark on the right (only for this sheet), MOVES ON BY ITSELF after 3 s to commands/01-ready
+  App / Mail [120,88 760x480]  column, fill white, corner 8, Shadow.App window
+    Title bar [120,88 760x40]  row, pad 0 16 0 16, centred across, fill #f3f3f3, fills width
+      "Mail" [136,99 23.4x18]  Inter Regular 12, #1b1b1b
+    Sent [120,128 760x440]  column, gap 4, centred along, centred across, fills width, fills height
+      "Message sent" [439.1,322 121.7x27]  Inter Semi Bold 18, #1b1b1b
+      "To Rahul: Voice demo update" [403.5,353 193x21]  Inter Regular 14, #5c5c5c
+  State=Done, Theme=Light [440,12 560x64]  row, gap 12, pad 12, centred across, fill Surface.Bar, corner 32, Shadow.Bar, control: Status bar (State=Done)
+    Icon circle [452,24 40x40]  row, centred along, centred across, fill Tint.Success, corner 20
+      Icon.CheckCircleFilled [460,32 24x24]  Status.Success
+    Message [504,25.5 388.6x37.1]  column, gap 2, fills width
+      "Clicked Send in Mail" [504,25.5 388.6x18.9]  Text.Label, Text.Primary, fills width
+      "Heard “click send”" [504,46.3 388.6x16.2]  Text.Helper, Text.Secondary, fills width
+    Chip / Commands [904.6,29.9 83.4x28.2]  row, pad 6 10 6 10, fill Tint.Neutral, corner 14
+      "Commands" [914.6,35.9 63.4x16.2]  Text.HelperMedium, Text.Primary
