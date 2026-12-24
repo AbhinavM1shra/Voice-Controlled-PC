@@ -177,8 +177,10 @@ public sealed class DictatedText : IDisposable
         lock (_gate) _hands = hands;
     }
 
-    /// <summary>Right before a dictation is typed. Typing never waits longer than <see cref="Patience"/> for this.</summary>
-    internal async Task BeforeAsync(int chars)
+    /// <summary>Right before a dictation is typed. Typing never waits longer than <see cref="Patience"/> for this, and nothing that goes wrong here gets to it.</summary>
+    internal Task BeforeAsync(int chars) => Quietly(() => ReadBeforeAsync(chars));
+
+    private async Task ReadBeforeAsync(int chars)
     {
         Following following;
         lock (_gate)
@@ -193,9 +195,18 @@ public sealed class DictatedText : IDisposable
     }
 
     /// <summary>Right after it. Returns at once.</summary>
-    /// <param name="typed">Null: nothing was typed, or nothing that may be shown.</param>
-    internal void After(FeedbackUtterance? typed)
+    /// <param name="made">Gives null when nothing was typed, or nothing that may be shown. An error in it is the same.</param>
+    internal void After(Func<FeedbackUtterance?> made)
     {
+        FeedbackUtterance? typed = null;
+        try
+        {
+            typed = made();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Then this dictation is not on the panel. It has been typed all the same.
+        }
         Following? following;
         lock (_gate)
         {
@@ -451,9 +462,9 @@ public sealed class DictatedText : IDisposable
                         _of.End(this);
                         return;
                     }
-                    if (_of._hands is not { IsAsleep: false } || !Tracker.IsInFront) continue;
                     try
                     {
+                        if (_of._hands is not { IsAsleep: false } || !Tracker.IsInFront) continue;
                         await Tracker.PollAsync(_stop.Token).ConfigureAwait(false);
                         failed = 0;
                     }

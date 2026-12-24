@@ -221,7 +221,8 @@ public sealed class QuietAudioWhileSpeaking : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         AppDomain.CurrentDomain.ProcessExit -= OnExit;
         _wanted.CompleteAdding();
-        _thread.Join(TimeSpan.FromSeconds(1));
+        // It writes to the disk first, and on a busy PC that took longer than a second (24 Dec 2026): then the sound of other apps stayed low.
+        _thread.Join(TimeSpan.FromSeconds(3));
     }
 }
 

@@ -207,6 +207,8 @@ public sealed partial class DocumentTracker
                 _utterances.RemoveAt(0);
                 if (oldest.Field is { } key && !_utterances.Any(u => u.Field == key)) _fields.Remove(key);
             }
+            // The words were not found there, and no others are: then there is nothing to read this field for (24 Dec 2026).
+            if (added.NotFollowed is not null && added.Field is { } unread && !_utterances.Any(u => u.Field == unread && u.NotFollowed is null)) _fields.Remove(unread);
             Settle(changes, flush: false);
             Publish();
         }

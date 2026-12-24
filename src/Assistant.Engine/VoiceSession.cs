@@ -1163,7 +1163,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             actions.Add(result);
-            words?.After(result.Status != ActionStatus.Done || result.Say?.Key == SayKeys.TypedToClipboard ? null : FeedbackLog.Of("", _data.Config.Feedback, speech, intent, snapshot, result));
+            words?.After(() => result.Status != ActionStatus.Done || result.Say?.Key == SayKeys.TypedToClipboard ? null : FeedbackLog.Of("", _data.Config.Feedback, speech, intent, snapshot, result));
             var typed = _feedback is null ? null : FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted, audio);
             if (typed is not null) _feedback!.Write(typed);
             if (follow && await _tracker!.AfterTypingAsync(result.Status is ActionStatus.Done or ActionStatus.Failed ? typed : null).ConfigureAwait(false) is { } followed)

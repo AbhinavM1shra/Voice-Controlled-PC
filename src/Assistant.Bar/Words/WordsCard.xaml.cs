@@ -42,6 +42,7 @@ public partial class WordsCard : UserControl
     {
         InitializeComponent();
         _filters = [Choice("Recent", PanelFilter.Recent), Choice("All", PanelFilter.All), Choice("Unsure only", PanelFilter.Unsure)];
+        List.Make = item => item is PanelText text ? Row(text, isLast: ReferenceEquals(text, List.Items[^1])) : (UIElement)item;
         foreach (var filter in _filters) Filter.Items.Add(filter);
         _filters[0].IsChecked = true;
         Key.Children.Add(new WordView("Unsure", Unsure.Yes, isOnly: true));
@@ -54,7 +55,7 @@ public partial class WordsCard : UserControl
             button.Checked += (_, _) =>
             {
                 _filter = filter;
-                Scroll.ScrollToTop();
+                List.Scroll?.ScrollToTop();
                 Fill();
             };
             return button;
@@ -73,7 +74,7 @@ public partial class WordsCard : UserControl
     /// <summary>The list may be this high; a longer one scrolls.</summary>
     internal double Room
     {
-        set => Scroll.MaxHeight = Math.Max(80, value);
+        set => List.MaxHeight = Math.Max(80, value);
     }
 
     internal void Show(PanelFacts facts)
@@ -130,14 +131,10 @@ public partial class WordsCard : UserControl
         // The newest first.
         var texts = shown.Reverse().ToList();
         if (_chosen is { } word && !texts.Any(t => t.Id == word.Id && t.Words.Any(w => w.Index == word.Index))) _chosen = null;
-        List.Children.Clear();
-        for (var i = 0; i < texts.Count; i++) List.Children.Add(Row(texts[i], isLast: i == texts.Count - 1));
-        if (texts.Count == 0)
-        {
-            var empty = Words(_facts.Texts.Count == 0 ? "What you dictate shows up here." : "No unsure words.", "Text.Body", "Brush.Text.Secondary");
-            empty.Margin = new Thickness(0, 14, 0, 14);
-            List.Children.Add(empty);
-        }
+        var empty = Words(_facts.Texts.Count == 0 ? "What you dictate shows up here." : "No unsure words.", "Text.Body", "Brush.Text.Secondary");
+        empty.Margin = new Thickness(0, 14, 0, 14);
+        // Always another list: a row that is in both may have to look different, such as when one of its words is chosen now.
+        List.ItemsSource = texts.Count == 0 ? (object[])[empty] : [.. texts];
         Foot.Text = "Click any word to fix it, marked or not.";
         Foot.Visibility = texts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }

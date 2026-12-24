@@ -331,10 +331,19 @@ public sealed class BarWordsTests : IAsyncLifetime
         {
             p.Window.UpdateLayout();
             p.Window.Place();
-            return (p.Window.OnScreen, p.Card.Scroll.ScrollableHeight);
+            return (p.Window.OnScreen, p.Card.List.Scroll!.ScrollableHeight);
         });
         Assert.InRange(panel.Bottom, 300, 640);
         Assert.True(scrolls > 500);
+        // Only the rows that can be seen are there, or a long day of dictating would take hundreds of megabytes.
+        Assert.InRange(See(p => Look.All<WordView>(p.Card.List).Count()), 30, 400);
+        See(p =>
+        {
+            p.Card.List.Scroll!.ScrollToEnd();
+            p.Window.UpdateLayout();
+            return 0;
+        });
+        Assert.Contains("1", See(p => Look.All<WordView>(p.Card.List).Select(w => Look.All<TextBlock>(w).Single().Text).ToList()));
     }
 }
 
@@ -384,7 +393,7 @@ public sealed class WordsSettingsTests
         Assert.Equal((0, true, true, true), (Now().Words!.Texts.Count, Now().Words!.Marks, Now().Words!.Learns, Now().Words!.ShowsEmpty));
 
         await text.BeforeAsync(5);
-        text.After(Said("Ask Ramon Buddha.", Contracts.Doubt.None, Contracts.Doubt.Yellow, Contracts.Doubt.Red));
+        text.After(() => Said("Ask Ramon Buddha.", Contracts.Doubt.None, Contracts.Doubt.Yellow, Contracts.Doubt.Red));
         await BarStage.Until(() => Now().Words!.Texts.Count == 1);
         var said = Now().Words!.Texts[0];
         Assert.Equal(("Notepad", false), (said.App, said.CanChange)); // there is no document here

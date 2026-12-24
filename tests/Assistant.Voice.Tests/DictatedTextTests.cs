@@ -76,7 +76,7 @@ public sealed class DictatedTextTests : IDisposable
         var count = _text.All.Count;
         await _text.BeforeAsync(text.Length);
         _field.Type(text);
-        _text.After(Utterance(text, doubts));
+        _text.After(() => Utterance(text, doubts));
         await Until(() => _text.All.Count > count);
         return _text.All[^1];
     }
@@ -278,6 +278,21 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Equal(Sentence, Words());
     }
 
+    /// <summary>An app that writes the words in another way, or not at all.</summary>
+    [Fact]
+    public async Task A_document_that_does_not_have_the_words_is_not_read_again()
+    {
+        await _text.BeforeAsync(5);
+        _field.Type("Something else");
+        _text.After(() => Utterance("Words that never came"));
+        await Until(() => _text.All.Count == 1);
+        Assert.False(_text.All[0].CanChange);
+        await Task.Delay(60);
+        var reads = _field.Reads;
+        await Task.Delay(150);
+        Assert.Equal(reads, _field.Reads);
+    }
+
     [Fact]
     public async Task Only_the_window_in_front_is_read()
     {
@@ -317,7 +332,7 @@ public sealed class DictatedTextTests : IDisposable
         var reads = _field.Reads;
         await _text.BeforeAsync(5);
         _field.Type("Words.");
-        _text.After(Utterance("Words."));
+        _text.After(() => Utterance("Words."));
         await Task.Delay(60);
         Assert.Equal(reads, _field.Reads);
         Assert.Empty(_text.All);
@@ -332,7 +347,7 @@ public sealed class DictatedTextTests : IDisposable
         _text.Use(panel: false, marks: true);
         await _text.BeforeAsync(5);
         _field.Type("Words.");
-        _text.After(Utterance("Words."));
+        _text.After(() => Utterance("Words."));
         await Task.Delay(60);
         Assert.True(_text.IsFollowing);
         Assert.Empty(_text.All);
@@ -372,7 +387,7 @@ public sealed class DictatedTextTests : IDisposable
         _text.Use(panel: false, marks: true);
         await _text.BeforeAsync(5);
         _field.Type("Ask Ramon.");
-        _text.After(Utterance("Ask Ramon.", Doubt.None, Doubt.Red));
+        _text.After(() => Utterance("Ask Ramon.", Doubt.None, Doubt.Red));
         await Until(() => marks == 1);
         _field.Front = 2;
         await Until(() => marks == 0);
@@ -422,7 +437,7 @@ public sealed class DictatedTextTests : IDisposable
         Assert.InRange(waited.ElapsedMilliseconds, 50, 3000);
         _field.Type("Hello there.");
         waited.Restart();
-        text.After(Utterance("Hello there."));
+        text.After(() => Utterance("Hello there."));
         Assert.InRange(waited.ElapsedMilliseconds, 0, 200);
         Assert.True(text.All.Count == 0);
         hangs.Set();
@@ -432,15 +447,30 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Equal(["Hello", "there."], text.All[0].Words.Select(w => w.Text));
     }
 
+    /// <summary>The engine's own loop calls this: whatever goes wrong here must not take the sentence with it.</summary>
+    [Fact]
+    public async Task An_error_in_here_never_gets_to_the_engine()
+    {
+        using var text = new DictatedText(() => throw new InvalidOperationException("no UI Automation"), () => ([], []), _clock);
+        text.Use(panel: true, marks: true);
+        text.Connect(_hands);
+        await text.BeforeAsync(5);
+        text.After(() => throw new InvalidOperationException("no words"));
+        await text.BeforeAsync(5);
+        text.After(() => Utterance("Hello there."));
+        await Until(() => text.All.Count == 1);
+        Assert.False(text.All[0].CanChange);
+    }
+
     [Fact]
     public async Task Two_dictations_right_after_each_other_are_both_followed()
     {
         await _text.BeforeAsync(5);
         _field.Type("One two.");
-        _text.After(Utterance("One two."));
+        _text.After(() => Utterance("One two."));
         await _text.BeforeAsync(5);
         _field.Type(" Three four.");
-        _text.After(Utterance(" Three four."));
+        _text.After(() => Utterance(" Three four."));
         await Until(() => _text.All.Count == 2);
         Assert.Equal([true, true], _text.All.Select(d => d.CanChange));
         Assert.Equal(WordResult.Done, await _text.ChangeAsync(1, 1, "2", misheard: false));

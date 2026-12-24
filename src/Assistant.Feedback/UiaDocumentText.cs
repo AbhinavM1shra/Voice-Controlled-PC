@@ -112,9 +112,16 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
         if (expected.Length == 0 || ((AutomationElement)element).Patterns.Text.PatternOrDefault is not { } pattern) return false;
         if (RangeOf(pattern, start, expected) is not { } range) return false;
         range.Select();
-        var selection = pattern.GetSelection();
-        return selection.Length > 0 && selection[0].GetText(expected.Length + 1) == expected;
+        return Soon(() => pattern.GetSelection() is { Length: > 0 } now && now[0].GetText(expected.Length + 1) == expected);
     });
+
+    /// <summary>A browser does what it is asked a moment later (Edge, 24 Dec 2026).</summary>
+    private static bool Soon(Func<bool> done)
+    {
+        for (var waited = Stopwatch.StartNew(); !done(); Thread.Sleep(10))
+            if (waited.ElapsedMilliseconds > 400) return false;
+        return true;
+    }
 
     public bool PutCaret(object element, int start, int length) => Run(_ =>
     {
@@ -123,7 +130,7 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
         if (LengthBefore(pattern, range, start) != start) return false;
         range.Select();
         // Not every app can put a caret somewhere.
-        return pattern.GetSelection() is { Length: > 0 } now && LengthBefore(pattern, now[0], start) == start && now[0].GetText(length + 1).Length == length;
+        return Soon(() => pattern.GetSelection() is { Length: > 0 } now && LengthBefore(pattern, now[0], start) == start && now[0].GetText(length + 1).Length == length);
     });
 
     public bool Focus(object element) => Run(_ =>

@@ -453,13 +453,13 @@ A wrong name or value stops the start with a message saying which. The demo scri
 | 8 | Intent bus: the one door to acting | `Assistant.Contracts/IntentBus` |
 | 9 | Safety gate: run, ask first, or drop | `Assistant.Act/Safety` |
 | 10 | Does it, then checks that it happened; one retry on another path | `Assistant.Act` |
-| 11 | The Voice Island | `VoicePc.Bar`, `VoicePc.Feedback`, fed by `Assistant.Engine` |
+| 11 | The Voice Island in the console; the status bar in the app | `VoicePc.Bar`, `VoicePc.Feedback`; `Assistant.Bar`, `Assistant.Bar.Facts`; both fed by `Assistant.Engine` |
 | 12 | Reads the window in front and the installed apps; the numbers overlay | `Assistant.Act/Platform/Windows`, `Assistant.Engine/AppIndex` |
 | 12b | Screen capture and OCR | `Assistant.Perception` |
 
 `Assistant.Engine` wires the blocks together. Two programs run on top of it: `Assistant.App`, the app with its windows (their look is in
 `Assistant.Theme`), and `Assistant.Voice`, the console. `Assistant.Feedback` is feedback
-mode's panel, hotkey, and tracking of dictated words in the document (used only with `--feedback`). `VoicePc.Core` holds the speech
+mode's panel, hotkey, and tracking of dictated words in the document (used with `--feedback`; the tracking also by the app's dictation panel). `VoicePc.Core` holds the speech
 blocks' shared types, and `VoicePc.Routing` the app name index and focus tracking types.
 `Assistant.Vision.Core` (logic, no Windows calls) and `Assistant.Vision` (camera, models, cursor, overlay) are
 gesture control, loaded only with `--gesture`.
@@ -492,6 +492,9 @@ in the engine never follow Windows' regional settings (`CultureTests` checks the
 The user's own words, corrections, phrases, short names for apps and the list of what was said are in one `UserFiles`. A
 program that shows them, or makes more than one engine, gives each engine the same one (`EngineHost.Files`); without it the
 engine makes its own. [The app's README](src/Assistant.App/README.md) says what is in each file.
+
+A program can bring a status bar of its own (`EngineHost.Bar`), which then gets everything that the console's bar gets, and more
+(`Assistant.Bar.Facts`), and a list of what was dictated and where it stands (`EngineHost.Dictated`). The app does both.
 
 `tools/console-check/console_check.py` records what the console does (flags, a start with every typed command, clips from
 `recordings/`) and compares two builds, for changes that must not be noticed.

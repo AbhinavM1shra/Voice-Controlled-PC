@@ -68,6 +68,9 @@ already there with the right text, or writes it so that two programs can.
 
 ## 6. Hide the bar and show it again (23 Dec 2026, the app)
 
+**No longer needed (24 Dec 2026, stage 6):** the app has a status bar of its own (`src/Assistant.Bar`), which is hidden and shown again with its
+history and sounds. The console still opens yours, and `BarKeeper` is enough for it.
+
 **Wanted:** `FeedbackBar.Hide()` and `FeedbackBar.Show()`, which keep the bar's state, its history and its sounds.
 
 **Now:** a bar that is closed can't be shown again, so `Assistant.Voice.BarKeeper` opens a new one and tells it the last
@@ -79,6 +82,8 @@ because both come from the bar.
 **Priority:** medium, for people who hide the bar and use a screen reader.
 
 ## 7. The bar at the bottom of the screen (24 Dec 2026, the app)
+
+**No longer needed (24 Dec 2026, stage 6):** the app's own bar can be at the bottom, and "Bar position" works.
 
 **Wanted:** `FeedbackBarOptions.Position`: top, as now, or bottom, above the taskbar. The history and "What can I say" then
 open upwards.

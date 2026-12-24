@@ -29,8 +29,9 @@ Closing the window only hides it. The app stays near the clock: click its icon t
 choose Quit. Opening the app a second time shows the window of the first. The app and the voice console can't run
 together, because both want the talk key and the model server's port: the second one says so and ends.
 
-The status bar can be hidden: with its ✕, or from the icon's menu. Voice works without it. A question, or a warning that
-something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same as "wake up".
+The status bar is the app's own ([Assistant.Bar](../Assistant.Bar), below). It can be hidden: with its ✕, or from the icon's menu. Voice works
+without it. A question, or a warning that something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same
+as "wake up".
 
 Our own windows can be used by voice like any other app's: "click General", "show numbers", "scroll down", "close this
 window" (it hides, after a yes) and "open voice control".
@@ -44,6 +45,29 @@ face or a hand that it didn't look for before; single gestures, the camera and s
 
 "Start by itself in a text box" on the page Dictation is `routing.mode_follows_focus` of `data/understand.yaml`, for the app only: its
 own switch counts and not the file, which is the console's. Home, set-up and the bar's "What can I say" follow it.
+
+### The status bar and its cards
+
+[Assistant.Bar](../Assistant.Bar) draws the bar, its cards, the lines around buttons of other apps, the camera light, the gesture messages, the panel
+with the dictated words and the marks under unsure words. It has a thread of its own and doesn't know the engine: the engine tells it what happens
+(the partner's events and those in [Assistant.Bar.Facts](../Assistant.Bar.Facts)), and [OwnBar.cs](Engine/OwnBar.cs) joins the two. Three things must
+stay as they are, and tests hold them:
+
+1. **Nothing in it takes the keyboard**, also not when it is clicked. The one exception is the box to type another word in, after a click into it.
+2. **Nothing waits for it.** When its thread hangs for 15 seconds or has an error, a new bar takes over; after three of them in ten minutes it says that it can't.
+3. **Clicks beside it reach the app below.**
+
+What each state looks like is in one table: [BarTable.cs](../Assistant.Bar/BarTable.cs). The console still uses the partner's bar.
+
+### The dictation panel and the marks
+
+"Show the dictation panel" and "Mark words it's unsure about" on the page Dictation are off at first. With one of them on, the app reads the text box
+that was dictated into, to know where the words are now: for five minutes after the last dictation, only while its window is in front, never a password
+box, and never while it is paused. The words are in memory only, and go when the app closes or the panel is switched off. It is not the console's
+`--feedback`: nothing more is typed, and nothing is written down ([DictatedText.cs](../Assistant.Engine/DictatedText.cs)).
+
+A word is changed by selecting it and typing over it; then the caret goes back. "It misheard me" counts as a correction for "Learn names you correct",
+and "I changed my mind" doesn't. The marks need an app that tells where its words are (UI Automation). Where one doesn't, there are none.
 
 What the page Permissions promises is held to what the engine does by a test
 ([SafetyLinesTests.cs](../../tests/Assistant.Voice.Tests/SafetyLinesTests.cs)). A new package has to be added to
@@ -162,6 +186,8 @@ it, which no other program gets.
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
 
+What was dictated is on the panel only while it is switched on, and in no file.
+
 In the app, what is not connected yet is turned off and says "Coming later": answering Windows' own questions (Permissions), updates,
 and downloads, until there is a place to download from. With `--pretend` all of it can be tried.
 
@@ -188,6 +214,7 @@ A Release build has neither.
 ```powershell
 dotnet run --project src/Assistant.App -- --screens logs/pictures
 dotnet run --project src/Assistant.App -- --screens logs/pictures-150 --scale 150
+dotnet run --project src/Assistant.App -- --screens logs/pictures --only dictation/,updates/
 ```
 
 This draws every screen in light and dark. Next to each picture is a second one, ending in `.compare.png`, with the design
@@ -211,6 +238,7 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 |---|---|
 | What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), your words ([IYourWords.cs](Engine/IYourWords.cs)) and what was done ([IActivity.cs](Engine/IActivity.cs)), and the one place that uses the engine | [Engine](Engine) |
 | The whole app: its window, its icon, hiding and quitting | [LiveApp.cs](LiveApp.cs), [Tray](Tray) |
+| The status bar and everything that is shown over other apps; and what the engine tells it | [Assistant.Bar](../Assistant.Bar), [Assistant.Bar.Facts](../Assistant.Bar.Facts) |
 | The settings: the file, and what they do | [Saved](Saved), [LiveSettings.cs](LiveSettings.cs) |
 | What is turned off, hidden or said in other words in the real app | [Later.cs](Later.cs) |
 | Everything that is made up: for --pretend, the pictures and the tests, and for the pages that are not connected yet | [Pretend](Pretend) |
