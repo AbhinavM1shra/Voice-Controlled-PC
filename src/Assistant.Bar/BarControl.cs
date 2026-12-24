@@ -30,6 +30,12 @@ internal sealed class BarControl
     private readonly BarView _view = new();
     private readonly SpeakerWindow _speaker;
     private readonly BarCards _cards;
+    private readonly OnTopWindow _camera;
+    private readonly CameraLight _light = new();
+    private readonly OnTopWindow _gesture;
+    private readonly GestureMessage _message = new();
+    private GestureDid? _did;
+    private TimeSpan _didUntil;
     private OpenList _open;
     private readonly Sounds _sounds = new();
     private readonly DispatcherTimer _tick;
@@ -60,6 +66,7 @@ internal sealed class BarControl
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) =>
         {
             var now = MonoClock.Now;
+            if (_did is not null && now >= _didUntil) ShowGesture(null);
             var asked = Facts.Question;
             var changed = _model.Tick(now) | _memory.Tick(now);
             // His sentence goes with our card, and not a moment later.
@@ -68,6 +75,13 @@ internal sealed class BarControl
         }, Dispatcher.CurrentDispatcher);
         _wave = new DispatcherTimer(DispatcherPriority.Render, Dispatcher.CurrentDispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _wave.Tick += (_, _) => Wave();
+        // On the screen for as long as the camera runs, whatever else is hidden.
+        _camera = new OnTopWindow($"{bar.Wishes.AppName}: camera", _look) { Content = _light, Where = size => new Point(MainScreen.Now.Room.Width - 44 - size.Width, 32) };
+        _light.OffAsked += () =>
+        {
+            if (_buttons is { } buttons) Do(buttons.CameraOff);
+        };
+        _gesture = new OnTopWindow($"{bar.Wishes.AppName}: gesture", _look, "Shadow.Popover", 22, clicksGoThrough: true) { Content = _message, Where = PlaceMessage };
         _cards = new BarCards(bar.Wishes.AppName, _look, () => new Rect(Place(BarSize), BarSize), () => _wishes.AtBottom);
         _cards.Answered += OnAnswered;
         _cards.AskAgain += OnAskAgain;
@@ -82,7 +96,7 @@ internal sealed class BarControl
     internal OnTopWindow Window => _window;
 
     /// <summary>All windows it has on the screen.</summary>
-    internal IReadOnlyList<Window> Windows => [_window, _speaker, _cards.Window, .. _cards.Outlines.Windows];
+    internal IReadOnlyList<Window> Windows => [_window, _speaker, _cards.Window, _camera, _gesture, .. _cards.Outlines.Windows];
 
     internal BarCards Cards => _cards;
 
@@ -116,6 +130,8 @@ internal sealed class BarControl
         _wave.Stop();
         _colors.Dispose();
         _cards.Dispose();
+        _camera.Close();
+        _gesture.Close();
         _window.Close();
         _speaker.Close();
         _sounds.Dispose();
@@ -137,6 +153,32 @@ internal sealed class BarControl
         return new Point((room.Width - size.Width) / 2, _wishes.AtBottom ? room.Height - FromEdge - size.Height : FromEdge);
     }
 
+    /// <summary>Low on the screen, above a bar that is at the bottom.</summary>
+    private Point PlaceMessage(Size size)
+    {
+        var room = MainScreen.Now.Room;
+        return new Point((room.Width - size.Width) / 2, room.Height - FromEdge - BarSize.Height - 2 * FromEdge - size.Height);
+    }
+
+    /// <summary>A gesture did something; null: that was a second ago.</summary>
+    private void ShowGesture(GestureDid? did)
+    {
+        _did = did;
+        // The app that came in front and the new volume are only known a moment later.
+        var words = did is null ? null : GestureWords.Of(did, Facts.App.Length > 0 && _frontSince >= did.Time ? Facts.App : "", Facts.News is Did { Kind: DidKind.Volume } set && set.Time >= did.Time - TimeSpan.FromSeconds(1) ? set.Words : "");
+        if (words is null)
+        {
+            _gesture.Show(false);
+            return;
+        }
+        _message.Show(words);
+        _gesture.Show(true);
+        _gesture.UpdateLayout();
+        _gesture.Place();
+    }
+
+    private TimeSpan _frontSince = TimeSpan.MaxValue;
+
     private void Use(BarWishes wishes)
     {
         var moves = wishes.AtBottom != _wishes.AtBottom;
@@ -153,6 +195,7 @@ internal sealed class BarControl
         }
         ShowCards();
         if (moves) _cards.Place();
+        if (moves) _gesture.Place();
         Move();
     }
 
@@ -180,6 +223,13 @@ internal sealed class BarControl
                 _hint = state.Hint;
                 _memory.Apply(e, now, newHint: state is { Problem: null, Hint: not null } && (e is VoicePc.Execution.UserNotice || state.Hint != hint));
                 if (e is InputLevel) _loud = state.Level;
+                if (e is InFront front) _frontSince = front.Time;
+                if (e is GestureDid gesture)
+                {
+                    _didUntil = now + TimeSpan.FromSeconds(1.1);
+                    ShowGesture(gesture);
+                }
+                else if (_did is { } shown && e is InFront or Did) ShowGesture(shown);
                 break;
         }
     }
@@ -279,7 +329,9 @@ internal sealed class BarControl
         if (_closed) return;
         var help = _buttons?.Help;
         _cards.Show(Facts, _open, _model.Mode, help is null ? null : () => help(_model.Mode), _wishes.IsShown);
-        _handles = [.. _window.Handles, .. _cards.Handles];
+        if (Facts.Camera is not { IsOn: true }) _light.Close();
+        _camera.Show(Facts.Camera is { IsOn: true });
+        _handles = [.. _window.Handles, .. _cards.Handles, .. _camera.Handles, .. _gesture.Handles];
     }
 
     // The card goes at once, and the engine finds out whether the question still waits.

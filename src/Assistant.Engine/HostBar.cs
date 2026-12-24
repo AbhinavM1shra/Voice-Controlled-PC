@@ -58,6 +58,9 @@ public sealed record HostBarButtons
     /// <summary>The question with this number got its yes too late: it is asked once more, about the screen as it is now.</summary>
     public required Action<int> AskAgain { get; init; }
 
+    /// <summary>What "camera off" does.</summary>
+    public required Action CameraOff { get; init; }
+
     /// <summary>What can be said in a mode.</summary>
     public required Func<RecognitionMode, IReadOnlyList<HelpSection>> Help { get; init; }
 

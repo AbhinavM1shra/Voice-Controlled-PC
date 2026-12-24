@@ -217,7 +217,7 @@ public class OwnBarTests
                 await start.Task;
                 await engine.UseBarAsync(started.Add("bar", new HostBarKeeper(feed, engine, engine.Host.Bar!, new HostBarButtons
                 {
-                    TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => pressed.Add("hands-free"), Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = (_, _) => { }, TypeIt = _ => { }, AskAgain = _ => { }, Help = _ => [], PlaysSound = _ => true,
+                    TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => pressed.Add("hands-free"), Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = (_, _) => { }, TypeIt = _ => { }, AskAgain = _ => { }, CameraOff = () => { }, Help = _ => [], PlaysSound = _ => true,
                 })));
                 return null;
             });

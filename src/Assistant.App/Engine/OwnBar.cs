@@ -79,7 +79,7 @@ internal sealed class OwnBar : IHostBar, IAsyncDisposable
 
     public void Connect(HostBarButtons? buttons) => Now?.Connect(buttons is null ? null : new BarButtons
     {
-        TalkKey = buttons.TalkKey, FollowsFocus = buttons.FollowsFocus, HandsFree = buttons.HandsFree, Mode = buttons.Mode, Stop = buttons.Stop, Undo = buttons.Undo, Answer = buttons.Answer, TypeIt = buttons.TypeIt, AskAgain = buttons.AskAgain,
+        TalkKey = buttons.TalkKey, FollowsFocus = buttons.FollowsFocus, HandsFree = buttons.HandsFree, Mode = buttons.Mode, Stop = buttons.Stop, Undo = buttons.Undo, Answer = buttons.Answer, TypeIt = buttons.TypeIt, AskAgain = buttons.AskAgain, CameraOff = buttons.CameraOff,
         Help = buttons.Help, PlaysSound = buttons.PlaysSound,
     });
 

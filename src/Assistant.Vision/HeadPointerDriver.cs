@@ -23,6 +23,12 @@ public sealed class HeadPointerDriver : IDisposable
     private readonly Dwell _dwell;
     private readonly CursorMover _cursor;
     private readonly OverlayHost _overlay = new();
+
+    /// <summary>In the colours of the program around it; null: the console's.</summary>
+    public Func<LaneColors?>? Colors
+    {
+        init => _overlay.Colors = value;
+    }
     private readonly JitterMeter _jitter;
     private readonly Lock _latencyGate = new();
     private readonly List<double> _latencies = [];

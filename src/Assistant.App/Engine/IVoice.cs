@@ -299,8 +299,8 @@ internal interface IVoice
     /// <summary>The status bar gets the colours of the app's other windows.</summary>
     void SetAppearance(Assistant.Theme.Appearance appearance);
 
-    /// <summary>The colours of the numbers and the grid on the screen, and of nothing else.</summary>
-    void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text);
+    /// <summary>The colours of what is drawn over other apps: the numbers, the grid, and the line around what the head points at.</summary>
+    void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine);
 
     /// <summary>The status bar goes to the bottom of the screen, or back to the top.</summary>
     void PlaceBar(bool atBottom);

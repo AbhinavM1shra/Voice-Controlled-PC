@@ -90,10 +90,10 @@ public sealed class BarMemory
 
     public BarFacts Now { get; private set; } = new();
 
-    /// <summary>Another start: what the last engine said is not true of the next.</summary>
+    /// <summary>Another start: what the last engine said is not true of the next. Only the camera is on until it says that it is off.</summary>
     public void Restart()
     {
-        Now = new BarFacts { AppName = Now.AppName, Phase = Now.Phase, Why = Now.Why, TalkKey = Now.TalkKey, Lines = [.. Now.Lines.Select(l => l with { Id = 0 })] };
+        Now = new BarFacts { AppName = Now.AppName, Phase = Now.Phase, Why = Now.Why, TalkKey = Now.TalkKey, Lines = [.. Now.Lines.Select(l => l with { Id = 0 })], Camera = Now.Camera };
         (_busySince, _reply, _asleep) = (null, null, false);
     }
 
@@ -111,6 +111,7 @@ public sealed class BarMemory
             case NumbersAre numbers: Now = Now with { Numbers = numbers.Shown }; break;
             case ListensOnce once: Now = Now with { Smiled = once.IsOpen }; break;
             case CameraIs camera: Now = Now with { Camera = camera }; break;
+            case GestureDid: break; // it has a message of its own
             case Steps steps: Now = Now with { Steps = steps.Done < steps.Titles.Count ? steps : null }; break;
             case UtteranceStarted: Now = Now with { News = null, HintIsNews = false, Heard = "", InVain = null }; break;
             case TranscriptFinal final:

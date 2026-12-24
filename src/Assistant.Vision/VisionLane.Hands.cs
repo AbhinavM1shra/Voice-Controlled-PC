@@ -100,6 +100,7 @@ public sealed partial class VisionLane
                 return;
             case HandAction.Stop:
                 _head?.ShowLabel("Stop");
+                Tell(e.Gesture, "stop");
                 if (PublishNow is { } now2 && GestureIntents.ForHand(e, Pointer(), null, now) is { } stop)
                     _ = PublishHandAsync(e, stop, "open palm: stop", now2);
                 return;
@@ -298,6 +299,7 @@ public sealed partial class VisionLane
         try
         {
             result = await publish(intent, line).ConfigureAwait(false);
+            if (result?.Status is ActionStatus.Done or ActionStatus.Already) Tell(e.Gesture, e.ActionWire);
         }
         catch (Exception x) when (x is not OutOfMemoryException)
         {
@@ -339,6 +341,7 @@ public sealed partial class VisionLane
         try
         {
             result = await publish(intent, line).ConfigureAwait(false);
+            if (result?.Status == ActionStatus.Done && e.Action != HandAction.Stop) Tell(e.Gesture, e.ActionWire);
         }
         catch (Exception x) when (x is not OutOfMemoryException)
         {
@@ -361,6 +364,7 @@ public sealed partial class VisionLane
                 GestureAnswer.Risky => GestureSuppressed.RiskyQuestion,
                 _ => null,
             };
+            if (reason != GestureSuppressed.NoQuestion) Tell(e.Gesture, reason == GestureSuppressed.RiskyQuestion ? "not_enough" : e.ActionWire);
         }
         catch (Exception x) when (x is not OutOfMemoryException)
         {

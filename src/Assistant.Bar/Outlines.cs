@@ -9,8 +9,8 @@ namespace Assistant.Bar;
 /// <summary>A blue line around a control of another app. Every click goes through it, also through its middle.</summary>
 internal sealed class OutlineWindow : Window
 {
-    /// <summary>From the control to the outer edge, in the design's pixels: 5 free, a line of 3 and a halo of 4.</summary>
-    internal const double Around = 12;
+    /// <summary>From the control to the outer edge, in the design's pixels: a halo of 4 and a line of 3, and then 5 free around the button of a question, or 1 around what can be chosen.</summary>
+    internal const double Around = 12, Near = 8;
 
     public OutlineWindow(ResourceDictionary look)
     {
@@ -34,13 +34,13 @@ internal sealed class OutlineWindow : Window
     }
 
     /// <summary>Around this place on the screen, whichever screen that is.</summary>
-    public void Put(OnScreen place)
+    public void Put(OnScreen place, double around)
     {
         var scale = Native.ScaleAt(place.X + place.Width / 2, place.Y + place.Height / 2);
-        var around = (int)Math.Round(Around * scale);
+        var wide = (int)Math.Round(around * scale);
         var handle = new WindowInteropHelper(this).EnsureHandle();
         Show();
-        Native.Place(handle, place.X - around, place.Y - around, place.Width + 2 * around, place.Height + 2 * around);
+        Native.Place(handle, place.X - wide, place.Y - wide, place.Width + 2 * wide, place.Height + 2 * wide);
     }
 }
 
@@ -77,7 +77,7 @@ internal sealed class Outlines : IDisposable
     internal IReadOnlyList<OutlineWindow> Windows => _windows;
 
     /// <summary>False: the place is not one to draw at any more.</summary>
-    public bool Show(IReadOnlyList<OnScreen> places)
+    public bool Show(IReadOnlyList<OnScreen> places, double around = OutlineWindow.Around)
     {
         if (places.Count == 0)
         {
@@ -95,7 +95,7 @@ internal sealed class Outlines : IDisposable
         while (_windows.Count < places.Count) _windows.Add(new OutlineWindow(_look));
         for (var i = 0; i < _windows.Count; i++)
         {
-            if (i < places.Count) _windows[i].Put(places[i]);
+            if (i < places.Count) _windows[i].Put(places[i], around);
             else _windows[i].Hide();
         }
         _watch.Start();

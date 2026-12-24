@@ -72,7 +72,7 @@ public static class BarScenes
         ["commands/08-what-it-heard"] = app => On(Bar("Pointer over it", app), (480, 88, Heard(app))),
         ["commands/09-doing-several-steps"] = app => On(Bar("Doing steps", app)),
         ["commands/10-asking-when-a-step-is-risky"] = app => On(Bar(Asking("email that I’m running late")), (520, 88, Question(ThreeSteps))),
-        ["commands/11-asking-which-one"] = app => On(Bar("Which one", app), Line(380, 140, 56, 24), Line(460, 140, 56, 24)),
+        ["commands/11-asking-which-one"] = app => On(Bar("Which one", app), Line(376, 136, 64, 32, OutlineWindow.Near), Line(456, 136, 64, 32, OutlineWindow.Near)),
         ["commands/13-did-you-mean"] = app => On(Bar(Asking("bowled that")), (520, 88, Question(DidYouMean))),
         ["commands/14-the-app-asks-a-question"] = app => On(Bar("App question", app)),
         ["commands/15-change-the-volume"] = app => On(Bar("Volume", app)),
@@ -85,6 +85,17 @@ public static class BarScenes
         ["every-start/02-ready-no-questions"] = app => On(Bar("Ready", app)),
         ["every-start/03-only-asks-about-what-changed"] = app => On(Bar("Microphone changed", app), (500, 88, MicrophoneGone())),
         ["every-start/05-opened-twice-by-mistake"] = app => On(Bar("Already open", app)),
+        ["face-and-hands/08-pointing-at-a-button"] = app => On(Bar("Pointing", app), Light()),
+        ["face-and-hands/09-say-click-this"] = app => On(Bar(new BarLook("Clicked Edit", "Heard “click this”", BarSign.Success, "Icon.CheckCircleFilled")), Line(216, 136, 64, 32, OutlineWindow.Near)),
+        ["face-and-hands/10-smile-to-talk"] = app => On(Bar("Smiled", app), Light(), Gesture(600, 600, "smile", "listen")),
+        ["face-and-hands/11-point-to-scroll"] = app => On(Bar("Pointing", app), Light(), Gesture(600, 600, "finger_wag", "scroll_down")),
+        ["face-and-hands/12-swipe-to-change-app"] = app => On(Bar("Pointing", app), Light(), Gesture(600, 720, "three_finger_swipe", "next_app", app: "Mail")),
+        ["face-and-hands/13-thumbs-up-for-yes"] = app => On(Bar(Asking("close this window")), Light(), Gesture(1064, 72, "thumbs_up", "yes"), (912, 128, Question(Closing, thumbs: true))),
+        ["face-and-hands/14-risky-needs-your-voice"] = app => On(Bar("Say yes", app), Line(760, 146, 96, 36), Light(), Gesture(984, 72, "thumbs_up", "not_enough"), (912, 128, Question(Send, isOutlined: false))),
+        ["face-and-hands/15-thumbs-up-for-louder"] = app => On(Bar(new BarLook("Volume is 60%", "You gave a thumbs up", BarSign.Success, "Icon.Speaker")), Light(), Gesture(600, 600, "thumbs_up", "volume_up", setting: "Volume is 60%")),
+        ["face-and-hands/16-gestures-wait-while-you-talk"] = app => On(Bar("Gestures waiting", app), Light()),
+        ["face-and-hands/17-two-people-in-view"] = app => On(Bar("Two people", app), Light()),
+        ["face-and-hands/19-camera-turned-itself-off"] = app => On(Bar("Camera off", app)),
         ["every-start/07-paused"] = app => On(Bar("Paused", app)),
     };
 
@@ -99,22 +110,33 @@ public static class BarScenes
 
     private static Asks DoOrType => new(T0, 1, 1, AskWhy.DoOrType, "Start numbered list", Ten) { Heard = "start a new numbered list", Learns = true };
 
-    private static QuestionCard Question(Asks asks)
+    private static QuestionCard Question(Asks asks, bool thumbs = false, bool isOutlined = true)
     {
         var card = new QuestionCard();
-        card.Show(QuestionWords.Of(asks, isOutlined: true));
+        card.Show(QuestionWords.Of(asks, isOutlined), thumbs);
         // The design's moment: 6 seconds and a bit are left.
         card.ShowTime(TimeSpan.FromSeconds(6), Ten);
         return card;
     }
 
     /// <summary>The blue line around a button of another app.</summary>
-    private static (double, double, FrameworkElement) Line(double x, double y, double width, double height)
+    private static (double, double, FrameworkElement) Line(double x, double y, double width, double height, double around = OutlineWindow.Around)
     {
         var line = OutlineWindow.Draw();
-        (line.Width, line.Height) = (width + 2 * OutlineWindow.Around, height + 2 * OutlineWindow.Around);
-        return (x - OutlineWindow.Around, y - OutlineWindow.Around, line);
+        (line.Width, line.Height) = (width + 2 * around, height + 2 * around);
+        return (x - around, y - around, line);
     }
+
+    private static (double, double, FrameworkElement) Light() => (1296, 32, new CameraLight());
+
+    private static (double, double, FrameworkElement) Gesture(double x, double y, string gesture, string action, string app = "", string setting = "")
+    {
+        var message = new GestureMessage();
+        message.Show(GestureWords.Of(new GestureDid(T0, gesture, action), app, setting)!);
+        return (x, y, message);
+    }
+
+    private static Asks Closing => new(T0, 1, 1, AskWhy.CloseWindow, "Close Notepad", Ten) { App = "Notepad", Heard = "close notepad" };
 
     private static NoteCard MicrophoneGone()
     {

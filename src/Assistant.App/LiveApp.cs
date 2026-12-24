@@ -46,7 +46,7 @@ internal sealed class LiveApp
         State.PropertyChanged += (_, _) => ShowState();
         ShowState();
         Colors.Changed += OnColorsChanged;
-        ColourNumbers();
+        ColourOverlay();
         _wake = new WakeWatch(_voice.WokeUp);
         Application.Current.DispatcherUnhandledException += OnWindowError;
         Application.Current.SessionEnding += OnWindowsEnds;
@@ -417,11 +417,16 @@ internal sealed class LiveApp
     private void OnColorsChanged(object? sender, EventArgs e)
     {
         _tray.Draw();
-        ColourNumbers();
+        ColourOverlay();
     }
 
-    /// <summary>The numbers on the screen have the colours of our windows. The engine draws them.</summary>
-    private void ColourNumbers() => _voice.SetNumbers(((SolidColorBrush)Application.Current.FindResource("Brush.Overlay.Line")).Color, ((SolidColorBrush)Application.Current.FindResource("Brush.Overlay.OnLine")).Color);
+    /// <summary>What the engine draws over other apps, such as the numbers, has the colours of our windows.</summary>
+    private void ColourOverlay()
+    {
+        _voice.SetOverlay(Colour("Brush.Overlay.Line"), Colour("Brush.Overlay.Halo"), Colour("Brush.Overlay.OnLine"));
+
+        static Color Colour(string name) => ((SolidColorBrush)Application.Current.FindResource(name)).Color;
+    }
 
     private void ShowState()
     {

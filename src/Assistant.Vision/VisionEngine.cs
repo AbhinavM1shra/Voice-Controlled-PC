@@ -90,7 +90,7 @@ public sealed class VisionEngine : IAsyncDisposable
 
     public event Action? CameraChanged;
 
-    private void SetCamera(bool open)
+    internal void SetCamera(bool open)
     {
         if (IsCameraOpen == open) return;
         IsCameraOpen = open;

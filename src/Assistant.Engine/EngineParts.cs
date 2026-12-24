@@ -86,8 +86,8 @@ internal sealed class EngineParts
         started.Add("model client", assist as IDisposable);
         started.Starting = EngineProblemKind.Other;
         var windows = started.Add("windows", new WindowsPlatform(host: program));
-        if (engine.Host.Numbers is { } numbers)
-            windows.Overlay.Look = () => numbers() is { } look ? new NumbersLook(System.Drawing.Color.FromArgb(unchecked((int)look.Fill)), System.Drawing.Color.FromArgb(unchecked((int)look.Text)), look.Font) : null;
+        if (engine.Host.Overlay is { } overlay)
+            windows.Overlay.Look = () => overlay() is { } look ? new NumbersLook(System.Drawing.Color.FromArgb(unchecked((int)look.Line)), System.Drawing.Color.FromArgb(unchecked((int)look.OnLine)), look.NumberFont) : null;
         var screen = new LiveScreenModel(windows, clock);
         var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
         var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
@@ -227,9 +227,16 @@ internal sealed class EngineParts
             if (feed is not null)
             {
                 listenOnce.Changed += open => feed.Fact(now => new Bar.ListensOnce(now, open));
-                vision.LookChanged += look => feed.Fact(now => new Bar.CameraIs(now, look.CameraOn, look.Gestures, look.Points, look.TwoPeople, look.Click, look.Thumbs));
-                vision.News += news => feed.Fact(now => news.Kind == Assistant.Vision.LaneNewsKind.ThumbTooEarly ? new Bar.ThumbNotTaken(now, TooEarly: true) : new Bar.CameraWentOff(now, news.Minutes, news.Why));
+                vision.News += news => feed.Fact(now => news.Kind switch
+                {
+                    Assistant.Vision.LaneNewsKind.Gesture => new Bar.GestureDid(now, news.Gesture, news.Action),
+                    Assistant.Vision.LaneNewsKind.ThumbTooEarly => new Bar.ThumbNotTaken(now, TooEarly: true),
+                    _ => new Bar.CameraWentOff(now, news.Minutes, news.Why),
+                });
             }
+            // Not through the feed: the camera closes after that has ended, and "Camera on" has to be true until then.
+            if (engine.Host.Bar is { } light) vision.LookChanged += look => light.Post(new Bar.CameraIs(global::VoicePc.MonoClock.Now, look.CameraOn, look.Gestures, look.Points, look.TwoPeople, look.Click, look.Thumbs));
+            if (engine.Host.Overlay is { } drawn) vision.Colors = () => drawn() is { } look ? new Assistant.Vision.LaneColors(look.Line, look.Halo, look.OnLine) : null;
         }
         started.Add("listen once", listenOnce);
         // His close button is "Close voice control". What that ends is the host's to say.
@@ -246,6 +253,7 @@ internal sealed class EngineParts
             Answer = session.AnswerPressed,
             TypeIt = session.TypeItPressed,
             AskAgain = session.AskAgainPressed,
+            CameraOff = () => vision?.Command(Assistant.Vision.VisionCommand.CameraOff, "the bar"),
             Help = help,
             PlaysSound = length => PauseFor(speech.Activation, length),
         }) : new BarKeeper(feed, engine, async mode => new BarWindow(await FeedbackBar.StartAsync(new FeedbackBarOptions

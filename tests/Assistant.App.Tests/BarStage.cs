@@ -67,7 +67,7 @@ internal sealed class BarStage : IAsyncDisposable
 
     public BarButtons Buttons => new()
     {
-        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Undo = () => Ask("undo"), Answer = (question, yes) => Ask($"{(yes ? "yes" : "no")} to {question}"), TypeIt = question => Ask($"type {question}"), AskAgain = question => Ask($"ask {question} again"),
+        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Undo = () => Ask("undo"), Answer = (question, yes) => Ask($"{(yes ? "yes" : "no")} to {question}"), TypeIt = question => Ask($"type {question}"), AskAgain = question => Ask($"ask {question} again"), CameraOff = () => Ask("camera off"),
         Help = mode => [new HelpSection($"In {mode}", [new HelpItem("open <app>"), new HelpItem("stop", "Stops whatever it’s doing")])],
         PlaysSound = _ => true,
     };

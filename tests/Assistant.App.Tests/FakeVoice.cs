@@ -131,9 +131,9 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) => Asked.Add($"colours: {appearance}");
 
-    public (System.Windows.Media.Color Fill, System.Windows.Media.Color Text)? Numbers { get; private set; }
+    public (System.Windows.Media.Color Line, System.Windows.Media.Color Halo, System.Windows.Media.Color OnLine)? Overlay { get; private set; }
 
-    public void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text) => Numbers = (fill, text);
+    public void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine) => Overlay = (line, halo, onLine);
 
     public void PlaceBar(bool atBottom) => Asked.Add(atBottom ? "bar at the bottom" : "bar at the top");
 

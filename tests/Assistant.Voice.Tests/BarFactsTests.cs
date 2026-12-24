@@ -41,7 +41,8 @@ public class BarFactsTests
         Assert.Equal((DidKind.Volume, "Volume is 50%"), Short(Of(Make(IntentAction.SystemSet), ActionStatus.Done, say: Value("volume", "50%"))));
         Assert.Equal((DidKind.Volume, "Sound is off"), Short(Of(Make(IntentAction.SystemSet), ActionStatus.Done, say: Value("mute", "on"))));
         Assert.Equal((DidKind.Done, "Dark mode is on"), Short(Of(Make(IntentAction.SystemSet), ActionStatus.Done, say: Value("dark_mode", "on"))));
-        Assert.Equal("You showed your thumb", Of(Make(IntentAction.SystemSet, source: IntentSource.VisionGesture), ActionStatus.Done, say: Value("volume", "60%"))!.Why);
+        Assert.Equal("You gave a thumbs up", Of(Make(IntentAction.SystemSet, new JsonObject { ["change"] = "+5" }, source: IntentSource.VisionGesture), ActionStatus.Done, say: Value("volume", "60%"))!.Why);
+        Assert.Equal("You gave a thumbs down", Of(Make(IntentAction.SystemSet, new JsonObject { ["change"] = "-5" }, source: IntentSource.VisionGesture), ActionStatus.Done, say: Value("volume", "50%"))!.Why);
     }
 
     [Theory]

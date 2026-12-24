@@ -134,7 +134,7 @@ public sealed partial class BarFeed
                     var what = Text(value, "property");
                     return new Did(now, id, what is "volume" or "mute" ? DidKind.Volume : DidKind.Done, SettingIs(what, Text(value, "value")))
                     {
-                        Why = intent.Source != IntentSource.VisionGesture ? "" : what == "mute" ? "You held up your little finger" : "You showed your thumb",
+                        Why = intent.Source != IntentSource.VisionGesture ? "" : what == "mute" ? "You held up your little finger" : intent.Args["change"]?.ToString().Contains('-') == true ? "You gave a thumbs down" : "You gave a thumbs up",
                     };
                 }
                 if (result.Say?.Key == SayKeys.DeletedDictation) return new Did(now, id, DidKind.Done, "Took your last words away");

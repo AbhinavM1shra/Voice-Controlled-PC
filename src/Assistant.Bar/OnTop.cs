@@ -21,7 +21,8 @@ internal class OnTopWindow : Window
     /// <param name="look">The theme's resources and colours, for all windows of the bar.</param>
     /// <param name="shadow">The shadow's name in the theme; null: none.</param>
     /// <param name="corner">How round the shadow is.</param>
-    public OnTopWindow(string name, ResourceDictionary look, string? shadow = null, double corner = 0)
+    /// <param name="clicksGoThrough">It is only for looking at.</param>
+    public OnTopWindow(string name, ResourceDictionary look, string? shadow = null, double corner = 0, bool clicksGoThrough = false)
     {
         Title = name;
         Resources = look;
@@ -38,7 +39,7 @@ internal class OnTopWindow : Window
         };
         SourceInitialized += (_, _) =>
         {
-            Native.NeverActivate(Handle, clicksGoThrough: false);
+            Native.NeverActivate(Handle, clicksGoThrough);
             HwndSource.FromHwnd(Handle)!.AddHook(OnMessage);
         };
         SizeChanged += (_, _) => Place();

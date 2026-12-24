@@ -154,6 +154,11 @@ public sealed record ListensOnce(TimeSpan Time, bool IsOpen) : BarFact(Time);
 /// <param name="Thumbs">A thumb up or down answers a question.</param>
 public sealed record CameraIs(TimeSpan Time, bool IsOn, bool Gestures, bool Points, bool TwoPeople, string Click = "", bool Thumbs = false) : BarFact(Time);
 
+/// <summary>A gesture of the face or a hand did something.</summary>
+/// <param name="Gesture">The engine's name for it: "raise_eyebrows".</param>
+/// <param name="Action">What it did, by the engine's names: "scroll_down".</param>
+public sealed record GestureDid(TimeSpan Time, string Gesture, string Action) : BarFact(Time);
+
 /// <summary>The camera went off by itself.</summary>
 /// <param name="Minutes">Nobody was there for this long; 0: another reason.</param>
 /// <param name="Why">What went wrong, otherwise.</param>

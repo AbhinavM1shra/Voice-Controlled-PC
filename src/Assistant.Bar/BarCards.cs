@@ -110,7 +110,7 @@ internal sealed class BarCards : IDisposable
         else if (list == OpenList.Heard && isBarShown) ShowList((list, facts.Lines), card => card.ShowHeard(facts.Lines, facts.AppName));
         else Hide();
         // "Which one?" has no card: what it is about gets its line all the same.
-        if (facts.Question is null) _outlines.Show(facts.News is WhichOne { Places: var places } ? places : []);
+        if (facts.Question is null) _outlines.Show(facts.News is WhichOne { Places: var places } ? places : [], OutlineWindow.Near);
     }
 
     /// <summary>After the bar has moved, or the screen is another one.</summary>

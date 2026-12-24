@@ -19,8 +19,21 @@ public enum LaneNewsKind
 
     /// <summary>A thumb was already up when the question came, so it is no answer to it.</summary>
     ThumbTooEarly,
+
+    /// <summary>A gesture did something: <see cref="LaneNews.Gesture"/> and <see cref="LaneNews.Action"/>.</summary>
+    Gesture,
 }
 
 /// <summary>Something that happened in the lane, for a program that shows it in words of its own. It comes right after the lane's own line about it.</summary>
 /// <param name="Why">What went wrong.</param>
-public sealed record LaneNews(LaneNewsKind Kind, string Why = "", double Minutes = 0);
+public sealed record LaneNews(LaneNewsKind Kind, string Why = "", double Minutes = 0)
+{
+    public string Gesture { get; init; } = "";
+
+    public string Action { get; init; } = "";
+}
+
+/// <summary>How a program wants what the lane draws on the screen: the line around what the head points at, the ring for clicking by holding still, and the dots of the calibration.</summary>
+/// <param name="Line">As 0xAARRGGBB, like the others.</param>
+/// <param name="Halo">Around the line, and the part of the ring that is still empty.</param>
+public sealed record LaneColors(uint Line, uint Halo, uint OnLine);

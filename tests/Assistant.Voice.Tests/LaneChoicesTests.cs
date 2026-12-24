@@ -108,6 +108,54 @@ public sealed class LaneChoicesTests : IAsyncLifetime
         string Done() => _done.Count == 0 ? "nothing" : string.Join(", ", _done.Select(i => $"{i.Action} {i.Args.ToJsonString()}").Distinct());
     }
 
+    /// <summary>Stage 6 of the new UI: the program around it says what each gesture has done, and when more than one person is there.</summary>
+    [Fact]
+    public async Task What_each_gesture_did_is_told_and_what_the_camera_sees()
+    {
+        var lane = Start(Only([.. All.Keys]));
+        var told = new List<LaneNews>();
+        var looks = new List<LaneLook>();
+        lane.News += news => { lock (told) told.Add(news); };
+        lane.LookChanged += looks.Add;
+        lane.Publish = (intent, _) => Task.FromResult<ActionResult?>(Done(intent));
+        lane.ListenOnce = () => true;
+        foreach (var (name, (face, hand, _)) in All)
+        {
+            lock (told) told.Clear();
+            Show(lane, face, hand);
+            for (var i = 0; i < 200 && Count() == 0; i++) await Task.Delay(5);
+            lock (told) Assert.True(told.Any(n => n is { Kind: LaneNewsKind.Gesture, Action.Length: > 0, Gesture.Length: > 0 }), name);
+        }
+        int Count() { lock (told) return told.Count; }
+
+        // The camera is open: nobody opens one here.
+        lane.Engine!.SetCamera(true);
+        Assert.Equal(new LaneLook(true, true, false, false, "Raise your eyebrows", true), lane.Look);
+        void Faces(int count)
+        {
+            for (var end = _clock.NowMs + 1000; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, Look(0) with { Faces = count }, null);
+        }
+        Faces(2);
+        Assert.True(lane.Look.TwoPeople);
+        Faces(1);
+        Assert.False(lane.Look.TwoPeople);
+        // One picture with somebody at the door is no news.
+        var before = looks.Count;
+        Feed(lane, Look(0) with { Faces = 2 }, null);
+        Faces(1);
+        Assert.Equal(before, looks.Count);
+        lane.Command(VisionCommand.GesturesOff, "test");
+        Assert.Equal((false, ""), (lane.Look.Gestures, lane.Look.Click));
+        lane.Engine!.SetCamera(false);
+        Assert.False(lane.Look.CameraOn);
+    }
+
+    private static ActionResult Done(Intent intent) => new()
+    {
+        TMs = 0, IntentId = intent.IntentId, UtteranceId = intent.UtteranceId, SnapshotId = 0, Action = intent.Action, Target = null, Status = ActionStatus.Done, Verified = null, Method = ExecMethod.None,
+        StateBefore = null, StateAfter = null, Error = null, Sensitive = false, Say = null, Undo = null, ExecMs = 0, VerifyMs = 0,
+    };
+
     [Fact]
     public void In_the_app_six_are_on_at_first_and_in_the_console_all()
     {

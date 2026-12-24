@@ -1,0 +1,34 @@
+<UserControl x:Class="Assistant.Bar.CameraLight"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Focusable="False" UseLayoutRounding="True">
+  <!-- "Camera on" at the top right for as long as the camera runs: design/ui-v8/face-and-hands/08. A click offers to turn it off. -->
+  <t:Stack Gap="8">
+    <Button x:Name="Light" HorizontalAlignment="Right" Focusable="False" Click="OnLight" AutomationProperties.Name="Camera on" AutomationProperties.HelpText="Shows how to turn it off">
+      <Button.Template>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Grid SnapsToDevicePixels="True" Height="28">
+            <Border Background="{DynamicResource Brush.Surface.Bar}" CornerRadius="14" />
+            <Border x:Name="Over" Background="{DynamicResource Brush.Text.Primary}" CornerRadius="14" Opacity="0" />
+            <Border BorderBrush="{DynamicResource Brush.Border.Low}" BorderThickness="1" CornerRadius="14" />
+            <t:Stack Orientation="Horizontal" Gap="8" Centre="True" Margin="12,6">
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Status.Error}" />
+              <TextBlock Style="{DynamicResource Text.Helper}" Text="Camera on" />
+            </t:Stack>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Button.Template>
+    </Button>
+    <Grid x:Name="Offer" HorizontalAlignment="Right" Visibility="Collapsed" SnapsToDevicePixels="True">
+      <Border Background="{DynamicResource Brush.Surface.Container}" CornerRadius="24" />
+      <Border BorderBrush="{DynamicResource Brush.Border.Low}" BorderThickness="1" CornerRadius="24" />
+      <Button x:Name="Off" Style="{DynamicResource Button.SecondarySmall}" Margin="8" Focusable="False" Content="Turn the camera off" Click="OnOff" />
+    </Grid>
+  </t:Stack>
+</UserControl>

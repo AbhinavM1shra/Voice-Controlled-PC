@@ -34,6 +34,9 @@ public sealed record BarButtons
     /// <summary>Ask that question once more.</summary>
     public Action<int> AskAgain { get; init; } = _ => { };
 
+    /// <summary>What "camera off" does.</summary>
+    public Action CameraOff { get; init; } = () => { };
+
     /// <summary>What can be said in a mode. Called on the bar's thread: a list that is ready.</summary>
     public Func<RecognitionMode, IReadOnlyList<HelpSection>>? Help { get; init; }
 

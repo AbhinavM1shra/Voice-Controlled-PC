@@ -24,6 +24,8 @@ public class BarSceneTests
         // It knows the button and the app, and not that it is an email.
         ["Send this email?"] = "Send this?",
         ["The email wasn’t sent"] = "Send wasn’t clicked",
+        // Whether the notes are saved is not known.
+        ["Your notes are saved."] = "This closes the window in front.",
         // The microphone by its name: it need not be a headset.
         ["Your headset isn’t connected"] = "“Headset” isn’t connected",
         ["Wait for headset"] = "Wait for it",
@@ -84,12 +86,23 @@ public class BarSceneTests
         var all = LayoutFile.Read(name);
         var ours = new List<LayoutItem>();
         var isOurs = false;
+        var inThumbs = false;
         foreach (var item in all)
         {
             if (item.Depth == 0) continue;
+            // The engine draws the ring for holding still (OverlayLookTests).
+            if (item.Name.StartsWith("Hold still", StringComparison.Ordinal)) continue;
+            // On two screens the design leaves out the time that every question here has: then the card is higher, and the thumbs are further down.
+            if (name is "face-and-hands/13-thumbs-up-for-yes" or "face-and-hands/14-risky-needs-your-voice")
+            {
+                inThumbs = item.Name == "Answer with your hand" || inThumbs && item.Depth > 2;
+                if (inThumbs || item.Name == "Question") continue;
+            }
             if (item.Depth == 1) isOurs = !item.Name.StartsWith("App / ", StringComparison.Ordinal) && item.Name is not ("Taskbar" or "Notepad question" or "Icon menu" or "File being moved"
                 // A second message near the clock that says "ready", next to a bar that says it: not in the brief of this stage.
                 or "Ready message");
+            // Its picture and words are compared, and the box is as wide as they are.
+            if (item.Name == "Gesture seen") continue;
             // The name of a list is no control here. And with fewer words a button is smaller.
             if (isOurs && item.Name is not ("List" or "Button / Wait for headset")) ours.Add(InOurWords(item));
         }

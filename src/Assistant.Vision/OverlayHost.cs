@@ -45,6 +45,9 @@ public sealed class OverlayHost : IDisposable
     private nint _calibration;
     private bool _disposed;
 
+    /// <summary>The colours of the program around it, asked for each time something is drawn; null: the console's look, with the camera dot and the gestures' names.</summary>
+    public Func<LaneColors?>? Colors { get; set; }
+
     public OverlayHost()
     {
         var ready = new ManualResetEventSlim();
@@ -130,6 +133,9 @@ public sealed class OverlayHost : IDisposable
 
     private void Draw(OverlayState state)
     {
+        // The program around it says itself that the camera is on, and what a gesture did. What the calibration asks for stays.
+        var colors = Colors?.Invoke();
+        if (colors is not null) state = state with { Camera = null, Label = state.LabelUntilMs == long.MaxValue ? state.Label : null };
         var last = _drawn;
         _drawn = state;
         var now = Environment.TickCount64;
@@ -144,17 +150,19 @@ public sealed class OverlayHost : IDisposable
         if (key != _pointerKey)
         {
             _pointerKey = key;
-            DrawPointer(state, scale, now);
+            DrawPointer(state, scale, now, colors);
         }
         if (last?.Camera != state.Camera) DrawDot(state.Camera, scale);
-        if (last?.Calibration != state.Calibration) DrawCalibration(state.Calibration, scale);
+        if (last?.Calibration != state.Calibration) DrawCalibration(state.Calibration, scale, colors);
     }
 
     private static ScreenMonitor Primary() =>
         Displays.All().FirstOrDefault(m => m.Bounds[0] <= 0 && m.Bounds[1] <= 0 && m.Bounds[0] + m.Bounds[2] > 0 && m.Bounds[1] + m.Bounds[3] > 0)
         ?? new ScreenMonitor([0, 0, 1920, 1080], 1);
 
-    private void DrawPointer(OverlayState state, double scale, long now)
+    private static Color Of(uint color) => Color.FromArgb(unchecked((int)color));
+
+    private void DrawPointer(OverlayState state, double scale, long now, LaneColors? colors)
     {
         var label = state.Label is not null && state.LabelUntilMs > now ? state.Label : null;
         var ring = state.Cursor is not null && state.Dwell > 0.01;
@@ -184,7 +192,8 @@ public sealed class OverlayHost : IDisposable
             g.Clear(Color.Transparent);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            if (state.Target is { } r)
+            if (state.Target is { } own && colors is { } design) DrawDesign(g, new RectangleF(own[0] - area.X, own[1] - area.Y, own[2], own[3]), (float)scale, design);
+            else if (state.Target is { } r)
             {
                 using var halo = new Pen(Color.FromArgb(150, 255, 255, 255), (float)(5 * scale));
                 using var pen = new Pen(Color.FromArgb(240, 0, 120, 212), (float)(2.5 * scale));
@@ -192,7 +201,8 @@ public sealed class OverlayHost : IDisposable
                 g.DrawRectangle(halo, box.X, box.Y, box.Width, box.Height);
                 g.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
             }
-            if (ring && state.Cursor is { } p)
+            if (ring && state.Cursor is { } still && colors is { } its) DrawRing(g, new PointF(still.X - area.X, still.Y - area.Y), state.Dwell, (float)scale, its);
+            else if (ring && state.Cursor is { } p)
             {
                 var circle = new RectangleF(p.X - area.X - radius, p.Y - area.Y - radius, radius * 2, radius * 2);
                 using var back = new Pen(Color.FromArgb(120, 255, 255, 255), (float)(4 * scale));
@@ -205,13 +215,48 @@ public sealed class OverlayHost : IDisposable
                 using var font = new Font("Segoe UI Semibold", (float)(14 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
                 var size = g.MeasureString(label, font);
                 var box = new RectangleF(q.X - area.X + 16 * (float)scale, q.Y - area.Y + 16 * (float)scale, size.Width + 12 * (float)scale, size.Height + 6 * (float)scale);
-                using var fill = new SolidBrush(Color.FromArgb(230, 32, 32, 32));
-                using var text = new SolidBrush(Color.White);
+                using var fill = new SolidBrush(colors is null ? Color.FromArgb(230, 32, 32, 32) : Of(colors.Line));
+                using var text = new SolidBrush(colors is null ? Color.White : Of(colors.OnLine));
                 g.FillRectangle(fill, box);
                 g.DrawString(label, font, text, box.X + 6 * (float)scale, box.Y + 3 * (float)scale);
             }
         }
         Put(_pointer, bitmap, area.X, area.Y);
+    }
+
+    /// <summary>design/ui-v8/face-and-hands/09: a line of 3 px, 1 px away from the control, and a halo of 4 px around it.</summary>
+    internal static void DrawDesign(Graphics g, RectangleF control, float scale, LaneColors colors)
+    {
+        using var halo = new Pen(Of(colors.Halo), 4 * scale);
+        using var line = new Pen(Of(colors.Line), 3 * scale);
+        // A pen draws half to each side of its path. Without this one the paths would be in the middle of the pixels.
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        Round(g, halo, RectangleF.Inflate(control, 6 * scale, 6 * scale), 10 * scale);
+        Round(g, line, RectangleF.Inflate(control, 2.5f * scale, 2.5f * scale), 6.5f * scale);
+    }
+
+    /// <summary>design/ui-v8/face-and-hands/08: a ring of 28 px, 5 px wide, that fills clockwise from the top.</summary>
+    internal static void DrawRing(Graphics g, PointF at, double full, float scale, LaneColors colors)
+    {
+        var radius = 11.5f * scale;
+        var circle = new RectangleF(at.X - radius, at.Y - radius, 2 * radius, 2 * radius);
+        using var empty = new Pen(Of(colors.Halo), 5 * scale);
+        using var part = new Pen(Of(colors.Line), 5 * scale);
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.DrawEllipse(empty, circle);
+        g.DrawArc(part, circle, -90, (float)(360 * Math.Clamp(full, 0, 1)));
+    }
+
+    private static void Round(Graphics g, Pen pen, RectangleF r, float radius)
+    {
+        var d = Math.Min(2 * radius, Math.Min(r.Width, r.Height));
+        using var path = new GraphicsPath();
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        g.DrawPath(pen, path);
     }
 
     private void DrawDot(bool? camera, double scale)
@@ -237,7 +282,7 @@ public sealed class OverlayHost : IDisposable
         Put(_dot, bitmap, screen[0] + screen[2] - inset - size, screen[1] + inset);
     }
 
-    private void DrawCalibration(((int X, int Y) At, double Progress)? point, double scale)
+    private void DrawCalibration(((int X, int Y) At, double Progress)? point, double scale, LaneColors? colors)
     {
         if (point is not { } p)
         {
@@ -250,9 +295,9 @@ public sealed class OverlayHost : IDisposable
         {
             g.Clear(Color.Transparent);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var fill = new SolidBrush(Color.FromArgb(200, 0, 120, 212));
-            using var centre = new SolidBrush(Color.White);
-            using var arc = new Pen(Color.FromArgb(250, 255, 255, 255), (float)(4 * scale));
+            using var fill = new SolidBrush(colors is null ? Color.FromArgb(200, 0, 120, 212) : Of(colors.Line));
+            using var centre = new SolidBrush(colors is null ? Color.White : Of(colors.OnLine));
+            using var arc = new Pen(colors is null ? Color.FromArgb(250, 255, 255, 255) : Of(colors.OnLine), (float)(4 * scale));
             g.FillEllipse(fill, 4, 4, radius * 2, radius * 2);
             g.FillEllipse(centre, 4 + radius - 4, 4 + radius - 4, 8, 8);
             if (p.Progress > 0) g.DrawArc(arc, 6, 6, radius * 2 - 4, radius * 2 - 4, -90, (float)(360 * p.Progress));

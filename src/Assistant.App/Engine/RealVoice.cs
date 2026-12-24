@@ -84,7 +84,7 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._numbers, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._overlay, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             Bar = bar,
             SettingsFile = settingsFile,
@@ -103,7 +103,7 @@ internal sealed class RealVoice : IVoice
         return voice;
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostNumbers?>? numbers, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostOverlay?>? overlay, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -115,7 +115,7 @@ internal sealed class RealVoice : IVoice
         if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
         var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
-            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Numbers = numbers });
+            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Overlay = overlay });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);
@@ -190,8 +190,8 @@ internal sealed class RealVoice : IVoice
 
     public void SetAppearance(Theme.Appearance appearance) => Bar?.Change(w => w with { Appearance = appearance });
 
-    /// <summary>The numbers on the screen; null: as in the voice console. The engine asks for it each time it draws them.</summary>
-    private volatile HostNumbers? _numbers;
+    /// <summary>What is drawn over other apps; null: as in the voice console. The engine asks for it each time.</summary>
+    private volatile HostOverlay? _overlay;
     private static readonly Lazy<byte[]?> NumberFont = new(() =>
     {
         using var file = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assistant.Theme;component/Fonts/RobotoMono-Bold.ttf", UriKind.Absolute))?.Stream;
@@ -201,9 +201,9 @@ internal sealed class RealVoice : IVoice
         return bytes.ToArray();
     });
 
-    public void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text)
+    public void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine)
     {
-        _numbers = new HostNumbers(Of(fill), Of(text), NumberFont.Value);
+        _overlay = new HostOverlay(Of(line), Of(halo), Of(onLine), NumberFont.Value);
 
         static uint Of(System.Windows.Media.Color c) => (uint)(c.A << 24 | c.R << 16 | c.G << 8 | c.B);
     }

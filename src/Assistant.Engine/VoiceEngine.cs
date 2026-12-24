@@ -77,11 +77,12 @@ public sealed record WindowControl(string Name, string ControlType, string Autom
     public string? Value { get; init; }
 }
 
-/// <summary>How a program wants the numbers on the screen to look.</summary>
-/// <param name="Fill">Behind a number, as 0xAARRGGBB.</param>
-/// <param name="Text">The number.</param>
-/// <param name="Font">A .ttf file with the font for it.</param>
-public sealed record HostNumbers(uint Fill, uint Text, byte[]? Font);
+/// <summary>How a program wants what the engine draws over other apps: the numbers, the grid, the line around what the head points at and the ring for holding still.</summary>
+/// <param name="Line">Lines, and behind a number, as 0xAARRGGBB.</param>
+/// <param name="Halo">Around a line.</param>
+/// <param name="OnLine">The number.</param>
+/// <param name="NumberFont">A .ttf file with the font for it.</param>
+public sealed record HostOverlay(uint Line, uint Halo, uint OnLine, byte[]? NumberFont);
 
 /// <summary>What an engine gets from the program it runs in.</summary>
 public sealed record EngineHost
@@ -101,8 +102,8 @@ public sealed record EngineHost
     /// <summary>The program's own status bar; null: the engine opens the partner's, as in the console.</summary>
     public IHostBar? Bar { get; init; }
 
-    /// <summary>How the numbers and the grid on the screen look now, asked each time they are drawn, on a thread of theirs; null: as in the console.</summary>
-    public Func<HostNumbers?>? Numbers { get; init; }
+    /// <summary>How that looks now: asked each time something is drawn, on a thread of its own; null: as in the console.</summary>
+    public Func<HostOverlay?>? Overlay { get; init; }
 
     /// <summary>The window this program's console runs in (<see cref="OwnConsole.Capture"/>, read before anything slow); null: there is no console.</summary>
     public OwnConsole.Snapshot? Console { get; init; }

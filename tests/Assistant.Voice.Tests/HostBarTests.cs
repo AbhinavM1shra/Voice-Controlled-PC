@@ -21,7 +21,7 @@ public class HostBarTests : IBarOwner
 
     private static HostBarButtons Buttons { get; } = new()
     {
-        TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => { }, Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = (_, _) => { }, TypeIt = _ => { }, AskAgain = _ => { }, Help = _ => [], PlaysSound = _ => true,
+        TalkKey = "Right Shift", FollowsFocus = false, HandsFree = () => { }, Mode = _ => { }, Stop = () => { }, Undo = () => { }, Answer = (_, _) => { }, TypeIt = _ => { }, AskAgain = _ => { }, CameraOff = () => { }, Help = _ => [], PlaysSound = _ => true,
     };
 
     [Fact]

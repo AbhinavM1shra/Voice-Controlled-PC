@@ -78,6 +78,14 @@ public sealed partial class VisionLane : IAsyncDisposable
         History = new PointerHistory(config.Deixis.HistoryS, config.Deixis.SampleHz);
     }
 
+    /// <summary>
+    /// A program that draws this in colours of its own; null: the console's look. It also shows what a gesture did and that the camera is on, so the lane
+    /// draws neither the gesture's name nor the dot. Set it before <see cref="Start"/>; asked for each time something is drawn.
+    /// </summary>
+    public Func<LaneColors?>? Colors { get; set; }
+
+    private void Tell(string gesture, string action) => _sayQueue.Writer.TryWrite(("", false, new LaneNews(LaneNewsKind.Gesture) { Gesture = gesture, Action = action }));
+
     /// <summary>What happened, for a program that says it in its own words. After the lane's own line about it, on one thread.</summary>
     public event Action<LaneNews>? News;
 
@@ -184,7 +192,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         // Step 4: the head pointer, the overlay and dwell clicks (not with --gesture=hands: the mouse is the pointer).
         if (Flag.Head)
         {
-            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn };
+            _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, DwellOn = State.DwellOn, Colors = Colors };
             if (_choices.Steadiness is { } steadiness) _head.Steady(steadiness);
             _head.CalibrationEnded += HeadCalibrated;
             _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
@@ -514,6 +522,7 @@ public sealed partial class VisionLane : IAsyncDisposable
         try
         {
             result = await publish(intent, $"dwell click on {ControlKinds.Describe(target)}").ConfigureAwait(false);
+            if (result?.Status == ActionStatus.Done) Tell("dwell", "click");
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

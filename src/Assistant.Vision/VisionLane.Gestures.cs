@@ -136,6 +136,8 @@ public sealed partial class VisionLane
     private string? Mentioned(string seen, HandObservation? hand)
     {
         if (Flag.Choices is null) return $"Hand: {seen}";
+        // It says what a gesture did, and has no room for what one could do.
+        if (Colors is not null) return null;
         var gesture = Gestures.Of(_touchpad?.Seen ?? FingerPose.None) ?? (hand is null || hand.GestureScore < _config.Hands.MinScore ? null : Gestures.Of(hand.Gesture));
         if (gesture is null || !_choices.Allows(gesture)) return null;
         var number = seen.IndexOf(" (0.", StringComparison.Ordinal);
@@ -320,6 +322,7 @@ public sealed partial class VisionLane
             head.PointerOn = State.PointerOn;
             if (State.PointerOn) head.Recenter();
             head.ShowLabel(State.PointerOn ? "Pointer on" : "Pointer paused");
+            Tell(g.Id, State.PointerOn ? "pointer_on" : "pointer_paused");
             _log.Write(Session(VisionEvent.Change, $"gesture: {g.Id}"));
             _say(reply.Say, false);
             LogGesture(e, action, null, null);
@@ -351,8 +354,15 @@ public sealed partial class VisionLane
         try
         {
             result = await publish(intent, line).ConfigureAwait(false);
-            if (e.Gesture.Action == FaceAction.Listen && result?.Status == ActionStatus.Done && ListenOnce?.Invoke() == true)
-                _say("Listening for one sentence.", false);
+            if (e.Gesture.Action == FaceAction.Listen)
+            {
+                if (result?.Status == ActionStatus.Done && ListenOnce?.Invoke() == true)
+                {
+                    _say("Listening for one sentence.", false);
+                    Tell(e.Gesture.Id, action);
+                }
+            }
+            else if (result?.Status == ActionStatus.Done) Tell(e.Gesture.Id, action);
         }
         catch (Exception x) when (x is not OutOfMemoryException)
         {

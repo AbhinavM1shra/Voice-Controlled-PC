@@ -1,0 +1,76 @@
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Assistant.Theme;
+
+namespace Assistant.Bar;
+
+/// <summary>What a gesture has just done, with its picture. It is there for about a second, one at a time.</summary>
+public partial class GestureMessage : UserControl
+{
+    public GestureMessage() => InitializeComponent();
+
+    public void Show(GestureWords words)
+    {
+        Picture.SetResourceReference(Icon.DataProperty, words.Icon);
+        Words.Text = words.Text;
+        AutomationProperties.SetName(this, words.Text);
+    }
+}
+
+/// <summary>The words and the picture for what a gesture did.</summary>
+public sealed record GestureWords(string Icon, string Text)
+{
+    /// <param name="did">The engine's names for the gesture and for what it did.</param>
+    /// <param name="app">The app that has the keyboard now, when the gesture has changed that; empty: not yet known.</param>
+    /// <param name="setting">"Volume is 60%", when it has changed that; empty: not yet known.</param>
+    public static GestureWords? Of(GestureDid did, string app = "", string setting = "") => did.Action switch
+    {
+        "listen" => new("Icon.FaceSmile", "Listening"),
+        "click" => new(Picture(did.Gesture), "Click"),
+        "right_click" => new(Picture(did.Gesture), "Right click"),
+        "double_click" => new(Picture(did.Gesture), "Double click"),
+        "pointer_on" => new("Icon.FaceOpen", "Pointing is on"),
+        "pointer_paused" => new("Icon.FaceOpen", "Pointing is paused"),
+        "scroll_up" => new(Picture(did.Gesture), "Scrolling up"),
+        "scroll_down" => new(Picture(did.Gesture), "Scrolling down"),
+        "next_tab" => new("Icon.Hand2", "Next tab"),
+        "previous_tab" => new("Icon.Hand2", "The tab before"),
+        "next_app" => new("Icon.Hand3", app.Length > 0 ? $"Next app: {app}" : "Next app"),
+        "previous_app" => new("Icon.Hand3", app.Length > 0 ? $"The app before: {app}" : "The app before"),
+        "task_view" => new("Icon.Hand4", "All windows"),
+        "show_desktop" => new("Icon.Hand4", "The desktop"),
+        "back" => new("Icon.HandSide", "Back"),
+        "forward" => new("Icon.HandSide", "Forward"),
+        "copy" => new("Icon.HandRock", "Copied"),
+        "paste" => new("Icon.HandCall", "Pasted"),
+        "page_top" => new("Icon.Hand2", "The top of the page"),
+        "page_end" => new("Icon.Hand2", "The end of the page"),
+        "zoom_in" => new("Icon.HandL", "Zooming in"),
+        "zoom_out" => new("Icon.HandL", "Zooming out"),
+        "volume_up" => new("Icon.ThumbUp", Setting(setting, "Louder")),
+        "volume_down" => new("Icon.ThumbDown", Setting(setting, "Quieter")),
+        "mute" => new("Icon.HandLittle", Setting(setting, "Sound")),
+        "yes" => new("Icon.ThumbUp", "Yes"),
+        "no" => new("Icon.ThumbDown", "No"),
+        "not_enough" => new("Icon.ThumbUp", "Seen, but not used here"),
+        "stop" => new("Icon.Palm", "Stop"),
+        "drag_start" => new("Icon.Pinch", "Dragging"),
+        "drag_end" => new("Icon.Pinch", "Dropped"),
+        _ => null,
+    };
+
+    // "Volume is 60%" is a sentence for the bar; here it is only the thing.
+    private static string Setting(string setting, string otherwise) => setting.Length > 0 ? setting.Replace(" is ", " ", StringComparison.Ordinal) : otherwise;
+
+    private static string Picture(string gesture) => gesture switch
+    {
+        "raise_eyebrows" => "Icon.FaceBrows",
+        "double_blink" => "Icon.FaceBlink",
+        "mouth_left" => "Icon.FaceLeft",
+        "mouth_right" => "Icon.FaceRight",
+        "pinch" => "Icon.Pinch",
+        "dwell" => "Icon.Touch",
+        _ when gesture.StartsWith("tilt", StringComparison.Ordinal) => "Icon.FaceTilt",
+        _ => "Icon.Hand1",
+    };
+}

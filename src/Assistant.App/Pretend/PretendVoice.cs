@@ -91,7 +91,7 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) { }
 
-    public void SetNumbers(System.Windows.Media.Color fill, System.Windows.Media.Color text) { }
+    public void SetOverlay(System.Windows.Media.Color line, System.Windows.Media.Color halo, System.Windows.Media.Color onLine) { }
 
     public void PlaceBar(bool atBottom) { }
 
