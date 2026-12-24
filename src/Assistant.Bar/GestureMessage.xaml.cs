@@ -4,7 +4,7 @@ using Assistant.Theme;
 
 namespace Assistant.Bar;
 
-/// <summary>What a gesture has just done, with its picture. It is there for about a second, one at a time.</summary>
+/// <summary>What a gesture has just done, with its picture. It is there for about a second, one at a time. A sentence stays longer (<see cref="SmallNote"/>).</summary>
 public partial class GestureMessage : UserControl
 {
     public GestureMessage() => InitializeComponent();
@@ -57,6 +57,12 @@ public sealed record GestureWords(string Icon, string Text)
         "drag_start" => new("Icon.Pinch", "Dragging"),
         "drag_end" => new("Icon.Pinch", "Dropped"),
         _ => null,
+    };
+
+    public static GestureWords Of(SmallNote note) => note.Kind switch
+    {
+        SmallNoteKind.NothingToClick => new("Icon.Touch", "Nothing to click here. Say “click here” to click this spot."),
+        _ => new("Icon.InfoFilled", $"{note.Gesture} is off. Turn it on in Change gestures."),
     };
 
     // "Volume is 60%" is a sentence for the bar; here it is only the thing.

@@ -36,6 +36,7 @@ internal sealed class BarControl
     private readonly OnTopWindow _gesture;
     private readonly GestureMessage _message = new();
     private GestureDid? _did;
+    private SmallNote? _note;
     private TimeSpan _didUntil;
     private OpenList _open;
     private readonly Sounds _sounds = new();
@@ -67,7 +68,7 @@ internal sealed class BarControl
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) =>
         {
             var now = MonoClock.Now;
-            if (_did is not null && now >= _didUntil) ShowGesture(null);
+            if ((_did is not null || _note is not null) && now >= _didUntil) ShowGesture(null);
             var asked = Facts.Question;
             var changed = _model.Tick(now) | _memory.Tick(now);
             // His sentence goes with our card, and not a moment later.
@@ -162,17 +163,28 @@ internal sealed class BarControl
         return new Point((room.Width - size.Width) / 2, _wishes.AtBottom ? room.Height - FromEdge - size.Height : FromEdge);
     }
 
-    /// <summary>Low on the screen, above a bar that is at the bottom.</summary>
+    /// <summary>Low on the screen, above a bar that is at the bottom; or next to the place that it is about.</summary>
     private Point PlaceMessage(Size size)
     {
         var room = MainScreen.Now.Room;
+        if (_note?.At is { } place)
+        {
+            const double free = 28; // below the pointer and the ring around it
+            var at = MainScreen.Now.FromPixels(place.X, place.Y, 0, 0);
+            // On another screen it stays where it always is.
+            if (new Rect(room).Contains(at))
+            {
+                var y = at.Y + free + size.Height + FromEdge <= room.Height ? at.Y + free : at.Y - free - size.Height;
+                return new Point(Math.Clamp(at.X - size.Width / 2, FromEdge, Math.Max(FromEdge, room.Width - FromEdge - size.Width)), Math.Max(FromEdge, y));
+            }
+        }
         return new Point((room.Width - size.Width) / 2, room.Height - FromEdge - CardSpot.Bar.Height - 2 * FromEdge - size.Height);
     }
 
     /// <summary>A gesture did something; null: that was a second ago.</summary>
     private void ShowGesture(GestureDid? did)
     {
-        _did = did;
+        (_did, _note) = (did, null);
         // The app that came in front and the new volume are only known a moment later.
         var words = did is null ? null : GestureWords.Of(did, Facts.App.Length > 0 && _frontSince >= did.Time ? Facts.App : "", Facts.News is Did { Kind: DidKind.Volume } set && set.Time >= did.Time - TimeSpan.FromSeconds(1) ? set.Words : "");
         if (words is null)
@@ -180,6 +192,11 @@ internal sealed class BarControl
             _gesture.Show(false);
             return;
         }
+        ShowMessage(words);
+    }
+
+    private void ShowMessage(GestureWords words)
+    {
         _message.Show(words);
         _gesture.Show(true);
         _gesture.UpdateLayout();
@@ -243,6 +260,14 @@ internal sealed class BarControl
                 {
                     _didUntil = now + TimeSpan.FromSeconds(1.1);
                     ShowGesture(gesture);
+                }
+                else if (e is SmallNote note)
+                {
+                    _didUntil = now + TimeSpan.FromSeconds(3);
+                    (_did, _note) = (null, note);
+                    ShowMessage(GestureWords.Of(note));
+                    // The other one comes with a line for the bar, which is read aloud already.
+                    if (note.Kind == SmallNoteKind.GestureIsOff) _speaker.Say(GestureWords.Of(note).Text, false);
                 }
                 else if (_did is { } shown && e is InFront or Did) ShowGesture(shown);
                 break;

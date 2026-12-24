@@ -91,6 +91,46 @@ public class BarCameraTests
         Assert.InRange(watch.ElapsedMilliseconds, 0, 2500);
     }
 
+    /// <summary>"Click this", and nothing is there: Krish thought that nobody was listening (24 Dec 2026). The bar can be hidden, and he looks at the pointer.</summary>
+    [Fact]
+    public async Task Nothing_to_click_is_said_next_to_the_pointer_also_without_the_bar()
+    {
+        const string words = "Nothing to click here. Say “click here” to click this spot.";
+        await using var stage = new BarStage(new BarWishes { AppName = AppInfo.Name, IsShown = false, Phase = BarPhase.Running });
+        stage.Connect();
+        var screen = MainScreen.Now;
+        foreach (var (x, y) in ((double, double)[])[(0.5, 0.4), (0.01, 0.01), (0.99, 0.99), (0.5, 0.99)])
+        {
+            var at = screen.ToPixels(new Point(screen.Room.Width * x, screen.Room.Height * y));
+            stage.Bar.Post(new SmallNote(MonoClock.Now, SmallNoteKind.NothingToClick) { At = at });
+            Assert.Equal(words, Message(stage));
+            var place = Place();
+            var pointer = screen.FromPixels(at.X, at.Y, 0, 0).TopLeft;
+            Assert.True(new Rect(screen.Room).Contains(place), $"{place} at {pointer}");
+            Assert.False(place.Contains(pointer));
+            Assert.InRange(Math.Max(pointer.Y - place.Bottom, place.Top - pointer.Y), 20, 40);
+            Assert.InRange(pointer.X, place.Left - 20, place.Right + 20);
+        }
+        Assert.False(stage.Bar.IsShown);
+        // It takes neither the click that he may make now, nor the keyboard.
+        Assert.True(stage.See(c => c.Windows.Single(w => w.Title.EndsWith("gesture", StringComparison.Ordinal)) is var w && (GetWindowLongPtrW(new WindowInteropHelper(w).Handle, -20) & 0x08000020) == 0x08000020));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await BarStage.Until(() => Message(stage).Length == 0);
+        Assert.InRange(watch.ElapsedMilliseconds, 2000, 5000);
+
+        // What a gesture does comes where it always does, and at once.
+        stage.Bar.Post(new SmallNote(MonoClock.Now, SmallNoteKind.NothingToClick) { At = screen.ToPixels(new Point(screen.Room.Width / 2, 200)) });
+        stage.Bar.Post(new GestureDid(MonoClock.Now, "finger_wag", "scroll_down"));
+        Assert.Equal("Scrolling down", Message(stage));
+        Assert.True(Place().Top > screen.Room.Height / 2);
+        // On another screen, or when nobody knows where the pointer is, too.
+        stage.Bar.Post(new SmallNote(MonoClock.Now, SmallNoteKind.NothingToClick) { At = (-5000, 200) });
+        Assert.Equal(words, Message(stage));
+        Assert.True(Place().Top > screen.Room.Height / 2);
+
+        Rect Place() => stage.See(c => ((OnTopWindow)c.Windows.Single(w => w.Title.EndsWith("gesture", StringComparison.Ordinal))).OnScreen);
+    }
+
     /// <summary>All that the engine can say has words and a picture.</summary>
     [Fact]
     public void Every_gesture_has_words_and_a_picture() => Wpf.Run(() =>

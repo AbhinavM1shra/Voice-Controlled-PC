@@ -446,7 +446,12 @@ public sealed partial class VisionLane : IAsyncDisposable
                 read.WaitForRead(TimeSpan.FromMilliseconds(800));
                 samples = [.. samples.Select(s => s with { Control = read.At(s.X, s.Y) })];
             }
-            outcomes.Add(DeixisResolver.Resolve(word, samples, _config.Deixis, _live is null ? null : _live.IsVisible));
+            outcomes.Add(DeixisResolver.Resolve(word, samples, _config.Deixis, _live is null ? null : _live.IsVisible, PointsOnly || _live is not { } live ? null : () =>
+            {
+                live.Changed();
+                live.WaitForRead(TimeSpan.FromMilliseconds(800));
+                return live.At;
+            }));
         }
         return DeixisPlanner.Plan(request, outcomes, speech, snapshot, nextId, _clock.NowMs, _config.Deixis.MinShare,
             _live is null ? null : _live.WindowUnder);

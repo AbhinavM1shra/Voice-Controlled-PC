@@ -160,6 +160,23 @@ public sealed record CameraIs(TimeSpan Time, bool IsOn, bool Gestures, bool Poin
 /// <param name="Action">What it did, by the engine's names: "scroll_down".</param>
 public sealed record GestureDid(TimeSpan Time, string Gesture, string Action) : BarFact(Time);
 
+public enum SmallNoteKind
+{
+    /// <summary>"Click this", and nothing there can be clicked.</summary>
+    NothingToClick,
+
+    /// <summary>The camera saw a gesture that the user has switched off.</summary>
+    GestureIsOff,
+}
+
+/// <summary>A sentence for the small message of the gestures, where the user is looking. It is there for about three seconds, also while the bar is hidden.</summary>
+/// <param name="Gesture">The gesture, as the page "Change gestures" calls it: "Two fingers".</param>
+public sealed record SmallNote(TimeSpan Time, SmallNoteKind Kind, string Gesture = "") : BarFact(Time)
+{
+    /// <summary>The place that it is about, in the screen's pixels: the message is next to it. Null: where the gestures' messages always are.</summary>
+    public (int X, int Y)? At { get; init; }
+}
+
 /// <summary>The camera went off by itself.</summary>
 /// <param name="Minutes">Nobody was there for this long; 0: another reason.</param>
 /// <param name="Why">What went wrong, otherwise.</param>

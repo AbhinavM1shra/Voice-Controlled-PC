@@ -221,7 +221,20 @@ public static class DeixisResolver
     public static (long From, long To) Window(DeicticWord word, DeixisConfig config) => (word.StartMs - config.BeforeWordMs, word.EndMs);
 
     /// <param name="visible">The hit test: false for a control another window covers (it is left out). Null: all are.</param>
-    public static DeixisOutcome Resolve(DeicticWord word, IReadOnlyList<PointerSample> samples, DeixisConfig config, Func<ControlRef, bool>? visible = null)
+    /// <param name="readAgain">
+    /// What the pointer was over can have been read a few seconds ago, before a page opened. So before it says that nothing was there, the window is read
+    /// once more, and the same places are looked up in that (24 Dec 2026). Null: it was read just now.
+    /// </param>
+    public static DeixisOutcome Resolve(DeicticWord word, IReadOnlyList<PointerSample> samples, DeixisConfig config, Func<ControlRef, bool>? visible = null,
+        Func<Func<int, int, ControlRef?>>? readAgain = null)
+    {
+        var outcome = Look(word, samples, config, visible);
+        if (outcome is not { Choice: DeixisChoice.None, Samples: > 0 } || readAgain is null) return outcome;
+        var at = readAgain();
+        return Look(word, [.. samples.Select(s => s with { Control = at(s.X, s.Y) })], config, visible);
+    }
+
+    private static DeixisOutcome Look(DeicticWord word, IReadOnlyList<PointerSample> samples, DeixisConfig config, Func<ControlRef, bool>? visible)
     {
         var (from, to) = Window(word, config);
         var source = samples.Count == 0 ? (PointerSource?)null : samples[^1].Source;

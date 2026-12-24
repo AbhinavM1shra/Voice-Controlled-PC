@@ -1321,6 +1321,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
     {
         foreach (var (word, outcome) in plan.Outcomes) Print($"  Vision: {Assistant.Vision.DeixisPlanner.Line(word, outcome)}");
         if (plan.Say is { } say) VisionSaid(say, warning: true);
+        // The user looks at the pointer, and not at the bar, which can also be hidden (24 Dec 2026: "nobody was listening").
+        if (plan.NothingToClick) _bar?.Fact(now => new Bar.SmallNote(now, Bar.SmallNoteKind.NothingToClick) { At = plan.At });
         return plan.Intents.Count == 0 ? [(plan.Decision, null)] : [.. plan.Intents.Select(i => (plan.Decision, (Intent?)i))];
     }
 

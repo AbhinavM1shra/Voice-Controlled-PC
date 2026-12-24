@@ -5,9 +5,16 @@ using Assistant.Contracts;
 namespace Assistant.Vision;
 
 /// <summary>What a pointing phrase becomes: intents for Block 8 (in order), or a line for the user when nothing is done.</summary>
-/// <param name="Say">Said when nothing runs ("Nothing named there..."); null otherwise.</param>
+/// <param name="Say">Said when nothing runs ("Nothing to click here..."); null otherwise.</param>
 /// <param name="Outcomes">How each pointing word was resolved, in order (for vision.deixis).</param>
-public sealed record DeixisPlan(ModeDecision Decision, IReadOnlyList<Intent> Intents, string? Say, IReadOnlyList<(DeicticWord Word, DeixisOutcome Outcome)> Outcomes);
+public sealed record DeixisPlan(ModeDecision Decision, IReadOnlyList<Intent> Intents, string? Say, IReadOnlyList<(DeicticWord Word, DeixisOutcome Outcome)> Outcomes)
+{
+    /// <summary>There was nothing to click where the pointer was. Where that is; null: the pointer was not seen.</summary>
+    public (int X, int Y)? At { get; init; }
+
+    /// <summary>The user wanted something clicked, and there was nothing: a program can say that at the pointer, too (24 Dec 2026).</summary>
+    public bool NothingToClick => Say == DeixisPlanner.NothingNamed;
+}
 
 /// <summary>A top-level window under a point, as the Windows side reads it for "close that".</summary>
 public sealed record WindowUnder(string Title, string App, bool InFront);
@@ -24,7 +31,7 @@ public static class DeixisPlanner
     /// <summary>Notches the wheel turns for "scroll here".</summary>
     public const int ScrollNotches = 3;
 
-    public const string NothingNamed = "Nothing named there. Say \"click here\" to click the spot.";
+    public const string NothingNamed = "Nothing to click here. Say “click here” to click this spot.";
 
     public static DeixisPlan Plan(DeicticRequest request, IReadOnlyList<DeixisOutcome> outcomes, SpeechResult speech, ScreenSnapshot snapshot,
         Func<int> nextId, long nowMs, double minShare, Func<int, int, WindowUnder?>? windowAt = null)
@@ -96,7 +103,7 @@ public static class DeixisPlanner
                 return Tell(options.Count == 1 ? question : $"{question} Rest the pointer on one and say it again.");
             }
             default:
-                return Tell(request.Verb == DeixisVerb.WhatIs ? "Nothing named there." : NothingNamed);
+                return request.Verb == DeixisVerb.WhatIs ? Tell("Nothing named there.") : Tell(NothingNamed) with { At = first.Point };
         }
     }
 

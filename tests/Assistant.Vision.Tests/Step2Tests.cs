@@ -227,7 +227,36 @@ public class Step2Tests
         Assert.Equal(DeixisChoice.None, plan.Outcomes[0].Outcome.Choice);
         Assert.Equal("nothing_named", plan.Outcomes[0].Outcome.Why);
         Assert.Empty(plan.Intents);
-        Assert.Equal("Nothing named there. Say \"click here\" to click the spot.", plan.Say);
+        Assert.Equal("Nothing to click here. Say “click here” to click this spot.", plan.Say);
+        Assert.True(plan.NothingToClick);
+        Assert.Equal((600, 600), plan.At);
+        Assert.False(Plan("what is this", history).NothingToClick);
+    }
+
+    /// <summary>A page has just opened, and what the camera knows is still the old one.</summary>
+    [Fact]
+    public void Before_it_says_that_nothing_is_there_it_looks_once_more()
+    {
+        var history = Track(9_000, 11_000, _ => (420, 65, null));
+        var word = Grammar.Match(Said("click this"))!.Words[0];
+        var (from, to) = DeixisResolver.Window(word, Deixis);
+        var samples = history.Between(from, to);
+        var reads = 0;
+        Func<int, int, ControlRef?> Again(ControlRef? there)
+        {
+            reads++;
+            return (x, y) => (x, y) == (420, 65) ? there : null;
+        }
+        Assert.Equal(DeixisChoice.None, DeixisResolver.Resolve(word, samples, Deixis).Choice);
+        var found = DeixisResolver.Resolve(word, samples, Deixis, readAgain: () => Again(Send));
+        Assert.Equal((DeixisChoice.Control, Send), (found.Choice, found.Control));
+        Assert.Equal("nothing_named", DeixisResolver.Resolve(word, samples, Deixis, readAgain: () => Again(null)).Why);
+        // Covered by another window is as good as not there.
+        Assert.Equal(DeixisChoice.None, DeixisResolver.Resolve(word, samples, Deixis, _ => false, () => Again(Send)).Choice);
+        Assert.Equal(3, reads);
+        // Something was there: nothing is read again.
+        Assert.Equal(DeixisChoice.Control, DeixisResolver.Resolve(word, [.. samples.Select(s => s with { Control = Send })], Deixis, readAgain: () => Again(null)).Choice);
+        Assert.Equal(3, reads);
     }
 
     [Fact]
