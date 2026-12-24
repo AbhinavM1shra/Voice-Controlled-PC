@@ -29,7 +29,7 @@ internal sealed class HomeViewModel : Observable
             var ours = Dispatcher.CurrentDispatcher;
             models.Changed += () => ours.BeginInvoke(() =>
             {
-                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton), nameof(CanSetUpFace), nameof(FaceWhyOff)]) Changed(name);
+                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton), nameof(CanSetUpFace), nameof(FaceWhyOff), nameof(NeedsFolder)]) Changed(name);
             });
             PauseOrGoOn = new RelayCommand(() =>
             {
@@ -38,6 +38,7 @@ internal sealed class HomeViewModel : Observable
                 else models.Get(getting.Model, alsoMetered: getting.Now.State == GetState.Metered);
             });
         }
+        GetFromFolder = new RelayCommand(() => _ = GetFromFolderAsync());
         SetUpFace = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/25-face-and-hands")));
         GoOn = new RelayCommand<DependencyObject>(from => SetUpWindow.Show(from, setUpAt("set-up/01-welcome")));
         if (setUp is not null)
@@ -68,8 +69,22 @@ internal sealed class HomeViewModel : Observable
     /// <summary>Set-up was closed before its end.</summary>
     public bool NeedsSetUp => _setUp is { Progress.IsFinished: false };
 
-    /// <summary>What went wrong with the settings, if anything did.</summary>
-    public string? Problem => _live?.Problem;
+    /// <summary>What went wrong with the settings or with the folder that was picked, if anything did.</summary>
+    public string? Problem => _live?.Problem ?? (_folderSays.Length > 0 ? _folderSays : null);
+
+    /// <summary>It can't hear without its speech model, and only a folder can have that now.</summary>
+    public bool NeedsFolder => _live is not null && _models is not null && ModelWords.NeedsFolder(_models, ModelOf.Talking);
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? GetFromFolder { get; }
+
+    private string _folderSays = "";
+
+    private async Task GetFromFolderAsync()
+    {
+        _folderSays = await ModelWords.GetFromFolderAsync(_models!, [ModelOf.Talking]);
+        Changed("");
+    }
 
     public bool HasProblem => Problem is not null;
 
@@ -303,7 +318,7 @@ internal sealed class FeaturesViewModel : Observable
     public ModelOf TalkingModel => ModelOf.Talking;
 
     /// <summary>Nothing works without it, so it can't be removed; but it can be missing.</summary>
-    public bool NeedsTalking => _isReal && _models.CanDownload && !_models.Of(ModelOf.Talking).IsHere;
+    public bool NeedsTalking => _isReal && !_models.Of(ModelOf.Talking).IsHere;
 
     public ModelOf LongerRequestsModel => Longer;
 
@@ -319,6 +334,7 @@ internal sealed class FeaturesViewModel : Observable
     public string? FaceAndHandsWhyOff => WhyOff(ModelOf.FaceAndHands);
 
     private string NameOf(ModelOf model) => !_isReal || _models.Of(model) is { IsHere: true, Getting: null } ? "Remove"
+        : ModelWords.NeedsFolder(_models, model) ? ModelWords.FromFolder
         : _models.Of(model).Getting switch
         {
             { State: GetState.Running or GetState.NoInternet } => "Pause",
@@ -331,7 +347,7 @@ internal sealed class FeaturesViewModel : Observable
     private bool CanDo(ModelOf model) => !_isReal || !_busy && WhyOff(model) is null;
 
     private string? WhyOff(ModelOf model) => !_isReal || _models.Of(model) is not { } now || now is { IsHere: true, IsOurs: true } || now.Getting is not null ? null
-        : now.IsPartOfApp ? "Comes with the app" : now.IsHere ? AddedByHand : _models.CanDownload ? null : Later.Words;
+        : now.IsPartOfApp ? "Comes with the app" : now.IsHere ? AddedByHand : null;
 
     private const string AddedByHand = "Added by hand";
 
@@ -343,6 +359,12 @@ internal sealed class FeaturesViewModel : Observable
         {
             if (!AskView.Ask(from, $"Remove {ModelWords.Name(model).ToLowerInvariant()}?", $"This frees {Size(now.Bytes)}. You can get it again at any time.", "Remove")) return;
             await BusyAsync(async () => _says[model] = await _models.RemoveAsync(model) ?? "");
+            return;
+        }
+        if (ModelWords.NeedsFolder(_models, model))
+        {
+            _says[model] = await ModelWords.GetFromFolderAsync(_models, [model]);
+            Changed("");
             return;
         }
         switch (now.Getting?.State)
@@ -361,6 +383,8 @@ internal sealed class FeaturesViewModel : Observable
 
     // Why something was not removed, until the next button.
     private readonly Dictionary<ModelOf, string> _says = [];
+
+    public string TalkingSays => _says.GetValueOrDefault(ModelOf.Talking) ?? "";
 
     public string LongerRequestsSays => _says.GetValueOrDefault(Longer) ?? "";
 
@@ -467,7 +491,7 @@ internal sealed class FeaturesViewModel : Observable
     public Switch SmartSteps => _app.SmartSteps;
 
     private string Help(string words, long? bytes, ModelOf model) => _isReal && _models.Of(model).Getting is { } getting ? ModelWords.Says(getting)
-        : _sizes is null ? words : $"{words}. {(bytes is { } size ? Size(size) : "Not on this PC")}";
+        : _sizes is null ? words : $"{words}. {(bytes is { } size ? Size(size) : _models.CanDownload ? "Not on this PC" : $"Not on this PC. {ModelWords.DownloadsLater}")}";
 
     /// <summary>As Windows shows it: "661 MB", "4.2 GB".</summary>
     internal static string Size(long bytes) => bytes < 1L << 30

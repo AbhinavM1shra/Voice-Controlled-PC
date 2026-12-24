@@ -23,6 +23,8 @@ internal sealed class PretendModels : IModels
     {
     }
 
+    public Task<string?> GetFromFolderAsync(ModelOf model, string folder) => Task.FromResult<string?>(null);
+
     public void Pause(ModelOf model)
     {
     }

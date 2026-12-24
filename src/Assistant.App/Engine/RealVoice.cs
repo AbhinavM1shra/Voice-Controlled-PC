@@ -675,7 +675,7 @@ internal sealed class RealVoice : IVoice
     private string Words(EngineProblem? problem) => problem switch
     {
         null => "",
-        { Kind: EngineProblemKind.MissingModels } when AppFolders.IsInstalled || Models.CanDownload => Models.CanDownload ? "Its speech model is not on this PC. You can get it in Features." : "Its speech model is not on this PC.",
+        { Kind: EngineProblemKind.MissingModels } when AppFolders.IsInstalled || Models.CanDownload => Models.CanDownload ? "Its speech model is not on this PC. You can get it in Features." : "Its speech model is not on this PC. You can get it from a folder, for example on a USB stick.",
         _ => problem.Text,
     };
 

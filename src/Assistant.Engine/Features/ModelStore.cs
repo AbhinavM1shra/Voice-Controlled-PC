@@ -107,18 +107,55 @@ public sealed class ModelStore : IAsyncDisposable
         static long Length(string path) => new FileInfo(path) is { Exists: true } file ? file.Length : 0;
     }
 
+    /// <summary>
+    /// Copies a version from a folder of the user's, which stays as it is, with the same checks as a download. Null: it has begun; or why not, for
+    /// the user, with the name of the file.
+    /// </summary>
+    public async Task<string?> GetFromFolderAsync(FeatureVersion version, string picked)
+    {
+        var (folder, whyNot) = FolderSource.Find(picked, version);
+        if (folder is null) return whyNot;
+        await ForgetAsync(version).ConfigureAwait(false);
+        try
+        {
+            var unfinished = Directory.CreateDirectory(Path.Combine(Folder, Downloader.Unfinished, version.Id)).FullName;
+            // So that it goes on from there after a pause, or when the program has ended meanwhile.
+            await File.WriteAllTextAsync(Path.Combine(unfinished, FolderSource.Mark), folder).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return "The models’ own folder can’t be written.";
+        }
+        return Get(version) ? null : "That didn’t work. Try again.";
+    }
+
+    private string? FolderOf(FeatureVersion version)
+    {
+        try
+        {
+            var mark = Path.Combine(Folder, Downloader.Unfinished, version.Id, FolderSource.Mark);
+            return File.Exists(mark) ? File.ReadAllText(mark) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Begins to get a version, or goes on with it. False: it can't be had anywhere yet.</summary>
     /// <param name="alsoMetered">Also when the internet costs money or has a limit.</param>
     public bool Get(FeatureVersion version, bool alsoMetered = false)
     {
-        if (_from(version) is not { } from) return false;
+        var folder = FolderOf(version);
+        var from = folder is null ? _from(version) : null;
+        if (folder is null && from is null) return false;
         Mark(version, isPaused: false);
         Downloader download;
         lock (_gate)
         {
             if (!_downloads.TryGetValue(version.Id, out download!))
             {
-                download = _downloads[version.Id] = new Downloader(version, Folder, from, _help);
+                download = _downloads[version.Id] = folder is not null ? new Downloader(version, Folder, folder, _help) : new Downloader(version, Folder, from!, _help);
                 var last = download.Now.State;
                 var mine = download;
                 download.Changed += () =>

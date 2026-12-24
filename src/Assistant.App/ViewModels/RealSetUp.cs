@@ -87,6 +87,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
             if (current.Now.State is GetState.Running or GetState.NoInternet) voice.Models.Pause(current.Model);
             else voice.Models.Get(current.Model, alsoMetered: current.Now.State == GetState.Metered);
         });
+        GetFromFolder = new RelayCommand(() => _ = Safely(async () => Say(await ModelWords.GetFromFolderAsync(voice.Models, InFolder) is { Length: > 0 } why ? why : null)));
         CheckSpace = new RelayCommand(() => _ = CheckSpaceAsync());
         SayYes = new RelayCommand(() => Answered(true));
         SayNo = new RelayCommand(() => Answered(false));
@@ -712,7 +713,14 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
     public override IReadOnlyList<Line> Installing => [.. Wanted.Zip(WantedModels, (w, model) => (w.Name, Here: w.Feature.IsHere || _voice.Models.Of(model).IsHere, _voice.Models.Of(model).Getting, Model: model))
         .Where(w => CurrentScreen != Folder + "07-installing" || OnItsWay is not { Model: var shown } || shown != w.Model)
         .Select(w => w.Here ? new Line($"{w.Name}: ready") : w.Getting is { } getting ? new Line($"{w.Name}: {ModelWords.Says(getting)}", IsProblem: getting.State is GetState.WrongFile or GetState.Failed or GetState.NoSpace, IsWaiting: getting.State is not (GetState.WrongFile or GetState.Failed or GetState.NoSpace))
-            : new Line($"{w.Name}: not on this PC.{(_voice.Models.CanDownload ? "" : " Getting it comes later")}", IsProblem: true))];
+            : new Line($"{w.Name}: not on this PC.{(_voice.Models.CanDownload ? "" : $" {ModelWords.DownloadsLater}")}", IsProblem: true))];
+
+    // The speech model first: without it nothing works.
+    private List<ModelOf> InFolder => [.. Wanted.Zip(WantedModels).Where(w => !w.First.Feature.IsHere && ModelWords.NeedsFolder(_voice.Models, w.Second)).Select(w => w.Second)];
+
+    public override bool CanGetFromFolder => InFolder.Count > 0;
+
+    public override string AgainName => _voice.Models.CanDownload ? base.AgainName : "Try again";
 
     private bool AllHere => Wanted.Zip(WantedModels, (w, model) => w.Feature.IsHere || _voice.Models.Of(model).IsHere).All(here => here);
 

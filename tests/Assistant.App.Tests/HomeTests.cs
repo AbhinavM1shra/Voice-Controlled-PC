@@ -86,6 +86,33 @@ public sealed class HomeTests() : PageTest("settings/01-home")
         Assert.Equal((false, "Coming later", "Use your face and hands. Coming later"), (button.IsEnabled, button.ToolTip, HelpOf(button)));
     }, new FakeVoice(VoiceState.Ready) { Models = new FakeModels(canDownload: false) });
 
+    /// <summary>Without its speech model it can't start, and Home is what opens then.</summary>
+    [Fact]
+    public void Home_offers_a_folder_for_the_speech_model()
+    {
+        var models = new FakeModels(canDownload: false);
+        models.Set(ModelOf.Talking, m => m with { IsHere = false, IsOurs = false });
+        models.NotInFolder[ModelOf.Talking] = "“tokens.txt” is missing in that folder.";
+        var ask = Files.Folder;
+        try
+        {
+            Files.Folder = _ => @"E:\kit";
+            Page((page, _) =>
+            {
+                Click(Called(page, "Get from a folder"));
+                Wait(() => Says(page, "“tokens.txt” is missing in that folder."));
+                models.NotInFolder.Clear();
+                Click(Called(page, "Get from a folder"));
+                Wait(() => Says(page, "Talking and typing") && !Says(page, "“tokens.txt” is missing in that folder.")); // the card with its progress
+                Assert.DoesNotContain(Look.All<Button>(page), b => b.IsVisible && Equals(b.Content, "Get from a folder"));
+            }, new FakeVoice(VoiceState.Failed) { Models = models });
+        }
+        finally
+        {
+            Files.Folder = ask;
+        }
+    }
+
     /// <summary>A model has come or gone: the engine starts again, and stays quiet when the user had asked for that.</summary>
     [Fact]
     public async Task Other_models_do_not_end_a_pause()

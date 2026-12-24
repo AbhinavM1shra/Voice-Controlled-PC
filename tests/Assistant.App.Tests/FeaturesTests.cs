@@ -19,8 +19,8 @@ public sealed class FeaturesTests() : PageTest("settings/03-features")
         {
             Wait(() => Row(page, "Face and hands").Help != "Smile, point and swipe");
             Assert.Equal("Smile, point and swipe. 5 MB", Row(page, "Face and hands").Help);
-            Assert.Equal("Commands and dictation. Not on this PC", Row(page, "Talking and typing").Help);
-            Assert.Equal("“Tell Rahul I’m running late” in one go. Not on this PC", Row(page, "Longer requests").Help);
+            Assert.Equal("Commands and dictation. Not on this PC. Downloading it comes later", Row(page, "Talking and typing").Help);
+            Assert.Equal("“Tell Rahul I’m running late” in one go. Not on this PC. Downloading it comes later", Row(page, "Longer requests").Help);
         }, new FakeVoice(VoiceState.Ready) { Parts = new RealParts(new PartsOnDisk(models, Folder, Folder)) });
     }
 

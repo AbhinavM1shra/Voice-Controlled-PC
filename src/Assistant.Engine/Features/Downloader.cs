@@ -36,7 +36,8 @@ public enum DownloadState
 /// <param name="BytesPerSecond">Over the last seconds; 0: it doesn't run.</param>
 /// <param name="Missing">With <see cref="DownloadState.NoSpace"/>: how many bytes of room are missing.</param>
 /// <param name="Problem">For the log and a report; not for the user.</param>
-public sealed record DownloadNow(DownloadState State, long Done, long Total, double BytesPerSecond = 0, long Missing = 0, string? Problem = null)
+/// <param name="Says">For the user, when there is more to say than the state: which file was wrong.</param>
+public sealed record DownloadNow(DownloadState State, long Done, long Total, double BytesPerSecond = 0, long Missing = 0, string? Problem = null, string? Says = null)
 {
     public double Percent => Total == 0 ? 100 : 100.0 * Done / Total;
 
@@ -74,6 +75,12 @@ public sealed class Downloader : IAsyncDisposable
     private long _done;
 
     /// <param name="models">The folder with the models.</param>
+    /// <param name="folder">Its files, as <see cref="FolderSource.Find"/> gives it.</param>
+    public Downloader(FeatureVersion version, string models, string folder, DownloadHelp? help = null)
+        : this(version, models, FolderSource.Handler.Place, (help ?? new DownloadHelp()) with { Handler = new FolderSource.Handler(folder), IsMetered = () => false }) => _folder = folder;
+
+    private readonly string? _folder;
+
     /// <param name="from">Where the version's folder is: <see cref="DownloadPlace"/>.</param>
     public Downloader(FeatureVersion version, string models, Uri from, DownloadHelp? help = null)
     {
@@ -209,7 +216,7 @@ public sealed class Downloader : IAsyncDisposable
         }
         catch (WrongFileException e)
         {
-            Say(DownloadState.WrongFile, problem: e.Message);
+            Say(DownloadState.WrongFile, problem: e.Message, says: _folder is null ? null : $"“{FolderSource.Short(e.File)}” is not the right file");
         }
         catch (IOException e) when (IsFull(e))
         {
@@ -218,7 +225,7 @@ public sealed class Downloader : IAsyncDisposable
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // Whatever it was: it must not look as if it still ran.
-            Say(DownloadState.Failed, problem: $"{e.GetType().Name}: {e.Message}");
+            Say(DownloadState.Failed, problem: $"{e.GetType().Name}: {e.Message}", says: _folder is not null && e is IOException or UnauthorizedAccessException ? FolderSource.Gone : null);
         }
         finally
         {
@@ -231,7 +238,10 @@ public sealed class Downloader : IAsyncDisposable
         }
     }
 
-    private sealed class WrongFileException(string message) : Exception(message);
+    private sealed class WrongFileException(FeatureFile file, string message) : Exception(message)
+    {
+        public FeatureFile File => file;
+    }
 
     private sealed class NowMeteredException : Exception;
 
@@ -260,7 +270,7 @@ public sealed class Downloader : IAsyncDisposable
             }
             // Something went wrong on the way, or it is another file there. Once more from the beginning, and then it is the latter.
             Drop(file, part);
-            if (attempt == 2) throw new WrongFileException($"{file.Name}: SHA-256 is {sha}, and should be {file.Sha256}");
+            if (attempt == 2) throw new WrongFileException(file, $"{file.Name}: SHA-256 is {sha}, and should be {file.Sha256}");
         }
     }
 
@@ -288,7 +298,7 @@ public sealed class Downloader : IAsyncDisposable
         var goesOn = answer.StatusCode == HttpStatusCode.PartialContent && answer.Content.Headers.ContentRange?.From == there;
         if (!goesOn && there > 0) Count(-there);
         if (!goesOn) there = 0;
-        if (answer.Content.Headers.ContentLength is { } length && there + length != file.Bytes) throw new WrongFileException($"{file.Name}: {there + length} bytes, and should be {file.Bytes}");
+        if (answer.Content.Headers.ContentLength is { } length && there + length != file.Bytes) throw new WrongFileException(file, $"{file.Name}: {there + length} bytes, and should be {file.Bytes}");
 
         await using var to = new FileStream(part, goesOn ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16, FileOptions.Asynchronous);
         await using var from = await answer.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
@@ -296,7 +306,7 @@ public sealed class Downloader : IAsyncDisposable
         var (looked, said) = (Environment.TickCount64, 0L);
         while (await Within(from.ReadAsync(buffer, stop).AsTask(), stop).ConfigureAwait(false) is > 0 and var read)
         {
-            if (there + read > file.Bytes) throw new WrongFileException($"{file.Name}: more than {file.Bytes} bytes");
+            if (there + read > file.Bytes) throw new WrongFileException(file, $"{file.Name}: more than {file.Bytes} bytes");
             await to.WriteAsync(buffer.AsMemory(0, read), stop).ConfigureAwait(false);
             there += read;
             Count(read);
@@ -367,7 +377,7 @@ public sealed class Downloader : IAsyncDisposable
 
     private void Count(long bytes) => Interlocked.Add(ref _done, bytes);
 
-    private void Say(DownloadState state, long? done = null, long missing = 0, string? problem = null)
+    private void Say(DownloadState state, long? done = null, long missing = 0, string? problem = null, string? says = null)
     {
         lock (_gate)
         {
@@ -381,7 +391,7 @@ public sealed class Downloader : IAsyncDisposable
                 var (first, had) = _speed.Peek();
                 if (at - first >= 500) speed = Math.Max(0, (now - had) * 1000.0 / (at - first));
             }
-            var said = new DownloadNow(state, now, _version.Bytes, speed, missing, problem);
+            var said = new DownloadNow(state, now, _version.Bytes, speed, missing, problem, says);
             if (said == _now) return;
             _now = said;
         }

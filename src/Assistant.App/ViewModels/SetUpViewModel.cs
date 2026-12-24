@@ -188,6 +188,14 @@ internal class SetUpViewModel : Observable
     /// <summary>Null with pretend data.</summary>
     public ICommand? PauseOrGoOn { get; protected init; }
 
+    /// <summary>In the real app: asks for a folder that has the models. Null with pretend data.</summary>
+    public ICommand? GetFromFolder { get; protected init; }
+
+    public virtual bool CanGetFromFolder => false;
+
+    /// <summary>After a file that was not what it should be.</summary>
+    public virtual string AgainName => "Download it again";
+
     /// <summary>"I’ve made space, check again".</summary>
     public ICommand? CheckSpace { get; protected init; }
 

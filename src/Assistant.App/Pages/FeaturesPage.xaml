@@ -9,7 +9,7 @@
     <t:Column>
       <t:Card Title="On this PC">
         <t:RowList>
-          <t:SettingsRow Title="Talking and typing" app:Later.Works="True" Help="{Binding TalkingHelp}">
+          <t:SettingsRow Title="Talking and typing" app:Later.Works="True" Help="{Binding TalkingHelp}" app:Row.Says="{Binding TalkingSays}">
             <t:Controls>
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="{Binding TalkingButton}" Tag="{Binding TalkingModel}" Command="{Binding Do}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" app:Row.IsThere="{Binding NeedsTalking}" />
               <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Always on" />

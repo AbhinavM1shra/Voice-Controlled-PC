@@ -23,6 +23,7 @@
         <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Banner.TextSecondary}" Text="{Binding Voice.Text}" TextWrapping="Wrap" />
         <t:Buttons Margin="{DynamicResource Pad.Above}" Visibility="{Binding Voice.HasFailed, Converter={StaticResource ShowWhenTrue}}">
           <Button Style="{DynamicResource Button.Primary}" Content="Try again" Command="{Binding Voice.TryAgain}" />
+          <Button Style="{DynamicResource Button.Banner}" Content="Get from a folder" app:NotYet.WithoutCommand="True" Command="{Binding GetFromFolder}" app:Row.IsThere="{Binding NeedsFolder}" />
         </t:Buttons>
         <t:Buttons Margin="{DynamicResource Pad.Above}" Style="{StaticResource WhenStarted}">
           <Button Style="{DynamicResource Button.Primary}" Content="Practise again" app:Go.To="set-up/18-practise-a-command-waiting" />

@@ -92,6 +92,40 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
         }, new FakeVoice(VoiceState.Ready) { Models = models });
     }
 
+    /// <summary>There is no place to download from yet: a model can come from a folder, for example on a USB stick, with the same progress and pause.</summary>
+    [Fact]
+    public void A_missing_model_comes_from_a_folder()
+    {
+        var models = new FakeModels(canDownload: false);
+        models.Set(ModelOf.Talking, m => m with { IsHere = false, IsOurs = false });
+        models.NotInFolder[ModelOf.Talking] = "“encoder.int8.onnx” isn’t in that folder.";
+        var ask = Files.Folder;
+        try
+        {
+            Files.Folder = _ => @"E:\kit";
+            Page((page, _) =>
+            {
+                Click(ButtonIn(page, "Talking and typing"));
+                Wait(() => Row(page, "Talking and typing").Help == "“encoder.int8.onnx” isn’t in that folder.");
+                models.NotInFolder.Clear();
+                Click(ButtonIn(page, "Talking and typing"));
+                Wait(() => Equals(ButtonIn(page, "Talking and typing").Content, "Pause"));
+                Click(ButtonIn(page, "Talking and typing"));
+                Wait(() => Equals(ButtonIn(page, "Talking and typing").Content, "Go on"));
+                // The stick was pulled out: another folder will do.
+                models.Set(ModelOf.Talking, m => m with { Getting = new Getting(GetState.Failed, 1, 2, Says: "The folder can’t be read any more") });
+                Wait(() => (Row(page, "Talking and typing").Help, ButtonIn(page, "Talking and typing").Content) is ("The folder can’t be read any more", "Get from a folder"));
+                models.Arrive(ModelOf.Talking);
+                Wait(() => !Look.All<Button>(Row(page, "Talking and typing")).Any(b => b.IsVisible)); // it can't be removed
+            }, new FakeVoice(VoiceState.Ready) { Models = models });
+        }
+        finally
+        {
+            Files.Folder = ask;
+        }
+        Assert.Equal([@"get Talking from E:\kit", @"get Talking from E:\kit", "pause Talking"], models.Asked);
+    }
+
     /// <summary>As on the PC that the app is made on, and as long as there is no place to download from.</summary>
     [Fact]
     public void What_was_added_by_hand_cannot_be_removed_and_what_is_missing_comes_later()
@@ -104,7 +138,8 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
             var longer = ButtonIn(page, "Longer requests");
             Assert.Equal(("Remove", false, "Added by hand", "Longer requests. Added by hand"), (longer.Content, longer.IsEnabled, longer.ToolTip, HelpOf(longer)));
             var face = ButtonIn(page, "Face and hands");
-            Assert.Equal(("Get it", false, "Coming later"), (face.Content, face.IsEnabled, face.ToolTip));
+            Assert.Equal(("Get from a folder", true), (face.Content, face.IsEnabled));
+            Wait(() => Row(page, "Face and hands").Help == "Smile, point and swipe. Not on this PC. Downloading it comes later");
             Assert.Equal("Added by hand", Row(page, "Longer requests version").Help);
             // The installer brings the camera's.
             models.Set(ModelOf.FaceAndHands, m => m with { IsHere = true, IsPartOfApp = true });

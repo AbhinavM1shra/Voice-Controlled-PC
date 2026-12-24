@@ -90,7 +90,7 @@ internal sealed class RealModels : IModels
         DownloadState.WrongFile => GetState.WrongFile,
         DownloadState.Failed => GetState.Failed,
         _ => GetState.Paused,
-    }, d.Done, d.Total, d.BytesPerSecond, d.Left, d.Missing), now.IsPartOfProgram);
+    }, d.Done, d.Total, d.BytesPerSecond, d.Left, d.Missing, d.Says), now.IsPartOfProgram);
 
     public bool CanDownload => _store.CanDownload(VersionOf(ModelOf.Talking));
 
@@ -112,6 +112,13 @@ internal sealed class RealModels : IModels
     public event Action? Changed;
 
     public void Get(ModelOf model, bool alsoMetered = false) => Task.Run(() => _store.Get(VersionOf(model), alsoMetered));
+
+    public Task<string?> GetFromFolderAsync(ModelOf model, string folder) => Task.Run(async () =>
+    {
+        var why = await _store.GetFromFolderAsync(VersionOf(model), folder).ConfigureAwait(false);
+        // Either version of longer requests will do.
+        return why is not null && model == ModelOf.LongerRequests && await _store.GetFromFolderAsync(VersionOf(ModelOf.LongerRequestsSmaller), folder).ConfigureAwait(false) is null ? null : why;
+    });
 
     public void Pause(ModelOf model) => Task.Run(() => _store.PauseAsync(VersionOf(model)));
 

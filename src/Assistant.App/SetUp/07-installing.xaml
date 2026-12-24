@@ -33,6 +33,9 @@
         <ProgressBar Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}" AutomationProperties.Name="{Binding DownloadName}" />
         <TextBlock Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding DownloadLeft}" TextWrapping="Wrap" />
       </t:Stack>
+      <t:Buttons app:Row.IsThere="{Binding CanGetFromFolder}">
+        <Button Style="{DynamicResource Button.SecondarySmall}" Content="Get from a folder" app:NotYet.WithoutCommand="True" Command="{Binding GetFromFolder}" />
+      </t:Buttons>
     </t:Stack>
   </t:Card>
 </s:SetUpPage>

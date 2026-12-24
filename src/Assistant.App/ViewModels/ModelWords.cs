@@ -19,7 +19,7 @@ internal static class ModelWords
     };
 
     /// <summary>"1.2 of 3.8 GB, about 4 minutes left"</summary>
-    public static string Says(Getting now) => now.State switch
+    public static string Says(Getting now) => now.Says ?? now.State switch
     {
         GetState.Running => $"{Of(now)}{Left(now.Left)}",
         GetState.Paused => $"Paused. {Of(now)}",
@@ -49,6 +49,25 @@ internal static class ModelWords
     /// <summary>The user's yes to a large download; a small one needs none.</summary>
     public static bool MayGet(DependencyObject from, long bytes) =>
         bytes <= AskFrom || AskView.Ask(from, $"Download {FeaturesViewModel.Size(bytes)}?", "You can pause it, and use everything else meanwhile. It only downloads once.", "Download");
+
+    /// <summary>As long as there is no place to download from, a model that is missing can come from a folder.</summary>
+    public const string FromFolder = "Get from a folder";
+
+    /// <summary>What stands next to that button.</summary>
+    public const string DownloadsLater = "Downloading it comes later";
+
+    /// <summary>It is missing, nothing is on its way, and only a folder can have it.</summary>
+    public static bool NeedsFolder(IModels models, ModelOf model) => !models.CanDownload && models.Of(model) is { IsHere: false } now && now.Getting is null or { State: GetState.Failed or GetState.WrongFile };
+
+    /// <summary>Asks for the folder and looks for these models there. Empty: something has begun, or the user has changed their mind; or why not.</summary>
+    public static async Task<string> GetFromFolderAsync(IModels models, IReadOnlyList<ModelOf> missing)
+    {
+        if (Files.Folder("The folder with the models, for example on a USB stick") is not { } folder) return "";
+        var whys = new List<(ModelOf Model, string Why)>();
+        foreach (var model in missing) if (await models.GetFromFolderAsync(model, folder) is { } why) whys.Add((model, why));
+        // Somebody who only has the speech model in the folder wants no word about the others. Without the speech model nothing works.
+        return whys.Count == 0 || whys.Count < missing.Count && whys[0].Model != ModelOf.Talking ? "" : whys[0].Why;
+    }
 
     /// <summary>What is still missing of a model.</summary>
     public static long Missing(ModelNow model) => model.IsHere ? 0 : model.Getting is { } getting ? getting.Total - getting.Done : model.Bytes;

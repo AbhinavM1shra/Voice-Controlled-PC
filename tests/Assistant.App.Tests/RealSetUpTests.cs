@@ -320,6 +320,7 @@ public sealed class RealSetUpTests : IDisposable
         }, Parts(weak));
 
         // One of the two: the page with the cards, one of them locked. And what is not on this PC says so.
+        var folderModels = new FakeModels(canDownload: false);
         SetUp((view, model, _) =>
         {
             model.Show("set-up/04-checking-your-pc");
@@ -332,8 +333,38 @@ public sealed class RealSetUpTests : IDisposable
             model.LongerRequests.IsOn = true;
             Enter(view, model, "07-installing");
             Stage.Wait();
-            Assert.Contains("Longer requests: not on this PC. Getting it comes later", Shown(view));
-        }, Parts(weak with { LongerRequests = NotHere }), models: new FakeModels(canDownload: false));
+            Assert.Contains("Longer requests: not on this PC. Downloading it comes later", Shown(view));
+            // Until then a folder can have it, for example on a USB stick.
+            var ask = Files.Folder;
+            try
+            {
+                Files.Folder = _ => null;
+                Click(Called(view, "Get from a folder")); // changed their mind
+                Assert.Empty(folderModels.Asked);
+                Files.Folder = _ => @"E:\kit";
+                folderModels.NotInFolder[ModelOf.LongerRequests] = "“graph.pbtxt” is missing in that folder.";
+                Click(Called(view, "Get from a folder"));
+                LiveAppTests.Until(() => model.WhyNot == "“graph.pbtxt” is missing in that folder.");
+                folderModels.NotInFolder.Clear();
+                Click(Called(view, "Get from a folder"));
+                LiveAppTests.Until(() => model.HasDownload);
+                Assert.Equal(("", false), (model.WhyNot, model.CanGetFromFolder));
+                Assert.All(folderModels.Asked, a => Assert.Equal(@"get LongerRequests from E:\kit", a));
+                folderModels.Arrive(ModelOf.LongerRequests);
+                LiveAppTests.Until(() => Shown(view).Contains("Longer requests: ready", StringComparison.Ordinal));
+                Assert.DoesNotContain(Look.All<Button>(view), b => b.IsVisible && Equals(b.Content, "Get from a folder"));
+                // A file that was copied and is another one.
+                folderModels.Set(ModelOf.LongerRequests, m => m with { IsHere = false, Getting = new Getting(GetState.WrongFile, 1, 2, Says: "“graph.pbtxt” is not the right file") });
+                At(model, "06-download-problem");
+                Stage.Wait();
+                Assert.Contains("Longer requests: “graph.pbtxt” is not the right file", Shown(view));
+                Assert.NotNull(Called(view, "Try again"));
+            }
+            finally
+            {
+                Files.Folder = ask;
+            }
+        }, Parts(weak with { LongerRequests = NotHere }), models: folderModels);
     }
 
     [Fact]

@@ -8,7 +8,7 @@
              Subheading="It was checked and didn’t match, so it wasn’t used."
              BackTo="set-up-problems/05-no-internet"
              Other="Later" OtherTo="set-up/08-your-privacy"
-             Main="Download it again" MainTo="set-up/07-installing">
+             Main="{Binding AgainName}" MainTo="set-up/07-installing">
   <t:Card>
     <t:Stack Gap="{DynamicResource Gap.Cards}">
       <t:Repeater ItemsSource="{Binding Installing}" Focusable="False" app:Row.IsThere="{Binding IsReal}">

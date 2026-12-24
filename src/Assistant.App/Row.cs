@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Assistant.Theme;
@@ -12,9 +13,16 @@ internal static class Row
     public static readonly DependencyProperty SaysProperty = DependencyProperty.RegisterAttached("Says", typeof(string), typeof(Row), new PropertyMetadata("", (o, e) =>
     {
         if (o is not SettingsRow row) return;
-        if ((string?)e.OldValue is null or "") row.SetValue(OwnHelpProperty, row.Help);
+        if ((string?)e.OldValue is null or "")
+        {
+            row.SetValue(OwnHelpProperty, row.Help);
+            row.SetValue(HelpBindingProperty, BindingOperations.GetBindingBase(row, SettingsRow.HelpProperty));
+        }
         var words = (string?)e.NewValue ?? "";
-        row.Help = words.Length > 0 ? words : (string)row.GetValue(OwnHelpProperty);
+        // Other words take the place of a binding, so afterwards it has to be put back: the small text can be another one by now.
+        if (words.Length > 0) row.Help = words;
+        else if (row.GetValue(HelpBindingProperty) is BindingBase own) BindingOperations.SetBinding(row, SettingsRow.HelpProperty, own);
+        else row.Help = (string)row.GetValue(OwnHelpProperty);
         // It is news: a screen reader does not look there by itself.
         if (words.Length > 0 && row.IsVisible) Announce.Say(row, words);
     }));
@@ -75,6 +83,8 @@ internal static class Row
     public static void SetWhyNot(DependencyObject o, string? value) => o.SetValue(WhyNotProperty, value);
 
     private static readonly DependencyProperty OwnHelpProperty = DependencyProperty.RegisterAttached("OwnHelp", typeof(string), typeof(Row), new PropertyMetadata(""));
+
+    private static readonly DependencyProperty HelpBindingProperty = DependencyProperty.RegisterAttached("HelpBinding", typeof(BindingBase), typeof(Row));
 
     private static readonly DependencyProperty HadKeyboardProperty = DependencyProperty.RegisterAttached("HadKeyboard", typeof(bool), typeof(Row), new PropertyMetadata(false));
 

@@ -70,7 +70,8 @@ only then puts all of them in place. What each version needs, and its files, is 
 [FeatureList.cs](../Assistant.Engine/Features/FeatureList.cs). `check pc` in the voice console says what this PC can run.
 
 There is no address to download from yet: `DownloadPlace.Ours` is the one place for it. A file is then at
-`<address>/<version>/<file>`. Until then what is missing says "Coming later". Models that somebody has added by hand are used, and
+`<address>/<version>/<file>`. Until then a missing model says so, with the button "Get from a folder": it copies the files of
+`FeatureList` from a folder of yours, for example on a USB stick, with the same checks, and never changes that folder ([FolderSource.cs](../Assistant.Engine/Features/FolderSource.cs)). Models that somebody has added by hand are used, and
 never removed or moved.
 
 ### A copy that runs without this repository
@@ -100,6 +101,8 @@ It builds `Setup.exe` and an update package into `logs\setup\releases` with [Vel
 installs nothing. Setup.exe installs for one user, without an administrator, with a shortcut in the Start menu. The camera's small models and Microsoft's C++ runtime are
 in it; the speech model and longer requests are not. The version is in [Assistant.App.csproj](Assistant.App.csproj), or after `-Version`; `-Channel beta` is for people
 who try new versions early. It is not signed yet: `-SignTemplate` in the script is the place for that.
+
+`scripts\make-test-kit.ps1` puts Setup.exe, the speech model and a short text into `logs\test-kit`, for a USB stick.
 
 Velopack starts the program with options of its own when it installs, updates or removes it. [Startup.cs](Startup.cs) answers them first of all, and only in an installed copy.
 

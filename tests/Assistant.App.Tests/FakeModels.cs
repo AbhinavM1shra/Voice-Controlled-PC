@@ -47,6 +47,17 @@ internal sealed class FakeModels(bool canDownload = true) : IModels
         Set(model, GetState.Running, _now[model].Getting?.Done ?? 0);
     }
 
+    /// <summary>What a folder says that doesn't have a model.</summary>
+    public Dictionary<ModelOf, string> NotInFolder { get; } = [];
+
+    public Task<string?> GetFromFolderAsync(ModelOf model, string folder)
+    {
+        Asked.Add($"get {model} from {folder}");
+        if (NotInFolder.TryGetValue(model, out var why)) return Task.FromResult<string?>(why);
+        Set(model, GetState.Running, 0);
+        return Task.FromResult<string?>(null);
+    }
+
     public void Pause(ModelOf model)
     {
         Asked.Add($"pause {model}");

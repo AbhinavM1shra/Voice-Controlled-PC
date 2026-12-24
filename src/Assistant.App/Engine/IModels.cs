@@ -35,7 +35,8 @@ internal enum GetState
 /// <summary>Getting a model, at one moment.</summary>
 /// <param name="Left">Null: not known yet.</param>
 /// <param name="Missing">With <see cref="GetState.NoSpace"/>: how many bytes of room are missing.</param>
-internal sealed record Getting(GetState State, long Done, long Total, double BytesPerSecond = 0, TimeSpan? Left = null, long Missing = 0)
+/// <param name="Says">What went wrong, when there is more to say than the state: which file it was.</param>
+internal sealed record Getting(GetState State, long Done, long Total, double BytesPerSecond = 0, TimeSpan? Left = null, long Missing = 0, string? Says = null)
 {
     public double Percent => Total == 0 ? 0 : 100.0 * Done / Total;
 }
@@ -70,6 +71,12 @@ internal interface IModels
 
     /// <param name="alsoMetered">Also when the internet costs money or has a limit.</param>
     void Get(ModelOf model, bool alsoMetered = false);
+
+    /// <summary>
+    /// Copies a model from a folder of the user's, for example on a USB stick, with the same checks. The folder stays as it is. Null: it has
+    /// begun; or why not, for the user, with the name of the file.
+    /// </summary>
+    Task<string?> GetFromFolderAsync(ModelOf model, string folder);
 
     void Pause(ModelOf model);
 
