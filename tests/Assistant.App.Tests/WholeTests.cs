@@ -125,17 +125,22 @@ public partial class WholeTests
     [Fact]
     public void The_app_uses_only_the_theme_and_the_engine()
     {
-        Assert.Equal(["Assistant.Engine", "Assistant.Theme"], References("Assistant.App"));
+        Assert.Equal(["Assistant.Bar", "Assistant.Engine", "Assistant.Theme"], References("Assistant.App").Order(StringComparer.Ordinal));
         Assert.Equal([], References("Assistant.Theme"));
-        foreach (var assembly in (System.Reflection.Assembly[])[typeof(App).Assembly, typeof(ThemeManager).Assembly])
+        // The bar and the engine don't know each other: the app joins them.
+        Assert.Equal(["Assistant.Theme", "VoicePc.Feedback"], References("Assistant.Bar").Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("Assistant.Bar", Engine());
+        foreach (var assembly in (System.Reflection.Assembly[])[typeof(App).Assembly, typeof(ThemeManager).Assembly, typeof(Bar.StatusBar).Assembly])
         {
-            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc" or "Velopack")));
+            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc" or "Assistant.Bar" or "Velopack")) && n is not ("VoicePc.Core" or "VoicePc.Feedback"));
             Assert.Equal([], others);
             Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("System.Net", StringComparison.Ordinal));
         }
 
         // The windows don't know it, as they don't know the engine.
         Assert.All(Sources("Assistant.App").Where(f => File.ReadAllText(f).Contains("using Velopack", StringComparison.Ordinal)), f => Assert.Equal("Engine", Path.GetFileName(Path.GetDirectoryName(f))));
+
+        static List<string> Engine() => [.. XDocument.Load(Path.Combine(Repo.Root, "src", "Assistant.Engine", "Assistant.Engine.csproj")).Descendants("ProjectReference").Select(r => Path.GetFileNameWithoutExtension((string)r.Attribute("Include")!))];
 
         static List<string> References(string project)
         {

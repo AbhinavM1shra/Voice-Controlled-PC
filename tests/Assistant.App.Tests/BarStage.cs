@@ -1,0 +1,132 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using Assistant.Bar;
+using Assistant.Theme;
+using VoicePc;
+using VoicePc.Execution;
+using VoicePc.Speech;
+using VoicePc.Routing;
+using StatusBar = Assistant.Bar.StatusBar;
+
+namespace Assistant.App.Tests;
+
+/// <summary>The app's own status bar on the hidden desktop, with its real windows and thread, and what comes out of it.</summary>
+internal sealed class BarStage : IAsyncDisposable
+{
+    private readonly Func<nint, bool> _play = Sounds.Play;
+    private readonly Action<UIElement, string, bool> _announce = SpeakerWindow.Announce;
+    private readonly List<string> _said = [];
+    private readonly List<string> _asked = [];
+    private int _played;
+    private int _plans = 100;
+
+    public BarStage(BarWishes? wishes = null, TimeSpan? every = null)
+    {
+        Wpf.Run(() => { }); // the app is there, as in the program
+        BarThread.Before = Wpf.MoveToHiddenDesktop;
+        Sounds.Play = wave =>
+        {
+            if (wave != 0) Interlocked.Increment(ref _played);
+            return true;
+        };
+        SpeakerWindow.Announce = (_, words, _) =>
+        {
+            lock (_said) _said.Add(words);
+        };
+        Bar = new StatusBar(wishes ?? new BarWishes { AppName = AppInfo.Name, IsShown = true, Appearance = Appearance.Light, Phase = BarPhase.Running }, every);
+        Bar.HiddenByUser += () => Ask("hidden by the user");
+        Bar.Pressed += act => Ask(act.ToString());
+        Bar.Trouble += (what, _) => Ask(what);
+        Bar.Failed += () => Ask("failed");
+    }
+
+    public StatusBar Bar { get; }
+
+    /// <summary>What it asked of the engine and the app.</summary>
+    public List<string> Asked
+    {
+        get
+        {
+            lock (_asked) return [.. _asked];
+        }
+    }
+
+    /// <summary>What a screen reader heard.</summary>
+    public List<string> Said
+    {
+        get
+        {
+            lock (_said) return [.. _said];
+        }
+    }
+
+    public int Played => Volatile.Read(ref _played);
+
+    public BarButtons Buttons => new()
+    {
+        HandsFree = () => Ask("hands-free"), Mode = action => Ask($"mode: {action}"), Stop = () => Ask("stop"), Answer = yes => Ask(yes ? "yes" : "no"),
+        PlaysSound = _ => true,
+    };
+
+    /// <summary>An engine starts and hears.</summary>
+    public void Connect()
+    {
+        Bar.Connect(Buttons);
+        Bar.Post(new CaptureStatusChanged(MonoClock.Now, new CaptureStatus(MicrophoneState.Capturing, "Mic", null, null)));
+        Hold(false);
+    }
+
+    /// <summary>The talk key.</summary>
+    public void Hold(bool on, bool handsFree = false) => Bar.Post(new ActivationChanged(MonoClock.Now, on, handsFree, false, RecognitionMode.Command, on || handsFree));
+
+    public void Mode(RecognitionMode mode) => Bar.Post(new RoutingModeChanged(MonoClock.Now, mode, ModePolicy.Manual, RecognitionMode.Command, "chosen"));
+
+    /// <summary>A command that was heard and done.</summary>
+    public void Command(string words, string title, PlanOutcome outcome = PlanOutcome.Succeeded, string? message = null)
+    {
+        var id = _plans++;
+        var now = MonoClock.Now;
+        Bar.Post(new UtteranceRouted(now, id, words, [new CommandRoute(now, id, words, RecognitionMode.Command, RouteReason.CommandMode, words, null, 1)]));
+        Bar.Post(new PlanQueued(now, id, id, [new PlanStepInfo(0, StepKind.Command, title, "invoke")], false));
+        Bar.Post(new StepStarted(now, id, 0));
+        var status = outcome == PlanOutcome.Succeeded ? StepStatus.Succeeded : StepStatus.Failed;
+        Bar.Post(new StepFinished(now, id, 0, status, message));
+        Bar.Post(new PlanFinished(now, id, outcome, message));
+    }
+
+    /// <summary>Looks at it on its own thread, after everything that was posted.</summary>
+    public T See<T>(Func<BarControl, T> look) => Bar.Ask(control =>
+    {
+        control.Drain();
+        control.Window.UpdateLayout();
+        return look(control);
+    });
+
+    public BarLook Look => See(c => c.View.Look!);
+
+    public void Press(string name) => See(c =>
+    {
+        var button = Assistant.App.Tests.Look.All<ButtonBase>(c.View).Single(b => Hands.NameOf(b) == name);
+        Assert.True(button.IsHitTestVisible, name);
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        return 0;
+    });
+
+    private void Ask(string what)
+    {
+        lock (_asked) _asked.Add(what);
+    }
+
+    public static async Task Until(Func<bool> done, int seconds = 10)
+    {
+        for (var watch = Stopwatch.StartNew(); !done(); await Task.Delay(10)) Assert.True(watch.Elapsed.TotalSeconds < seconds, $"it did not happen within {seconds} s");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Bar.DisposeAsync();
+        (Sounds.Play, SpeakerWindow.Announce, BarThread.Before) = (_play, _announce, null);
+    }
+}

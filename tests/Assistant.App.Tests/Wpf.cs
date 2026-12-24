@@ -57,9 +57,10 @@ internal static class Wpf
     /// The tests open real windows and give them the keyboard. On a Windows desktop of their own they do that out of sight,
     /// and without taking the keyboard from whoever uses this PC.
     /// </summary>
-    private static void MoveToHiddenDesktop()
+    internal static void MoveToHiddenDesktop()
     {
         const uint everything = 0x10000000;
+        // The status bar has a thread of its own and comes to the same one.
         var desktop = CreateDesktopW($"assistant-app-tests-{Environment.ProcessId}", null, 0, 0, everything, 0);
         // .NET has made a hidden window for COM on this thread already, and a thread with a window can't move.
         CoUninitialize();

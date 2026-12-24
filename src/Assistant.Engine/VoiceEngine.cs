@@ -92,6 +92,9 @@ public sealed record EngineHost
     /// <summary>The program's own window, for a program that has one: then it can be used by voice like any other app's.</summary>
     public HostWindow? Window { get; init; }
 
+    /// <summary>The program's own status bar; null: the engine opens the partner's, as in the console.</summary>
+    public IHostBar? Bar { get; init; }
+
     /// <summary>The window this program's console runs in (<see cref="OwnConsole.Capture"/>, read before anything slow); null: there is no console.</summary>
     public OwnConsole.Snapshot? Console { get; init; }
 }
@@ -115,7 +118,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     private bool _longerRequests = true;
     private bool _barWanted = true;
     private bool _sounds = true;
-    private BarKeeper? _bar;
+    private IBarKeeper? _bar;
     private bool _stopAsked;
     private EngineParts? _parts;
     private Task _start = Task.CompletedTask;
@@ -358,14 +361,14 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// <summary>Counts at once: a bar that is shown is replaced by one with the state of this moment.</summary>
     public void SetSounds(bool on)
     {
-        BarKeeper? bar;
+        IBarKeeper? bar;
         lock (_gate)
         {
             if (_sounds == on) return;
             _sounds = on;
             bar = _bar;
         }
-        bar?.Renew();
+        bar?.OnSounds();
     }
 
     /// <summary>
@@ -402,7 +405,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     /// </summary>
     public void ShowBar(bool on)
     {
-        BarKeeper? bar;
+        IBarKeeper? bar;
         lock (_gate)
         {
             _barWanted = on;
@@ -563,7 +566,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
     }
 
     /// <summary>The start has made what shows the bar; done when the bar is there, if it is wanted.</summary>
-    internal async Task UseBarAsync(BarKeeper bar)
+    internal async Task UseBarAsync(IBarKeeper bar)
     {
         lock (_gate)
         {

@@ -46,7 +46,8 @@ public static class Startup
                 if (RealUpdates.GoesToAnother(updates, settings.Start.Updates.ByThemselves, goBackTo)) return 0;
             }
             if (options.ModelsFrom is { } from) RealVoice.DownloadFrom(from);
-            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside, updates);
+            voice = RealVoice.Create(settings.Start.Voice, act: !options.NoAct, startModelServer: !options.NoModelServer, folder, settings.Location, options.Play, options.PlayRound, options.Beside, updates,
+                options.OldBar ? null : new OwnBar(settings.Start.Voice, settings.Start.Appearance));
             if (voice.WhyNot is { } why)
             {
                 copy?.Dispose();

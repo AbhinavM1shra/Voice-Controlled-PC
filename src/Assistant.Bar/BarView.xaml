@@ -1,0 +1,66 @@
+<UserControl x:Class="Assistant.Bar.BarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Width="560" Height="64" Focusable="False" SnapsToDevicePixels="True">
+  <!-- The bar, as in design/ui-v8/controls/11-status-bar. Nothing here can have the keyboard. Its shadow is a window of its own. -->
+  <Grid>
+    <Border Background="{DynamicResource Brush.Surface.Bar}" CornerRadius="32" />
+    <Border CornerRadius="32" BorderThickness="1" BorderBrush="{DynamicResource Brush.Contrast.Line}" />
+    <t:Stack Orientation="Horizontal" Gap="12" Centre="True" Margin="12">
+      <Grid Width="40" Height="40">
+        <Button x:Name="Sign" Click="OnSign" Focusable="False" AutomationProperties.HelpText=" ">
+          <Button.Template>
+            <ControlTemplate TargetType="{x:Type Button}">
+              <Grid>
+                <Ellipse Fill="{TemplateBinding Background}" />
+                <Ellipse Stroke="{DynamicResource Brush.Contrast.Line}" />
+                <Ellipse x:Name="Over" Fill="{TemplateBinding Foreground}" Opacity="0" />
+                <t:Icon Width="24" Height="24" Data="{TemplateBinding t:Ui.Icon}" />
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Over}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="Over" Property="Opacity" Value="{DynamicResource State.Pressed}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
+        <Grid x:Name="Ring" Width="32" Height="32" Visibility="Collapsed">
+          <Ellipse Stroke="{DynamicResource Brush.Border.Default}" StrokeThickness="4" />
+          <!-- 101 degrees from the top, in the middle of a line of 4 px. -->
+          <Path x:Name="Turning" Stroke="{DynamicResource Brush.Primary.Base}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5"
+                Width="32" Height="32" Data="M16,2 A14,14 0 0 1 29.743,18.671">
+            <Path.RenderTransform>
+              <RotateTransform />
+            </Path.RenderTransform>
+          </Path>
+        </Grid>
+      </Grid>
+      <t:Stack x:Name="Message" t:Stack.Fill="True" Gap="2">
+        <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Label}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="SmallText" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" TextTrimming="CharacterEllipsis" />
+      </t:Stack>
+      <t:SoundBars x:Name="Level" BarWidth="3" Fill="{DynamicResource Brush.Primary.Base}" Height="24" VerticalAlignment="Center" />
+      <Button x:Name="Does" Style="{DynamicResource Button.SecondarySmall}" Focusable="False" Click="OnButton" />
+      <Button x:Name="ModeButton" Focusable="False" Click="OnMode" AutomationProperties.HelpText=" ">
+        <Button.Template>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <t:Chip Content="{TemplateBinding Content}" Kind="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+          </ControlTemplate>
+        </Button.Template>
+      </Button>
+      <t:Stack x:Name="Tools" Orientation="Horizontal" Gap="4" Visibility="Collapsed">
+        <Button x:Name="HelpButton" Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.Help}" Background="{DynamicResource Brush.State.OffSubtle}" Foreground="{DynamicResource Brush.Text.Primary}"
+                AutomationProperties.Name="What can I say?" Focusable="False" Click="OnHelp" />
+        <Button x:Name="HistoryButton" Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.History}" Background="{DynamicResource Brush.State.OffSubtle}" Foreground="{DynamicResource Brush.Text.Primary}"
+                AutomationProperties.Name="What it heard" Focusable="False" Click="OnHistory" />
+        <Button x:Name="CloseButton" Style="{DynamicResource Button.Icon}" t:Ui.Icon="{DynamicResource Icon.CloseOutlined}" Background="{DynamicResource Brush.State.OffSubtle}" Foreground="{DynamicResource Brush.Text.Primary}"
+                AutomationProperties.Name="Hide the bar" Focusable="False" Click="OnClose" />
+      </t:Stack>
+    </t:Stack>
+  </Grid>
+</UserControl>

@@ -52,7 +52,7 @@ internal interface IBarOwner
 /// comes back with it, and stays.
 /// </para>
 /// </summary>
-internal sealed class BarKeeper : IAsyncDisposable
+internal sealed class BarKeeper : IBarKeeper
 {
     private readonly BarFeed _feed;
     private readonly IBarOwner _owner;
@@ -107,6 +107,9 @@ internal sealed class BarKeeper : IAsyncDisposable
         }
         _owner.OnBarChanged();
     }
+
+    // His bar reads that only when it opens.
+    public void OnSounds() => Renew();
 
     /// <summary>Puts another bar in place of the one that is shown, with the state of this moment: some of its options are only read when it opens.</summary>
     public void Renew()

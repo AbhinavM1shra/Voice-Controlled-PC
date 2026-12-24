@@ -225,7 +225,19 @@ internal sealed class EngineParts
         }
         started.Add("listen once", listenOnce);
         // His close button is "Close voice control". What that ends is the host's to say.
-        var bar = started.Add("bar", feed is null ? null : new BarKeeper(feed, engine, async mode => new BarWindow(await FeedbackBar.StartAsync(new FeedbackBarOptions
+        Func<global::VoicePc.RecognitionMode, IReadOnlyList<global::VoicePc.Feedback.HelpSection>> help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff, options.Dictation?.StartsInTextBoxes);
+        // The program's own bar, when it has one (stage 6 of the new UI).
+        var bar = started.Add<IBarKeeper?>("bar", feed is null ? null : engine.Host.Bar is { } hostBar ? new HostBarKeeper(feed, engine, hostBar, new HostBarButtons
+        {
+            TalkKey = engine.TalkKeyName,
+            FollowsFocus = feed.FollowsFocus,
+            HandsFree = () => speech.Activation.ToggleHandsFree(),
+            Mode = session.ModePressed,
+            Stop = () => { _ = session.StopPressedAsync(); },
+            Answer = session.AnswerPressed,
+            Help = help,
+            PlaysSound = length => PauseFor(speech.Activation, length),
+        }) : new BarKeeper(feed, engine, async mode => new BarWindow(await FeedbackBar.StartAsync(new FeedbackBarOptions
         {
             Activation = speech.Activation,
             Earcons = engine.Sounds,
@@ -237,7 +249,7 @@ internal sealed class EngineParts
             // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
             OnAnswer = session.AnswerPressed,
             OnModeRequested = session.ModePressed,
-            Help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff, options.Dictation?.StartsInTextBoxes),
+            Help = help,
         }).ConfigureAwait(false))));
         if (bar is not null) await engine.UseBarAsync(bar).ConfigureAwait(false);
         // Feedback experiment 1: the panel with the last dictations' words (topmost, never takes focus).
@@ -404,6 +416,15 @@ internal sealed class EngineParts
             print($"  (data/gestures.yaml did not load: {e.Message})");
             return null;
         }
+    }
+
+    /// <summary>Nothing is heard while a sound of ours plays, and for a moment after it. False: the user is holding the talk key, so it is not the time.</summary>
+    private static bool PauseFor(global::VoicePc.Activation.ActivationController activation, TimeSpan length)
+    {
+        if (activation.TalkKeyHeld) return false;
+        activation.BeginPlayback();
+        _ = Task.Delay(length + TimeSpan.FromMilliseconds(120)).ContinueWith(_ => activation.EndPlayback(), TaskScheduler.Default);
+        return true;
     }
 
     /// <summary>No sound from the microphone, in his words; null when it gives sound, starts or stops.</summary>

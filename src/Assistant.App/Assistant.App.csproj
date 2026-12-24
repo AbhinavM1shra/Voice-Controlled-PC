@@ -44,6 +44,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Assistant.Engine\Assistant.Engine.csproj" />
     <ProjectReference Include="..\Assistant.Theme\Assistant.Theme.csproj" />
+    <!-- The status bar and its cards. Engine/OwnBar.cs joins it with the engine. -->
+    <ProjectReference Include="..\Assistant.Bar\Assistant.Bar.csproj" />
   </ItemGroup>
 
 </Project>

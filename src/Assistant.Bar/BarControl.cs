@@ -1,0 +1,266 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Threading;
+using Assistant.Theme;
+using VoicePc;
+using VoicePc.Feedback;
+using VoicePc.Routing;
+using VoicePc.Speech;
+using BarState = VoicePc.Feedback.BarState;
+
+namespace Assistant.Bar;
+
+/// <summary>
+/// Joins the parts of the bar, on its thread: what happens goes into the partner's <see cref="FeedbackModel"/>, its state and our own facts become a
+/// <see cref="BarLook"/>, and its sounds and words for screen readers are given. What is pressed goes to the engine or the app, on another thread.
+/// </summary>
+internal sealed class BarControl
+{
+    /// <summary>From the top of the screen, or from the taskbar.</summary>
+    internal const double FromEdge = 12;
+
+    private readonly StatusBar _bar;
+    private readonly Func<bool> _isCurrent;
+    private readonly ResourceDictionary _look = new();
+    private readonly ThemeManager _colors;
+    private readonly OnTopWindow _window;
+    private readonly BarView _view = new();
+    private readonly SpeakerWindow _speaker;
+    private readonly Sounds _sounds = new();
+    private readonly DispatcherTimer _tick;
+    private readonly DispatcherTimer _wave;
+    private FeedbackModel _model = new();
+    private BarButtons? _buttons;
+    private BarFacts _facts = new();
+    private BarWishes _wishes = new();
+    private double _loud;
+    private bool _over;
+    private bool _closed;
+
+    public BarControl(StatusBar bar, Func<bool> isCurrent)
+    {
+        (_bar, _isCurrent) = (bar, isCurrent);
+        _look.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Assistant.Theme;component/Theme.xaml", UriKind.Absolute) });
+        _look.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Assistant.Theme;component/Controls/OurWindow.xaml", UriKind.Absolute) });
+        _colors = new ThemeManager(_look) { Appearance = bar.Wishes.Appearance };
+        _colors.FollowWindows();
+        _view.Pressed += OnPressed;
+        _window = new OnTopWindow(bar.Wishes.AppName, _look, "Shadow.Bar", 32) { Content = _view, Where = size => new Point((MainScreen.Now.Room.Width - size.Width) / 2, FromEdge) };
+        _window.MouseEnter += (_, _) => Over(true);
+        _window.MouseLeave += (_, _) => Over(false);
+        // It is always there, so that a screen reader hears it also while the bar is hidden.
+        _speaker = new SpeakerWindow(bar.Wishes.AppName, _look);
+        _speaker.Show();
+        _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) =>
+        {
+            if (_model.Tick(MonoClock.Now)) Render();
+        }, Dispatcher.CurrentDispatcher);
+        _wave = new DispatcherTimer(DispatcherPriority.Render, Dispatcher.CurrentDispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
+        _wave.Tick += (_, _) => Wave();
+        bar.KeepHeard();
+        foreach (var one in bar.Lasting()) Take(one);
+    }
+
+    internal BarView View => _view;
+
+    internal OnTopWindow Window => _window;
+
+    /// <summary>All windows it has on the screen.</summary>
+    internal IReadOnlyList<Window> Windows => [_window, _speaker];
+
+    internal ThemeManager Colors => _colors;
+
+    internal BarState State => _model.Snapshot(MonoClock.Now);
+
+    internal BarFacts Facts => _facts;
+
+    /// <summary>What was heard, the newest first; also from before the last new start of voice control.</summary>
+    internal IReadOnlyList<HistoryEntry> History => [.. State.History, .. _bar.HeardBefore];
+
+    /// <summary>Takes in what is new, and shows it.</summary>
+    public void Drain()
+    {
+        if (_closed || !_isCurrent()) return;
+        var wishes = _bar.Wishes;
+        if (wishes != _wishes) Use(wishes);
+        var more = false;
+        foreach (var one in _bar.News())
+        {
+            Take(one);
+            more |= one is not InputLevel;
+        }
+        if (more || _view.Look is null) Render();
+    }
+
+    /// <summary>Everything goes from the screen, and the thread ends.</summary>
+    public void Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        _tick.Stop();
+        _wave.Stop();
+        _colors.Dispose();
+        _window.Close();
+        _speaker.Close();
+        _sounds.Dispose();
+        Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+    }
+
+    /// <summary>From another thread, when this one hangs: nothing of it is seen any more.</summary>
+    public void Vanish()
+    {
+        foreach (var window in _handles) Native.Vanish(window);
+    }
+
+    private volatile nint[] _handles = [];
+
+    private void Use(BarWishes wishes)
+    {
+        _wishes = wishes;
+        if (_colors.Appearance != wishes.Appearance) _colors.Appearance = wishes.Appearance;
+        _facts = _facts with { AppName = wishes.AppName, Phase = wishes.Phase, Why = wishes.Why };
+        Render();
+        _window.Show(wishes.IsShown);
+        _handles = [.. _window.Handles];
+        if (!wishes.IsShown) Over(false);
+        Move();
+    }
+
+    private void Take(object one)
+    {
+        switch (one)
+        {
+            case StatusBar.Connected { Buttons: var buttons }:
+                // What was heard stays; what the last engine was doing is over.
+                _bar.KeepHeard();
+                _buttons = buttons;
+                _facts = _facts with { TalkKey = buttons?.TalkKey ?? _facts.TalkKey };
+                _model = new FeedbackModel(new FeedbackOptions { TalkKeyName = _facts.TalkKey }, RecognitionMode.Command, buttons?.FollowsFocus ?? false);
+                break;
+            case SpeechEvent e:
+                foreach (var cue in _model.Apply(e, MonoClock.Now)) Give(cue);
+                if (e is InputLevel) _loud = State.Level;
+                break;
+        }
+    }
+
+    private void Give(FeedbackCue cue)
+    {
+        // Never into what the user is just saying.
+        if (cue.Earcon != Earcon.None && _wishes.Sounds && !_model.Hearing && _buttons?.PlaysSound(_sounds.LengthOf(cue.Earcon)) != false) _sounds.Start(cue.Earcon);
+        if (cue.Announcement is { Length: > 0 } words) _speaker.Say(words, cue.Important);
+    }
+
+    private void Render()
+    {
+        if (_closed) return;
+        var state = State;
+        _bar.HeardNow = state.History;
+        _view.Show(BarTable.Look(state, _facts, _over));
+        _view.ShowTools(_over, canHelp: false);
+        _view.ShowMode(_buttons is null ? null : "Click to change between commands and dictation");
+        if (_view.Look is { HasLevel: true } != _wave.IsEnabled) Move();
+    }
+
+    // The sound level moves only while it listens and is seen.
+    private void Move()
+    {
+        var moves = _view.Look is { HasLevel: true } && _wishes.IsShown;
+        if (moves == _wave.IsEnabled) return;
+        if (moves) _wave.Start();
+        else _wave.Stop();
+        _shownLoud = 0;
+        Wave();
+    }
+
+    private double _shownLoud;
+
+    private void Wave()
+    {
+        // Quick up and slow down, as in a tape recorder. Without animations it follows the voice in steps.
+        _shownLoud = BarView.Moves() && _loud < _shownLoud ? Math.Max(_loud, _shownLoud - 0.08) : _loud;
+        _view.ShowLevel(Math.Sqrt(_shownLoud));
+    }
+
+    private void Over(bool on)
+    {
+        if (_over == on) return;
+        _over = on;
+        Render();
+    }
+
+    private void OnPressed(BarPress what)
+    {
+        switch (what)
+        {
+            case BarPress.Microphone when _buttons is { } buttons:
+                Do(State.Mode == RecognitionMode.Sleep ? () => buttons.Mode(ControlAction.Wake) : buttons.HandsFree);
+                break;
+            case BarPress.Mode when _buttons is { } buttons:
+                var next = _model.Mode switch
+                {
+                    RecognitionMode.Sleep => ControlAction.Wake,
+                    RecognitionMode.Spelling => ControlAction.AutoMode,
+                    _ when _model.Policy == ModePolicy.Auto => ControlAction.CommandMode,
+                    RecognitionMode.Command => ControlAction.DictationMode,
+                    _ => ControlAction.AutoMode,
+                };
+                Do(() => buttons.Mode(next));
+                break;
+            case BarPress.Button when _view.Look?.Button is { Does: var act }:
+                if (act == BarAct.Stop && _buttons is { } engine) Do(engine.Stop);
+                else _bar.OnPressed(act);
+                break;
+            case BarPress.Close:
+                _bar.Change(w => w with { IsShown = false });
+                _bar.OnHidden();
+                break;
+        }
+    }
+
+    private void Do(Action what) => Task.Run(() =>
+    {
+        try
+        {
+            what();
+        }
+        catch (Exception e)
+        {
+            _bar.OnButtonFailed(e);
+        }
+    });
+}
+
+/// <summary>
+/// Speaks to screen readers for the bar. It is a window of one pixel that nobody sees and every click goes through: a screen reader hears nothing from
+/// a window that is hidden, and the bar can be.
+/// </summary>
+internal sealed class SpeakerWindow : Window
+{
+    /// <summary>The tests put something else here, to hear it.</summary>
+    internal static Action<UIElement, string, bool> Announce { get; set; } = (from, words, important) =>
+    {
+        try
+        {
+            UIElementAutomationPeer.CreatePeerForElement(from)?.RaiseNotificationEvent(AutomationNotificationKind.Other,
+                important ? AutomationNotificationProcessing.ImportantMostRecent : AutomationNotificationProcessing.MostRecent, words, "Assistant.Bar");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // Nobody listens, or no longer.
+        }
+    };
+
+    public SpeakerWindow(string appName, ResourceDictionary look)
+    {
+        Title = $"{appName}: messages";
+        Resources = look;
+        (WindowStyle, ResizeMode, AllowsTransparency, Background) = (WindowStyle.None, ResizeMode.NoResize, true, System.Windows.Media.Brushes.Transparent);
+        (ShowActivated, ShowInTaskbar, Focusable, IsHitTestVisible) = (false, false, false, false);
+        (Left, Top, Width, Height) = (0, 0, 1, 1);
+        SourceInitialized += (_, _) => Native.NeverActivate(new System.Windows.Interop.WindowInteropHelper(this).Handle, clicksGoThrough: true);
+    }
+
+    public void Say(string words, bool important) => Announce(this, words, important);
+}

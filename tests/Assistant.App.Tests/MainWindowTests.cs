@@ -286,7 +286,7 @@ public class MainWindowTests
     [Fact]
     public void The_app_name_is_in_one_place()
     {
-        var files = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", "Assistant.App"), "*.*", SearchOption.AllDirectories)
+        var files = ((string[])["Assistant.App", "Assistant.Bar"]).SelectMany(p => Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", p), "*.*", SearchOption.AllDirectories))
             .Where(f => Regex.IsMatch(f, @"\.(cs|xaml)$") && !f.Contains(@"\obj\") && !f.Contains(@"\bin\"));
         Assert.Equal(["AppInfo.cs"], files.Where(f => File.ReadAllText(f).Contains("Voice control", StringComparison.Ordinal)).Select(Path.GetFileName));
     }

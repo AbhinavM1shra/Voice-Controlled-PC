@@ -26,7 +26,12 @@ internal sealed class LiveSettings
     {
         (_file, _voice, _now, _seen) = (file, voice, file.Start, voice.Now);
         Shown = new ConnectedSettings(_now);
-        Shown.Appearance.PropertyChanged += (_, _) => Save(_now with { Appearance = Enum.Parse<Appearance>(Shown.Appearance.Selected.Name) });
+        Shown.Appearance.PropertyChanged += (_, _) =>
+        {
+            var appearance = Enum.Parse<Appearance>(Shown.Appearance.Selected.Name);
+            Save(_now with { Appearance = appearance });
+            _voice.SetAppearance(appearance);
+        };
         _parts =
         [
             OneOf(Shown.Microphone, s => s.Microphone?.Id ?? "", (s, m) => s with { Microphone = m.Id.Length > 0 ? new MicrophoneChoice(m.Id, m.Name) : null }),
@@ -124,8 +129,8 @@ internal sealed class LiveSettings
         {
             var voice = _now.Voice;
             if (now.HandsFree != before.HandsFree) voice = voice with { HandsFree = now.HandsFree };
-            // While it starts there is no bar yet, and that is nobody's wish.
-            if (now.IsBarShown != before.IsBarShown && now.IsRunning) voice = voice with { IsBarShown = now.IsBarShown };
+            // Hidden while it was still starting counts, too. When the bar doesn't work, that is nobody's wish.
+            if (now.IsRunning && !now.HasBarFailed && (now.IsBarShown != before.IsBarShown || !before.IsRunning)) voice = voice with { IsBarShown = now.IsBarShown };
             var wentBack = now.WentBack is { } back && !ReferenceEquals(back, before.WentBack) ? now.WentBack : null;
             if (wentBack is not null) voice = voice.StartedAs(wentBack.To);
 

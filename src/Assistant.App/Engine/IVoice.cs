@@ -29,8 +29,9 @@ internal enum VoiceState
 /// <param name="HandsFree">It listens without the talk key. A double tap of that key changes it, too.</param>
 /// <param name="IsRestarting">It starts again with another setting, or waits until nothing is going on to do so.</param>
 /// <param name="IsCameraShown">The window with the camera's picture is open. The user can close it, too.</param>
+/// <param name="HasBarFailed">The status bar does not work. The rest goes on without it, and "Show the bar" tries again.</param>
 /// <param name="WentBack">The last time it did not start with a new setting. Another one each time that happens.</param>
-internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null, bool IsCameraShown = false)
+internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null, bool IsCameraShown = false, bool HasBarFailed = false)
 {
     /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
     public bool IsRunning => State is not (VoiceState.Starting or VoiceState.Failed or VoiceState.Broken);
@@ -286,6 +287,9 @@ internal interface IVoice
     /// and nothing is being done or asked. <see cref="VoiceNow"/> says when it does that, and when it had to go back.
     /// </summary>
     void Use(VoiceSettings settings);
+
+    /// <summary>The status bar gets the colours of the app's other windows.</summary>
+    void SetAppearance(Assistant.Theme.Appearance appearance);
 
     /// <summary>Shows the status bar or takes it away. Without it voice still works, and a question brings it back.</summary>
     void ShowBar(bool on);

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The app's own status bar and the cards under it (stage 6 of the new UI, 24 Dec 2026). What to show is decided by the partner's
+       FeedbackModel from his events, as in his bar; this draws it in another way. It knows nothing of the engine: the app joins the two
+       (Assistant.App/Engine/OwnBar.cs). It runs on a thread of its own, so nothing waits for it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Assistant.Bar</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Assistant.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Assistant.Theme\Assistant.Theme.csproj" />
+    <ProjectReference Include="..\VoicePc.Feedback\VoicePc.Feedback.csproj" />
+  </ItemGroup>
+
+</Project>

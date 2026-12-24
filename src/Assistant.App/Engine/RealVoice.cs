@@ -72,7 +72,8 @@ internal sealed class RealVoice : IVoice
     /// <param name="play">A recording, or a folder with some, that it hears instead of the microphone. For tests.</param>
     /// <param name="folder">Where the user's own files are.</param>
     /// <param name="updates">New versions; null: this copy is not installed.</param>
-    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false, IUpdates? updates = null)
+    /// <param name="bar">The app's own status bar; null: the engine opens the partner's.</param>
+    public static RealVoice Create(VoiceSettings settings, bool act, bool startModelServer, string folder, string? settingsFile = null, string? play = null, bool playRound = false, bool beside = false, IUpdates? updates = null, OwnBar? bar = null)
     {
         var played = play is null ? null : PlayedFiles.Open(play, playRound);
         RealVoice voice = null!;
@@ -82,8 +83,9 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
+            Bar = bar,
             SettingsFile = settingsFile,
             Updates = updates ?? new NoUpdates(),
             Removal = beside ? new NoRemoval() : RealRemoval.OfThisCopy(),
@@ -100,7 +102,7 @@ internal sealed class RealVoice : IVoice
         return voice;
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -112,7 +114,7 @@ internal sealed class RealVoice : IVoice
         if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
         var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
-            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files });
+            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);
@@ -124,6 +126,28 @@ internal sealed class RealVoice : IVoice
         Head = s.PointWithHead, Face = s.FaceGestures, Hands = s.HandGestures, On = s.Gestures, ClickByHolding = s.ClickByHolding, Steadiness = s.Steadiness,
         Camera = s.Camera, CameraOffWhenAway = s.CameraOffWhenAway,
     };
+
+    /// <summary>The app's own status bar; null in tests.</summary>
+    public OwnBar? Bar
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value is null) return;
+            value.HiddenByUser += () => ShowBar(false);
+            value.Pressed += OnBarPressed;
+            value.Trouble += (what, error) => Note($"  ! {what}{(error is null ? "" : $": {error.GetType().Name}: {error.Message}")}", error);
+            value.Failed += () => Update(_engine);
+        }
+    }
+
+    private void OnBarPressed(Assistant.Bar.BarAct act)
+    {
+        if (act == Assistant.Bar.BarAct.TryAgain) TryAgain();
+    }
+
+    public void SetAppearance(Theme.Appearance appearance) => Bar?.Change(w => w with { Appearance = appearance });
 
     public IParts Parts { get; init; } = new RealParts();
 
@@ -235,6 +259,12 @@ internal sealed class RealVoice : IVoice
 
     public void Start()
     {
+        if (Bar is { } bar)
+        {
+            // At once, and not when the engine is ready: it says that voice control starts.
+            bar.Open();
+            bar.Show(Wanted.IsBarShown);
+        }
         Do(StartAsync);
         // What was being downloaded when the program ended goes on. It reads folders, so not here.
         if (Store is { } store) Task.Run(store.GoOn);
@@ -384,7 +414,12 @@ internal sealed class RealVoice : IVoice
         return Task.CompletedTask;
     });
 
-    public void ShowBar(bool on) => Use(Wanted with { IsBarShown = on });
+    public void ShowBar(bool on)
+    {
+        // Ours can do it now, whatever the engine is busy with.
+        Bar?.Show(on);
+        Use(Wanted with { IsBarShown = on });
+    }
 
     public void Use(VoiceSettings settings)
     {
@@ -477,11 +512,13 @@ internal sealed class RealVoice : IVoice
             {
                 // It goes from the screen now, and not when its turn comes in the order of the stop.
                 _engine.ShowBar(false);
+                Bar?.Show(false);
                 if (Store is { } store) await store.DisposeAsync().ConfigureAwait(false);
                 // Before the work that waits its turn: a start that runs ends early this way.
                 await _engine.DisposeAsync().ConfigureAwait(false);
                 await work.ConfigureAwait(false);
                 await _engine.DisposeAsync().ConfigureAwait(false);
+                if (Bar is { } bar) await bar.DisposeAsync().ConfigureAwait(false);
                 _turn?.Dispose();
                 _microphones?.Dispose();
                 _cameras?.Dispose();
@@ -511,10 +548,13 @@ internal sealed class RealVoice : IVoice
     private void ApplyAtOnce(VoiceSettings settings)
     {
         _engine.SetSounds(settings.Sounds);
+        Bar?.Change(w => w with { Sounds = settings.Sounds });
         _engine.SetGestures(Gestures(settings));
         // The engine changes these two itself as well, so it is asked how they are.
         if (settings.HandsFree != _engine.HandsFree) _engine.SetHandsFree(settings.HandsFree);
-        if (settings.IsBarShown != _engine.BarShown) _engine.ShowBar(settings.IsBarShown);
+        // Also when it is so already: the engine may only just be starting, and then it is asked later.
+        _engine.ShowBar(settings.IsBarShown);
+        if (Bar is not null) Update(_engine);
         if (settings.LongerRequests != _running.LongerRequests) _engine.SetLongerRequests(settings.LongerRequests);
         lock (_gate) _running = _running with { LongerRequests = settings.LongerRequests };
     }
@@ -612,6 +652,7 @@ internal sealed class RealVoice : IVoice
             if (_turn.OtherRuns)
             {
                 lock (_gate) Now = Look(engine) with { State = VoiceState.Failed, Words = ConsoleRuns };
+                Bar?.Say(Now);
                 Changed?.Invoke();
                 return false;
             }
@@ -663,6 +704,7 @@ internal sealed class RealVoice : IVoice
             if (now.State != Now.State && now.State is (VoiceState.Failed or VoiceState.Broken or VoiceState.CantHear)) kind = engine.Problem?.Kind;
             Now = now;
         }
+        Bar?.Say(Now);
         Changed?.Invoke();
         // Only what kind of problem: its words can have the name of a folder in them.
         if (kind is { } known) Errors.Add($"voice control: {known}");
@@ -683,7 +725,7 @@ internal sealed class RealVoice : IVoice
             EngineState.Ready => VoiceState.Ready,
             _ => VoiceState.Starting,
         };
-        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? Words(problem) : "", engine.Paused, engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown);
+        return new VoiceNow(state, engine.TalkKeyName, state is VoiceState.Failed or VoiceState.CantHear or VoiceState.Broken ? Words(problem) : "", engine.Paused, Bar?.IsShown ?? engine.BarShown, engine.HandsFree, _restarting, _wentBack, engine.IsCameraShown, Bar is { HasFailed: true });
     }
 
     // The engine's own words about a missing model name files and scripts, for whoever builds the app.
