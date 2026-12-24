@@ -116,8 +116,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         // A dictation right after Block 10's own, in the same place, continues it: "Hello." then
         // "How are you." used to come out as "Hello.How are you." (2026-12-09). Never in a password.
         // Over a selected word (--feedback sets args.over_selection) the space before it is there already.
+        // Not when the box has been emptied since, as after sending a message (24 Dec 2026, the first real run: " The garden looks green").
         var spaces = !sensitive && !OverSelection(context) && text.Length > 0 && context.LastTyped is { } before
-            && NeedsSpace(before.LastChar, text[0]) && StillWhereTyped(context, before, focused) ? 1 : 0;
+            && NeedsSpace(before.LastChar, text[0]) && StillWhereTyped(context, before, focused) && !IsEmpty(focused) ? 1 : 0;
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
         // Stage 6 of the new UI: a word of an earlier dictation is changed where it stands, from the program's own panel, which looks itself whether it arrived.
@@ -274,6 +275,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             return Task.FromResult(false);
         }
     }
+
+    /// <summary>Nothing stands in it, or only what can't be seen. False when it can't say.</summary>
+    private static bool IsEmpty(IUiElement? field) => field is not null && ReadValue(field) is { } value && value.All(c => char.IsWhiteSpace(c) || c is '\u200B' or '\uFEFF');
 
     internal static string? ReadValue(IUiElement element)
     {

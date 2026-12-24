@@ -89,7 +89,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     private async Task QuietAsync(double seconds = 20)
     {
         var quiet = Stopwatch.StartNew();
-        for (var w = Stopwatch.StartNew(); quiet.ElapsedMilliseconds < 500; await Task.Delay(20))
+        for (var w = Stopwatch.StartNew(); quiet.ElapsedMilliseconds < 350; await Task.Delay(20))
         {
             if (((IVoice)voice).IsBusy && !_asking) quiet.Restart();
             if (w.Elapsed.TotalSeconds > seconds) throw new TimeoutException("it is still busy");
@@ -105,8 +105,8 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
         var before = voice.Played!.Played;
         await voices.SayAsync(_voice, words);
         await UntilAsync(() => voice.Played.Played > before, 30, "a recording to play");
-        // From the end of the sound to the end of the speech, and then the work.
-        await Task.Delay(1100);
+        // It is busy from the first word until what was said is dealt with; a short word may only be noticed at its end.
+        await Task.Delay(500);
         _asking = asks;
         await QuietAsync();
         _asking = false;
@@ -131,7 +131,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
 
     private static string Plain(string text) => TextNorm.Simplify(text);
 
-    private string? Same(string wanted, string what) => Plain(window.Text) == Plain(wanted) ? null : $"{what}: in the box is \"{window.Text.Replace("\n", "\\n")}\"";
+    private string? Same(string wanted, string what) => window.Text == wanted ? null : $"{what}: in the box is \"{window.Text.Replace("\n", "\\n")}\"";
 
     private static string Pair(int number, int which) => Sentences[(2 * (number - 1) + which) % Sentences.Length];
 
@@ -139,7 +139,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     [
         "The meeting starts at noon on Friday.", "Please bring the blue folder with you.", "We will send the final report next week.", "The train to the city was late again.",
         "My sister lives near the old school.", "The weather is cold but very clear today.", "Our new office has a large kitchen.", "They finished the work before lunch.",
-        "The garden looks green after the rain.", "Can you open the window for a minute?", "He forgot his keys on the table.", "The second page needs a better title.",
+        "The garden looks green after the rain.", "The window was open all night.", "He forgot his keys on the table.", "The second page needs a better title.",
         "I will call you back in the evening.", "The children played in the park all day.", "She read the whole book in one night.", "This road leads down to the river.",
         "The coffee here is strong and hot.", "Everyone was happy with the result.", "The museum is closed on Monday.", "We need more chairs for the party.",
     ];
@@ -162,7 +162,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
         await SayAsync(Pair(number, 1));
         if (window.Text.Length <= first.Length) return "the second sentence did not come";
         await SayAsync("scratch that");
-        return window.Text.TrimEnd() == first.TrimEnd() ? NoClicks() : $"left is \"{window.Text}\", and it was \"{first}\"";
+        return window.Text == first ? NoClicks() : $"left is \"{window.Text}\", and it was \"{first}\"";
     }
 
     private async Task<string?> ClickByName()

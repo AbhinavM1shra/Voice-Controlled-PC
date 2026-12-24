@@ -369,6 +369,24 @@ public class FormatTests
         Assert.Equal(typed.Length - second.Length, run.Executor.LastTyped!.LeadingSpaces);
     }
 
+    /// <summary>The first real run, 24 Dec 2026: after a message was sent, the next one began with a space.</summary>
+    [Theory]
+    [InlineData("", "How are you.")]
+    [InlineData("\uFEFF\n", "How are you.")]
+    [InlineData("Hello.", " How are you.")]
+    [InlineData(null, " How are you.")] // it can't say what stands in it
+    public async Task No_space_when_the_box_was_emptied_since(string? stands, string typed)
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        var box = new FakeUiElement { ControlType = "Edit" };
+        fake.Tree.Focused = box;
+        await run.Executor.Run(Intents.Dictation("Hello."));
+        box.TextValue = stands;
+        await run.Executor.Run(Intents.Dictation("How are you."));
+        Assert.Equal(typed, fake.Input.Typed[1]);
+    }
+
     [Fact]
     public async Task No_space_when_typed_over_a_selected_word()
     {
