@@ -136,6 +136,15 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void KeepFree(System.Windows.Rect? card) => Kept = card;
 
+    /// <summary>The last wish for the panel: "panel, marks, shows empty".</summary>
+    public string Words { get; private set; } = "";
+
+    public void UseWords(bool panel, bool marks, bool showsEmpty) => Words = $"{(panel ? "panel" : "")} {(marks ? "marks" : "")} {(panel && showsEmpty ? "empty" : "")}".Replace("  ", " ").Trim();
+
+    public event Action? PanelClosed;
+
+    public void ClosePanel() => PanelClosed?.Invoke();
+
     public void PlaceBar(bool atBottom) => Asked.Add(atBottom ? "bar at the bottom" : "bar at the top");
 
     public void ShowBar(bool on) => Asked.Add(on ? "show the bar" : "hide the bar");

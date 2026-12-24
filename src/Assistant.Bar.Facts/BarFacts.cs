@@ -134,7 +134,8 @@ public sealed record Did(TimeSpan Time, long UtteranceId, DidKind Kind, string W
 public sealed record Steps(TimeSpan Time, long UtteranceId, IReadOnlyList<string> Titles, int Done) : BarFact(Time);
 
 /// <summary>A word that was typed is another one now, because the user corrected it.</summary>
-/// <param name="From">Empty: only what it learnt is known.</param>
+/// <param name="From">Empty: only what it learnt is known, or the word is back that was taken out.</param>
+/// <param name="To">Empty: the word was taken out.</param>
 /// <param name="Learnt">It listens for the new word from now on.</param>
 public sealed record WordFixed(TimeSpan Time, string From, string To, bool Learnt) : BarFact(Time)
 {
@@ -227,4 +228,12 @@ public sealed record AppNote(TimeSpan Time, AppNoteKind Kind) : BarFact(Time)
     public string Text { get; init; } = "";
 
     public int Percent { get; init; }
+}
+
+/// <summary>How unsure it was of a word that it typed.</summary>
+public enum Unsure
+{
+    No,
+    Yes,
+    Very,
 }

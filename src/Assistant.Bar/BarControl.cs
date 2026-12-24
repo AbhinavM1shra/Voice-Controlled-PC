@@ -29,6 +29,7 @@ internal sealed class BarControl
     private readonly BarView _view = new();
     private readonly SpeakerWindow _speaker;
     private readonly BarCards _cards;
+    private readonly WordsPanel _words;
     private readonly OnTopWindow _camera;
     private readonly CameraLight _light = new();
     private readonly OnTopWindow _gesture;
@@ -82,6 +83,7 @@ internal sealed class BarControl
         };
         _gesture = new OnTopWindow($"{bar.Wishes.AppName}: gesture", _look, "Shadow.Popover", 22, clicksGoThrough: true) { Content = _message, Where = PlaceMessage };
         _cards = new BarCards(bar.Wishes.AppName, _look, () => CardSpot.BarAt(MainScreen.Now.Room, _wishes.AtBottom), () => _wishes.AtBottom, () => _wishes.KeepFree);
+        _words = new WordsPanel(bar.Wishes.AppName, _look, bar.OnButtonFailed);
         _cards.Answered += OnAnswered;
         _cards.AskAgain += OnAskAgain;
         _cards.Pressed += OnCardPressed;
@@ -95,9 +97,11 @@ internal sealed class BarControl
     internal OnTopWindow Window => _window;
 
     /// <summary>All windows it has on the screen.</summary>
-    internal IReadOnlyList<Window> Windows => [_window, _speaker, _cards.Window, _camera, _gesture, .. _cards.Outlines.Windows];
+    internal IReadOnlyList<Window> Windows => [_window, _speaker, _cards.Window, _camera, _gesture, _words.Window, _words.FixWindow, .. _cards.Outlines.Windows];
 
     internal BarCards Cards => _cards;
+
+    internal WordsPanel Words => _words;
 
     internal ThemeManager Colors => _colors;
 
@@ -129,6 +133,7 @@ internal sealed class BarControl
         _wave.Stop();
         _colors.Dispose();
         _cards.Dispose();
+        _words.Dispose();
         _camera.Close();
         _gesture.Close();
         _window.Close();
@@ -193,6 +198,8 @@ internal sealed class BarControl
             Open(OpenList.None);
         }
         ShowCards();
+        _words.Show(wishes.Words, wishes.WordButtons);
+        KnowHandles();
         if (moves) _cards.Place();
         if (moves) _gesture.Place();
         Move();
@@ -336,8 +343,10 @@ internal sealed class BarControl
         _cards.Show(Facts, _open, _model.Mode, help is null ? null : () => help(_model.Mode), _wishes.IsShown);
         if (Facts.Camera is not { IsOn: true }) _light.Close();
         _camera.Show(Facts.Camera is { IsOn: true });
-        _handles = [.. _window.Handles, .. _cards.Handles, .. _camera.Handles, .. _gesture.Handles];
+        KnowHandles();
     }
+
+    private void KnowHandles() => _handles = [.. _window.Handles, .. _cards.Handles, .. _camera.Handles, .. _gesture.Handles, .. _words.Handles];
 
     // The card goes at once, and the engine finds out whether the question still waits.
     private void OnAnswered(int question, CardAnswer answer)

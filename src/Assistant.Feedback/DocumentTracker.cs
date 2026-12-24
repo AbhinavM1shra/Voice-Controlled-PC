@@ -35,6 +35,8 @@ public enum PanelResult
     Busy,
     /// <summary>Block 10 did not press Delete, or the word did not go.</summary>
     Failed,
+    /// <summary>The app with the word is not in front, or another box in it has the keyboard: nothing was done.</summary>
+    NotInFront,
 }
 
 /// <summary>A typed word as the panel shows it.</summary>
@@ -71,7 +73,7 @@ public sealed record UtteranceView(int UtteranceId, int IntentId, string App, lo
 /// dictations are followed. Fields without a text pattern, password fields and very long
 /// documents are not followed: the panel shows their words without places. Nothing here is written anywhere.
 /// </summary>
-public sealed class DocumentTracker
+public sealed partial class DocumentTracker
 {
     public const int PollMs = 300;
 
@@ -178,14 +180,15 @@ public sealed class DocumentTracker
     /// <paramref name="typed"/> null: nothing to follow (not a dictation the feedback layer shows);
     /// Block 10's typing is still never taken for the tester's.
     /// </summary>
-    public async Task<UtteranceView?> AfterTypingAsync(FeedbackUtterance? typed, CancellationToken cancel = default)
+    /// <param name="wasReadBefore">False: the reading before it came too late to tell what was there without these words, so they are not followed.</param>
+    public async Task<UtteranceView?> AfterTypingAsync(FeedbackUtterance? typed, CancellationToken cancel = default, bool wasReadBefore = true)
     {
         var changes = new List<WordChange>();
         Tracked? added = null;
         await _gate.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            var before = _before;
+            var before = wasReadBefore ? _before : null;
             _before = null;
             if (typed is null)
             {
@@ -720,7 +723,11 @@ public sealed class DocumentTracker
         if (always || changes.Count > 0) Changed?.Invoke();
     }
 
-    private void Publish() => Volatile.Write(ref _views, _utterances.Select(View).OfType<UtteranceView>().ToList());
+    private void Publish()
+    {
+        Volatile.Write(ref _windows, [.. _fields.Values.Select(d => d.Window).Where(w => w != 0).Distinct()]);
+        Volatile.Write(ref _views, _utterances.Select(View).OfType<UtteranceView>().ToList());
+    }
 
     private static UtteranceView? View(Tracked? u) => u is null ? null : new UtteranceView(u.UtteranceId, u.IntentId, u.App, u.TypedAtMs, u.NotFollowed,
         u.Words.Select(w => new WordView(w.Index, w.Typed, w.State == WordState.Live ? w.Now?.Text : null, w.Doubt, w.Conf, w.IsLastWord, w.State switch

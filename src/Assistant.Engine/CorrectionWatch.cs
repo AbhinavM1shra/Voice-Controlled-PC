@@ -32,6 +32,7 @@ public sealed class CorrectionWatch(Func<IWatchedField?> focused, Action<string,
 
     private readonly Lock _lock = new();
     private CancellationTokenSource? _current;
+    private Task _following = Task.CompletedTask;
     private long _lastKey;
 
     /// <summary>A physical key went down. Called on the keyboard hook's thread: only notes the time.</summary>
@@ -43,6 +44,16 @@ public sealed class CorrectionWatch(Func<IWatchedField?> focused, Action<string,
         lock (_lock) _current?.Cancel();
     }
 
+    /// <summary>The same, and done when it has been compared.</summary>
+    public Task FinishAsync()
+    {
+        lock (_lock)
+        {
+            _current?.Cancel();
+            return _following;
+        }
+    }
+
     /// <summary>A dictation went in. Returns at once; the task is for tests.</summary>
     public Task Typed(string text)
     {
@@ -51,8 +62,8 @@ public sealed class CorrectionWatch(Func<IWatchedField?> focused, Action<string,
         {
             _current?.Cancel();
             _current = stop;
+            return _following = Task.Run(() => FollowAsync(text.Trim(), stop.Token));
         }
-        return Task.Run(() => FollowAsync(text.Trim(), stop.Token));
     }
 
     private async Task FollowAsync(string inserted, CancellationToken stop)

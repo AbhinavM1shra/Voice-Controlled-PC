@@ -78,6 +78,8 @@ public static class BarScenes
         ["commands/15-change-the-volume"] = app => On(Bar("Volume", app)),
         ["commands/16-asleep"] = app => On(Bar("Asleep", app)),
         ["dictation/01-dictating"] = app => On(Bar("Dictating", app)),
+        ["dictation/02-unsure-words-marked"] = app => On(Bar("Typed", app), (1040, 88, Dictation())),
+        ["dictation/03-fixing-a-word"] = app => On(Bar("Typed", app), (204, 276, new FixCard("Ramon", ["Rahul", "Raman"], learns: true)), (1040, 88, Dictation())),
         ["dictation/04-word-fixed"] = app => On(Bar("Word fixed", app)),
         ["dictation/06-do-that-or-type-it"] = app => On(Bar(Asking("start a new numbered list")), (520, 88, Question(DoOrType))),
         ["dictation/07-not-sure-so-not-typed"] = app => On(Bar("Not typed", app)),
@@ -148,6 +150,22 @@ public static class BarScenes
         var card = new NoteCard();
         card.ShowMicrophoneGone("Headset");
         return card;
+    }
+
+    private static WordsCard Dictation()
+    {
+        var card = new WordsCard { Room = 500 };
+        card.Show(new PanelFacts(
+        [
+            Text(1, "Order 23 chairs and seven tables."),
+            Text(2, "Preyavi will join us there.", yes: "Preyavi"),
+            Text(3, "Remind Ramon about the meeting on Friday at 3:30 in room Buddha", yes: "Ramon", very: "Buddha"),
+        ], Marks: true, Learns: true));
+        card.Choose(3, 1);
+        return card;
+
+        static PanelText Text(int id, string words, string yes = "", string very = "") =>
+            new(id, "Notepad", [.. words.Split(' ').Select((w, i) => new PanelWord(i, w, w == yes ? Unsure.Yes : w == very ? Unsure.Very : Unsure.No))]);
     }
 
     private static ListCard Help()

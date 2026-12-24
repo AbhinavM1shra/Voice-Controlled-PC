@@ -84,9 +84,12 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
-        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._overlay, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
+        // One for all engines, so that the panel keeps its words when voice control starts again. Without our bar there is no panel.
+        var dictated = bar is null ? null : new DictatedText(files);
+        voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._overlay, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared), dictated), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             Bar = bar,
+            Panel = dictated is null || bar is null ? null : new OwnPanel(dictated, bar),
             SettingsFile = settingsFile,
             Updates = updates ?? new NoUpdates(),
             Removal = beside ? new NoRemoval() : RealRemoval.OfThisCopy(),
@@ -103,7 +106,7 @@ internal sealed class RealVoice : IVoice
         return voice;
     }
 
-    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostOverlay?>? overlay, UserFiles files, PlayedFiles? played, ModelPlaces? models = null)
+    private static VoiceEngine Make(VoiceSettings s, Action<string> print, bool act, bool startModelServer, HostWindow window, OwnBar? bar, Func<HostOverlay?>? overlay, UserFiles files, PlayedFiles? played, ModelPlaces? models = null, DictatedText? dictated = null)
     {
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
@@ -115,7 +118,7 @@ internal sealed class RealVoice : IVoice
         if (s.UsesCamera && models is not { Camera: null }) options.Add("--gesture");
         else if (s.ClickThis) options.Add("--gesture=mouse");
         var engine = new VoiceEngine(VoiceOptions.Parse(options) with { ModelServerWhenWanted = true, Models = models, Gestures = Gestures(s) with { IsMissing = s.UsesCamera && models is { Camera: null } }, Features = new FeatureChoices(s.Dictation, s.ListsByVoice), MicrophoneId = s.Microphone?.Id, Played = played, TalkKey = s.TalkKey,
-            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Overlay = overlay });
+            Dictation = new DictationChoices(s.TidyDocuments, s.TidyEditors, s.IndianNumbers, s.LearnCorrections) { StartsInTextBoxes = s.StartsInTextBoxes } }, new EngineHost { Print = print, Window = window, Files = files, Bar = bar, Overlay = overlay, Dictated = dictated });
         engine.SetLongerRequests(s.LongerRequests);
         engine.SetSounds(s.Sounds);
         engine.ShowBar(s.IsBarShown);
@@ -157,6 +160,9 @@ internal sealed class RealVoice : IVoice
                 break;
             case BarAct.UseThisMicrophone:
                 break; // it does already
+            case BarAct.UndoFix:
+                Panel?.Undo();
+                break;
             default:
                 BarPressed?.Invoke(act);
                 break;
@@ -209,6 +215,23 @@ internal sealed class RealVoice : IVoice
     }
 
     public void KeepFree(System.Windows.Rect? card) => Bar?.Change(w => w with { KeepFree = card });
+
+    /// <summary>What was dictated, and the panel that shows it; null in tests.</summary>
+    public OwnPanel? Panel
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value is null) return;
+            value.ClosedByUser += () => PanelClosed?.Invoke();
+            value.Learns(Wanted.LearnCorrections);
+        }
+    }
+
+    public event Action? PanelClosed;
+
+    public void UseWords(bool panel, bool marks, bool showsEmpty) => Panel?.Use(panel, marks, showsEmpty);
 
     public void PlaceBar(bool atBottom) => Bar?.Change(w => w with { AtBottom = atBottom });
 
@@ -275,6 +298,7 @@ internal sealed class RealVoice : IVoice
         // What the engine prints has spoken words in it.
         lock (_lines) _lines.Clear();
         Bar?.Forget();
+        Panel?.Forget();
         // Its memory of the last sentences, and of head and face, goes with it.
         if (Now.IsRunning) Do(() => RestartAsync(anyway: true));
         return problem;
@@ -505,6 +529,7 @@ internal sealed class RealVoice : IVoice
     {
         lock (_gate) _wanted = settings;
         LookForMicrophone();
+        Panel?.Learns(settings.LearnCorrections);
         Do(() =>
         {
             ApplyAtOnce(settings);

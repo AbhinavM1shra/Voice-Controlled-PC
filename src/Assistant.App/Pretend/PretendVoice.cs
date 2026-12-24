@@ -93,6 +93,14 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
 
     public void PlaceBar(bool atBottom) { }
 
+    public void UseWords(bool panel, bool marks, bool showsEmpty) { }
+
+    public event Action? PanelClosed
+    {
+        add { }
+        remove { }
+    }
+
     public void ShowBar(bool on)
     {
     }

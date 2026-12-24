@@ -96,6 +96,9 @@ public sealed record EngineHost
     /// <summary>What the user has added and taught, for a program that shows it or that makes more than one engine; null: the engine makes its own.</summary>
     public UserFiles? Files { get; init; }
 
+    /// <summary>What was dictated, for a program that shows it; null: nobody does, as in the console.</summary>
+    public DictatedText? Dictated { get; init; }
+
     /// <summary>The program's own window, for a program that has one: then it can be used by voice like any other app's.</summary>
     public HostWindow? Window { get; init; }
 

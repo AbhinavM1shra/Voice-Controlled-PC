@@ -120,7 +120,11 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             && NeedsSpace(before.LastChar, text[0]) && StillWhereTyped(context, before, focused) ? 1 : 0;
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
-        if (!sensitive && focused is not null && text.Length > 0) context.CheckState = new TypedCheck(focused, ReadValue(focused), text);
+        // Stage 6 of the new UI: a word of an earlier dictation is changed where it stands, from the program's own panel, which looks itself whether it arrived.
+        var fixes = !sensitive && OverSelection(context) ? context.Intent.Args[FixesArg] as JsonObject : null;
+        if (!sensitive && focused is not null && text.Length > 0 && fixes is null) context.CheckState = new TypedCheck(focused, ReadValue(focused), text);
+        if (fixes is not null) context.KeepTyped(Fixed(context.LastTyped, fixes));
+        if (fixes is not null && text.Length == 0) Platform.Input.Press(Key.Delete);
         if (text.Length > 0)
         {
             // 20 Dec 2026: long text in one paste (a few ms) instead of 25 ms a character.
@@ -148,6 +152,17 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             LeadingSpaces = spaces,
             LastChar = text.Length > 0 ? text[^1] : null,
         });
+    }
+
+    /// <summary>{intent_id, longer, last_char}: the dictation that a word is changed in, how much longer that makes it, and what it ends with then.</summary>
+    public const string FixesArg = "fixes";
+
+    /// <summary>What was typed last, when a word is changed: "scratch that" takes away as much as is there now, and the next dictation goes on after it.</summary>
+    private static TypedRecord? Fixed(TypedRecord? last, JsonObject fixes)
+    {
+        if (last is null || last.IntentId != (fixes["intent_id"]?.GetValue<int>() ?? 0)) return last;
+        var chars = last.Chars + (fixes["longer"]?.GetValue<int>() ?? 0);
+        return chars <= 0 ? null : last with { Chars = chars, LastChar = fixes["last_char"]?.GetValue<string>() is { Length: > 0 } end ? end[0] : null };
     }
 
     private static bool OverSelection(ActContext context) =>

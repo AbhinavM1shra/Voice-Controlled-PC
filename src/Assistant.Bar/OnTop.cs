@@ -191,11 +191,37 @@ internal static class Native
         HwndSource.FromHwnd(window)?.AddHook(OnMessage);
     }
 
+    /// <summary>The one exception: the user has clicked into a box to type there. False: as it was.</summary>
+    public static void MayActivate(nint window, bool may)
+    {
+        const int extended = -20;
+        const long noActivate = 0x08000000;
+        if (window == 0) return;
+        var style = GetWindowLongPtrW(window, extended);
+        SetWindowLongPtrW(window, extended, (nint)(may ? style & ~noActivate : style | noActivate));
+    }
+
+    public static nint Foreground() => GetForegroundWindow();
+
+    /// <summary>Windows allows it when the user has just clicked on one of our windows, or one of them has the keyboard.</summary>
+    public static void Activate(nint window) => SetForegroundWindow(window);
+
+    /// <summary>The mouse pointer, in real pixels.</summary>
+    public static (int X, int Y) Pointer() => GetCursorPos(out var at) ? (at.X, at.Y) : default;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out Spot at);
+
     // A click is delivered, and the window stays inactive.
     private static nint OnMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
     {
-        const int mouseActivates = 0x0021, noActivate = 3;
-        if (message != mouseActivates) return 0;
+        const int mouseActivates = 0x0021, noActivate = 3, extended = -20;
+        if (message != mouseActivates || (GetWindowLongPtrW(window, extended) & 0x08000000) == 0) return 0;
         handled = true;
         return noActivate;
     }

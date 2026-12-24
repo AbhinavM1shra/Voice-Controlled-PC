@@ -174,7 +174,14 @@ public sealed class FeedbackLog : IDisposable
     public static FeedbackUtterance? Utterance(string session, FeedbackConfig config, SpeechResult speech, Mode? listening, ModeDecision decision,
         Intent intent, ScreenSnapshot snapshot, ActionResult result, UnboostedText? unboosted = null, SegmentAudio? audio = null)
     {
-        if (!Shows(listening, decision, intent, snapshot) || result.Sensitive) return null;
+        return Shows(listening, decision, intent, snapshot) ? Of(session, config, speech, intent, snapshot, result, unboosted, audio) : null;
+    }
+
+    /// <summary>The same for a dictation that is known to be one, for what shows it without a log. Null for a password.</summary>
+    internal static FeedbackUtterance? Of(string session, FeedbackConfig config, SpeechResult speech, Intent intent, ScreenSnapshot snapshot, ActionResult result,
+        UnboostedText? unboosted = null, SegmentAudio? audio = null)
+    {
+        if (result.Sensitive) return null;
         var last = speech.Words.Count - 1;
         var text = intent.Args["text"]?.GetValue<string>() ?? "";
         var dropped = Dropped(intent.Args);

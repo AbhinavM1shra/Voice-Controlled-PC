@@ -204,7 +204,9 @@ internal sealed class EngineParts
                 Pairs = files.Corrections,
                 // Only for a program that shows it: the console has its own window full of words.
                 Activity = engine.Host.Files is null ? null : new ActivityFeed(files.Activity),
+                Dictated = engine.Host.Dictated,
             });
+        engine.Host.Dictated?.Connect(session);
         visionSession = session;
         session.ModeChanged += engine.OnMode;
         if (vision is not null)

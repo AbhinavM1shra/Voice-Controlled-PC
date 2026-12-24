@@ -33,6 +33,15 @@ public static class SaidWord
     public static bool OnlyPunctuation(string? before, string? after) =>
         before is not null && after is not null && before != after && Core(before) is { Length: > 0 } word && word == Core(after);
 
+    /// <summary>A typed word and the punctuation around it: "(Rahul)." is "(", "Rahul" and ").". Of punctuation alone, all is the word.</summary>
+    public static (string Before, string Word, string After) Parts(string typed)
+    {
+        var word = Core(typed);
+        if (word.Length == 0) return ("", typed, "");
+        var at = typed.IndexOf(word, StringComparison.Ordinal);
+        return (typed[..at], word, typed[(at + word.Length)..]);
+    }
+
     private static string Core(string text) => text.Trim().TrimStart(Opening.ToCharArray()).TrimEnd(Closing.ToCharArray());
 
     private static string Cased(string core, string was, bool startsSentence, UnderstandConfig config)

@@ -36,7 +36,7 @@ namespace Assistant.Voice;
 /// <see cref="BarFeed"/>, the partner's status bar shows all of it, and its stop and mode buttons
 /// come back here as intents (source pointer) on Block 8.
 /// </summary>
-public sealed class VoiceSession : IAsyncDisposable
+public sealed partial class VoiceSession : IAsyncDisposable
 {
     private const int MaxHotwordControls = 100;
 
@@ -531,10 +531,15 @@ public sealed class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>Runs on the session's worker, after anything queued before it.</summary>
-    public void Post(Func<Task> work)
+    public void Post(Func<Task> work) => TryPost(work);
+
+    /// <summary>False: the session has ended, and nothing runs any more.</summary>
+    private bool TryPost(Func<Task> work)
     {
         Interlocked.Increment(ref _posted);
-        if (!_work.Writer.TryWrite(work)) Interlocked.Decrement(ref _posted);
+        if (_work.Writer.TryWrite(work)) return true;
+        Interlocked.Decrement(ref _posted);
+        return false;
     }
 
     /// <summary>
@@ -1143,6 +1148,9 @@ public sealed class VoiceSession : IAsyncDisposable
             var follow = _tracker is not null && FeedbackLog.Shows(listening, decision, intent, snapshot);
             if (follow && await _tracker!.BeforeTypingAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false) is { } over)
                 intent = FeedbackLog.Over(intent, over, _data.Config);
+            // Stage 6 of the new UI: a program that shows what was dictated. Typing waits a moment at most for the reading before it.
+            var words = Dictated is { } kept && ShowsWords(intent, snapshot) ? kept : null;
+            if (words is not null) await words.BeforeAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false);
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try
@@ -1155,6 +1163,7 @@ public sealed class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             actions.Add(result);
+            words?.After(result.Status != ActionStatus.Done || result.Say?.Key == SayKeys.TypedToClipboard ? null : FeedbackLog.Of("", _data.Config.Feedback, speech, intent, snapshot, result));
             var typed = _feedback is null ? null : FeedbackLog.Utterance(_feedback.Session, _feedback.Config, speech, listening, decision, intent, snapshot, result, unboosted, audio);
             if (typed is not null) _feedback!.Write(typed);
             if (follow && await _tracker!.AfterTypingAsync(result.Status is ActionStatus.Done or ActionStatus.Failed ? typed : null).ConfigureAwait(false) is { } followed)
@@ -2424,6 +2433,7 @@ public sealed class VoiceSession : IAsyncDisposable
         _focus?.Dispose();
         _mouseHook?.Dispose();
         _corrections?.Dispose();
+        Dictated?.Connect(null);
         SlmRepairs.Fired -= _onRepair;
         await _speech.DisposeAsync().ConfigureAwait(false);
         _work.Writer.TryComplete();

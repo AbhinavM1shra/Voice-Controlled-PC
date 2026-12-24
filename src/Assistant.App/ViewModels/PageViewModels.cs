@@ -179,9 +179,9 @@ internal sealed class DictationViewModel(PretendApp app, ConnectedSettings setti
 
     public Choice LargeNumbers => settings.LargeNumbers;
 
-    public Switch MarkUnsure => app.MarkUnsure;
+    public Switch MarkUnsure => settings.MarkUnsure;
 
-    public Switch ShowPanel => app.ShowPanel;
+    public Switch ShowPanel => settings.ShowPanel;
 
     public Switch LearnNames => settings.LearnNames;
 

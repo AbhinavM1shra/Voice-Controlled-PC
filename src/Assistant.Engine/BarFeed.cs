@@ -253,9 +253,17 @@ public sealed partial class BarFeed(AppClock clock)
         }
     }
 
+    private readonly HashSet<int> _fixes = [];
+
     private void Started(Intent intent)
     {
         if (intent.Kind == IntentKind.None) return; // nothing to run; its result may carry a hint
+        // A word changed on the program's own panel: the bar says that in its own way (WordFixed).
+        if (intent.Args[Assistant.Act.Handlers.TypeTextHandler.FixesArg] is not null)
+        {
+            lock (_lock) _fixes.Add(intent.IntentId);
+            return;
+        }
         var step = new PlanStepInfo(0, intent.Kind == IntentKind.Dictation ? StepKind.Text : StepKind.Command, Title(intent), ContractEnum.ToWire(intent.Action));
         lock (_lock)
         {
@@ -274,6 +282,7 @@ public sealed partial class BarFeed(AppClock clock)
         if (result.Error == ActionErrors.DuplicateIntentId) return;
         lock (_lock)
         {
+            if (_fixes.Remove(result.IntentId)) return;
             var now = Now();
             if (!_open.TryGetValue(result.IntentId, out var step))
             {

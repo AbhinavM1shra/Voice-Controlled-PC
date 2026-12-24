@@ -155,7 +155,7 @@ public sealed class UserVocabulary
         Changed?.Invoke();
     }
 
-    internal static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+    public static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true };
 

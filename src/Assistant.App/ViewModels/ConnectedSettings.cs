@@ -26,6 +26,7 @@ internal sealed class ConnectedSettings
         Microphone = app.Microphone;
         TalkKey = new Choice(app.TalkKey);
         (Documents, Editors, LargeNumbers, LearnNames) = (app.Documents, app.Editors, app.LargeNumbers, app.LearnNames);
+        (MarkUnsure, ShowPanel) = (app.MarkUnsure, app.ShowPanel);
         (KeepActivity, DeleteAfter) = (app.KeepActivity, app.DeleteAfter);
         (UpdateByItself, CheckForUpdates, EarlyVersions, AskBigDownloads) = (app.UpdateByItself, app.CheckForUpdates, app.EarlyVersions, app.AskBigDownloads);
         (Camera, CameraOffWhenAway, PointWithHead, FaceGestures, HandGestures) = (app.Camera, app.CameraOffWhenAway, app.PointWithHead, app.FaceGestures, app.HandGestures);
@@ -46,6 +47,7 @@ internal sealed class ConnectedSettings
         Editors = new Choice(Styles, Styles[voice.TidyEditors ? 0 : 1]);
         LargeNumbers = new Choice(Numbers, Numbers[voice.IndianNumbers ? 1 : 0]);
         LearnNames = new Switch(voice.LearnCorrections);
+        (MarkUnsure, ShowPanel) = (new Switch(saved.MarksUnsure), new Switch(saved.ShowsWords));
         StartInTextBoxes = new Switch(voice.StartsInTextBoxes);
         KeepActivity = new Switch(saved.KeepsActivity);
         (UpdateByItself, EarlyVersions, UpdateChecks, AskBigDownloads) = (new Switch(saved.Updates.ByThemselves), new Switch(saved.Updates.Early), new Switch(saved.Updates.MayAsk), new Switch(saved.AsksBigDownloads));
@@ -83,6 +85,10 @@ internal sealed class ConnectedSettings
     public Choice LargeNumbers { get; }
 
     public Switch LearnNames { get; }
+
+    public Switch MarkUnsure { get; }
+
+    public Switch ShowPanel { get; }
 
     /// <summary>What is said in a text box is typed, without "dictation mode". The design doesn't have it, so it is only on the real page.</summary>
     public Switch StartInTextBoxes { get; } = new(false);

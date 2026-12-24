@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Exceptions;
+using FlaUI.Core;
+using FlaUI.Core.Patterns;
 using FlaUI.UIA3;
 
 namespace Assistant.Feedback;
@@ -19,24 +21,36 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
     /// <summary>Longer documents are not followed (each reading is the whole text, every 300 ms).</summary>
     public const int MaxChars = 200_000;
 
+    private const int NearTheStart = 200;
     private static readonly TimeSpan CallWait = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan UiaTimeout = TimeSpan.FromSeconds(1);
 
     private readonly BlockingCollection<Action<UIA3Automation>> _work = new();
 
-    public UiaDocumentText()
+    public UiaDocumentText() : this(null) { }
+
+    /// <param name="before">For the tests: first thing on its thread, such as moving it to their desktop.</param>
+    internal UiaDocumentText(Action? before)
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() => Loop(ready)) { IsBackground = true, Name = "Assistant.Feedback UI Automation" };
+        var thread = new Thread(() =>
+        {
+            before?.Invoke();
+            Loop(ready);
+        }) { IsBackground = true, Name = "Assistant.Feedback UI Automation" };
         thread.SetApartmentState(ApartmentState.MTA); // UIA clients are meant to run in the MTA
         thread.Start();
         ready.Task.GetAwaiter().GetResult();
     }
 
-    public DocumentRead? ReadFocused() => Run(automation =>
+    public DocumentRead? ReadFocused() => Run(automation => automation.FocusedElement() is { } focused ? Read(focused) : null);
+
+    /// <summary>For the tests: the field in this window, whoever has the keyboard. On their desktop nothing has.</summary>
+    internal DocumentRead? ReadWindow(nint window) => Run(automation =>
+        automation.FromHandle(window) is { } element ? Read(element.Patterns.Text.IsSupported ? element : element.FindFirstDescendant(c => c.ByControlType(ControlType.Edit)) ?? element) : null);
+
+    private static DocumentRead Read(AutomationElement focused)
     {
-        var focused = automation.FocusedElement();
-        if (focused is null) return null;
         var key = string.Join(".", focused.Properties.RuntimeId.ValueOrDefault ?? []);
         var process = ProcessName(focused.Properties.ProcessId.ValueOrDefault);
         var window = GetForegroundWindow();
@@ -52,7 +66,7 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
                 Placeholder = focused.Properties.HelpText.ValueOrDefault,
                 OneLine = OneLine(focused, window, text),
             };
-    });
+    }
 
     private static bool OneLine(AutomationElement field, nint window, string text)
     {
@@ -95,26 +109,76 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
 
     public bool Select(object element, int start, string expected) => Run(_ =>
     {
-        if (start < 0 || expected.Length == 0) return false;
-        var pattern = ((AutomationElement)element).Patterns.Text.PatternOrDefault;
-        if (pattern is null) return false;
-        var range = pattern.DocumentRange.Clone();
-        range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
-        if (start > 0)
-        {
-            range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, start);
-            range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
-        }
-        range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, expected.Length);
-        // The text there is the word, and it is where it should be (character moves and text indices can differ).
-        if (range.GetText(expected.Length + 1) != expected) return false;
-        var prefix = pattern.DocumentRange.Clone();
-        prefix.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
-        if (prefix.GetText(start + 1).Length != start) return false;
+        if (expected.Length == 0 || ((AutomationElement)element).Patterns.Text.PatternOrDefault is not { } pattern) return false;
+        if (RangeOf(pattern, start, expected) is not { } range) return false;
         range.Select();
         var selection = pattern.GetSelection();
         return selection.Length > 0 && selection[0].GetText(expected.Length + 1) == expected;
     });
+
+    public bool PutCaret(object element, int start, int length) => Run(_ =>
+    {
+        if (start < 0 || length < 0 || ((AutomationElement)element).Patterns.Text.PatternOrDefault is not { } pattern) return false;
+        var range = From(pattern, start, length);
+        if (LengthBefore(pattern, range, start) != start) return false;
+        range.Select();
+        // Not every app can put a caret somewhere.
+        return pattern.GetSelection() is { Length: > 0 } now && LengthBefore(pattern, now[0], start) == start && now[0].GetText(length + 1).Length == length;
+    });
+
+    public bool Focus(object element) => Run(_ =>
+    {
+        ((AutomationElement)element).FrameworkAutomationElement.SetFocus();
+        return true;
+    });
+
+    public IReadOnlyList<ScreenBox>? Places(object element, int start, string expected) => Run(_ =>
+        ((AutomationElement)element).Patterns.Text.PatternOrDefault is { } pattern && RangeOf(pattern, start, expected) is { } range
+            ? range.GetBoundingRectangles().Select(b => new ScreenBox(b.X, b.Y, b.Width, b.Height)).Where(b => b is { Width: > 0, Height: > 0 }).ToList() : null);
+
+    /// <summary>The range with exactly this text at this place; null: the text there is another one (character moves and text indices can differ).</summary>
+    private static ITextRange? RangeOf(ITextPattern pattern, int start, string expected)
+    {
+        if (start < 0) return null;
+        var range = From(pattern, start, expected.Length);
+        return range.GetText(expected.Length + 1) == expected && LengthBefore(pattern, range, start) == start ? range : null;
+    }
+
+    /// <summary>
+    /// Counting characters is slow in some apps: 1.2 s for 20,000 in a WPF box (24 Dec 2026). What was dictated is near the caret, so further into a text it
+    /// is counted from there. Where it ends up is checked in any case.
+    /// </summary>
+    private static ITextRange From(ITextPattern pattern, int start, int length)
+    {
+        var range = pattern.DocumentRange.Clone();
+        range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        var move = start;
+        if (start > NearTheStart && pattern.GetSelection() is { Length: > 0 } now && LengthBefore(pattern, now[0], MaxChars) is var caret && Math.Abs(start - caret) < start)
+        {
+            (range, move) = (now[0].Clone(), start - caret);
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        }
+        if (move > 0)
+        {
+            range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, move);
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
+        }
+        else if (move < 0)
+        {
+            range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, move);
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        }
+        if (length > 0) range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, length);
+        return range;
+    }
+
+    /// <summary>How much text there is before the range; at most one more than <paramref name="expected"/>.</summary>
+    private static int LengthBefore(ITextPattern pattern, ITextRange range, int expected)
+    {
+        var before = pattern.DocumentRange.Clone();
+        before.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        return before.GetText(expected + 1).Length;
+    }
 
     public (int Start, string Text)? Selection(object element) => Run<(int, string)?>(_ =>
     {

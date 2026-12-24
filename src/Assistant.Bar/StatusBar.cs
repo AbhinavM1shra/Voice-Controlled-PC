@@ -62,6 +62,12 @@ public sealed record BarWishes
     /// <summary>A card of the app's own is there, in the design's pixels: the bar's cards go beside it. Null: none.</summary>
     public System.Windows.Rect? KeepFree { get; init; }
 
+    /// <summary>What was dictated, for the panel; null: the panel is off.</summary>
+    public PanelFacts? Words { get; init; }
+
+    /// <summary>What the panel's buttons do.</summary>
+    public PanelButtons? WordButtons { get; init; }
+
     public BarPhase Phase { get; init; }
 
     /// <summary>The user has pressed "Pause", and not said "go to sleep".</summary>

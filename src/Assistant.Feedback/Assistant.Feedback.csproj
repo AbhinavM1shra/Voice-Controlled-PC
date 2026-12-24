@@ -19,6 +19,7 @@
   <ItemGroup>
     <!-- The panel's window is drawn off screen in a test. -->
     <InternalsVisibleTo Include="Assistant.Voice.Tests" />
+    <InternalsVisibleTo Include="Assistant.App.Tests" />
   </ItemGroup>
 
 </Project>

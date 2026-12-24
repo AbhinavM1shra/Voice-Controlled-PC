@@ -655,6 +655,12 @@ public sealed class Executor : IDisposable, IIntentRunner
     private void Track(Intent intent, ActOutcome outcome, ActContext? context)
     {
         TypedRecord? next;
+        // A type_text that changed a word of an earlier dictation says itself what that one is now.
+        if (intent.Action == IntentAction.TypeText && context is { TypedAfterSet: true } && outcome.Status == ActionStatus.Done)
+        {
+            lock (_lock) _lastTyped = context.TypedAfter;
+            return;
+        }
         if (intent.Action != IntentAction.TypeText && !InternalHandler.Actions.Contains(intent.Action) && outcome.Status == ActionStatus.Done)
         {
             lock (_lock) _actedIn = intent.UtteranceId;

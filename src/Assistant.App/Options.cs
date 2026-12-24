@@ -6,6 +6,7 @@ namespace Assistant.App;
 /// <summary>The start options. Without any, the app opens its main window.</summary>
 /// <param name="Screen">--screen: open this one screen.</param>
 /// <param name="Pictures">--screens: draw all screens into this folder and stop.</param>
+/// <param name="Only">--only: of these, those whose names begin with one of these words, with a comma between.</param>
 /// <param name="Percent">--scale: how large to draw them.</param>
 /// <param name="Pretend">--pretend: the main window with pretend data and without the engine. The screens and pictures always are.</param>
 /// <param name="NoAct">--no-act: it understands and shows what it would do, and does nothing.</param>
@@ -20,7 +21,7 @@ namespace Assistant.App;
 /// <param name="Play">--play: these recordings instead of the microphone. Only in a Debug build.</param>
 /// <param name="PlayRound">--play-round: after the last recording, begin again.</param>
 /// <param name="Error">What is wrong with the options; nothing is opened then.</param>
-internal sealed record Options(Screen? Screen = null, string? Pictures = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
+internal sealed record Options(Screen? Screen = null, string? Pictures = null, string? Only = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, string? Error = null)
 {
     public const string Help = """
         Assistant.App                              the app: voice control and its main window
@@ -37,6 +38,7 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
         Assistant.App --screen settings/04-general one screen, by its file name in design/ui-v8
         Assistant.App --screens <folder>           pictures of every screen, light and dark, next to the design
                       --scale 150                  with --screens: at 150%
+                      --only dictation/            with --screens: only those whose names begin like this, or like one of several with a comma between
         """;
 
     public static Options Parse(IReadOnlyList<string> args)
@@ -105,10 +107,13 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, i
                 case "--play":
                     return new Options(Error: "--play needs a value.");
 #endif
+                case "--only" when value is not null:
+                    options = options with { Only = value };
+                    break;
                 case "--scale" when int.TryParse(value, out var percent) && percent is >= 100 and <= 400:
                     options = options with { Percent = percent };
                     break;
-                case "--screen" or "--screens" or "--settings" or "--user-folder" or "--models-from" or "--updates-from":
+                case "--screen" or "--screens" or "--only" or "--settings" or "--user-folder" or "--models-from" or "--updates-from":
                     return new Options(Error: $"{option} needs a value.");
                 case "--scale":
                     return new Options(Error: "--scale needs a number from 100 to 400.");

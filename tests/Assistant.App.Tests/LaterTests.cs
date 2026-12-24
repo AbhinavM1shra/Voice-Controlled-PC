@@ -27,7 +27,7 @@ public sealed class LaterTests : IDisposable
     [InlineData("settings/09-privacy", "Words you correct|Save a copy|Forget")]
     [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]
     [InlineData("settings/06-your-words", "Words|Apps|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
-    [InlineData("settings/05-dictation", "Start by itself in a text box|Tidy|Word for word|Tidy|Word for word|Large numbers|Learn names you correct")]
+    [InlineData("settings/05-dictation", "Start by itself in a text box|Tidy|Word for word|Tidy|Word for word|Large numbers|Mark words it’s unsure about|Show the dictation panel|Learn names you correct")]
     [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Top|Bottom|Sounds|Windows|Light|Dark")]
     public void Of_the_other_pages_only_what_is_connected_works(string screen, string works) => Real(screen, stage =>
     {
@@ -37,7 +37,7 @@ public sealed class LaterTests : IDisposable
         Assert.Equal(screen == "settings/07-face-and-hands" ? "Face and hands is off. You can turn it on in Features." : null, note);
         Assert.Equal(works, string.Join('|', Controls(page).Where(c => c is { IsEnabled: true, IsVisible: true }).Select(Hands.NameOf)));
         var off = Controls(page).Where(c => !c.IsEnabled).ToList();
-        Assert.Equal(screen is "settings/06-your-words" or "settings/01-home", off.Count == 0);
+        Assert.Equal(screen is "settings/06-your-words" or "settings/01-home" or "settings/05-dictation", off.Count == 0);
         // Each of them says why: the row it is in, or a button by itself.
         var rows = Look.All<SettingsRow>(page).Where(r => r.Help is "Coming later" or "When the list is kept" or "Only when it is installed" or "Added by hand").ToList();
         Assert.All(off, c => Assert.True(Hands.HelpOf(c).EndsWith("Coming later", StringComparison.Ordinal) || Hands.HelpOf(c).EndsWith("Added by hand", StringComparison.Ordinal) || Hands.HelpOf(c).EndsWith("Only when it is installed", StringComparison.Ordinal) || rows.Any(r => Controls(r).Contains(c)) || note is not null, Hands.NameOf(c)));

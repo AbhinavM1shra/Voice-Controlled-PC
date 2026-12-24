@@ -384,6 +384,37 @@ public class FormatTests
         Assert.Equal("Rahul", fake.Input.Typed[^1]);
     }
 
+    private static Contracts.Intent Fix(string text, int intentId, int longer, string last)
+    {
+        var fix = Intents.Dictation(text);
+        fix.Args["over_selection"] = true;
+        fix.Args["fixes"] = new JsonObject { ["intent_id"] = intentId, ["longer"] = longer, ["last_char"] = last };
+        return fix;
+    }
+
+    /// <summary>A word changed on the app's panel (stage 6): "scratch that" takes away what is there now, and not one letter more.</summary>
+    [Fact]
+    public async Task A_word_changed_later_leaves_the_dictation_the_last_one()
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        var said = await run.Executor.Run(Intents.Dictation("Ask Budda."));
+
+        await run.Executor.Run(Fix("Buddha", said.IntentId, 1, "."));
+        Assert.Equal(("Buddha", 11, '.'), (fake.Input.Typed[^1], run.Executor.LastTyped!.Chars, run.Executor.LastTyped.LastChar));
+
+        // Taken out: only the selection goes.
+        var pressed = fake.Input.Pressed.Count;
+        await run.Executor.Run(Fix("", said.IntentId, -7, "."));
+        Assert.Equal((pressed + 1, 4), (fake.Input.Pressed.Count, run.Executor.LastTyped!.Chars));
+
+        // A word of an earlier dictation changes nothing about the last one, and the next goes on after it.
+        await run.Executor.Run(Fix("Longer", said.IntentId - 1, 5, "x"));
+        Assert.Equal(4, run.Executor.LastTyped!.Chars);
+        await run.Executor.Run(Intents.Dictation("Now."));
+        Assert.Equal(" Now.", fake.Input.Typed[^1]);
+    }
+
     [Fact]
     public async Task No_space_after_another_action_or_in_a_password_field()
     {

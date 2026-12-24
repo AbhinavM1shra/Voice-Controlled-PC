@@ -1,0 +1,21 @@
+<UserControl x:Class="Assistant.Bar.WordsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="clr-namespace:Assistant.Theme;assembly=Assistant.Theme"
+             Focusable="False" UseLayoutRounding="True" AutomationProperties.Name="Your dictation">
+  <!-- What was dictated, and how unsure it was: design/ui-v8/dictation/02. The top of it can be dragged. -->
+  <t:Card x:Name="Card" Width="360" Padding="20" Shadow="{DynamicResource Shadow.Dialog}">
+    <t:Stack Gap="12">
+      <DockPanel x:Name="Head" Background="Transparent" LastChildFill="True">
+        <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{DynamicResource Button.Remove}" Foreground="{DynamicResource Brush.Text.Secondary}" AutomationProperties.Name="Close" Focusable="False" Click="OnClose" />
+        <TextBlock Style="{DynamicResource Text.SubjectBold}" Text="Your dictation" AutomationProperties.HeadingLevel="Level2" />
+      </DockPanel>
+      <ItemsControl x:Name="Filter" ItemTemplate="{x:Null}" Style="{DynamicResource ChoiceBar}" AutomationProperties.Name="Show" />
+      <ScrollViewer x:Name="Scroll" Focusable="False" VerticalScrollBarVisibility="Auto">
+        <t:Stack x:Name="List" />
+      </ScrollViewer>
+      <t:Stack x:Name="Key" Orientation="Horizontal" Gap="12" />
+      <TextBlock x:Name="Foot" Style="{DynamicResource Text.Helper}" Foreground="{DynamicResource Brush.Text.Secondary}" TextWrapping="Wrap" />
+    </t:Stack>
+  </t:Card>
+</UserControl>

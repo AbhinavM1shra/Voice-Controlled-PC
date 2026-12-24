@@ -140,6 +140,9 @@ public class BarTableTests
         Assert.Null(BarTable.Look(Ready, Facts with { News = new WordFixed(T0, "Ramon", "Rahul", Learnt: true) }).Button);
         Assert.Null(BarTable.Look(Ready, Facts with { News = new Did(T0, 1, DidKind.Typed, "Typed 1 word in Mail") }).Button);
         Assert.Equal("", BarTable.Look(Ready, Facts with { News = new WordFixed(T0, "Ramon", "Rahul", Learnt: false) }).Small);
+        // On the panel a word can also be taken out, and that can be taken back.
+        Assert.Equal(("Removed “Ramon”", BarAct.UndoFix), (BarTable.Look(Ready, Facts with { News = new WordFixed(T0, "Ramon", "", Learnt: false) { CanUndo = true } }) is var gone ? gone.Title : "", gone.Button!.Does));
+        Assert.Equal("“Ramon” is back", BarTable.Look(Ready, Facts with { News = new WordFixed(T0, "", "Ramon", Learnt: false) }).Title);
     }
 
     // ---- Over time ---------------------------------------------------------------------------------------------

@@ -11,6 +11,12 @@ internal sealed record AppSettings
     /// <summary>The status bar is above the taskbar, and not at the top of the screen.</summary>
     public bool BarAtBottom { get; init; }
 
+    /// <summary>The panel with what was dictated. Off at first: for it, documents are read that the user dictates into.</summary>
+    public bool ShowsWords { get; init; }
+
+    /// <summary>Words that it was unsure about are marked. Off at first, for the same reason.</summary>
+    public bool MarksUnsure { get; init; }
+
     /// <summary>What the engine runs with.</summary>
     public VoiceSettings Voice { get; init; } = new();
 

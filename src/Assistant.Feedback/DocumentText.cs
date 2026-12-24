@@ -19,6 +19,9 @@ public sealed record DocumentRead(object Element, string Key, nint Window, strin
     public bool OneLine { get; init; }
 }
 
+/// <summary>A place on the screen, in real pixels.</summary>
+public readonly record struct ScreenBox(double X, double Y, double Width, double Height);
+
 /// <summary>Reads (and, for the panel, selects) text in the app in front. UI Automation in the app; a fake in tests.</summary>
 public interface IDocumentText
 {
@@ -40,4 +43,16 @@ public interface IDocumentText
 
     /// <summary>The window in front now.</summary>
     nint Foreground();
+
+    /// <summary>Puts the caret at <paramref name="start"/>, or selects so many characters from there. False: the app doesn't let us, or the text is shorter.</summary>
+    bool PutCaret(object element, int start, int length) => false;
+
+    /// <summary>Gives the element the keyboard, in the window in front.</summary>
+    bool Focus(object element) => false;
+
+    /// <summary>
+    /// Where <paramref name="expected"/> is on the screen now, in real pixels: a box for each line it is on. Null: the text there is another one, or the app
+    /// doesn't say. Empty: it is not to be seen now.
+    /// </summary>
+    IReadOnlyList<ScreenBox>? Places(object element, int start, string expected) => null;
 }

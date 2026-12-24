@@ -37,6 +37,14 @@ internal sealed class LiveSettings
             Save(_now with { BarAtBottom = Shown.BarPosition.Selected.Name == ConnectedSettings.Positions[1] });
             _voice.PlaceBar(_now.BarAtBottom);
         };
+        foreach (var setting in (Switch[])[Shown.ShowPanel, Shown.MarkUnsure]) setting.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(Switch.IsOn)) return;
+            Save(_now with { ShowsWords = Shown.ShowPanel.IsOn, MarksUnsure = Shown.MarkUnsure.IsOn });
+            // Just turned on it is there at once, and not only with the next dictation.
+            _voice.UseWords(_now.ShowsWords, _now.MarksUnsure, showsEmpty: setting == Shown.ShowPanel);
+        };
+        voice.UseWords(_now.ShowsWords, _now.MarksUnsure, showsEmpty: false);
         _parts =
         [
             OneOf(Shown.Microphone, s => s.Microphone?.Id ?? "", (s, m) => s with { Microphone = m.Id.Length > 0 ? new MicrophoneChoice(m.Id, m.Name) : null }),
@@ -91,6 +99,7 @@ internal sealed class LiveSettings
         if (_now.KeepsActivity || file.Problem is null) voice.Activity.Keep(_now.KeepsActivity, _now.ActivityDays);
         var window = Dispatcher.CurrentDispatcher;
         voice.Changed += () => window.BeginInvoke(Follow);
+        voice.PanelClosed += () => window.BeginInvoke(() => Shown.ShowPanel.IsOn = false);
         voice.MicrophonesChanged += () => window.BeginInvoke(OfferMicrophones);
         OfferMicrophones();
         voice.CamerasChanged += () => window.BeginInvoke(OfferCameras);

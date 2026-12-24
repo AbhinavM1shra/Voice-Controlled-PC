@@ -62,7 +62,7 @@ public static class Startup
         if (options.Pictures is not null)
         {
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var count = Pictures.Save(ScreenList.All, app.Theme, options.Pictures, options.Percent, Say);
+            var count = Pictures.Save(options.Only?.Split(',') is { } only ? [.. ScreenList.All.Where(s => only.Any(o => s.Name.StartsWith(o, StringComparison.Ordinal)))] : ScreenList.All, app.Theme, options.Pictures, options.Percent, Say);
             Say($"{count} pictures in {Path.GetFullPath(options.Pictures)}");
             return 0;
         }

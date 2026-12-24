@@ -305,6 +305,13 @@ internal interface IVoice
     /// <summary>The status bar goes to the bottom of the screen, or back to the top.</summary>
     void PlaceBar(bool atBottom);
 
+    /// <summary>What was dictated: a panel with the words, and marks for those that it was unsure about. With both off no document is read.</summary>
+    /// <param name="showsEmpty">The panel is there also before anything was dictated.</param>
+    void UseWords(bool panel, bool marks, bool showsEmpty);
+
+    /// <summary>The user has closed that panel. Raised on any thread.</summary>
+    event Action? PanelClosed;
+
     /// <summary>Shows the status bar or takes it away. Without it voice still works, and a question brings it back.</summary>
     void ShowBar(bool on);
 

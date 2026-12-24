@@ -110,9 +110,16 @@ public class BarSceneTests
             // The name of a list is no control here. And with fewer words a button is smaller.
             if (isOurs && item.Name is not ("List" or "Button / Wait for headset")) ours.Add(InOurWords(item));
         }
+        if (name is "dictation/02-unsure-words-marked" or "dictation/03-fixing-a-word") ours = [.. ours.SelectMany(OneByOne)];
         // Without the chosen microphone it goes on with another one, and paused it hears "wake up": then it is not "Off".
         return name is "every-start/03-only-asks-about-what-changed" or "every-start/07-paused" ? [.. ours.Where(i => i.Name != "Off" && i.Control != "Chip")] : ours;
     }
+
+    /// <summary>In our panel each word can be clicked, so it is a text of its own: of several in one text the first is compared. The design breaks the long line by hand after "on".</summary>
+    private static IEnumerable<LayoutItem> OneByOne(LayoutItem item) =>
+        !item.IsText || item.Bounds is not { X: >= 1060, Y: > 190 and < 400 } || item.Bounds.Height < 18 ? [item]
+        : item.Name.StartsWith("Friday", StringComparison.Ordinal) || item.Name == "Buddha" ? []
+        : [item with { Name = item.Name.Split(' ')[0] }];
 
     private static LayoutItem InOurWords(LayoutItem item) => Ours.TryGetValue(item.Name, out var words) ? item with { Name = words } : item;
 }

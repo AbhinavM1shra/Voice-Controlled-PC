@@ -192,6 +192,8 @@ internal sealed class SettingsFile
             Window = all["window"] is JsonObject w && Number(w, "x") is { } x && Number(w, "y") is { } y && Number(w, "width") is { } width and > 0 && Number(w, "height") is { } height and > 0
                 ? new WindowPlace(x, y, width, height, Number(w, "percent") is { } percent and >= 50 and <= 1000 ? percent : 100, Bool(w, "maximised", false)) : null,
             BarAtBottom = Bool(all, "barAtBottom", first.BarAtBottom),
+            ShowsWords = Bool(all, "showsWords", first.ShowsWords),
+            MarksUnsure = Bool(all, "marksUnsure", first.MarksUnsure),
             KnowsTheIcon = Bool(all, "knowsTheIcon", first.KnowsTheIcon),
             Updates = new UpdateWishes(
                 ByThemselves: Bool(all, "updateByItself", first.Updates.ByThemselves),
@@ -215,6 +217,8 @@ internal sealed class SettingsFile
         all["faceAndHands"] = settings.Voice.FaceAndHands;
         all["barShown"] = settings.Voice.IsBarShown;
         all["barAtBottom"] = settings.BarAtBottom;
+        all["showsWords"] = settings.ShowsWords;
+        all["marksUnsure"] = settings.MarksUnsure;
         all["microphone"] = settings.Voice.Microphone is { } microphone ? new JsonObject { ["id"] = microphone.Id, ["name"] = microphone.Name } : null;
         all["talkKey"] = settings.Voice.TalkKey;
         all["sounds"] = settings.Voice.Sounds;

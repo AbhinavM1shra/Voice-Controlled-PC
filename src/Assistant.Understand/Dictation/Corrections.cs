@@ -222,6 +222,23 @@ public sealed class CorrectionPairs
         return learn;
     }
 
+    /// <summary>The last time that this fix was made does not count. True: until now it had been made often enough to be learnt, and now it hasn't.</summary>
+    public bool TakeBack(Correction pair)
+    {
+        int left;
+        lock (_lock)
+        {
+            var at = _seen.FindIndex(s => UserVocabulary.Same(s.Term, pair.Term) && UserVocabulary.Same(s.Heard, pair.Heard));
+            if (at < 0) return false;
+            left = _seen[at].Count - 1;
+            if (left <= 0) _seen.RemoveAt(at);
+            else _seen[at] = _seen[at] with { Count = left };
+            Save();
+        }
+        Changed?.Invoke();
+        return left == SeenToLearn - 1;
+    }
+
     /// <summary>All of these are everyday words, so they must stay what they are.</summary>
     public static bool IsEveryday(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } words && words.All(Everyday.Contains);
 

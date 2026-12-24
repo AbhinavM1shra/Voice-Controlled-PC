@@ -27,10 +27,10 @@
     <t:Column>
       <t:Card Title="Unsure words">
         <t:RowList>
-          <t:SettingsRow Title="Mark words it’s unsure about" Help="Dotted yellow for unsure, solid red for very unsure">
+          <t:SettingsRow Title="Mark words it’s unsure about" app:Later.Works="True" Help="Dotted yellow for unsure, solid red for very unsure">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding MarkUnsure.IsOn}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Show the dictation panel" Help="Lists what you dictated so you can fix it">
+          <t:SettingsRow Title="Show the dictation panel" app:Later.Works="True" Help="Lists what you dictated so you can fix it">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ShowPanel.IsOn}" />
           </t:SettingsRow>
         </t:RowList>

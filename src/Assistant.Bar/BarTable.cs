@@ -90,7 +90,7 @@ public static class BarTable
     private static BarLook? Told(BarState s, BarFacts f) => f.News switch
     {
         Did did => Did(did, f),
-        WordFixed word => new($"Changed “{word.From}” to “{word.To}”", word.Learnt ? $"Now listening for “{word.To}”" : "", BarSign.Success, "Icon.CheckCircleFilled") { Button = word.CanUndo ? new("Undo", BarAct.UndoFix) : null },
+        WordFixed word => new(word.To.Length == 0 ? $"Removed “{word.From}”" : word.From.Length == 0 && !word.Learnt ? $"“{word.To}” is back" : $"Changed “{word.From}” to “{word.To}”", word.Learnt ? $"Now listening for “{word.To}”" : "", BarSign.Success, "Icon.CheckCircleFilled") { Button = word.CanUndo ? new("Undo", BarAct.UndoFix) : null },
         CameraWentOff { Minutes: > 0 and var minutes } => new("Camera turned off", $"No face seen for {minutes:0.#} minute{(minutes == 1 ? "" : "s")}. Say “camera on”", BarSign.Quiet, "Icon.Camera"),
         CameraWentOff off => new("Camera turned off", off.Why, BarSign.Warning, "Icon.Camera"),
         AppAsks { App: var app } => Info($"{(app.Length > 0 ? app : "The app")} wants an answer before it closes", "Say “click save”, “click don’t save” or “click cancel”"),
