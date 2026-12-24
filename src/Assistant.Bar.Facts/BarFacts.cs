@@ -255,7 +255,11 @@ public sealed record AppNote(TimeSpan Time, AppNoteKind Kind) : BarFact(Time)
 public sealed record WordMarks(TimeSpan Time, nint Window, IReadOnlyList<WordMark> Marks) : BarFact(Time);
 
 /// <summary>A word, or its part on one line, in real pixels.</summary>
-public sealed record WordMark(Unsure Unsure, double X, double Y, double Width, double Height);
+public sealed record WordMark(Unsure Unsure, double X, double Y, double Width, double Height)
+{
+    /// <summary>It has just been put right: a green line, for a few seconds.</summary>
+    public bool IsFixed { get; init; }
+}
 
 /// <summary>How unsure it was of a word that it typed.</summary>
 public enum Unsure

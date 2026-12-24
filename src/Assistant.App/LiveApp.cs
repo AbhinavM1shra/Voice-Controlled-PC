@@ -311,6 +311,22 @@ internal sealed class LiveApp
         // Nobody has signed in, and there is no window that would hold back what is said.
         if (!MustSignIn) StartVoice();
         WatchUpdates();
+        _saysWhenReady = true;
+        ShowState();
+    }
+
+    /// <summary>Windows has started it, and there is no window: once it listens, a message near the clock says so. Once for each start.</summary>
+    private bool _saysWhenReady;
+
+    private void SayWhenReady()
+    {
+        // As it is now, and not as the pages have it: those hear of it a moment later.
+        var now = _voice.Now;
+        if (!_saysWhenReady || now.State is VoiceState.Starting || now.IsRestarting) return;
+        _saysWhenReady = false;
+        // Whoever has opened the window meanwhile sees it there. What went wrong is on the icon and on the bar.
+        if (_window.IsVisible || now.State != VoiceState.Ready) return;
+        _tray.Say(now.HandsFree ? $"{AppInfo.Name} is ready. Just say what you need." : $"{AppInfo.Name} is ready. Hold {now.TalkKey} and say what you need.");
     }
 
     /// <summary>Shows the window, in front of all others.</summary>
@@ -472,6 +488,7 @@ internal sealed class LiveApp
         };
         // "Wake up", the icon's menu or a microphone that is back must not let anybody in who has not signed in.
         if (MustSignIn && _pausedAtTheDoor && State.Now is { State: VoiceState.Ready, IsPaused: false }) _voice.Pause(true);
+        SayWhenReady();
         // It hasn't been started, or was paused, and would say so for ever.
         if (MustSignIn) (state, words) = (TrayState.Paused, "sign in to use it");
         _tray.Show(state, $"{AppInfo.Name}: {words}{(State.Now.Camera == true ? ", camera on" : "")}");

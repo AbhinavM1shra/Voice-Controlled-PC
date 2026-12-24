@@ -353,6 +353,32 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Empty(_text.All);
     }
 
+    /// <summary>A word that was put right from the panel has a green line for a few seconds, also when it was not unsure; then it has none.</summary>
+    [Fact]
+    public async Task A_word_that_was_just_put_right_is_marked_for_a_moment()
+    {
+        IReadOnlyList<WordMark> marks = [];
+        _text.MarksMoved += now => marks = now.Marks;
+        _text.Use(panel: true, marks: true);
+        await Dictate(Sentence, Doubt.None, Doubt.None, Doubt.None, Doubt.None, Doubt.None, Doubt.None, Doubt.None, Doubt.Red);
+        await Until(() => marks.Count == 1);
+        Assert.Equal(WordResult.Done, await _text.ChangeAsync(1, 1, "Raunak", misheard: false));
+        await Until(() => marks.Count == 2);
+        Assert.Equal([true, false], marks.Select(m => m.IsFixed));
+        Assert.Equal(Unsure.Very, marks[1].Unsure);
+        _clock.NowMs += DocumentTracker.FixedForMs;
+        await Until(() => marks.Count == 1);
+        Assert.False(marks[0].IsFixed);
+        // Taken back, it is not put right any more; and one that is taken out has no place.
+        Assert.Equal(WordResult.Done, await _text.ChangeAsync(1, 1, "Rahul", misheard: false));
+        await Until(() => marks.Count == 2);
+        Assert.Equal(WordResult.Done, await _text.UndoAsync());
+        await Until(() => marks.All(m => !m.IsFixed));
+        Assert.Equal(WordResult.Done, await _text.ChangeAsync(1, 2, null, misheard: false));
+        await Task.Delay(100);
+        Assert.DoesNotContain(marks, m => m.IsFixed);
+    }
+
     /// <summary>Step 7: the marks in the document follow the words, and go with the reason for them.</summary>
     [Fact]
     public async Task The_unsure_words_are_marked_where_they_stand_until_they_are_changed_or_right()
@@ -373,6 +399,7 @@ public sealed class DictatedTextTests : IDisposable
         await Until(() => marks == "Yes@70,25 Very@390,25");
 
         await _text.ChangeAsync(1, 1, "Rahul", misheard: false);
+        _clock.NowMs += DocumentTracker.FixedForMs; // until then it has the green line of a word that was put right
         await Until(() => marks == "Very@390,25");
         _text.SayItIsRight(1, 7);
         await Until(() => marks == "");

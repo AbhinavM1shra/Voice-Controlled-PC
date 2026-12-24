@@ -8,7 +8,7 @@ namespace Assistant.Bar;
 /// <summary>Draws the lines under words, whose places are in real pixels.</summary>
 internal sealed class MarkSheet : FrameworkElement
 {
-    public static readonly DependencyProperty UnsureProperty = Brush("Unsure"), VeryProperty = Brush("Very");
+    public static readonly DependencyProperty UnsureProperty = Brush("Unsure"), VeryProperty = Brush("Very"), FixedProperty = Brush("Fixed");
 
     private IReadOnlyList<WordMark> _marks = [];
     private Point _corner;
@@ -18,6 +18,7 @@ internal sealed class MarkSheet : FrameworkElement
         IsHitTestVisible = false;
         SetResourceReference(UnsureProperty, "Brush.Status.Warning");
         SetResourceReference(VeryProperty, "Brush.Status.Error");
+        SetResourceReference(FixedProperty, "Brush.Status.Success");
     }
 
     /// <param name="corner">Where the sheet's own corner is on the screen.</param>
@@ -34,8 +35,8 @@ internal sealed class MarkSheet : FrameworkElement
         {
             // At the lower edge of the word's box, as in the design; the box has room below the letters.
             var (left, top, right) = ((mark.X - _corner.X) / scale, (mark.Y + mark.Height - _corner.Y) / scale - MarkLine.Thick, (mark.X + mark.Width - _corner.X) / scale);
-            var solid = mark.Unsure == Unsure.Very;
-            var brush = (Brush?)GetValue(solid ? VeryProperty : UnsureProperty);
+            var solid = mark.IsFixed || mark.Unsure == Unsure.Very;
+            var brush = (Brush?)GetValue(mark.IsFixed ? FixedProperty : solid ? VeryProperty : UnsureProperty);
             for (var x = left; x < right; x += solid ? right - left : 2 * MarkLine.Thick)
                 drawing.DrawRectangle(brush, null, new Rect(x, top, Math.Min(solid ? right - left : MarkLine.Thick, right - x), MarkLine.Thick));
         }

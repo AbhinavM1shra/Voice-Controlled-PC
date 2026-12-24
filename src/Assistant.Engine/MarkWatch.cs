@@ -76,7 +76,7 @@ internal sealed class MarkWatch(Func<MarkedWords?> want, Func<MarkedWords, IHeld
     }
 
     private static List<WordMark> MarksOf(MarkedWords words, IHeldWords held) =>
-        [.. held.Boxes.SelectMany((boxes, i) => boxes.Select(b => new WordMark(words.Words[i].Doubt == Doubt.Red ? Unsure.Very : Unsure.Yes, b.X, b.Y, b.Width, b.Height)))];
+        [.. held.Boxes.SelectMany((boxes, i) => boxes.Select(b => new WordMark(words.Words[i].Doubt == Doubt.Red ? Unsure.Very : Unsure.Yes, b.X, b.Y, b.Width, b.Height) { IsFixed = i == words.Fixed }))];
 
     private void Show(nint window, IReadOnlyList<WordMark> marks)
     {

@@ -109,13 +109,47 @@ public sealed partial class BarFeed
             Emit(new Did(Now(), result.UtteranceId, DidKind.Done, $"{Text(result.Say, "app")} asks before it closes") { IsQuiet = true });
             return;
         }
-        var did = WhatItDid(Now(), intent, result, _front);
+        var did = AsList(WhatItDid(Now(), intent, result, _front), intent, ok);
         if (did is not null) Emit(did);
         if (_asked?.Question != result.IntentId) return;
         // It had its yes, and the screen was another one by then.
         if (did is { Kind: DidKind.OtherWindow or DidKind.NotFound } && _asked.Button.Length > 0) Emit(new AskedInVain(Now(), result.IntentId, _asked.Button));
         else _asked = null;
     }
+
+    /// <summary>
+    /// "Start a numbered list, laptop, next item, charger": each part has a result of its own, and the last one would be "Typed 1 word". It is a list that was
+    /// typed. "Scratch that" takes only the last item away, so nothing here says that it can be undone.
+    /// </summary>
+    private Did? AsList(Did? did, Intent intent, bool ok)
+    {
+        if (did is null || !ok) return did;
+        switch (intent.Action)
+        {
+            case IntentAction.ListStart:
+                _list = (intent.UtteranceId, 0);
+                return did;
+            case IntentAction.TypeText when _list is { } list && ActivityWords.IsTyping(intent):
+                _list = (list.Began, list.Items + 1);
+                // Item by item, each said on its own, is told as always; at the end it is the list.
+                return list.Began == intent.UtteranceId ? new Did(did.Time, did.UtteranceId, DidKind.Done, $"Typed a list{In(_front)}") : did;
+            case IntentAction.ListNext when _list is { Items: > 0 } same && same.Began == intent.UtteranceId:
+                return null; // the item comes at once
+            case IntentAction.ListEnd when _list is { Items: > 0 }:
+                _list = null;
+                return new Did(did.Time, did.UtteranceId, DidKind.Done, $"Typed a list{In(_front)}");
+            case IntentAction.ListEnd:
+                _list = null;
+                return did;
+            default:
+                return did;
+        }
+
+        static string In(string app) => app.Length > 0 ? $" in {app}" : "";
+    }
+
+    /// <summary>The list that is being typed: the utterance it began with, and how many items it has.</summary>
+    private (int Began, int Items)? _list;
 
     /// <summary>What became of a request, for our bar; null: the bar shows it in another way, or a gesture did it and the user saw it.</summary>
     /// <param name="front">The app that has the keyboard.</param>

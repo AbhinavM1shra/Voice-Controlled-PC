@@ -74,6 +74,26 @@ public sealed class BarMarksTests : IAsyncLifetime
         int Alpha(int x, int y) => alpha[(y * 161 + x) * 4 + 3];
     }
 
+    /// <summary>The green line under a word that has just been put right is whole, and green in both colours.</summary>
+    [Fact]
+    public async Task A_word_that_was_put_right_has_a_green_line()
+    {
+        Tell(Unsure1 with { IsFixed = true });
+        await Shown();
+        var (color, green) = See(m =>
+        {
+            var by = System.Windows.Media.VisualTreeHelper.GetDpi(m.Window).DpiScaleX;
+            var sheet = (System.Windows.FrameworkElement)m.Window.Content;
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(61, 25, 96 * by, 96 * by, System.Windows.Media.PixelFormats.Pbgra32);
+            picture.Render(sheet);
+            var pixels = new byte[61 * 25 * 4];
+            picture.CopyPixels(pixels, 61 * 4, 0);
+            return (Enumerable.Range(3, 54).Select(x => System.Windows.Media.Color.FromArgb(pixels[(23 * 61 + x) * 4 + 3], pixels[(23 * 61 + x) * 4 + 2], pixels[(23 * 61 + x) * 4 + 1], pixels[(23 * 61 + x) * 4])).Distinct().ToList(),
+                ((System.Windows.Media.SolidColorBrush)sheet.FindResource("Brush.Status.Success")).Color);
+        });
+        Assert.Equal([green], color);
+    }
+
     [Fact]
     public async Task Clicks_go_through_it_and_it_is_below_everything_that_is_above_the_document()
     {

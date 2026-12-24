@@ -532,6 +532,46 @@ public class LiveAppTests
         Assert.Equal(["start"], voice.Asked);
     }, setUp: Parts());
 
+    /// <summary>Started by Windows nobody sees when it can be used: a message near the clock says so, once for each start.</summary>
+    [Fact]
+    public void Started_by_windows_it_says_once_when_it_is_ready()
+    {
+        Live((app, voice, windows, _) =>
+        {
+            voice.Now = voice.Now with { State = VoiceState.Starting };
+            app.StartInBackground();
+            Stage.Wait();
+            Assert.Empty(windows.Said); // it is still starting
+            voice.Now = voice.Now with { State = VoiceState.Ready };
+            Until(() => windows.Said.Count == 1);
+            Assert.Equal($"{Name} is ready. Hold Right Shift and say what you need.", windows.Said[0]);
+            // Not again when it sleeps, wakes up or starts again.
+            voice.Now = voice.Now with { State = VoiceState.Paused, IsPaused = true };
+            voice.Now = voice.Now with { State = VoiceState.Starting, IsPaused = false };
+            voice.Now = voice.Now with { State = VoiceState.Ready };
+            Stage.Wait();
+            Assert.Single(windows.Said);
+        });
+        // With the window open it can be seen there; and what goes wrong is on the icon.
+        foreach (var state in (VoiceState[])[VoiceState.Ready, VoiceState.Failed])
+            Live((app, voice, windows, _) =>
+            {
+                voice.Now = voice.Now with { State = VoiceState.Starting };
+            app.StartInBackground();
+                if (state == VoiceState.Ready) app.Open();
+                voice.Now = voice.Now with { State = state };
+                Stage.Wait();
+                Assert.Empty(windows.Said);
+            });
+        Live((app, voice, windows, _) =>
+        {
+            app.Open();
+            voice.Now = voice.Now with { State = VoiceState.Ready };
+            Stage.Wait();
+            Assert.Empty(windows.Said);
+        });
+    }
+
     /// <summary>Part B, step 2: signed out the main window is gone and it doesn't listen, until the password is there.</summary>
     [Fact]
     public async Task Signed_out_it_only_shows_the_sign_in()
@@ -575,6 +615,7 @@ public class LiveAppTests
         parts.Profile.SignOut();
         Live((app, voice, windows, _) =>
         {
+            voice.Now = voice.Now with { State = VoiceState.Starting };
             app.StartInBackground();
             Stage.Wait();
             Assert.DoesNotContain("start", voice.Asked);

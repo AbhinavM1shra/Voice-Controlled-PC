@@ -70,6 +70,7 @@ public sealed partial class DocumentTracker
             var before = Standing(placed.Utterance, doc.Text);
             var old = doc.Text.Substring(from, length);
             Replace(placed.Word, doc, edit, to is null ? null : new WordSpan(span.Start, front + edit.NewText + end), changes);
+            _fixed = to is null ? null : (placed.Word, _clock.NowMs + FixedForMs);
             return (PanelResult.Done, new WordEdit(word, core, to ?? "", before, Standing(placed.Utterance, doc.Text)) { Done = edit, Old = old, Text = doc.Text, Was = span });
         }
         finally
@@ -105,6 +106,7 @@ public sealed partial class DocumentTracker
             var (result, back) = await EditLockedAsync(found.Utterance, doc, at, edit.Done.NewText.Length, edit.Old, type, cancel).ConfigureAwait(false);
             if (back is null) return result;
             Replace(found.Word, doc, back, new WordSpan(at + (edit.Was.Start - edit.Done.Start), edit.Was.Text), changes);
+            _fixed = null;
             return PanelResult.Done;
         }
         finally

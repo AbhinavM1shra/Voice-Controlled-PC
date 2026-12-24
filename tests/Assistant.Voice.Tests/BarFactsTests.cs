@@ -135,6 +135,35 @@ public class BarFactsTests
         Assert.Equal(new ResultView(ResultKind.Success, "Click Send"), model.Snapshot(T0).Result);
     }
 
+    /// <summary>"Start a numbered list, laptop, next item, charger": at the end stood "Typed 1 word", and it is a list.</summary>
+    [Fact]
+    public async Task A_list_by_voice_is_told_as_a_list()
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done));
+        rig.Feed.Front("Notepad");
+        var start = Make(IntentAction.ListStart, new JsonObject { ["list_type"] = "numbered" });
+        var next = Make(IntentAction.ListNext);
+        var id = 20;
+        async Task<List<string>> Said(params Intent[] parts)
+        {
+            rig.Got.Clear();
+            foreach (var part in parts) await rig.Bus.Publish(part with { IntentId = ++id });
+            return [.. rig.Got.OfType<Did>().Select(d => d.Words)];
+        }
+        var all = await Said(start, Type("Laptop"), next, Type("Charger"));
+        Assert.Equal("Typed a list in Notepad", all[^1]);
+        Assert.DoesNotContain(all, w => w.StartsWith("Typed 1 word", StringComparison.Ordinal) || w.Contains("next item", StringComparison.Ordinal));
+        Assert.All(rig.Got.OfType<Did>(), d => Assert.False(d.CanUndo)); // "scratch that" would only take the last item away
+        // Said item by item: each is told, and at the end the list.
+        Assert.Equal(["Started a numbered list"], await Said(start with { UtteranceId = 31 }));
+        Assert.Equal(["Typed 1 word in Notepad"], await Said(Type("Laptop") with { UtteranceId = 32 }));
+        Assert.Equal(["Started the next item"], await Said(next with { UtteranceId = 33 }));
+        Assert.Equal(["Typed a list in Notepad"], await Said(Make(IntentAction.ListEnd) with { UtteranceId = 34 }));
+        // And afterwards a sentence is a sentence again; a list without anything in it is only ended.
+        Assert.Equal(["Typed 2 words in Notepad"], await Said(Type("Thank you") with { UtteranceId = 35 }));
+        Assert.Equal(["Started a numbered list", "Ended the list"], await Said(start with { UtteranceId = 36 }, Make(IntentAction.ListEnd) with { UtteranceId = 37 }));
+    }
+
     [Fact]
     public async Task A_longer_request_tells_its_steps_and_one_end()
     {
