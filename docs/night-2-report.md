@@ -1,62 +1,69 @@
-# Report: the evening of 24 December, second night job
+# Report: the second night, 24 to 25 December 2026
 
-Branch `ui-night-2`, made from `ui-fixes-1`. **It is not finished.** The laptop ran on its battery, and at 30% (21:18) I stopped, as the brief says. Part 1 is half done, part 2 about half, parts 3 to 6 are not begun. Nothing was pushed or merged. No camera, no microphone, nothing installed, `VoicePc.*` and `data/commands.yaml` unchanged.
+Branch `ui-night-2`, made from `ui-fixes-1`. All six parts are done. Nothing was pushed or merged into our branches. No camera, no microphone, nothing installed, Setup.exe never run, `VoicePc.*` and `data/commands.yaml` unchanged.
 
-**Not all tests ran.** After the last change these passed: all 715 action tests, 289 tests of the app and 190 of voice control. The whole run (about 5,900) still has to be done.
+**All 6,025 tests are green**, and 2 are skipped as before. After that run I only added one more small test, which passes too.
 
 ## Part 1: real clicks and typing
 
-It works for real: in our own window the app typed, clicked, asked and stopped. The fence held both times when I put another window in front: nothing arrived there, and the app ended.
+The whole app heard Windows' own voices and really clicked and typed, in one small window of ours. A fence in the code lets it act only there. I put another window in front twice: nothing arrived in it, and the app ended.
 
 | | What | Tried | Right | What went wrong |
 |---|---|---|---|---|
-| a | Two sentences | 18 | 17 | "Can you open the window for a minute?" was taken as a request and not typed |
-| b | "Scratch that" | 12 | 11 | the same sentence |
-| c | "Click Bold" | 12 | 11 | one voice was heard as "click click click click click click Bold" |
-| d | A number | 11 | 8 | the second of two buttons with the same name never has a number |
-| e | "Click this" | 6 | 6 | |
-| f | "Click send" (four answers each) | 6 | 6 | |
-| g | "Stop" while typing | 3 | 3 | the last letter came at most 0.1 s after the word |
-| h | The panel | 5 | 2 | after "scratch that" the next sentence had no space before it. Fixed, but not yet tried for real |
-| i | Marks under words | 5 | 4 | once a word had no line; I don't know why. Scrolling was not really tried: the text was too short |
-| j | Clicks on bar and card | 4 | 3 | once the card had closed by itself; I don't know why |
+| a | Two sentences | 10 | 9 | one voice's "the" was heard as "a" |
+| b | "Scratch that" | 10 | 10 | |
+| c | "Click Bold" | 10 | 10 | |
+| d | A number | 10 | 8 | the second of two buttons with the same name never has a number |
+| e | "Click this" | 10 | 10 | |
+| f | "Click send" (four answers each) | 10 | 10 | |
+| g | "Stop" while typing | 10 | 10 | |
+| h | The panel | 11 | 11 | |
+| i | Marks under words, also after scrolling and moving the window | 10 | 10 | |
+| j | Clicks on bar and card while dictating | 10 | 9 | the same "the" as in a |
 
-- Only rows a to d were tried ten times. In most of the tries of a and b, and in the first two of h, spaces were not compared.
-- Ten more tries are not counted: my test program was wrong there, not the app. In four more of row i no word was unsure, so there was nothing to mark.
+- The two things that I could not explain in the evening (a word without a line, a card that closed by itself) were mistakes of my test program.
+- Rows a to h ran before the last small changes. After them I tried h and j once more, and i ten times.
+- 82 earlier tries, in the evening, found some of the faults below.
 - For g, pasting was turned off. Normally text over 40 letters is pasted at once, so there is nothing to stop.
-- The voices were Windows' own, not a person's.
+- Real speech, real apps and the camera were not part of this.
 
-## Fixed, each with a test
+## Fixed, nearly all with a test
 
-1. **The panel could change another window.** "Fix" or "Remove" could bring up the window of your last words and type, or press Delete, there. Now it stays where the word is.
-2. After "scratch that" the next sentence was glued to the one before ("Friday.Our"). In a box that had been emptied, the next one began with a space.
-3. The log of the installed app had the names of what was clicked. Now it has none.
-4. Words said at a password box could show on the bar.
-5. The bar said "Didn't catch that" over a true message, and nothing at all for a number that isn't there. It said "Say wake up" also when the talk key has to be held. The help offered three phrases that do nothing.
-6. Six tests with a time limit. "Stop" was only the test: for real it took 0.1 s.
+1. **The panel could change another window.** "Fix" or "Remove" could type or press Delete in the window of your last words. Now it stays where the word is.
+2. **Gestures could stay off after set-up.** When nobody was in view at the end of a dot, measuring the head never ended, and all gestures waited for it. This may be why some were missing on the morning of 24 December; I can't prove it.
+3. After "scratch that", the next sentence was glued to the one before ("Friday.Our").
+4. The marks under words stayed away until the next start when the PC had been busy for two seconds. Now they come back after 30 seconds.
+5. Words said at a password box could show on the bar, and the log of the installed app had the names of what was clicked.
+6. Moving the models could delete the good file when another one had its name. A wrong download was fetched again at every start.
+7. The tests with a time limit wait for what they need now, and not for a time. One still failed in the run before the last, and is corrected; in the last run none did. "Stop" was only the test: for real it took 0.1 s.
+8. About 20 texts and small things: bar lines wrap, cards that nobody asked for go after a minute, "wake up" is only offered where it works.
 
-Without a test of its own yet: when a change on the panel fails, the selection goes back to where the cursor was.
+## New
 
-## Found, checked in the code, not fixed
+- **Set-up for Face and hands**, step by step, and the **gesture guide**. Not tried with a camera yet.
+- "Typed a list in Word" after a list by voice. A green line for four seconds under a word that was put right. A message near the clock when Windows has started it and it is ready. These three are only checked by tests, not by eye.
+- `docs/merge-plan.md`: Abhinav has pushed nothing new since 23 December, and our branch goes into `main` without a conflict.
+- **Test kit 0.2.0** in `logs/test-kit`, 779 MB, from commit e67cf7c, not signed and never run. The files of 0.1.0 are deleted.
 
-- "Undo" on the bar takes away as many letters as were typed, also when you have typed on or moved the cursor since.
-- Long answers on the bar are cut to one line.
-- The card to change a word has no "Cancel".
+## Memory
 
-## Reported by the two reviewers, not checked yet
+Found: it wasn't our objects (12 MB), but what Windows keeps for drawing the bar, the panel and the cards with the graphics card. These small windows are drawn without it now.
 
-- "Gestures wait while you speak" is true for the face and not for the hands.
-- Moving the models to a folder that has another file with the same name can delete the good one.
-- With the bar broken for good, only the icon's tip says that the camera is on. Signed out, "wake up" still wakes it.
-- "You can get it again at any time" is not true while there is no address for downloads.
-- Set-up: "Try again" after a full disk or a wrong file leads back to the same page.
-- The smaller ones are in `docs/night-2-findings.md`. Why the memory rises to 1,450 MB is not looked into yet.
+| | Before | Now |
+|---|---|---|
+| At rest | 940 MB | 880 MB |
+| Bar, panel, colours and cards changed again and again | 1,130 MB | 940 MB |
+
+Measured for one minute each, with much faster changes than on 24 December, and without the language model and the camera. At rest the processor time is the same; each change costs about twice as much.
 
 ## For you to decide
 
-1. In dictation mode, should "Can you open…" be typed? Now it is a request, and the bar offers to type it.
-2. Should all buttons with the same name get a number? The language model then gets longer lists, so I left it.
+1. **In dictation mode, should "Can you open…" be typed?** Now it is a request, and the bar offers to type it. I suggest leaving it until you have tried it for a week.
+2. **Should all buttons with the same name get a number?** I suggest yes. But the language model then gets longer lists, so it has to be measured first.
+3. **Should hand gestures wait while you speak?** Those of the face do, those of the hand don't. I suggest leaving it: thumbs up is an answer.
 
-## Next
+## Try first
 
-Plug in the laptop and say "go on": all tests first, then rows e to j up to ten times, the rest of part 2, and parts 3 to 6. The design for part 3 is still in its zip. `docs/test-by-hand.md` is not brought up to date. If you want to try something first, take row 16 there: "scratch that", and then one more sentence.
+Round 2 in `docs/test-by-hand.md`, number 8: Face and hands, "Set up again". It is the largest new part, and no camera has seen it.
+
+What is left is in `docs/night-2-findings.md`, with a list of everything that says "Coming later" and what it waits for.
