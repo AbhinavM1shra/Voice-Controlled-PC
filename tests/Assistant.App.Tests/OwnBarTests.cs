@@ -43,6 +43,18 @@ public class OwnBarTests
         Assert.Equal(played + 1, stage.Played);
     }
 
+    /// <summary>With the graphics card Windows kept up to 250 MB for these small windows (25 Dec 2026).</summary>
+    [Fact]
+    public async Task Its_windows_are_drawn_without_the_graphics_card()
+    {
+        await using var stage = new BarStage();
+        stage.Connect();
+        stage.Bar.Post(new Asks(MonoClock.Now, 5, 5, AskWhy.Risky, "Click Send", TimeSpan.FromSeconds(10)) { Button = "Send" });
+        var modes = stage.See(c => c.Windows.Select(w => (PresentationSource.FromVisual(w) as HwndSource)?.CompositionTarget?.RenderMode).Where(m => m is not null).ToList());
+        Assert.True(modes.Count >= 3, $"{modes.Count}");
+        Assert.All(modes, m => Assert.Equal(RenderMode.SoftwareOnly, m));
+    }
+
     [Fact]
     public async Task A_new_start_of_voice_control_keeps_the_history_and_nothing_else()
     {

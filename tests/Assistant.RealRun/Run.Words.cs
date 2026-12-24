@@ -119,7 +119,15 @@ internal sealed partial class Run
         if (after.At.Y <= before.At.Y) return $"it did not scroll: {before.At} to {after.At}";
         if (await MarksAsync() is { } b) return $"after scrolling: {b}";
         Picture($"i{number}-2");
+        var place = window.Place("Message");
         window.Do($"move {60 + 10 * number} 190");
+        // It has answered before Windows has really moved it.
+        await UntilAsync(() =>
+        {
+            window.Do();
+            return window.Place("Message") is var at && (at.X, at.Y) != (place.X, place.Y);
+        }, 5, "the window to move");
+        await Task.Delay(300);
         if (await MarksAsync() is { } c2) return $"after moving: {c2}";
         Picture($"i{number}-3");
         return NoClicks();

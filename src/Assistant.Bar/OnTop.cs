@@ -184,6 +184,9 @@ internal static class Native
     /// <summary>A window that is never the active one, and is not in Alt+Tab.</summary>
     public static void NeverActivate(nint window, bool clicksGoThrough)
     {
+        // Small windows that seldom change. For drawing them with the graphics card Windows kept about 60 MB at rest and 190 more with the panel and the
+        // cards (25 Dec 2026). Without it the processor needs the same at rest, and twice as much for a change.
+        if (HwndSource.FromHwnd(window)?.CompositionTarget is { } target) target.RenderMode = RenderMode.SoftwareOnly;
         const int extended = -20;
         const long noActivate = 0x08000000, tool = 0x80, taskbar = 0x40000, transparent = 0x20;
         var style = (GetWindowLongPtrW(window, extended) | noActivate | tool) & ~taskbar;
