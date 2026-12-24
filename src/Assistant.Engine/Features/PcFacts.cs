@@ -43,7 +43,12 @@ public sealed record PcFacts(string Windows, int Build, string Architecture, str
         {
             using var found = new ManagementObjectSearcher(query);
             using var all = found.Get();
-            return [.. all.Cast<ManagementBaseObject>().Select(o => Clean(o["Name"] as string)).Where(n => n.Length > 0)];
+            var names = new List<string>();
+            foreach (var each in all)
+            {
+                using (each) names.Add(Clean(each["Name"] as string));
+            }
+            return [.. names.Where(n => n.Length > 0)];
         }
         catch (Exception e) when (e is ManagementException or COMException or UnauthorizedAccessException)
         {

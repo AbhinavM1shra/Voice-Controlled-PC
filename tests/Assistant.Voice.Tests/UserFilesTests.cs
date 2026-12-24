@@ -102,11 +102,17 @@ public sealed class UserFilesTests : IDisposable
         var file = new UserFile(Path.Combine(_folder, "a.txt"));
         file.Write("one");
         await file.Written;
-        using (new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+        // On a thread of its own: on a busy PC "await Task.Delay" can take seconds, and it would be held much longer than meant.
+        var holds = new Thread(() =>
         {
-            file.Write("two");
-            await Task.Delay(700);
-        }
+            using (new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                file.Write("two");
+                Thread.Sleep(700);
+            }
+        });
+        holds.Start();
+        holds.Join();
         await file.Written;
         Assert.Equal((null, "two"), (file.Problem, file.Read()));
     }
