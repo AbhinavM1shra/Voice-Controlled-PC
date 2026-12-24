@@ -338,6 +338,50 @@ public sealed class DictatedTextTests : IDisposable
         Assert.Empty(_text.All);
     }
 
+    /// <summary>Step 7: the marks in the document follow the words, and go with the reason for them.</summary>
+    [Fact]
+    public async Task The_unsure_words_are_marked_where_they_stand_until_they_are_changed_or_right()
+    {
+        var marks = "";
+        _text.MarksMoved += now => marks = string.Join(' ', now.Marks.Select(m => $"{m.Unsure}@{m.X},{m.Y}"));
+        await Dictate(Sentence, Doubt.None, Doubt.Yellow, Doubt.None, Doubt.None, Doubt.None, Doubt.None, Doubt.None, Doubt.Red);
+        await Task.Delay(400);
+        Assert.Equal("", marks); // the switch is off
+
+        _text.Use(panel: true, marks: true);
+        await Until(() => marks == "Yes@70,40 Very@390,40");
+        _field.Scrolled = 15;
+        await Until(() => marks == "Yes@70,25 Very@390,25");
+        (_hands.IsAsleep, _hands.IsPaused) = (true, true);
+        await Until(() => marks == "");
+        (_hands.IsAsleep, _hands.IsPaused) = (false, false);
+        await Until(() => marks == "Yes@70,25 Very@390,25");
+
+        await _text.ChangeAsync(1, 1, "Rahul", misheard: false);
+        await Until(() => marks == "Very@390,25");
+        _text.SayItIsRight(1, 7);
+        await Until(() => marks == "");
+        Assert.Single(_text.All);
+    }
+
+    [Fact]
+    public async Task The_marks_go_with_their_window_and_when_they_are_switched_off()
+    {
+        var marks = 0;
+        _text.MarksMoved += now => marks = now.Marks.Count;
+        _text.Use(panel: false, marks: true);
+        await _text.BeforeAsync(5);
+        _field.Type("Ask Ramon.");
+        _text.After(Utterance("Ask Ramon.", Doubt.None, Doubt.Red));
+        await Until(() => marks == 1);
+        _field.Front = 2;
+        await Until(() => marks == 0);
+        _field.Front = 1;
+        await Until(() => marks == 1);
+        _text.Use(panel: false, marks: false);
+        Assert.Equal(0, marks);
+    }
+
     [Fact]
     public async Task Words_the_user_deletes_go_and_what_they_type_over_one_shows()
     {

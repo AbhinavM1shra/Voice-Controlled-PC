@@ -19,6 +19,7 @@ internal sealed class OwnPanel
     {
         (_text, _bar) = (text, bar);
         _text.Changed += Show;
+        _text.MarksMoved += bar.Post;
         var buttons = new PanelButtons
         {
             Suggestions = text.SuggestionsFor,

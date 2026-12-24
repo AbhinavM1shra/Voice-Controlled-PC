@@ -167,7 +167,8 @@ public sealed class UpdatePagesTests() : PageTest("settings/10-updates")
             var voice = new FakeVoice(VoiceState.Ready) { Updates = updates, Acts = acts, Models = models ?? FakeModels.AllByHand() };
             Windows.Show = window => cards.Add((CardWindow)window);
             var ended = new List<bool>();
-            var app = new LiveApp(voice, new LiveSettings(SettingsFile.Open(Path.Combine(Folder, "settings.json")), voice), null, ended.Add) { UpAfter = TimeSpan.FromMilliseconds(30), ReadingTime = TimeSpan.FromMilliseconds(30), LongestStop = TimeSpan.FromMilliseconds(300) };
+            var file = SettingsFile.Open(Path.Combine(Folder, "settings.json"));
+            var app = new LiveApp(voice, new LiveSettings(file, voice), null, ended.Add) { UpAfter = TimeSpan.FromMilliseconds(30), ReadingTime = TimeSpan.FromMilliseconds(30), LongestStop = TimeSpan.FromMilliseconds(300) };
             try
             {
                 app.StartInBackground();
@@ -178,6 +179,7 @@ public sealed class UpdatePagesTests() : PageTest("settings/10-updates")
                 app.Quit();
                 app.Window.Close();
                 Windows.Show = show;
+                file.Saved.Wait(); // before the folder goes
             }
         });
     }

@@ -265,6 +265,32 @@ internal static class Native
         for (var i = 0; i < 2; i++) SetWindowPos(window, 0, x, y, width, height, noOrder | noActivate | noOwnerOrder);
     }
 
+    private const int Previous = 3;
+
+    /// <summary>Nothing that can be seen is between the two.</summary>
+    public static bool IsDirectlyAbove(nint window, nint other)
+    {
+        for (var above = GetWindow(other, Previous); above != 0; above = GetWindow(above, Previous))
+        {
+            if (above == window) return true;
+            if (IsWindowVisible(above)) return false;
+        }
+        return false;
+    }
+
+    /// <summary>Moves a window to a place directly above another one, and so below all that are above that. False: it could not get there.</summary>
+    public static bool PutAbove(nint window, nint other, int x, int y)
+    {
+        const uint noSize = 0x1, noActivate = 0x10, noOwnerOrder = 0x200;
+        var above = GetWindow(other, Previous);
+        if (above == window) above = GetWindow(window, Previous);
+        SetWindowPos(window, above, x, y, 0, 0, noSize | noActivate | noOwnerOrder);
+        return IsDirectlyAbove(window, other);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint window, int which);
+
     /// <summary>A window's place; null: it is gone, hidden or minimized.</summary>
     public static (int, int, int, int)? WhereIs(nint window) =>
         window != 0 && IsWindowVisible(window) && !IsIconic(window) && GetWindowRect(window, out var at) ? (at.Left, at.Top, at.Right, at.Bottom) : null;

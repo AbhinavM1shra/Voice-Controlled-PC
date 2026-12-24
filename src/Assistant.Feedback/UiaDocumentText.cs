@@ -136,6 +136,75 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
         ((AutomationElement)element).Patterns.Text.PatternOrDefault is { } pattern && RangeOf(pattern, start, expected) is { } range
             ? range.GetBoundingRectangles().Select(b => new ScreenBox(b.X, b.Y, b.Width, b.Height)).Where(b => b is { Width: > 0, Height: > 0 }).ToList() : null);
 
+    public IHeldWords? Hold(object element, IReadOnlyList<(int Start, string Text)> words) => Run(_ =>
+    {
+        var field = (AutomationElement)element;
+        if (words.Count == 0 || field.Patterns.Text.PatternOrDefault is not { } pattern) return null;
+        var ranges = new List<ITextRange>();
+        ITextRange? before = null;
+        var end = 0;
+        foreach (var (start, text) in words)
+        {
+            ITextRange range;
+            if (before is not null && start >= end && start - end <= NearTheStart)
+            {
+                // From the word before it, when that is only a few characters.
+                range = before.Clone();
+                range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
+                if (start > end)
+                {
+                    range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, start - end);
+                    range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
+                }
+                range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, text.Length);
+            }
+            else range = From(pattern, start, text.Length);
+            // Never a guess: exactly this text, exactly there.
+            if (range.GetText(text.Length + 1) != text || LengthBefore(pattern, range, start) != start) return null;
+            ranges.Add(range);
+            (before, end) = (range, start + text.Length);
+        }
+        return new Held(this, field, ranges);
+    });
+
+    private sealed class Held : IHeldWords
+    {
+        private readonly UiaDocumentText _of;
+        private readonly AutomationElement _field;
+        private readonly List<ITextRange> _ranges;
+        private readonly List<ScreenBox[]> _seen;
+        private readonly ScreenBox _box;
+
+        /// <summary>On the thread of UI Automation.</summary>
+        public Held(UiaDocumentText of, AutomationElement field, List<ITextRange> ranges)
+        {
+            (_of, _field, _ranges) = (of, field, ranges);
+            _box = Box(field);
+            _seen = [.. ranges.Select(Look)];
+            Boxes = [.. _seen.Select(boxes => boxes.Length > 0 && boxes.All(IsInside) ? boxes : [])];
+        }
+
+        public IReadOnlyList<IReadOnlyList<ScreenBox>> Boxes { get; }
+
+        public bool IsStill() => _of.Run(_ =>
+        {
+            if (Box(_field) != _box) return false;
+            // The first and the last that are to be seen; when none is, any of them can come into view.
+            var (first, last) = (_seen.FindIndex(s => s.Length > 0), _seen.FindLastIndex(s => s.Length > 0));
+            var which = first < 0 ? Enumerable.Range(0, _ranges.Count) : first == last ? [first] : (IEnumerable<int>)[first, last];
+            return which.All(i => Look(_ranges[i]).SequenceEqual(_seen[i]));
+        });
+
+        private static ScreenBox[] Look(ITextRange range) =>
+            [.. range.GetBoundingRectangles().Select(b => new ScreenBox(b.X, b.Y, b.Width, b.Height)).Where(b => b is { Width: > 0, Height: > 0 })];
+
+        private static ScreenBox Box(AutomationElement field) => field.Properties.BoundingRectangle.ValueOrDefault is var b ? new(b.X, b.Y, b.Width, b.Height) : default;
+
+        // Some apps also tell the places of words that are scrolled out of their box.
+        private bool IsInside(ScreenBox word) =>
+            word.X >= _box.X - 1 && word.Y >= _box.Y - 1 && word.X + word.Width <= _box.X + _box.Width + 1 && word.Y + word.Height <= _box.Y + _box.Height + 1;
+    }
+
     /// <summary>The range with exactly this text at this place; null: the text there is another one (character moves and text indices can differ).</summary>
     private static ITextRange? RangeOf(ITextPattern pattern, int start, string expected)
     {
@@ -223,7 +292,8 @@ public sealed partial class UiaDocumentText : IDocumentText, IDisposable
         return done.Task.Wait(CallWait) ? done.Task.Result : default;
     }
 
-    private static bool Expected(Exception e) => e is COMException or ElementNotAvailableException or TimeoutException
+    // FlaUI makes a Win32Exception of some of an app's own failures (a rich text box that is just scrolling: E_UNEXPECTED).
+    private static bool Expected(Exception e) => e is COMException or System.ComponentModel.Win32Exception or ElementNotAvailableException or TimeoutException
         or InvalidOperationException or System.NotSupportedException or ArgumentException or InvalidCastException or FlaUIException;
 
     private void Loop(TaskCompletionSource ready)

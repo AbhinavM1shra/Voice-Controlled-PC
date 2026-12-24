@@ -85,6 +85,19 @@ internal sealed class FakeField : IDocumentText
     public IReadOnlyList<ScreenBox>? Places(object element, int start, string expected) =>
         start < 0 || start + expected.Length > Text.Length || Text.Substring(start, expected.Length) != expected ? null : [new ScreenBox(start * 10, 40, expected.Length * 10, 20)];
 
+    /// <summary>How far the text is scrolled.</summary>
+    public int Scrolled { get; set; }
+
+    public IHeldWords? Hold(object element, IReadOnlyList<(int Start, string Text)> words) =>
+        words.All(w => w.Start + w.Text.Length <= Text.Length && Text.Substring(w.Start, w.Text.Length) == w.Text) ? new Held(this, Text, Scrolled, words) : null;
+
+    private sealed class Held(FakeField of, string text, int scrolled, IReadOnlyList<(int Start, string Text)> words) : IHeldWords
+    {
+        public IReadOnlyList<IReadOnlyList<ScreenBox>> Boxes { get; } = [.. words.Select(w => (IReadOnlyList<ScreenBox>)[new ScreenBox(w.Start * 10, 40 - scrolled, w.Text.Length * 10, 20)])];
+
+        public bool IsStill() => of.Text == text && of.Scrolled == scrolled;
+    }
+
     /// <summary>Types at the caret, over the selection.</summary>
     public void Type(string text)
     {

@@ -123,6 +123,9 @@ public sealed class DictatedText : IDisposable
     /// <summary><see cref="All"/> is another one. Raised on any thread, which must not be made to wait.</summary>
     public event Action? Changed;
 
+    /// <summary>The unsure words are somewhere else on the screen now, or none is marked. Raised on any thread, which must not be made to wait.</summary>
+    public event Action<Bar.WordMarks>? MarksMoved;
+
     /// <summary>Documents are being read now.</summary>
     internal bool IsFollowing
     {
@@ -142,6 +145,7 @@ public sealed class DictatedText : IDisposable
             if (!panel) Drop();
             if (!panel && !marks) (ended, _following) = (_following, null);
         }
+        if (!marks) MarksMoved?.Invoke(new Bar.WordMarks(global::VoicePc.MonoClock.Now, 0, []));
         ended?.Dispose();
         Show();
     }
@@ -393,6 +397,7 @@ public sealed class DictatedText : IDisposable
         public bool PutCaret(object element, int start, int length) => _real.Value.PutCaret(element, start, length);
         public bool Focus(object element) => _real.Value.Focus(element);
         public IReadOnlyList<ScreenBox>? Places(object element, int start, string expected) => _real.Value.Places(element, start, expected);
+        public IHeldWords? Hold(object element, IReadOnlyList<(int Start, string Text)> words) => _real.Value.Hold(element, words);
 
         public void Dispose()
         {
@@ -414,6 +419,7 @@ public sealed class DictatedText : IDisposable
             Tracker = new DocumentTracker(_documents, new FeedbackConfig { RecentUtterances = Followed }, of._clock, of.LandWait);
             Tracker.Changed += of.Show;
             _ = Task.Run(RunAsync);
+            _ = Task.Run(MarkAsync);
         }
 
         public DocumentTracker Tracker { get; }
@@ -461,6 +467,35 @@ public sealed class DictatedText : IDisposable
             {
                 // it ends
             }
+        }
+
+        /// <summary>Its own loop: the marks are looked at more often than the text is read, and not while that waits for an app.</summary>
+        private async Task MarkAsync()
+        {
+            var marks = new MarkWatch(() => _of._marks && _of._hands is { IsAsleep: false } ? Tracker.MarkedInFront() : null, Tracker.Hold, now => _of.MarksMoved?.Invoke(now));
+            var took = TimeSpan.Zero;
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(marks.Next(took), _stop.Token).ConfigureAwait(false);
+                    var watch = Stopwatch.StartNew();
+                    try
+                    {
+                        marks.Look();
+                    }
+                    catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+                    {
+                        marks.End(); // the app went away; the next look is another try
+                    }
+                    took = watch.Elapsed;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // it ends
+            }
+            marks.End();
         }
 
         public void Dispose()

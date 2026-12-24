@@ -278,7 +278,7 @@ public sealed class StatusBar : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (one is Connected or CaptureStatusChanged or VoicePc.Speech.ActivationChanged or RoutingModeChanged or InFront or CameraIs or NumbersAre or Asks) _lasting[one.GetType()] = one;
+            if (one is Connected or CaptureStatusChanged or VoicePc.Speech.ActivationChanged or RoutingModeChanged or InFront or CameraIs or NumbersAre or Asks or WordMarks) _lasting[one.GetType()] = one;
             // Nobody reads them: it has given up, or hangs. What lasts is kept above.
             if (_thread is null || _news.Count > 5000) return;
             _news.Enqueue(one);

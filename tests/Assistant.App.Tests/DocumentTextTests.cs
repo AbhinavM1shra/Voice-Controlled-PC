@@ -53,6 +53,22 @@ public sealed class DocumentTextTests
             // Scrolled away it has no place.
             if (lines > 1) Assert.Empty(docs.Places(read.Element, 7, "Ramon")!);
 
+            // Two words at once, for the marks under them, and the first of all, which may be scrolled away.
+            var room = all.LastIndexOf("Buddha.", StringComparison.Ordinal);
+            var held = docs.Hold(read.Element, [(7, "Ramon"), (last, "Ramon"), (room, "Buddha.")])!;
+            Assert.Equal(place, Assert.Single(held.Boxes[1]));
+            Assert.Equal(docs.Places(read.Element, room, "Buddha."), held.Boxes[2]);
+            Assert.Equal(lines > 1 ? 0 : 1, held.Boxes[0].Count);
+            Assert.True(held.IsStill());
+            Assert.Null(docs.Hold(read.Element, [(last, "Ramon"), (room, "Buddhas")]));
+            Wpf.Run(() =>
+            {
+                box.LineUp();
+                box.Width = 400;
+                Stage.Wait();
+            });
+            Assert.False(held.IsStill());
+
             Assert.True(docs.PutCaret(read.Element, end, 0));
             Assert.Equal((end, ""), docs.Selection(read.Element));
             Assert.True(docs.PutCaret(read.Element, last + 2, 3));

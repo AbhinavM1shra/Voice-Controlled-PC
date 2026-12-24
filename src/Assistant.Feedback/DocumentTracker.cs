@@ -727,6 +727,7 @@ public sealed partial class DocumentTracker
     {
         Volatile.Write(ref _windows, [.. _fields.Values.Select(d => d.Window).Where(w => w != 0).Distinct()]);
         Volatile.Write(ref _views, _utterances.Select(View).OfType<UtteranceView>().ToList());
+        PublishMarked();
     }
 
     private static UtteranceView? View(Tracked? u) => u is null ? null : new UtteranceView(u.UtteranceId, u.IntentId, u.App, u.TypedAtMs, u.NotFollowed,

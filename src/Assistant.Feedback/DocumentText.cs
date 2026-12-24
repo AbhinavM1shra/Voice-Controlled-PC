@@ -19,6 +19,16 @@ public sealed record DocumentRead(object Element, string Key, nint Window, strin
     public bool OneLine { get; init; }
 }
 
+/// <summary>Words of a document whose places are known.</summary>
+public interface IHeldWords
+{
+    /// <summary>For each word a box for each line it is on, and none when it can't be seen as a whole or another text is there.</summary>
+    IReadOnlyList<IReadOnlyList<ScreenBox>> Boxes { get; }
+
+    /// <summary>They are still there. This is quick: only the first and the last are looked at, because a text moves as a whole.</summary>
+    bool IsStill();
+}
+
 /// <summary>A place on the screen, in real pixels.</summary>
 public readonly record struct ScreenBox(double X, double Y, double Width, double Height);
 
@@ -55,4 +65,7 @@ public interface IDocumentText
     /// doesn't say. Empty: it is not to be seen now.
     /// </summary>
     IReadOnlyList<ScreenBox>? Places(object element, int start, string expected) => null;
+
+    /// <summary>The places of several words at once, in their order in the text, to look at again and again. Null: the app doesn't say.</summary>
+    IHeldWords? Hold(object element, IReadOnlyList<(int Start, string Text)> words) => null;
 }
