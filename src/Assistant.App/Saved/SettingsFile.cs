@@ -162,6 +162,7 @@ internal sealed class SettingsFile
                 TidyEditors = Bool(all, "tidyEditors", first.Voice.TidyEditors),
                 IndianNumbers = Bool(all, "indianNumbers", first.Voice.IndianNumbers),
                 LearnCorrections = Bool(all, "learnCorrections", first.Voice.LearnCorrections),
+                StartsInTextBoxes = Bool(all, "startsInTextBoxes", first.Voice.StartsInTextBoxes),
                 Dictation = Bool(all, "dictation", first.Voice.Dictation),
                 ListsByVoice = Bool(all, "listsByVoice", first.Voice.ListsByVoice),
                 ClickThis = Bool(all, "clickThis", first.Voice.ClickThis),
@@ -199,6 +200,7 @@ internal sealed class SettingsFile
         all["tidyEditors"] = settings.Voice.TidyEditors;
         all["indianNumbers"] = settings.Voice.IndianNumbers;
         all["learnCorrections"] = settings.Voice.LearnCorrections;
+        all["startsInTextBoxes"] = settings.Voice.StartsInTextBoxes;
         all["dictation"] = settings.Voice.Dictation;
         all["listsByVoice"] = settings.Voice.ListsByVoice;
         all["clickThis"] = settings.Voice.ClickThis;

@@ -44,6 +44,7 @@ internal sealed class ConnectedSettings
         Editors = new Choice(Styles, Styles[voice.TidyEditors ? 0 : 1]);
         LargeNumbers = new Choice(Numbers, Numbers[voice.IndianNumbers ? 1 : 0]);
         LearnNames = new Switch(voice.LearnCorrections);
+        StartInTextBoxes = new Switch(voice.StartsInTextBoxes);
         KeepActivity = new Switch(saved.KeepsActivity);
         DeleteAfter = new Choice([.. AppSettings.ActivityChoices.Select(d => ($"{d}", $"{d} days"))], $"{saved.ActivityDays}") { CanChange = saved.KeepsActivity, Says = saved.KeepsActivity ? "" : OnlyWhenKept };
         Camera = new Choice([("", FrontCamera), .. voice.Camera.Length > 0 ? ((string, string)[])[(voice.Camera, voice.Camera)] : []], voice.Camera);
@@ -73,6 +74,9 @@ internal sealed class ConnectedSettings
     public Choice LargeNumbers { get; }
 
     public Switch LearnNames { get; }
+
+    /// <summary>What is said in a text box is typed, without "dictation mode". The design doesn't have it, so it is only on the real page.</summary>
+    public Switch StartInTextBoxes { get; } = new(false);
 
     public Switch KeepActivity { get; }
 

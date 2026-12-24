@@ -156,6 +156,25 @@ public class Block11BarTests
         Assert.Contains("A command on its own", phrases);
     }
 
+    /// <summary>The app's switch "Start by itself in a text box": the tips say what is true for it. The console has no such switch, and its tips stay.</summary>
+    [Theory]
+    [InlineData(null, false, "Type what you say, even outside a text field.", "Dictation mode: you are in a text field.", "Every phrase is a command until focus moves.")]
+    [InlineData(true, true, "Type what you say, even outside a text field.", "Dictation mode: you are in a text field.", "Every phrase is a command until focus moves.")]
+    [InlineData(false, false, "Types what you say, until you say “command mode”.", "Dictation mode: until you say “command mode”.", "Every phrase is a command again.")]
+    public void Help_says_how_dictation_starts(bool? startsInTextBoxes, bool offersTextBox, string start, string typing, string back)
+    {
+        var commands = Tips(Mode.Command);
+        Assert.Equal(start, commands["dictation mode"]);
+        Assert.Equal(offersTextBox, commands.ContainsKey("Talk in a text box"));
+        var dictating = Tips(Mode.Dictation);
+        Assert.Equal((typing, back), (dictating["Anything else is typed"], dictating["command mode"]));
+        // Dictation is off in Features: neither is offered.
+        Assert.DoesNotContain(Tips(Mode.Command, dictation: false).Keys, p => p is "dictation mode" or "Talk in a text box");
+
+        Dictionary<string, string?> Tips(Mode mode, bool dictation = true) =>
+            BarHelp.Sections(Data.Commands, mode, dictation, startsInTextBoxes).Single(s => s.Title == "Tips").Items.ToDictionary(i => i.Phrase, i => i.Note);
+    }
+
     [Fact]
     public void Help_while_asleep_is_how_to_wake()
     {

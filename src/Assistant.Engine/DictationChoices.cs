@@ -13,12 +13,21 @@ namespace Assistant.Voice;
 /// <param name="LearnCorrections">Names the user corrects twice become words of theirs.</param>
 public sealed record DictationChoices(bool TidyDocuments, bool TidyEditors, bool IndianNumbers, bool LearnCorrections)
 {
+    /// <summary>
+    /// What is said in a text box is typed, without "dictation mode" (routing.mode_follows_focus). False: only after "dictation mode".
+    /// </summary>
+    public bool StartsInTextBoxes { get; init; }
+
     public UnderstandData In(UnderstandData data)
     {
         var styles = data.Config.DictationStyle with { CleanIs = Style(TidyDocuments), VerbatimIs = Style(TidyEditors) };
         return data with
         {
-            Config = data.Config with { DictationStyle = styles, Dictation = data.Config.Dictation with { LearnCorrections = LearnCorrections } },
+            Config = data.Config with
+            {
+                DictationStyle = styles, Dictation = data.Config.Dictation with { LearnCorrections = LearnCorrections },
+                Routing = data.Config.Routing with { ModeFollowsFocus = StartsInTextBoxes },
+            },
             // A terminal's mode also leaves out the full stop and the capital: that stays, however it is typed.
             Formatting = data.Formatting with { IndianGrouping = IndianNumbers, Modes = [.. data.Formatting.Modes.Select(m => m.Style is { } style ? m with { Style = styles.Now(style) } : m)] },
         };

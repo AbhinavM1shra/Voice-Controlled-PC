@@ -47,6 +47,7 @@ internal sealed class HomeViewModel : Observable
             setUp.Profile.Changed += () => window.BeginInvoke(() => Changed(""));
         }
         live.ProblemChanged += () => Changed("");
+        foreach (var each in (Setting[])[live.Shown.Dictation, live.Shown.StartInTextBoxes]) each.PropertyChanged += (_, _) => Changed("");
         // The window can stay open the whole day.
         new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => Changed(nameof(Greeting)), Dispatcher.CurrentDispatcher).Start();
     }
@@ -82,6 +83,17 @@ internal sealed class HomeViewModel : Observable
         >= 12 and < 17 => "Good afternoon",
         _ => "Good evening",
     };
+
+    // ---- How to dictate, among what to try saying --------------------------------------------------------
+
+    /// <summary>False with pretend data: the design doesn't say it.</summary>
+    public bool CanDictate => _live?.Shown.Dictation.IsOn == true;
+
+    private bool StartsItself => _live?.Shown.StartInTextBoxes.IsOn == true;
+
+    public string DictateSay => StartsItself ? "“See you at 5”" : "“Dictation mode”";
+
+    public string DictateDoes => StartsItself ? "In a text box, it types what you say" : "Types what you say, until you say “command mode”";
 
     // ---- The card about a download: only there while there is one -----------------------------------------
 
@@ -138,8 +150,13 @@ internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings setting
 }
 
 /// <summary>Dictation: how it types what is said.</summary>
-internal sealed class DictationViewModel(PretendApp app, ConnectedSettings settings)
+internal sealed class DictationViewModel(PretendApp app, ConnectedSettings settings, bool isReal)
 {
+    /// <summary>False with pretend data.</summary>
+    public bool IsReal => isReal;
+
+    public Switch StartInTextBoxes => settings.StartInTextBoxes;
+
     public Choice Documents => settings.Documents;
 
     public Choice Editors => settings.Editors;

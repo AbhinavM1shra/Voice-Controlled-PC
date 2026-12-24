@@ -237,7 +237,7 @@ internal sealed class EngineParts
             // The island's Yes / No on Block 9's question: the same path as a spoken "yes" / "no".
             OnAnswer = session.AnswerPressed,
             OnModeRequested = session.ModePressed,
-            Help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff),
+            Help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff, options.Dictation?.StartsInTextBoxes),
         }).ConfigureAwait(false))));
         if (bar is not null) await engine.UseBarAsync(bar).ConfigureAwait(false);
         // Feedback experiment 1: the panel with the last dictations' words (topmost, never takes focus).

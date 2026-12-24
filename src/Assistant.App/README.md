@@ -42,6 +42,9 @@ something is the matter. Most settings count at once. The rest needs a new start
 until nobody speaks: `VoiceSettings.StartedAs` in [IVoice.cs](Engine/IVoice.cs) says which. Face and hands only starts again for a
 face or a hand that it didn't look for before; single gestures, the camera and steadiness count at once.
 
+"Start by itself in a text box" on the page Dictation is `routing.mode_follows_focus` of `data/understand.yaml`, for the app only: its
+own switch counts and not the file, which is the console's. Home, set-up and the bar's "What can I say" follow it.
+
 What the page Permissions promises is held to what the engine does by a test
 ([SafetyLinesTests.cs](../../tests/Assistant.Voice.Tests/SafetyLinesTests.cs)). A new package has to be added to
 [Licences.cs](ViewModels/Licences.cs), or a test fails.

@@ -150,7 +150,7 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
         foreach (var setting in Followed) setting.PropertyChanged -= OnSetting;
     }
 
-    private Setting[] Followed => [Settings.LongerRequests, Settings.FaceAndHands, Settings.Microphone];
+    private Setting[] Followed => [Settings.LongerRequests, Settings.FaceAndHands, Settings.Microphone, Settings.StartInTextBoxes];
 
     private void OnSetting(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Changed("");
 
@@ -734,7 +734,10 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override bool IgnoresOthers => Settings.IgnoreOthers.IsOn;
 
-    public override string HowToDictate => "Say “dictation mode”, and talk into any text box";
+    // With the switch on the page Dictation the design's words are true.
+    private bool StartsItself => Settings.StartInTextBoxes.IsOn;
+
+    public override string HowToDictate => StartsItself ? base.HowToDictate : "Say “dictation mode”, and talk into any text box";
 
     public override bool HasWords => _words.Count > 0;
 
@@ -1096,6 +1099,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
                     // Else voice control types it itself, into the box that has the keyboard.
                     if (!_voice.Acts) _text = heard.What;
                 }
+                // Then only the box itself makes it type.
+                else if (StartsItself) _says = $"Heard “{heard.Text}”. That wasn’t typed. Put the cursor in the box, and say a whole sentence.";
                 else _says = $"Heard “{heard.Text}”. That is a command. Say a whole sentence, such as the one above.";
                 break;
             case Folder + "24-practise-saying-yes":
@@ -1176,8 +1181,8 @@ internal sealed class RealSetUp : SetUpViewModel, IPractises
 
     public override bool HasTidied => _tidied.Count > 0 || HasPracticeSays;
 
-    // It only types in dictation mode, which this page turns on.
-    public override string DictationHelp => "It tidies up as it types. In other apps, say “dictation mode” first, and “command mode” after it.";
+    // It only types in dictation mode, which this page turns on, or the text box.
+    public override string DictationHelp => StartsItself ? "It tidies up as it types. In other apps too, put the cursor in a text box and just talk." : "It tidies up as it types. In other apps, say “dictation mode” first, and “command mode” after it.";
 
     public override string TryAgainHelp => _voice.Now.HandsFree ? "Say it once more, a little slower." : base.TryAgainHelp;
 

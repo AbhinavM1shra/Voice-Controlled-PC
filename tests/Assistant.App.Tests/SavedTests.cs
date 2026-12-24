@@ -36,6 +36,7 @@ public sealed class SavedTests : IDisposable
             TidyEditors = true,
             IndianNumbers = true,
             LearnCorrections = false,
+            StartsInTextBoxes = true,
         },
         Window = new WindowPlace(-1200, 40, 1500, 900, 150, true),
         KnowsTheIcon = true,
@@ -48,6 +49,7 @@ public sealed class SavedTests : IDisposable
     {
         var file = SettingsFile.Open(Path.Combine(_folder, "new", "settings.json")); // the folder is not there yet either
         Assert.Equal((new AppSettings(), null), (file.Start, file.Problem));
+        Assert.False(file.Start.Voice.StartsInTextBoxes); // the user asks for it
         file.Save(Others with { KnowsTheIcon = false });
         file.Save(Others);
         await file.Saved;

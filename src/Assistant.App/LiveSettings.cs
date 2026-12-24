@@ -36,6 +36,7 @@ internal sealed class LiveSettings
             OneOf(Shown.Editors, s => ConnectedSettings.Styles[s.TidyEditors ? 0 : 1], (s, style) => s with { TidyEditors = style.Id == ConnectedSettings.Styles[0] }),
             OneOf(Shown.LargeNumbers, s => ConnectedSettings.Numbers[s.IndianNumbers ? 1 : 0], (s, number) => s with { IndianNumbers = number.Id == ConnectedSettings.Numbers[1] }),
             OnOff(Shown.LearnNames, s => s.LearnCorrections, (s, on) => s with { LearnCorrections = on }),
+            OnOff(Shown.StartInTextBoxes, s => s.StartsInTextBoxes, (s, on) => s with { StartsInTextBoxes = on }),
             OneOf(Shown.Camera, s => s.Camera, (s, camera) => s with { Camera = camera.Id }),
             OnOff(Shown.CameraOffWhenAway, s => s.CameraOffWhenAway, (s, on) => s with { CameraOffWhenAway = on }),
             OnOff(Shown.PointWithHead, s => s.PointWithHead, (s, on) => s with { PointWithHead = on }),

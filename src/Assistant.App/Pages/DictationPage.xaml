@@ -9,6 +9,9 @@
     <t:Column>
       <t:Card Title="How it types">
         <t:RowList>
+          <t:SettingsRow Title="Start by itself in a text box" app:Later.Works="True" Help="You don’t need to say dictation mode. A command can sometimes be typed as text." app:Row.Says="{Binding StartInTextBoxes.Says}" app:Row.IsThere="{Binding IsReal}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartInTextBoxes.IsOn}" app:Row.CanChange="{Binding StartInTextBoxes.CanChange}" />
+          </t:SettingsRow>
           <t:SettingsRow Title="Email, documents and web" app:Later.Works="True" Help="Tidy leaves out “um” and follows you when you correct yourself" app:Row.Says="{Binding Documents.Says}">
             <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding Documents.Options}" app:Row.CanChange="{Binding Documents.CanChange}" />
           </t:SettingsRow>

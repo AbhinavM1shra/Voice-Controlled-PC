@@ -49,6 +49,7 @@ public class OwnVoiceTests
     [InlineData("settings/04-general", "click change", IntentAction.Invoke, "Change", "Button")]
     [InlineData("settings/04-general", "click test", IntentAction.Invoke, "Test", "Button")]
     [InlineData("settings/04-general", "click sounds", IntentAction.Toggle, "Sounds", "CheckBox")]
+    [InlineData("settings/05-dictation", "click start by itself in a text box", IntentAction.Toggle, "Start by itself in a text box", "CheckBox")]
     [InlineData("settings/05-dictation", "click learn names you correct", IntentAction.Toggle, "Learn names you correct", "CheckBox")]
     [InlineData("settings/06-your-words", "click add", IntentAction.Invoke, "Add", "Button")]
     [InlineData("settings/06-your-words", "click name or word", IntentAction.Invoke, "Name or word", "Edit")]

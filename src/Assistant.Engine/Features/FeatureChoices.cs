@@ -16,7 +16,8 @@ public sealed record FeatureChoices(bool Dictation = true, bool ListsByVoice = t
 
     public UnderstandData In(UnderstandData data)
     {
-        if (!Dictation) data = data with { Config = data.Config with { Dictation = data.Config.Dictation with { IsOff = true } } };
+        // Nothing is typed, so a text box must not begin it either: there, short commands would only be answered with "Dictation is off."
+        if (!Dictation) data = data with { Config = data.Config with { Dictation = data.Config.Dictation with { IsOff = true }, Routing = data.Config.Routing with { ModeFollowsFocus = false } } };
         if (!ListsByVoice) data = data with { Commands = data.Commands.Without(c => Layout.Contains(c.Action)), Formatting = data.Formatting with { ListsEnabled = false } };
         return data;
     }

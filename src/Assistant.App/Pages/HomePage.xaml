@@ -62,6 +62,7 @@
             <t:Idea Say="“What can I say?”" Does="Shows everything you can say" />
             <t:Idea Say="“Show numbers”" Does="Numbers every button. Say one to click it" />
             <t:Idea Say="“Open Word”" Does="Opens an app, or switches to it" />
+            <t:Idea Say="{Binding DictateSay}" Does="{Binding DictateDoes}" app:Row.IsThere="{Binding CanDictate}" />
             <t:Idea Say="“Scratch that”" Does="Removes what you just dictated" />
             <t:Idea Say="“Go to sleep”" Does="Stops listening until you say “wake up”" />
           </t:Stack>

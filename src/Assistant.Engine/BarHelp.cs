@@ -27,16 +27,17 @@ public static class BarHelp
 
     /// <summary>The panel for the mode his bar shows.</summary>
     /// <param name="dictation">False: the user has turned dictation off, so what types or is about typed words is left out.</param>
-    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, global::VoicePc.RecognitionMode mode, bool dictation = true) => Sections(catalog, mode switch
+    /// <param name="startsInTextBoxes">Whether a text box begins dictation by itself, as the user has chosen; null: nobody was asked (the console), and the tips are as they always were.</param>
+    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, global::VoicePc.RecognitionMode mode, bool dictation = true, bool? startsInTextBoxes = null) => Sections(catalog, mode switch
     {
         global::VoicePc.RecognitionMode.Dictation => Mode.Dictation,
         global::VoicePc.RecognitionMode.Spelling => Mode.Spelling,
         global::VoicePc.RecognitionMode.Sleep => Mode.Sleep,
         _ => Mode.Command,
-    }, dictation);
+    }, dictation, startsInTextBoxes);
 
     /// <summary>The panel for one listening mode.</summary>
-    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, Mode mode, bool dictation = true)
+    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, Mode mode, bool dictation = true, bool? startsInTextBoxes = null)
     {
         var router = mode switch
         {
@@ -55,32 +56,33 @@ public static class BarHelp
         }
         var rest = live.Where(c => !Groups.Any(g => g.Actions.Contains(c.Action))).Select(Item).ToList();
         if (rest.Count > 0) sections.Add(new HelpSection("More", rest));
-        sections.Add(new HelpSection("Tips", [.. Tips(mode).Where(t => dictation || t.Phrase != DictationTip)]));
+        sections.Add(new HelpSection("Tips", [.. Tips(mode, startsInTextBoxes).Where(t => dictation || t.Phrase is not (DictationTip or TextBoxTip))]));
         return sections;
     }
 
-    private const string DictationTip = "dictation mode";
+    private const string DictationTip = "dictation mode", TextBoxTip = "Talk in a text box";
 
     private static bool IsAboutTyping(CommandDef command) => command.Action == IntentAction.TypeText || command.Args["recovery"] is not null
         || command.Action == IntentAction.SetMode && command.Args["mode"]?.GetValue<string>() is "dictation";
 
     private static HelpItem Item(CommandDef command) => new(string.Join("  ·  ", command.Patterns.Select(p => p.Text)));
 
-    private static List<HelpItem> Tips(Mode mode) => mode switch
+    private static List<HelpItem> Tips(Mode mode, bool? startsInTextBoxes) => mode switch
     {
         Mode.Dictation =>
         [
-            new("Anything else is typed", "Dictation mode: you are in a text field."),
+            new("Anything else is typed", startsInTextBoxes == false ? "Dictation mode: until you say “command mode”." : "Dictation mode: you are in a text field."),
             new("A command on its own", "Pause before and after it, and say it clearly: a command that was not heard clearly is typed instead."),
             new("type that  ·  scratch that  ·  make that a command", "Fix the last words: type them, remove them, or run them as a command."),
-            new("command mode", "Every phrase is a command until focus moves."),
+            new("command mode", startsInTextBoxes == false ? "Every phrase is a command again." : "Every phrase is a command until focus moves."),
         ],
         Mode.Sleep => [new("wake up", "Asleep: only this is listened for.")],
         _ =>
         [
             new("Each phrase is a command", "Command mode: nothing is typed."),
             new("stop", "Stops what is running, at once."),
-            new(DictationTip, "Type what you say, even outside a text field."),
+            .. startsInTextBoxes == true ? (HelpItem[])[new(TextBoxTip, "What you say is typed. You don’t have to say “dictation mode”.")] : [],
+            new(DictationTip, startsInTextBoxes == false ? "Types what you say, until you say “command mode”." : "Type what you say, even outside a text field."),
             new("show numbers  ·  click 5  ·  5", "Numbers on everything you can click, text read off the screen included. Say a number to click it."),
             new("show grid  ·  5  ·  click 5", "A 3 by 3 grid on the window. Say a number to zoom into that square; say click and a number to click the middle of a square."),
             new("hide numbers  ·  hide grid", "Takes the numbers or the grid away."),

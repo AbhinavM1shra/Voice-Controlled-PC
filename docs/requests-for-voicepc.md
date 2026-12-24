@@ -95,3 +95,16 @@ open upwards.
 whether the speakers work; it is left out.
 
 **Priority:** low.
+
+## 9. The focus in our own window (24 Dec 2026, the app)
+
+**Wanted:** `VoicePc.Platform.Windows.Focus.FocusWatcher` also raises `Changed` for this program's own windows, except the bar and
+its panels: for example a constructor option `Func<nint, bool>? watchOwnWindow`, asked with the window in front.
+
+**Now:** `Describe` returns null when the focused element belongs to this process, so going into or out of a text box in the app's
+own windows is not noticed. With "Start by itself in a text box" (page Dictation) the words are still typed there, and commands are
+still commands, because the engine also reads the screen when somebody begins to speak. Tried on 24 December with recordings and
+`--no-act`, in the box "Search settings". What is late is the mode: until about a quarter of a second after the first sound the bar
+says "Command mode" in a text box, or "Dictation mode" after leaving one, and "What can I say" lists the commands of that mode.
+
+**Priority:** low.

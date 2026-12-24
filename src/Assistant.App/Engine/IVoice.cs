@@ -70,6 +70,9 @@ internal sealed record VoiceSettings(bool HandsFree = false, bool IgnoreOthers =
     /// <summary>Learn names from the user's corrections.</summary>
     public bool LearnCorrections { get; init; } = true;
 
+    /// <summary>What is said in a text box is typed, without "dictation mode" before it.</summary>
+    public bool StartsInTextBoxes { get; init; }
+
     /// <summary>Type by voice.</summary>
     public bool Dictation { get; init; } = true;
 

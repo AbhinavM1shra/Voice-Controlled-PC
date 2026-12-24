@@ -610,6 +610,28 @@ public sealed class RealSetUpTests : IDisposable
         }
     }
 
+    /// <summary>The switch "Start by itself in a text box" on the page Dictation: set-up says what is true for it, also when it changes meanwhile.</summary>
+    [Fact]
+    public void It_says_how_dictation_starts_as_the_user_has_chosen() => SetUp((view, model, voice) =>
+    {
+        Assert.Contains("Say “dictation mode”, and talk into any text box", Shown(view));
+        voice.Shown!.StartInTextBoxes.IsOn = true;
+        Stage.Wait();
+        Assert.Contains("Put the cursor in a text box and just talk", Shown(view));
+        Assert.DoesNotContain("dictation mode", Shown(view));
+
+        model.Show("set-up/23-practise-dictation");
+        At(model, "23-practise-dictation");
+        Stage.Wait();
+        Assert.Contains("In other apps too, put the cursor in a text box and just talk.", Shown(view));
+        Assert.Equal("dictate", voice.Asked[^1]); // on this page also before the cursor is in the box
+        voice.Practises!.OnHeard(new Heard("see you at five", HeardKind.Nothing));
+        LiveAppTests.Until(() => model.PracticeSays.Contains("Put the cursor in the box", StringComparison.Ordinal));
+        voice.Shown.StartInTextBoxes.IsOn = false;
+        Stage.Wait();
+        Assert.Contains("In other apps, say “dictation mode” first", Shown(view));
+    });
+
     [Fact]
     public void Practice_leaves_out_what_is_turned_off_and_face_and_hands_that_nobody_can_get()
     {
