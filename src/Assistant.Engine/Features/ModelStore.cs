@@ -8,7 +8,8 @@ namespace Assistant.Voice;
 /// <param name="IsOurs">The app's own downloader has put them there, so it can remove and move them. Else somebody has added them by hand.</param>
 /// <param name="Bytes">How much they take; null: not here.</param>
 /// <param name="Download">How getting it is going; null: it was not begun.</param>
-public sealed record VersionNow(bool IsHere, bool IsOurs, long? Bytes, DownloadNow? Download);
+/// <param name="IsPartOfProgram">It came with the program, and goes with it.</param>
+public sealed record VersionNow(bool IsHere, bool IsOurs, long? Bytes, DownloadNow? Download, bool IsPartOfProgram = false);
 
 /// <summary>
 /// The models of the app on this PC: finds them, gets them, and removes or moves those that it has got itself. A download that was
@@ -25,7 +26,7 @@ public sealed class ModelStore : IAsyncDisposable
     private readonly DownloadHelp _help;
     private readonly string _first;
     private readonly IReadOnlyList<string> _others;
-    private readonly string? _languageModels, _server;
+    private readonly string? _languageModels, _server, _partOfProgram;
     private readonly UserFile? _file;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Downloader> _downloads = [];
@@ -37,8 +38,10 @@ public sealed class ModelStore : IAsyncDisposable
     /// <param name="from">Where a version is downloaded from; null: nowhere yet.</param>
     /// <param name="languageModels">As with <see cref="PartsOnDisk"/>; so is <paramref name="server"/>.</param>
     /// <param name="versions">What there is to have; null: <see cref="FeatureList"/>.</param>
-    public ModelStore(string folder, string? own = null, IReadOnlyList<string>? others = null, Func<FeatureVersion, Uri?>? from = null, DownloadHelp? help = null, string? languageModels = null, string? server = null, IReadOnlyList<FeatureVersion>? versions = null)
+    /// <param name="partOfProgram">One of <paramref name="others"/>: the folder with the models that came with the program.</param>
+    public ModelStore(string folder, string? own = null, IReadOnlyList<string>? others = null, Func<FeatureVersion, Uri?>? from = null, DownloadHelp? help = null, string? languageModels = null, string? server = null, IReadOnlyList<FeatureVersion>? versions = null, string? partOfProgram = null)
     {
+        _partOfProgram = partOfProgram;
         All = versions ?? FeatureList.All;
         (_first, _others, _from, _help, _languageModels, _server) = (Path.GetFullPath(folder), others ?? [], from ?? DownloadPlace.Of, help ?? new DownloadHelp(), languageModels, server);
         if (own is null) return;
@@ -90,7 +93,8 @@ public sealed class ModelStore : IAsyncDisposable
         var isOurs = Downloaded.Has(Folder, version);
         var now = download?.Now;
         if (now is null && !isOurs && UnfinishedOf(version) is { } half) now = half;
-        return new VersionNow(places.Count > 0, isOurs, places.Count == 0 ? null : isOurs ? version.Bytes : Disk.SizeOf(places), now is { State: DownloadState.Ready } ? null : now);
+        return new VersionNow(places.Count > 0, isOurs, places.Count == 0 ? null : isOurs ? version.Bytes : Disk.SizeOf(places), now is { State: DownloadState.Ready } ? null : now,
+            _partOfProgram is { } program && places.Count > 0 && places.All(p => p.StartsWith(program + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)));
     }
 
     // One that a program before this one began.

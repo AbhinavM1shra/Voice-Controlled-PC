@@ -106,6 +106,11 @@ public sealed class ModelPagesTests() : PageTest("settings/03-features")
             var face = ButtonIn(page, "Face and hands");
             Assert.Equal(("Get it", false, "Coming later"), (face.Content, face.IsEnabled, face.ToolTip));
             Assert.Equal("Added by hand", Row(page, "Longer requests version").Help);
+            // The installer brings the camera's.
+            models.Set(ModelOf.FaceAndHands, m => m with { IsHere = true, IsPartOfApp = true });
+            Stage.Wait();
+            face = ButtonIn(page, "Face and hands");
+            Assert.Equal(("Remove", false, "Comes with the app"), (face.Content, face.IsEnabled, face.ToolTip));
             Assert.Equal("Added by hand", Row(page, "Where they’re kept").Help);
             Assert.All(Look.All<Button>(Row(page, "Where they’re kept")), b => Assert.False(b.IsEnabled));
             Assert.All(Look.All<RadioButton>(Row(page, "Longer requests version")), b => Assert.False(b.IsEnabled));

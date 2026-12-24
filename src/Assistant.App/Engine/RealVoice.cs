@@ -80,7 +80,7 @@ internal sealed class RealVoice : IVoice
         var window = new HostWindow(AppInfo.SpokenName, () => voice.OpenAsked?.Invoke(), handle => OwnWindowReader.Read(ours, handle));
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
-        var store = new ModelStore(places.Models, folder, AppFolders.DeveloperModels is { } developer ? [developer] : []);
+        var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
         voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared)), settings, beside ? null : new EngineTurn(EngineProgram.App), files, new WindowsMicrophones(), new WindowsCameras())
         {
             SettingsFile = settingsFile,

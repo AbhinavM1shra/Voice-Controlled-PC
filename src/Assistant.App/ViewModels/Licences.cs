@@ -38,6 +38,7 @@ internal static class Licences
         new("NAudio", "Reads the microphone", "© Mark Heath 2026", Mit),
         new("FlaUI", "Finds buttons in other apps", "Copyright (c) 2016-2024 Roemer", Mit),
         new("YamlDotNet", "Reads settings", "Copyright (c) Antoine Aubry and contributors", Mit),
+        new("Velopack", "Installs and updates the app", "Copyright (c) Velopack Ltd", Mit),
         new(".NET and WPF", "The app’s windows", "Copyright (c) .NET Foundation and Contributors", Mit),
         new("C#/Win32", "Asks Windows for things", "Copyright (c) Microsoft Corporation", Mit),
         new("Material Symbols", "Icons", "Google", Apache),

@@ -331,7 +331,7 @@ internal sealed class FeaturesViewModel : Observable
     private bool CanDo(ModelOf model) => !_isReal || !_busy && WhyOff(model) is null;
 
     private string? WhyOff(ModelOf model) => !_isReal || _models.Of(model) is not { } now || now is { IsHere: true, IsOurs: true } || now.Getting is not null ? null
-        : now.IsHere ? AddedByHand : _models.CanDownload ? null : Later.Words;
+        : now.IsPartOfApp ? "Comes with the app" : now.IsHere ? AddedByHand : _models.CanDownload ? null : Later.Words;
 
     private const string AddedByHand = "Added by hand";
 

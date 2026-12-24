@@ -44,7 +44,8 @@ internal sealed record Getting(GetState State, long Done, long Total, double Byt
 /// <param name="IsOurs">The app has downloaded it, so it can remove and move it. One that somebody has added by hand it doesn't touch.</param>
 /// <param name="Bytes">How much it takes, or will take.</param>
 /// <param name="Getting">Null: it isn't being downloaded.</param>
-internal sealed record ModelNow(bool IsHere, bool IsOurs, long Bytes, Getting? Getting);
+/// <param name="IsPartOfApp">It came with the app, and goes with it.</param>
+internal sealed record ModelNow(bool IsHere, bool IsOurs, long Bytes, Getting? Getting, bool IsPartOfApp = false);
 
 /// <summary>
 /// The app's models: getting, removing and moving them. <see cref="RealModels"/> does it; the pretend one is for --pretend, the pictures and

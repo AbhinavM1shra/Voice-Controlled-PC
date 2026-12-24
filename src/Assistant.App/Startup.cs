@@ -16,6 +16,10 @@ public static class Startup
     [STAThread]
     public static int Main(string[] args)
     {
+        // First of all: the installer starts the program with options of its own. Velopack would do what they say in any copy, also in one that
+        // nobody has installed, and "remove everything" must not work there.
+        if (OwnPlaces.IsInstalled) Installer.Of(args).Run();
+        else if (Installer.IsForInstaller(args)) return 0;
         var options = Options.Parse(args);
         if (options.Error is not null)
         {

@@ -90,7 +90,7 @@ internal sealed class RealModels : IModels
         DownloadState.WrongFile => GetState.WrongFile,
         DownloadState.Failed => GetState.Failed,
         _ => GetState.Paused,
-    }, d.Done, d.Total, d.BytesPerSecond, d.Left, d.Missing));
+    }, d.Done, d.Total, d.BytesPerSecond, d.Left, d.Missing), now.IsPartOfProgram);
 
     public bool CanDownload => _store.CanDownload(VersionOf(ModelOf.Talking));
 

@@ -227,6 +227,26 @@ public sealed class ModelStoreTests : IDisposable
         Assert.Null(AppFolders.FindRepository(published));
     }
 
+    /// <summary>The installer brings the camera's models: they are used from there, and never removed or written next to.</summary>
+    [Fact]
+    public async Task Models_that_came_with_the_program_are_used_and_stay()
+    {
+        var program = Path.Combine(_own, "program", "models");
+        await using var store = new ModelStore(Models, _own, [program], languageModels: Path.Combine(_own, "none"), server: Path.Combine(_own, "none"), partOfProgram: program);
+        Assert.False(store.Of(FeatureList.FaceAndHands).IsHere);
+        Directory.CreateDirectory(Path.Combine(program, "vision"));
+        File.WriteAllText(Path.Combine(program, "vision", "face_detector.tflite"), "x");
+        var now = store.Of(FeatureList.FaceAndHands);
+        Assert.Equal((true, false, true), (now.IsHere, now.IsOurs, now.IsPartOfProgram));
+        Assert.Equal(Path.Combine(program, "vision"), ModelPlaces.Of(store.Disk, Path.Combine(_own, "cache"), isShared: false).Camera);
+        Assert.NotNull(await store.RemoveAsync(FeatureList.FaceAndHands));
+        Assert.True(File.Exists(Path.Combine(program, "vision", "face_detector.tflite")));
+        // The user's own come first.
+        Directory.CreateDirectory(Path.Combine(Models, "vision"));
+        File.WriteAllText(Path.Combine(Models, "vision", "face_detector.tflite"), "y");
+        Assert.False(store.Of(FeatureList.FaceAndHands).IsPartOfProgram);
+    }
+
     [Fact]
     public async Task The_engine_gets_the_folder_of_each_kind_of_model()
     {

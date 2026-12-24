@@ -90,6 +90,19 @@ named after its ID in [AppInfo.cs](AppInfo.cs), and never uses those of a copy f
 | `VoiceControlTestData\models` | Models |
 | `VoiceControlTestData\logs`, `cache` | Logs without any words, and what OpenVINO makes of the models |
 
+### Setup.exe
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\make-setup.ps1
+```
+
+It builds `Setup.exe` and an update package into `logs\setup\releases` with [Velopack](https://docs.velopack.io) (the tool `vpk` is in `.config/dotnet-tools.json`), and
+installs nothing. Setup.exe installs for one user, without an administrator, with a shortcut in the Start menu. The camera's small models and Microsoft's C++ runtime are
+in it; the speech model and longer requests are not. The version is in [Assistant.App.csproj](Assistant.App.csproj), or after `-Version`; `-Channel beta` is for people
+who try new versions early. It is not signed yet: `-SignTemplate` in the script is the place for that.
+
+Velopack starts the program with options of its own when it installs, updates or removes it. [Startup.cs](Startup.cs) answers them first of all, and only in an installed copy.
+
 Only an installed copy can start with Windows. It still never runs together with a copy from the repository or with the voice console: all of them want
 the talk key.
 

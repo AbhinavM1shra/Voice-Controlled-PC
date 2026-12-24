@@ -120,7 +120,7 @@ public partial class WholeTests
         }
     });
 
-    /// <summary>The theme and the engine, and nothing else: no other packages, and no network of its own.</summary>
+    /// <summary>The theme and the engine, and nothing else: no other packages than the installer's, which the user has allowed (24 Dec 2026), and no network of its own.</summary>
     [Fact]
     public void The_app_uses_only_the_theme_and_the_engine()
     {
@@ -128,15 +128,18 @@ public partial class WholeTests
         Assert.Equal([], References("Assistant.Theme"));
         foreach (var assembly in (System.Reflection.Assembly[])[typeof(App).Assembly, typeof(ThemeManager).Assembly])
         {
-            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc")));
+            var others = assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !WindowsOwn().IsMatch(n) && n != "Assistant.Theme" && (assembly != typeof(App).Assembly || n is not ("Assistant.Engine" or "Assistant.Understand" or "Assistant.Speech.VoicePc" or "Velopack")));
             Assert.Equal([], others);
             Assert.DoesNotContain(assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("System.Net", StringComparison.Ordinal));
         }
 
+        // The windows don't know it, as they don't know the engine.
+        Assert.All(Sources("Assistant.App").Where(f => File.ReadAllText(f).Contains("using Velopack", StringComparison.Ordinal)), f => Assert.Equal("Engine", Path.GetFileName(Path.GetDirectoryName(f))));
+
         static List<string> References(string project)
         {
             var file = XDocument.Load(Path.Combine(Repo.Root, "src", project, project + ".csproj"));
-            Assert.Empty(file.Descendants("PackageReference"));
+            Assert.Equal(project == "Assistant.App" ? ["Velopack"] : [], file.Descendants("PackageReference").Select(p => (string)p.Attribute("Include")!));
             Assert.Empty(file.Descendants("Reference"));
             return [.. file.Descendants("ProjectReference").Select(r => Path.GetFileNameWithoutExtension((string)r.Attribute("Include")!))];
         }

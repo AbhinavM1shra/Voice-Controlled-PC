@@ -172,7 +172,7 @@ public sealed class HomeTests() : PageTest("settings/01-home")
         {
             ["FlaUI.UIA3"] = "FlaUI", ["Microsoft.Windows.CsWin32"] = "C#/Win32", ["NAudio.Core"] = "NAudio", ["NAudio.Wasapi"] = "NAudio", ["OpenVINO.CSharp.API"] = "OpenVINO.CSharp.API",
             ["OpenVINO.runtime.win"] = "OpenVINO", ["YamlDotNet"] = "YamlDotNet", ["org.k2fsa.sherpa.onnx"] = "sherpa-onnx",
-            ["System.Drawing.Common"] = ".NET and WPF", ["System.Management"] = ".NET and WPF", ["System.Security.Cryptography.ProtectedData"] = ".NET and WPF",
+            ["Velopack"] = "Velopack", ["System.Drawing.Common"] = ".NET and WPF", ["System.Management"] = ".NET and WPF", ["System.Security.Cryptography.ProtectedData"] = ".NET and WPF",
         };
         var used = Directory.EnumerateFiles(Path.Combine(Repo.Root, "src"), "*.csproj", SearchOption.AllDirectories)
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), "PackageReference Include=\"([^\"]+)\"").Select(m => m.Groups[1].Value)).Distinct().ToList();
