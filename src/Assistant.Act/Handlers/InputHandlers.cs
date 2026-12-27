@@ -212,7 +212,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             var pasted = !sensitive && Platform.Insertion is { } insertion && insertion.ShouldPaste(text, process)
                 && insertion.TryPaste(text, process, Platform.Input, cancel, Arrived(context));
             if (pasted) context.Note("pasted");
-            else Platform.Input.Type(text, Look(context, everyOne: false), cancel);
+            else TypeLooking(context, text, process, everyOne: false, cancel);
         }
 
         var say = text.Length == 0 ? null
@@ -350,6 +350,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     /// <summary>A box that needs longer than this to show a letter is slow: then the next one waits for each.</summary>
     private static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(80);
 
+    /// <summary>And one that needs longer than this gets the rest in one go.</summary>
+    private static readonly TimeSpan VerySlow = TimeSpan.FromMilliseconds(200);
+
     /// <summary>So many letters are waited for at the beginning, and later one in <see cref="LookEvery"/>.</summary>
     private const int LookFirst = 3, LookEvery = 6;
 
@@ -357,36 +360,55 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     /// Looks at the box while it is typed into, so that never more than one letter is on its way in an app that is slow. Null: the box doesn't say what stands
     /// before its cursor. It ends when the box shows something else, such as a word that the app has corrected: what came of it is looked at in the end.
     /// </summary>
-    private Func<int, bool>? Look(ActContext context, bool everyOne)
+    /// <param name="canPaste">What is left can be pasted, so a very slow box needn't get it letter by letter.</param>
+    private Func<int, AfterLook>? Look(ActContext context, bool everyOne, bool canPaste)
     {
         if (context.CheckState is not TypedCheck { Start: { } start } typed) return null;
-        var (slow, looked) = (everyOne, 0);
+        var (slow, looked, longest) = (everyOne, 0, TimeSpan.Zero);
         return sent =>
         {
             // Not every box tells of a space at its end, so nobody waits long for one.
             var isSpace = char.IsWhiteSpace(typed.Text[sent - 1]);
-            if (!slow && (isSpace || looked >= LookFirst && sent % LookEvery != 0)) return true;
+            if (!slow && (isSpace || looked >= LookFirst && sent % LookEvery != 0)) return AfterLook.GoOn;
             looked++;
             var seen = start;
             for (var watch = System.Diagnostics.Stopwatch.StartNew(); ; Thread.Sleep(10))
             {
-                if (typed.Field.ReadCursor() is not { } now) return false;
+                if (typed.Field.ReadCursor() is not { } now) return AfterLook.LookNoMore;
                 if (OwnText.Stands(start, now, typed.Text[..sent]))
                 {
-                    if (watch.Elapsed <= Slow) return true;
+                    if (watch.Elapsed > longest) longest = watch.Elapsed;
+                    if (watch.Elapsed <= Slow) return AfterLook.GoOn;
+                    if (canPaste && watch.Elapsed > VerySlow && typed.Text.Length - sent >= 3) return AfterLook.Stop;
                     if (!slow) context.Note("a slow box: each letter waits for the one before");
                     slow = true;
-                    return true;
+                    return AfterLook.GoOn;
                 }
                 // It moves, and not to what was typed: it writes something of its own.
-                if (now != seen && watch.Elapsed > Slow && now.Before.Length > 0 && now.Before != start.Before && !OwnText.Stands(start, now, typed.Text[..(sent - 1)])) return false;
+                if (now != seen && watch.Elapsed > Slow && now.Before.Length > 0 && now.Before != start.Before && !OwnText.Stands(start, now, typed.Text[..(sent - 1)])) return AfterLook.LookNoMore;
                 seen = now;
-                if (isSpace && watch.Elapsed > 4 * Slow) return true;
+                // As long as this box has needed for a letter, and a good deal more.
+                if (isSpace && watch.Elapsed > (longest * 3 is var three && three > 4 * Slow ? three : 4 * Slow)) return AfterLook.GoOn;
                 if (watch.Elapsed < Slow) continue;
-                if (watch.Elapsed > Timings.ArriveWait) return false;
-                if (Elsewhere(typed) is not null) return false;
+                if (watch.Elapsed > Timings.ArriveWait || Elsewhere(typed) is not null) return AfterLook.LookNoMore;
             }
         };
+    }
+
+    /// <summary>Letter by letter; and in a box that turns out to be very slow the rest is pasted.</summary>
+    private void TypeLooking(ActContext context, string text, string process, bool everyOne, CancellationToken cancel)
+    {
+        var canPaste = Platform.Insertion?.CanPaste(process) == true;
+        var typed = Platform.Input.Type(text, Look(context, everyOne, canPaste), cancel);
+        if (typed >= text.Length) return;
+        if (Platform.Insertion!.TryPaste(text[typed..], process, Platform.Input, cancel, Arrived(context)))
+        {
+            context.Note("a very slow box: the rest was pasted");
+            return;
+        }
+        // The clipboard holds something that could not be put back.
+        var look = Look(context, everyOne: true, canPaste: false);
+        Platform.Input.Type(text[typed..], look is null ? null : more => look(typed + more), cancel);
     }
 
     /// <summary>Whether the typed text shows, for whoever has to know it later; null: the box can't say.</summary>
@@ -480,7 +502,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             var front = Windows.Foreground();
             var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
             if (Platform.Insertion is not { } insertion || !insertion.CanPaste(process) || !insertion.TryPaste(typed.Text, process, Platform.Input, cancel, Arrived(context)))
-                Platform.Input.Type(typed.Text, Look(context, everyOne: true), cancel);
+                TypeLooking(context, typed.Text, process, everyOne: true, cancel);
             return true;
         }
         if (typed.Before is not { } before || ReadValue(typed.Field) is not { } now || Squash(now) != Squash(before)) return false; // some landed: typing again would double it

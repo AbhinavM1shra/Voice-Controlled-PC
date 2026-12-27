@@ -333,20 +333,23 @@ public sealed class FakeInput : IInput
     /// <summary>After so many letters of a text: something happens on the screen.</summary>
     public Action<int>? AfterLetter { get; set; }
 
-    public void Type(string text, Func<int, bool>? look, CancellationToken cancel)
+    public int Type(string text, Func<int, AfterLook>? look, CancellationToken cancel)
     {
         if (!ByLetters)
         {
             Type(text, cancel);
-            return;
+            return text.Length;
         }
         Typed.Add(text);
         for (var i = 0; i < text.Length; i++)
         {
             Into()?.Send(text[i]);
             AfterLetter?.Invoke(i + 1);
-            if (look is not null && !look(i + 1)) look = null;
+            if (look is null || look(i + 1) is not (var then and not AfterLook.GoOn)) continue;
+            if (then == AfterLook.Stop) return i + 1;
+            look = null;
         }
+        return text.Length;
     }
 
     /// <summary>Recorded as that many presses of the chord ("Shift+Left" x n), so Backspace counts stay per key.</summary>

@@ -40,6 +40,8 @@ internal static class Program
 
     private static int Go(string[] args)
     {
+        if (args is ["typing"])
+            return Typing.GoAsync(Path.Combine(AppContext.BaseDirectory.Replace("Assistant.RealRun", "Assistant.TestWindow"), "Assistant.TestWindow.exe"), Say).GetAwaiter().GetResult();
         if (args is not [var place, var rows, var often, .. var more] || !int.TryParse(often, out var times))
         {
             Console.WriteLine("Assistant.RealRun <folder> <rows, such as abc> <times> [first number] [rounds]");

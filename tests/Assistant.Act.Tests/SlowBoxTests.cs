@@ -67,6 +67,22 @@ public sealed class SlowBoxTests : IDisposable
         Assert.Equal("Dear Ana, . Yours, Krish", Box.Text);
     }
 
+    /// <summary>Half a second for a letter would be ten for a sentence: after the first one the rest goes in in one go.</summary>
+    [Fact]
+    public async Task In_a_very_slow_box_the_rest_is_pasted()
+    {
+        var clipboard = new TextInsertionTests.FakeClipboard();
+        _fake.Insertion = new TextInsertion(clipboard) { RestoreAfter = TimeSpan.FromMilliseconds(30) };
+        using var run = new TestExecutor(HandlerSet.Create(_fake.Platform with { Timings = FakePlatform.Fast with { ArriveWait = TimeSpan.FromSeconds(2) } }), screen: new StaticScreen(_fake.Screen));
+        _fake.Input.OnPress = keys => { if (keys is [Key.Ctrl, Key.V]) Box.Type(clipboard.Text); };
+        Box.LagMs = _ => 260;
+        var result = await run.Executor.Run(Intents.Dictation("see you soon"));
+        Assert.Equal((ActionStatus.Done, "see you soon"), (result.Status, Box.Text));
+        Assert.Equal(["Ctrl+V"], _fake.Input.Pressed);
+        await _fake.Insertion.SettledAsync();
+        Assert.Equal("the user's own", clipboard.Text);
+    }
+
     /// <summary>The second time it is pasted, where that is possible: a paste can't mix up letters. The clipboard is the user's own again afterwards.</summary>
     [Fact]
     public async Task The_second_time_it_is_pasted()

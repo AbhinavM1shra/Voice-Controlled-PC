@@ -311,7 +311,7 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
     /// </summary>
     public void Type(string text, CancellationToken cancel) => Type(text, null, cancel);
 
-    public void Type(string text, Func<int, bool>? look, CancellationToken cancel)
+    public int Type(string text, Func<int, AfterLook>? look, CancellationToken cancel)
     {
         for (var i = 0; i < text.Length; i++)
         {
@@ -337,8 +337,11 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
                 // What it has not taken may still come: more would only make it worse.
                 if (waited.Elapsed > TakenWait) throw Assistant.Act.Execution.ActException.NotResponding(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"it has not taken the keys for {waited.Elapsed.TotalSeconds:0} s, after {i + 1} characters"));
             }
-            if (look is not null && !look(i + 1)) look = null;
+            if (look is null || look(i + 1) is not (var then and not AfterLook.GoOn)) continue;
+            if (then == AfterLook.Stop) return i + 1;
+            look = null;
         }
+        return text.Length;
     }
 
     /// <summary>So long a key may take in an app that is busy, before typing gives up.</summary>

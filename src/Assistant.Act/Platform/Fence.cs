@@ -129,7 +129,7 @@ public sealed class Fence(string program, IWindowManager windows)
         public void Type(string text, CancellationToken cancel) => Type(text, null, cancel);
 
         /// <summary>Character by character: another window can come to the front in between.</summary>
-        public void Type(string text, Func<int, bool>? look, CancellationToken cancel)
+        public int Type(string text, Func<int, AfterLook>? look, CancellationToken cancel)
         {
             for (var i = 0; i < text.Length; i++)
             {
@@ -138,8 +138,11 @@ public sealed class Fence(string program, IWindowManager windows)
                 fence.Pass();
                 input.Type(text.Substring(i, length), cancel);
                 i += length - 1;
-                if (look is not null && !look(i + 1)) look = null;
+                if (look is null || look(i + 1) is not (var then and not AfterLook.GoOn)) continue;
+                if (then == AfterLook.Stop) return i + 1;
+                look = null;
             }
+            return text.Length;
         }
 
         /// <summary>A few at a time, so that it is looked at in between.</summary>

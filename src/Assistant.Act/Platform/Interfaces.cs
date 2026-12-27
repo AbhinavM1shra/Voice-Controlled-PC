@@ -254,6 +254,18 @@ public enum Key
     BrightnessUp, BrightnessDown,
 }
 
+/// <summary>What to do after a look at the box that is typed into.</summary>
+public enum AfterLook
+{
+    GoOn,
+
+    /// <summary>Type on without looking: the box doesn't say what stands in it, or changes it itself.</summary>
+    LookNoMore,
+
+    /// <summary>Type no more: the rest goes in in another way.</summary>
+    Stop,
+}
+
 /// <summary>Synthetic keyboard input.</summary>
 public interface IInput
 {
@@ -263,8 +275,13 @@ public interface IInput
     void Press(params Key[] chord);
     /// <summary>Types the text one character at a time (see <see cref="ActTimings.KeyGap"/>); stops when cancelled.</summary>
     void Type(string text, CancellationToken cancel);
-    /// <summary>The same, and after each character <paramref name="look"/> is told how many there are: it waits until the box shows them. False: no more looking.</summary>
-    void Type(string text, Func<int, bool>? look, CancellationToken cancel) => Type(text, cancel);
+    /// <summary>The same, and after each character <paramref name="look"/> is told how many there are, and waits until the box shows them.</summary>
+    /// <returns>How many characters were typed: fewer than all of them after <see cref="AfterLook.Stop"/>.</returns>
+    int Type(string text, Func<int, AfterLook>? look, CancellationToken cancel)
+    {
+        Type(text, cancel);
+        return text.Length;
+    }
     /// <summary>The program that has the keyboard has taken all keys that were sent before. False: not within <paramref name="longest"/>, so it is busy or hangs.</summary>
     bool WaitTaken(TimeSpan longest) => true;
     /// <summary>
