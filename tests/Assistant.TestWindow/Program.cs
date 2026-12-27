@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -55,6 +56,7 @@ internal sealed class TestWindow : Window
         DockPanel.SetDock(side, Dock.Right);
         foreach (var part in (UIElement[])[tools, _subject, side, _message]) all.Children.Add(part);
         Content = all;
+        ComponentDispatcher.ThreadFilterMessage += Slowly;
         _settled = new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) => Places(), Dispatcher);
         LocationChanged += (_, _) => Soon();
         SizeChanged += (_, _) => Soon();
@@ -135,7 +137,7 @@ internal sealed class TestWindow : Window
         Dispatcher.Invoke(Application.Current.Shutdown);
     }
 
-    /// <summary>"clear", "focus Message", "text two words", "caret 3", "scroll 0", "scrollby -40", "move 200 180", "front", "say 7" (it answers "said 7": all before it is done).</summary>
+    /// <summary>"clear", "focus Message", "text two words", "caret 3", "scroll 0", "scrollby -40", "move 200 180", "front", "slow 150", "late 150" (<see cref="Slowly"/>), "say 7" (it answers "said 7": all before it is done).</summary>
     private void Do(string[] order)
     {
         var rest = order.Length > 1 ? order[1] : "";
@@ -170,11 +172,60 @@ internal sealed class TestWindow : Window
             case "front":
                 Activate();
                 break;
+            case "slow" or "late":
+                (_slow, _late) = order[0] == "slow" ? (int.Parse(rest, CultureInfo.InvariantCulture), 0) : (0, int.Parse(rest, CultureInfo.InvariantCulture));
+                break;
             case "say":
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Write("said", rest, ""));
                 break;
         }
     }
+
+    private int _slow, _late;
+    private readonly List<char> _waiting = [];
+
+    /// <summary>
+    /// Handles typed letters as Notepad does when the PC is busy (27 Dec 2026), when it is told to. "slow": the window hangs for so long with each key, then fetches
+    /// all the keys that wait, and asks Windows for the letter of each only after that: Windows knows just the last one. "late": it takes every key at once, and
+    /// puts the letters into the box so much later, all of them the last one, as a program with a thread of its own for the keyboard.
+    /// </summary>
+    private void Slowly(ref MSG message, ref bool handled)
+    {
+        const int Down = 0x100, Up = 0x101, Char = 0x102, Packet = 0xE7;
+        if (_slow > 0 && message.message == Down && (int)message.wParam == Packet)
+        {
+            Thread.Sleep(_slow);
+            var all = new List<MSG> { message };
+            while (PeekMessage(out var next, 0, Down, Up, 1)) if (next.message == Down) all.Add(next);
+            foreach (var each in all)
+            {
+                var one = each;
+                TranslateMessage(ref one);
+            }
+            handled = true;
+        }
+        else if (_late > 0 && message.message == Char && FocusManager.GetFocusedElement(this) is TextBox box)
+        {
+            _waiting.Add((char)message.wParam);
+            handled = true;
+            if (_waiting.Count > 1) return;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(_late) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                box.SelectedText = new string(_waiting[^1], _waiting.Count);
+                box.Select(box.SelectionStart + box.SelectionLength, 0);
+                _waiting.Clear();
+            };
+            timer.Start();
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PeekMessage(out MSG message, nint window, uint from, uint to, uint remove);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG message);
 
     private void Write(string what, string name, string more)
     {

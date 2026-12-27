@@ -15,7 +15,7 @@ public class TextInsertionTests
     private const string Long = "This is a longer dictation that goes in as one paste.";
 
     /// <summary>A clipboard in memory: what it holds, and what the app in front read when Ctrl+V came.</summary>
-    private sealed class FakeClipboard : IClipboard
+    internal sealed class FakeClipboard : IClipboard
     {
         private readonly Lock _gate = new();
         public string Text { get; private set; } = "the user's own";
@@ -57,7 +57,12 @@ public class TextInsertionTests
         var clipboard = new FakeClipboard();
         var fake = new FakePlatform { Insertion = make?.Invoke(clipboard) ?? Quick(clipboard) };
         var pasted = new List<string>();
-        fake.Input.OnPress = chord => { if (chord[^1] == Key.V) pasted.Add(clipboard.Text); };
+        fake.Input.OnPress = chord =>
+        {
+            if (chord[^1] != Key.V) return;
+            pasted.Add(clipboard.Text);
+            (fake.Tree.Focused as FakeUiElement)?.Editor?.Type(clipboard.Text);
+        };
         return (fake, clipboard, pasted);
     }
 

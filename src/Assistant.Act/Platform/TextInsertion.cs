@@ -81,6 +81,9 @@ public sealed class TextInsertion(IClipboard clipboard)
         Paste && text.Length > 0 && process.Length > 0 && !PasteNeverIn.Contains(process)
         && (text.Length > PasteOverChars || text.Contains('\n') || PasteAlwaysIn.Contains(process)); // a typed line break can send a message
 
+    /// <summary>This app takes a paste, also of a short text: for what came out wrong when it was typed.</summary>
+    public bool CanPaste(string process) => Paste && process.Length > 0 && !PasteNeverIn.Contains(process);
+
     /// <summary>The paste shortcut for an app.</summary>
     public static Key[] Chord(string process) => Terminals.Contains(process) ? [Key.Ctrl, Key.Shift, Key.V] : [Key.Ctrl, Key.V];
 
@@ -89,7 +92,8 @@ public sealed class TextInsertion(IClipboard clipboard)
     /// nothing else has changed the clipboard by then. False: nothing was sent (the clipboard is busy
     /// or holds something that could not be put back): type the text instead.
     /// </summary>
-    public bool TryPaste(string text, string process, IInput input, CancellationToken cancel)
+    /// <param name="arrived">The box shows the text. A slow app reads the clipboard late, and then it must not be the user's own again: that would be pasted.</param>
+    public bool TryPaste(string text, string process, IInput input, CancellationToken cancel, Func<bool>? arrived = null)
     {
         Pending? last;
         lock (_gate) last = _pending;
@@ -122,7 +126,7 @@ public sealed class TextInsertion(IClipboard clipboard)
         }
         finally
         {
-            mine.Restored = RestoreLaterAsync(mine, remote ? RemoteRestoreAfter : RestoreAfter);
+            mine.Restored = RestoreLaterAsync(mine, remote ? RemoteRestoreAfter : RestoreAfter, arrived);
         }
         return true;
     }
@@ -143,9 +147,16 @@ public sealed class TextInsertion(IClipboard clipboard)
         lock (_gate) return _pending?.Restored ?? Task.CompletedTask;
     }
 
-    private async Task RestoreLaterAsync(Pending mine, TimeSpan after)
+    /// <summary>So long at most it waits for a text that is not there yet.</summary>
+    public TimeSpan LateRestoreAfter { get; init; } = TimeSpan.FromSeconds(3);
+
+    private async Task RestoreLaterAsync(Pending mine, TimeSpan after, Func<bool>? arrived)
     {
         await Task.Delay(after).ConfigureAwait(false);
+        for (var late = System.Diagnostics.Stopwatch.StartNew(); arrived is not null && late.Elapsed < LateRestoreAfter - after && !arrived(); await Task.Delay(100).ConfigureAwait(false))
+        {
+            lock (_gate) if (_pending != mine) return;
+        }
         lock (_gate)
         {
             if (_pending != mine) return; // a newer paste has taken the old contents over, or the text was kept

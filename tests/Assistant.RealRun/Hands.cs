@@ -61,6 +61,29 @@ internal sealed class Hands(TheWindow window) : IDisposable
         _windows.Platform.Input.Type(text, CancellationToken.None);
     }
 
+    /// <summary>As the app typed until 27 Dec 2026: a pause after each letter, and no look whether it was taken.</summary>
+    public void TypeBlind(string text)
+    {
+        foreach (var letter in text)
+        {
+            InTestWindow();
+            var keys = new[] { new KeyInput { Type = 1, Scan = letter, Flags = 4 }, new KeyInput { Type = 1, Scan = letter, Flags = 4 | 2 } };
+            SendInput(2, keys, Marshal.SizeOf<KeyInput>());
+            Thread.Sleep(25);
+        }
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    private struct KeyInput
+    {
+        [FieldOffset(0)] public int Type;
+        [FieldOffset(8)] public ushort Key;
+        [FieldOffset(10)] public ushort Scan;
+        [FieldOffset(12)] public uint Flags;
+    }
+
+    [DllImport("user32.dll")] private static extern uint SendInput(uint count, KeyInput[] inputs, int size);
+
     public void Press(int times, params Key[] keys)
     {
         InTestWindow();

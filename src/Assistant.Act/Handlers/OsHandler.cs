@@ -70,18 +70,21 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         PostCheck? check;
         using (context.Verifying()) check = await CheckAsync(context, cancel).ConfigureAwait(false);
         if (check is null) return done;
-        if (check.Passed) return done with { Verified = true };
+        if (check.Passed) return Checked(context, done with { Verified = true });
         context.Note($"after-check failed: {check.Why}");
         if (await RetryAsync(context, cancel).ConfigureAwait(false))
         {
             context.Note("tried once more on the other path");
             using (context.Verifying()) check = await CheckAsync(context, cancel).ConfigureAwait(false);
             if (check is null) return done;
-            if (check.Passed) return done with { Verified = true };
+            if (check.Passed) return Checked(context, done with { Verified = true });
             context.Note($"after-check failed again: {check.Why}");
         }
-        return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, check.Why), done.Method, verified: false) with { StateAfter = check.Why };
+        return Checked(context, ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, check.Why), done.Method, verified: false) with { StateAfter = check.Why });
     }
+
+    /// <summary>The outcome with what the after-check has found out besides whether it worked.</summary>
+    protected virtual ActOutcome Checked(ActContext context, ActOutcome outcome) => outcome;
 
     /// <summary>failed.check: "couldn't {action} {name} because {why}".</summary>
     public static SayMessage CheckFailed(ActContext context, string why) => Say.Of(SayKeys.FailedCheck,

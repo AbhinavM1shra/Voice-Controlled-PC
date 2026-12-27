@@ -234,6 +234,8 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
         {
             SendKey(key, up: false);
             Thread.Sleep(gap);
+            // A busy app must see Ctrl still down when it gets to the V: until then nothing is let go.
+            WaitTaken(PressWait);
         }
         for (var i = keys.Count - 1; i >= 0; i--)
         {
@@ -301,10 +303,15 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
     /// Each character as a Unicode key event (KEYEVENTF_UNICODE): the event carries the character,
     /// so there is no Shift to lose and no keyboard layout involved (FlaUI Keyboard.Type typed
     /// "thursday" for "Thursday" in Windows 11 Notepad). A surrogate pair goes in one SendInput.
-    /// The pause after each character is what keeps a slow app from typing the wrong character.
+    /// A slow app takes a later character for an earlier one: it fetches all the keys that wait, and
+    /// then asks for the character of each, which is the last one's (27 Dec 2026: a word of five letters
+    /// came out as its last letter five times). The pause alone does not keep an app from that that is
+    /// busy for longer, so the next character goes only when the app has taken the one before.
     /// Dictated text has no line breaks: new_line and new_paragraph are actions.
     /// </summary>
-    public void Type(string text, CancellationToken cancel)
+    public void Type(string text, CancellationToken cancel) => Type(text, null, cancel);
+
+    public void Type(string text, Func<int, bool>? look, CancellationToken cancel)
     {
         for (var i = 0; i < text.Length; i++)
         {
@@ -324,8 +331,44 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
             }
             i += units - 1;
             if (cancel.WaitHandle.WaitOne(gap)) cancel.ThrowIfCancellationRequested();
+            for (var waited = System.Diagnostics.Stopwatch.StartNew(); !WaitTaken(TimeSpan.FromMilliseconds(200));)
+            {
+                cancel.ThrowIfCancellationRequested();
+                // What it has not taken may still come: more would only make it worse.
+                if (waited.Elapsed > TakenWait) throw Assistant.Act.Execution.ActException.NotResponding(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"it has not taken the keys for {waited.Elapsed.TotalSeconds:0} s, after {i + 1} characters"));
+            }
+            if (look is not null && !look(i + 1)) look = null;
         }
     }
+
+    /// <summary>So long a key may take in an app that is busy, before typing gives up.</summary>
+    private static readonly TimeSpan TakenWait = TimeSpan.FromSeconds(8);
+
+    private static readonly TimeSpan PressWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// A message that says nothing is sent to the window with the keyboard, twice. It is only answered when that window's thread asks for its next message. The
+    /// first answer can come just before the thread fetches the last key; by the second one it has dealt with it.
+    /// </summary>
+    public unsafe bool WaitTaken(TimeSpan longest)
+    {
+        var info = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };
+        var window = PInvoke.GetGUIThreadInfo(0, ref info) && !info.hwndFocus.IsNull ? (nint)info.hwndFocus.Value : (nint)PInvoke.GetForegroundWindow().Value;
+        if (window == 0) return true;
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 2; i++)
+        {
+            var left = Math.Max(1, (longest - since.Elapsed).TotalMilliseconds);
+            if (SendMessageTimeoutW(window, 0, 0, 0, 0, (uint)left, out _) != 0) continue;
+            // Another reason than time, such as a window that is gone or runs as administrator: that says nothing about the keys.
+            if (Marshal.GetLastWin32Error() is not (0 or 1460)) return true;
+            return false;
+        }
+        return true;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern nint SendMessageTimeoutW(nint window, uint message, nint w, nint l, uint flags, uint milliseconds, out nint result);
 
     private static bool Down(VIRTUAL_KEY key) => (PInvoke.GetAsyncKeyState((int)key) & 0x8000) != 0;
 

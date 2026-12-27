@@ -263,6 +263,10 @@ public interface IInput
     void Press(params Key[] chord);
     /// <summary>Types the text one character at a time (see <see cref="ActTimings.KeyGap"/>); stops when cancelled.</summary>
     void Type(string text, CancellationToken cancel);
+    /// <summary>The same, and after each character <paramref name="look"/> is told how many there are: it waits until the box shows them. False: no more looking.</summary>
+    void Type(string text, Func<int, bool>? look, CancellationToken cancel) => Type(text, cancel);
+    /// <summary>The program that has the keyboard has taken all keys that were sent before. False: not within <paramref name="longest"/>, so it is busy or hangs.</summary>
+    bool WaitTaken(TimeSpan longest) => true;
     /// <summary>
     /// The last key of <paramref name="chord"/> pressed <paramref name="times"/> times while the
     /// others stay held ("Shift+Left" x 12 selects 12 characters), at typing pace: one
@@ -290,6 +294,8 @@ public sealed record ActTimings
     public TimeSpan InvokeWait { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>How long to watch for a change after acting (state, focus, windows, clipboard).</summary>
     public TimeSpan ChangeWait { get; init; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>How long typed text may take to show in a slow app. A quick one is not kept waiting.</summary>
+    public TimeSpan ArriveWait { get; init; } = TimeSpan.FromSeconds(2.5);
     /// <summary>close_window: how long the window has to disappear.</summary>
     public TimeSpan CloseWait { get; init; } = TimeSpan.FromMilliseconds(1500);
     /// <summary>open_app: how long the new window has to appear.</summary>

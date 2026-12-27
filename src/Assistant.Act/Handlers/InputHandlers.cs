@@ -191,13 +191,14 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var goesOn = !sensitive && !OverSelection(context) && text.Length > 0 && (context.LastTyped ?? context.GoesOnAfter) is { LastChar: not null } before
             && StillWhereTyped(context, before, focused) && !IsEmpty(focused) ? before.LastChar : null;
         // What really stands before the cursor, when the box says it: the user can have typed on, or moved the cursor (25 Dec 2026: two spaces after "by hand. ").
-        if (goesOn is not null && focused?.ReadCursor() is { } place) goesOn = place.Before.Length > 0 ? place.Before[^1] : null;
+        var place = sensitive || text.Length == 0 ? null : focused?.ReadCursor();
+        if (goesOn is not null && place is not null) goesOn = place.Before.Length > 0 ? place.Before[^1] : null;
         var spaces = goesOn is not null && NeedsSpace(goesOn, text[0]) ? 1 : 0;
         if (spaces > 0) text = " " + text;
         // Phase 4: the field's text before typing, for the after-check (never for a password).
         // Stage 6 of the new UI: a word of an earlier dictation is changed where it stands, from the program's own panel, which looks itself whether it arrived.
         var fixes = !sensitive && OverSelection(context) ? context.Intent.Args[FixesArg] as JsonObject : null;
-        if (!sensitive && focused is not null && text.Length > 0 && fixes is null) context.CheckState = new TypedCheck(focused, ReadValue(focused), text);
+        if (!sensitive && focused is not null && text.Length > 0 && fixes is null) context.CheckState = new TypedCheck(focused, ReadValue(focused), text, place);
         // Again right before the key: a message can have come to the front since the first look.
         if (WindowOfFix(context.Intent) is { } only && only != 0 && Windows.Foreground() != only)
             return Task.FromResult(ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, "")));
@@ -209,9 +210,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             var front = Windows.Foreground();
             var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
             var pasted = !sensitive && Platform.Insertion is { } insertion && insertion.ShouldPaste(text, process)
-                && insertion.TryPaste(text, process, Platform.Input, cancel);
+                && insertion.TryPaste(text, process, Platform.Input, cancel, Arrived(context));
             if (pasted) context.Note("pasted");
-            else Platform.Input.Type(text, cancel);
+            else Platform.Input.Type(text, Look(context, everyOne: false), cancel);
         }
 
         var say = text.Length == 0 ? null
@@ -340,35 +341,173 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         };
     }
 
-    /// <summary>The field typed into, its text before (null: no Value pattern), and what was typed.</summary>
-    private sealed record TypedCheck(IUiElement Field, string? Before, string Text);
+    /// <summary>The box typed into, its text before (null: it doesn't say), what was typed, and where the cursor was (null: it doesn't say).</summary>
+    /// <param name="Again">It was taken away and typed once more.</param>
+    private sealed record TypedCheck(IUiElement Field, string? Before, string Text, CaretPlace? Start, bool Again = false);
 
-    /// <summary>Phase 4: the field's text (Value pattern) now holds what was typed. Unknown without a Value pattern.</summary>
-    protected override async Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel)
+    // ---- While it types (27 Dec 2026) --------------------------------------------------------------------------------
+
+    /// <summary>A box that needs longer than this to show a letter is slow: then the next one waits for each.</summary>
+    private static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(80);
+
+    /// <summary>So many letters are waited for at the beginning, and later one in <see cref="LookEvery"/>.</summary>
+    private const int LookFirst = 3, LookEvery = 6;
+
+    /// <summary>
+    /// Looks at the box while it is typed into, so that never more than one letter is on its way in an app that is slow. Null: the box doesn't say what stands
+    /// before its cursor. It ends when the box shows something else, such as a word that the app has corrected: what came of it is looked at in the end.
+    /// </summary>
+    private Func<int, bool>? Look(ActContext context, bool everyOne)
     {
-        if (context.CheckState is not TypedCheck typed || typed.Before is null) return null;
-        var want = Squash(typed.Text);
-        if (want.Length == 0) return null;
-        string? now = null;
-        var landed = await WaitForAsync(() => (now = ReadValue(typed.Field)) is { } value && Squash(value).Contains(want, StringComparison.OrdinalIgnoreCase),
-            Timings.ChangeWait, cancel).ConfigureAwait(false);
-        if (landed) return PostCheck.Pass;
-        return now is null ? null : PostCheck.Fail("the field does not show the text");
+        if (context.CheckState is not TypedCheck { Start: { } start } typed) return null;
+        var (slow, looked) = (everyOne, 0);
+        return sent =>
+        {
+            // Not every box tells of a space at its end, so nobody waits long for one.
+            var isSpace = char.IsWhiteSpace(typed.Text[sent - 1]);
+            if (!slow && (isSpace || looked >= LookFirst && sent % LookEvery != 0)) return true;
+            looked++;
+            var seen = start;
+            for (var watch = System.Diagnostics.Stopwatch.StartNew(); ; Thread.Sleep(10))
+            {
+                if (typed.Field.ReadCursor() is not { } now) return false;
+                if (OwnText.Stands(start, now, typed.Text[..sent]))
+                {
+                    if (watch.Elapsed <= Slow) return true;
+                    if (!slow) context.Note("a slow box: each letter waits for the one before");
+                    slow = true;
+                    return true;
+                }
+                // It moves, and not to what was typed: it writes something of its own.
+                if (now != seen && watch.Elapsed > Slow && now.Before.Length > 0 && now.Before != start.Before && !OwnText.Stands(start, now, typed.Text[..(sent - 1)])) return false;
+                seen = now;
+                if (isSpace && watch.Elapsed > 4 * Slow) return true;
+                if (watch.Elapsed < Slow) continue;
+                if (watch.Elapsed > Timings.ArriveWait) return false;
+                if (Elsewhere(typed) is not null) return false;
+            }
+        };
     }
 
-    /// <summary>Phase 4: keys first, then the Value pattern, only when none of the keys landed.</summary>
-    protected override Task<bool> RetryAsync(ActContext context, CancellationToken cancel)
+    /// <summary>Whether the typed text shows, for whoever has to know it later; null: the box can't say.</summary>
+    private static Func<bool>? Arrived(ActContext context) =>
+        context.CheckState is TypedCheck { Start: { } start } typed ? () => typed.Field.ReadCursor() is not { } now || OwnText.Stands(start, now, typed.Text) : null;
+
+    /// <summary>
+    /// The keyboard is in another box now, and the text is there. A web page can put another box in the place of the one that was clicked, as soon as the
+    /// first letter comes (27 Dec 2026: the search box of a shop, twice; the text was there, and Enter was never pressed). Null: it isn't.
+    /// </summary>
+    private IUiElement? Elsewhere(TypedCheck typed)
     {
-        if (context.CheckState is not TypedCheck { Before: { } before } typed) return Task.FromResult(false);
-        if (ReadValue(typed.Field) is not { } now || Squash(now) != Squash(before)) return Task.FromResult(false); // some landed: typing again would double it
         try
         {
-            return Task.FromResult(typed.Field.TrySetValue(before + typed.Text));
+            if (FocusedOrNull() is not { IsPassword: false } other || other.SameAs(typed.Field)) return null;
+            var want = Squash(typed.Text);
+            return other.ReadCursor() is { } place && OwnText.Normal(place.Before).EndsWith(OwnText.Normal(typed.Text).TrimStart(), StringComparison.OrdinalIgnoreCase)
+                || ReadValue(other) is { } value && Squash(value).Contains(want, StringComparison.OrdinalIgnoreCase) ? other : null;
+        }
+        catch (ActException)
+        {
+            return null;
+        }
+    }
+
+    // ---- And in the end ----------------------------------------------------------------------------------------------
+
+    private const string NotThere = "the field does not show the text", OtherLetters = "it came out with other letters",
+        NotKnown = "it came out with other letters, and I can’t tell which ones are mine";
+
+    /// <summary>
+    /// Phase 4: the box now holds what was typed: right before the cursor when it says that, else somewhere in it. Unknown when it says neither. A slow app
+    /// gets more time; when other letters stand there already, waiting is of no use.
+    /// </summary>
+    protected override async Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel)
+    {
+        if (context.CheckState is not TypedCheck typed || typed.Before is null && typed.Start is null) return null;
+        var want = Squash(typed.Text);
+        if (want.Length == 0) return null;
+        var (known, wrong, changed) = (false, false, false);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var landed = await WaitForAsync(() =>
+        {
+            var place = typed.Start is null ? null : typed.Field.ReadCursor();
+            if (place is not null && OwnText.Stands(typed.Start!, place, typed.Text)) return true;
+            var value = typed.Before is null ? null : ReadValue(typed.Field);
+            // The same words can have stood there before: with the cursor known they must be there once more.
+            if (value is not null && Times(value, want) > (place is null || typed.Start is { Selected.Length: > 0 } ? 0 : Times(typed.Before!, want))) return true;
+            (known, changed) = (place is not null || value is not null, place is not null && place != typed.Start || value is not null && Squash(value) != Squash(typed.Before!));
+            wrong = place is not null && OwnText.Between(typed.Start!, place, typed.Text) is { } own && own.Length == typed.Text.Length;
+            if (watch.Elapsed < Timings.ChangeWait) return false;
+            if (!wrong && Elsewhere(typed) is { } other)
+            {
+                context.CheckState = typed with { Field = other };
+                context.Note("the text is in another box that has taken the place of the first");
+                return true;
+            }
+            return wrong;
+        }, Timings.ArriveWait > Timings.ChangeWait ? Timings.ArriveWait : Timings.ChangeWait, cancel).ConfigureAwait(false);
+        if (landed && !(wrong && !IsThere())) return PostCheck.Pass;
+        if (!known) return null;
+        if (wrong || typed.Start is { } start && typed.Field.ReadCursor() is { } now && OwnText.Between(start, now, typed.Text) is not null) return PostCheck.Fail(typed.Again ? OtherLetters + " twice" : OtherLetters);
+        return PostCheck.Fail(changed ? NotKnown : NotThere);
+
+        bool IsThere() => typed.Start is { } from && typed.Field.ReadCursor() is { } at && OwnText.Stands(from, at, typed.Text);
+    }
+
+    private static int Times(string text, string want)
+    {
+        var (all, times) = (Squash(text), 0);
+        for (var at = all.IndexOf(want, StringComparison.OrdinalIgnoreCase); at >= 0; at = all.IndexOf(want, at + want.Length, StringComparison.OrdinalIgnoreCase)) times++;
+        return times;
+    }
+
+    /// <summary>
+    /// Once more, when that is safe. Nothing has arrived: with the box's own Value pattern (Phase 4). Other letters have: exactly those are taken away, and the
+    /// text goes in once more, pasted where that is possible, because a paste can't mix up letters (27 Dec 2026). Anything else stays as it is.
+    /// </summary>
+    protected override async Task<bool> RetryAsync(ActContext context, CancellationToken cancel)
+    {
+        if (context.CheckState is not TypedCheck { Again: false } typed) return false;
+        var place = typed.Start is null ? null : typed.Field.ReadCursor();
+        if (place is not null && place != typed.Start)
+        {
+            if (OwnText.Between(typed.Start!, place, typed.Text) is not { } stands) return false;
+            var taken = await TakeAwayAsync(context, new TypedRecord(context.Intent.IntentId, stands.Length, typed.Field, null) { Text = stands }, cancel).ConfigureAwait(false);
+            if (taken.Status != ActionStatus.Done) return false;
+            if (await SettledAsync(typed.Field, place, cancel).ConfigureAwait(false) is not { } clean || clean.Before != typed.Start!.Before) return false;
+            typed = typed with { Again = true };
+            context.CheckState = typed;
+            var front = Windows.Foreground();
+            var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
+            if (Platform.Insertion is not { } insertion || !insertion.CanPaste(process) || !insertion.TryPaste(typed.Text, process, Platform.Input, cancel, Arrived(context)))
+                Platform.Input.Type(typed.Text, Look(context, everyOne: true), cancel);
+            return true;
+        }
+        if (typed.Before is not { } before || ReadValue(typed.Field) is not { } now || Squash(now) != Squash(before)) return false; // some landed: typing again would double it
+        // The keys may be on their way still; and at the end of the text is only right when the cursor was there.
+        if (typed.Start is { After.Length: > 0 } || !Platform.Input.WaitTaken(Timings.ChangeWait)) return false;
+        try
+        {
+            if (!typed.Field.TrySetValue(before + typed.Text)) return false;
+            context.CheckState = typed with { Again = true };
+            return true;
         }
         catch (Exception e) when (e is ActException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            return Task.FromResult(false);
+            return false;
         }
+    }
+
+    /// <summary>
+    /// The box that the text is in; and after a failed check what stands there of it, so that "scratch that" can take that away. It looks itself whether it
+    /// still stands there, so nothing else can go.
+    /// </summary>
+    protected override ActOutcome Checked(ActContext context, ActOutcome outcome)
+    {
+        if (context.CheckState is not TypedCheck typed) return outcome;
+        if (outcome.Status == ActionStatus.Done) return outcome with { TypedInto = typed.Field };
+        var text = typed.Start is { } start && typed.Field.ReadCursor() is { } now ? OwnText.Between(start, now, typed.Text) ?? typed.Text : typed.Text;
+        return outcome with { TypedText = text, TypedInto = typed.Field, TextLength = text.Length, LastChar = text[^1] };
     }
 
     /// <summary>Nothing stands in it, or only what can't be seen. False when it can't say.</summary>

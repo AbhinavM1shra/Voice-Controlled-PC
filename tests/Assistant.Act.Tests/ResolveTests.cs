@@ -158,7 +158,8 @@ public class ResolveTests
     public async Task A_control_that_appears_late_is_found()
     {
         var fake = new FakePlatform();
-        var resolving = new ElementResolver(fake.Platform)
+        // It is found at once when it is there; on a busy PC 60 ms were over before that.
+        var resolving = new ElementResolver(fake.Platform with { Timings = FakePlatform.Fast with { FindTimeout = TimeSpan.FromSeconds(10) } })
             .ResolveAsync(fake.Context(Intents.Command(IntentAction.Invoke, target: Intents.Send)), TargetKind.Control, default);
         await Task.Delay(15);
         var send = fake.AddControl("Send", "Button", "SendButton");
@@ -245,7 +246,8 @@ public class ResolveTests
         var checks = 0;
         fake.Input.Held = () => ++checks < 3 ? ["shift"] : [];
 
-        Assert.Null(await new PreFlight(fake.Platform).CheckAsync(fake.Context(Intents.Command(IntentAction.Paste)), default));
+        // 40 ms are not enough for three looks on a busy PC.
+        Assert.Null(await new PreFlight(fake.Platform with { Timings = FakePlatform.Fast with { KeysHeldWait = TimeSpan.FromSeconds(10) } }).CheckAsync(fake.Context(Intents.Command(IntentAction.Paste)), default));
     }
 
     [Theory]

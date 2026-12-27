@@ -11,7 +11,17 @@ public sealed class FakeEditor
     private readonly Stack<(string Text, int Start, int End)> _undo = [], _redo = [];
     private bool _typing;
 
-    public string Text { get; private set; } = "";
+    private string _text = "";
+
+    public string Text
+    {
+        get
+        {
+            Fetch();
+            return _text;
+        }
+        private set => _text = value;
+    }
     public int Start { get; private set; }
     public int End { get; private set; }
 
@@ -24,7 +34,41 @@ public sealed class FakeEditor
     /// <summary>It says what stands in it, and can't select.</summary>
     public bool CanSelect { get; set; } = true;
 
-    public CaretPlace? Place => CanBeRead ? new(Text[..Start], Text[Start..End], Text[End..]) : null;
+    public CaretPlace? Place
+    {
+        get
+        {
+            Fetch();
+            return CanBeRead ? new(Text[..Start], Text[Start..End], Text[End..]) : null;
+        }
+    }
+
+    // ---- A slow app (27 Dec 2026) ---------------------------------------------------------------------------------------
+
+    /// <summary>So long after a letter came, by how many have come, it fetches all that wait. Each is then the letter that came last, as in Notepad.</summary>
+    public Func<int, int> LagMs { get; set; } = _ => 0;
+
+    private readonly List<char> _waiting = [];
+    private long _since;
+    private int _came;
+
+    /// <summary>One letter as Block 10 types it.</summary>
+    public void Send(char letter)
+    {
+        Fetch();
+        if (_waiting.Count == 0) _since = Environment.TickCount64;
+        _waiting.Add(letter);
+        _came++;
+        Fetch();
+    }
+
+    private void Fetch()
+    {
+        if (_waiting.Count == 0 || Environment.TickCount64 - _since < LagMs(_came)) return;
+        var letters = new string(_waiting[^1], _waiting.Count);
+        _waiting.Clear();
+        Type(letters);
+    }
 
     public BeforeCursor Select(string text)
     {

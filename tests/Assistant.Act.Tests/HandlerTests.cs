@@ -1022,7 +1022,7 @@ public class HandlerTests
         Assert.Equal(["hello world"], fake.Input.Typed);
         Assert.Equal(ActionStatus.Done, outcome.Status);
         Assert.Equal(ExecMethod.Keyboard, outcome.Method);
-        Assert.Null(outcome.Verified);
+        Assert.True(outcome.Verified); // it stands right before the cursor
         Assert.False(outcome.Sensitive);
         Assert.Equal(SayKeys.Typed, outcome.Say!.Key);
         Assert.Equal(11, Number(outcome.Say, "chars"));

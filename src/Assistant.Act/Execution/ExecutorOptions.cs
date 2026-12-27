@@ -29,6 +29,9 @@ public sealed record ExecutorOptions
     /// <summary>More time for type_text when it may wait for held keys, bring a window back or paste into a remote desktop.</summary>
     public TimeSpan InsertionTime { get; init; }
 
+    /// <summary>And for an app that shows typed text late, or got letters wrong, so that it is typed once more.</summary>
+    public TimeSpan SlowAppTime { get; init; }
+
     public TimeSpan TimeoutFor(IntentAction action) => action switch
     {
         IntentAction.OpenApp or IntentAction.Open => OpenAppTimeout,
@@ -49,7 +52,7 @@ public sealed record ExecutorOptions
         if (intent.Action == IntentAction.TypeText
             && intent.Args["text"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var text))
         {
-            timeout += (TypingTimePerChar * text.Length) + InsertionTime;
+            timeout += (TypingTimePerChar * text.Length) + InsertionTime + SlowAppTime;
         }
         else if (intent.Action is IntentAction.Delete or IntentAction.Format && lastTyped is not null)
         {

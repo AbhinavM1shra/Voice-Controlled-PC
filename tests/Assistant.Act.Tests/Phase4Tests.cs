@@ -32,6 +32,7 @@ public class Phase4Tests
     {
         var fake = new FakePlatform();
         fake.Body.TextValue = before;
+        fake.Body.Editor = null; // it says what stands in it, and not where the cursor is
         if (lands) fake.Input.OnType = _ => fake.Body.TextValue += fake.Input.Typed[^1];
         return fake;
     }
@@ -80,6 +81,7 @@ public class Phase4Tests
         var outcome = await Run(fake, new TypeTextHandler(platform), Intents.Dictation("thanks"));
         Assert.Equal(ActionStatus.Failed, outcome.Status);
         Assert.Equal("Dear Sam,tha", fake.Body.TextValue); // no second copy
+        Assert.Contains("can’t tell which ones are mine", Arg(outcome.Say, "why"));
         Assert.Single(fake.Input.Typed);
     }
 
@@ -87,6 +89,7 @@ public class Phase4Tests
     public async Task A_field_without_a_value_pattern_or_a_password_is_not_checked()
     {
         var fake = new FakePlatform(); // the body has no Value pattern
+        fake.Body.Editor = null;
         var outcome = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation("hello"));
         Assert.Null(outcome.Verified);
 

@@ -673,7 +673,8 @@ public sealed class Executor : IDisposable, IIntentRunner
         }
         if (intent.Action == IntentAction.TypeText)
         {
-            next = outcome is { Status: ActionStatus.Done, TextLength: > 0 }
+            // Also after a failed check: "scratch that" takes away what stands there, which it looks at itself (27 Dec 2026).
+            next = outcome is { Status: ActionStatus.Done, TextLength: > 0 } or { Status: ActionStatus.Failed, TextLength: > 0, TypedText: not null }
                 ? new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, context?.Screen?.FocusedApp.Process)
                 {
                     Text = outcome.TypedText,
@@ -712,6 +713,10 @@ public sealed class Executor : IDisposable, IIntentRunner
             // Not a changed word on the panel: that one has an "Undo" of its own.
             if (change is null && intent.Action == IntentAction.TypeText && context is not { TypedAfterSet: true } && outcome is { TextLength: > 0, TypedText: { } text })
                 change = new OwnChange(outcome.TypedInto) { Typed = new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, null) { Text = text } };
+        }
+        else if (intent.Action == IntentAction.TypeText && outcome is { Status: ActionStatus.Failed, TextLength: > 0, TypedText: { } wrong })
+        {
+            change = new OwnChange(outcome.TypedInto) { Typed = new TypedRecord(intent.IntentId, outcome.TextLength.Value, outcome.TypedInto, null) { Text = wrong } };
         }
         Volatile.Write(ref _lastChange, change);
     }

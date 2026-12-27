@@ -27,6 +27,36 @@ public static class OwnText
 {
     public static bool Same(string stands, string typed) => string.Equals(Normal(stands), Normal(typed), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Exactly this stands before the cursor now, after what stood there at the start.</summary>
+    public static bool Stands(CaretPlace start, CaretPlace now, string typed)
+    {
+        var (wanted, there) = (Normal(start.Before + typed), Normal(now.Before));
+        // Both are at most the last 200 characters.
+        var length = Math.Min(wanted.Length, there.Length);
+        return length >= Normal(typed).Length && (length >= CaretPlace.Reach - 8 || wanted.Length == there.Length)
+            && wanted.AsSpan(wanted.Length - length).Equals(there.AsSpan(there.Length - length), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// What was typed as it stands now: all between where the cursor was and where it is. Null when that can't be told: something else has changed, too, it is
+    /// longer, or a letter is among it that was not typed, because then the user has typed as well.
+    /// </summary>
+    public static string? Between(CaretPlace start, CaretPlace now, string typed)
+    {
+        if (now.Selected.Length > 0 || now.After != start.After) return null;
+        string? found = null;
+        for (var length = Math.Min(typed.Length, now.Before.Length); length > 0; length--)
+        {
+            var rest = now.Before[..^length];
+            if (!start.Before.EndsWith(rest, StringComparison.Ordinal) || rest.Length < 20 && rest.Length != start.Before.Length) continue;
+            // "tttt" after a t: nobody knows where it begins.
+            if (found is not null) return null;
+            found = now.Before[^length..];
+        }
+        var letters = Normal(typed);
+        return found is not null && Normal(found).All(c => letters.Contains(c, StringComparison.OrdinalIgnoreCase)) ? found : null;
+    }
+
     /// <summary>Each line end as "\n", each kind of quote, dash and space as the one of the keyboard, and nothing that can't be seen.</summary>
     public static string Normal(string text)
     {

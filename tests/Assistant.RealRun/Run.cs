@@ -42,7 +42,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
         var steps = _steps = [];
         try
         {
-            window.Do("clear", "scroll 0", "focus Message");
+            window.Do("slow 0", "clear", "scroll 0", "focus Message");
             // The list with what can be said stays open until somebody closes it, and it covers half the window.
             Bar.Ask(c => typeof(BarControl).GetMethod("Open", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(c, [OpenList.None]));
             await QuietAsync();
@@ -60,6 +60,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
                 "j" => await WhileACardIsOpen(number),
                 "k" => await OnlyItsOwnWords(number),
                 "l" => await LongerRequest(number),
+                "m" => await SlowBox(number),
                 "watch" => await Watch(),
                 "x" => await AnotherWindow(number),
                 _ => throw new ArgumentException($"There is no row {row}."),

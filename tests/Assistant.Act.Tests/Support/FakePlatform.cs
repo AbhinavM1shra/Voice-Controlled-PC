@@ -327,6 +327,28 @@ public sealed class FakeInput : IInput
         OnType?.Invoke(cancel);
     }
 
+    /// <summary>Letter by letter, as the real one does it.</summary>
+    public bool ByLetters { get; set; }
+
+    /// <summary>After so many letters of a text: something happens on the screen.</summary>
+    public Action<int>? AfterLetter { get; set; }
+
+    public void Type(string text, Func<int, bool>? look, CancellationToken cancel)
+    {
+        if (!ByLetters)
+        {
+            Type(text, cancel);
+            return;
+        }
+        Typed.Add(text);
+        for (var i = 0; i < text.Length; i++)
+        {
+            Into()?.Send(text[i]);
+            AfterLetter?.Invoke(i + 1);
+            if (look is not null && !look(i + 1)) look = null;
+        }
+    }
+
     /// <summary>Recorded as that many presses of the chord ("Shift+Left" x n), so Backspace counts stay per key.</summary>
     public int Repeat(int times, CancellationToken cancel, params Key[] chord)
     {
@@ -358,6 +380,7 @@ public sealed class FakePlatform
     public static readonly ActTimings Fast = new()
     {
         Poll = TimeSpan.FromMilliseconds(5),
+        ArriveWait = TimeSpan.FromMilliseconds(120),
         FindTimeout = TimeSpan.FromMilliseconds(60),
         KeysHeldWait = TimeSpan.FromMilliseconds(40),
         InvokeWait = TimeSpan.FromMilliseconds(30),
