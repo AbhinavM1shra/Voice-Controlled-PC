@@ -191,6 +191,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 catch (IOException) { } // the log is a development aid
             }
         };
+        pipeline.NumbersShown = () => _windows.Platform.Overlay is { IsShown: true, GridShown: false };
         pipeline.Escalation.NotAsked += (intent, why) => _notAsked[intent.IntentId] = why;
         pipeline.Escalation.Asked += (utteranceId, question) =>
         {

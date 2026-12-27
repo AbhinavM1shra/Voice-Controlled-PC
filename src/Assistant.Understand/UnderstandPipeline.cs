@@ -155,6 +155,12 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     public PipelineState State { get; } = new();
 
+    /// <summary>The numbers are on the screen now, so a number is one of them (<see cref="NumberSaid"/>). The host says it.</summary>
+    public Func<bool> NumbersShown { get; set; } = () => false;
+
+    private SpeechResult WithNumber(SpeechResult speech, ScreenSnapshot screen) =>
+        State.Mode == RouterMode.Normal && (screen.GridShown == true || NumbersShown()) ? NumberSaid.AsCommand(speech, screen.GridShown == true) ?? speech : speech;
+
     /// <summary>The last dictations (20 Dec 2026): what "type that again" types. The host may give one that is kept on disk.</summary>
     public DictationHistory History { get; init; }
 
@@ -164,6 +170,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public async Task<IReadOnlyList<(ModeDecision decision, Intent? intent)>> ProcessAllAsync(
         SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
     {
+        speech = WithNumber(speech, screen);
         var steps = Steps(speech, screen);
         // From the last to the first, so that each finds Part 2's state as it left it.
         for (var i = steps.Count - 1; i >= 0 && _config.Dictation.IsOff; i--)
@@ -459,6 +466,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// </summary>
     public (ModeDecision decision, Intent? intent) Process(SpeechResult speech, ScreenSnapshot screen)
     {
+        speech = WithNumber(speech, screen);
         State.Observe(screen);
         var first = Step(speech, State.WithTrackedList(screen))[0];
         return (first.Decision, first.Intent);
