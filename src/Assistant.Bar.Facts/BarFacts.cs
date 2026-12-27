@@ -173,6 +173,9 @@ public enum SmallNoteKind
 
     /// <summary>The camera saw a gesture that the user has switched off.</summary>
     GestureIsOff,
+
+    /// <summary>A gesture was made, and did nothing: <see cref="SmallNote.HeldBy"/>. This one is on the bar, too.</summary>
+    GestureHeld,
 }
 
 /// <summary>A sentence for the small message of the gestures, where the user is looking. It is there for about three seconds, also while the bar is hidden.</summary>
@@ -181,6 +184,9 @@ public sealed record SmallNote(TimeSpan Time, SmallNoteKind Kind, string Gesture
 {
     /// <summary>The place that it is about, in the screen's pixels: the message is next to it. Null: where the gestures' messages always are.</summary>
     public (int X, int Y)? At { get; init; }
+
+    /// <summary>What held the gesture back, by the engine's name: "face_turned_away".</summary>
+    public string HeldBy { get; init; } = "";
 }
 
 /// <summary>The camera went off by itself.</summary>

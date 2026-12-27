@@ -342,8 +342,17 @@ public sealed record FaceConfig
     /// <summary>Exactly one face, with at least this presence score.</summary>
     public double MinPresence { get; init; } = 0.7;
 
-    /// <summary>Face turned less than this from the camera.</summary>
+    /// <summary>Just before the gesture the face was turned less than this from the camera, or from where the user looks at rest.</summary>
     public double MaxTurnDeg { get; init; } = 30;
+
+    /// <summary>... and while it is made less than this: raised eyebrows go with a raised head (<see cref="FaceAttention"/>).</summary>
+    public double MaxTurnMadeDeg { get; init; } = 45;
+
+    /// <summary>... and never more than this from the camera: from the side the face can't be read.</summary>
+    public double MaxTurnCameraDeg { get; init; } = 60;
+
+    /// <summary>The mouth's scores move this much in 0.7 s when the user speaks, all added up (recordings: 0.34 or more in 9 of 10 moments of speech, 0.18 at rest).</summary>
+    public double MouthMoves { get; init; } = 0.35;
 
     /// <summary>Nobody speaking now or in this many ms before.</summary>
     public int QuietAfterSpeechMs { get; init; } = 300;
@@ -400,6 +409,9 @@ public sealed record FaceConfig
         GestureConfig.NotNegative(RefractoryMs, "face.refractory_ms");
         GestureConfig.Unit(MinPresence, "face.min_presence");
         GestureConfig.Positive(MaxTurnDeg, "face.max_turn_deg");
+        GestureConfig.Positive(MaxTurnMadeDeg, "face.max_turn_made_deg");
+        GestureConfig.Positive(MaxTurnCameraDeg, "face.max_turn_camera_deg");
+        GestureConfig.Positive(MouthMoves, "face.mouth_moves");
         GestureConfig.NotNegative(QuietAfterSpeechMs, "face.quiet_after_speech_ms");
         GestureConfig.NotNegative(QuietAfterInputMs, "face.quiet_after_input_ms");
         GestureConfig.NotNegative(ClickStillMs, "face.click_still_ms");

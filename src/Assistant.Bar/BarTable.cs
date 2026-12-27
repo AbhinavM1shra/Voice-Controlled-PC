@@ -96,6 +96,7 @@ public static class BarTable
         CameraWentOff off => new("Camera turned off", off.Why, BarSign.Warning, "Icon.Camera"),
         AppAsks { App: var app } => Info($"{(app.Length > 0 ? app : "The app")} wants an answer before it closes", "Say “click save”, “click don’t save” or “click cancel”"),
         WhichOne which => Info(which.Question, "Say its name"),
+        SmallNote { Kind: SmallNoteKind.GestureHeld } held when GestureWords.Held(held) is var (icon, title, small) => new(title, small, BarSign.Info, icon),
         OnlyShortCommands => new("Only short commands work right now", "Try “open Word” or “click Send”", BarSign.Warning),
         AppNote note => App(note, f),
         // Asleep it hears that somebody speaks, and that is no news.

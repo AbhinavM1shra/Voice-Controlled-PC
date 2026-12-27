@@ -62,8 +62,26 @@ public sealed record GestureWords(string Icon, string Text)
     public static GestureWords Of(SmallNote note) => note.Kind switch
     {
         SmallNoteKind.NothingToClick => new("Icon.Touch", "Nothing to click here. Say “click here” to click this spot."),
+        SmallNoteKind.GestureHeld => Held(note) is var (icon, title, small) ? new(icon, $"{title}. {small}.") : null!,
         _ => IsOff(note.Gesture),
     };
+
+    /// <summary>Why a gesture did nothing, and what helps: the picture, and the bar's two lines.</summary>
+    public static (string Icon, string Title, string Small) Held(SmallNote note)
+    {
+        var (icon, name) = Known(note.Gesture);
+        var (title, small) = note.HeldBy switch
+        {
+            "face_turned_away" => ("No click: your face was turned away", "Look at the screen with the camera, and do it again"),
+            "speaking" => ("No click: you were speaking", "Do it again when you have finished"),
+            "user_input" => ("No click: you just used the mouse or a key", "Wait a second, and do it again"),
+            "not_calibrated" => ($"“{name}” looks like your face at rest", "Measure it again: Set up again, in Face and hands"),
+            "pointer_paused" => ("No click: pointing is off", "Say “start pointing”"),
+            "no_target" => ("No click: the pointer was still moving", "Hold your head still for a moment, and do it again"),
+            _ => ("That gesture did nothing", "Do it again"),
+        };
+        return (icon, title, small);
+    }
 
     // Its name as on the page "Change gestures", because that is where the user looks for it.
     private static GestureWords IsOff(string gesture)

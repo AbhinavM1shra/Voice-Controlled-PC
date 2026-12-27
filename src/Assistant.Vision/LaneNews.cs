@@ -31,6 +31,9 @@ public enum LaneNewsKind
 
     /// <summary>The camera saw a gesture that the user has switched off. Once for each until the next start; <see cref="LaneNews.Gesture"/> is its name in <see cref="Gestures"/>.</summary>
     GestureIsOff,
+
+    /// <summary>A gesture was made, and something held it back: <see cref="LaneNews.Gesture"/> and <see cref="LaneNews.HeldBy"/>. Not each time.</summary>
+    GestureHeld,
 }
 
 /// <summary>Something that happened in the lane, for a program that shows it in words of its own. It comes right after the lane's own line about it.</summary>
@@ -40,6 +43,9 @@ public sealed record LaneNews(LaneNewsKind Kind, string Why = "", double Minutes
     public string Gesture { get; init; } = "";
 
     public string Action { get; init; } = "";
+
+    /// <summary>Why a gesture did nothing.</summary>
+    public Assistant.Contracts.GestureSuppressed? HeldBy { get; init; }
 }
 
 /// <summary>How a program wants what the lane draws on the screen: the line around what the head points at, the ring for clicking by holding still, and the dots of the calibration.</summary>

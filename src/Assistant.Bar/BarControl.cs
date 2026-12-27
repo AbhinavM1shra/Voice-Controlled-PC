@@ -267,7 +267,7 @@ internal sealed class BarControl
                     (_did, _note) = (null, note);
                     ShowMessage(GestureWords.Of(note));
                     // The other one comes with a line for the bar, which is read aloud already.
-                    if (note.Kind == SmallNoteKind.GestureIsOff) _speaker.Say(GestureWords.Of(note).Text, false);
+                    if (note.Kind is SmallNoteKind.GestureIsOff or SmallNoteKind.GestureHeld) _speaker.Say(GestureWords.Of(note).Text, false);
                 }
                 else if (_did is { } shown && e is InFront or Did) ShowGesture(shown);
                 break;

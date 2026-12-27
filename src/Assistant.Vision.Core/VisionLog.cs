@@ -29,10 +29,11 @@ public sealed class VisionLog(string path, string session) : IDisposable
     /// <summary>How many lines were written (for tests and :vision).</summary>
     public int Lines { get; private set; }
 
-    public void Write(IContractMessage message)
+    /// <param name="more">Numbers for whoever reads the log, next to what the contract has.</param>
+    public void Write(IContractMessage message, JsonObject? more = null)
     {
         if (Path.Length == 0) return;
-        var line = WithoutNames ? Nameless(ContractJson.ToNode(message)).ToJsonString(ContractJson.Options) : ContractJson.Serialize(message);
+        var line = more is not null ? With(ContractJson.ToNode(message), more).ToJsonString(ContractJson.Options) : WithoutNames ? Nameless(ContractJson.ToNode(message)).ToJsonString(ContractJson.Options) : ContractJson.Serialize(message);
         lock (_gate)
         {
             if (_disposed) return;
@@ -48,6 +49,13 @@ public sealed class VisionLog(string path, string session) : IDisposable
 
     /// <summary>The app: no names of buttons, chats or people in it. The console's log has them, for whoever develops the gestures.</summary>
     public bool WithoutNames { get; init; }
+
+    private JsonNode With(JsonNode node, JsonObject more)
+    {
+        if (WithoutNames) Nameless(node);
+        foreach (var (name, value) in more) node[name] = value?.DeepClone();
+        return node;
+    }
 
     private static JsonNode Nameless(JsonNode node)
     {

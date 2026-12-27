@@ -155,6 +155,25 @@ public class BarCameraTests
         Assert.Contains("One finger scrolls", new ViewModels.GestureSwitches(isReal: true).All.Single(g => g.Id == "two_fingers").Does);
     }
 
+    /// <summary>27 Dec 2026: six times raised eyebrows did nothing, and nothing said why. Now it is on the bar, and near the pointer's place of the gestures.</summary>
+    [Fact]
+    public async Task What_held_a_gesture_back_is_on_the_bar()
+    {
+        await using (var stage = new BarStage(new BarWishes { AppName = AppInfo.Name, IsShown = true, Phase = BarPhase.Running }))
+        {
+            stage.Connect();
+            stage.Bar.Post(new SmallNote(MonoClock.Now, SmallNoteKind.GestureHeld, "raise_eyebrows") { HeldBy = "user_input" });
+            Assert.Equal("No click: you just used the mouse or a key. Wait a second, and do it again.", Message(stage));
+            var look = stage.See(c => BarTable.Look(c.State, c.Facts));
+            Assert.Equal(("No click: you just used the mouse or a key", "Wait a second, and do it again"), (look.Title, look.Small));
+        }
+        // Each reason that the lane can give has words of its own.
+        string[] reasons = [.. Enum.GetValues<Assistant.Contracts.GestureSuppressed>().Except([Assistant.Contracts.GestureSuppressed.GesturesOff, Assistant.Contracts.GestureSuppressed.NoFace, Assistant.Contracts.GestureSuppressed.TwoFaces,
+            Assistant.Contracts.GestureSuppressed.Refractory, Assistant.Contracts.GestureSuppressed.NoHand, Assistant.Contracts.GestureSuppressed.RiskyQuestion, Assistant.Contracts.GestureSuppressed.NoQuestion]).Select(Assistant.Contracts.ContractEnum.ToWire)];
+        Assert.Equal(reasons.Length, reasons.Select(r => GestureWords.Held(new SmallNote(default, SmallNoteKind.GestureHeld, "raise_eyebrows") { HeldBy = r }).Title).Distinct().Count());
+        Assert.DoesNotContain(reasons, r => GestureWords.Held(new SmallNote(default, SmallNoteKind.GestureHeld, "raise_eyebrows") { HeldBy = r }).Title == "That gesture did nothing");
+    }
+
     /// <summary>All that the engine can say has words and a picture.</summary>
     [Fact]
     public void Every_gesture_has_words_and_a_picture() => Wpf.Run(() =>

@@ -146,12 +146,13 @@ public sealed class FaceGestures(IReadOnlyList<FaceGestureDef> gestures, FaceCon
     /// not clearly a face, speech now or in the last face.quiet_after_speech_ms, or the user's own keyboard or mouse in
     /// the last face.quiet_after_input_ms (Step 9; <paramref name="sinceInputMs"/>: since then, null: none seen).
     /// </summary>
-    public static GestureSuppressed? WhyNot(FaceObservation? observed, FaceConfig config, bool gesturesOn, bool speaking, long? sinceInputMs = null)
+    /// <param name="away">The face is turned away, as <see cref="FaceAttention"/> sees it; null: only this frame counts.</param>
+    public static GestureSuppressed? WhyNot(FaceObservation? observed, FaceConfig config, bool gesturesOn, bool speaking, long? sinceInputMs = null, bool? away = null)
     {
         if (!gesturesOn) return GestureSuppressed.GesturesOff;
         if (observed is not { } f) return GestureSuppressed.NoFace;
         if (f.Faces > 1) return GestureSuppressed.TwoFaces;
-        if (f.Presence < config.MinPresence || f.Pose.Turned >= config.MaxTurnDeg) return GestureSuppressed.FaceTurnedAway;
+        if (f.Presence < config.MinPresence || (away ?? f.Pose.Turned >= config.MaxTurnDeg)) return GestureSuppressed.FaceTurnedAway;
         if (speaking) return GestureSuppressed.Speaking;
         if (sinceInputMs < config.QuietAfterInputMs) return GestureSuppressed.UserInput;
         return null;
@@ -162,7 +163,11 @@ public sealed class FaceGestures(IReadOnlyList<FaceGestureDef> gestures, FaceCon
         face.ConfidenceLow + (face.ConfidenceHigh - face.ConfidenceLow) * Math.Clamp((peak - face.Enter) / (1 - face.Enter), 0, 1);
 
     /// <summary>One frame (null: no face). The gestures that fired or were suppressed this frame.</summary>
-    public List<FaceGestureEvent> Update(FaceObservation? observed, GestureSuppressed? whyNot, long tMs)
+    public List<FaceGestureEvent> Update(FaceObservation? observed, GestureSuppressed? whyNot, long tMs) => Update(observed, _ => whyNot, tMs);
+
+    /// <summary>The same, when it depends on when the gesture began why it may not fire.</summary>
+    /// <param name="whyNotSince">Why a gesture that began at this time may not fire now; null: it may.</param>
+    public List<FaceGestureEvent> Update(FaceObservation? observed, Func<long, GestureSuppressed?> whyNotSince, long tMs)
     {
         var events = new List<FaceGestureEvent>();
         for (var i = 0; i < gestures.Count; i++)
@@ -191,8 +196,11 @@ public sealed class FaceGestures(IReadOnlyList<FaceGestureDef> gestures, FaceCon
                     }
                     if (tMs - t.SinceMs < g.HoldMs) break;
                     var held = (int)(tMs - t.SinceMs);
-                    var reason = whyNot
-                        ?? (range is { } made && !g.Usable(made, calibration.MinGestureRange) ? GestureSuppressed.NotCalibrated : (GestureSuppressed?)null)
+                    // A range that was measured too small only means that the measuring went wrong, for example because the user was late: then
+                    // the usual range counts, and who gets that far can make the gesture (27 Dec 2026: eyebrows and smile never worked after it).
+                    // Only when the face at rest already looks like it, nothing can tell the two apart.
+                    var reason = whyNotSince(t.SinceMs)
+                        ?? (range is { } made && !g.Usable(made, calibration.MinGestureRange) && g.Value(made.Neutral, null, calibration.MinGestureRange) >= face.Exit ? GestureSuppressed.NotCalibrated : (GestureSuppressed?)null)
                         ?? (tMs - _lastFireMs < face.RefractoryMs ? GestureSuppressed.Refractory : (GestureSuppressed?)null);
                     if (reason is null)
                     {
@@ -220,7 +228,7 @@ public sealed class FaceGestures(IReadOnlyList<FaceGestureDef> gestures, FaceCon
                         break;
                     }
                     if (tMs - t.LastFireMs < face.ScrollEveryMs) break;
-                    if (whyNot is { } stop)
+                    if (whyNotSince(tMs) is { } stop)
                     {
                         events.Add(new FaceGestureEvent(g, GestureOutcome.Suppressed, stop, Round(t.Peak), (int)(tMs - t.SinceMs), 0, true));
                         t.Phase = Phase.WaitExit;

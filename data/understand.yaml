@@ -120,8 +120,11 @@ gesture:
     exit: 0.35
     refractory_ms: 800
     min_presence: 0.7          # exactly one face, at least this presence
-    max_turn_deg: 30           # face turned less than this from the camera
-    quiet_after_speech_ms: 300 # nobody speaking now or this recently
+    max_turn_deg: 30           # just before the gesture: face turned less than this from the camera, or from where the user looks at rest
+    max_turn_made_deg: 45      # ... and while it is made: raised eyebrows go with a raised head (27 Dec 2026: 7 to 41 degrees in a recording)
+    max_turn_camera_deg: 60    # ... and never more than this from the camera
+    quiet_after_speech_ms: 300 # the user not speaking now or this recently; with other voices in the room the mouth decides ...
+    mouth_moves: 0.35          # ... its scores move this much in 0.7 s when the user speaks (at rest 0.18, speaking mostly 0.5 to 1.4)
     quiet_after_input_ms: 1000 # nor the user's own key, mouse button or mouse move this recently (Step 9)
     click_still_ms: 300        # with no snapped control, a click needs the pointer still this long
     click_still_px: 15

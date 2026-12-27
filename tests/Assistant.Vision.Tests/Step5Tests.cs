@@ -171,8 +171,13 @@ public class Step5Tests
     public void A_gesture_left_out_at_calibration_is_suppressed_as_not_calibrated()
     {
         var m = Machine();
-        m.Ranges = new Dictionary<string, GestureRange> { ["raise_eyebrows"] = new(0.05, 0.1) };
+        // The face at rest looks like it already.
+        m.Ranges = new Dictionary<string, GestureRange> { ["raise_eyebrows"] = new(0.4, 0.45) };
         Assert.Equal(GestureSuppressed.NotCalibrated, Assert.Single(Run(m, _ => Brows(0.6), 0, 600)).Reason);
+        // 27 Dec 2026: the measuring went wrong, and then neither eyebrows nor a smile did anything any more. Who can make it, can make it.
+        m = Machine();
+        m.Ranges = new Dictionary<string, GestureRange> { ["raise_eyebrows"] = new(0.05, 0.1) };
+        Assert.Equal((GestureOutcome.Fired, null), Assert.Single(Run(m, _ => Brows(0.6), 0, 600)) is var made ? (made.Outcome, made.Reason) : default);
     }
 
     [Fact]

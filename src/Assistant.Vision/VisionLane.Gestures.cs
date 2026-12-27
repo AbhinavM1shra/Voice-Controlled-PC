@@ -17,6 +17,7 @@ public sealed partial class VisionLane
     private FaceGestures? _faces;
     private DoubleBlink? _blink;
     private GestureCalibration? _gestureCalibration;
+    private FaceAttention? _attention;
     private volatile bool _speaking;
     private long _speechEndedMs = long.MinValue / 4;
     private string? _lastFired;
@@ -55,6 +56,7 @@ public sealed partial class VisionLane
             var gestures = FaceGestureSet.Load(_config.Face, Path.Combine(_root, "data", "gestures.yaml") is var p && File.Exists(p) ? p : null);
             // One that is off is not looked for at all, so it can't keep another one waiting either.
             gestures = [.. gestures.Where(g => _choices.Allows(Gestures.Of(g)))];
+            _attention = new FaceAttention(_config.Face);
             _faces = gestures.Count == 0 ? null : new FaceGestures(gestures, _config.Face, _config.Calibration) { Ranges = _head?.Profile?.Gestures };
         }
         catch (Exception e) when (e is InvalidDataException or IOException)
@@ -284,13 +286,22 @@ public sealed partial class VisionLane
             _switchedOff?.Reset();
             return;
         }
-        var whyNot = FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, speaking, _input.Since(_clock.NowMs));
+        _attention ??= new FaceAttention(_config.Face);
+        _attention.Add(result.Face, head.Profile is { } rest ? (rest.NeutralYaw, rest.NeutralPitch) : null, result.FrameTMs);
+        // Any voice is heard, also of other people: with the talk key, or a mouth that moves, it is the user's own.
+        var held = TalkKeyHeld?.Invoke() ?? false;
+        var sinceInput = _input.Since(_clock.NowMs);
+        GestureSuppressed? WhyNotSince(long began) => FaceGestures.WhyNot(result.Face, _config.Face, gesturesOn, held || speaking && _attention.Spoke(began), sinceInput, _attention.Away(began));
+        var whyNot = WhyNotSince(result.FrameTMs);
         if (faces is not null)
         {
-            foreach (var e in faces.Update(result.Face, whyNot, result.FrameTMs)) Handle(e, head);
+            foreach (var e in faces.Update(result.Face, WhyNotSince, result.FrameTMs))
+            {
+                Handle(e, head, result.Face);
+            }
         }
         // 21 Dec 2026: two quick blinks click, as raised eyebrows do.
-        if (_blink?.Update(result.Face, whyNot, result.FrameTMs) is { } blink) Handle(blink, head);
+        if (_blink?.Update(result.Face, whyNot, result.FrameTMs) is { } blink) Handle(blink, head, result.Face);
         IsOff(_switchedOff?.Face(result.Face, whyNot, _choices, result.FrameTMs));
     }
 
@@ -329,17 +340,35 @@ public sealed partial class VisionLane
         {
             _say($"Face gestures calibrated for now; the profile was not saved ({e.Message})." + skipped, true);
         }
-        _log.Write(Session(VisionEvent.Change, "gestures calibrated"));
+        _log.Write(Session(VisionEvent.Change, "gestures calibrated" + (calibration.Skipped.Count > 0 ? $", too small: {string.Join(", ", calibration.Skipped)}" : "")));
         MeasureEnded(calibration.Skipped.Count > 0 ? MeasureProblem.TooSmall : MeasureProblem.None);
     }
 
-    private void Handle(FaceGestureEvent e, HeadPointerDriver head)
+    private readonly Dictionary<GestureSuppressed, long> _toldHeld = [];
+
+    /// <summary>
+    /// Something held a gesture back that clicks: the user hears why (27 Dec 2026: six tries, and not a word). Not each time, because people raise their
+    /// eyebrows also when they talk, and not while the face is so far away that it is not meant for the PC.
+    /// </summary>
+    private void SayWhyHeld(FaceGestureDef gesture, GestureSuppressed why, FaceObservation? face)
+    {
+        if (!gesture.Clicks && why != GestureSuppressed.NotCalibrated || face is { } seen && seen.Pose.Turned >= _config.Face.MaxTurnCameraDeg) return;
+        // These the bar shows already, or there is nothing that the user could do.
+        if (why is GestureSuppressed.GesturesOff or GestureSuppressed.NoFace or GestureSuppressed.TwoFaces or GestureSuppressed.Refractory) return;
+        var now = _clock.NowMs;
+        if (_toldHeld.TryGetValue(why, out var last) && now - last < (why == GestureSuppressed.Speaking ? 30_000 : 6_000)) return;
+        _toldHeld[why] = now;
+        News?.Invoke(new LaneNews(LaneNewsKind.GestureHeld) { Gesture = gesture.Id, HeldBy = why });
+    }
+
+    private void Handle(FaceGestureEvent e, HeadPointerDriver head, FaceObservation? face)
     {
         var g = e.Gesture;
         var action = FaceGestureDef.Wire(g.Action);
         if (e.Outcome == GestureOutcome.Suppressed)
         {
-            LogGesture(e, action, null, e.Reason);
+            LogGesture(e, action, null, e.Reason, face);
+            if (e.Reason is { } why) SayWhyHeld(g, why, face);
             return;
         }
         if (IsOnlyShown(action))
@@ -368,7 +397,8 @@ public sealed partial class VisionLane
         var target = mouse is { } on1 ? _live?.At(on1.X, on1.Y) : State.PointerOn ? head.Target : null;
         if (_choices.Head && g.Clicks && GestureIntents.ClickBlocked(target, head.StillMs(now), State.PointerOn, _config.Face) is { } blocked)
         {
-            LogGesture(e with { Outcome = GestureOutcome.Suppressed }, action, null, blocked);
+            LogGesture(e with { Outcome = GestureOutcome.Suppressed }, action, null, blocked, face);
+            SayWhyHeld(g, blocked, face);
             return;
         }
         var pointer = (State.PointerOn ? head.Point : null) ?? Cursor.Position() ?? (0, 0);
@@ -406,7 +436,8 @@ public sealed partial class VisionLane
         LogGesture(e, action, result?.IntentId, null);
     }
 
-    private void LogGesture(FaceGestureEvent e, string action, int? intentId, GestureSuppressed? reason) =>
+    /// <param name="face">For one that was held back: how the head was turned goes into the log, because the reason alone doesn't say by how much it missed.</param>
+    private void LogGesture(FaceGestureEvent e, string action, int? intentId, GestureSuppressed? reason, FaceObservation? face = null) =>
         _log.Write(new VisionGesture
         {
             TMs = _clock.NowMs,
@@ -418,6 +449,13 @@ public sealed partial class VisionLane
             Reason = reason,
             Action = action,
             IntentId = intentId,
+        }, reason is null || face is null ? null : new System.Text.Json.Nodes.JsonObject
+        {
+            ["head"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["turned"] = Math.Round(face.Pose.Turned), ["yaw"] = Math.Round(face.Pose.Yaw), ["pitch"] = Math.Round(face.Pose.Pitch),
+                ["rest_yaw"] = _head?.Profile is { } rest ? Math.Round(rest.NeutralYaw) : null, ["rest_pitch"] = _head?.Profile is { } at ? Math.Round(at.NeutralPitch) : null,
+            },
         });
 
     /// <summary>The console's face gesture line: on or off, ranges, the values now, the last fired.</summary>
