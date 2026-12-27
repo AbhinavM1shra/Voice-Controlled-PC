@@ -40,11 +40,12 @@ public class ShortPlannerTests
         public string Model => "fake-qwen3.5";
         public bool SupportsTools => true;
         public string Remark { get; init; } = "yes";
+        public double HowSure { get; init; } = 0.9;
         public bool Cut { get; init; }
         public string? Names { get; init; } = "yes";
         public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) => Task.FromResult(request.Ask switch
         {
-            SlmAsk.Remark => new SlmReply(Remark, 0.9),
+            SlmAsk.Remark => new SlmReply(Remark, HowSure),
             SlmAsk.NamesWindow => Names is null ? null : new SlmReply(Names, 0.9),
             _ => new SlmReply("0", 0.9),
         });
@@ -453,6 +454,31 @@ public class ShortPlannerTests
     {
         var assist = new Lines("open notepad") { Remark = answer };
         Assert.Equal(kind, (await Say(assist, line, V2)).Kind);
+    }
+
+    /// <summary>27 Dec 2026, 17:05:36, :42 and :47: three times the same words, dropped, done, and dropped. A close call asks.</summary>
+    [Theory]
+    [InlineData(0.80, true)]
+    [InlineData(0.87, true)]
+    [InlineData(0.90, false)] // it is sure
+    public async Task Close_to_a_remark_it_asks_first(double sure, bool asks)
+    {
+        var intent = await Say(new Lines("scroll down") { Remark = "no", HowSure = sure }, "could the page go a bit lower | 0.97", V2);
+        Assert.Equal(asks ? IntentKind.Command : IntentKind.None, intent.Kind);
+        if (asks) Assert.InRange(intent.Confidence, 0.60, 0.84); // Block 9 asks between those
+    }
+
+    [Fact]
+    public async Task The_same_words_again_are_meant_for_the_PC()
+    {
+        var run = new Run(assist: new Lines("scroll down", "scroll down", "scroll down") { Remark = "no" }, data: V2);
+        run.Screen.SetFieldFocused(false);
+        const string words = "could the page go a bit lower | 0.97";
+        Assert.Equal(IntentKind.None, (await run.SayAsync(words)).Intent!.Kind);
+        var second = (await run.SayAsync(words)).Intent!;
+        Assert.Equal((IntentKind.Command, 0.97), (second.Kind, second.Confidence));
+        // Other words are another matter.
+        Assert.Equal(IntentKind.None, (await run.SayAsync("could the garden go a bit greener | 0.97")).Intent!.Kind);
     }
 
     [Fact]

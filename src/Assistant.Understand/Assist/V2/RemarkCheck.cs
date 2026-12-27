@@ -11,6 +11,12 @@ public static class RemarkCheck
     /// <summary>How sure a "no" must be. The surest wrong one on the practice sentences was 0.70 ("i don't need the calculator any more").</summary>
     public const double Sure = 0.75;
 
+    /// <summary>
+    /// A "no" from <see cref="Sure"/> up to here is a close call: then the steps are asked about, and not dropped (27 Dec 2026: one sentence said three times in
+    /// 11 seconds was dropped, done, and dropped again; near <see cref="Sure"/> a hair decides). Surer than this it is a remark.
+    /// </summary>
+    public const double Drop = 0.88;
+
     /// <summary>How long a finished plan waits for the answer.</summary>
     public const int WaitMs = 400;
 

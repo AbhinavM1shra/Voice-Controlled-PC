@@ -839,7 +839,10 @@ public sealed partial class SlmEscalation
             : null;
         // slm.goal_lane (22 Dec 2026): words the pre-filter held back came this far only as a goal: no command is in them.
         if (Short(image) && correction is null && OnlyAsGoal(heard, screen)) return (await PlanGoalAsync(grammar, heardConfidence, heard, screen, state, clock, watch, ct).ConfigureAwait(false), null);
-        var (remark, sureNo) = Short(image) && correction is null && !V2.ShortPlanner.IsOrder(heard, _goalVerbs) ? AskRemarkAsync(heard, ct) : (null, null);
+        // Said a moment ago already: whoever says the same words again means the PC (27 Dec 2026), whatever came of them the first time.
+        var again = SaidAgain(heard, grammar.UtteranceId, clock.NowMs);
+        if (again && !V2.ShortPlanner.IsOrder(heard, _goalVerbs)) SlmRepairs.Hit("remark check: said again, so not asked");
+        var (remark, sureNo) = Short(image) && correction is null && !again && !V2.ShortPlanner.IsOrder(heard, _goalVerbs) ? AskRemarkAsync(heard, ct) : (null, null);
         var asking = AskPlannerAsync(Short(image) ? _short.User(heard, screen, state, correction)
                 : WithMarks(_planner.User(heard, screen, state), screen, image) + (correction ?? ""), heard, watch, ct, route,
             firstCall is null ? null : c => firstCall.TrySetResult(c), image, offerLook, screen);
@@ -907,6 +910,20 @@ public sealed partial class SlmEscalation
             Log?.Invoke($"slm plan: \"{heard}\" -> a remark, not a request; answered, no steps ({said}) in {watch.ElapsedMilliseconds} ms");
             StartChat(toAnswer, heard, grammar.UtteranceId, screen, out var held);
             return ([Answers(grammar, latency, model, clock, held == toAnswer.Count)], null);
+        }
+        if (remark is not null && !remark.IsCompleted) SlmRepairs.Hit("remark check: too late, so not used");
+        if (remarkSaid)
+        {
+            // How sure, for the log: without it nobody could say why the same words did something once and not the next time.
+            var no = sureNo is null ? 1 : await sureNo.ConfigureAwait(false);
+            SlmRepairs.Hit(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"remark check: no at {no:0.00}"));
+            if (no < V2.RemarkCheck.Drop && _planner.Read(calls, out _) is { Count: > 0 })
+            {
+                SlmRepairs.Hit("short planner: maybe a remark, so it asks first");
+                Log?.Invoke($"slm plan: \"{heard}\" -> maybe a remark: asking first ({said})");
+                heardConfidence = Math.Min(heardConfidence, AskFirst);
+                remarkSaid = false;
+            }
         }
         if (remarkSaid)
         {
@@ -1874,6 +1891,26 @@ public sealed partial class SlmEscalation
         if (read is not null) read = Seen(await AimStepsAsync(read, screen, image, heard, run.Grammar.UtteranceId, CancellationToken.None).ConfigureAwait(false), screen, image, out _);
         if (read is null || read.Any(s => s.Tool is SlmPlanner.AskUser or SlmPlanner.UiFind)) return null;
         return Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen), heard);
+    }
+
+    /// <summary>Below what a command needs to run, and above what is dropped: Block 9 asks.</summary>
+    private const double AskFirst = 0.70;
+
+    private readonly Lock _saidGate = new();
+    private readonly List<(string Words, int Utterance, long AtMs)> _saidLately = [];
+
+    /// <summary>The same words were planned within the last minute. Notes them for the next time.</summary>
+    private bool SaidAgain(string heard, int utterance, long nowMs)
+    {
+        var words = Text.TextNorm.Simplify(heard);
+        lock (_saidGate)
+        {
+            _saidLately.RemoveAll(s => nowMs - s.AtMs > 60_000 || s.AtMs > nowMs);
+            var again = _saidLately.Any(s => s.Words == words && s.Utterance != utterance);
+            _saidLately.RemoveAll(s => s.Words == words);
+            _saidLately.Add((words, utterance, nowMs));
+            return again;
+        }
     }
 
     /// <summary>
