@@ -87,7 +87,7 @@ internal sealed class PretendVoice(PretendApp app) : IVoice
     {
     }
 
-    public void Use(VoiceSettings settings)
+    public void Use(VoiceSettings settings, string by = "")
     {
     }
 

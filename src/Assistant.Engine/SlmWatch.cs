@@ -28,6 +28,9 @@ public sealed class SlmWatch : IAsyncDisposable
     /// <summary>The model has answered at least once.</summary>
     public bool HasAnswered { get; private set; }
 
+    /// <summary>It answered the last time it was asked.</summary>
+    public bool IsUp => _wasUp == true;
+
     /// <summary>The model started (true) or stopped (false) answering: for the bar.</summary>
     public event Action<bool>? Changed;
 

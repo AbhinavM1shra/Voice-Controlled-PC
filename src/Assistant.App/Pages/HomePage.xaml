@@ -36,6 +36,12 @@
       <t:Column>
         <t:Card Title="Get more from it">
           <t:RowList>
+            <t:SettingsRow Title="Longer requests are off" app:Later.Works="True" Help="Only short commands work" app:Row.IsThere="{Binding IsLongerOff}">
+              <t:Controls>
+                <Button Style="{DynamicResource Button.SecondarySmall}" Content="Turn on" app:NotYet.WithoutCommand="True" Command="{Binding TurnLongerOn}" app:Row.IsThere="{Binding CanTurnLongerOn}" />
+                <Button Style="{DynamicResource Button.SecondarySmall}" Content="Features" app:Go.To="settings/03-features" app:Row.IsThere="{Binding CanNotTurnLongerOn}" />
+              </t:Controls>
+            </t:SettingsRow>
             <t:SettingsRow Title="Finish set-up" app:Later.Works="True" Help="You can finish this later" app:Row.IsThere="{Binding NeedsSetUp}">
               <Button Style="{DynamicResource Button.SecondarySmall}" Content="Go on" Command="{Binding GoOn}" CommandParameter="{Binding RelativeSource={RelativeSource Self}}" />
             </t:SettingsRow>

@@ -152,6 +152,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         _voice.Models.Changed -= OnModels;
         _voice.YourWords.Changed -= OnWords;
         foreach (var setting in Followed) setting.PropertyChanged -= OnSetting;
+        Settings.ChangedAt = ConnectedSettings.InSettings;
     }
 
     private Setting[] Followed => [Settings.LongerRequests, Settings.FaceAndHands, Settings.Microphone, Settings.StartInTextBoxes];
@@ -224,6 +225,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         }
         // Whoever closes it at the sign-in still goes on where they were.
         if (_for == SetUpFor.Everything && screen.StartsWith(Folder, StringComparison.Ordinal) && !(MustSignIn && _resume is not null)) _parts.Progress.At(screen);
+        Settings.ChangedAt = screen;
         BeforeItOpens(screen);
         var again = Current is not null && screen == CurrentScreen;
         Open(screen);
@@ -543,6 +545,9 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 
     public override Switch LongerRequests => Settings.LongerRequests;
 
+    // The card has a tick when it is chosen, and one click more takes it away: then it says what that means.
+    public override string LongerRequestsHelp => LongerRequests.IsOn ? base.LongerRequestsHelp : "Off: only short commands will work";
+
     public override Switch FaceAndHands => Settings.FaceAndHands;
 
     private string SizeOf(PcFeature? feature) => feature switch
@@ -724,7 +729,8 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 
     private void ChooseRecommended()
     {
-        Settings.LongerRequests.IsOn = _pc is { LongerRequests.Can: true };
+        // Only what the check has found out. Without a result the switch stays as it is: until 27 Dec 2026 it went off then, and nothing said so.
+        if (_pc is { } pc) Settings.LongerRequests.IsOn = pc.LongerRequests.Can;
         // The camera is only turned on by somebody who wants that: it has a page of its own at the end.
         RememberWishes();
     }

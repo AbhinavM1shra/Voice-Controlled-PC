@@ -152,6 +152,8 @@ internal partial class SetUpViewModel : Observable
 
     public virtual string LongerRequestsSize => App.LongerRequestsSize;
 
+    public virtual string LongerRequestsHelp => "“Tell Rahul I’m running late” in one go";
+
     /// <summary>Why this PC can't have it; empty: it can.</summary>
     public virtual string LongerRequestsWhyNot => "";
 

@@ -83,6 +83,7 @@ public static class BarTable
         : speaks && f.Camera is { Gestures: true } ? "Gestures wait while you speak"
         : s.Mode == RecognitionMode.Dictation ? f.App.Length > 0 ? $"Your words will be typed in {f.App}" : "Your words will be typed"
         : s.TalkKeyHeld ? "Let go when you finish"
+        : f.Longer == LongerRequests.GettingReady ? LoadsTheModel
         : $"Hands-free is on. Tap {f.TalkKey} twice to stop", BarSign.Listening, "Icon.Mic") { HasLevel = true };
 
     // ---- What has just happened ----------------------------------------------------------------------------------
@@ -108,6 +109,13 @@ public static class BarTable
         DidKind.Volume => new(did.Words, Small(did, f), BarSign.Success, "Icon.Speaker"),
         DidKind.NotHeard => new("Didn’t catch that", "Nothing was done. Try saying it again", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.NotTyped => new("Not sure, so nothing was typed", "Say “type that” to type it anyway", BarSign.Warning),
+        // 27 Dec 2026: for 17 minutes longer requests were off, and all that was said was "that's not a command".
+        DidKind.NotACommand when did.Longer != LongerRequests.Work => new(did.Name.Length > 0 ? $"“{did.Name}” is not a short command" : "That’s not a short command", did.Longer switch
+        {
+            LongerRequests.Off => "Longer requests are off. Turn them on in Features",
+            LongerRequests.GettingReady => "Longer requests are getting ready. Say it again in a moment",
+            _ => "Longer requests don’t work now: their model doesn’t answer",
+        }, BarSign.Warning) { Button = did.Longer == LongerRequests.Off ? new("Features", BarAct.Add) : null },
         DidKind.NotACommand => new(did.Name.Length > 0 ? $"“{did.Name}” is not a command" : "That’s not a command", did.Why.Length > 0 ? did.Why : "Nothing was done", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.Declined => new("Cancelled", did.Words, BarSign.Quiet, "Icon.CloseOutlined"),
         DidKind.Stopped => new("Stopped", Small(did, f), BarSign.Quiet, "Icon.CloseOutlined"),
@@ -146,8 +154,11 @@ public static class BarTable
         _ when s.Spelling is { } spelled => Info(spelled.Length > 0 && !f.IsSecret ? $"Spelled so far: {spelled}" : "Spelling", "Say letters or digits, then “done”"),
         MicState.Listening => Listening(s, f, speaks: false),
         _ when f.Camera is { IsOn: true, Points: true } camera => Info("Pointing is on", camera.Click.Length > 0 ? $"{camera.Click} or say “click this”" : "Say “click this” to click"),
-        _ => new("Ready", over ? $"Hold {f.TalkKey} and speak" : $"Hold {f.TalkKey} and speak. Tap it twice for hands-free", BarSign.Ready, "Icon.Mic"),
+        _ => new("Ready", f.Longer == LongerRequests.GettingReady ? LoadsTheModel : over ? $"Hold {f.TalkKey} and speak" : $"Hold {f.TalkKey} and speak. Tap it twice for hands-free", BarSign.Ready, "Icon.Mic"),
     };
+
+    /// <summary>For about half a minute after the start, or after they were turned on.</summary>
+    private const string LoadsTheModel = "Longer requests are getting ready. Short ones work";
 
     /// <summary>Without hands-free nothing is heard until the key is held, "wake up" neither.</summary>
     private static string WakeUp(BarState s, BarFacts f) => s.HandsFree ? "Say “wake up”" : $"Hold {f.TalkKey} and say “wake up”";

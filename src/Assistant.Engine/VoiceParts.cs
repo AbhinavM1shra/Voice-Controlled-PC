@@ -562,6 +562,16 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         ["chat_held"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.ChatHeldArg]?.DeepClone(),
     };
 
+    /// <summary>27 Dec 2026: longer requests are on or off from here on, and what has set them: the start, a page of the app, the console.</summary>
+    public static JsonObject LongerRequestsEntry(bool on, string by) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["kind"] = "longer_requests",
+        ["on"] = on,
+        ["by"] = by,
+    };
+
     /// <summary>
     /// 17 Dec 2026: an exception that ended an utterance or a plan step, as its own line: the type
     /// and where it was thrown (method names only). The message is left out: it can hold words.

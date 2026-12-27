@@ -10,7 +10,7 @@
              Main="{Binding ChooseMain}" MainTo="set-up/07-installing">
   <t:Stack Gap="{DynamicResource Gap.Page}">
     <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Talking and typing" t:Ui.Help="Commands and dictation. Always included." t:Ui.Note="{Binding TalkingDownload}" IsChecked="{Binding Talking}" />
-    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Longer requests" t:Ui.Help="“Tell Rahul I’m running late” in one go" t:Ui.Note="{Binding LongerRequestsSize}" IsChecked="{Binding LongerRequests.IsOn}" app:Row.IsThere="{Binding CanLongerRequests}" />
+    <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Longer requests" t:Ui.Help="{Binding LongerRequestsHelp}" t:Ui.Note="{Binding LongerRequestsSize}" IsChecked="{Binding LongerRequests.IsOn}" app:Row.IsThere="{Binding CanLongerRequests}" />
     <t:LockedCard Title="Longer requests" Help="{Binding LongerRequestsWhyNot}" Note="Not on this PC" app:Row.IsThere="{Binding CanNotLongerRequests}" />
     <ToggleButton Style="{DynamicResource ChoiceCard}" t:Ui.Title="Face and hands" t:Ui.Help="Smile, point and swipe. Needs a camera." t:Ui.Note="{Binding FaceAndHandsSize}" IsChecked="{Binding FaceAndHands.IsOn}" app:Row.IsThere="{Binding CanFaceAndHands}" />
     <t:LockedCard Title="Face and hands" Help="{Binding FaceAndHandsWhyNot}" Note="Not on this PC" app:Row.IsThere="{Binding CanNotFaceAndHands}" />

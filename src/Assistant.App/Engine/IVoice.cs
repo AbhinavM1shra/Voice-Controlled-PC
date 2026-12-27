@@ -335,7 +335,8 @@ internal interface IVoice
     /// Runs with these settings from now on. Some of them at once; the others need a new start, which waits until nobody speaks
     /// and nothing is being done or asked. <see cref="VoiceNow"/> says when it does that, and when it had to go back.
     /// </summary>
-    void Use(VoiceSettings settings);
+    /// <param name="by">Where they were changed, for the log: "Home", "set-up/06-choose-features".</param>
+    void Use(VoiceSettings settings, string by = "");
 
     /// <summary>The status bar gets the colours of the app's other windows.</summary>
     void SetAppearance(Assistant.Theme.Appearance appearance);

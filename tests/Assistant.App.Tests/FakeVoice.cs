@@ -127,7 +127,14 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
     /// <summary>The settings it was given, in order.</summary>
     public List<VoiceSettings> Used { get; } = [];
 
-    public void Use(VoiceSettings settings) => Used.Add(settings);
+    public void Use(VoiceSettings settings, string by = "")
+    {
+        Used.Add(settings);
+        ChangedBy.Add(by);
+    }
+
+    /// <summary>What was said to have changed the settings, each time.</summary>
+    public List<string> ChangedBy { get; } = [];
 
     public void SetAppearance(Assistant.Theme.Appearance appearance) => Asked.Add($"colours: {appearance}");
 

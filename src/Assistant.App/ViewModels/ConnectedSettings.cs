@@ -60,6 +60,14 @@ internal sealed class ConnectedSettings
         (HandsFree, IgnoreOthers, Sounds, LongerRequests, FaceAndHands) = (new Switch(voice.HandsFree), new Switch(voice.IgnoreOthers), new Switch(voice.Sounds), new Switch(voice.LongerRequests), new Switch(voice.FaceAndHands));
     }
 
+    /// <summary>
+    /// Where the user is when a setting changes, for the log: set-up says its page while it is open. A setting that nobody remembers changing can only be
+    /// explained with this (27 Dec 2026: longer requests had been off for three days).
+    /// </summary>
+    public string ChangedAt { get; set; } = InSettings;
+
+    public const string InSettings = "the settings";
+
     /// <summary>Windows, Light or Dark.</summary>
     public Choice Appearance { get; }
 

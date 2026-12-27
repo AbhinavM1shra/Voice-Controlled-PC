@@ -36,6 +36,8 @@ internal sealed class EngineParts
     public required SlmServer? SlmServer { get; init; }
     /// <summary>The model server that starts when longer requests are turned on; null when there is nothing to start later.</summary>
     public required LateModelServer? LateModelServer { get; init; }
+    /// <summary>Whether longer requests work now, and why not.</summary>
+    public required LongerWatch Longer { get; init; }
     /// <summary>Null: no utterance log, or no local model server.</summary>
     public required CacheLog? CacheLog { get; init; }
     public required Assistant.Vision.VisionPhrases? VisionPhrases { get; init; }
@@ -305,7 +307,11 @@ internal sealed class EngineParts
         // whenever that changes.
         var slm = started.Add("model watch", new SlmWatch(assist, print));
         LateModelServer? late = null;
+        var longer = new LongerWatch(engine.LongerRequests, now => feed?.Fact(t => new Bar.LongerRequestsAre(t, now)));
+        session.Longer = () => longer.Now;
         var slmServer = started.Add("model server", await StartSlmAsync().ConfigureAwait(false));
+        longer.Answers(slm.IsUp);
+        slm.Changed += longer.Answers;
         slm.Changed += session.ModelChanged;
         slm.Start(TimeSpan.FromSeconds(5));
         // 22 Dec 2026: how big the model's prompt cache is over the session, next to the utterance log (numbers only). Started
@@ -375,6 +381,7 @@ internal sealed class EngineParts
             Windows = windows.Platform.Windows,
             SlmServer = slmServer,
             LateModelServer = late,
+            Longer = longer,
             CacheLog = cacheLog,
             VisionPhrases = visionPhrases,
             Vision = vision,
@@ -411,11 +418,13 @@ internal sealed class EngineParts
             SlmServer? Announced(SlmServer? server)
             {
                 if (server is null) return null;
+                longer.Loads(true);
                 print($"  Block 6b model: not running, so this console starts it ({SlmServer.ScriptName}: OpenVINO Model Server,");
                 print("    its default model on the GPU; about 10 s, and it stops when this console does). Commands the grammar");
                 print("    knows work meanwhile; a line here says when the model answers.");
                 _ = server.Ended.ContinueWith(t =>
                 {
+                    longer.Loads(false);
                     if (!engine.IsStopping) print($"  (Block 6b: the model server stopped: {t.Result}; grammar only. {SlmServer.ScriptName} runs it by hand)");
                 }, TaskScheduler.Default);
                 return server;

@@ -65,6 +65,9 @@ public sealed record BarFacts
     public bool Smiled { get; init; }
 
     public CameraIs? Camera { get; init; }
+
+    /// <summary>Whether longer requests work.</summary>
+    public LongerRequests Longer { get; init; }
 }
 
 /// <summary>
@@ -111,6 +114,7 @@ public sealed class BarMemory
             case NumbersAre numbers: Now = Now with { Numbers = numbers.Shown }; break;
             case ListensOnce once: Now = Now with { Smiled = once.IsOpen }; break;
             case CameraIs camera: Now = Now with { Camera = camera }; break;
+            case LongerRequestsAre longer: Now = Now with { Longer = longer.Now }; break;
             case GestureDid or SmallNote: break; // they have a message of their own
             case Steps steps: Now = Now with { Steps = steps.Done < steps.Titles.Count ? steps : null }; break;
             case UtteranceStarted: Now = Now with { News = null, HintIsNews = false, Heard = "", InVain = null }; break;

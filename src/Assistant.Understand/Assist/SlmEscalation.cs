@@ -107,6 +107,20 @@ public sealed partial class SlmEscalation
 
     internal void ReportNotAsked(Intent intent, string why) => NotAsked?.Invoke(intent, why);
 
+    /// <summary><see cref="WhyNotEscalate"/>: the user has turned it off.</summary>
+    public const string NotAskedOff = "6b is off (:slm off)";
+
+    /// <summary><see cref="WhyNotEscalate"/>: it is on, and the model doesn't answer: it is still loading, has stopped, or is not on this PC.</summary>
+    public const string NotAskedNoModel = "the model is not running";
+
+    /// <summary>
+    /// 27 Dec 2026 (17 minutes with the switch off, and nobody noticed): clear words in command mode that the grammar doesn't know, which are what the model
+    /// is there for. True also while it is off or not running, so that the user can be told what is missing.
+    /// </summary>
+    public bool IsForTheModel(ModeDecision decision, Intent? intent, SpeechResult speech) =>
+        decision.Mode == Mode.Command && intent is { Kind: IntentKind.None } && intent.Args["reason"]?.GetValue<string>() is { } reason && _config.EscalateReasons.Contains(reason)
+        && Score.AtLeast(SpeechConfidence(speech), _config.MinConfidence);
+
     /// <summary>
     /// The escalation rule. All of: command mode; the grammar gave kind none; its reason is in
     /// escalate_reasons (never not_valid_in_state); speech confidence at least min_confidence;
@@ -122,7 +136,7 @@ public sealed partial class SlmEscalation
     /// </summary>
     public string? WhyNotEscalate(ModeDecision decision, Intent? intent, SpeechResult speech, ScreenSnapshot screen, PipelineState state)
     {
-        if (!Enabled) return "6b is off (:slm off)";
+        if (!Enabled) return NotAskedOff;
         if (!_config.Enabled) return "6b is off (slm.enabled: false)";
         if (decision.Mode != Mode.Command) return "dictation, not a command";
         if (state.Mode != RouterMode.Normal) return $"the router is in {state.Mode.ToString().ToLowerInvariant()} mode";
@@ -138,13 +152,13 @@ public sealed partial class SlmEscalation
         if (ChatOn && IsForChat(TextNorm.Parts(Heard(intent))) && Score.AtLeast(heardConfidence, _chat.QuestionMinConfidence)
             && !Score.AtLeast(heardConfidence, _config.MinConfidence))
         {
-            if (!_assist.IsAvailable) return "the model is not running";
+            if (!_assist.IsAvailable) return NotAskedNoModel;
             SlmRepairs.Hit($"chat: question-shaped words asked at speech confidence {heardConfidence.ToString("0.00", CultureInfo.InvariantCulture)}");
             return null;
         }
         if (!Score.AtLeast(heardConfidence, _config.MinConfidence))
             return $"speech confidence {heardConfidence.ToString("0.00", CultureInfo.InvariantCulture)} is below slm.min_confidence {_config.MinConfidence.ToString("0.00", CultureInfo.InvariantCulture)}";
-        if (!_assist.IsAvailable) return "the model is not running";
+        if (!_assist.IsAvailable) return NotAskedNoModel;
         if (!PassesPreFilter(Heard(intent), screen) && !OnlyAsGoal(Heard(intent), screen)) return "no action word and no on-screen control name in the words";
         return null;
     }

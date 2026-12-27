@@ -26,6 +26,13 @@ public sealed partial class BarFeed
 
     private Asks? _asked;
     private bool _secret;
+    private (int Utterance, Bar.LongerRequests Why)? _missed;
+
+    /// <summary>These words may be a longer request, and longer requests don't work now: what became of them says so.</summary>
+    public void Missed(int utteranceId, Bar.LongerRequests why)
+    {
+        lock (_lock) _missed = (utteranceId, why);
+    }
 
     /// <summary>Another app has the keyboard, or the same one still.</summary>
     /// <param name="secret">A password box has it.</param>
@@ -207,7 +214,7 @@ public sealed partial class BarFeed
         switch (result.Say?.Key)
         {
             case SayKeys.HeardTypeThat:
-                Emit(new Did(Now(), result.UtteranceId, DidKind.NotACommand, "That’s not a command") { Name = _secret ? "" : Text(result.Say, "heard"), CanUndo = false, Why = NoDictation ? "" : "Say “type that” to type it" });
+                Emit(new Did(Now(), result.UtteranceId, DidKind.NotACommand, "That’s not a command") { Name = _secret ? "" : Text(result.Say, "heard"), CanUndo = false, Why = NoDictation ? "" : "Say “type that” to type it", Longer = _missed is { } missed && missed.Utterance == result.UtteranceId ? missed.Why : Bar.LongerRequests.Work });
                 break;
             case SayKeys.FailedNoDictation:
                 Emit(new Did(Now(), result.UtteranceId, DidKind.Failed, "Nothing to take back") { Why = "Nothing was typed since the last command" });

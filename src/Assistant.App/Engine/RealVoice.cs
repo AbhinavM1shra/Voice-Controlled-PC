@@ -554,14 +554,14 @@ internal sealed class RealVoice : IVoice
         Use(Wanted with { IsBarShown = on });
     }
 
-    public void Use(VoiceSettings settings)
+    public void Use(VoiceSettings settings, string by = "")
     {
         lock (_gate) _wanted = settings;
         LookForMicrophone();
         Panel?.Learns(settings.LearnCorrections);
         Do(() =>
         {
-            ApplyAtOnce(settings);
+            ApplyAtOnce(settings, by);
             return Task.CompletedTask;
         });
         RestartSoon();
@@ -700,7 +700,7 @@ internal sealed class RealVoice : IVoice
     }
 
     /// <summary>The settings that need no new start.</summary>
-    private void ApplyAtOnce(VoiceSettings settings)
+    private void ApplyAtOnce(VoiceSettings settings, string by)
     {
         _engine.SetSounds(settings.Sounds);
         Bar?.Change(w => w with { Sounds = settings.Sounds });
@@ -710,7 +710,7 @@ internal sealed class RealVoice : IVoice
         // Also when it is so already: the engine may only just be starting, and then it is asked later.
         _engine.ShowBar(settings.IsBarShown);
         if (Bar is not null) Update(_engine);
-        if (settings.LongerRequests != _running.LongerRequests) _engine.SetLongerRequests(settings.LongerRequests);
+        if (settings.LongerRequests != _running.LongerRequests) _engine.SetLongerRequests(settings.LongerRequests, by);
         lock (_gate) _running = _running with { LongerRequests = settings.LongerRequests };
     }
 

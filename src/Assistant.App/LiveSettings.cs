@@ -310,7 +310,7 @@ internal sealed class LiveSettings
     {
         if (_following) return;
         Save(_now with { Voice = change(_now.Voice) });
-        _voice.Use(_now.Voice);
+        _voice.Use(_now.Voice, Shown.ChangedAt);
     }
 
     private void Save(AppSettings settings)

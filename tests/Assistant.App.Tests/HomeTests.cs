@@ -68,6 +68,36 @@ public sealed class HomeTests() : PageTest("settings/01-home")
         Assert.Equal(starts, started);
     }
 
+    /// <summary>27 Dec 2026: they had been off for three days, and nothing on Home said so.</summary>
+    [Fact]
+    public void Home_says_that_longer_requests_are_off_and_turns_them_on()
+    {
+        var voice = new FakeVoice(VoiceState.Ready) { Models = FakeModels.AllByHand() };
+        Page((page, _) =>
+        {
+            Assert.False(SaysOff(page));
+            _live!.Shown.LongerRequests.IsOn = false;
+            Stage.Wait();
+            Assert.True(SaysOff(page));
+            Click(Called(page, "Turn on"));
+            Stage.Wait();
+            Assert.False(SaysOff(page));
+        }, voice, opened: (_, live) => _live = live);
+        Assert.Equal([(false, "the settings"), (true, "Home")], voice.Used.Zip(voice.ChangedBy, (s, by) => (s.LongerRequests, by)));
+        // Without its model it can't just be turned on: Features says how to get it.
+        Page((page, _) =>
+        {
+            _live!.Shown.LongerRequests.IsOn = false;
+            Stage.Wait();
+            Assert.DoesNotContain(Look.All<Button>(page), b => b.IsVisible && Equals(b.Content, "Turn on"));
+            Assert.Contains(Look.All<Button>(page), b => b.IsVisible && Equals(b.Content, "Features"));
+        }, new FakeVoice(VoiceState.Ready) { Models = new FakeModels(canDownload: false) }, opened: (_, live) => _live = live);
+    }
+
+    private static bool SaysOff(Assistant.App.Pages.SettingsPage page) => Look.All<SettingsRow>(page).Any(r => r is { Title: "Longer requests are off", IsVisible: true });
+
+    private LiveSettings? _live;
+
     [Fact]
     public void Its_buttons_open_the_parts_of_set_up() => Page((page, voice) =>
     {

@@ -7,6 +7,7 @@ using Assistant.App.Engine;
 using Assistant.App.Saved;
 using Assistant.Bar;
 using Assistant.Voice;
+using Assistant.Voice.Tests;
 
 namespace Assistant.RealRun;
 
@@ -49,7 +50,10 @@ internal static class Program
         var ear = Path.Combine(folder, "ear");
         if (Directory.Exists(ear)) Directory.Delete(ear, recursive: true);
         Directory.CreateDirectory(ear);
-        if (rows.Contains('g')) TypesByKeys();
+        if (rows.Contains('g')) Change(@"(?m)^(\s+paste:) true", "$1 false", "paste: false");
+        // It answers from the start; whether it is asked is what the row turns on and off.
+        using var model = rows.Contains('l') ? new StandInModel(Run.Steps) : null;
+        if (model is not null) Change(@"(?m)^(\s+openvino_endpoint:) \S+", $"$1 {model.Endpoint}", model.Endpoint);
         _app = new App.App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         // No camera, no model server, no sounds; and always the same at the start.
         var start = new AppSettings
@@ -74,7 +78,7 @@ internal static class Program
         live.StartInBackground();
         var tries = Task.Run(async () =>
         {
-            var run = new Run(voice, bar, window, hands, new Voices(Path.Combine(folder, "..", "clips"), ear), Path.Combine(folder, "results.tsv"), Say) { Other = rows.Contains('x') ? AnotherName(program) : null, Shots = Directory.CreateDirectory(Path.Combine(folder, "shots")).FullName };
+            var run = new Run(voice, bar, window, hands, new Voices(Path.Combine(folder, "..", "clips"), ear), Path.Combine(folder, "results.tsv"), Say) { Other = rows.Contains('x') ? AnotherName(program) : null, Shots = Directory.CreateDirectory(Path.Combine(folder, "shots")).FullName, Settings = file.Start.Voice };
             try
             {
                 await run.StartAsync();
@@ -111,13 +115,16 @@ internal static class Program
         lock (Clock) Console.WriteLine($"{Clock.Elapsed.TotalSeconds,6:0.0}  {text}");
     }
 
-    /// <summary>Longer text is pasted, so that there is nothing to stop. For row g it is typed key by key, as when the clipboard can't be used: in the copy of the settings that belongs to this program.</summary>
-    private static void TypesByKeys()
+    /// <summary>
+    /// Another setting in the copy of understand.yaml that belongs to this program, until it ends. Row g: longer text is pasted, so that there is nothing to
+    /// stop, and here it is typed key by key, as when the clipboard can't be used. Row l: where the language model is.
+    /// </summary>
+    private static void Change(string setting, string to, string isSoAlready)
     {
         var file = Path.Combine(AppContext.BaseDirectory, "data", "understand.yaml");
         var text = File.ReadAllText(file);
-        var changed = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^(\s+paste:) true", "$1 false");
-        if (changed == text && !text.Contains("paste: false")) throw new InvalidOperationException("understand.yaml has no paste: true.");
+        var changed = System.Text.RegularExpressions.Regex.Replace(text, setting, to);
+        if (changed == text && !text.Contains(isSoAlready)) throw new InvalidOperationException($"understand.yaml has no {setting}.");
         File.WriteAllText(file, changed);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => File.WriteAllText(file, text);
     }

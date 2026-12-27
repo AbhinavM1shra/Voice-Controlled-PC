@@ -235,7 +235,7 @@ while (!quit.Task.IsCompleted)
                 parts.Session.Post(() => parts.Session.ShowOcrAsync(arg));
                 break;
             case "slm":
-                if (arg is "on" or "off") engine.SetLongerRequests(arg == "on");
+                if (arg is "on" or "off") engine.SetLongerRequests(arg == "on", "the console");
                 engine.Print($"  Block 6b: {(parts.Pipeline.Escalation.Enabled ? "on" : "off (slm on)")}; model: {parts.Slm.Status()}" +
                     (parts.SlmServer is null ? "" : parts.SlmServer.HasExited ? "; the server this console started has stopped" : "; server started by this console"));
                 if (parts.Assist is OpenAiCompatibleAssist) _ = Task.Run(async () => engine.Print($"  Block 6b: {(await parts.Slm.TestAsync(TimeSpan.FromSeconds(30))).Line}"));

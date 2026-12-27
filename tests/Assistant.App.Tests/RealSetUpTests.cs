@@ -297,6 +297,30 @@ public sealed class RealSetUpTests : IDisposable
         }, Parts(windowsSays: "Windows has no PIN, face or fingerprint for you yet."), why: SetUpFor.SignIn);
     }
 
+    /// <summary>
+    /// 27 Dec 2026: nothing that the user has not chosen turns longer requests off. When the check has no result, they stay as they are; on the page with the
+    /// cards one click takes the tick away, and then the card says what that means. Who changed it goes along for the log.
+    /// </summary>
+    [Fact]
+    public void Only_a_choice_turns_longer_requests_off() => SetUp((view, model, voice) =>
+    {
+        model.Show("set-up/04-checking-your-pc");
+        At(model, "05-pc-check-done");
+        Click(Called(view, "Choose features"));
+        At(model, "06-choose-features");
+        Stage.Wait();
+        Assert.Contains("“Tell Rahul I’m running late” in one go", Shown(view));
+        model.LongerRequests.IsOn = false;
+        Stage.Wait();
+        Assert.Contains("Off: only short commands will work", Shown(view));
+        Assert.Equal((false, "set-up/06-choose-features"), (voice.Used[^1].LongerRequests, voice.ChangedBy[^1]));
+        model.LongerRequests.IsOn = true;
+        // The check is running again, so there is no result: "Use recommended" must not take that for "it can't".
+        typeof(RealSetUp).GetField("_pc", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, null);
+        typeof(RealSetUp).GetMethod("ChooseRecommended", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(model, null);
+        Assert.True(model.LongerRequests.IsOn);
+    }, Parts(Good));
+
     [Fact]
     public void What_this_PC_cannot_do_is_off_and_says_why()
     {

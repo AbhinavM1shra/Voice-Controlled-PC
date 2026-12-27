@@ -1099,6 +1099,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
             string? notAsked = null;
             if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
             if (notAsked is not null) notAskedWhy.Add(notAsked);
+            if (notAsked is SlmEscalation.NotAskedOff or SlmEscalation.NotAskedNoModel && Options.Act && _pipeline.Escalation.IsForTheModel(decision, intent, speech))
+                _bar?.Missed(speech.UtteranceId, notAsked == SlmEscalation.NotAskedOff ? Bar.LongerRequests.Off : Longer() == Bar.LongerRequests.GettingReady ? Bar.LongerRequests.GettingReady : Bar.LongerRequests.DontWork);
             foreach (var line in BlockLines.Part2(decision, intent, notAsked)) Print(line);
             if (Options.Json)
             {
@@ -1595,12 +1597,18 @@ public sealed partial class VoiceSession : IAsyncDisposable
         return drained;
     }
 
+    /// <summary>Whether longer requests work now, and why not.</summary>
+    public Func<Bar.LongerRequests> Longer { get; set; } = () => Bar.LongerRequests.DontWork;
+
+    private bool _modelHasAnswered;
+
     /// <summary>Block 6b's model started or stopped answering: say so on the bar too (third field run, 10 Dec: it stopped, and only the console said so).</summary>
     public void ModelChanged(bool up)
     {
         _bar?.Notice(Volatile.Read(ref _lastUtteranceId), up
-            ? "The language model is answering again: longer commands work."
+            ? _modelHasAnswered ? "The language model is answering again: longer commands work." : "Longer requests are ready."
             : "The language model stopped answering: only exact commands work until it is back.", warning: !up);
+        _modelHasAnswered |= up;
         if (!up) _bar?.Fact(now => new Bar.OnlyShortCommands(now));
     }
 

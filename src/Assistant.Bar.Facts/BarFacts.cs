@@ -127,6 +127,9 @@ public sealed record Did(TimeSpan Time, long UtteranceId, DidKind Kind, string W
     /// <summary>"Scratch that" would take it away again.</summary>
     public bool CanUndo { get; init; }
 
+    /// <summary>The words may be a longer request, and these don't work now: that is why it was not understood.</summary>
+    public LongerRequests Longer { get; init; }
+
     /// <summary>The bar shows it in another way, such as the numbers on the screen. It is only for the list of what was heard.</summary>
     public bool IsQuiet { get; init; }
 }
@@ -208,6 +211,25 @@ public sealed record WhichOne(TimeSpan Time, long UtteranceId, string Question) 
     /// <summary>Where they are.</summary>
     public IReadOnlyList<OnScreen> Places { get; init; } = [];
 }
+
+/// <summary>How the language model is, which longer requests need.</summary>
+public enum LongerRequests
+{
+    /// <summary>It answers; or nothing is known about it yet, and then nothing is said.</summary>
+    Work,
+
+    /// <summary>The user has turned them off.</summary>
+    Off,
+
+    /// <summary>The model is being loaded, which takes about half a minute.</summary>
+    GettingReady,
+
+    /// <summary>They are on, and nothing answers: the model has stopped, or it is not on this PC.</summary>
+    DontWork,
+}
+
+/// <summary>Longer requests work, or why they don't. It lasts until the next one.</summary>
+public sealed record LongerRequestsAre(TimeSpan Time, LongerRequests Now) : BarFact(Time);
 
 /// <summary>The language model gives no answer, so only the short commands work.</summary>
 public sealed record OnlyShortCommands(TimeSpan Time) : BarFact(Time);

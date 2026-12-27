@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Assistant.App\Assistant.App.csproj" />
+    <Compile Include="..\Assistant.Voice.Tests\Support\StandInModel.cs" Link="StandInModel.cs" />
     <!-- Only built with it: it starts it as a program of its own. -->
     <ProjectReference Include="..\Assistant.TestWindow\Assistant.TestWindow.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

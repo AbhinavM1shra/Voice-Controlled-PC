@@ -30,7 +30,7 @@ internal sealed class HomeViewModel : Observable
             var ours = Dispatcher.CurrentDispatcher;
             models.Changed += () => ours.BeginInvoke(() =>
             {
-                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton), nameof(CanSetUpFace), nameof(FaceWhyOff), nameof(NeedsFolder)]) Changed(name);
+                foreach (var name in (string[])[nameof(HasDownload), nameof(DownloadTitle), nameof(Download), nameof(DownloadPercent), nameof(DownloadButton), nameof(CanSetUpFace), nameof(FaceWhyOff), nameof(NeedsFolder), nameof(CanTurnLongerOn), nameof(CanNotTurnLongerOn)]) Changed(name);
             });
             PauseOrGoOn = new RelayCommand(() =>
             {
@@ -49,7 +49,13 @@ internal sealed class HomeViewModel : Observable
             setUp.Profile.Changed += () => window.BeginInvoke(() => Changed(""));
         }
         live.ProblemChanged += () => Changed("");
-        foreach (var each in (Setting[])[live.Shown.Dictation, live.Shown.StartInTextBoxes]) each.PropertyChanged += (_, _) => Changed("");
+        TurnLongerOn = new RelayCommand(() =>
+        {
+            live.Shown.ChangedAt = "Home";
+            live.Shown.LongerRequests.IsOn = true;
+            live.Shown.ChangedAt = ConnectedSettings.InSettings;
+        });
+        foreach (var each in (Setting[])[live.Shown.Dictation, live.Shown.StartInTextBoxes, live.Shown.LongerRequests]) each.PropertyChanged += (_, _) => Changed("");
         // The window can stay open the whole day.
         new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => Changed(nameof(Greeting)), Dispatcher.CurrentDispatcher).Start();
     }
@@ -69,6 +75,17 @@ internal sealed class HomeViewModel : Observable
 
     /// <summary>Set-up was closed before its end.</summary>
     public bool NeedsSetUp => _setUp is { Progress.IsFinished: false };
+
+    /// <summary>Only short commands are understood, because the user, or set-up, has turned the rest off (27 Dec 2026).</summary>
+    public bool IsLongerOff => _live?.Shown.LongerRequests.IsOn == false;
+
+    /// <summary>Their model is on this PC. Otherwise the page Features says how to get it, or why this PC can't have it.</summary>
+    public bool CanTurnLongerOn => _models?.Of(ModelOf.LongerRequests).IsHere == true || _models?.Of(ModelOf.LongerRequestsSmaller).IsHere == true;
+
+    public bool CanNotTurnLongerOn => !CanTurnLongerOn;
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? TurnLongerOn { get; }
 
     /// <summary>What went wrong with the settings or with the folder that was picked, if anything did.</summary>
     public string? Problem => _live?.Problem ?? (_folderSays.Length > 0 ? _folderSays : null);

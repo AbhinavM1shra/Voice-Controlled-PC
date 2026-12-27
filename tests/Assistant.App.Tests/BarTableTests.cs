@@ -53,6 +53,31 @@ public class BarTableTests
         }
     });
 
+    /// <summary>27 Dec 2026: for two hours of a test longer requests were off, and the bar only said that it was not a command.</summary>
+    [Theory]
+    [InlineData(LongerRequests.Off, "Longer requests are off. Turn them on in Features", true)]
+    [InlineData(LongerRequests.GettingReady, "Longer requests are getting ready. Say it again in a moment", false)]
+    [InlineData(LongerRequests.DontWork, "Longer requests don’t work now: their model doesn’t answer", false)]
+    [InlineData(LongerRequests.Work, "Say “type that” to type it", false)]
+    public void What_only_the_model_would_understand_says_why_it_was_not_asked(LongerRequests longer, string small, bool hasButton)
+    {
+        var look = BarTable.Look(Ready, new BarFacts { News = new Did(T0, 1, DidKind.NotACommand, "That’s not a command") { Name = "make it bolder", Why = "Say “type that” to type it", Longer = longer } });
+        Assert.Equal((small, hasButton), (look.Small, look.Button is { Does: BarAct.Add }));
+        Assert.StartsWith("“make it bolder” is not a", look.Title);
+    }
+
+    /// <summary>The model takes half a minute to load: as long as that is so the bar says it, wherever it would say how to begin.</summary>
+    [Fact]
+    public void While_the_model_loads_the_bar_says_so()
+    {
+        var memory = new BarMemory();
+        memory.Apply(new LongerRequestsAre(T0, LongerRequests.GettingReady), T0);
+        Assert.Contains("Longer requests are getting ready", BarTable.Look(Ready, memory.Now).Small);
+        Assert.Contains("Longer requests are getting ready", BarTable.Look(Ready with { Mic = MicState.Listening, HandsFree = true }, memory.Now).Small);
+        memory.Apply(new LongerRequestsAre(T0, LongerRequests.Work), T0);
+        Assert.DoesNotContain("Longer requests", BarTable.Look(Ready, memory.Now).Small);
+    }
+
     private static List<(string, bool, List<LayoutItem>)> Read()
     {
         var all = new List<(string, bool, List<LayoutItem>)>();

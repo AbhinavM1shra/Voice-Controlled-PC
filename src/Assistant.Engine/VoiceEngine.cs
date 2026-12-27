@@ -240,6 +240,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
                 handsFree = _options.HandsFree;
                 ApplySwitches();
                 State = EngineState.Ready;
+                LogLongerRequests(_longerRequests, "the start");
             }
             // Switched while it started.
             if (handsFree != with.HandsFree) parts?.Speech.SetHandsFree(handsFree);
@@ -339,13 +340,17 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
 
     /// <summary>
     /// Ask the language model about what the grammar does not know (Block 6b), or not. With <see cref="VoiceOptions.ModelServerWhenWanted"/>
-    /// the first "on" also starts the model server; "off" leaves it running.
+    /// the first "on" also starts the model server; "off" leaves it running. Each start and each change is a line in the log
+    /// (27 Dec 2026: they had been off for three days, and nothing said since when or why).
     /// </summary>
-    public void SetLongerRequests(bool on)
+    /// <param name="by">What has changed it, for the log: "the page settings/03-features".</param>
+    public void SetLongerRequests(bool on, string by = "")
     {
         LateModelServer? late;
         lock (_gate)
         {
+            // Before the start it is only what the start begins with.
+            if (on != _longerRequests && State != EngineState.NotStarted) LogLongerRequests(on, by.Length > 0 ? by : "not known");
             _longerRequests = on;
             ApplySwitches();
             late = _parts?.LateModelServer;
@@ -608,9 +613,17 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         }
     }
 
+    private void LogLongerRequests(bool on, string by)
+    {
+        // It opens the file only for this line, so it needs nothing that is stopped with the engine.
+        using var log = new VoiceLog(_options.LogPath, logWords: false);
+        log.Write(VoiceLog.LongerRequestsEntry(on, by));
+    }
+
     private void ApplySwitches()
     {
         if (_parts is not { } parts) return;
+        parts.Longer.Switch(_longerRequests);
         parts.Session.Options = parts.Session.Options with { Act = _options.Act, Json = _options.Json };
         parts.Pipeline.Escalation.Enabled = _longerRequests;
     }
