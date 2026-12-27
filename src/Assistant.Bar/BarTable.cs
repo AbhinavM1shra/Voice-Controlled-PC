@@ -84,6 +84,7 @@ public static class BarTable
         : s.Mode == RecognitionMode.Dictation ? f.App.Length > 0 ? $"Your words will be typed in {f.App}" : "Your words will be typed"
         : s.TalkKeyHeld ? "Let go when you finish"
         : f.Longer == LongerRequests.GettingReady ? LoadsTheModel
+        : f.Camera is { IsOn: false } && !speaks ? CameraIsOff
         : $"Hands-free is on. Tap {f.TalkKey} twice to stop", BarSign.Listening, "Icon.Mic") { HasLevel = true };
 
     // ---- What has just happened ----------------------------------------------------------------------------------
@@ -155,8 +156,11 @@ public static class BarTable
         _ when s.Spelling is { } spelled => Info(spelled.Length > 0 && !f.IsSecret ? $"Spelled so far: {spelled}" : "Spelling", "Say letters or digits, then “done”"),
         MicState.Listening => Listening(s, f, speaks: false),
         _ when f.Camera is { IsOn: true, Points: true } camera => Info("Pointing is on", camera.Click.Length > 0 ? $"{camera.Click} or say “click this”" : "Say “click this” to click"),
-        _ => new("Ready", f.Longer == LongerRequests.GettingReady ? LoadsTheModel : over ? $"Hold {f.TalkKey} and speak" : $"Hold {f.TalkKey} and speak. Tap it twice for hands-free", BarSign.Ready, "Icon.Mic"),
+        _ => new("Ready", f.Longer == LongerRequests.GettingReady ? LoadsTheModel : f.Camera is { IsOn: false } ? CameraIsOff : over ? $"Hold {f.TalkKey} and speak" : $"Hold {f.TalkKey} and speak. Tap it twice for hands-free", BarSign.Ready, "Icon.Mic"),
     };
+
+    /// <summary>It was on, so face, head and hands do nothing now. 27 Dec 2026: for six minutes nobody knew.</summary>
+    private const string CameraIsOff = "The camera is off. Say “camera on”";
 
     /// <summary>For about half a minute after the start, or after they were turned on.</summary>
     private const string LoadsTheModel = "Longer requests are getting ready. Short ones work";

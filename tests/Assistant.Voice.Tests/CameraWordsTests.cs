@@ -2,6 +2,7 @@ using Assistant.Contracts;
 using Assistant.Understand;
 using Assistant.Understand.Commands;
 using Assistant.Vision;
+using Assistant.Voice.Tests.Support;
 
 namespace Assistant.Voice.Tests;
 
@@ -35,13 +36,47 @@ public sealed class CameraWordsTests
     public void Nearly_right_words_turn_the_pointer_off_while_it_is_on(string heard)
     {
         Assert.Equal(new CameraWords.Heard(VisionCommand.PointerOff, true), Of(heard));
-        Assert.Null(Of(heard, isOn: false));
+        // Off already: most likely it was "pointer on". It is not turned on by a guess, and the bar says the words for it (27 Dec 2026).
+        Assert.Equal(new CameraWords.Heard(VisionCommand.PointerOff, true, IsOff: true), Of(heard, isOn: false));
         Assert.Null(Of(heard, isCommand: true));
         Assert.Null(Of(heard, mode: Mode.Sleep));
         Assert.Null(CameraWords.Of(heard, Phrases, null, Mode.Command, () => false));
         // Only as the whole sentence.
         Assert.Null(Of($"The {heard}"));
         Assert.Null(Of($"{heard.TrimEnd('.')} view."));
+    }
+
+    /// <summary>27 Dec 2026, 16:49:17: "camera of" at 0.36 turned the camera off, for more than six minutes.</summary>
+    [Theory]
+    [InlineData(VisionCommand.CameraOff, true, 0.361, "Ask")]
+    [InlineData(VisionCommand.CameraOff, true, 0.847, "DoIt")]
+    [InlineData(VisionCommand.CameraOff, true, 0.2, "Nothing")]
+    [InlineData(VisionCommand.CameraOff, false, 0.5, "DoIt")] // in exactly these words
+    [InlineData(VisionCommand.CameraOff, false, 0.4, "Ask")]
+    [InlineData(VisionCommand.GesturesOff, true, 0.55, "Ask")]
+    [InlineData(VisionCommand.PointerOff, true, 0.566, "DoIt")] // 16:48:23, and it was meant
+    [InlineData(VisionCommand.PointerOff, true, 0.4, "Ask")]
+    [InlineData(VisionCommand.PointerOff, false, 0.35, "DoIt")]
+    [InlineData(VisionCommand.CameraOn, false, 0.35, "DoIt")]
+    public void What_is_not_clear_asks_first(VisionCommand command, bool near, double confidence, string then) =>
+        Assert.Equal(then, CameraWords.WhatThen(new CameraWords.Heard(command, near), confidence, 0.60).ToString());
+
+    [Fact]
+    public void The_question_is_one_for_block_9_in_plain_words()
+    {
+        var intent = CameraWords.Ask(Fixtures.Speech("Camera of.", 0.36), VisionCommand.CameraOff, 7, 900, 5000);
+        ContractSchema.AssertValid(intent);
+        Assert.Equal(new Assistant.Act.Safety.GateVerdict(Assistant.Act.Safety.GateDecision.Ask, Assistant.Act.Safety.GateReasons.Confidence), new Assistant.Act.Safety.SafetyGate().Judge(intent));
+        foreach (var off in VisionPhrases.TurnOff)
+        {
+            Assert.Equal(CameraWords.Title(VisionPhrases.Wire(off)), BarFeed.Title(CameraWords.Ask(Fixtures.Speech("x", 0.4), off, 7, 900, 5000)));
+            // What the bar says to say is really a command.
+            var words = CameraWords.SayInstead(off);
+            var say = words[(words.IndexOf('“') + 1)..words.IndexOf('”')];
+            Assert.Equal(VisionPhrases.Wire(off).Replace("_off", "_on", StringComparison.Ordinal), VisionPhrases.Wire(Phrases.Match(say)!.Value));
+        }
+        Assert.Equal(4, VisionPhrases.TurnOff.Select(o => CameraWords.Title(VisionPhrases.Wire(o))).Distinct().Count());
+        Assert.Equal(4, VisionPhrases.TurnOff.Select(o => CameraWords.Did(VisionPhrases.Wire(o))).Distinct().Count());
     }
 
     [Fact]

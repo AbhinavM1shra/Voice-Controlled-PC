@@ -56,6 +56,26 @@ public class QuitHostTests
         Assert.Empty(asked);
     }
 
+    /// <summary>27 Dec 2026: the camera goes off after a yes, and only then.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_camera_goes_off_after_a_yes(bool yes)
+    {
+        var fake = new FakePlatform();
+        var platform = fake.Platform;
+        var turned = new List<string>();
+        platform.Switches.Turn = name => { turned.Add(name); return true; };
+        using var executor = new TestExecutor(HandlerSet.Create(platform));
+        var asked = await executor.Executor.Run(Intents.Command(IntentAction.SetMode, confidence: 0.95, args: new JsonObject { [SafetyGate.HostSwitchArg] = "camera_off" }) with { Target = null }).WaitAsync(Wait);
+        Assert.Equal((ActionStatus.NeedsConfirm, 0), (asked.Status, turned.Count));
+        if (yes) Assert.Equal(ActionStatus.Done, (await executor.Executor.Confirm()!.WaitAsync(Wait)).Status);
+        else Assert.Equal(ActionStatus.Dropped, executor.Executor.Reject()!.Status);
+        Assert.Equal(yes ? ["camera_off"] : [], turned);
+        // Any other mode is as before, and asks nothing.
+        Assert.Equal(ActionStatus.Done, (await executor.Executor.Run(Intents.Command(IntentAction.SetMode, confidence: 0.95, args: new JsonObject { ["mode"] = "dictation" }) with { Target = null }).WaitAsync(Wait)).Status);
+    }
+
     [Fact]
     public async Task A_program_that_cannot_be_asked_says_so()
     {

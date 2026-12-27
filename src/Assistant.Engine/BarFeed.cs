@@ -193,6 +193,7 @@ public sealed partial class BarFeed(AppClock clock)
     {
         if (intent.Kind == IntentKind.Dictation || intent.Action == IntentAction.TypeText) return $"Type “{Shorten(Arg(intent, "text") ?? "")}”";
         if (Assistant.Act.Safety.SafetyGate.IsQuitHost(intent)) return $"Quit {Arg(intent, "app")}";
+        if (Assistant.Act.Safety.SafetyGate.HostSwitch(intent) is { } turns) return CameraWords.Title(turns);
         if (FormatOrListTitle(intent) is { } own) return own; // their target is just the focused field
         var name = intent.Target?.Name ?? Capitalise(Arg(intent, "app"));
         var verb = intent.Action switch

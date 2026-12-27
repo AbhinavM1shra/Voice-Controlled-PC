@@ -64,6 +64,16 @@ public sealed class InternalHandler : IActionHandler
     }
 }
 
+/// <summary>A set_mode that turns the camera or something of it off, after a yes (27 Dec 2026). Any other one goes on as before.</summary>
+public sealed class HostSwitchHandler(ActPlatform platform, IActionHandler other) : IActionHandler
+{
+    public Task<ActOutcome> ExecuteAsync(ActContext context, CancellationToken cancel)
+    {
+        if (Safety.SafetyGate.HostSwitch(context.Intent) is not { } command) return other.ExecuteAsync(context, cancel);
+        return Task.FromResult(platform.Switches.Turn?.Invoke(command) == true ? ActOutcome.Done(ExecMethod.Internal, null) : ActOutcome.Failed(ActionErrors.NotChanged, Say.Name(SayKeys.FailedNotChanged, command.Replace('_', ' '))));
+    }
+}
+
 /// <summary>The dispatch table: which handler runs each intent action.</summary>
 public static class HandlerSet
 {
@@ -122,6 +132,7 @@ public static class HandlerSet
         var pointer = new PointerHandler(platform);
         foreach (var action in PointerHandler.Actions) set[action] = pointer;
         set[IntentAction.Describe] = new DescribeHandler();
+        set[IntentAction.SetMode] = new HostSwitchHandler(platform, set[IntentAction.SetMode]);
         set[IntentAction.CloseWindow] = new QuitHostHandler(platform, new PointedCloseHandler(platform, set[IntentAction.CloseWindow]));
         return set;
     }

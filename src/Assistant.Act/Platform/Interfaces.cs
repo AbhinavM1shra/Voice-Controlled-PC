@@ -385,6 +385,13 @@ public interface IPointer
     IReadOnlyList<int>? VisibleRect(nint window) => WindowRect(window);
 }
 
+/// <summary>The camera's own commands, for a question of Block 9 (27 Dec 2026). They are done outside of Block 10, which knows nothing of a camera.</summary>
+public sealed class HostSwitches
+{
+    /// <summary>Does the command with this name, such as "camera_off". False: it could not.</summary>
+    public Func<string, bool>? Turn { get; set; }
+}
+
 /// <summary>Everything a handler may touch.</summary>
 public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput Input, IAppLauncher Launcher, ActTimings Timings)
 {
@@ -409,6 +416,9 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
 
     /// <summary>The program all this runs in, when its own windows can be used by voice; null in the voice console.</summary>
     public HostProgram? Host { get; init; }
+
+    /// <summary>What the program around this can turn off itself, after a yes: the camera, pointing.</summary>
+    public HostSwitches Switches { get; init; } = new();
 
     /// <summary>The foreground window as an element, or null.</summary>
     public IUiElement? ForegroundWindow()

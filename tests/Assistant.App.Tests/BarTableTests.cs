@@ -66,6 +66,22 @@ public class BarTableTests
         Assert.StartsWith("“make it bolder” is not a", look.Title);
     }
 
+    /// <summary>27 Dec 2026: the camera was off for six minutes, and the bar looked as always.</summary>
+    [Fact]
+    public void While_the_camera_is_off_the_bar_says_so()
+    {
+        var memory = new BarMemory();
+        Assert.DoesNotContain("camera", BarTable.Look(Ready, memory.Now).Small); // it was never on: then nobody misses it
+        memory.Apply(new CameraIs(T0, IsOn: true, Gestures: true, Points: false, TwoPeople: false), T0);
+        Assert.DoesNotContain("The camera is off", BarTable.Look(Ready, memory.Now).Small);
+        memory.Apply(new CameraIs(T0, IsOn: false, Gestures: false, Points: false, TwoPeople: false), T0);
+        Assert.Equal("The camera is off. Say “camera on”", BarTable.Look(Ready, memory.Now).Small);
+        Assert.Equal("The camera is off. Say “camera on”", BarTable.Look(Ready with { Mic = MicState.Listening, HandsFree = true }, memory.Now).Small);
+        // Another start, for example because face and hands were turned off in the settings.
+        memory.Restart();
+        Assert.DoesNotContain("camera", BarTable.Look(Ready, memory.Now).Small);
+    }
+
     /// <summary>The model takes half a minute to load: as long as that is so the bar says it, wherever it would say how to begin.</summary>
     [Fact]
     public void While_the_model_loads_the_bar_says_so()

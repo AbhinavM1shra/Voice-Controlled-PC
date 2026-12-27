@@ -191,6 +191,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 catch (IOException) { } // the log is a development aid
             }
         };
+        if (vision is not null) windows.Platform.Switches.Turn = wire => Assistant.Vision.VisionPhrases.TurnOff.Where(c => Assistant.Vision.VisionPhrases.Wire(c) == wire).Select(c => !vision.Command(c, "voice, after a yes: " + wire).Warning).FirstOrDefault();
         pipeline.NumbersShown = () => _windows.Platform.Overlay is { IsShown: true, GridShown: false };
         pipeline.Escalation.NotAsked += (intent, why) => _notAsked[intent.IntentId] = why;
         pipeline.Escalation.Asked += (utteranceId, question) =>
@@ -1007,7 +1008,9 @@ public sealed partial class VoiceSession : IAsyncDisposable
         if (CameraWords.Of(speech.Text, _visionPhrases, _vision is { } lane ? lane.IsOn : null, _mode.Current, () => _pipeline.IsCommand(speech, _lastFull ?? _screen.CaptureFocus())) is { } forTheCamera)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
-            VisionCommandHeard(speech, forTheCamera.Command, times, forTheCamera.IsNear);
+            if (_vision is null || !forTheCamera.IsOff && CameraWords.WhatThen(forTheCamera, speech.Confidence, _data.Config.Thresholds.Confident) == CameraWords.Then.DoIt)
+                VisionCommandHeard(speech, forTheCamera.Command, times, forTheCamera.IsNear);
+            else await UnsureCameraWordsAsync(speech, forTheCamera, times).ConfigureAwait(false);
             return;
         }
 
@@ -1386,6 +1389,45 @@ public sealed partial class VoiceSession : IAsyncDisposable
         times.ActionDoneMs = _clock.NowMs;
         _log.Write(VoiceLog.Entry(speech, [(decision, intent)], [result], times, Options.LogWords));
         Remember(speech, [(decision, intent)], snapshot);
+    }
+
+    /// <summary>
+    /// Words for the camera that were not clear (27 Dec 2026): Block 9 asks, or nothing is done. Or what they turn off is off already: then it says how to
+    /// turn it on, and does not guess.
+    /// </summary>
+    private async Task UnsureCameraWordsAsync(SpeechResult speech, CameraWords.Heard heard, UtteranceTimes times)
+    {
+        var id = Assistant.Vision.VisionPhrases.Wire(heard.Command);
+        var then = heard.IsOff ? CameraWords.Then.Nothing : CameraWords.WhatThen(heard, speech.Confidence, _data.Config.Thresholds.Confident);
+        List<ActionResult> actions = [];
+        if (then == CameraWords.Then.Ask)
+        {
+            var intent = CameraWords.Ask(speech, heard.Command, _bus.NextId(), CaptureSafely().SnapshotId, _clock.NowMs);
+            times.IntentMs = _clock.NowMs;
+            Print(string.Create(CultureInfo.InvariantCulture, $"  Vision: probably {id}, at {speech.Confidence:0.00}: asking first"));
+            var result = await _bus.Publish(intent).ConfigureAwait(false);
+            Settle(result);
+            Report(result);
+            actions.Add(result);
+        }
+        else if (heard.IsOff)
+        {
+            var words = CameraWords.SayInstead(heard.Command);
+            Print($"  Vision: probably {id}, and it is off already. {words}");
+            _bar?.Notice(speech.UtteranceId, words);
+        }
+        else
+        {
+            Print(string.Create(CultureInfo.InvariantCulture, $"  Vision: probably {id}, at {speech.Confidence:0.00}: too unsure, so nothing was done"));
+            _bar?.Fact(now => new Bar.Did(now, speech.UtteranceId, Bar.DidKind.NotHeard, "Didn’t catch that"));
+        }
+        times.ActionDoneMs = _clock.NowMs;
+        var entry = VoiceLog.Entry(speech, [], actions, times, Options.LogWords);
+        entry["vision_command"] = id;
+        if (heard.IsNear) entry["near_match"] = true;
+        entry["not_done"] = heard.IsOff ? "it is off already" : then == CameraWords.Then.Ask ? "asked first" : "too unsure";
+        _log.Write(entry);
+        Remember(speech, [], null, then == CameraWords.Then.Ask ? "Asked first" : null);
     }
 
     /// <summary>

@@ -96,7 +96,7 @@ public sealed class BarMemory
     /// <summary>Another start: what the last engine said is not true of the next. Only the camera is on until it says that it is off.</summary>
     public void Restart()
     {
-        Now = new BarFacts { AppName = Now.AppName, Phase = Now.Phase, Why = Now.Why, TalkKey = Now.TalkKey, Lines = [.. Now.Lines.Select(l => l with { Id = 0 })], Camera = Now.Camera };
+        Now = new BarFacts { AppName = Now.AppName, Phase = Now.Phase, Why = Now.Why, TalkKey = Now.TalkKey, Lines = [.. Now.Lines.Select(l => l with { Id = 0 })], Camera = Now.Camera is { IsOn: true } ? Now.Camera : null };
         (_busySince, _reply, _asleep) = (null, null, false);
     }
 

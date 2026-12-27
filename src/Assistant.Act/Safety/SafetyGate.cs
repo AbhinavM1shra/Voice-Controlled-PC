@@ -169,6 +169,7 @@ public sealed class SafetyGate
     {
         if (intent.Kind != IntentKind.Command) return null;
         if (IsQuitHost(intent)) return GateReasons.QuitHost;
+        if (HostSwitch(intent) is not null) return GateReasons.Confidence; // it is only made when the words were not clear
         if (IsTypeOrDo(intent)) return GateReasons.TypeOrDo;
         if (intent.Args[NearHeardArg] is not null) return GateReasons.NearCommand;
         if (intent.Action == IntentAction.TypeText && IsFlag(intent, ConfirmTextArg)) return GateReasons.WrittenText;
@@ -227,6 +228,12 @@ public sealed class SafetyGate
     public const string QuitHostArg = "quit_host";
 
     public static bool IsQuitHost(Intent intent) => intent.Action == IntentAction.CloseWindow && IsFlag(intent, QuitHostArg);
+
+    /// <summary>The intent arg on a set_mode that turns something of the camera off: its name in gestures.yaml, "camera_off". It always asks.</summary>
+    public const string HostSwitchArg = "host_switch";
+
+    public static string? HostSwitch(Intent intent) =>
+        intent.Action == IntentAction.SetMode && intent.Args[HostSwitchArg] is JsonValue v && v.TryGetValue<string>(out var command) && command.Length > 0 ? command : null;
 
     private static bool IsFlag(Intent intent, string arg) => intent.Args[arg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 

@@ -83,6 +83,7 @@ public static class ActivityWords
             IntentAction.PressKeys => "Pressed" + BarFeed.Title(intent)["Press".Length..],
             IntentAction.Stop => "Stopped",
             IntentAction.PauseListening => "Paused",
+            IntentAction.SetMode when Assistant.Act.Safety.SafetyGate.HostSwitch(intent) is { } turned => CameraWords.Did(turned),
             IntentAction.SetMode => Arg(intent, "mode") switch
             {
                 "sleep" => "Paused",
