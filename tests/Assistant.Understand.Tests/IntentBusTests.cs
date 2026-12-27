@@ -260,8 +260,9 @@ public class IntentBusTests
         bus.Dispose();
         var late = await bus.Publish(Make(0)).WaitAsync(Wait);
 
-        Assert.Equal(50, runner.Calls.Count);
+        // The results first: Dispose waits a second at most, and on a busy PC the bus may only begin after it.
         Assert.All(await Task.WhenAll(inLine).WaitAsync(Wait), r => Assert.Equal(ActionStatus.Done, r.Status));
+        Assert.Equal(50, runner.Calls.Count);
         Assert.Equal(ActionStatus.Cancelled, late.Status);
         Assert.Equal(51, late.IntentId);
         ContractSchema.AssertValid(late);
