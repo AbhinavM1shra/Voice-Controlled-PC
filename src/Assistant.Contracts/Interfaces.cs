@@ -62,6 +62,12 @@ public interface IIntentRunner
     /// without it keeps the question's first time limit.
     /// </summary>
     bool AskAgain() => false;
+
+    /// <summary>
+    /// 27 Dec 2026: what runs now has done its work and only looks what came of it, and nothing waits behind it: there is nothing left that a stop could
+    /// stop. Optional.
+    /// </summary>
+    bool HasActed => false;
 }
 
 /// <summary>

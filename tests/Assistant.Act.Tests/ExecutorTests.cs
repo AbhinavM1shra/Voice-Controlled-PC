@@ -359,6 +359,32 @@ public class ExecutorTests
         Assert.Equal(TimeSpan.FromSeconds(10), options.ConfirmWindow);
     }
 
+    /// <summary>27 Dec 2026, 16:47:39: "click this" opened set-up, the user went on with the mouse, and the result was "cancelled by stop".</summary>
+    [Fact]
+    public async Task What_was_done_already_is_not_called_cancelled()
+    {
+        var (began, acted) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var handler = new FakeHandler(async (context, cancel) =>
+        {
+            began.SetResult();
+            await acted.Task;
+            context.Acted = ActOutcome.Done(ExecMethod.UiAutomation, Say.Name(SayKeys.InvokeDone, "Set up again"));
+            await Task.Delay(Timeout.Infinite, cancel); // it looks what came of it
+            return ActOutcome.Done(ExecMethod.UiAutomation, null);
+        });
+        using var t = new TestExecutor(new Dictionary<IntentAction, IActionHandler> { [IntentAction.Invoke] = handler });
+        var click = t.Executor.Run(Intents.Command(IntentAction.Invoke, target: Intents.Send));
+        await began.Task;
+        Assert.False(t.Executor.HasActed); // until then a stop still helps
+        acted.SetResult();
+        for (var i = 0; !t.Executor.HasActed && i < 500; i++) await Task.Delay(10);
+        Assert.True(t.Executor.HasActed);
+        var stop = await t.Executor.Run(Intents.Command(IntentAction.Stop));
+        var result = await click.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal((ActionStatus.Done, SayKeys.InvokeDone, 0), (result.Status, result.Say!.Key, stop.Say!.Args["cancelled"]!.GetValue<int>()));
+        Assert.Contains("done already", string.Join(' ', t.LogLines));
+    }
+
     [Fact]
     public void Type_text_gets_40_ms_more_per_character()
     {

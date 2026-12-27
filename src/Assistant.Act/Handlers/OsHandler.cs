@@ -26,6 +26,7 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         if (preFlight && await new PreFlight(Platform).CheckAsync(context, cancel).ConfigureAwait(false) is { } blocked) return blocked;
         var outcome = await ActAsync(context, cancel).ConfigureAwait(false);
         // Phase 4: a step that says done but did not check itself is checked now.
+        if (outcome is { Status: ActionStatus.Done, Verified: null }) context.Acted = outcome;
         if (outcome is { Status: ActionStatus.Done, Verified: null }) outcome = await AfterCheckAsync(context, outcome, cancel).ConfigureAwait(false);
         if (ChangesApp(context.Intent.Action) && outcome.Status is ActionStatus.Done or ActionStatus.Already)
         {

@@ -85,6 +85,9 @@ public sealed class IntentBus : IDisposable
     /// <summary>17 Dec 2026: an unclear answer: Block 9's question gets its whole time again. False when nothing is waiting.</summary>
     public bool AskAgain() => _runner.AskAgain();
 
+    /// <summary>27 Dec 2026: what runs has done its work, and nothing waits behind it: a stop would stop nothing.</summary>
+    public bool HasActed => _runner.HasActed;
+
     /// <summary>Stops taking intents; the ones already in line still go to Block 9.</summary>
     public void Dispose()
     {

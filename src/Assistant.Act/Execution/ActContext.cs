@@ -83,6 +83,14 @@ public sealed class ActContext(Intent intent, ScreenSnapshot? screen, TimeProvid
     /// <summary>What <see cref="LastChange"/> is afterwards: a handler has changed a text and knows how that is taken back.</summary>
     public OwnChange? Change { get; set; }
 
+    /// <summary>
+    /// Set as soon as the action has really been done, while the handler still looks what came of it: this is its result when it is stopped then. 27 Dec 2026:
+    /// "click this" opened a window, the user reached for the mouse, and it was logged as cancelled.
+    /// </summary>
+    public ActOutcome? Acted { get => Volatile.Read(ref _acted); set => Volatile.Write(ref _acted, value); }
+
+    private ActOutcome? _acted;
+
     /// <summary>Phase 4: what a handler kept while acting for its after-check (the field and its text before typing, the window opened, ...).</summary>
     public object? CheckState { get; set; }
 

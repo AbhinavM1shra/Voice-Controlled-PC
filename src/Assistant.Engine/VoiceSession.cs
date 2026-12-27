@@ -584,6 +584,9 @@ public sealed partial class VoiceSession : IAsyncDisposable
 
     private int _personMoved;
 
+    /// <summary>So many parts of what was said come after the one that runs now.</summary>
+    private int _partsAfter;
+
     /// <summary>For tests that really act (<see cref="Assistant.Act.Platform.Fence"/>): as soon as a person uses the mouse, nothing more is done. The hook must not wait.</summary>
     private void SeePerson(MouseHookEvent e)
     {
@@ -601,11 +604,21 @@ public sealed partial class VoiceSession : IAsyncDisposable
     {
         try
         {
+            var acting = Volatile.Read(ref _acting) > 0;
+            var hasActed = acting && _bus.HasActed;
             Interlocked.Increment(ref _stopGeneration);
+            var plans = _pipeline.Escalation.ForgetAll();
+            // 27 Dec 2026 ("click this" in our own window): the click was made, and it was only being looked what came of it. Whoever goes on with the
+            // mouse then takes nothing over, and "Stopped" would not be true.
+            if (hasActed && plans == 0 && Volatile.Read(ref _partsAfter) == 0)
+            {
+                Print($"  ({why}, after it was done: nothing to stop)");
+                return;
+            }
             Print("");
             Print($"  (you took control: {why}; stopped, and nothing more of what you said runs)");
             _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Stopped: you took control.");
-            if (Volatile.Read(ref _acting) > 0 || _pipeline.Escalation.ForgetAll() > 0)
+            if (acting || plans > 0)
             {
                 var stop = Pressed(IntentAction.Stop, [], Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
                 Report(await _bus.Publish(stop).ConfigureAwait(false));
@@ -1181,6 +1194,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             // Stage 6 of the new UI: a program that shows what was dictated. Typing waits a moment at most for the reading before it.
             var words = Dictated is { } kept && ShowsWords(intent, snapshot) ? kept : null;
             if (words is not null) await words.BeforeAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false);
+            Volatile.Write(ref _partsAfter, results.Skip(index + 1).Count(r => r.intent is { Kind: not IntentKind.None }));
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try

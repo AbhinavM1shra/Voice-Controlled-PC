@@ -163,6 +163,8 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         else if (element!.CanInvoke)
         {
             method = ExecMethod.UiAutomation;
+            // Before the call: it can take a second when a window opens, and the user reaches for the mouse meanwhile.
+            context.Acted = ActOutcome.Done(method, Say.Name(SayKeys.InvokeDone, context.TargetName));
             if (element.Invoke(Timings.InvokeWait) == InvokeOutcome.StillRunning)
             {
                 uiaBusy = true; // the UIA thread is still inside Invoke: check with Win32 only
@@ -182,6 +184,7 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         {
             return PatternMissing(context);
         }
+        context.Acted = ActOutcome.Done(method, Say.Name(SayKeys.InvokeDone, context.TargetName));
 
         bool changed;
         using (context.Verifying())

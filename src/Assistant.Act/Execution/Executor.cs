@@ -390,6 +390,15 @@ public sealed class Executor : IDisposable, IIntentRunner
 
     // ---- Stop -----------------------------------------------------------------------------
 
+    /// <inheritdoc/>
+    public bool HasActed
+    {
+        get
+        {
+            lock (_lock) return _current is { Context.Acted: not null } && _queue.Count == 0 && _pending is null;
+        }
+    }
+
     private ActionResult Stop(Intent stop)
     {
         var count = CancelEverything("cancelled by stop");
@@ -416,7 +425,9 @@ public sealed class Executor : IDisposable, IIntentRunner
         foreach (var work in current is null ? queued : [current, .. queued])
         {
             // Publish first: cancelling the token can finish the running work inline, as plain "cancelled".
-            if (Finish(work, ActOutcome.Cancelled(), null, TimeSpan.Zero, TimeSpan.Zero, why)) count++;
+            // What has been done already can't be stopped any more, and to say that it was would not be true.
+            if (Volatile.Read(ref work.Context) is { Acted: { } acted } context) Finish(work, acted, context, TimeSpan.Zero, TimeSpan.Zero, "stopped when it was done already");
+            else if (Finish(work, ActOutcome.Cancelled(), null, TimeSpan.Zero, TimeSpan.Zero, why)) count++;
             work.Cancel.Cancel();
         }
         if (pending is not null)
@@ -509,6 +520,7 @@ public sealed class Executor : IDisposable, IIntentRunner
             TargetWindowRect = targetWindow,
             StartWindow = StartWindow(intent),
         };
+        Volatile.Write(ref work.Context, context);
         var start = _time.GetTimestamp();
         ActOutcome outcome;
         string? note = null;
@@ -785,6 +797,9 @@ public sealed class Executor : IDisposable, IIntentRunner
         public CancellationTokenSource Cancel { get; } = new();
         public TaskCompletionSource<ActionResult> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Finished;
+
+        /// <summary>Once it runs.</summary>
+        public ActContext? Context;
     }
 
     private sealed class PendingConfirm(Intent intent)
