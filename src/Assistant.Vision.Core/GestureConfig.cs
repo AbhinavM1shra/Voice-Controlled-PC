@@ -490,6 +490,9 @@ public sealed record HandsConfig
 
     public int ScrollFastAfterMs { get; init; } = 1500;
 
+    /// <summary>One finger scrolls at most this long; then the hand has to come down first (27 Dec 2026).</summary>
+    public int ScrollLongestMs { get; init; } = 12_000;
+
     /// <summary>
     /// 22 Dec 2026: thumbs up / down with no question open change the volume (see <see cref="ThumbRules"/>). False: they
     /// only answer questions.
@@ -718,6 +721,7 @@ public sealed record HandsConfig
         GestureConfig.Positive(ScrollEveryMs, "hands.scroll_every_ms");
         GestureConfig.Positive(ScrollFastEveryMs, "hands.scroll_fast_every_ms");
         GestureConfig.NotNegative(ScrollFastAfterMs, "hands.scroll_fast_after_ms");
+        GestureConfig.Positive(ScrollLongestMs, "hands.scroll_longest_ms");
         GestureConfig.Positive(SwipeStillRange, "hands.swipe_still_range");
         GestureConfig.Positive(SwipeStillMs, "hands.swipe_still_ms");
         GestureConfig.Positive(SwipeDistance, "hands.swipe_distance");

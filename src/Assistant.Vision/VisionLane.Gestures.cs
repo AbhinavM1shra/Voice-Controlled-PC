@@ -104,6 +104,7 @@ public sealed partial class VisionLane
             // --gesture=hands: the touchpad gestures, and what the camera sees, on the console when it changes.
             if (_touchpad is { } pad)
             {
+                pad.OneFingerRests = _resting.Update(result.Hand, result.Face, result.FrameTMs);
                 foreach (var e in pad.Update(result.Hand, whyNot, result.FrameTMs))
                 {
                     if (_choices.Allows(Gestures.Of(e.Action))) HandleTouchpad(e);

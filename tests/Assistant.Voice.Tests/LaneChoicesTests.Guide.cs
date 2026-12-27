@@ -100,6 +100,7 @@ public sealed partial class LaneChoicesTests
     public void Gestures_are_only_told_until_set_up_is_closed()
     {
         var lane = Guided("one_finger", "thumbs_up", "smile");
+        Show(lane, NoFace, NoHand); // the camera has been on for a while
         Show(lane, All["one_finger"].Face, All["one_finger"].Hand);
         Show(lane, All["smile"].Face, All["smile"].Hand);
         Assert.Contains(_made, m => m is "scroll_up" or "scroll_down");

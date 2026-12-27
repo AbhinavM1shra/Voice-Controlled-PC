@@ -181,7 +181,7 @@ public class BarCameraTests
         string[] actions =
         [
             .. Enum.GetValues<Assistant.Vision.FaceAction>().Where(a => a != Assistant.Vision.FaceAction.TogglePointer).Select(Assistant.Vision.FaceGestureDef.Wire), "pointer_on", "pointer_paused",
-            .. Enum.GetValues<Assistant.Vision.TouchpadAction>().Select(Assistant.Vision.TouchpadEvent.Wire), "yes", "no", "not_enough", "stop", "click", "drag_start", "drag_end",
+            .. Enum.GetValues<Assistant.Vision.TouchpadAction>().Select(Assistant.Vision.TouchpadEvent.Wire), "yes", "no", "not_enough", "stop", "click", "drag_start", "drag_end", "scroll_end", "scroll_stopped",
         ];
         string[] gestures = ["smile", "raise_eyebrows", "double_blink", "open_mouth", "tilt_left", "tilt_right", "mouth_left", "mouth_right", "pinch", "dwell", "thumbs_up", "finger_wag"];
         foreach (var action in actions)

@@ -237,6 +237,7 @@ public sealed partial class VisionLane
             LogTouchpad(e, null, null);
             return;
         }
+        if (scroll && !GoesOn(e)) return;
         if (scroll)
         {
             lock (_scrollGate)
@@ -253,6 +254,61 @@ public sealed partial class VisionLane
         if (e.Action is TouchpadAction.VolumeUp or TouchpadAction.VolumeDown && Interlocked.Exchange(ref _volumeBusy, 1) == 1) return;
         SendTouchpad(e, publish);
     }
+
+    private readonly RestingHand _resting = new();
+    private ScrollEnds? _scrollEnds;
+    private bool _scrollEndSaid;
+    private long _lookedMs;
+    private int _looking;
+
+    /// <summary>What the window at a point looks like, coarsely; tests give their own.</summary>
+    internal Func<int, int, byte[]?> LookAtWindow { get; set; } = WindowLook.At;
+
+    /// <summary>One finger may scroll one step further: the page still moves, and it has not gone on for too long. A wag is one stroke for each step, so it ends by itself.</summary>
+    private bool GoesOn(TouchpadEvent e)
+    {
+        if (e.Gesture == FingerWag.Id) return true;
+        var ends = _scrollEnds ??= new ScrollEnds(_config.Hands.ScrollLongestMs);
+        bool goesOn;
+        lock (ends) goesOn = ends.Step(e.Action == TouchpadAction.ScrollUp, _clock.NowMs);
+        if (goesOn)
+        {
+            _scrollEndSaid = false;
+            LookWhetherItMoves(ends);
+            return true;
+        }
+        if (_scrollEndSaid) return false;
+        _scrollEndSaid = true;
+        LogTouchpad(e, null, GestureSuppressed.NoTarget, new System.Text.Json.Nodes.JsonObject { ["scroll_ended"] = ends.Over });
+        Say(ends.Over == "too long" ? "Stopped scrolling. Lower your finger, and point again to go on." : "The page doesn’t move any more.", false, new LaneNews(LaneNewsKind.Gesture) { Gesture = e.Gesture, Action = ends.Over == "too long" ? "scroll_stopped" : "scroll_end" });
+        return false;
+    }
+
+    // Three times a second, and never two at once: the frames don't wait for it.
+    private void LookWhetherItMoves(ScrollEnds ends)
+    {
+        var now = _clock.NowMs;
+        if (now - _lookedMs < 330 || Interlocked.Exchange(ref _looking, 1) == 1) return;
+        _lookedMs = now;
+        var at = Cursor.Position() ?? (0, 0);
+        void Look()
+        {
+            try
+            {
+                var picture = LookAtWindow(at.Item1, at.Item2);
+                lock (ends) ends.Look(picture, now);
+            }
+            finally
+            {
+                Volatile.Write(ref _looking, 0);
+            }
+        }
+        if (LooksAtOnce) Look();
+        else ThreadPool.QueueUserWorkItem(_ => Look());
+    }
+
+    /// <summary>For tests, whose clock doesn't wait.</summary>
+    internal bool LooksAtOnce { get; set; }
 
     private bool _zoomRefusedSaid;
 
@@ -341,7 +397,7 @@ public sealed partial class VisionLane
         if (next is not null) SendTouchpad(next, publish);
     }
 
-    private void LogTouchpad(TouchpadEvent e, int? intentId, GestureSuppressed? reason) =>
+    private void LogTouchpad(TouchpadEvent e, int? intentId, GestureSuppressed? reason, System.Text.Json.Nodes.JsonObject? more = null) =>
         _log.Write(new VisionGesture
         {
             TMs = _clock.NowMs,
@@ -353,7 +409,7 @@ public sealed partial class VisionLane
             Reason = reason,
             Action = e.ActionWire,
             IntentId = intentId,
-        });
+        }, more);
 
     /// <summary>Where a hand gesture acts: the head pointer's point when it runs and is on, else the mouse cursor.</summary>
     private (int X, int Y) Pointer() => (_head is { } head && State.PointerOn ? head.Point : null) ?? Cursor.Position() ?? (0, 0);

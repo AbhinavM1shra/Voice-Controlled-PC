@@ -412,6 +412,9 @@ public sealed class TouchpadGestures(HandsConfig config)
     /// <summary>Three or four fingers: the hand rests (a swipe may start from here).</summary>
     public bool Resting => _engaged && _pose == FingerPose.Three && _rest is not null;
 
+    /// <summary>The hand rests, so one finger is no pointing (<see cref="RestingHand"/>). For the next frame.</summary>
+    public bool OneFingerRests { get; set; }
+
     public List<TouchpadEvent> Update(HandObservation? hand, GestureSuppressed? whyNot, long tMs) =>
         hand is null || hand.World.Length < 63 || hand.Landmarks.Length < 63
             ? Update(null, null, null, whyNot, tMs)
@@ -492,12 +495,12 @@ public sealed class TouchpadGestures(HandsConfig config)
         var events = new List<TouchpadEvent>();
         var seen = ratios is null || palm is null ? FingerPose.None : Fingers.PoseOf(ratios, config.FingerUpRatio, thumb?.Out, config.ThumbOutRatio);
         if (seen != FingerPose.Four && ratios is not null && palm is not null && FourDown(ratios, angle, config)) seen = FingerPose.Four;
-        if (seen == FingerPose.One && !config.OneFinger) seen = FingerPose.None;
+        if (seen == FingerPose.One && (!config.OneFinger || OneFingerRests)) seen = FingerPose.None;
         if (seen is FingerPose.Rock or FingerPose.Call && !config.CopyPaste) seen = FingerPose.None;
         if (seen == FingerPose.Little && config.MuteHoldMs == 0) seen = FingerPose.None;
         Seen = seen;
         // The L (zoom) takes the index finger: no wag, no pointing scroll while it is held.
-        if (!_zoom.Busy) Wag(events, ratios, indexAngle, whyNot, tMs);
+        if (!_zoom.Busy && !OneFingerRests) Wag(events, ratios, indexAngle, whyNot, tMs);
         else _wag.Reset();
         // One finger points by the index alone; two (and three, four) by index and middle.
         var pointing = seen == FingerPose.One ? indexAngle : angle;

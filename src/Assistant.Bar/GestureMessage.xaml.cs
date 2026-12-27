@@ -33,6 +33,8 @@ public sealed record GestureWords(string Icon, string Text)
         "pointer_paused" => new("Icon.FaceOpen", "Pointing is paused"),
         "scroll_up" => new(Picture(did.Gesture), "Scrolling up"),
         "scroll_down" => new(Picture(did.Gesture), "Scrolling down"),
+        "scroll_end" => new(Picture(did.Gesture), "The page doesn’t move any more"),
+        "scroll_stopped" => new(Picture(did.Gesture), "Stopped. Point again to go on"),
         "next_tab" => new("Icon.Hand2", "Next tab"),
         "previous_tab" => new("Icon.Hand2", "The tab before"),
         "next_app" => new("Icon.Hand3", app.Length > 0 ? $"Next app: {app}" : "Next app"),

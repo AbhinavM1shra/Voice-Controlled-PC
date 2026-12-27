@@ -42,6 +42,29 @@ public sealed partial class LaneChoicesTests
         Assert.Equal((40, 40), (line["head"]!["turned"]!.GetValue<int>(), line["head"]!["yaw"]!.GetValue<int>()));
     }
 
+    /// <summary>Point 7: a page that is at its end, and a hand that was there when the camera opened.</summary>
+    [Fact]
+    public void One_finger_does_not_scroll_for_ever()
+    {
+        var lane = Start(Only("one_finger"));
+        lane.LooksAtOnce = true;
+        lane.LookAtWindow = (_, _) => new byte[16_000]; // nothing there moves
+        var told = new List<string>();
+        lane.News += news => told.Add(news.Action);
+        // The camera has just opened, and there it is already.
+        for (var end = _clock.NowMs + 6000; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, Look(0), All["one_finger"].Hand(2000));
+        Assert.Empty(_done);
+        for (var end = _clock.NowMs + 2000; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, Look(0), null);
+        // And now it is raised for it.
+        for (var end = _clock.NowMs + 8000; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, Look(0), All["one_finger"].Hand(2000));
+        Assert.InRange(_done.Count, 4, 30); // until 27 Dec 2026 more than 80
+        Assert.Contains("scroll_end", told);
+        var steps = _done.Count;
+        for (var end = _clock.NowMs + 1500; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, Look(0), null);
+        for (var end = _clock.NowMs + 1000; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, Look(0), All["one_finger"].Hand(2000));
+        Assert.True(_done.Count > steps);
+    }
+
     /// <summary>With the talk key held it is the user's own voice, whatever the mouth does.</summary>
     [Fact]
     public void With_the_talk_key_held_nothing_clicks()

@@ -52,6 +52,7 @@ public sealed partial class LaneChoicesTests : IAsyncLifetime
             },
         };
         _lanes.Add(lane);
+        lane.LookAtWindow = (_, _) => null; // nobody looks at the screen of whoever runs the tests
         lane.Start();
         return lane;
     }
@@ -242,6 +243,7 @@ public sealed partial class LaneChoicesTests : IAsyncLifetime
     public async Task The_bar_mentions_only_what_is_on_and_no_numbers()
     {
         var lane = Start(Only("one_finger", "thumbs_up"));
+        Show(lane, NoFace, NoHand); // the camera has been on for a while: a hand that is there from the start rests
         foreach (var shown in (string[])["one_finger", "four_fingers", "rock_sign", "thumbs_up", "thumbs_down"]) Show(lane, All[shown].Face, All[shown].Hand);
         await lane.DisposeAsync(); // everything has been said by then
         Assert.Equal(["One finger: point up / down to scroll", "Thumb out: point it left for back, right for forward"], _said.Distinct().Where(s => !s.StartsWith("Thumb out", StringComparison.Ordinal)).Append("Thumb out: point it left for back, right for forward"));
