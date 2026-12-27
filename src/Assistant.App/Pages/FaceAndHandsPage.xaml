@@ -35,6 +35,7 @@
           <t:SettingsRow Title="Point with your head" app:Later.Works="True" Help="Move your head to move the pointer" app:Row.Says="{Binding PointWithHead.Says}">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding PointWithHead.IsOn}" app:Row.CanChange="{Binding PointWithHead.CanChange}" />
           </t:SettingsRow>
+          <t:SettingsRow Title="Pointer not where you look?" app:Later.Works="True" Help="Look at the middle of the screen and say “recenter”" app:Row.IsThere="{Binding CanRecenter}" />
           <t:SettingsRow Title="Face gestures" app:Later.Works="True" Help="Smile, raise your eyebrows and more" app:Row.Says="{Binding FaceGestures.Says}">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding FaceGestures.IsOn}" app:Row.CanChange="{Binding FaceGestures.CanChange}" />
           </t:SettingsRow>

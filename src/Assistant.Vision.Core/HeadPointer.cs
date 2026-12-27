@@ -215,6 +215,67 @@ public static class HeadMapper
 }
 
 /// <summary>
+/// 27 Dec 2026: the pointer stuck at the top edge. The head had gone further up than on the day it was measured (another way to sit, or a laptop's lid opened
+/// further), and until it had come all the way back nothing moved. Now it is as with a mouse at the edge of the table: whoever pushes on past an edge takes
+/// the range along, and the pointer comes back with the first movement back. Not for a look over to another screen or to somebody in the room, and at most
+/// by <see cref="Most"/> of the screen, so that the middle never gets lost. Pure; absolute mode only.
+/// </summary>
+public sealed class EdgeSlip
+{
+    /// <summary>Of the screen's width or height.</summary>
+    public const double Most = 0.30;
+
+    /// <summary>So far past the edge it is no pointing: the user looks somewhere else.</summary>
+    private const double Elsewhere = 0.60;
+
+    /// <summary>So long it has to be there: a look away passes the edge more quickly.</summary>
+    private const int AfterMs = 300;
+
+    private sealed class Axis
+    {
+        private double _slip;
+        private long? _sinceMs;
+
+        /// <summary>Past the edge, and it can't go along any further: since when.</summary>
+        public long? StuckSinceMs { get; private set; }
+
+        public double Update(double at, double from, double length, long tMs)
+        {
+            var (low, high) = (from, from + length - 1);
+            var over = at + _slip < low ? at + _slip - low : at + _slip > high ? at + _slip - high : 0;
+            if (over == 0 || Math.Abs(over) > Elsewhere * length)
+            {
+                (_sinceMs, StuckSinceMs) = (null, null);
+                return at + _slip;
+            }
+            _sinceMs ??= tMs;
+            if (tMs - _sinceMs < AfterMs) return at + _slip;
+            var slip = Math.Clamp(_slip - over, -Most * length, Most * length);
+            StuckSinceMs = Math.Abs(slip - (_slip - over)) > 0.02 * length ? StuckSinceMs ?? tMs : null;
+            _slip = slip;
+            return at + _slip;
+        }
+
+        public void Reset() => (_slip, _sinceMs, StuckSinceMs) = (0, null, null);
+    }
+
+    private readonly Axis _x = new(), _y = new();
+
+    /// <summary>Where the pointer goes, for where the head points. It can be past an edge still.</summary>
+    public (double X, double Y) Update((double X, double Y) at, ScreenArea screen, long tMs) =>
+        (_x.Update(at.X, screen.X, screen.Width, tMs), _y.Update(at.Y, screen.Y, screen.Height, tMs));
+
+    /// <summary>How long it has been at an edge without being able to follow: then the middle has to be told anew.</summary>
+    public long StuckMs(long tMs) => Math.Max(_x.StuckSinceMs is { } x ? tMs - x : 0, _y.StuckSinceMs is { } y ? tMs - y : 0);
+
+    public void Reset()
+    {
+        _x.Reset();
+        _y.Reset();
+    }
+}
+
+/// <summary>
 /// The bubble cursor (Step 4): the nearest targetable control within pointer.snap_radius_px of the pointer (distance
 /// to its rectangle, 0 inside) is the target; it stays the target while within the radius grown by
 /// pointer.snap_switch, until another is that much closer.

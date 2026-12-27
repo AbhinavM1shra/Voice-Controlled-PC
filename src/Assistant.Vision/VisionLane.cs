@@ -118,6 +118,7 @@ public sealed partial class VisionLane : IAsyncDisposable
     }
 
     private readonly Lock _lookGate = new();
+    private long _saidStuckMs = long.MinValue / 4;
 
     /// <summary>The pointing phrases (data/gestures.yaml deixis:).</summary>
     public DeixisGrammar Grammar { get; }
@@ -197,6 +198,13 @@ public sealed partial class VisionLane : IAsyncDisposable
             _head = new HeadPointerDriver(_config, _clock, new ProfileStore(_profile), () => _live?.Controls ?? []) { PointerOn = State.PointerOn, Held = _guided, DwellOn = State.DwellOn, Colors = Colors };
             if (_choices.Steadiness is { } steadiness) _head.Steady(steadiness);
             _head.CalibrationEnded += HeadCalibrated;
+            _head.Stuck += () =>
+            {
+                var now = _clock.NowMs;
+                if (now - _saidStuckMs < 60_000) return;
+                _saidStuckMs = now;
+                Say("The pointer is at the edge. Look at the middle of the screen and say \"recenter\".", false, new LaneNews(LaneNewsKind.PointerStuck));
+            };
             _head.DwellClicked += (target, heldMs) => _ = DwellClickAsync(target, heldMs);
             // Step 9: the head pointer moves as soon as the face is done, before the hand models.
             _engine.FaceObserved += _head.OnFrame;

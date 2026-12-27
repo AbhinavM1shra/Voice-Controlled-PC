@@ -249,6 +249,9 @@ internal sealed class FaceAndHandsViewModel : Observable
 
     public string ShowName => _voice?.Now.IsCameraShown == true ? "Hide" : "Show";
 
+    /// <summary>The head moves the pointer, so the words that put it back in the middle help. The design doesn't have that row.</summary>
+    public bool CanRecenter => _voice is not null && FaceAndHands.IsOn && PointWithHead.IsOn;
+
     /// <summary>The design has two buttons here. The gesture guide needs a way in, too.</summary>
     public bool IsReal => _voice is not null;
 

@@ -213,6 +213,20 @@ public class Block11BarTests
             BarHelp.Sections(Data.Commands, mode, dictation, startsInTextBoxes).Single(s => s.Title == "Tips").Items.ToDictionary(i => i.Phrase, i => i.Note);
     }
 
+    /// <summary>27 Dec 2026: the pointer was at the edge, and nobody knew "recenter".</summary>
+    [Fact]
+    public void The_camera_s_words_are_in_the_list_when_it_is_used()
+    {
+        string All(bool camera, bool points) => string.Join('\n', BarHelp.Sections(Data.Commands, Mode.Command, camera: camera, points: points).SelectMany(s => s.Items).Select(i => i.Phrase));
+        Assert.DoesNotContain("recenter", All(false, false));
+        Assert.DoesNotContain("recenter", All(true, false));
+        Assert.Contains("recenter", All(true, true));
+        // All of them are really understood.
+        var phrases = Assistant.Vision.VisionPhrases.Load();
+        var listed = BarHelp.Sections(Data.Commands, Mode.Command, camera: true, points: true).Single(s => s.Title == "Camera and pointer").Items.SelectMany(i => i.Phrase.Split("  ·  "));
+        Assert.All(listed, p => Assert.NotNull(phrases.Match(p)));
+    }
+
     [Fact]
     public void Help_while_asleep_is_how_to_wake()
     {

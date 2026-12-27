@@ -31,16 +31,18 @@ public static class BarHelp
     /// <summary>The panel for the mode his bar shows.</summary>
     /// <param name="dictation">False: the user has turned dictation off, so what types or is about typed words is left out.</param>
     /// <param name="startsInTextBoxes">Whether a text box begins dictation by itself, as the user has chosen; null: nobody was asked (the console), and the tips are as they always were.</param>
-    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, global::VoicePc.RecognitionMode mode, bool dictation = true, bool? startsInTextBoxes = null) => Sections(catalog, mode switch
+    /// <param name="camera">The camera's words are understood.</param>
+    /// <param name="points">The head moves the pointer.</param>
+    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, global::VoicePc.RecognitionMode mode, bool dictation = true, bool? startsInTextBoxes = null, bool camera = false, bool points = false) => Sections(catalog, mode switch
     {
         global::VoicePc.RecognitionMode.Dictation => Mode.Dictation,
         global::VoicePc.RecognitionMode.Spelling => Mode.Spelling,
         global::VoicePc.RecognitionMode.Sleep => Mode.Sleep,
         _ => Mode.Command,
-    }, dictation, startsInTextBoxes);
+    }, dictation, startsInTextBoxes, camera, points);
 
     /// <summary>The panel for one listening mode.</summary>
-    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, Mode mode, bool dictation = true, bool? startsInTextBoxes = null)
+    public static IReadOnlyList<HelpSection> Sections(CommandCatalog catalog, Mode mode, bool dictation = true, bool? startsInTextBoxes = null, bool camera = false, bool points = false)
     {
         var router = mode switch
         {
@@ -56,6 +58,16 @@ public static class BarHelp
         {
             var items = live.Where(c => actions.Contains(c.Action)).Select(Item).ToList();
             if (items.Count > 0) sections.Add(new HelpSection(title, items));
+        }
+        // The words of data/gestures.yaml. Until 27 Dec 2026 they were in no list, and nobody could find "recenter".
+        if (camera && mode is (Mode.Command or Mode.Dictation))
+        {
+            sections.Add(new HelpSection("Camera and pointer",
+            [
+                .. points ? (HelpItem[])[new("recenter", "The pointer is not where you look: look at the middle of the screen, and say it."), new("start pointing  ·  stop pointing", "Your head moves the pointer, or not.")] : [],
+                new("camera on  ·  camera off"),
+                new("gestures on  ·  gestures off"),
+            ]));
         }
         var rest = live.Where(c => !Groups.Any(g => g.Actions.Contains(c.Action))).Select(Item).ToList();
         if (rest.Count > 0) sections.Add(new HelpSection("More", rest));

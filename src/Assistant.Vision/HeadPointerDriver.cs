@@ -38,6 +38,8 @@ public sealed class HeadPointerDriver : IDisposable
     private long _lastFrameMs;
     private readonly MouseYield _yield;
     private bool _recenter;
+    private readonly EdgeSlip _slip = new();
+    private bool _saidStuck;
     private string? _label;
     private long _labelUntil;
     private (double X, double Y) _stillAt;
@@ -99,6 +101,9 @@ public sealed class HeadPointerDriver : IDisposable
     /// </summary>
     public event Action<string, bool, bool, bool>? CalibrationEnded;
 
+    /// <summary>The head points past an edge, for three seconds and further than the pointer can follow. Once until it has come back. On the frame thread.</summary>
+    public event Action? Stuck;
+
     /// <summary>Each cursor move: when, where, the control there (Step 7 keeps them in the pointer history).</summary>
     public event Action<long, int, int, ControlRef?>? Moved;
 
@@ -152,6 +157,7 @@ public sealed class HeadPointerDriver : IDisposable
         _pitch.Reset();
         _snapper.Reset();
         _dwell.Reset();
+        _slip.Reset();
         _calibration = null;
         _prompt = null;
         _overlay.Show(OverlayState.Empty);
@@ -203,6 +209,7 @@ public sealed class HeadPointerDriver : IDisposable
         {
             _profile = (_profile ?? HeadProfile.Default(_config.Calibration)).CentredOn(pose.Yaw, pose.Pitch);
             _recenter = false;
+            _slip.Reset();
             _yaw.Reset();
             _pitch.Reset();
         }
@@ -223,7 +230,14 @@ public sealed class HeadPointerDriver : IDisposable
         }
         var point = _config.Pointer.Mode == "joystick"
             ? HeadMapper.Joystick(_profile, yaw, pitch, _point ?? screen.Centre, dt, screen, _config.Pointer.JoystickDeadZoneDeg, _config.Pointer.JoystickSpeed)
-            : HeadMapper.Absolute(_profile, yaw, pitch, screen, _config.Pointer.Margin);
+            : _slip.Update(HeadMapper.Absolute(_profile, yaw, pitch, screen, _config.Pointer.Margin), screen, now);
+        var stuck = _slip.StuckMs(now);
+        if (stuck == 0) _saidStuck = false;
+        else if (stuck >= 3000 && !_saidStuck)
+        {
+            _saidStuck = true;
+            Stuck?.Invoke();
+        }
         var (x, y) = screen.Clamp(point.X, point.Y);
         _point = (x, y);
         if (Math.Sqrt((x - _stillAt.X) * (x - _stillAt.X) + (y - _stillAt.Y) * (y - _stillAt.Y)) > _config.Face.ClickStillPx)
@@ -261,6 +275,7 @@ public sealed class HeadPointerDriver : IDisposable
         {
             _profile = made with { Gestures = _profile?.Gestures ?? made.Gestures, Made = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) };
             Calibrated = true;
+            _slip.Reset();
             _yaw.Reset();
             _pitch.Reset();
             try

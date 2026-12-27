@@ -64,13 +64,14 @@ public sealed record GestureWords(string Icon, string Text)
     public static GestureWords Of(SmallNote note) => note.Kind switch
     {
         SmallNoteKind.NothingToClick => new("Icon.Touch", "Nothing to click here. Say “click here” to click this spot."),
-        SmallNoteKind.GestureHeld => Held(note) is var (icon, title, small) ? new(icon, $"{title}. {small}.") : null!,
+        SmallNoteKind.PointerStuck or SmallNoteKind.GestureHeld => Held(note) is var (icon, title, small) ? new(icon, $"{title}. {small}.") : null!,
         _ => IsOff(note.Gesture),
     };
 
     /// <summary>Why a gesture did nothing, and what helps: the picture, and the bar's two lines.</summary>
     public static (string Icon, string Title, string Small) Held(SmallNote note)
     {
+        if (note.Kind == SmallNoteKind.PointerStuck) return ("Icon.Touch", "The pointer is at the edge", "Look at the middle of the screen and say “recenter”");
         var (icon, name) = Known(note.Gesture);
         var (title, small) = note.HeldBy switch
         {

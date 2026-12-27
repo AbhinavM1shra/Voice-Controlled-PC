@@ -85,6 +85,8 @@ public static class BarTable
         : s.TalkKeyHeld ? "Let go when you finish"
         : f.Longer == LongerRequests.GettingReady ? LoadsTheModel
         : f.Camera is { IsOn: false } && !speaks ? CameraIsOff
+        // The words that help when the user sits in another way than when it was measured. Nobody knew them.
+        : f.Camera is { IsOn: true, Points: true } && !speaks ? "Pointer off? Look at the middle and say “recenter”"
         : $"Hands-free is on. Tap {f.TalkKey} twice to stop", BarSign.Listening, "Icon.Mic") { HasLevel = true };
 
     // ---- What has just happened ----------------------------------------------------------------------------------
@@ -97,7 +99,7 @@ public static class BarTable
         CameraWentOff off => new("Camera turned off", off.Why, BarSign.Warning, "Icon.Camera"),
         AppAsks { App: var app } => Info($"{(app.Length > 0 ? app : "The app")} wants an answer before it closes", "Say “click save”, “click don’t save” or “click cancel”"),
         WhichOne which => Info(which.Question, "Say its name"),
-        SmallNote { Kind: SmallNoteKind.GestureHeld } held when GestureWords.Held(held) is var (icon, title, small) => new(title, small, BarSign.Info, icon),
+        SmallNote { Kind: SmallNoteKind.GestureHeld or SmallNoteKind.PointerStuck } held when GestureWords.Held(held) is var (icon, title, small) => new(title, small, BarSign.Info, icon),
         OnlyShortCommands => new("Only short commands work right now", "Try “open Word” or “click Send”", BarSign.Warning),
         AppNote note => App(note, f),
         // Asleep it hears that somebody speaks, and that is no news.

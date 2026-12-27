@@ -167,6 +167,7 @@ public class BarCameraTests
             var look = stage.See(c => BarTable.Look(c.State, c.Facts));
             Assert.Equal(("No click: you just used the mouse or a key", "Wait a second, and do it again"), (look.Title, look.Small));
         }
+        Assert.Equal(("The pointer is at the edge", "Look at the middle of the screen and say “recenter”"), GestureWords.Held(new SmallNote(default, SmallNoteKind.PointerStuck)) is var stuck ? (stuck.Title, stuck.Small) : default);
         // Each reason that the lane can give has words of its own.
         string[] reasons = [.. Enum.GetValues<Assistant.Contracts.GestureSuppressed>().Except([Assistant.Contracts.GestureSuppressed.GesturesOff, Assistant.Contracts.GestureSuppressed.NoFace, Assistant.Contracts.GestureSuppressed.TwoFaces,
             Assistant.Contracts.GestureSuppressed.Refractory, Assistant.Contracts.GestureSuppressed.NoHand, Assistant.Contracts.GestureSuppressed.RiskyQuestion, Assistant.Contracts.GestureSuppressed.NoQuestion]).Select(Assistant.Contracts.ContractEnum.ToWire)];

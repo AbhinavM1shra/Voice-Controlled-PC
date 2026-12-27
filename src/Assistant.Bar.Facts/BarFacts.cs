@@ -176,6 +176,9 @@ public enum SmallNoteKind
 
     /// <summary>A gesture was made, and did nothing: <see cref="SmallNote.HeldBy"/>. This one is on the bar, too.</summary>
     GestureHeld,
+
+    /// <summary>The pointer that the head moves is at an edge, and the head points further. This one is on the bar, too.</summary>
+    PointerStuck,
 }
 
 /// <summary>A sentence for the small message of the gestures, where the user is looking. It is there for about three seconds, also while the bar is hidden.</summary>

@@ -247,6 +247,7 @@ internal sealed class EngineParts
                     Assistant.Vision.LaneNewsKind.Gesture => new Bar.GestureDid(now, news.Gesture, news.Action),
                     Assistant.Vision.LaneNewsKind.GestureIsOff => new Bar.SmallNote(now, Bar.SmallNoteKind.GestureIsOff, news.Gesture),
                     Assistant.Vision.LaneNewsKind.GestureHeld => new Bar.SmallNote(now, Bar.SmallNoteKind.GestureHeld, news.Gesture) { HeldBy = news.HeldBy is { } why ? ContractEnum.ToWire(why) : "" },
+                    Assistant.Vision.LaneNewsKind.PointerStuck => new Bar.SmallNote(now, Bar.SmallNoteKind.PointerStuck),
                     Assistant.Vision.LaneNewsKind.ThumbTooEarly => new Bar.ThumbNotTaken(now, TooEarly: true),
                     _ => new Bar.CameraWentOff(now, news.Minutes, news.Why),
                 });
@@ -257,7 +258,7 @@ internal sealed class EngineParts
         }
         started.Add("listen once", listenOnce);
         // His close button is "Close voice control". What that ends is the host's to say.
-        Func<global::VoicePc.RecognitionMode, IReadOnlyList<global::VoicePc.Feedback.HelpSection>> help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff, options.Dictation?.StartsInTextBoxes);
+        Func<global::VoicePc.RecognitionMode, IReadOnlyList<global::VoicePc.Feedback.HelpSection>> help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff, options.Dictation?.StartsInTextBoxes, camera: vision is not null && options.Gesture.Camera, points: vision is not null && options.Gesture.Head);
         // The program's own bar, when it has one (stage 6 of the new UI).
         var bar = started.Add<IBarKeeper?>("bar", feed is null ? null : engine.Host.Bar is { } hostBar ? new HostBarKeeper(feed, engine, hostBar, new HostBarButtons
         {

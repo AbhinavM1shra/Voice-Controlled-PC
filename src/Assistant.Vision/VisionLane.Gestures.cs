@@ -239,7 +239,9 @@ public sealed partial class VisionLane
     /// </summary>
     private void HeadCalibrated(string line, bool warning, bool faceSeen, bool calibrated)
     {
-        _log.Write(Session(VisionEvent.Change, calibrated ? "calibrated" : "calibration failed"));
+        // How far the head turned, in degrees: a range that is too small makes the pointer jump, and nothing said so (27 Dec 2026).
+        _log.Write(Session(VisionEvent.Change, !calibrated ? $"calibration failed: {(faceSeen ? "the head turned too little" : "no face")}" : _head?.Profile is not { } p ? "calibrated"
+            : string.Create(CultureInfo.InvariantCulture, $"calibrated: {Math.Abs(p.LeftYaw - p.NeutralYaw):0} left, {Math.Abs(p.RightYaw - p.NeutralYaw):0} right, {Math.Abs(p.UpPitch - p.NeutralPitch):0} up, {Math.Abs(p.DownPitch - p.NeutralPitch):0} down")));
         if (MeasureEnded(calibrated ? MeasureProblem.None : faceSeen ? MeasureProblem.TooSmall : MeasureProblem.NoFace)) return;
         if (!faceSeen || _faces is null)
         {

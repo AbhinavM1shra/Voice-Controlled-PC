@@ -115,7 +115,7 @@ public sealed class BarMemory
             case ListensOnce once: Now = Now with { Smiled = once.IsOpen }; break;
             case CameraIs camera: Now = Now with { Camera = camera }; break;
             case LongerRequestsAre longer: Now = Now with { Longer = longer.Now }; break;
-            case GestureDid or SmallNote { Kind: not SmallNoteKind.GestureHeld }: break; // they have a message of their own
+            case GestureDid or SmallNote { Kind: not (SmallNoteKind.GestureHeld or SmallNoteKind.PointerStuck) }: break; // they have a message of their own
             case Steps steps: Now = Now with { Steps = steps.Done < steps.Titles.Count ? steps : null }; break;
             case UtteranceStarted: Now = Now with { News = null, HintIsNews = false, Heard = "", InVain = null }; break;
             case TranscriptFinal final:

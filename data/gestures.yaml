@@ -11,7 +11,7 @@ voice_commands:
   gestures_off: ["gestures off", "turn gestures off", "turn off gestures"]
   pointer_on: ["pointer on", "turn the pointer on", "turn on the pointer", "resume pointer", "resume the pointer", "start pointing"]
   pointer_off: ["pointer off", "turn the pointer off", "turn off the pointer", "pause pointer", "pause the pointer", "stop pointing", "use the mouse"]
-  recenter: ["recenter", "re center", "recentre", "re centre", "recenter the pointer", "recentre the pointer", "center the pointer", "centre the pointer"]
+  recenter: ["recenter", "re center", "recentre", "re centre", "recenter the pointer", "recentre the pointer", "center the pointer", "centre the pointer", "recenter pointer", "center pointer"]
   calibrate: ["calibrate", "calibrate the pointer", "calibrate gestures", "calibrate the camera"]
   dwell_on: ["dwell on", "dwell click on", "turn dwell on", "turn on dwell"]
   dwell_off: ["dwell off", "dwell click off", "turn dwell off", "turn off dwell"]

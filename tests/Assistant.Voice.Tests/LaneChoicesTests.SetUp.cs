@@ -50,7 +50,7 @@ public sealed partial class LaneChoicesTests
             var makes = (_clock.NowMs - start) % 3000 >= 1200;
             Feed(lane, makes ? Look(0, "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "mouthSmileLeft", "mouthSmileRight") : Look(0), null);
         }
-        Assert.Contains(Changes(), c => c.Why == "calibration failed");
+        Assert.Contains(Changes(), c => c.Why.StartsWith("calibration failed: ", StringComparison.Ordinal));
         Assert.Contains(Changes(), c => c.Why == "gestures calibrated");
         foreach (var name in (string[])["thumbs_up", "one_finger", "smile", "three_fingers"])
         {

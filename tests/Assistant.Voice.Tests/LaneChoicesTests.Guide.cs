@@ -39,7 +39,7 @@ public sealed partial class LaneChoicesTests
         Assert.Equal([1, 2, 3, 4, 5], _told.Select(m => m.Point).Distinct());
         Assert.True(_told[^1] is { What: Measuring.Head, IsDone: true, Problem: MeasureProblem.None });
         Assert.Contains(_told, m => m.Progress is > 0.3 and < 0.9);
-        Assert.Contains(Changes(), c => c.Why == "calibrated");
+        Assert.Contains(Changes(), c => c.Why.StartsWith("calibrated: ", StringComparison.Ordinal));
         // The face is not measured after it, as "calibrate" would.
         Assert.DoesNotContain(Changes(), c => c.Why.Contains("gesture calibration", StringComparison.Ordinal));
         for (var i = 0; i < 100; i++, _clock.NowMs += 33) Feed(lane, Look(0), null);
@@ -71,7 +71,7 @@ public sealed partial class LaneChoicesTests
         lane.Command(VisionCommand.PointerOff, "test"); // the real pointer stays where it is
         lane.SetUp();
         for (var end = _clock.NowMs + 6000; _clock.NowMs < end; _clock.NowMs += 33) Feed(lane, null, null);
-        Assert.Contains(Changes(), c => c.Why == "calibration failed");
+        Assert.Contains(Changes(), c => c.Why.StartsWith("calibration failed: ", StringComparison.Ordinal));
         Show(lane, All["thumbs_up"].Face, All["thumbs_up"].Hand);
         Assert.Contains(_done, i => All["thumbs_up"].Does(i));
     }

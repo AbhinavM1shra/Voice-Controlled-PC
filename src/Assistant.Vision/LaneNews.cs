@@ -34,6 +34,9 @@ public enum LaneNewsKind
 
     /// <summary>A gesture was made, and something held it back: <see cref="LaneNews.Gesture"/> and <see cref="LaneNews.HeldBy"/>. Not each time.</summary>
     GestureHeld,
+
+    /// <summary>The pointer is at an edge, and the head points further: the user has moved, and the middle is somewhere else now.</summary>
+    PointerStuck,
 }
 
 /// <summary>Something that happened in the lane, for a program that shows it in words of its own. It comes right after the lane's own line about it.</summary>

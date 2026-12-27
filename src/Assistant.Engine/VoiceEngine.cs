@@ -574,7 +574,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
 
     /// <summary>What can be said now, as the bar's own "What can I say" lists it. Empty while the engine does not run.</summary>
     public IReadOnlyList<SayableGroup> WhatCanISay() => _parts is { } parts
-        ? [.. BarHelp.Sections(parts.Commands, parts.Session.ListeningMode ?? Mode.Command, _options.Features?.Dictation != false, _options.Dictation?.StartsInTextBoxes).Select(s => new SayableGroup(s.Title, [.. s.Items.Select(i => new Sayable(i.Phrase, i.Note ?? ""))]))]
+        ? [.. BarHelp.Sections(parts.Commands, parts.Session.ListeningMode ?? Mode.Command, _options.Features?.Dictation != false, _options.Dictation?.StartsInTextBoxes, camera: parts.Vision is not null && _options.Gesture.Camera, points: parts.Vision is not null && _options.Gesture.Head).Select(s => new SayableGroup(s.Title, [.. s.Items.Select(i => new Sayable(i.Phrase, i.Note ?? ""))]))]
         : [];
 
     // ---- For the voice console and the tests ---------------------------------------------------
