@@ -924,6 +924,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <param name="screen">The window in front, for the one Enter that needs no words (<see cref="OpensFolderToMoveTo"/>).</param>
     public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false, bool whole = true, ScreenSnapshot? screen = null)
     {
+        var kept = OnlySaid(steps, heard, out dropped, relatedClicks, whole, screen);
+        return whole && screen is not null ? WebSteps.Complete(kept, heard, screen) : kept;
+    }
+
+    private static IReadOnlyList<PlannedStep> OnlySaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks, bool whole, ScreenSnapshot? screen)
+    {
         var heardWords = TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var said = heardWords.ToHashSet(StringComparer.Ordinal);
         dropped = [];
