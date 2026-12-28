@@ -47,6 +47,8 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                     // Two plausible controls: ask, don't guess (example E).
                     var options = choices.Select(c => new ClarifyOption(c.Control.Id, c.Control.Name, c.Score)).ToList();
                     var names = options.Select(o => o.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    // Two long names by their titles, if those differ.
+                    if (names.Count > 1 && names.Select(ControlNames.Short).Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count) names = [.. names.Select(ControlNames.Short)];
                     var question = names.Count > 1 ? $"{names[0]}, or {names[1]}?" : $"Which {names[0]}? There are {options.Count}: say a number.";
                     return Make(speech, screen, intentId, clock, IntentKind.Clarify, IntentAction.AskUser, null,
                         IntentArgs.From(new ClarifyArgs(question, options)),

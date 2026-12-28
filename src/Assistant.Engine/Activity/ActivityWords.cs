@@ -51,7 +51,7 @@ public static class ActivityWords
 
     private static string Did(Intent intent, ActionResult result, string app)
     {
-        var name = intent.Target?.Name is { Length: > 0 } target ? target : null;
+        var name = BarFeed.ShownName(intent) is { Length: > 0 } target ? target : null;
         if (IsTyping(intent)) return $"Typed {Count(intent)}{(app.Length > 0 ? $" in {app}" : "")}";
         return intent.Action switch
         {

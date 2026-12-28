@@ -1,4 +1,5 @@
 using Assistant.Contracts;
+using Assistant.Contracts.Examples;
 using Assistant.Harness;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Tests.Support;
@@ -73,6 +74,100 @@ public class ControlMatcherTests
         var ranked = Matcher.Rank("page one content", FakeScreenModel.Word(1, 0).Controls);
         Assert.Equal("c3", ranked[0].Control.Id); // "Page 1 content"
         Assert.Equal(1.0, ranked[0].Score);
+    }
+
+    // ---- 28 Dec 2026, live run in the Microsoft Store: "click on racing smashy" was "not on the screen" ----
+
+    private static ControlInfo C(string id, string type, string name, params ControlPattern[] patterns) => new(id, name, type, "", [0, 0, 100, 30], patterns, true);
+
+    private static readonly ControlInfo[] Store =
+    [
+        C("c1", "Window", "Microsoft Store", ControlPattern.Window),
+        C("c2", "Button", "Hill Climb Racing. Average rating of 4.5 out of five stars. Installed", ControlPattern.Invoke),
+        C("c3", "Button", "Racing Smashy. 179 total ratings. Average rating of 4.4 out of five stars. Free", ControlPattern.Invoke),
+        C("c4", "Button", "Asphalt Legends. Included with Game Pass. Average rating of 4.7 out of five stars. Owned", ControlPattern.Invoke),
+        C("c5", "Button", "Asphalt 8: Airborne. Average rating of 4.7 out of five stars. Owned", ControlPattern.Invoke),
+        C("c6", "Button", "Nitro Nation Drag & Drift. 723 total ratings. Average rating of 4.0 out of five stars. Free", ControlPattern.Invoke),
+        C("c7", "Button", "Games", ControlPattern.Toggle),
+        C("c8", "Text", "\u201Chill climb racing\u201D"),
+        C("c9", "Text", "Racing Smashy 4.4 | Gaming | Racing & flying Free"),
+        C("c10", "Document", "Amazon.com. Spend less. Smile more.", ControlPattern.Value),
+    ];
+
+    [Theory]
+    [InlineData("racing smashy", "c3", 1.0)]
+    [InlineData("hill climb racing", "c2", 1.0)]     // and not the heading of the search
+    [InlineData("asphalt eight", "c5", 1.0)]
+    [InlineData("asphalt eight airborne", "c5", 1.0)]
+    [InlineData("nitro nation drag drift", "c6", 1.0)]
+    [InlineData("nitro nation", "c6", 0.9)]          // the first words of only one
+    [InlineData("racing smashi", "c3", 0.92)]        // misheard, as with a short name
+    [InlineData("games", "c7", 1.0)]
+    public void The_title_of_a_long_name_is_its_name(string said, string id, double score)
+    {
+        var ranked = WithSound.Rank(said, Store);
+        Assert.Equal((id, score), (ranked[0].Control.Id, Math.Round(ranked[0].Score, 2)));
+        Assert.True(ranked[0].Score - ranked[1].Score > 0.1, $"{ranked[1].Control.Name} {ranked[1].Score}"); // no "which one?"
+    }
+
+    [Theory]
+    [InlineData("asphalt")]     // two of them: a question
+    [InlineData("racing")]
+    [InlineData("amazon com")]  // the page itself
+    [InlineData("average rating")]
+    [InlineData("free")]
+    public void Part_of_a_long_name_is_not_its_name(string said) => Assert.True(WithSound.Rank(said, Store)[0].Score < 0.8); // control_accept
+
+    [Fact]
+    public void A_control_called_exactly_that_comes_before_a_title()
+    {
+        var ranked = WithSound.Rank("send", [C("c1", "Button", "Send, later today", ControlPattern.Invoke), C("c2", "Button", "Send", ControlPattern.Invoke)]);
+        Assert.Equal([("c2", 1.0), ("c1", 0.72)], ranked.Select(r => (r.Control.Id, r.Score)));
+    }
+
+    [Theory]
+    [InlineData("Wi-Fi settings")]
+    [InlineData("Node.js")]
+    [InlineData("Sent Items")]
+    public void A_name_without_a_title_has_none(string name) => Assert.Empty(ControlNames.Titles(name));
+
+    [Theory]
+    [InlineData("Racing Smashy. 179 total ratings. Average rating of 4.4 out of five stars. Free", "Racing Smashy")]
+    [InlineData("Asphalt 8: Airborne. Average rating of 4.7 out of five stars. Owned", "Asphalt 8: Airborne")]
+    [InlineData("Mr. John Smith, last message yesterday at ten", "Mr. John Smith")]
+    [InlineData("Need for Speed Most Wanted. Included with Game Pass Ultimate, PC.", "Need for Speed Most Wanted")]
+    [InlineData("Send, later today", "Send, later today")] // short enough
+    [InlineData("You are encouraged to create an account and log in", "You are encouraged to create an account\u2026")]
+    public void A_long_name_is_shown_by_its_title(string name, string shown) => Assert.Equal(shown, ControlNames.Short(name));
+
+    /// <summary>"Asphalt Legends. Included with Game Pass. Average rating of ..., or Asphalt 8: Airborne. Average ...?"</summary>
+    [Fact]
+    public void Which_one_is_asked_with_titles()
+    {
+        var screen = FakeScreenModel.Outlook(1, 0) with { Controls = Store };
+        var (_, intent) = new Run().Process(new FakeSpeechSource(new ScriptedClock(10_000), firstUtteranceId: 1).Parse("click on asphalt | 0.93"), screen);
+        Assert.Equal(IntentKind.Clarify, intent!.Kind);
+        Assert.Equal("Asphalt 8: Airborne, or Asphalt Legends?", intent.Args["question"]!.GetValue<string>());
+    }
+
+    /// <summary>The words most people use. The control looked for was called "on send".</summary>
+    [Theory]
+    [InlineData("click on send | 0.93")]
+    [InlineData("tap on send | 0.93")]
+    [InlineData("press on send | 0.93")]
+    public void Click_on_is_click(string said)
+    {
+        var (_, intent) = new Run().Say(said);
+        Assert.Equal((IntentKind.Command, "c1", 1.0), (intent!.Kind, intent.Target!.ControlId, intent.Args["match_score"]!.GetValue<double>()));
+    }
+
+    [Theory]
+    [InlineData("click on 2 | 0.93")]
+    [InlineData("click on number two | 0.93")]
+    public void Click_on_a_number_is_that_number(string said)
+    {
+        var (_, intent) = new Run().Say(said);
+        Assert.Equal((IntentAction.ClickNumber, "c2"), (intent!.Action, intent.Target!.ControlId));
     }
 
     [Fact]

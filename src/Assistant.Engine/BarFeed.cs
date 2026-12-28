@@ -236,7 +236,7 @@ public sealed partial class BarFeed(AppClock clock)
             // act.one_step_search (23 Dec 2026): "Search “weather in pune”", "Go to github.com".
             return IsAddress(web) ? $"Go to {Shorten(web)}" : $"Search “{Shorten(web)}”";
         }
-        var name = intent.Target?.Name ?? Capitalise(Arg(intent, "app"));
+        var name = ShownName(intent) ?? Capitalise(Arg(intent, "app"));
         var verb = intent.Action switch
         {
             IntentAction.OpenApp => "Open",
@@ -247,6 +247,10 @@ public sealed partial class BarFeed(AppClock clock)
         };
         return name is { Length: > 0 } ? $"{verb} {name}" : verb!;
     }
+
+    /// <summary>The control's name as shown: a long one by its title (28 Dec 2026).</summary>
+    internal static string? ShownName(Intent intent) => intent.Target?.Name is not { } name ? null
+        : intent.Action is IntentAction.Invoke or IntentAction.Toggle or IntentAction.Focus or IntentAction.ClickNumber or IntentAction.ClickPoint or IntentAction.Expand or IntentAction.Collapse or IntentAction.ScrollTo or IntentAction.SetValue ? Assistant.Understand.Commands.ControlNames.Short(name) : name;
 
     /// <summary>
     /// format and the list actions (review issue 4): "Bold that", "Italics on", "Heading 2",
@@ -289,7 +293,7 @@ public sealed partial class BarFeed(AppClock clock)
             case IntentAction.ClickNumber:
             {
                 var number = intent.Args["number"]?.ToJsonString() ?? "";
-                return intent.Target?.Name is { Length: > 0 } clicked ? $"Click {number} ({clicked})" : $"Click {number}";
+                return ShownName(intent) is { Length: > 0 } clicked ? $"Click {number} ({clicked})" : $"Click {number}";
             }
             case IntentAction.ShowNumbers:
                 return Arg(intent, "state") == "off" ? "Hide numbers" : Arg(intent, "style") == "grid" ? "Show grid" : "Show numbers";

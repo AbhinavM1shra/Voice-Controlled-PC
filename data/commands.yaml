@@ -130,7 +130,7 @@
   valid_states: [any]
 
 - id: click_number
-  patterns: ["click <number>", "click number <number>", "tap <number>"]   # args.number; the target is control c<number> of the snapshot
+  patterns: ["click <number>", "click number <number>", "click on <number>", "click on number <number>", "tap <number>", "tap on <number>"]   # args.number; the target is control c<number> of the snapshot
   action: click_number
   valid_states: [any]
 
@@ -187,7 +187,7 @@
 
 # ---- Controls --------------------------------------------------------------------------
 - id: click_control
-  patterns: ["click <control>", "press <control>", "tap <control>", "select <control>"]
+  patterns: ["click <control>", "click on <control>", "press <control>", "press on <control>", "tap <control>", "tap on <control>", "select <control>"]   # 28 Dec 2026: with "on", or "on filters" was looked for
   action: invoke
   valid_states: [any]
 

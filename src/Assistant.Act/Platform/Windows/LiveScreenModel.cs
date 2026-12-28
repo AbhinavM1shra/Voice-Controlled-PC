@@ -150,6 +150,9 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// <summary>Unnamed elements before this many are kept for OCR to name.</summary>
     public const int MaxUnnamed = 200;
 
+    /// <summary>A window is read up to this many named nodes, and this deep.</summary>
+    internal const int MaxNodes = 3000, MaxDepth = 40;
+
     /// <summary>How many clickable elements had no name in the read that made this snapshot (0 if it is not the last full read).</summary>
     public int UnnamedCount(int snapshotId)
     {
@@ -346,7 +349,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
 
         void Walk(AutomationElement e, string landmark, int parent, bool isRoot, int depth)
         {
-            if (controls.Count >= 3000 || depth > 40) return;
+            if (controls.Count >= MaxNodes || depth > MaxDepth) return;
             var name = UiText.Clean(e.Properties.Name.ValueOrDefault ?? "");
             var type = e.Properties.ControlType.ValueOrDefault.ToString();
             var automationId = e.Properties.AutomationId.ValueOrDefault ?? "";

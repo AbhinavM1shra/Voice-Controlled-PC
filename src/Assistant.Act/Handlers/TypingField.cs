@@ -101,7 +101,7 @@ public sealed class TypingField(ActPlatform platform, ClickedField field)
         // Its name can go once it has the cursor (a hint such as "Search"), so its place is enough.
         if (there && (isFocused ? IsTextField(type) : string.Equals(type, field.ControlType, StringComparison.OrdinalIgnoreCase))) return true;
         return (field.Alone || !placed) && string.Equals(type, field.ControlType, StringComparison.OrdinalIgnoreCase)
-            && field.Name.Length > 0 && string.Equals(element.Name.Trim(), field.Name.Trim(), StringComparison.OrdinalIgnoreCase);
+            && field.Name.Length > 0 && string.Equals(UiText.Clean(element.Name), UiText.Clean(field.Name), StringComparison.OrdinalIgnoreCase);
     }
 
     private IUiElement? Find()

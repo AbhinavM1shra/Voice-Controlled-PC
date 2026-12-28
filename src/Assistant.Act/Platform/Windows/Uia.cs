@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Assistant.Act.Execution;
 using Assistant.Contracts;
+using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Conditions;
 using FlaUI.Core.Definitions;
@@ -21,11 +22,16 @@ internal sealed class UiaThread : IDisposable
     private readonly Thread _thread;
     private readonly TimeSpan _callWait;
 
-    public UiaThread(TimeSpan uiaTimeout, TimeSpan callWait)
+    /// <param name="before">For the tests: first thing on its thread, such as moving it to their desktop.</param>
+    public UiaThread(TimeSpan uiaTimeout, TimeSpan callWait, Action? before = null)
     {
         _callWait = callWait;
         var ready = new TaskCompletionSource<UIA3Automation>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _thread = new Thread(() => Loop(uiaTimeout, ready)) { IsBackground = true, Name = "Assistant.Act UI Automation" };
+        _thread = new Thread(() =>
+        {
+            before?.Invoke();
+            Loop(uiaTimeout, ready);
+        }) { IsBackground = true, Name = "Assistant.Act UI Automation" };
         _thread.SetApartmentState(ApartmentState.MTA); // UIA clients are meant to run in the MTA
         _thread.Start();
         Automation = ready.Task.GetAwaiter().GetResult();
@@ -318,14 +324,17 @@ internal sealed class UiaTree(UiaThread uia) : IUiTree
             var parts = new List<ConditionBase>();
             if (!string.IsNullOrEmpty(query.AutomationId)) parts.Add(cf.ByAutomationId(query.AutomationId));
             if (!string.IsNullOrEmpty(query.Name)) parts.Add(cf.ByName(query.Name, PropertyConditionFlags.IgnoreCase));
+            UiaControlType? wanted = null;
             if (!string.IsNullOrEmpty(query.ControlType))
             {
                 if (!Enum.TryParse<UiaControlType>(query.ControlType, ignoreCase: true, out var type)) return null;
+                wanted = type;
                 parts.Add(cf.ByControlType(type));
             }
             if (parts.Count == 0) return null;
             ConditionBase condition = parts.Count == 1 ? parts[0] : new AndCondition([.. parts]);
             var found = raw.FindAllDescendants(condition);
+            if (found.Length == 0 && query is { AutomationId: null or "", Name.Length: > 0 }) found = AsRead(raw, query.Name, wanted);
             if (query.At is { } at && found.Length > 1)
             {
                 var there = SameName.At([.. found.Select(e => e.Properties.IsOffscreen.ValueOrDefault ? null : Place(e))], at);
@@ -333,6 +342,60 @@ internal sealed class UiaTree(UiaThread uia) : IUiTree
             }
             return found.FirstOrDefault(e => !e.Properties.IsOffscreen.ValueOrDefault) ?? found.FirstOrDefault();
         }));
+    }
+
+    /// <summary>
+    /// Those called <paramref name="name"/> as the screen is read (<see cref="UiText.Clean"/>, and node by node). UI Automation's own search wants a name to
+    /// the letter, and the Microsoft Store calls its tiles "Roblox - Windows. ... Owned " with a space at the end, so 27 of 52 buttons there were read,
+    /// chosen and then "not found" (28 Dec 2026). It also leaves out some nodes that can be read, such as the button in the Store's search box.
+    /// </summary>
+    private AutomationElement[] AsRead(AutomationElement raw, string name, UiaControlType? type)
+    {
+        name = UiText.Clean(name);
+        if (name.Length == 0) return [];
+        var element = uia.Automation.PropertyLibrary.Element;
+        // Full: or what comes back is only what was read, and can't be pressed.
+        var cache = new CacheRequest { TreeScope = FlaUI.Core.Definitions.TreeScope.Subtree, AutomationElementMode = AutomationElementMode.Full };
+        cache.Add(element.Name);
+        cache.Add(element.ControlType);
+        var found = new List<AutomationElement>();
+        var seen = 0;
+        using (cache.Activate())
+        {
+            if (raw.FindFirst(FlaUI.Core.Definitions.TreeScope.Element, TrueCondition.Default) is { } root) Walk(root, 0);
+        }
+        return [.. found.Where(Answers)];
+
+        // One that has gone since it was read gives an error when it is asked itself.
+        static bool Answers(AutomationElement e)
+        {
+            try
+            {
+                _ = e.Properties.IsOffscreen.ValueOrDefault;
+                return true;
+            }
+            catch (Exception ex) when (ex is COMException or System.ComponentModel.Win32Exception or ElementNotAvailableException)
+            {
+                return false;
+            }
+        }
+
+        void Walk(AutomationElement e, int depth)
+        {
+            if (++seen > LiveScreenModel.MaxNodes || depth > LiveScreenModel.MaxDepth) return;
+            if (depth > 0 && (type is null || e.Properties.ControlType.ValueOrDefault == type)
+                && string.Equals(UiText.Clean(e.Properties.Name.ValueOrDefault ?? ""), name, StringComparison.OrdinalIgnoreCase)) found.Add(e);
+            AutomationElement[] children;
+            try
+            {
+                children = e.CachedChildren;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                return; // as in the read itself
+            }
+            foreach (var child in children) Walk(child, depth + 1);
+        }
     }
 
     private static int[] Place(AutomationElement element) =>

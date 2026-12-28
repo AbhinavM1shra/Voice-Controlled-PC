@@ -115,7 +115,9 @@ public sealed partial class BarFeed
             _ => AskWhy.Unsure,
         }, ActivityWords.Asked(intent), QuestionHold)
         {
-            Button = intent.Action is IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.ClickPoint or IntentAction.Toggle ? intent.Target?.Name ?? "" : "",
+            // Asked because of its name: the whole of it, or the word it is about may be missing.
+            Button = intent.Action is IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.ClickPoint or IntentAction.Toggle
+                ? (reason == Assistant.Act.Safety.GateReasons.RiskyControl ? intent.Target?.Name : ShownName(intent)) ?? "" : "",
             // "Close Voice control?" would be about the program, and this only closes its window.
             App = ClosesOurWindow(intent, _front) ? "" : intent.Target?.App is { Length: > 0 } app ? app : _front,
             Steps = steps,
@@ -199,7 +201,7 @@ public sealed partial class BarFeed
     internal static Did? WhatItDid(TimeSpan now, Intent intent, ActionResult result, string front)
     {
         var id = (long)result.UtteranceId;
-        var name = intent.Target?.Name is { Length: > 0 } target ? target : Arg(intent, "app") ?? Arg(intent, "heard") ?? "";
+        var name = ShownName(intent) is { Length: > 0 } target ? target : Arg(intent, "app") ?? Arg(intent, "heard") ?? "";
         switch (result.Status)
         {
             case ActionStatus.Done or ActionStatus.Already:

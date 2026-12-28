@@ -248,6 +248,7 @@ public sealed class ShowNumbersHandler(ActPlatform platform) : OsHandler(platfor
         var numbered = new List<(int, IReadOnlyList<int>)>();
         foreach (var control in controls)
         {
+            if (control.AutomationId == PerceptionFusion.InsideId) continue; // found by its words only
             if (control.Id.StartsWith('c') && int.TryParse(control.Id.AsSpan(1), out var number) && !(number == 1 && control.ControlType == "Window"))
             {
                 numbered.Add((number, control.Rect));

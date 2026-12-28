@@ -110,6 +110,61 @@ public class PerceptionFusionTests
         Assert.Equal(2, fused.Covered);
     }
 
+    // ---- 28 Dec 2026: "couldn't find that on the screen", 31 times in a day, with the words in plain sight ----
+
+    private static ControlInfo Page(string automationId = PerceptionFusion.PageId) => new("c2", "Microsoft Store", "Document", automationId, [0, 80, 1000, 720], [ControlPattern.Value, ControlPattern.Scroll], true);
+
+    /// <summary>A web page, the Microsoft Store, Teams: one document to UI Automation, and it is what the user clicks in.</summary>
+    [Fact]
+    public void Text_on_a_page_can_be_clicked_and_gets_no_number()
+    {
+        var fused = PerceptionFusion.Fuse([Window(), Page()], [], [Line(Word("Home", 30, 120), Word("Games", 200, 120), Word("Sign", 500, 120, 40), Word("in", 545, 120, 15))]);
+
+        var added = fused.Controls.Where(c => c.Source == PerceptionFusion.SourceOcr).ToList();
+        Assert.Equal(["Home", "Games", "Sign in"], added.Select(c => c.Name));
+        Assert.All(added, c => Assert.True(PerceptionFusion.ByPosition(c)));
+        Assert.Equal((225, 128), PerceptionFusion.ClickPoint(added[1].Rect));
+        Assert.Equal([2], ShowNumbersHandler.Numbered(fused.Controls).Select(n => n.Number)); // "show numbers" does not cover the page with them
+    }
+
+    [Fact]
+    public void A_document_with_buttons_in_it_is_a_page_too()
+    {
+        var buttons = Enumerable.Range(0, 5).Select(i => Button($"c{i + 3}", $"Tile {i}", 100 * i, 400)).ToList();
+        Assert.Equal(1, PerceptionFusion.Fuse([Window(), Page("Shell"), .. buttons], [], [Line(Word("Library", 30, 120, 70))]).Added);
+        Assert.Equal(0, PerceptionFusion.Fuse([Window(), Page("Shell"), .. buttons.Take(4)], [], [Line(Word("Library", 30, 120, 70))]).Added);
+    }
+
+    [Fact]
+    public void What_stands_in_a_text_box_on_a_page_is_the_users_text()
+    {
+        var box = new ControlInfo("c3", "Message", "Edit", "", [100, 600, 600, 100], [ControlPattern.Value], true);
+        Assert.Equal(0, PerceptionFusion.Fuse([Window(), Page(), box], [], [Line(Word("Dear", 150, 620), Word("team", 205, 620))]).Added);
+    }
+
+    /// <summary>Wikipedia's "Create account" is called "You are encouraged to create an account and log in", and a chat by its last message.</summary>
+    [Fact]
+    public void Text_in_a_control_of_another_name_can_be_clicked()
+    {
+        var fused = PerceptionFusion.Fuse([Window(), Page(), Button("c3", "Close this dialog", 100, 200, 120), Button("c4", "Chat with Anna, last seen today", 100, 300, 300, 60)], [],
+            [Line(Word("Done", 130, 210)), Line(Word("Project", 120, 320, 60), Word("plan", 190, 320)), Line(Word("Log", 120, 340, 30), Word("today", 155, 340, 40), Word("again", 200, 340, 40))]);
+        Assert.Equal(["Done", "Project plan", "Log today again"], fused.Controls.Where(c => c.Source == PerceptionFusion.SourceOcr).Select(c => c.Name));
+    }
+
+    /// <summary>Or "click save" would ask which of two it is.</summary>
+    [Theory]
+    [InlineData("Save", "Save")]
+    [InlineData("Save changes to the file", "changes")]
+    [InlineData("Notifications", "Notificatlons")] // misread
+    [InlineData("Sign in to your account", "Sign", "in")]
+    [InlineData("Settings", "o", "Settings")]      // its icon, read as a letter
+    [InlineData("Search", "ab")]                   // only an icon
+    public void What_a_control_is_called_is_not_added_again(string name, params string[] read)
+    {
+        var fused = PerceptionFusion.Fuse([Window(), Page(), Button("c3", name, 100, 200, 300)], [], [Line([.. read.Select((r, i) => Word(r, 110 + 55 * i, 210))])]);
+        Assert.Equal(0, fused.Added);
+    }
+
     [Fact]
     public void A_big_pane_does_not_hide_the_text_inside_it()
     {

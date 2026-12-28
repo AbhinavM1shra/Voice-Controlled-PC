@@ -9,8 +9,10 @@ namespace Assistant.Act.Platform;
 /// <item>UI Automation's controls stay first, with their ids: the numbers the user sees do not move.</item>
 /// <item>An unnamed clickable element (an icon button, a custom tile) takes the text OCR read
 /// inside it as its name: source "uia_ocr".</item>
-/// <item>Text already covered by a named control, or inside a document or text box (content, not
-/// UI), is dropped.</item>
+/// <item>Text that the control around it is called, or inside a document or text box (content, not
+/// UI), is dropped. 28 Dec 2026: a web page is one big document to UI Automation, and so are the Microsoft
+/// Store, Teams and the new Outlook, so nearly all they show was dropped ("couldn't find that on the screen", 31
+/// times that day); and so was what stood in a control with quite another name.</item>
 /// <item>The rest becomes text targets, split where a line has a wide gap ("File  Home  Insert"):
 /// source "ocr", clicked by position.</item>
 /// </list>
@@ -35,13 +37,22 @@ public static class PerceptionFusion
     /// <summary>A gap wider than this many line heights splits a line into two targets.</summary>
     public const double SplitGap = 1.2;
 
+    /// <summary>The automation id of a page in Chromium: Chrome, Edge, WebView2, Electron.</summary>
+    public const string PageId = "RootWebArea";
+
+    /// <summary>The automation id of a text target inside a page or another control: it can be clicked by its words, and gets no number, or "show numbers" would cover the page.</summary>
+    public const string InsideId = "ocr_inside";
+
+    /// <summary>So much alike, two words are one that OCR misread.</summary>
+    private const double SameWord = 0.7;
+
     /// <param name="Controls">The fused list: UI Automation's controls, then the named ones, then text targets.</param>
     /// <param name="Named">Unnamed elements that got a name from OCR.</param>
     /// <param name="Added">Text targets added.</param>
     /// <param name="Covered">OCR words dropped because a named control or a text box already holds them.</param>
     public sealed record Fused(IReadOnlyList<ControlInfo> Controls, int Named, int Added, int Covered);
 
-    public static Fused Fuse(IReadOnlyList<ControlInfo> controls, IReadOnlyList<ControlInfo> unnamed, IReadOnlyList<TextLine> lines, int maxAdded = 60)
+    public static Fused Fuse(IReadOnlyList<ControlInfo> controls, IReadOnlyList<ControlInfo> unnamed, IReadOnlyList<TextLine> lines, int maxAdded = 150)
     {
         if (lines.Count == 0 || controls.Count == 0) return new Fused(controls, 0, 0, 0);
         var window = controls[0].ControlType == "Window" ? controls[0] : null;
@@ -50,33 +61,61 @@ public static class PerceptionFusion
         var named = controls.Where(c => c != window && c.Name.Length > 0 && ScreenRect.IsUsable(c.Rect)).ToList();
         var boxes = unnamed.Where(c => ScreenRect.IsUsable(c.Rect) && Area(c.Rect) <= windowArea * NameMaxShare).ToList();
 
+        var pages = Pages(named);
+        bool IsContent(ControlInfo c) => c.ControlType is "Document" or "Edit" && !pages.Contains(c);
+
         // Each word: covered (dropped), claimed by an unnamed element, or left for a text target.
         var claims = new Dictionary<ControlInfo, List<(int Line, TextWord Word)>>(ReferenceEqualityComparer.Instance);
-        var left = new List<List<TextWord>>(lines.Count);
+        var left = new List<(int Line, IReadOnlyList<TextWord> Words, bool Inside)>(lines.Count);
         var covered = 0;
         for (var li = 0; li < lines.Count; li++)
         {
+            var words = lines[li].Words.Where(w => ScreenRect.IsUsable(w.Rect) && w.Text.Any(char.IsLetterOrDigit)).Select(w => (Word: w, Holder: HolderOf(w))).ToList();
             var rest = new List<TextWord>();
-            foreach (var word in lines[li].Words)
+            var inside = false;
+            // The words that stand side by side in the same control are judged together.
+            for (var from = 0; from < words.Count;)
             {
-                if (!ScreenRect.IsUsable(word.Rect) || !word.Text.Any(char.IsLetterOrDigit)) continue;
-                var (x, y) = ScreenRect.Centre(word.Rect);
-                var holder = Smallest(named.Where(c => ScreenRect.Contains(c.Rect, x, y)));
-                if (holder is not null && (IsContent(holder) || Area(holder.Rect) <= windowArea * CoverMaxShare))
+                var holder = words[from].Holder;
+                var to = from + 1;
+                while (to < words.Count && ReferenceEquals(words[to].Holder, holder)) to++;
+                var run = words[from..to].Select(w => w.Word).ToList();
+                from = to;
+                var fits = holder is not null && Area(holder.Rect) <= windowArea * CoverMaxShare;
+                if (holder is not null && (IsContent(holder) || fits && Says(holder.Name, run)))
                 {
-                    covered++;
+                    covered += run.Count;
                     continue;
                 }
-                var box = Smallest(boxes.Where(c => ScreenRect.Contains(c.Rect, x, y)));
-                if (box is not null && (holder is null || Area(box.Rect) < Area(holder.Rect)))
+                var isInside = holder is not null && (fits || pages.Contains(holder));
+                foreach (var word in run)
                 {
-                    if (!claims.TryGetValue(box, out var list)) claims[box] = list = [];
-                    list.Add((li, word));
-                    continue;
+                    var (x, y) = ScreenRect.Centre(word.Rect);
+                    var box = Smallest(boxes.Where(c => ScreenRect.Contains(c.Rect, x, y)));
+                    if (box is not null && (holder is null || Area(box.Rect) < Area(holder.Rect)))
+                    {
+                        if (!claims.TryGetValue(box, out var list)) claims[box] = list = [];
+                        list.Add((li, word));
+                        continue;
+                    }
+                    if (rest.Count > 0 && inside != isInside) Leave();
+                    inside = isInside;
+                    rest.Add(word);
                 }
-                rest.Add(word);
             }
-            left.Add(rest);
+            Leave();
+
+            void Leave()
+            {
+                if (rest.Count > 0) left.Add((li, rest, inside));
+                rest = [];
+            }
+        }
+
+        ControlInfo? HolderOf(TextWord word)
+        {
+            var (x, y) = ScreenRect.Centre(word.Rect);
+            return Smallest(named.Where(c => ScreenRect.Contains(c.Rect, x, y)));
         }
 
         var next = controls.Select(c => Numbering.Number(c.Id)).Append(1).Max() + 1;
@@ -102,14 +141,14 @@ public static class PerceptionFusion
         }
 
         var added = 0;
-        foreach (var segment in left.SelectMany((words, li) => Segments(words).Select(s => (Line: li, Words: s)))
+        foreach (var segment in left.SelectMany(l => Segments(l.Words).Select(s => (l.Line, Words: s, l.Inside)))
                      .OrderBy(s => s.Words[0].Rect[1]).ThenBy(s => s.Words[0].Rect[0]))
         {
             if (added >= maxAdded) break;
             var text = UiText.Clean(string.Join(' ', segment.Words.Select(w => w.Text)));
-            if (text.Length > MaxTextLength || text.Count(char.IsLetter) < 2) continue;
+            if (text.Length > MaxTextLength || text.Count(char.IsLetter) < (segment.Inside ? 3 : 2)) continue; // an icon read as a letter or two
             if (!taken.Add(Key(text))) continue; // UI Automation (or an earlier line) already has this name: no tie to ask about
-            result.Add(new ControlInfo($"c{next++}", text, "Text", "", ScreenRect.Union(segment.Words.Select(w => w.Rect))!, [], true)
+            result.Add(new ControlInfo($"c{next++}", text, "Text", segment.Inside ? InsideId : "", ScreenRect.Union(segment.Words.Select(w => w.Rect))!, [], true)
             {
                 Source = SourceOcr,
                 SourceConfidence = Confidence(segment.Words),
@@ -151,7 +190,41 @@ public static class PerceptionFusion
     public static bool ByPosition(ControlInfo control) =>
         control.Source == SourceOcr || (control.Source == SourceUiaOcr && control.AutomationId.Length == 0);
 
-    private static bool IsContent(ControlInfo c) => c.ControlType is "Document" or "Edit";
+    /// <summary>So many things to click inside a document make it a page of an app, and not a text.</summary>
+    private const int ButtonsOfAPage = 5;
+
+    /// <summary>The documents that are pages. A text in Word or Notepad has no buttons in it; its words are the user's, and not to be clicked.</summary>
+    private static HashSet<ControlInfo> Pages(IReadOnlyList<ControlInfo> named)
+    {
+        var clickable = named.Where(c => c.ControlType is not ("Document" or "Edit" or "Window") && c.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.Toggle or ControlPattern.SelectionItem)).Select(c => ScreenRect.Centre(c.Rect)).ToList();
+        return new(named.Where(c => c.ControlType == "Document" && (c.AutomationId == PageId || clickable.Count(p => ScreenRect.Contains(c.Rect, p.X, p.Y)) >= ButtonsOfAPage)), ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>The control's name says these words, or most of them, give or take what OCR misreads. Then its name finds it.</summary>
+    private static bool Says(string name, IReadOnlyList<TextWord> run)
+    {
+        var names = name.Split([' ', '-', '/', ',', '.', ':', '(', ')', '|', '•', '·', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(Key).Where(k => k.Length > 0).ToList();
+        var whole = Key(name);
+        var said = run.Select(w => Key(w.Text)).Where(k => k.Length > 0).ToList();
+        if (said.Count == 0) return true;
+        if (whole.Contains(string.Concat(said), StringComparison.Ordinal)) return true;
+        // By letters: "Sign in" is not in "Open in browser" for its "in".
+        return said.Where(w => names.Any(n => n == w || Alike(n, w) >= SameWord)).Sum(w => w.Length) * 2 >= said.Sum(w => w.Length);
+    }
+
+    /// <summary>1: the same; 0: nothing in common (Levenshtein).</summary>
+    private static double Alike(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var diagonal = row[0];
+            row[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+                (diagonal, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)));
+        }
+        return 1 - (double)row[b.Length] / Math.Max(1, Math.Max(a.Length, b.Length));
+    }
 
     private static ControlInfo? Smallest(IEnumerable<ControlInfo> candidates) => candidates.MinBy(c => Area(c.Rect));
 
