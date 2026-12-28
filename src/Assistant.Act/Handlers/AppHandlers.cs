@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Assistant.Act.Execution;
 using Assistant.Act.Platform;
 using Assistant.Contracts;
@@ -116,13 +117,8 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, entry.Name), ExecMethod.Shell);
         }
 
-        TopWindow? opened;
-        using (context.Verifying())
-        {
-            opened = await Waits.UntilAsync(
-                () => Windows.TopLevelWindows().FirstOrDefault(w => entry.Owns(w) && !before.Contains(w.Handle)),
-                Timings.OpenWait, Timings.Poll, cancel).ConfigureAwait(false);
-        }
+        var (opened, goesOn) = await ItsWindowAsync(context, () => Windows.TopLevelWindows().FirstOrDefault(w => entry.Owns(w) && !before.Contains(w.Handle)), cancel).ConfigureAwait(false);
+        if (goesOn) return StillOpening(context, entry.Name);
         if (opened is null)
         {
             return ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppDidntOpen, entry.Name), ExecMethod.Shell, verified: false);
@@ -134,6 +130,33 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             StateAfter = "open",
         }, cancel).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The window of the app that was just started, or null after OpenWait. GoesOn: something else that was said waits, so this ends and the window is
+    /// waited for in the background (<see cref="SlowOpening"/>). Only for an open_app: a web search types into the window that comes.
+    /// </summary>
+    private async Task<(TopWindow? Opened, bool GoesOn)> ItsWindowAsync(ActContext context, Func<TopWindow?> find, CancellationToken cancel)
+    {
+        TopWindow? opened = null;
+        var clock = Stopwatch.StartNew();
+        var mayGoOn = context.Intent.Action == IntentAction.OpenApp;
+        bool ended;
+        using (context.Verifying())
+        {
+            ended = await WaitForAsync(() => (opened = find()) is not null || (mayGoOn && clock.Elapsed >= Timings.OpenWaitWhenAsked && Platform.Opening.SomethingWaits()),
+                Timings.OpenWait, cancel).ConfigureAwait(false);
+        }
+        if (opened is not null || !ended) return (opened, false);
+        Platform.Opening.GoOn(() => Waits.UntilAsync(() => find() is not null, Timings.OpenWait - clock.Elapsed, Timings.Poll, CancellationToken.None));
+        return (null, true);
+    }
+
+    private static ActOutcome StillOpening(ActContext context, string name)
+    {
+        context.Note("something else was said: no longer waited for its window");
+        return ActOutcome.Done(ExecMethod.Shell, Say.App(SayKeys.AppOpening, name)) with { StateBefore = "closed", StateAfter = "opening" };
+    }
+
     /// <summary>
     /// Phase 4: the new window (or another window of its process) is in front. Not in front:
     /// brought up once by its window, and failed (failed.check) if it still is not.
@@ -187,15 +210,12 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app.Name), ExecMethod.Shell);
         }
 
-        TopWindow? opened;
-        using (context.Verifying())
+        var (opened, goesOn) = await ItsWindowAsync(context, () =>
         {
-            opened = await Waits.UntilAsync(() =>
-            {
-                var fresh = Windows.TopLevelWindows().Where(w => !before.Contains(w.Handle) && !SwitchAppHandler.IsShell(w)).ToList();
-                return SwitchAppHandler.ByName(fresh, app.Name) ?? fresh.FirstOrDefault();
-            }, Timings.OpenWait, Timings.Poll, cancel).ConfigureAwait(false);
-        }
+            var fresh = Windows.TopLevelWindows().Where(w => !before.Contains(w.Handle) && !SwitchAppHandler.IsShell(w)).ToList();
+            return SwitchAppHandler.ByName(fresh, app.Name) ?? fresh.FirstOrDefault();
+        }, cancel).ConfigureAwait(false);
+        if (goesOn) return StillOpening(context, app.Name);
         if (opened is null)
         {
             return ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppDidntOpen, app.Name), ExecMethod.Shell, verified: false);

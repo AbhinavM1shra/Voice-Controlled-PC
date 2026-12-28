@@ -321,6 +321,8 @@ public sealed record ActTimings
     public TimeSpan CloseWait { get; init; } = TimeSpan.FromMilliseconds(1500);
     /// <summary>open_app: how long the new window has to appear.</summary>
     public TimeSpan OpenWait { get; init; } = TimeSpan.FromSeconds(8);
+    /// <summary>28 Dec 2026: from then on something else that was said doesn't wait for that window any longer (<see cref="SlowOpening"/>).</summary>
+    public TimeSpan OpenWaitWhenAsked { get; init; } = TimeSpan.FromSeconds(2);
     /// <summary>
     /// Pause after each typed character and each key of a shortcut. Windows 11 Notepad reads
     /// injected keys late: at 15 ms a character it sometimes typed the wrong one (a later
@@ -413,6 +415,34 @@ public sealed class HostSwitches
     public Func<string, bool>? Turn { get; set; }
 }
 
+/// <summary>
+/// An app that was started and shows no window yet (28 Dec 2026: "open Wispr Flow" held up everything that was said for 8 s, twice). When something else
+/// waits, open_app ends early and the window is waited for here instead. What acts on the window in front must wait for <see cref="Coming"/> first, or
+/// it lands in the window before.
+/// </summary>
+public sealed class SlowOpening
+{
+    private Task<bool> _coming = Task.FromResult(true);
+
+    /// <summary>Something else was said and waits, and nothing of the same request comes after the opening. Asked on any thread.</summary>
+    public Func<bool> SomethingWaits { get; set; } = () => false;
+
+    /// <summary>Done when the window is there (true), or when it was waited for long enough (false). Done and true when no app is opening. Never fails.</summary>
+    public Task<bool> Coming => Volatile.Read(ref _coming);
+
+    internal void GoOn(Func<Task<bool>> untilItIsThere) => Volatile.Write(ref _coming, Task.Run(async () =>
+    {
+        try
+        {
+            return await untilItIsThere().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return false; // nobody saw it come
+        }
+    }));
+}
+
 /// <summary>Everything a handler may touch.</summary>
 public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput Input, IAppLauncher Launcher, ActTimings Timings)
 {
@@ -443,6 +473,9 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
 
     /// <summary>The program all this runs in, when its own windows can be used by voice; null in the voice console.</summary>
     public HostProgram? Host { get; init; }
+
+    /// <summary>The app that is still opening, if there is one.</summary>
+    public SlowOpening Opening { get; init; } = new();
 
     /// <summary>What the program around this can turn off itself, after a yes: the camera, pointing.</summary>
     public HostSwitches Switches { get; init; } = new();

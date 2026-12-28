@@ -612,6 +612,61 @@ public class HandlerTests
         Assert.Equal(SayKeys.FailedAppDidntOpen, outcome.Say!.Key);
     }
 
+    // ---- 28 Dec 2026: "open Wispr Flow" held up everything that was said for 8 s ----
+
+    private static ActPlatform SlowToOpen(FakePlatform fake, bool waits) => fake.Platform with
+    {
+        Timings = FakePlatform.Fast with { OpenWait = TimeSpan.FromSeconds(3), OpenWaitWhenAsked = TimeSpan.FromMilliseconds(60) },
+        Opening = new SlowOpening { SomethingWaits = () => waits },
+    };
+
+    [Fact]
+    public async Task Open_goes_on_in_the_background_when_something_else_was_said()
+    {
+        var fake = new FakePlatform();
+        var platform = SlowToOpen(fake, waits: true);
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(platform), IntentAction.OpenApp, args: App("notepad"));
+
+        Assert.Equal((ActionStatus.Done, null, "opening"), (outcome.Status, outcome.Verified, outcome.StateAfter));
+        Assert.Equal(SayKeys.AppOpening, outcome.Say!.Key);
+        Assert.Equal("Notepad", Text(outcome.Say, "app"));
+        Assert.False(platform.Opening.Coming.IsCompleted); // what is for the window in front waits for this
+        fake.Windows.Add(5, 500, "Notepad", "Untitled - Notepad", "Notepad");
+        Assert.True(await platform.Opening.Coming.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public async Task Open_waits_for_the_window_as_long_as_nothing_else_was_said()
+    {
+        var fake = new FakePlatform();
+        var platform = SlowToOpen(fake, waits: false);
+        fake.Launcher.OnStart = _ => Task.Delay(300).ContinueWith(_ => fake.Windows.Add(5, 500, "Notepad", "Untitled - Notepad", "Notepad"));
+
+        var (outcome, _) = await Run(fake, new OpenAppHandler(platform), IntentAction.OpenApp, args: App("notepad"));
+
+        Assert.Equal(SayKeys.AppOpened, outcome.Say!.Key);
+        Assert.True(platform.Opening.Coming.IsCompleted);
+    }
+
+    [Fact]
+    public async Task An_app_that_never_comes_is_known_in_the_background_too()
+    {
+        var fake = new FakePlatform();
+        var platform = SlowToOpen(fake, waits: true) with { Timings = FakePlatform.Fast with { OpenWaitWhenAsked = TimeSpan.FromMilliseconds(20) } };
+        await Run(fake, new OpenAppHandler(platform), IntentAction.OpenApp, args: App("notepad"));
+        Assert.False(await platform.Opening.Coming.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public async Task An_opening_inside_another_action_always_waits_for_the_window()
+    {
+        // A web search opens the browser and types into it: ending early would type into the window before.
+        var fake = new FakePlatform();
+        var (outcome, _) = await Run(fake, new OpenAppHandler(SlowToOpen(fake, waits: true) with { Timings = FakePlatform.Fast with { OpenWaitWhenAsked = TimeSpan.Zero } }), IntentAction.Open, args: App("notepad"));
+        Assert.Equal(ActionErrors.AppDidntOpen, outcome.Error);
+    }
+
     [Fact]
     public async Task Open_an_app_that_is_already_open_switches_to_it()
     {

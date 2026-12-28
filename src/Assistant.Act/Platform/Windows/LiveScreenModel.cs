@@ -43,7 +43,25 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// </summary>
     public ScreenSnapshot CaptureFocus() => Capture(withControls: false);
 
-    private ScreenSnapshot Capture(bool withControls)
+    /// <summary>
+    /// Only what Windows itself knows: the app in front, its title, and which apps are open. No controls and no text field, because the app doesn't
+    /// answer. 28 Dec 2026: while Explorer emptied the Recycle Bin nine sentences in a row were lost, "open ..." too, which needs nothing of its window.
+    /// Also <see cref="Current"/>; <see cref="WasRead"/> is false for it.
+    /// </summary>
+    public ScreenSnapshot CaptureUnread() => Capture(withControls: true, unread: true);
+
+    /// <summary><see cref="Capture()"/>, or as much of it as an app gives that changes meanwhile or doesn't answer.</summary>
+    public ScreenSnapshot CaptureSafely(Action<string>? log = null) => ScreenReading.Safely(Capture, CaptureFocus, CaptureUnread, log);
+
+    /// <summary><see cref="CaptureFocus"/>, or without the text field when the app doesn't answer.</summary>
+    public ScreenSnapshot CaptureFocusSafely(Action<string>? log = null) => ScreenReading.Safely(null, CaptureFocus, CaptureUnread, log);
+
+    /// <summary>False: this snapshot is one of <see cref="CaptureUnread"/>, so it says nothing about what is in the window.</summary>
+    public bool WasRead(int snapshotId) => !_unread.ContainsKey(snapshotId);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _unread = new();
+
+    private ScreenSnapshot Capture(bool withControls, bool unread = false)
     {
         var windows = platform.Platform.Windows;
         // The window the user sees: a hidden foreground window (Copilot after its close) is not read.
@@ -61,6 +79,19 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         _history.Update([.. top.Where(w => !SwitchAppHandler.IsShell(w) && !windows.IsOverlay(w.Handle)).Select(w => (w.Handle, windows.IsMinimized(w.Handle)))], handle, clock.NowMs);
         var title = top.FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
         var app = new FocusedApp(exe, OwnName(processId) ?? ScreenReading.AppName(processName, description, title), title);
+
+        if (unread)
+        {
+            _unread[id] = true;
+            return Current = _recent.Add(ScreenReading.Empty(id, clock.NowMs) with
+            {
+                FocusedApp = app,
+                OpenApps = OpenApps(top),
+                MinimizedApps = MinimizedApps(top),
+                OpenWindows = OpenWindows(top, handle),
+                GridShown = platform.Platform.Overlay is { GridShown: true } ? true : null,
+            });
+        }
 
         var read = ScreenReading.Whole(() => platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20)));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
@@ -618,9 +649,40 @@ public static class ScreenReading
         {
             return read();
         }
-        catch (Win32Exception e)
+        catch (Exception e) when (e is Win32Exception or COMException) // COM: its process has ended or hangs, and UiaThread.Map doesn't know the code
         {
             throw Execution.ActException.TargetGone("the window could not be read", e);
+        }
+    }
+
+    /// <summary>
+    /// The best read there is. Something was gone meanwhile: once more. An app that doesn't answer in time is not asked for everything a second time, as
+    /// that takes seconds: only for the focused field, and when that fails too there is what is known without the app.
+    /// </summary>
+    /// <param name="whole">Null: only the focus is wanted.</param>
+    public static T Safely<T>(Func<T>? whole, Func<T> focus, Func<T> unread, Action<string>? log = null)
+    {
+        for (var tries = 0; whole is not null && tries < 2; tries++)
+        {
+            try
+            {
+                return whole();
+            }
+            catch (Execution.ActException e)
+            {
+                if (e.Error == ActionErrors.TargetGone && tries == 0) continue;
+                log?.Invoke($"Block 12: the window could not be read ({e.Message}); the focused app and field only");
+                break;
+            }
+        }
+        try
+        {
+            return focus();
+        }
+        catch (Execution.ActException e)
+        {
+            log?.Invoke($"Block 12: the app in front doesn't answer ({e.Message}); only what Windows knows");
+            return unread();
         }
     }
 

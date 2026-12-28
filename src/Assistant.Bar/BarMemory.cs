@@ -177,6 +177,7 @@ public sealed class BarMemory
             DidKind.NotHeard => ("Didn’t catch that. Nothing was done", HeardKind.NotCaught),
             DidKind.NotTyped => ("Not sure, so nothing was typed", HeardKind.NotCaught),
             DidKind.NotACommand => ("Not a command. Nothing was done", HeardKind.NotCaught),
+            DidKind.NothingDone => (did.Words, HeardKind.NotCaught),
             DidKind.Declined => ("Cancelled", HeardKind.Stopped),
             DidKind.Stopped => ("Stopped", HeardKind.Stopped),
             DidKind.Done or DidKind.Typed or DidKind.Volume => (did.Words, HeardKind.Done),

@@ -120,6 +120,42 @@ public class ScreenReadingTests
         Assert.IsType<Win32Exception>(e.InnerException);
     }
 
+    /// <summary>28 Dec 2026, 17:50: Explorer emptied the Recycle Bin and did not answer, and nine sentences in a row were lost, whatever they were.</summary>
+    [Theory]
+    [InlineData("ok", "", "whole", "whole")]
+    [InlineData("gone ok", "", "whole", "whole whole")]
+    [InlineData("gone gone", "ok", "focus", "whole whole focus")]
+    [InlineData("busy", "ok", "focus", "whole focus")] // everything a second time would take seconds more
+    [InlineData("gone busy", "gone", "unread", "whole whole focus unread")]
+    [InlineData("busy", "busy", "unread", "whole focus unread")]
+    [InlineData(null, "ok", "focus", "focus")]
+    [InlineData(null, "busy", "unread", "focus unread")]
+    public void An_app_that_does_not_answer_still_leaves_what_Windows_knows(string? whole, string focus, string expected, string asked)
+    {
+        var calls = new List<string>();
+        var got = ScreenReading.Safely(whole is null ? null : Reads("whole", whole), Reads("focus", focus), Reads("unread", "ok"));
+        Assert.Equal((expected, asked), (got, string.Join(' ', calls)));
+
+        Func<string> Reads(string what, string answers)
+        {
+            var each = new Queue<string>(answers.Split(' '));
+            return () =>
+            {
+                calls.Add(what);
+                return each.Dequeue() switch { "gone" => throw ActException.TargetGone("gone"), "busy" => throw ActException.NotResponding("busy"), _ => what };
+            };
+        }
+    }
+
+    [Fact]
+    public void A_failure_that_is_not_the_apps_is_not_hidden() =>
+        Assert.Throws<InvalidCastException>(() => ScreenReading.Safely<int>(() => throw new InvalidCastException(), () => 1, () => 2));
+
+    /// <summary>An app that has ended or hangs: codes that UiaThread doesn't know, such as RPC_E_DISCONNECTED.</summary>
+    [Fact]
+    public void A_connection_that_broke_while_it_was_read_is_a_screen_that_changed() =>
+        Assert.Equal(ActionErrors.TargetGone, Assert.Throws<ActException>(() => ScreenReading.Whole<int>(() => throw new COMException("", unchecked((int)0x80010108)))).Error);
+
     [Fact]
     public void A_read_that_works_or_fails_in_another_way_is_left_as_it_is()
     {

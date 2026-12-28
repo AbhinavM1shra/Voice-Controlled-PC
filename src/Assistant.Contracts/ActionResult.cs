@@ -185,6 +185,8 @@ public static class SayKeys
     public const string ScrollAlready = "scroll.already";
     /// <summary>{app}</summary>
     public const string AppOpened = "app.opened";
+    /// <summary>{app}: open_app has started it, and ended before its window was there because something else was said (28 Dec 2026).</summary>
+    public const string AppOpening = "app.opening";
     /// <summary>{app}</summary>
     public const string AppSwitched = "app.switched";
     /// <summary>{app}</summary>

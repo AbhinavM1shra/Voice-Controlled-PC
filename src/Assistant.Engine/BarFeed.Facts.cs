@@ -39,6 +39,24 @@ public sealed partial class BarFeed
         lock (_lock) _unclear = utteranceId;
     }
 
+    private readonly Dictionary<int, NothingDone.Reason> _nothing = [];
+
+    /// <summary>Nothing will come of this intent, for a reason that is told in place of "that's not a command". False: that is told all the same.</summary>
+    internal bool Nothing(Intent intent, NothingDone.Reason reason)
+    {
+        lock (_lock)
+        {
+            // Why the model wasn't asked, or that the words themselves are in doubt, comes first.
+            if (_unclear == intent.UtteranceId || _missed?.Utterance == intent.UtteranceId) return false;
+            if (_nothing.Count > 20) _nothing.Clear(); // intents that never had a result
+            _nothing[intent.IntentId] = reason;
+            return true;
+        }
+    }
+
+    private (string Words, string Why)? WhyNothing(ActionResult result) =>
+        result.Say?.Key == SayKeys.HeardTypeThat && _nothing.TryGetValue(result.IntentId, out var reason) ? NothingDone.Say(reason, _secret ? "" : Text(result.Say, "heard")) : null;
+
     /// <summary>These words may be a longer request, and longer requests don't work now: what became of them says so.</summary>
     public void Missed(int utteranceId, Bar.LongerRequests why)
     {

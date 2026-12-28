@@ -331,6 +331,13 @@ public sealed partial class BarFeed(AppClock clock)
             var now = Now();
             if (!_open.TryGetValue(result.IntentId, out var step))
             {
+                if (WhyNothing(result) is var (words, why))
+                {
+                    _nothing.Remove(result.IntentId);
+                    Emit(new UserNotice(now, NoticeKind.Warning, $"{words}. {why}.") { UtteranceId = result.UtteranceId });
+                    Emit(new Bar.Did(now, result.UtteranceId, Bar.DidKind.NothingDone, words) { Why = why });
+                    return;
+                }
                 if (result.Say is { Key: SayKeys.HeardTypeThat } hint && hint.Args["heard"]?.GetValue<string>() is { } heard)
                 {
                     Emit(new UserNotice(now, NoticeKind.Hint, _secret ? "That’s not a command." : NoDictation ? $"Heard “{heard}”. That’s not a command." : $"Heard “{heard}”. Say “type that” to type it.") { UtteranceId = result.UtteranceId });
@@ -471,7 +478,7 @@ public sealed partial class BarFeed(AppClock clock)
         _ => "",
     };
 
-    private static string Shorten(string text) => text.Length <= 40 ? text : text[..39].TrimEnd() + "…";
+    internal static string Shorten(string text) => text.Length <= 40 ? text : text[..39].TrimEnd() + "…";
 
     private static string? Capitalise(string? s) =>
         string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..];

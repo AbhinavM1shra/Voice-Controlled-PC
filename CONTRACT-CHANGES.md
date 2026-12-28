@@ -166,6 +166,7 @@ Say keys (`SayKeys`), with the args each one carries:
 | `scroll.done` | `direction`, `amount` | scroll |
 | `scroll.already` | `direction` | Already at the top or bottom |
 | `app.opened`, `app.switched` | `app` | open_app / switch_app |
+| `app.opening` | `app` | Added 28 Dec: open_app has started the app and did not wait for its window any longer, because something else was said. Status `done`, `verified` null, `state_after` `opening`. |
 | `failed.app_not_found`, `failed.app_didnt_open` | `app` | open_app / switch_app |
 | `window.minimized`, `window.closed` | `app` | minimize_window / close_window |
 | `close.dialog_shown` | `app` | A dialog (for example "Save changes?") appeared instead of closing. Block 11: "<app> wants an answer before it closes. Say “click save”, “click don't save” or “click cancel”." |

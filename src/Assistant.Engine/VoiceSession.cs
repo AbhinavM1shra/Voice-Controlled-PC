@@ -402,6 +402,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
 
     public void Start()
     {
+        _windows.Platform.Opening.SomethingWaits = SomethingElseWaits;
         _feedback?.Start();
         if (_feedback is not null)
         {
@@ -476,7 +477,12 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 if (planRuns) _bar?.Notice(speech.UtteranceId, BarFeed.Pausing);
             }
             var heardIn = _hold.Generation;
-            Post(() => HeardAsync(speech, heardIn));
+            Interlocked.Increment(ref _saidWaits);
+            Post(() =>
+            {
+                Interlocked.Decrement(ref _saidWaits);
+                return HeardAsync(speech, heardIn);
+            });
             _hearing.TryRemove(speech.UtteranceId, out _);
         };
         _speech.OnNoSpeech += none => Post(() =>
@@ -622,6 +628,46 @@ public sealed partial class VoiceSession : IAsyncDisposable
 
     /// <summary>So many parts of what was said come after the one that runs now.</summary>
     private int _partsAfter;
+
+    /// <summary>So many utterances wait for the one that is being done.</summary>
+    private int _saidWaits;
+
+    /// <summary>
+    /// 28 Dec 2026: an app that is slow to open doesn't hold up what is said next. It still does when something of the same request comes after the opening,
+    /// a part or a step of a plan, since that is for its window.
+    /// </summary>
+    private bool SomethingElseWaits() => Volatile.Read(ref _saidWaits) > 0 && Volatile.Read(ref _partsAfter) == 0 && _held is null && !_pipeline.Escalation.AnyQueued;
+
+    /// <summary>What acts on the window in front waits for the app that is still opening, as before; anything else goes ahead.</summary>
+    private async Task AfterOpeningAsync(Intent intent, int heardIn)
+    {
+        var coming = _windows.Platform.Opening.Coming;
+        if (coming.IsCompleted || intent.Kind is IntentKind.None or IntentKind.Clarify || !ActsOnForeground(intent.Action)) return;
+        Print($"  ({ContractEnum.ToWire(intent.Action)} waits for the app that is opening)");
+        Interlocked.Increment(ref _acting); // so that a "stop" said meanwhile is heard at once
+        try
+        {
+            while (!coming.IsCompleted && !StoppedSince(heardIn)) await Task.WhenAny(coming, Task.Delay(100)).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _acting);
+        }
+    }
+
+    /// <summary>open_app ended before its window was there: when none comes, the bar says so.</summary>
+    private void TellIfItDoesntOpen(ActionResult result)
+    {
+        if (result.Say is not { Key: SayKeys.AppOpening } say) return;
+        var coming = _windows.Platform.Opening.Coming;
+        var app = say.Args["app"]?.GetValue<string>() ?? "The app";
+        _ = Task.Run(async () =>
+        {
+            if (await coming.ConfigureAwait(false)) return;
+            Print($"  ({app} has shown no window)");
+            _bar?.Notice(result.UtteranceId, $"{app} hasn’t opened a window yet.", warning: true);
+        });
+    }
 
     /// <summary>For tests that really act (<see cref="Assistant.Act.Platform.Fence"/>): as soon as a person uses the mouse, nothing more is done. The hook must not wait.</summary>
     private void SeePerson(MouseHookEvent e)
@@ -905,28 +951,13 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>
     /// Block 12's full read for one utterance. An element that vanishes mid-read (a page loading, a
     /// menu closing) fails the read: read once more, and if that fails too, the focused app and
-    /// field alone, so the words still reach Part 2 instead of being dropped.
+    /// field alone, so the words still reach Part 2 instead of being dropped. An app that doesn't answer at all
+    /// leaves what Windows itself knows (28 Dec 2026), so "open Word" still works.
     /// </summary>
-    private ScreenSnapshot CaptureSafely()
-    {
-        try
-        {
-            return _screen.Capture();
-        }
-        catch (ActException)
-        {
-            // the screen changed while it was read: once more
-        }
-        try
-        {
-            return _screen.Capture();
-        }
-        catch (ActException e)
-        {
-            Print($"  (Block 12: the screen kept changing while it was read ({e.Message}); the focused app and field only)");
-            return _screen.CaptureFocus();
-        }
-    }
+    private ScreenSnapshot CaptureSafely() => _screen.CaptureSafely(line => Print($"  ({line})"));
+
+    /// <summary>The focused app and field only. An app that doesn't answer fails nothing (28 Dec 2026: the bar said "something went wrong" when only the focus had moved).</summary>
+    private ScreenSnapshot CaptureFocusSafely() => _screen.CaptureFocusSafely(line => Print($"  ({line})"));
 
     /// <summary>Where the control is that an intent is about, for our bar's outline.</summary>
     private Bar.OnScreen? PlaceOf(Intent intent) => intent.Target?.ControlId is { } id ? PlaceOf(id) : null;
@@ -945,7 +976,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>Focus moved: the focused app and field only (fast), so the mode follows before the next word.</summary>
     private Task FocusMovedAsync()
     {
-        var snapshot = _screen.CaptureFocus();
+        var snapshot = CaptureFocusSafely();
         if (_lastFull is { } full && full.FocusedApp.Process != snapshot.FocusedApp.Process)
         {
             _lastFull = null;
@@ -960,13 +991,18 @@ public sealed partial class VoiceSession : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    private string? _barFront;
+
     /// <summary>Every snapshot: the mode to Block 2, the hotwords to Block 4, and block 6b's menu sent ahead in command mode.</summary>
     private void Prepare(ScreenSnapshot snapshot)
     {
         Volatile.Write(ref _lastSnapshotId, snapshot.SnapshotId);
         if (snapshot.Controls.Count > 1) _lastFull = snapshot;
-        _bar?.Front(snapshot.FocusedApp.Name, snapshot.FocusedField?.IsPassword == true);
-        if (_mode.Update(snapshot))
+        // A window that was not read may have the text field or the password box all the same: what was known of it stays, and of another app's window
+        // nothing is known, so what is heard there is not shown.
+        var wasRead = _screen.WasRead(snapshot.SnapshotId);
+        if (wasRead || snapshot.FocusedApp.Name != _barFront) _bar?.Front(_barFront = snapshot.FocusedApp.Name, !wasRead || snapshot.FocusedField?.IsPassword == true);
+        if (wasRead && _mode.Update(snapshot))
         {
             Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)}, {snapshot.FocusedApp.Name}{(snapshot.FocusedField is { } f ? $" \"{f.Name}\"" : "")})");
         }
@@ -1110,7 +1146,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         // Vision lane (18 Dec 2026): "camera off" and the other vision commands said alone never reach Part 2 or Block 6b.
         // With --gesture the lane does them; without it they only get "Gestures are off. Start with --gesture."
         // 24 Dec 2026: "pointer of" is "pointer off", too, while the pointer is on and no command is called that.
-        if (CameraWords.Of(speech.Text, _visionPhrases, _vision is { } lane ? lane.IsOn : null, _mode.Current, () => _pipeline.IsCommand(speech, _lastFull ?? _screen.CaptureFocus())) is { } forTheCamera)
+        if (CameraWords.Of(speech.Text, _visionPhrases, _vision is { } lane ? lane.IsOn : null, _mode.Current, () => _pipeline.IsCommand(speech, _lastFull ?? CaptureFocusSafely())) is { } forTheCamera)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
             if (_vision is null || !forTheCamera.IsOff && CameraWords.WhatThen(forTheCamera, speech.Confidence, _data.Config.Thresholds.Confident) == CameraWords.Then.DoIt)
@@ -1203,6 +1239,21 @@ public sealed partial class VoiceSession : IAsyncDisposable
         var field = snapshot.FocusedField is { } f ? $"field \"{f.Name}\" ({ContractEnum.ToWire(f.Kind)}{(f.IsPassword ? ", password" : "")})" : "no text field";
         Print($"  screen: {snapshot.FocusedApp.Name} \"{snapshot.FocusedApp.WindowTitle}\", {field}, {snapshot.Controls.Count} controls, " +
               $"snapshot {snapshot.SnapshotId}, read in {readMs} ms from the start of speech{(waitMs > 0 ? $", the transcript waited {waitMs} ms for it" : ", ready before the transcript")}");
+
+        var windowRead = _screen.WasRead(snapshot.SnapshotId);
+        if (!windowRead && _mode.Current == Mode.Dictation && _pipeline.State.ListeningMode(snapshot) != Mode.Dictation)
+        {
+            // The mode follows the text field, and nobody knows whether it is there: what is dictated must not become a command.
+            Print("  ! Not done: dictated, and the window in front does not answer.");
+            _bar?.Warn(speech.UtteranceId, "The window in front doesn’t answer, so nothing was typed. Say it again in a moment.");
+            times.ActionDoneMs = _clock.NowMs;
+            var dropped = VoiceLog.Entry(speech, [], [], times, Options.LogWords);
+            dropped["screen"] = "no_answer";
+            _log.Write(dropped);
+            Remember(speech, [], null);
+            return;
+        }
+        var answers = _bus.Pending is null && YesOrNo(speech.Text) is not null;
 
         var listening = _mode.Current; // the mode the words were heard in (feedback logs dictation mode only)
         // Vision lane (Step 2): a pointing phrase never reaches Part 2; its intents go through the same loop below.
@@ -1323,6 +1374,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                       $"{(rebound.Target?.Name != intent.Target?.Name ? $": target \"{rebound.Target?.Name}\"" : "")})");
                 intent = rebound;
             }
+            await AfterOpeningAsync(intent, heardIn).ConfigureAwait(false);
             var stopped = StoppedSince(heardIn); // read first: a takeover asks for its pause and stops in one go
             if (await HoldUnsentAsync(intent, heardIn).ConfigureAwait(false))
             {
@@ -1367,6 +1419,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             var words = Dictated is { } kept && ShowsWords(intent, snapshot) ? kept : null;
             if (words is not null) await words.BeforeAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false);
             Volatile.Write(ref _partsAfter, results.Skip(index + 1).Count(r => r.intent is { Kind: not IntentKind.None }));
+            var told = NothingDone.Of(intent, answers, windowRead) is { } because && _bar?.Nothing(intent, because) == true;
             NewPlanStarts(intent);
             if (_pipeline.Escalation.HasMore(intent.IntentId)) planSent = intent.IntentId;
             Interlocked.Increment(ref _acting);
@@ -1390,6 +1443,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status == ActionStatus.Done) changedFrom = seen;
             Report(result);
             SayIfNothingChanged(result);
+            TellIfItDoesntOpen(result);
             if (snapshot.FocusedField?.IsPassword != true && LostWords(intent, result, _data.Config.Dictation.TypeLastKey) is { } lost)
             {
                 Print($"  ({lost})");
@@ -1398,7 +1452,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             if (WhyNothing(intent) is { } nothing)
             {
                 Print($"  ({nothing})");
-                _bar?.Warn(speech.UtteranceId, nothing);
+                if (!told || result.Say?.Key != SayKeys.HeardTypeThat) _bar?.Warn(speech.UtteranceId, nothing);
             }
             // 16 Dec 2026 (as Voice Access does): a number said takes the numbers down; "show numbers" brings them back.
             // Week 2: numbers drawn for a "which one?" go once anything else is done.
@@ -1427,7 +1481,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             Print($"  ({held.Count} more part{(held.Count == 1 ? "" : "s")} of what you said wait{(held.Count == 1 ? "s" : "")} for your answer)");
         }
         times.ActionDoneMs = _clock.NowMs;
-        if (_mode.Update(snapshot)) Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)})");
+        if (_screen.WasRead(snapshot.SnapshotId) && _mode.Update(snapshot)) Print($"  (listening mode: {ContractEnum.ToWire(_mode.Current!.Value)})");
 
         Print($"  timings: speech {VoiceLog.Ms(UtteranceTimes.Between(times.SpeechStartMs, times.SpeechEndMs))}; " +
               $"end of speech -> transcript {VoiceLog.Ms(UtteranceTimes.Between(times.SpeechEndMs, times.TranscriptMs))} (decode {VoiceLog.Ms(times.DecodeMs)}) " +
@@ -1447,6 +1501,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             logged["deixis"] = Assistant.Vision.DeixisGrammar.Wire(deictic!.Verb);
             _vision!.LogDeixis(pointing, speech.UtteranceId, actions.Count > 0 ? actions[0].IntentId : null);
         }
+        if (!windowRead) logged["screen"] = "no_answer";
         _log.Write(logged);
         Remember(speech, results, snapshot);
     }
@@ -1458,7 +1513,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     {
         Practice?.Invoke(PracticeRules.Of(speech.Text, [.. results.Select(r => r.Intent).OfType<Intent>()], Options.Act, YesOrNo(speech.Text)));
         if (Activity is null) return;
-        if (screen is null ? PasswordHasFocus() : screen.FocusedField?.IsPassword == true) Activity.Leave(speech.UtteranceId);
+        if (screen is null || !_screen.WasRead(screen.SnapshotId) ? PasswordHasFocus() : screen.FocusedField?.IsPassword == true) Activity.Leave(speech.UtteranceId);
         else Activity.Heard(speech, results, screen?.FocusedApp.Name ?? "", Options.Act, did);
     }
 
@@ -1477,7 +1532,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                     done.SetResult(null);
                     return;
                 }
-                var snapshot = _screen.CaptureFocus();
+                var snapshot = CaptureFocusSafely();
                 // As a dictation is.
                 var args = IntentArgs.From(new DictationArgs { Text = text, Verbatim = text, Removed = [], Highlight = [], Format = snapshot.FocusedField?.Kind ?? FieldKind.Other });
                 var intent = Pressed(IntentAction.TypeText, args, Volatile.Read(ref _lastUtteranceId), snapshot.SnapshotId, _clock.NowMs) with { Kind = IntentKind.Dictation, Target = snapshot.FocusedField is { } field ? new IntentTarget(null, field.Name, field.ControlType, snapshot.FocusedApp.Name) : null };
@@ -1694,7 +1749,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                     done.TrySetResult(null);
                     return;
                 }
-                var snapshot = _screen.CaptureFocus();
+                var snapshot = CaptureFocusSafely();
                 var ready = intent with
                 {
                     UtteranceId = Math.Max(1, Volatile.Read(ref _lastUtteranceId)),
@@ -2199,6 +2254,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 Print($"  (learned: \"{asked.Args[UnderstandPipeline.LearnPhraseArg]}\" now runs without asking)");
             }
             Report(confirmed);
+            TellIfItDoesntOpen(confirmed);
             return confirmed;
         }
         Print("  (nothing is waiting for a yes any more)");
@@ -2501,7 +2557,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         var id = Volatile.Read(ref _lastUtteranceId);
         Print("");
         Print("  (the shortcut: type the last dictation again)");
-        var snapshot = _screen.CaptureFocus();
+        var snapshot = CaptureFocusSafely();
         var pressed = new SpeechResult
         {
             TMs = _clock.NowMs, UtteranceId = Math.Max(1, id), Text = "", Confidence = 1, Words = [], Activation = Contracts.Activation.PushToTalk,
@@ -2534,7 +2590,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private async Task SayPressedAsync(string words)
     {
         if (!Options.Act || Practice is not null || OnOwnConsole() is not null) return;
-        var snapshot = _screen.CaptureFocus();
+        var snapshot = CaptureFocusSafely();
         var now = _clock.NowMs;
         var said = new SpeechResult
         {
@@ -2713,7 +2769,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
 
     private async Task SettingPressedAsync(IntentAction action, JsonObject args, string line)
     {
-        var snapshot = _screen.CaptureFocus();
+        var snapshot = CaptureFocusSafely();
         var intent = Pressed(action, args, Volatile.Read(ref _lastUtteranceId), snapshot.SnapshotId, _clock.NowMs);
         Print("");
         Print(line);

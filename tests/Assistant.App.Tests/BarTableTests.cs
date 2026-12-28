@@ -66,6 +66,19 @@ public class BarTableTests
         Assert.StartsWith("“make it bolder” is not a", look.Title);
     }
 
+    /// <summary>28 Dec 2026: the bar went from "is not a command" to the reason, and its list kept the first.</summary>
+    [Fact]
+    public void Why_nothing_was_done_is_on_the_bar_and_in_its_list()
+    {
+        var memory = new BarMemory();
+        memory.Apply(new VoicePc.Routing.UtteranceRouted(T0, 1, "Click bookmarks.", []), T0);
+        memory.Apply(new UserNotice(T0, NoticeKind.Warning, "Couldn’t find that on the screen. Heard “Click bookmarks”. Try “show numbers”."), T0, newHint: true);
+        memory.Apply(new Did(T0, 1, DidKind.NothingDone, "Couldn’t find that on the screen") { Why = "Heard “Click bookmarks”. Try “show numbers”" }, T0);
+        var look = BarTable.Look(Ready, memory.Now);
+        Assert.Equal(("Couldn’t find that on the screen", "Heard “Click bookmarks”. Try “show numbers”", BarSign.Warning), (look.Title, look.Small, look.Sign));
+        Assert.Equal(("Couldn’t find that on the screen", HeardKind.NotCaught), (memory.Now.Lines[0].Outcome, memory.Now.Lines[0].Kind));
+    }
+
     /// <summary>27 Dec 2026: the camera was off for six minutes, and the bar looked as always.</summary>
     [Fact]
     public void While_the_camera_is_off_the_bar_says_so()

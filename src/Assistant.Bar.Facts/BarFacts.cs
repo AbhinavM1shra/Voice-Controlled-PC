@@ -94,6 +94,9 @@ public enum DidKind
     /// <summary>The words are no command. <see cref="Did.Name"/> is what it heard.</summary>
     NotACommand,
 
+    /// <summary>The words were understood, more or less, and there was nothing to do: <see cref="Did.Words"/> and <see cref="Did.Why"/> say why.</summary>
+    NothingDone,
+
     /// <summary>The user said no, or did not answer.</summary>
     Declined,
 

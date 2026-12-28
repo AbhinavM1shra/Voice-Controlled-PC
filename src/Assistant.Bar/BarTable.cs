@@ -123,6 +123,7 @@ public static class BarTable
         // 28 Dec 2026: 20 of 74 sentences were heard too unclearly, and the bar said of each that it is no command.
         DidKind.NotACommand when did.WasUnclear => new("Didn’t hear that clearly", did.Name.Length > 0 ? $"It heard “{did.Name}”. Say it again" : "Nothing was done. Say it again", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.NotACommand => new(did.Name.Length > 0 ? $"“{did.Name}” is not a command" : "That’s not a command", did.Why.Length > 0 ? did.Why : "Nothing was done", BarSign.Warning, "Icon.ArrowClockwise"),
+        DidKind.NothingDone => new(did.Words, did.Why, BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.Declined => new("Cancelled", did.Words, BarSign.Quiet, "Icon.CloseOutlined"),
         DidKind.Stopped => new("Stopped", Small(did, f), BarSign.Quiet, "Icon.CloseOutlined"),
         DidKind.NotFound => new(did.Words, did.Why.Length > 0 ? did.Why : "Say “show numbers” to pick it by number", BarSign.Error, "Icon.ErrorFilled"),
