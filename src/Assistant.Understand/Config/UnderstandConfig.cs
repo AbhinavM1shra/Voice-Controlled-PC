@@ -582,4 +582,10 @@ public sealed record ActConfig
 {
     /// <summary>press_keys is checked: the window in front, its title, the focused control and its value, and the clipboard are read before and after; a change marks the step checked.</summary>
     public bool CheckKeys { get; init; }
+
+    /// <summary>23 Dec 2026: a small picture of the window before a click and after it. When nothing changed, the planner takes one more look and the ending says so.</summary>
+    public bool CheckPicture { get; init; } = true;
+
+    /// <summary>23 Dec 2026: after a step, the next one waits until the screen is still; false: a fixed 350 ms.</summary>
+    public bool WaitUntilStill { get; init; } = true;
 }

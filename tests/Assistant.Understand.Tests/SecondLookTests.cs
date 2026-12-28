@@ -9,7 +9,8 @@ using Assistant.Understand.Tests.Support;
 namespace Assistant.Understand.Tests;
 
 /// <summary>
-/// 23 Dec 2026: several controls with one name.
+/// 23 Dec 2026 (act.check_picture): several controls with one name, and one more look by the
+/// model when a plan's last click changed nothing on the screen.
 /// </summary>
 public class SecondLookTests
 {
@@ -33,10 +34,85 @@ public class SecondLookTests
 
     private static SlmToolCall Call(string name, string arguments = "{}") => SlmTools.Call(name, JsonValue.Create(arguments));
 
+    private static ActionResult Done(Intent intent, bool? verified) => new()
+    {
+        TMs = 20_000, IntentId = intent.IntentId, UtteranceId = intent.UtteranceId, SnapshotId = intent.SnapshotId,
+        Action = intent.Action, Target = intent.Target, Status = ActionStatus.Done, Verified = verified, Method = ExecMethod.UiAutomation,
+        StateBefore = null, StateAfter = null, Error = null, Sensitive = false, Say = null, Undo = null, ExecMs = 1, VerifyMs = 0,
+    };
+
     private static UnderstandData Data(PlannerVersion planner = PlannerVersion.V1) => Run.Data with
     {
         Config = Run.Data.Config with { Slm = Run.Data.Config.Slm with { GoalAgent = false, GoalLaneSecondLook = false, Planner = planner } },
     };
+
+    private static async Task<(Run Run, Intent First)> Say(Answers assist, string line, UnderstandData? data = null)
+    {
+        var run = new Run(assist: assist, data: data ?? Data());
+        run.Screen.SetFieldFocused(false);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
+        var first = Assert.Single(results).intent!;
+        Assert.Equal(IntentAction.Invoke, first.Action);
+        return (run, first);
+    }
+
+    // ---- The second look ------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_last_click_that_changed_something_ends_the_plan_without_another_look()
+    {
+        var assist = new Answers([Call("click", """{"name":"Send"}""")]);
+        var (run, first) = await Say(assist, "go ahead and hit send | 0.95");
+
+        var next = await run.Pipeline.NextStepAsync(Done(first, verified: true), run.Screen.Current);
+
+        Assert.Empty(next.Intents);
+        Assert.Equal(SayKeys.PlanDone, next.Say!.Key);
+        Assert.Null(next.Say.Args["unchanged"]);
+        Assert.Single(assist.Prompts);
+    }
+
+    [Fact]
+    public async Task A_last_click_that_changed_nothing_gets_one_look_and_the_ending_says_so()
+    {
+        var assist = new Answers([Call("click", """{"name":"Send"}""")], []);
+        var (run, first) = await Say(assist, "go ahead and hit send | 0.95");
+
+        var next = await run.Pipeline.NextStepAsync(Done(first, verified: false), run.Screen.Current, unchanged: true);
+
+        Assert.Equal(2, assist.Prompts.Count);
+        Assert.Contains("nothing on the screen changed", assist.Prompts[1], StringComparison.Ordinal);
+        Assert.Empty(next.Intents);
+        Assert.Equal(SayKeys.PlanDone, next.Say!.Key); // not a failure
+        Assert.True(next.Say.Args["unchanged"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task What_the_second_look_finds_is_run_and_there_is_no_third()
+    {
+        var assist = new Answers(
+            [Call("click", """{"name":"Send"}""")],
+            [Call("click", """{"name":"Sent Items"}""")],
+            [Call("click", """{"name":"Send"}""")]);
+        var data = Data();
+        data = data with { Config = data.Config with { Slm = data.Config.Slm with { RelatedClicks = false } } };
+        var (run, first) = await Say(assist, "go ahead and hit send | 0.95", data);
+
+        var another = Assert.Single((await run.Pipeline.NextStepAsync(Done(first, verified: false), run.Screen.Current, unchanged: true)).Intents);
+        Assert.Equal("c3", another.Target!.ControlId);
+
+        var end = await run.Pipeline.NextStepAsync(Done(another, verified: false), run.Screen.Current, unchanged: true);
+        Assert.Empty(end.Intents);
+        Assert.True(end.Say!.Args["unchanged"]!.GetValue<bool>());
+        Assert.Equal(2, assist.Prompts.Count);
+    }
+
+    [Fact]
+    public void The_short_planner_is_told_that_nothing_changed()
+    {
+        Assert.Contains("changed nothing on the screen", Assist.V2.ShortPlanner.Next(["click Send"], unchanged: true), StringComparison.Ordinal);
+        Assert.DoesNotContain("changed nothing", Assist.V2.ShortPlanner.Next(["click Send"]), StringComparison.Ordinal);
+    }
 
     // ---- Several controls with one name ------------------------------------------------------------
 
@@ -72,5 +148,20 @@ public class SecondLookTests
         }
 
         Assert.Equal(await Prompt(Button("c5", "Delete", 100)), await Prompt(Button("c5", "Delete", 100), Button("c6", "Delete", 140), Button("c7", "Delete", 180)));
+    }
+
+    // ---- The switches -------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_switches_are_on_and_each_can_be_turned_off()
+    {
+        var on = Run.Data.Config.Act;
+        Assert.Equal((true, true), (on.CheckPicture, on.WaitUntilStill));
+
+        var yaml = File.ReadAllText(Path.Combine(UnderstandData.DefaultDirectory, "understand.yaml")).ReplaceLineEndings("\n");
+        var off = ConfigLoader.Parse(yaml
+            .Replace("  check_picture: true", "  check_picture: false", StringComparison.Ordinal)
+            .Replace("  wait_until_still: true", "  wait_until_still: false", StringComparison.Ordinal)).Act;
+        Assert.Equal((false, false), (off.CheckPicture, off.WaitUntilStill));
     }
 }

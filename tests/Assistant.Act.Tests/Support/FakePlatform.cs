@@ -423,7 +423,10 @@ public sealed class FakePlatform
     /// <summary>How words go in (20 Dec 2026); null: typed, as before.</summary>
     public TextInsertion? Insertion { get; set; }
 
-    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion };
+    /// <summary>The small pictures of the window (23 Dec 2026); null: none are taken, as before.</summary>
+    public ScreenWatch? Watch { get; set; }
+
+    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion, Watch = Watch };
 
     public ActContext Context(Intent intent) => new(intent, Screen, TimeProvider.System);
 

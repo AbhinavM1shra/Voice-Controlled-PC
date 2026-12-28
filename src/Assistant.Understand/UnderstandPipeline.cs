@@ -42,8 +42,9 @@ public interface IUnderstandPipeline
     /// A step of a queued 6b plan has a result: the next step bound to <paramref name="screen"/>
     /// (captured after that step ran), a repair, or nothing (see <see cref="SlmEscalation.NextAsync"/>).
     /// </summary>
+    /// <param name="unchanged">23 Dec 2026: the step was a click, it ran, and nothing on the screen changed.</param>
     Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default,
-        Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null) =>
+        Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null, bool unchanged = false) =>
         Task.FromResult(PlanNext.Nothing);
 }
 
@@ -344,7 +345,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     /// <param name="recapture">17 Dec 2026: reads the screen again, for a step whose control is not there yet (see <see cref="SlmEscalation.NextAsync"/>).</param>
     public async Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default,
-        Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null)
+        Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null, bool unchanged = false)
     {
         State.Observe(screen);
         var observed = recapture is null ? null : new Func<CancellationToken, Task<ScreenSnapshot>>(async c =>
@@ -353,7 +354,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             State.Observe(screen);
             return screen;
         });
-        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct, observed).ConfigureAwait(false);
+        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct, observed, unchanged).ConfigureAwait(false);
         if (_config.Dictation.IsOff && next.Intents.Any(Types))
         {
             foreach (var typed in next.Intents) Escalation.Forget(typed.IntentId);

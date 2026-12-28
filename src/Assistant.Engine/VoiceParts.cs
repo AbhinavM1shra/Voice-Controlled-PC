@@ -450,6 +450,20 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         return vision;
     }
 
+    /// <summary>23 Dec 2026: how long the screen took to come to rest after a step, beside the 350 ms every step waited before.</summary>
+    public static JsonObject SettleEntry(ActionResult after, Assistant.Act.Platform.Settled settled) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["kind"] = "settle",
+        ["utterance_id"] = after.UtteranceId,
+        ["intent_id"] = after.IntentId,
+        ["action"] = ContractEnum.ToWire(after.Action),
+        ["ended"] = settled.End.ToString().ToLowerInvariant(),
+        ["ms"] = settled.Ms,
+        ["pictures"] = settled.Pictures,
+    };
+
     /// <summary>
     /// One step of a Block 6b plan and how it ended (Phase 0, 10 Dec 2026), as its own line: the
     /// later steps run after the utterance's line is written. Tool and status names only, no words.

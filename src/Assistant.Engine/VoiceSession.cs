@@ -1153,7 +1153,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             {
                 // "switch to notepad and close it": close is read again on the window now in front
                 // (third field run, 10 Dec: it asked to close Chrome, the window the words were heard on).
-                await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+                await SettleAsync(actions.LastOrDefault(), heardIn).ConfigureAwait(false);
                 var fresh = await WindowAfterChangeAsync(changedFrom).ConfigureAwait(false);
                 Prepare(fresh);
                 seen = fresh;
@@ -1225,6 +1225,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already) windowChanged = true;
             if (UnderstandPipeline.ChangesWindow(result.Action) && result.Status == ActionStatus.Done) changedFrom = seen;
             Report(result);
+            SayIfNothingChanged(result);
             if (snapshot.FocusedField?.IsPassword != true && LostWords(intent, result, _data.Config.Dictation.TypeLastKey) is { } lost)
             {
                 Print($"  ({lost})");
@@ -1679,8 +1680,47 @@ public sealed partial class VoiceSession : IAsyncDisposable
         if (!up) _bar?.Fact(now => new Bar.OnlyShortCommands(now));
     }
 
-    /// <summary>How long a new window gets to draw its controls before block 6b reads it for the next round.</summary>
+    /// <summary>How long a new window gets to draw its controls before block 6b reads it for the next round, with act.wait_until_still off.</summary>
     private static readonly TimeSpan SettleBeforeNextRound = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>
+    /// 23 Dec 2026 (act.wait_until_still): waits until the screen is at rest after a step, by what the step was
+    /// (<see cref="SettleRule"/>), instead of the same 350 ms after a typed word and after an app that opens. A stop ends it.
+    /// </summary>
+    private async Task SettleAsync(ActionResult? after, int stepOf)
+    {
+        if (!_data.Config.Act.WaitUntilStill || after is null || _windows.Platform.Watch is not { } watch)
+        {
+            await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+            return;
+        }
+        var front = _windows.Platform.Windows.Foreground();
+        var process = front == 0 ? "" : _windows.Platform.Windows.ProcessName(_windows.Platform.Windows.ProcessIdOf(front));
+        var settled = await watch.SettleAsync(SettleRule.For(after, process), () => StoppedSince(stepOf)).ConfigureAwait(false);
+        Print($"  (screen {settled.End switch { SettleEnd.Still => "still", SettleEnd.Moving => "still moving, not waited for any longer", SettleEnd.NoPicture => "could not be watched", _ => "wait stopped" }} after {settled.Ms} ms)");
+        _log.Write(VoiceLog.SettleEntry(after, settled));
+    }
+
+    /// <summary>How long a click asked for by itself has to change something before the bar says that it did not.</summary>
+    private static readonly TimeSpan LateChange = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>
+    /// 23 Dec 2026 (act.check_picture): "click send" that ran and changed nothing says so on the bar, instead of only a
+    /// tick. Watched a little longer in the background, for a page that comes late; a plan's click is looked at with its next step.
+    /// </summary>
+    private void SayIfNothingChanged(ActionResult result)
+    {
+        if (result.Status != ActionStatus.Done || result.Verified != false || result.Action is not (IntentAction.Invoke or IntentAction.ClickNumber)
+            || !_data.Config.Act.CheckPicture || _windows.Platform.Watch is not { } watch || _pipeline.Escalation.IsQueued(result.IntentId)) return;
+        var name = result.Target?.Name ?? (result.Say?.Args["name"] is JsonValue v && v.TryGetValue<string>(out var said) ? said : null);
+        _ = Task.Run(async () =>
+        {
+            if (!await watch.StaysUnchangedAsync(result.IntentId, LateChange).ConfigureAwait(false)) return;
+            var line = BarFeed.ClickChangedNothing(name);
+            Print($"  ({line})");
+            _bar?.Notice(result.UtteranceId, line);
+        });
+    }
 
     /// <summary>17 Dec 2026: the one result is Block 6b's plan rejected because its first step names nothing on screen.</summary>
     public static Intent? PlanMissedScreen(IReadOnlyList<(ModeDecision decision, Intent? intent)> results) =>
@@ -1725,7 +1765,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private async Task NextStepAsync(ActionResult result, int stepOf)
     {
         using var watching = _takeover?.Arm();
-        if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+        if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await SettleAsync(result, stepOf).ConfigureAwait(false);
         if (StoppedSince(stepOf))
         {
             _pipeline.Escalation.ForgetAll();
@@ -1735,18 +1775,20 @@ public sealed partial class VoiceSession : IAsyncDisposable
         PlanNext next;
         try
         {
+            // act.check_picture (23 Dec 2026): no picture was taken before the click when it is off, so neither changes then.
+            var (seen, unchanged) = _windows.Platform.Watch?.After(result) ?? (result, false);
             var snapshot = CaptureSafely();
             Prepare(snapshot);
             var last = snapshot;
             using var thinking = _understanding.Enter();
             // 17 Dec 2026: a step whose control is not drawn yet (a website loading) has the screen read again until it is.
-            next = await _pipeline.NextStepAsync(result, snapshot, default, _ =>
+            next = await _pipeline.NextStepAsync(seen, snapshot, default, _ =>
             {
                 var again = CaptureSafely();
                 Prepare(again);
                 last = again;
                 return Task.FromResult(again);
-            }).ConfigureAwait(false);
+            }, unchanged).ConfigureAwait(false);
             if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(result.UtteranceId, stop, last));
         }
         catch (Exception e)
@@ -1766,6 +1808,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         else if (next.Say is { Key: SayKeys.PlanDone } done && BarFeed.Notice(done) is { } said)
         {
             Print($"  Block 6b: {said}"); // Phase 4
+            if (said == BarFeed.LastClickChangedNothing) _bar?.Notice(result.UtteranceId, said);
         }
         await SendStepsAsync(next.Intents, "next step", stepOf).ConfigureAwait(false);
     }

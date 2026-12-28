@@ -85,7 +85,12 @@ public static class ConfigLoader
             Routing = Routing(dto.Routing),
             Matching = Matching(dto.Matching),
             Perception = Perception(dto.Perception),
-            Act = new ActConfig { CheckKeys = dto.Act?.CheckKeys ?? false },
+            Act = new ActConfig
+            {
+                CheckKeys = dto.Act?.CheckKeys ?? false,
+                CheckPicture = dto.Act?.CheckPicture ?? true,
+                WaitUntilStill = dto.Act?.WaitUntilStill ?? true,
+            },
             Speech = new SpeechConfig { RecheckSideBySide = dto.Speech?.RecheckSideBySide ?? new SpeechConfig().RecheckSideBySide },
             Dictation = DictationYaml.ToConfig(dto.Dictation),
             Chat = chat,
@@ -556,6 +561,8 @@ public sealed class SamplingYaml
 public sealed class ActYaml
 {
     public bool? CheckKeys { get; set; }
+    public bool? CheckPicture { get; set; }
+    public bool? WaitUntilStill { get; set; }
 }
 
 /// <summary>understand.yaml speech (23 Dec 2026): switches for the speech recogniser.</summary>

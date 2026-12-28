@@ -191,12 +191,18 @@ public sealed partial class BarFeed(AppClock clock)
         SayKeys.FailedNotCaught => NotCaught,
         // Phase 4 (11 Dec 2026): a step whose after-check failed, and how a 6b plan ended.
         SayKeys.FailedCheck => $"Couldn't {Words(Text(say, "action"))} {Text(say, "name")}: {Text(say, "why")}.",
-        SayKeys.PlanDone => "Done.",
+        SayKeys.PlanDone => say.Args["unchanged"] is JsonValue u && u.TryGetValue<bool>(out var unchanged) && unchanged ? LastClickChangedNothing : "Done.",
         // Vision lane (18 Dec 2026): "what is this".
         SayKeys.PointerDescribe => $"That is the {Text(say, "name")} {Text(say, "kind")}.",
         SayKeys.PlanStopped => $"Couldn't finish: step {Text(say, "step")} of {Text(say, "of")}, {Text(say, "what")}: {Text(say, "why")}.",
         _ => null,
     };
+
+    /// <summary>23 Dec 2026: a plan that ended on a click that did nothing anyone could see does not say a bare "Done."</summary>
+    public const string LastClickChangedNothing = "All steps ran, but no change was seen after the last click.";
+
+    /// <summary>23 Dec 2026: the same for one click asked for by name or number.</summary>
+    public static string ClickChangedNothing(string? name) => $"Clicked {(string.IsNullOrWhiteSpace(name) ? "it" : Shorten(name))}, but no change was seen on the screen.";
 
     /// <summary>The bar's short wording for a step: "Open Notepad", "Click Send", "Type “hello there”".</summary>
     public static string Title(Intent intent)

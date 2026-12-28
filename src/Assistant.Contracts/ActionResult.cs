@@ -147,7 +147,7 @@ public static class SayKeys
     public const string FailedNotChanged = "failed.not_changed";
     /// <summary>{action, name, why}: Phase 4 (11 Dec 2026). The step ran but its after-check failed ("typed, but the field does not show it").</summary>
     public const string FailedCheck = "failed.check";
-    /// <summary>{steps}: Phase 4. Every step of a 6b plan ran and was checked.</summary>
+    /// <summary>{steps, unchanged?}: Phase 4. Every step of a 6b plan ran and was checked. unchanged (23 Dec 2026) is true when the last step was a click and nothing on the screen changed.</summary>
     public const string PlanDone = "plan.done";
     /// <summary>{step, of, what, why}: Phase 4. A 6b plan stopped: which step, what it was, and why.</summary>
     public const string PlanStopped = "plan.stopped";

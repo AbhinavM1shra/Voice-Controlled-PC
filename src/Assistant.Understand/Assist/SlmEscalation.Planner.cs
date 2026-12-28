@@ -673,6 +673,8 @@ public sealed partial class SlmEscalation
         public int GoalRounds { get; set; }
         /// <summary>slm.goal_agent: the goal check was asked again once after it said done too early (a half-done step, a part left).</summary>
         public bool PushedOnce { get; set; }
+        /// <summary>act.check_picture (23 Dec 2026): the model was asked to look again after a last click that changed nothing.</summary>
+        public bool LookedAgain { get; set; }
         /// <summary>The state ("on", "off") the step now out sets its control to, or null.</summary>
         public string? Sets { get; set; }
         /// <summary>slm.goal_lane: the plan came down the goal path; repairs and second looks ask with the goal page and keep to its rules.</summary>
@@ -1108,8 +1110,9 @@ public sealed partial class SlmEscalation
     /// 17 Dec 2026: reads the screen again. A step whose control is not on <paramref name="screen"/> yet (a website still
     /// loading after the step before) waits for it, up to <see cref="PageWait"/>. Null: bound on <paramref name="screen"/> only.
     /// </param>
+    /// <param name="unchanged">23 Dec 2026: the step was a click, it ran, and nothing on the screen changed.</param>
     public async Task<PlanNext> NextAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
-        Func<int> nextIntentId, CancellationToken ct = default, Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null)
+        Func<int> nextIntentId, CancellationToken ct = default, Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null, bool unchanged = false)
     {
         // 17 Dec 2026: a plan's next step (a repair, a re-plan with the image) gets the same overall
         // limit as an utterance, and an exception ends the plan with a reason instead of silently.
@@ -1119,7 +1122,7 @@ public sealed partial class SlmEscalation
         budget.CancelAfter(_config.PlanBudgetMs + (recapture is null ? 0 : (int)(2 * PageWait).TotalMilliseconds));
         try
         {
-            var next = await NextCoreAsync(result, screen, state, clock, nextIntentId, budget.Token, recapture).ConfigureAwait(false);
+            var next = await NextCoreAsync(result, screen, state, clock, nextIntentId, unchanged, budget.Token, recapture).ConfigureAwait(false);
             // "Think more" (21 Dec 2026): a plan that stopped before its end is offered to be thought over.
             if (next.Intents.Count == 0 && next.Notice is { } stoppedAt && OfferThinkMore(result.UtteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
             return next;
@@ -1134,7 +1137,7 @@ public sealed partial class SlmEscalation
     }
 
     private async Task<PlanNext> NextCoreAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
-        Func<int> nextIntentId, CancellationToken ct, Func<CancellationToken, Task<ScreenSnapshot>>? recapture)
+        Func<int> nextIntentId, bool unchanged, CancellationToken ct, Func<CancellationToken, Task<ScreenSnapshot>>? recapture)
     {
         PlanRun? run;
         lock (_runs)
@@ -1172,13 +1175,23 @@ public sealed partial class SlmEscalation
                     return await RepairAsync(run, left, screen, state, clock,
                         nextIntentId, ct, replan: true).ConfigureAwait(false);
                 }
-                if (!stateReached && run.Current >= run.Steps.Count && (_config.GoalAgent || run.Goal && _config.GoalLaneSecondLook) && run.GoalRounds < _config.GoalRounds && !run.FromCache && UsesPlanner && _assist.IsAvailable
+                if (unchanged) Log?.Invoke($"slm plan #{run.Id}: step {step} of {total} ran and nothing on the screen changed");
+                var looks = (_config.GoalAgent || run.Goal && _config.GoalLaneSecondLook) && run.GoalRounds < _config.GoalRounds && !run.FromCache;
+                // act.check_picture (23 Dec 2026): a second look costs a model call, so without goal_agent it is taken only when the
+                // last click changed nothing, once a plan. Not a failure: a click on what is already chosen changes nothing either.
+                if (!stateReached && run.Current >= run.Steps.Count && (looks || unchanged && !run.LookedAgain) && UsesPlanner && _assist.IsAvailable
                     && !EndsByLeaving(run.Steps[^1]) && !(SlmPlanner.FromRecipe(run.Steps[^1]) && SlmPlanner.Parts(Heard(run.Grammar)).Count <= SlmPlanner.Asked(run.Steps)))
                 {
                     // Phase 2 (slm.goal_agent): the plan ran; the model looks at the screen now and says
                     // whether the goal is reached, or what to do next.
                     run.GoalRounds++;
-                    if (await GoalNextAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false) is { } next) return next;
+                    if (unchanged)
+                    {
+                        run.LookedAgain = true;
+                        if (!looks) run.PushedOnce = true; // one question, not a second one for a part left
+                        ForgetCached(run);
+                    }
+                    if (await GoalNextAsync(run, screen, state, clock, nextIntentId, ct, unchanged ? NothingChanged : null).ConfigureAwait(false) is { } next) return next;
                     total = run.Steps.Count;
                 }
                 if (run.Current >= run.Steps.Count && run.RestLost is { } lost)
@@ -1192,12 +1205,14 @@ public sealed partial class SlmEscalation
                 {
                     Log?.Invoke($"slm plan #{run.Id}: all {total} steps done");
                     // Phase 1 (slm.plan_cache): a plan the model made that ran as planned is kept.
-                    if (run.CacheKey is { } key && !run.FromCache && !run.Repaired && !run.Replanned && !run.Saw && PlanCache.Keepable(run.Steps))
+                    if (run.CacheKey is { } key && !unchanged && !run.FromCache && !run.Repaired && !run.Replanned && !run.Saw && PlanCache.Keepable(run.Steps))
                     {
                         Plans.Keep(key, run.Steps);
                         Log?.Invoke($"slm plan #{run.Id}: kept in the plan cache");
                     }
-                    return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = total }) };
+                    var done = new JsonObject { ["steps"] = total };
+                    if (unchanged) done["unchanged"] = true;
+                    return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, done) };
                 }
                 if (run.TitleAtSend is { } title)
                 {
@@ -1481,7 +1496,7 @@ public sealed partial class SlmEscalation
     {
         var heard = PlanWords(run.Grammar);
         var image = run.Saw || VisionMode == VisionMode.Always ? await LookAsync(screen, run.Grammar.UtteranceId, ct).ConfigureAwait(false) : null;
-        var user = Short(image) ? _short.User(heard, screen, state, V2.ShortPlanner.Next(run.Done))
+        var user = Short(image) ? _short.User(heard, screen, state, V2.ShortPlanner.Next(run.Done, unchanged: push == NothingChanged))
             : WithMarks(_planner.User(heard, screen, state), screen, image)
             + $"GOAL: the person's words above (HEARD). DONE SO FAR, in order: {string.Join(", ", run.Done)}\n"
             + "The screen above is the screen NOW, after those steps.\n"
@@ -1567,6 +1582,10 @@ public sealed partial class SlmEscalation
         lock (_runs) _runs[id] = run;
         return new PlanNext([intent]);
     }
+
+    /// <summary>What the model is told on a second look after a click that changed nothing (act.check_picture).</summary>
+    private const string NothingChanged = "The last step ran, but nothing on the screen changed. If what was asked for is on the screen already, answer: none. "
+        + "Otherwise do it another way.\n";
 
     /// <summary>The plan ended by closing or minimizing a window: the goal check would only find another window in front.</summary>
     private static bool EndsByLeaving(PlannedStep last) =>

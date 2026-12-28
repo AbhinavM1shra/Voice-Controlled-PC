@@ -108,7 +108,12 @@ internal sealed class EngineParts
             ReturnToApp = dictation.ReturnToApp,
         };
         var executor = started.Add("actions", new Executor(new SafetyGate(safety),
-            HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys, Insertion = insertion }, apps.Apps, capabilities), screen, clock,
+            HandlerSet.Create(windows.Platform with
+            {
+                CheckKeys = data.Config.Act.CheckKeys, Insertion = insertion,
+                // 23 Dec 2026: a small picture says whether a click did anything.
+                Watch = data.Config.Act.CheckPicture ? windows.Platform.Watch : null,
+            }, apps.Apps, capabilities), screen, clock,
             new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3), SlowAppTime = TimeSpan.FromSeconds(8) }));
         // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
         var bus = started.Add("intent bus", new IntentBus(executor, clock));

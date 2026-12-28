@@ -428,6 +428,12 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
     /// </summary>
     public bool CheckKeys { get; init; }
 
+    /// <summary>
+    /// 23 Dec 2026 (understand.yaml act.check_picture): a small picture of the window in front, taken before a click
+    /// and compared after it. Null: clicks are checked by window and focus only.
+    /// </summary>
+    public ScreenWatch? Watch { get; init; }
+
     /// <summary>How words go in (20 Dec 2026, understand.yaml dictation); null: key by key into whatever is in front.</summary>
     public TextInsertion? Insertion { get; init; }
 

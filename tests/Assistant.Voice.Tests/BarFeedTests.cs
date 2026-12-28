@@ -518,4 +518,22 @@ public class BarFeedTests
         Assert.Equal(ActionStatus.Done, result.Status);
         Assert.Equal("Open Notepad", rig.Bar().Result!.Text);
     }
+
+    [Fact]
+    public void A_plan_whose_last_click_changed_nothing_does_not_end_on_a_bare_done()
+    {
+        // 23 Dec 2026 (act.check_picture).
+        static SayMessage Done(bool? unchanged)
+        {
+            var args = new System.Text.Json.Nodes.JsonObject { ["steps"] = 2 };
+            if (unchanged is { } u) args["unchanged"] = u;
+            return new SayMessage(SayKeys.PlanDone, args);
+        }
+
+        Assert.Equal("Done.", BarFeed.Notice(Done(null)));
+        Assert.Equal("Done.", BarFeed.Notice(Done(false)));
+        Assert.Equal(BarFeed.LastClickChangedNothing, BarFeed.Notice(Done(true)));
+        Assert.Equal("Clicked Send, but no change was seen on the screen.", BarFeed.ClickChangedNothing("Send"));
+        Assert.Equal("Clicked it, but no change was seen on the screen.", BarFeed.ClickChangedNothing(null));
+    }
 }

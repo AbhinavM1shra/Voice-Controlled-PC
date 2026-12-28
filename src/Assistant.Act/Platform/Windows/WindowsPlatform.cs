@@ -17,12 +17,15 @@ public sealed class WindowsPlatform : IDisposable
         _uia = new UiaThread(uiaTimeout: TimeSpan.FromSeconds(2), callWait: TimeSpan.FromSeconds(5));
         var actTimings = timings ?? new ActTimings();
         _overlay = new NumberOverlay();
-        Platform = new ActPlatform(new UiaTree(_uia), new Win32WindowManager(hasOwnWindows: host is not null), new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings)
+        var manager = new Win32WindowManager(hasOwnWindows: host is not null);
+        var pointer = new Win32Pointer();
+        Platform = new ActPlatform(new UiaTree(_uia), manager, new Win32Input(actTimings.KeyGap), new ShellAppLauncher(), actTimings)
         {
             Overlay = _overlay,
             Host = host,
-            Pointer = new Win32Pointer(),
+            Pointer = pointer,
             Grid = new MouseGrid(),
+            Watch = new ScreenWatch(new WindowPicture(manager, pointer)),
         };
         if (onlyIn is null) return;
         Fence = new Fence(onlyIn, Platform.Windows);

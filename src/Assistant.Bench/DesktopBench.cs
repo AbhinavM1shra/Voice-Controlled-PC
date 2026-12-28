@@ -44,7 +44,10 @@ public static class DesktopBench
         var screen = new LiveScreenModel(windows, clock);
         var capabilities = Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
         using var executor = new Executor(new SafetyGate(new SafetyOptions { RiskWords = data.Config.RiskWords }),
-            HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys }, apps.Apps, capabilities), screen, clock);
+            HandlerSet.Create(windows.Platform with
+            {
+                CheckKeys = data.Config.Act.CheckKeys, Watch = data.Config.Act.CheckPicture ? windows.Platform.Watch : null,
+            }, apps.Apps, capabilities), screen, clock);
         using var bus = new IntentBus(executor, clock);
         var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
         var status = new Act.Capabilities.SystemStatus(capabilities);
@@ -94,7 +97,7 @@ public static class DesktopBench
                     Console.WriteLine($"  warm-up: {e.GetType().Name}");
                 }
             }
-            var runner = new Runner(pipeline, bus, screen, desk, clock);
+            var runner = new Runner(pipeline, bus, screen, desk, clock, windows.Platform, data.Config.Act.WaitUntilStill);
             foreach (var c in cases)
             {
                 for (var attempt = 1; attempt <= options.Repeat; attempt++)
@@ -243,9 +246,22 @@ public sealed record Row(BenchCase Case, bool Ok, string Observed, long? Ms, IRe
 }
 
 /// <summary>Sets a case up, says its words through the pipeline, answers Block 9, runs the plan's queue and checks the end state.</summary>
-public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScreenModel screen, Desk desk, IClock clock)
+public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScreenModel screen, Desk desk, IClock clock, ActPlatform platform, bool waitUntilStill)
 {
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>The wait before the next step, as the app has it: until the screen is still (act.wait_until_still, 23 Dec 2026), else 350 ms.</summary>
+    private async Task SettleAsync(ActionResult? after)
+    {
+        if (!waitUntilStill || after is null || platform.Watch is not { } watch)
+        {
+            await Task.Delay(Settle);
+            return;
+        }
+        var settled = await watch.SettleAsync(SettleRule.For(after, platform.Windows.ProcessName(platform.Windows.ProcessIdOf(platform.Windows.Foreground()))));
+        Console.WriteLine($"    (settle after {ContractEnum.ToWire(after.Action)}: {settled.End.ToString().ToLowerInvariant()}, {settled.Ms} ms, {settled.Pictures} pictures)");
+    }
+
     /// <summary>A goal can take several steps, each with its own model call: the end state may come late.</summary>
     private static readonly TimeSpan CheckWait = TimeSpan.FromSeconds(8);
     private Stopwatch? _case;
@@ -467,6 +483,7 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
         Console.WriteLine($"    (screen: {snapshot.FocusedApp.Name} \"{snapshot.FocusedApp.WindowTitle}\", field {(snapshot.FocusedField is { } sf ? $"\"{sf.Name}\" {ContractEnum.ToWire(sf.Kind)}" : "none")})");
         var results = await pipeline.ProcessAllAsync(speech, snapshot);
         var windowChanged = false;
+        ActionResult? last = null;
         foreach (var (decision, understood) in results)
         {
             if (understood is not { } intent)
@@ -481,10 +498,11 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
             }
             if (windowChanged && intent.Kind == IntentKind.Command)
             {
-                await Task.Delay(Settle);
+                await SettleAsync(last);
                 intent = pipeline.Rebind(intent, screen.Capture());
             }
             var result = await RunAsync(intent, actions);
+            last = result ?? last;
             if (result is not null && UnderstandPipeline.ChangesWindow(result.Action) && result.Status is ActionStatus.Done or ActionStatus.Already)
                 windowChanged = true;
         }
@@ -512,10 +530,12 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
         actions.Add($"{what}: {ContractEnum.ToWire(result.Status)}{(result.Error is { } e ? $" ({e})" : "")}{(result.Verified == false ? " (check failed)" : "")}");
         if (pipeline.Escalation.IsQueued(result.IntentId) && result.Status != ActionStatus.NeedsConfirm)
         {
-            if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await Task.Delay(Settle);
-            var next = await pipeline.NextStepAsync(result, screen.Capture());
+            if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await SettleAsync(result);
+            // As the app does it (23 Dec 2026): a last click that changed nothing gets a second look.
+            var (seen, unchanged) = platform.Watch?.After(result) ?? (result, false);
+            var next = await pipeline.NextStepAsync(seen, screen.Capture(), unchanged: unchanged);
             if (next.Notice is { } notice) actions.Add($"6b: {notice}");
-            else if (next.Say is { Key: SayKeys.PlanDone }) actions.Add("6b: done");
+            else if (next.Say is { Key: SayKeys.PlanDone } done) actions.Add(done.Args["unchanged"] is null ? "6b: done" : "6b: done, the last click changed nothing");
             foreach (var nextIntent in next.Intents) await RunAsync(nextIntent, actions);
         }
         return result;
