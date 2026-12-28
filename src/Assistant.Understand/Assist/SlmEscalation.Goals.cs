@@ -242,7 +242,7 @@ public sealed partial class SlmEscalation
             Goal = true,
             TitleAtSend = screen.FocusedApp.WindowTitle,
         };
-        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         intent.Args[GoalArg] = plan.Goal ?? "";
         if (plan.AsksFirst is { } asks) intent.Args[GoalAskArg] = asks;

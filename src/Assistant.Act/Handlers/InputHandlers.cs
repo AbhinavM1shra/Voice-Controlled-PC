@@ -169,7 +169,14 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     /// <summary>No space before these: they belong to the word before.</summary>
     private const string Closing = ",.;:!?)]}”’";
 
-    protected override Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        // 23 Dec 2026 (act.check_field): a plan that clicked a field types only once the cursor is in it.
+        if (TypingField.Of(context) is { } field && await new TypingField(Platform, field).ReachAsync(context, cancel).ConfigureAwait(false) is { } elsewhere) return elsewhere;
+        return Type(context, cancel);
+    }
+
+    private ActOutcome Type(ActContext context, CancellationToken cancel)
     {
         var text = context.Arg("text") ?? "";
         var focused = FocusedOrNull();
@@ -178,12 +185,12 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         if (sensitive && Windows.ProcessIdOf(Windows.Foreground()) == Environment.ProcessId)
         {
             context.Note("not typed: a password box of this program");
-            return Task.FromResult(ActOutcome.Blocked(ActionErrors.NotEnabled, Say.Name(SayKeys.FailedNotEnabled, "the password box")));
+            return ActOutcome.Blocked(ActionErrors.NotEnabled, Say.Name(SayKeys.FailedNotEnabled, "the password box"));
         }
         // Talk and act (21 Dec 2026): text the planner wrote, with its layout, goes into Word or Outlook
         // with the editor's own styles; anywhere else args.text (the same words as plain lines) is typed.
         if (!sensitive && FormatTarget.IsRich(context) && Blocks(context) is { Count: > 0 } blocks)
-            return Task.FromResult(TypeStyled(context, blocks, focused, cancel));
+            return TypeStyled(context, blocks, focused, cancel);
         // A dictation right after Block 10's own, in the same place, continues it: "Hello." then
         // "How are you." used to come out as "Hello.How are you." (2026-12-09). Never in a password.
         // Over a selected word (--feedback sets args.over_selection) the space before it is there already.
@@ -201,7 +208,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         if (!sensitive && focused is not null && text.Length > 0 && fixes is null) context.CheckState = new TypedCheck(focused, ReadValue(focused), text, place);
         // Again right before the key: a message can have come to the front since the first look.
         if (WindowOfFix(context.Intent) is { } only && only != 0 && Windows.Foreground() != only)
-            return Task.FromResult(ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, "")));
+            return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, ""));
         if (fixes is not null) context.KeepTyped(Fixed(context.LastTyped, fixes, text));
         if (fixes is not null && text.Length == 0) Platform.Input.Press(Key.Delete);
         if (text.Length > 0)
@@ -218,7 +225,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var say = text.Length == 0 ? null
             : sensitive ? Say.Of(SayKeys.TypedPassword, ("chars", text.Length))
             : Say.Of(SayKeys.Typed, ("chars", text.Length), ("text", text));
-        return Task.FromResult(new ActOutcome
+        return new ActOutcome
         {
             Status = ActionStatus.Done,
             Method = ExecMethod.Keyboard,
@@ -232,7 +239,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             LeadingSpaces = spaces,
             CharBefore = goesOn,
             LastChar = text.Length > 0 ? text[^1] : null,
-        });
+        };
     }
 
     /// <summary>

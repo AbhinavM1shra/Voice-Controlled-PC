@@ -588,4 +588,7 @@ public sealed record ActConfig
 
     /// <summary>23 Dec 2026: after a step, the next one waits until the screen is still; false: a fixed 350 ms.</summary>
     public bool WaitUntilStill { get; init; } = true;
+
+    /// <summary>23 Dec 2026: a plan that clicked a text field and then types does so only when that field has the cursor.</summary>
+    public bool CheckField { get; init; } = true;
 }

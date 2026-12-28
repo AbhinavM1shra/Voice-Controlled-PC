@@ -52,6 +52,7 @@ public sealed partial class SlmEscalation
     public SlmEscalation(UnderstandData data, ILanguageAssist assist, IControlMatcher? matcher = null)
     {
         _config = data.Config.Slm;
+        _act = data.Config.Act;
         _assist = assist;
         _actions = new ActionCatalog(data.Commands);
         _prompt = new SlmPrompt(_actions, _config);

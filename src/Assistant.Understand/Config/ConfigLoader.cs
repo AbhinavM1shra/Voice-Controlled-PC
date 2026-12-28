@@ -90,6 +90,7 @@ public static class ConfigLoader
                 CheckKeys = dto.Act?.CheckKeys ?? false,
                 CheckPicture = dto.Act?.CheckPicture ?? true,
                 WaitUntilStill = dto.Act?.WaitUntilStill ?? true,
+                CheckField = dto.Act?.CheckField ?? true,
             },
             Speech = new SpeechConfig { RecheckSideBySide = dto.Speech?.RecheckSideBySide ?? new SpeechConfig().RecheckSideBySide },
             Dictation = DictationYaml.ToConfig(dto.Dictation),
@@ -563,6 +564,7 @@ public sealed class ActYaml
     public bool? CheckKeys { get; set; }
     public bool? CheckPicture { get; set; }
     public bool? WaitUntilStill { get; set; }
+    public bool? CheckField { get; set; }
 }
 
 /// <summary>understand.yaml speech (23 Dec 2026): switches for the speech recogniser.</summary>

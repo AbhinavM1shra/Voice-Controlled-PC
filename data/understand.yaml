@@ -600,6 +600,7 @@ act:
   # 23 Dec 2026, ideas from OpenSkyDrive (Abhinav's, taken over on 28 Dec). Tests pass; not measured on a bench yet, so each can be turned off here.
   check_picture: true           # a tiny picture of the window before and after a click: when nothing changed, the model looks once more and the bar says so
   wait_until_still: true        # before a plan's next step, wait until the screen stops moving (0.1 to 2.5 s, by the step); false: always 350 ms
+  check_field: true             # a plan that clicked a text box and then types: only when that box has the cursor, else nothing is typed; dictation is not affected
 
 # Speech recogniser (23 Dec 2026). A short command heard unsure with the hint words (app names, commands, names on
 # screen) is also decoded without them, and each word keeps its better confidence.

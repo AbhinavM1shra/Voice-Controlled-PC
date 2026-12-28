@@ -586,7 +586,7 @@ public sealed partial class SlmEscalation
         Log?.Invoke($"slm vision: fast click in {latency} ms ({how}): {readBack}");
         FastClicked?.Invoke(grammar.UtteranceId);
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, [pinned]) { Out = grammar.IntentId, Saw = image.HasPicture };
-        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, image.HasPicture ? _assist.VisionModel ?? _assist.Model : "ocr", clock);
+        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, image.HasPicture ? _assist.VisionModel ?? _assist.Model : "ocr", clock, screen);
         intent.Args[ReadBackArg] = readBack;
         intent.Args["slm_fast_click"] = true;
         lock (_runs) _runs[intent.IntentId] = run;
@@ -683,6 +683,8 @@ public sealed partial class SlmEscalation
         public string? Picked { get; set; }
         /// <summary>Index of the first step planned after the plan was first read out (a repair, a second look): no yes has covered it.</summary>
         public int AddedFrom { get; set; } = int.MaxValue;
+        /// <summary>act.check_field (23 Dec 2026): the text field the plan clicked last, while the cursor should still be in it (args.into).</summary>
+        public JsonObject? Field { get; set; }
     }
 
     /// <summary>Phase 1 (slm.plan_cache): plans that ran to the end, used again for the same words on the same kind of screen.</summary>
@@ -702,7 +704,7 @@ public sealed partial class SlmEscalation
             return null;
         }
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, CacheKey = key, FromCache = true };
-        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, watch.ElapsedMilliseconds, "plan_cache", clock);
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, watch.ElapsedMilliseconds, "plan_cache", clock, screen);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
         intent.Args["slm_cached"] = true;
         lock (_runs) _runs[intent.IntentId] = run;
@@ -1076,7 +1078,7 @@ public sealed partial class SlmEscalation
             Saw = image is not null,
             CacheKey = _config.PlanCache && correction is null && !_thinkingHard.Value ? PlanCache.Key(heard, screen) : null,
         };
-        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         Wrote(intent, screen);
         lock (_runs) _runs[intent.IntentId] = run;
@@ -1639,6 +1641,7 @@ public sealed partial class SlmEscalation
     /// <summary>A plan step as an intent: always with the plan's args, so a later step runs under the plan's one yes.</summary>
     private Intent StepIntent(PlanRun run, BoundStep bound, int intentId, int snapshotId, long latency, string model, IClock clock, ScreenSnapshot? screen = null)
     {
+        if (screen is not null) bound = IntoField(run, bound, screen);
         var args = (JsonObject)bound.Args.DeepClone();
         run.Sets = bound.Action == IntentAction.Toggle && args["state"] is JsonValue sets && sets.TryGetValue<string>(out var onOff) ? onOff : null;
         args["heard"] = Heard(run.Grammar);
@@ -1836,7 +1839,7 @@ public sealed partial class SlmEscalation
             CacheKey = _config.PlanCache ? PlanCache.Key(heard, screen) : null,
         };
         run.Rest = RestOfPlanAsync(run, asking, heard, screen, image, state);
-        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
+        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
         intent.Args["slm_early_start"] = true;
         lock (_runs) _runs[intent.IntentId] = run;

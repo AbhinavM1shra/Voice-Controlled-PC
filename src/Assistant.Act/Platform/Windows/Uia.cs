@@ -141,6 +141,11 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     public bool IsPassword => uia.Run(() => Raw.Properties.IsPassword.ValueOrDefault);
     public int ProcessId => uia.Run(() => Raw.Properties.ProcessId.ValueOrDefault);
     public nint WindowHandle => uia.Run(() => (nint)Raw.Properties.NativeWindowHandle.ValueOrDefault);
+    public IReadOnlyList<int>? Rect => uia.Run<IReadOnlyList<int>>(() =>
+    {
+        var r = Raw.Properties.BoundingRectangle.ValueOrDefault;
+        return [r.X, r.Y, r.Width, r.Height];
+    });
 
     public IUiElement? Parent => uia.Run(() => Raw.Parent) is { } parent ? new UiaElement(uia, parent) : null;
 

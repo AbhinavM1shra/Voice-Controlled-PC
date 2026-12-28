@@ -20,6 +20,7 @@ public sealed class FakeUiElement : IUiElement
     public BeforeCursor SelectBeforeCursor(string text) => Editor?.Select(text) ?? BeforeCursor.CantRead;
     /// <summary>[x, y, width, height]; null: it is not to be seen.</summary>
     public int[]? Place { get; set; }
+    IReadOnlyList<int>? IUiElement.Rect => Place;
     public IUiElement? Parent { get; set; }
     public List<string> Calls { get; } = [];
 
@@ -388,6 +389,7 @@ public sealed class FakePlatform
         KeysHeldWait = TimeSpan.FromMilliseconds(40),
         InvokeWait = TimeSpan.FromMilliseconds(30),
         ChangeWait = TimeSpan.FromMilliseconds(40),
+        FieldWait = TimeSpan.FromMilliseconds(40),
         CloseWait = TimeSpan.FromMilliseconds(80),
         OpenWait = TimeSpan.FromMilliseconds(150),
     };

@@ -31,6 +31,8 @@ public interface IUiElement
     int ProcessId { get; }
     /// <summary>Its native window handle; 0 if it has none.</summary>
     nint WindowHandle { get; }
+    /// <summary>23 Dec 2026: [x, y, width, height] in screen pixels now; null when not known.</summary>
+    IReadOnlyList<int>? Rect => null;
     IUiElement? Parent { get; }
     bool SameAs(IUiElement other);
 
@@ -311,6 +313,8 @@ public sealed record ActTimings
     public TimeSpan InvokeWait { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>How long to watch for a change after acting (state, focus, windows, clipboard).</summary>
     public TimeSpan ChangeWait { get; init; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>23 Dec 2026: how long the field a plan clicked has to take the cursor before the plan types into it.</summary>
+    public TimeSpan FieldWait { get; init; } = TimeSpan.FromMilliseconds(600);
     /// <summary>How long typed text may take to show in a slow app. A quick one is not kept waiting.</summary>
     public TimeSpan ArriveWait { get; init; } = TimeSpan.FromSeconds(2.5);
     /// <summary>close_window: how long the window has to disappear.</summary>

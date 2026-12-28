@@ -140,6 +140,19 @@ public class SearchPageTests
         Assert.Equal(SayKeys.PlanDone, end.Say!.Key);
     }
 
+    /// <summary>28 Dec 2026 (act.check_field): twice in Chrome the box had the cursor, and a moment later the words were not in it. Now they are typed only while it has it.</summary>
+    [Fact]
+    public async Task The_words_of_a_search_name_the_box_they_are_for()
+    {
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
+        var focus = Assert.Single((await Next(run, await ToEnter(run, first), YouTube(950))).Intents);
+
+        var typed = Assert.Single((await Next(run, focus, YouTube(951))).Intents);
+        Assert.Equal("type_text virat kohli", Did(typed));
+        var into = typed.Args[SlmEscalation.IntoArg]!;
+        Assert.Equal(("Search", "ComboBox", 700), (into["name"]!.GetValue<string>(), into["control_type"]!.GetValue<string>(), into["rect"]![0]!.GetValue<int>()));
+    }
+
     [Fact]
     public async Task A_search_waits_for_the_page_to_load()
     {

@@ -58,6 +58,8 @@ public static class ActionErrors
     public const string TargetGone = "target_gone";
     /// <summary>The target control is disabled.</summary>
     public const string NotEnabled = "not_enabled";
+    /// <summary>23 Dec 2026: a plan's type_text, and the field it clicked before (args.into) does not have the cursor; nothing was typed.</summary>
+    public const string FieldNotFocused = "field_not_focused";
     /// <summary>The target has no way to do this action (no UI Automation pattern or fallback).</summary>
     public const string PatternMissing = "pattern_missing";
     /// <summary>open_app / switch_app: the app is not known or not installed.</summary>
@@ -88,7 +90,7 @@ public static class ActionErrors
     [
         FocusChanged, ElevatedWindow, KeysHeld, TerminalEnter, TargetGone, NotEnabled, PatternMissing,
         AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception, NothingToDelete,
-        NothingToFormat, DuplicateIntentId, DialogWaiting,
+        NothingToFormat, DuplicateIntentId, DialogWaiting, FieldNotFocused,
     ];
 }
 

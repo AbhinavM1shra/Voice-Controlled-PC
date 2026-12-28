@@ -256,6 +256,7 @@ public sealed class Fence(string program, IWindowManager windows)
         public bool IsPassword => element.IsPassword;
         public int ProcessId => element.ProcessId;
         public nint WindowHandle => element.WindowHandle;
+        public IReadOnlyList<int>? Rect => element.Rect;
         public IUiElement? Parent => element.Parent is { } parent ? new FencedElement(fence, parent, windowAt) : null;
         public bool SameAs(IUiElement other) => element.SameAs(Inner(other));
         public ToggleValue? ToggleState => element.ToggleState;
