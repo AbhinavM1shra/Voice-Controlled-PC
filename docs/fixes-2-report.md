@@ -28,6 +28,15 @@ Branch `ui-fixes-2`, made from `ui-night-3`. Not pushed or merged. One commit fo
 - **The 88%, with the real language model:** it does no harm and hardly ever matters. Of 455 sentences 2 lie between 75 and 88%, and in 156 tries of the whole way it never asked. 95% would be better: it would also ask for "go to the tab on the left" (94%), and no remark that I measured would be asked about.
 - **Said again:** four requests that were dropped were done the second time. **But a remark said twice can do something too, without asking** ("my handwriting used to be lovely"). That came with point 9 and is still so.
 
+## Remarks: left as they are (Krish, 28 December)
+
+A remark is something said near the PC that is not meant for it ("the news was awful this morning"). In hands-free the model is asked whether a sentence is one. A "no, not for the PC" from 75 to 88% makes the app ask first, above that it does nothing, and the same words again within a minute are done without that question. This stays so for now. If it gets in the way later, two small changes are ready to make:
+
+1. **A remark said twice asks first**, when the model was sure the first time. Now it can do something at once (`SaidAgain` in `SlmEscalation.Planner.cs`).
+2. **95% in place of 88%** (`Drop` in `RemarkCheck.cs`): fewer real requests are ignored, for a few more questions.
+
+Signs that it is time: the app does something while you repeat a sentence to somebody, or a clear request is ignored the first time. The log has `remark check: no at 0.xx` and `remark check: said again, so not asked`.
+
 ## Please test again
 
 1. **Longer requests:** turn them off in Features. Do the bar and Home say so? Turn them on and speak at once.
