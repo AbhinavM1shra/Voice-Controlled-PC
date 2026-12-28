@@ -59,7 +59,8 @@ public sealed class TypingField(ActPlatform platform, ClickedField field)
             context.Note("cannot tell what has the cursor: typed anyway");
             return null;
         }
-        var why = $"the cursor is not in {(field.Name.Length > 0 ? field.Name : "that field")}";
+        // In quotation marks, as every name: the app keeps those out of its log ("Message Rahul Sharma").
+        var why = $"the cursor is not in {(field.Name.Length > 0 ? $"“{field.Name}”" : "that field")}";
         context.Note(why);
         return ActOutcome.Failed(ActionErrors.FieldNotFocused, OsHandler.CheckFailed(context, why));
     }

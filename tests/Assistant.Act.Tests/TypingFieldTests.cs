@@ -136,4 +136,24 @@ public class TypingFieldTests
         Assert.Equal(ActionStatus.Done, outcome.Status);
         Assert.Equal(["hello"], fake.Input.Typed);
     }
+
+    /// <summary>Ours (28 Dec 2026): a chat app names its box after the person, and the app writes no names into its log.</summary>
+    [Fact]
+    public async Task The_name_of_the_field_stays_out_of_the_apps_log()
+    {
+        var fake = new FakePlatform();
+        fake.AddControl("Message Rahul Sharma", "Edit", rect: SubjectAt);
+        var intent = Type("Message Rahul Sharma", rect: SubjectAt);
+        var (outcome, context) = await Run(fake, intent);
+
+        var result = new ActionResult
+        {
+            TMs = 1, IntentId = 1, UtteranceId = 1, SnapshotId = 1, Action = intent.Action, Target = null, Status = outcome.Status, Verified = null, Method = ExecMethod.None,
+            StateBefore = null, StateAfter = null, Error = outcome.Error, Sensitive = false, Say = outcome.Say, Undo = null, ExecMs = 1, VerifyMs = 0,
+        };
+        Assert.Contains("Rahul", ActLog.Line(result, null, context.Notes, keepsNames: true).ToJsonString(), StringComparison.Ordinal);
+        var app = ActLog.Line(result, null, context.Notes, keepsNames: false).ToJsonString();
+        Assert.DoesNotContain("Rahul", app, StringComparison.Ordinal);
+        Assert.Contains("the cursor is not in", app, StringComparison.Ordinal);
+    }
 }

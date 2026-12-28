@@ -54,7 +54,7 @@ public sealed class ActLog(string path)
     };
 
     /// <summary>A note tells the title of a window, or the name of a control, in quotes.</summary>
-    private static string WithoutQuotes(string note) => System.Text.RegularExpressions.Regex.Replace(note, "\"[^\"]*\"", "\"…\"");
+    private static string WithoutQuotes(string note) => System.Text.RegularExpressions.Regex.Replace(note, "\"[^\"]*\"|“[^”]*”", "\"…\"");
 
     private static JsonNode WithoutWords(JsonNode result, bool keepsNames)
     {
@@ -62,6 +62,8 @@ public sealed class ActLog(string path)
         {
             foreach (var name in WordArgs) args.Remove(name);
             if (!keepsNames) args.Remove("name");
+            // "The cursor is not in “Message Rahul Sharma”" (28 Dec 2026).
+            if (!keepsNames && args["why"] is JsonValue v && v.TryGetValue<string>(out var why)) args["why"] = WithoutQuotes(why);
         }
         // "Click Rahul Sharma": the name of what was clicked is a word, too.
         if (!keepsNames) (result["target"] as JsonObject)?.Remove("name");
