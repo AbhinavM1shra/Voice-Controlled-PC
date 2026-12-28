@@ -293,13 +293,17 @@ With the language model running, one sentence can hold commands, a question and 
   (`chat.repairs`) are off: on the chat bench they changed nothing.
 - `slm.think` (off, capped, full) lets the planner think first. Measured 21 Dec 2026 on Qwen3.5-4B:
   no better, and 6 times slower capped (about 7.7 s); full thinking ran past 20 s. It stays off.
+- **"Think more" is off since 28 Dec 2026** (`chat.think_more_tokens: 0`), and nothing offers it: in a live test it thought
+  three times, for 12 to 49 s, and nothing came of it ([docs/live-test-2026-12-28.md](docs/live-test-2026-12-28.md)). The
+  next two points say how it works when it is turned on.
 - **"Think more"** ("think harder", "think about it again", "computer, think more"): the last thing said
   is done again with the model thinking first, for up to 4096 tokens of thinking and five minutes
   (`chat.think_more_tokens`, `chat.think_more_timeout_ms`). A question that was answered is answered
   again (the earlier answer is named as one that may be wrong, and leaves the chat history). A sentence
   that failed, or had no question in it, is planned again with thinking on, and its answers think too.
-  Written text is not thought over: say how to change it. The answer comes on the bar when it is ready;
-  commands said meanwhile still work, as the thinking request does not hold the planner's one slot.
+  Written text is not thought over: say how to change it. The answer to a question comes on the bar when it is
+  ready, and commands said meanwhile still work. A request holds everything up while it is thought over, so it gives up
+  after 30 s (`chat.think_more_steps_ms`), and at once when something else is said.
 - **"Should I think more about it? Say yes."** follows on the bar when a plan could not be used, the
   model did not answer in time, a plan stopped part way, an answer failed, or a sentence said to the PC
   (talk key held, the address word, a question, an order) came to nothing. "yes" (or "sure", "go ahead",

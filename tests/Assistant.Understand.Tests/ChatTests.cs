@@ -100,7 +100,7 @@ public class ChatTests
     public void Understand_yaml_turns_chat_on_with_the_planned_values()
     {
         var chat = UnderstandData.Load().Config.Chat;
-        Assert.Equal(new ChatConfig { HandsFreeNeedsAddress = false, Repairs = false }, chat);
+        Assert.Equal(new ChatConfig { HandsFreeNeedsAddress = false, Repairs = false, ThinkMoreTokens = 0 }, chat);
         Assert.True(chat.Enabled);
         Assert.Equal("computer", chat.AddressWord);
     }

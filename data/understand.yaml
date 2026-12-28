@@ -683,7 +683,9 @@ chat:
   speak: false                  # also say answers aloud (step 7)
   # 21 Dec 2026: saying "think more" ("think harder", "think about it again", ...) answers the last thing said again with
   # the model thinking first. Its answer comes when it is ready; commands keep working meanwhile (a little slower).
-  think_more_tokens: 4096       # most thinking tokens (about 20 a second here); 0 turns "think more" off
+  # 28 Dec 2026: off (0) until it is of use: in Krish's test it thought three times, for 12 to 49 s, and nothing came of it. It was 4096.
+  # docs/live-test-2026-12-28.md says what it needs before it is turned on again. The settings below only count when it is on.
+  think_more_tokens: 0          # most thinking tokens (about 20 a second here); 0 turns "think more" off, and nothing offers it
   think_more_timeout_ms: 300000 # give up after 5 minutes
   # 28 Dec 2026: a request thought over for its steps holds up everything else that is said (49 s in a test, for nothing).
   # It gives up after this, and at once when something else is said.

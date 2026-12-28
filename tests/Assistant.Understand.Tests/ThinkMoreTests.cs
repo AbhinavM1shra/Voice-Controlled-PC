@@ -20,7 +20,7 @@ public class ThinkMoreTests
 {
     private static readonly UnderstandData V2 = Run.Data with
     {
-        Config = Run.Data.Config with { Slm = Run.Data.Config.Slm with { Planner = PlannerVersion.V2 } },
+        Config = Run.Data.Config with { Slm = Run.Data.Config.Slm with { Planner = PlannerVersion.V2 }, Chat = Run.Data.Config.Chat with { ThinkMoreTokens = new ChatConfig().ThinkMoreTokens } },
     };
 
     /// <summary>Plans each sentence with the next line of <paramref name="plans"/>; answers "answer" with one text and "think" with another.</summary>
@@ -200,6 +200,23 @@ public class ThinkMoreTests
         Assert.Equal(new ChatConfig().ThinkMoreTokens, talker.Plans[^1].Think);
     }
 
+    /// <summary>28 Dec 2026: turned off, because it took long and nothing came of it. Then nothing offers it, a "yes" is no answer to it, and nothing thinks.</summary>
+    [Fact]
+    public async Task As_the_app_has_it_nothing_is_thought_over()
+    {
+        var talker = new Talker("frobnicate the thing", "frobnicate the thing", "none", "none");
+        var talk = new Talk(talker, V2 with { Config = V2.Config with { Chat = UnderstandData.Load().Config.Chat } });
+        var failed = await talk.SayAsync("click the frobnicator please | 0.95");
+        Assert.Equal(SlmEscalation.ReasonInvalid, failed.Args["reason"]!.GetValue<string>());
+        Assert.Null(failed.Args[SlmEscalation.ThinkOfferedArg]);
+        await talk.SayAsync("yes | 0.95");
+        await talk.SayAsync("think more | 0.95");
+        Assert.DoesNotContain(talk.Notices, n => n.Contains("hink", StringComparison.Ordinal));
+        Assert.All(talker.Plans, p => Assert.Null(p.Think));
+        Assert.All(talker.Chats, c => Assert.Null(c.Think));
+        Assert.False(talk.Run.Pipeline.Escalation.IsThinkingOver);
+    }
+
     /// <summary>28 Dec 2026: "yes" to that took 18 and 12 seconds, and what was named was still not on the screen.</summary>
     [Fact]
     public async Task What_is_not_on_the_screen_is_not_thought_over()
@@ -333,10 +350,10 @@ public class ThinkMoreTests
     }
 
     [Fact]
-    public void Understand_yaml_gives_think_more_four_thousand_tokens_and_five_minutes()
+    public void Understand_yaml_has_think_more_turned_off()
     {
         var config = UnderstandData.Load().Config;
-        Assert.Equal((4096, 300_000, 30_000, 10, 30), (config.Chat.ThinkMoreTokens, config.Chat.ThinkMoreTimeoutMs, config.Chat.ThinkMoreStepsMs, config.Chat.ThinkMoreWithinMin, config.Chat.ThinkOfferS));
+        Assert.Equal((0, 300_000, 30_000, 10, 30), (config.Chat.ThinkMoreTokens, config.Chat.ThinkMoreTimeoutMs, config.Chat.ThinkMoreStepsMs, config.Chat.ThinkMoreWithinMin, config.Chat.ThinkOfferS));
         Assert.Equal(3, config.Slm.RecentSaid);
     }
 

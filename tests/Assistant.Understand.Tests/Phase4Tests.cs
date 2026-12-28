@@ -87,7 +87,7 @@ public class Phase4Tests
 
         Assert.Empty(next.Intents);
         Assert.Single(assist.Requests); // typing again could double the text
-        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text. Should I think more about it? Say yes.", next.Notice);
+        Assert.Equal("Stopped at step 2 of 3: type “dear sam”: the field does not show the text.", next.Notice);
         Assert.Equal(SayKeys.PlanStopped, next.Say!.Key);
         Assert.Equal(2, next.Say.Args["step"]!.GetValue<int>());
         Assert.Equal(3, next.Say.Args["of"]!.GetValue<int>());
@@ -254,7 +254,7 @@ public class Phase4Tests
         var end = await Next(run, Result(first, ActionStatus.Done));
 
         Assert.Empty(end.Intents);
-        Assert.Equal($"Only step 1 ran: the rest of the plan started with another step. {SlmEscalation.ThinkOfferLine}", end.Notice);
+        Assert.Equal("Only step 1 ran: the rest of the plan started with another step.", end.Notice);
         Assert.Equal(new PlanStop(first.IntentId, 1, 1, "open_app", "rest_other_start"), end.Stop);
     }
 

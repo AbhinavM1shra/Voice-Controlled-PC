@@ -351,7 +351,7 @@ public class SlmPlannerTests
 
         var stopped = await Next(run, repaired, ActionStatus.Failed, error: "not_changed");
         Assert.Empty(stopped.Intents);
-        Assert.Equal("Stopped at step 2 of 3: click Bold did not work (not_changed). Should I think more about it? Say yes.", stopped.Notice);
+        Assert.Equal("Stopped at step 2 of 3: click Bold did not work (not_changed).", stopped.Notice);
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public class SlmPlannerTests
         var stopped = await Next(run, first, ActionStatus.Failed, now: FakeApp.Outlook, error: ActionErrors.AppNotFound);
 
         Assert.Empty(stopped.Intents);
-        Assert.Equal($"Stopped at step 1 of 3: go to instagram: no browser in front. {SlmEscalation.ThinkOfferLine}", stopped.Notice);
+        Assert.Equal("Stopped at step 1 of 3: go to instagram: no browser in front.", stopped.Notice);
         Assert.Equal("no_address_bar", stopped.Stop!.Why);
     }
 
