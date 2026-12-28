@@ -42,9 +42,9 @@ public sealed class RealSetUpTests : IDisposable
     private SetUpParts Parts(PcLook? pc = null, string? windowsSays = null) => new(new SetUpProgress(_folder), new OwnProfile(_folder, 1000), new Person(windowsSays), () => Task.FromResult(pc ?? Good));
 
     /// <summary>One opening of the window, with a program behind it that is new each time.</summary>
-    private void SetUp(Action<SetUpView, RealSetUp, FakeVoice> check, SetUpParts? parts = null, string screen = "set-up/01-welcome", SetUpFor? why = null, IYourWords? words = null, IModels? models = null) => Wpf.Run(() =>
+    private void SetUp(Action<SetUpView, RealSetUp, FakeVoice> check, SetUpParts? parts = null, string screen = "set-up/01-welcome", SetUpFor? why = null, IYourWords? words = null, IModels? models = null, IActivity? activity = null) => Wpf.Run(() =>
     {
-        var voice = words is null ? new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), Models = models ?? FakeModels.AllByHand() } : new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), YourWords = words };
+        var voice = words is null ? new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), Models = models ?? FakeModels.AllByHand(), Activity = activity ?? new RealActivity(new Voice.UserFiles(null)) } : new FakeVoice(VoiceState.Ready) { SetUp = parts ?? Parts(), YourWords = words };
         var file = SettingsFile.Open(Path.Combine(_folder, "settings.json"));
         var live = new LiveSettings(file, voice);
         voice.Shown = live.Shown;
@@ -193,6 +193,37 @@ public sealed class RealSetUpTests : IDisposable
         Assert.True(voice.SetUp.Progress.IsFinished);
         Assert.Equal(("Asha", true), (voice.SetUp.Profile.Name, voice.SetUp.Profile.IsSignedIn));
     });
+
+    /// <summary>28 Dec 2026: taking the tick away deleted the list without a question. The page Activity asks first.</summary>
+    [Fact]
+    public async Task Taking_the_tick_from_the_list_asks_before_it_is_deleted()
+    {
+        const string Question = "Stop keeping this list?";
+        var files = new Voice.UserFiles(_folder);
+        var list = Path.Combine(_folder, "activity.jsonl");
+        SetUp((view, _, voice) =>
+        {
+            var tick = Look.All<CheckBox>(view).Single(b => b.IsVisible && NameOf(b) == "Keep a list of what it did");
+            var saved = voice.Shown!.KeepActivity;
+            Assert.False(tick.IsChecked);
+            ActivityTests.Toggle(tick); // that deletes nothing, so it doesn't ask
+            Assert.True(saved.IsOn);
+            files.Activity.Put(new Voice.ActivityEntry("a", DateTimeOffset.Now, "Opened Word", "open word"));
+            LiveAppTests.Until(() => File.Exists(list));
+
+            ActivityTests.Asked(Question, "Cancel", () => ActivityTests.Toggle(tick));
+            Assert.Equal((true, true, true), (tick.IsChecked, saved.IsOn, File.Exists(list)));
+            ActivityTests.Asked(Question, "Delete the list", () => ActivityTests.Toggle(tick));
+            Assert.Equal((false, false), (tick.IsChecked, saved.IsOn));
+            LiveAppTests.Until(() => !File.Exists(list));
+
+            // The main window is still open behind set-up, and shows the same setting.
+            saved.IsOn = true;
+            Assert.True(tick.IsChecked);
+        }, screen: "set-up/08-your-privacy", activity: new RealActivity(files));
+        await files.Saved;
+        files.Activity.Dispose();
+    }
 
     [Fact]
     public void Closed_in_the_middle_it_goes_on_at_the_same_page()

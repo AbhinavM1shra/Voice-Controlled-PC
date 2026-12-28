@@ -47,7 +47,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
     private SignIn _signIn;
     private PcLook? _pc;
     private Permissions _allows = new(Permission.Unknown, Permission.Unknown);
-    private readonly Switch _stay;
+    private readonly Switch _stay, _keeps;
 
     /// <param name="app">For the few things on its pages that only the pretend data has.</param>
     public RealSetUp(PretendApp app, IVoice voice, LiveSettings live, SetUpFor why) : base(app)
@@ -55,10 +55,16 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         (_voice, _live, _parts, _for) = (voice, live, voice.SetUp!, why);
         (UserId, NewName, NewId) = (_parts.Profile.Id, _parts.Profile.Name, _parts.Profile.Id);
         _stay = new Switch(_parts.Profile.StaysSignedIn);
+        _keeps = new Switch(Settings.KeepActivity.IsOn);
+        _keeps.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) OnKeeps();
+        };
         _practice = voice.Practise(this);
         voice.Changed += OnVoice;
         // The settings stay when this window goes, so Close takes these away again.
         foreach (var setting in Followed) setting.PropertyChanged += OnSetting;
+        Settings.KeepActivity.PropertyChanged += OnKeepChanged;
 
         AddWord = new RelayCommand(() => _ = AddWordAsync());
         EnterWord = new RelayCommand(() => _ = AddWordAsync(), () => NewWord.Trim().Length > 0);
@@ -152,6 +158,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         _voice.Models.Changed -= OnModels;
         _voice.YourWords.Changed -= OnWords;
         foreach (var setting in Followed) setting.PropertyChanged -= OnSetting;
+        Settings.KeepActivity.PropertyChanged -= OnKeepChanged;
         Settings.ChangedAt = ConnectedSettings.InSettings;
     }
 
@@ -769,7 +776,23 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 
     // ---- 08 to 10: what it keeps, words and apps ------------------------------------------------------
 
-    public override Switch KeepActivity => Settings.KeepActivity;
+    /// <summary>The tick box. The setting follows it, but turning it off deletes the file, so that asks first, as on the page Activity.</summary>
+    public override Switch KeepActivity => _keeps;
+
+    private void OnKeeps()
+    {
+        if (_keeps.IsOn) Settings.KeepActivity.IsOn = true;
+        // Outside of this event, because it opens a window that asks.
+        else if (Settings.KeepActivity.IsOn) _window.BeginInvoke(() =>
+        {
+            if (_keeps.IsOn || !Settings.KeepActivity.IsOn) return; // ticked again meanwhile, or turned off elsewhere
+            if (Inside() is { } from && ActivityViewModel.AskToStop(from, "in Activity")) Settings.KeepActivity.IsOn = false;
+            else _keeps.IsOn = true;
+        });
+    }
+
+    // It can also be changed in the main window, which stays open behind this one.
+    private void OnKeepChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => _keeps.IsOn = Settings.KeepActivity.IsOn;
 
     public override string KeepActivityHelp => $"So you can look back or copy text. Deleted after {Settings.DeleteAfter.Selected}";
 

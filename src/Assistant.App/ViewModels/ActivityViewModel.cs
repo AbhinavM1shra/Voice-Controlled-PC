@@ -115,10 +115,15 @@ internal sealed class ActivityViewModel : Observable
     /// <returns>What the switch is now.</returns>
     public bool SetKeep(DependencyObject from, bool on)
     {
-        if (!on && Save is not null && !AskView.Ask(from, "Stop keeping this list?", "The list on this PC is deleted. What you said since the app was opened stays here until you quit.", "Delete the list")) return Keep.IsOn;
+        if (!on && Save is not null && !AskToStop(from, "here")) return Keep.IsOn;
         Keep.IsOn = on;
         return on;
     }
+
+    /// <summary>The question before the list is turned off, and so deleted. Set-up has a tick box for it, too.</summary>
+    /// <param name="where">Where the user still sees what was said since the start.</param>
+    internal static bool AskToStop(DependencyObject from, string where) =>
+        AskView.Ask(from, "Stop keeping this list?", $"The list on this PC is deleted. What you said since the app was opened stays {where} until you quit.", "Delete the list");
 
     // With every sentence there is news, and the window may be hidden: one look for all that came meanwhile.
     private void OnChanged()
