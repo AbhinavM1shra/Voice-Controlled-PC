@@ -96,18 +96,52 @@ public class CommandEngineTests
         Assert.Equal("c21", intent.Target!.ControlId);
     }
 
-    /// <summary>A "Send" in every row: the name means the first of the list, which is the nearest one, and each can be had by its number.</summary>
+    /// <summary>A "Send" in every row: each can be had by its number, and the name alone asks which (until 28 Dec 2026 it meant the nearest one).</summary>
     [Theory]
-    [InlineData("click send", "c1")]
     [InlineData("click 40", "c40")]
     [InlineData("click 42", "c42")]
     public void Each_of_several_with_the_same_name_has_its_number(string said, string id)
     {
         var run = new Run();
-        var rows = Enumerable.Range(40, 3).Select(i => new ControlInfo($"c{i}", "Send", "Button", "SendButton", [12, 40 * i, 64, 56], [ControlPattern.Invoke], true));
-        var screen = run.Screen.Current with { Controls = [.. run.Screen.Current.Controls, .. rows] };
-        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{said} | 0.93"), screen);
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{said} | 0.93"), SendInEveryRow(run));
         Assert.Equal((IntentKind.Command, id, "Send"), (intent!.Kind, intent.Target!.ControlId, intent.Target.Name));
+    }
+
+    private static ScreenSnapshot SendInEveryRow(Run run, params ControlInfo[] more) => run.Screen.Current with
+    {
+        Controls = [.. run.Screen.Current.Controls, .. Enumerable.Range(40, 3).Select(i => new ControlInfo($"c{i}", "Send", "Button", "SendButton", [12, 40 * i, 64, 56], [ControlPattern.Invoke], true)), .. more],
+    };
+
+    [Fact]
+    public void A_name_in_several_places_asks_which_one()
+    {
+        var run = new Run();
+        // None of these is one more Send to choose from: the same button once more, a menu's that is closed, and a heading.
+        var screen = SendInEveryRow(run,
+            new ControlInfo("c50", "Send", "Button", "", [14, 1602, 62, 54], [ControlPattern.Invoke], true),
+            new ControlInfo("c51", "Send", "MenuItem", "SendMenu", [0, 0, 0, 0], [ControlPattern.Invoke], true),
+            new ControlInfo("c52", "Send", "Text", "", [900, 900, 60, 20], [], true));
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click send | 0.93"), screen);
+
+        Assert.Equal(IntentKind.Clarify, intent!.Kind);
+        var ask = IntentArgs.Read<ClarifyArgs>(intent.Args);
+        Assert.Equal("Which Send? There are 4: say a number.", ask.Question);
+        Assert.Equal(["c1", "c40", "c41", "c42"], ask.Options.Select(o => o.ControlId));
+    }
+
+    /// <summary>In a settings page the name of a list item is the page's heading, too: one of them can be used.</summary>
+    [Fact]
+    public void A_heading_with_the_name_of_a_button_is_no_choice()
+    {
+        var run = new Run();
+        var screen = run.Screen.Current with
+        {
+            Controls = [.. run.Screen.Current.Controls,
+                new ControlInfo("c30", "Privacy", "ListItem", "", [0, 200, 200, 40], [ControlPattern.SelectionItem], true),
+                new ControlInfo("c31", "Privacy", "Text", "", [400, 40, 200, 40], [], true)],
+        };
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click privacy | 0.93"), screen);
+        Assert.Equal((IntentKind.Command, "c30"), (intent!.Kind, intent.Target?.ControlId));
     }
 
     [Fact]

@@ -428,9 +428,9 @@ public sealed class FakePlatform
     public ActContext Context(Intent intent) => new(intent, Screen, TimeProvider.System);
 
     /// <summary>Adds a control to the Outlook window.</summary>
-    public FakeUiElement AddControl(string name, string type = "Button", string automationId = "")
+    public FakeUiElement AddControl(string name, string type = "Button", string automationId = "", int[]? rect = null)
     {
-        var control = new FakeUiElement { Name = name, ControlType = type, AutomationId = automationId, Parent = Window };
+        var control = new FakeUiElement { Name = name, ControlType = type, AutomationId = automationId, Parent = Window, Place = rect };
         lock (Tree.Descendants) Tree.Descendants.Add(control);
         return control;
     }

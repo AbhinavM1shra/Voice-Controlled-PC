@@ -39,14 +39,17 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         {
             case SlotKind.Control:
             {
-                var ranked = OneOfEachName(matcher.Rank(match.SlotText, screen.Controls));
+                var all = matcher.Rank(match.SlotText, screen.Controls);
+                var ranked = OneOfEachName(all);
                 var candidates = ranked.Where(r => Score.AtLeast(r.Score, _t.ClarifyFloor)).ToList();
-                if (candidates.Count >= 2 && Score.AtMost(candidates[0].Score - candidates[1].Score, _t.ClarifyWithin))
+                if (Choices(candidates, all) is { Count: >= 2 } choices)
                 {
                     // Two plausible controls: ask, don't guess (example E).
-                    var options = candidates.Take(2).Select(c => new ClarifyOption(c.Control.Id, c.Control.Name, c.Score)).ToList();
+                    var options = choices.Select(c => new ClarifyOption(c.Control.Id, c.Control.Name, c.Score)).ToList();
+                    var names = options.Select(o => o.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    var question = names.Count > 1 ? $"{names[0]}, or {names[1]}?" : $"Which {names[0]}? There are {options.Count}: say a number.";
                     return Make(speech, screen, intentId, clock, IntentKind.Clarify, IntentAction.AskUser, null,
-                        IntentArgs.From(new ClarifyArgs($"{options[0].Name}, or {options[1].Name}?", options)),
+                        IntentArgs.From(new ClarifyArgs(question, options)),
                         heard, span);
                 }
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept))
@@ -174,6 +177,52 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     }
 
     /// <summary>
+    /// What to ask about: the best control and the next one, and, since 23 Dec 2026, every other control with the
+    /// name of either ("click delete" with a Delete on each row): each has its own number on the screen. One name
+    /// alone is asked about only when it is what was said (<see cref="Thresholds.ControlAccept"/>) and stands in more
+    /// than one place; empty or a single one: there is nothing to ask.
+    /// </summary>
+    /// <param name="candidates">One of each name, in rank order.</param>
+    private List<ControlScore> Choices(IReadOnlyList<ControlScore> candidates, IReadOnlyList<ControlScore> all)
+    {
+        if (candidates.Count == 0) return [];
+        var near = candidates.Where(c => Score.AtMost(candidates[0].Score - c.Score, _t.ClarifyWithin)).Take(2).ToList();
+        if (near.Count == 1 && !Score.AtLeast(near[0].Score, _t.ControlAccept)) return [];
+        return [.. near.SelectMany(one => Copies(one, all))];
+    }
+
+    /// <summary>
+    /// The controls called what <paramref name="one"/> is called that can be clicked as well as it can, each in a place
+    /// of its own. A hidden one, a menu's, a heading, or a button and its own label are one button to the user (14 Dec 2026).
+    /// </summary>
+    private static List<ControlScore> Copies(ControlScore one, IReadOnlyList<ControlScore> all)
+    {
+        var copies = new List<ControlScore> { one };
+        if (!HasPlace(one.Control) || !Acts(one.Control)) return copies;
+        foreach (var c in all)
+        {
+            if (c.Control.Id == one.Control.Id || !string.Equals(c.Control.Name.Trim(), one.Control.Name.Trim(), StringComparison.OrdinalIgnoreCase)
+                || !Acts(c.Control) || Clickable(c.Control) != Clickable(one.Control) || copies.Any(k => SamePlace(k.Control.Rect, c.Control.Rect))) continue;
+            copies.Add(c with { Score = one.Score });
+        }
+        return copies;
+    }
+
+    private static bool HasPlace(ControlInfo c) => c.Rect is [_, _, > 0, > 0];
+
+    /// <summary>Something can be done with it, or OCR read it off the screen; a plain text label is only a name.</summary>
+    private static bool Acts(ControlInfo c) => c.Patterns.Count > 0 || c.Source is { Length: > 0 };
+
+    /// <summary>The middle of each is in the other (Block 10's SameName.IsThere).</summary>
+    private static bool SamePlace(IReadOnlyList<int> a, IReadOnlyList<int> b)
+    {
+        return MiddleIn(a, b) && MiddleIn(b, a);
+
+        static bool MiddleIn(IReadOnlyList<int> of, IReadOnlyList<int> rect) =>
+            of[0] + of[2] / 2 is var x && of[1] + of[3] / 2 is var y && x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3];
+    }
+
+    /// <summary>
     /// A &lt;control&gt; phrase whose spoken name fits no control on screen: no clear match and
     /// no two close enough to ask about. <see cref="Build"/> would give kind none.
     /// </summary>
@@ -211,7 +260,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     }
 
     private static int Clickable(ControlInfo c) =>
-        (c.Rect.Count == 4 && c.Rect[2] > 0 && c.Rect[3] > 0 ? 8 : 0)
+        (HasPlace(c) ? 8 : 0)
         + (c.Landmark == "dialog" ? 4 : 0)
         + (c.Patterns.Contains(ControlPattern.Invoke) ? 2 : 0)
         + (string.Equals(c.ControlType, "button", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
