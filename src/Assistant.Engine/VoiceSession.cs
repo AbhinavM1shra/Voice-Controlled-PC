@@ -1094,7 +1094,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
         }
 
         // 24 Dec 2026: "quit voice control", with any window in front. Not while it is paused.
-        if (_mode.Current != Mode.Sleep && HostWords.AsksToQuit(speech.Text, _windows.Platform.Host?.Name ?? "voice control"))
+        var ourName = _windows.Platform.Host?.Name ?? "voice control";
+        if (_mode.Current != Mode.Sleep && HostWords.AsksToQuit(speech.Text, ourName) || _mode.Current == Mode.Command && HostWords.MayAskToQuit(speech.Text, ourName))
         {
             _reads.TryRemove(speech.UtteranceId, out _);
             await QuitHeardAsync(speech, times).ConfigureAwait(false);
@@ -1195,6 +1196,14 @@ public sealed partial class VoiceSession : IAsyncDisposable
             results = await _pipeline.ProcessAllAsync(speech, snapshot).ConfigureAwait(false);
         }
         understanding.Dispose();
+        // 28 Dec 2026: "close" with this program's name is "quit", whoever understood it so: only its window went, and it listened on.
+        if (HostWords.MeansToQuit(speech.Text, ourName, [.. results.Select(r => r.intent)]))
+        {
+            _pipeline.Forget(results[0].intent!.IntentId);
+            _pipeline.NotSent(results[0].intent!.IntentId);
+            await QuitHeardAsync(speech, times).ConfigureAwait(false);
+            return;
+        }
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results, pointing is { Intents.Count: 0, Say: { } why } ? why : null);
         // With --no-act nothing comes after this: our bar says what it would do.

@@ -25,6 +25,9 @@ public sealed partial class BarFeed
     /// <summary>The camera may see a thumb now, so a question says whether that is an answer.</summary>
     public Func<string?, bool> ThumbsUpAnswers { get; set; } = _ => true;
 
+    /// <summary>What the program is called that all this runs in, when it has a window of its own; null: it has none.</summary>
+    public string? OurName { get; set; }
+
     private Asks? _asked;
     private bool _secret;
     private (int Utterance, Bar.LongerRequests Why)? _missed;
@@ -88,7 +91,8 @@ public sealed partial class BarFeed
         }, ActivityWords.Asked(intent), QuestionHold)
         {
             Button = intent.Action is IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.ClickPoint or IntentAction.Toggle ? intent.Target?.Name ?? "" : "",
-            App = intent.Target?.App is { Length: > 0 } app ? app : _front,
+            // "Close Voice control?" would be about the program, and this only closes its window.
+            App = ClosesOurWindow(intent, _front) ? "" : intent.Target?.App is { Length: > 0 } app ? app : _front,
             Steps = steps,
             Heard = Arg(intent, UnderstandPipeline.NearHeardArg) ?? Arg(intent, "heard") ?? "",
             Words = typing ? WordsIn(ActivityWords.TextOf(intent)) : 0,
@@ -119,12 +123,17 @@ public sealed partial class BarFeed
             return;
         }
         var did = AsList(WhatItDid(Now(), intent, result, _front), intent, ok);
+        // 28 Dec 2026: "Closed Voice control", and the bar was still there: only the window is gone.
+        if (did is { Kind: DidKind.Done } && ClosesOurWindow(intent, Text(result.Say, "app"))) did = new Did(did.Time, did.UtteranceId, DidKind.Done, $"Closed the window. {OurName} is still on");
         if (did is not null) Emit(did);
         if (_asked?.Question != result.IntentId) return;
         // It had its yes, and the screen was another one by then.
         if (did is { Kind: DidKind.OtherWindow or DidKind.NotFound } && _asked.Button.Length > 0) Emit(new AskedInVain(Now(), result.IntentId, _asked.Button));
         else _asked = null;
     }
+
+    private bool ClosesOurWindow(Intent intent, string app) =>
+        OurName is not null && intent.Action == IntentAction.CloseWindow && !Assistant.Act.Safety.SafetyGate.IsQuitHost(intent) && app.Equals(OurName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// "Start a numbered list, laptop, next item, charger": each part has a result of its own, and the last one would be "Typed 1 word". It is a list that was

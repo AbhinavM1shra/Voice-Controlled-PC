@@ -273,6 +273,23 @@ public class BarFactsTests
         Assert.Equal("Quit Voice control", Of(quit, ActionStatus.Done)!.Words);
     }
 
+    /// <summary>28 Dec 2026: "Closed Voice control", said the bar, and it was still there and listening. Only the window had gone.</summary>
+    [Theory]
+    [InlineData("Voice control", "", "Closed the window. Voice control is still on")]
+    [InlineData("Notepad", "Notepad", "Closed Notepad")]
+    public async Task Closing_our_own_window_says_that_we_are_still_on(string front, string asked, string did)
+    {
+        var closed = new SayMessage(SayKeys.WindowClosed, new JsonObject { ["app"] = front });
+        var asks = new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["reason"] = Assistant.Act.Safety.GateReasons.CloseWindow });
+        var rig = new Rig(intent => intent.IntentId == 1 ? Result(intent, ActionStatus.NeedsConfirm, say: asks) : Result(intent, ActionStatus.Done, say: closed));
+        rig.Feed.OurName = "Voice control";
+        rig.Feed.Front(front);
+        await rig.Bus.Publish(Make(IntentAction.CloseWindow, id: 1));
+        await rig.Bus.Publish(Make(IntentAction.CloseWindow, id: 2));
+        Assert.Equal((AskWhy.CloseWindow, asked), rig.Got.OfType<Asks>().Select(a => (a.Why, a.App)).Single());
+        Assert.Equal(did, Assert.Single(rig.Got.OfType<Did>()).Words);
+    }
+
     private static ModeDecision Decision(Mode mode) => new()
     {
         TMs = 1000, UtteranceId = 7, SnapshotId = 900, Mode = mode, NormalizedText = "", Checks = new ModeChecks(true, true, true, true), DictationStyle = DictationStyle.Clean,
