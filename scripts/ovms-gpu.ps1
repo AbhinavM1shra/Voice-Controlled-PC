@@ -68,7 +68,10 @@ param(
     [int]$Port = 8000,
     # Prompt tokens read in one go (Qwen35). 19 Dec 2026, 82 planner commands on the Arc 140V: 2048 gave a median of
     # 582 ms, OVMS's own default of 256 gave 666 and 732 ms, with the same score. 0 = what the model's graph says.
-    [int]$MaxBatchedTokens = 2048
+    [int]$MaxBatchedTokens = 2048,
+    # Qwen3 and Qwen3Int8: Abhinav's prompt reuse for Qwen3.5-4B, a saved state every 16 cache blocks in a fixed 1 GB. Off: Qwen3-4B reuses
+    # its prompts without it. 28 Dec 2026, int8, 260 planner sentences: as fast (0.49 s), as good (220 against 222 right), 600 MB more memory.
+    [switch]$PromptReuse
 )
 $ErrorActionPreference = 'Stop'
 
@@ -196,5 +199,20 @@ if (-not (Test-Path "$path\graph.pbtxt")) {
 if (-not (Select-String -Path "$path\graph.pbtxt" -Pattern 'tool_parser' -Quiet)) {
     throw "$path\graph.pbtxt has no tool parser, so tool calls would come back as text. Rewrite the graph (no new download):`n  $pull --overwrite_models"
 }
+$served = $path
+if ($PromptReuse) {
+    # The model's graph with the two settings, in a temp folder: the model's own folder is not changed.
+    $graph = [IO.File]::ReadAllText((Join-Path (Resolve-Path $path) 'graph.pbtxt'))
+    $weights = (Resolve-Path $path).Path.Replace('\', '/')
+    if ($graph -match 'models_path:\s*"\./"' -and $graph -match 'enable_prefix_caching:\s*true') {
+        $graph = $graph -replace 'models_path:\s*"\./"', "models_path: `"$weights`""
+        if ($graph -notmatch 'cache_interval_multiplier') { $graph = $graph -replace 'enable_prefix_caching:\s*true', 'enable_prefix_caching: true, cache_interval_multiplier: 16' }
+        $graph = $graph -replace 'cache_size:\s*0\b', 'cache_size: 1'
+        $served = Join-Path ([IO.Path]::GetTempPath()) "assistant-ovms-$($Model.ToLowerInvariant())"
+        New-Item -ItemType Directory -Force $served | Out-Null
+        [IO.File]::WriteAllText((Join-Path $served 'graph.pbtxt'), $graph)
+    }
+    else { Write-Host "The model's graph.pbtxt has no prompt cache or a path of its own; served as it is." }
+}
 Write-Host "Block 6b (tool calls): $name on GPU at http://127.0.0.1:$Port/v1 (Ctrl+C stops it)"
-& $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $path --model_name $name @metrics
+& $Ovms --rest_port $Port --rest_bind_address 127.0.0.1 --model_path $served --model_name $name @metrics
