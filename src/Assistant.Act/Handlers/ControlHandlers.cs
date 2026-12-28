@@ -407,7 +407,7 @@ public sealed class FocusHandler(ActPlatform platform) : OsHandler(platform)
 /// <summary>
 /// scroll: args.direction up / down, args.amount lines (default 1). Uses the target's Scroll
 /// pattern, else the nearest scrollable ancestor of the focused element, else the first
-/// scrollable element in the window. Already at 0 or 100 = already.
+/// scrollable element in the window, else the mouse wheel over the window. Already at 0 or 100 = already.
 /// </summary>
 public sealed class ScrollHandler(ActPlatform platform) : OsHandler(platform)
 {
@@ -427,7 +427,7 @@ public sealed class ScrollHandler(ActPlatform platform) : OsHandler(platform)
         var scrollable = target?.VerticalScrollPercent is not null ? target : null;
         scrollable ??= ScrollableAncestor(FocusedOrNull());
         scrollable ??= Platform.ForegroundWindow() is { } window ? Platform.Tree.FindFirstScrollable(window) : null;
-        if (scrollable?.VerticalScrollPercent is not { } before) return PatternMissing(context);
+        if (scrollable?.VerticalScrollPercent is not { } before) return WithTheWheel(context, down, amount) ?? PatternMissing(context);
 
         if (down ? before >= 99.95 : before <= 0.05)
         {
@@ -449,6 +449,21 @@ public sealed class ScrollHandler(ActPlatform platform) : OsHandler(platform)
             StateAfter = Percent(after!.Value),
             Undo = Undo.Of(IntentAction.Scroll, ("direction", down ? "up" : "down"), ("amount", amount)),
         };
+    }
+
+    /// <summary>
+    /// Nothing in the window says that it scrolls (the Microsoft Store, 28 Dec 2026): the mouse wheel over its middle, as a hand would. Whether anything
+    /// moved is not known then, so it is not called checked. Null: another window is over that spot, or there is no mouse.
+    /// </summary>
+    private ActOutcome? WithTheWheel(ActContext context, bool down, int amount)
+    {
+        if (Platform.Pointer is not { } pointer || Windows.Foreground() is not (var front and not 0) || pointer.VisibleRect(front) is not { Count: 4 } r) return null;
+        var (x, y) = (r[0] + r[2] / 2, r[1] + r[3] / 2);
+        if (pointer.WindowAt(x, y) is not (var under and not 0) || under != front && Windows.ProcessIdOf(under) != Windows.ProcessIdOf(front)) return null;
+        var notches = Math.Max(3, amount);
+        if (!pointer.Wheel(x, y, down ? -notches : notches)) return null;
+        context.Note($"nothing says that it scrolls: wheel {(down ? "down" : "up")} {notches} at {x},{y}");
+        return ActOutcome.Done(ExecMethod.Mouse, Say.Of(SayKeys.ScrollDone, ("direction", down ? "down" : "up"), ("amount", amount)), verified: null);
     }
 
     private static IUiElement? ScrollableAncestor(IUiElement? start)

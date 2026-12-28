@@ -27,6 +27,9 @@ public static class AppTable
         // explorer.exe also owns the taskbar and desktop; only its folder windows count.
         new("File Explorer", "explorer.exe", ["explorer", "file explorer", "windows explorer"], ["explorer"],
             w => Is(w, "explorer") && w.ClassName == "CabinetWClass"),
+        // It is no app and in no list of apps: a folder that Windows shows (28 Dec 2026: "open recycle bin" three times, "no app is called that").
+        new("Recycle Bin", "explorer.exe", ["recycle bin", "the recycle bin", "recycling bin", "trash", "trash can"], [],
+            w => Is(w, "explorer") && w.ClassName == "CabinetWClass" && w.Title.StartsWith("Recycle Bin", StringComparison.OrdinalIgnoreCase), Arguments: "shell:RecycleBinFolder"),
         // Settings is a packaged app: its window belongs to ApplicationFrameHost.
         new("Settings", "ms-settings:", ["settings", "windows settings"], ["systemsettings"],
             w => Is(w, "systemsettings") || (Is(w, "applicationframehost") && w.Title == "Settings")),

@@ -499,7 +499,63 @@ public class HandlerTests
         Assert.Equal(ActionErrors.PatternMissing, outcome.Error);
     }
 
+    /// <summary>28 Dec 2026: "scroll down" in the Microsoft Store, where nothing says that it scrolls.</summary>
+    [Theory]
+    [InlineData("down", 1, -3)]
+    [InlineData("up", 5, 5)]
+    public async Task Scroll_with_nothing_scrollable_turns_the_wheel_over_the_window(string direction, int amount, int notches)
+    {
+        var fake = new FakePlatform();
+        var wheel = new OnlyAWheel(fake.Windows.Foreground());
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform with { Pointer = wheel }), IntentAction.Scroll, args: new JsonObject { ["direction"] = direction, ["amount"] = amount });
+        Assert.Equal([(500, 400, notches)], wheel.Turned);
+        // Nobody knows whether anything moved.
+        Assert.Equal((ActionStatus.Done, ExecMethod.Mouse, (bool?)null), (outcome.Status, outcome.Method, outcome.Verified));
+        Assert.Equal(direction, outcome.Say!.Args["direction"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_wheel_is_not_turned_over_another_window()
+    {
+        var fake = new FakePlatform();
+        var wheel = new OnlyAWheel(777);
+        fake.Windows.Add(777, 7770, "chrome", "On top", "Chrome_WidgetWin_1");
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform with { Pointer = wheel }), IntentAction.Scroll);
+        Assert.Equal(ActionErrors.PatternMissing, outcome.Error);
+        Assert.Empty(wheel.Turned);
+    }
+
+    private sealed class OnlyAWheel(nint under) : IPointer
+    {
+        public List<(int X, int Y, int Notches)> Turned { get; } = [];
+        public nint WindowAt(int x, int y) => under;
+        public bool Click(int x, int y) => throw new InvalidOperationException("no click");
+        public IReadOnlyList<int>? WindowRect(nint window) => [100, 100, 800, 600];
+
+        public bool Wheel(int x, int y, int notches)
+        {
+            Turned.Add((x, y, notches));
+            return true;
+        }
+    }
+
     // ---- open_app / switch_app -------------------------------------------------------------
+
+    /// <summary>28 Dec 2026: "open recycle bin" three times, "no app is called that".</summary>
+    [Theory]
+    [InlineData("recycle bin")]
+    [InlineData("Recycle Bin")]
+    [InlineData("trash")]
+    public async Task The_recycle_bin_opens_though_a_folder_is_open(string said)
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(6, 600, "explorer", "Downloads - File Explorer", "CabinetWClass");
+        fake.Launcher.OnStart = _ => fake.Windows.Add(7, 600, "explorer", "Recycle Bin - File Explorer", "CabinetWClass");
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App(said));
+        Assert.Equal(["explorer.exe shell:RecycleBinFolder"], fake.Launcher.Started);
+        Assert.Equal((ActionStatus.Done, "Recycle Bin"), (outcome.Status, Text(outcome.Say!, "app")));
+        Assert.Equal("File Explorer", AppTable.ForProcess("explorer")!.Name);
+    }
 
     [Fact]
     public async Task Open_an_unknown_app_is_app_not_found()
