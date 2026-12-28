@@ -701,10 +701,11 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
             response.EnsureSuccessStatusCode();
             using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var lines = new StreamReader(stream);
+            await using var reading = new OpenRead(lines, ct);
             var lastProgress = watch.ElapsedMilliseconds;
             while (!reader.Finished)
             {
-                var read = lines.ReadLineAsync(ct).AsTask();
+                var read = reading.NextLine();
                 if (request.FirstCallMs > 0 && reader.Completed.Count == 0)
                 {
                     // Before the first call: a server that sends nothing usable in time has failed, so
@@ -761,6 +762,31 @@ public abstract partial class OpenAiCompatibleAssist : ILanguageAssist, IDescrib
         {
             MarkDown(e.Message);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The lines of a streamed reply that may be left before its end. Leaving while a line was still being read put the
+    /// connection back in the pool with the end of that reply to come, and the next request on it read that as its own
+    /// answer: "invalid status line: '0'", and the model was marked down (25 Dec 2026, about 1 aim in 50). The read is
+    /// ended first, which closes the connection; a reply read to its end keeps it.
+    /// </summary>
+    private sealed class OpenRead(StreamReader lines, CancellationToken ct) : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        private Task<string?>? _read;
+
+        public Task<string?> NextLine() => _read = lines.ReadLineAsync(_stop.Token).AsTask();
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_read is { IsCompleted: false })
+            {
+                _stop.Cancel();
+                // How it ended does not matter: nobody reads this reply any more.
+                await ((Task)_read).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+            _stop.Dispose();
         }
     }
     /// <summary>
