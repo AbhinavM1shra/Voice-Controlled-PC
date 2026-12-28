@@ -15,6 +15,7 @@ public sealed class PrivacyTests() : PageTest("settings/09-privacy")
     public void Two_settings_are_the_same_as_on_the_pages_activity_and_dictation() => Page((page, voice) =>
     {
         var shell = Shell(page);
+        Assert.Equal("Learns a name after you correct it the same way twice", Row(page, "Words you correct").Help); // the same words as in set-up
         Assert.Equal(("When the list is kept", false), (Row(page, "What it did").Help, Look.All<ComboBox>(page).Single().IsEnabled));
         Toggle(Box(page, "Words you correct"));
         Assert.False(voice.Used[^1].LearnCorrections);

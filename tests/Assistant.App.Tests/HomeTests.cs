@@ -115,6 +115,13 @@ public sealed class HomeTests() : PageTest("settings/01-home")
             // It has failed: nobody wanted that, so the setting stays, and the same button tries again.
             Now(voice.Now with { IsBarShown = false, HasBarFailed = true });
             Assert.Equal(("The bar has stopped working", true), (BarRow(page)?.Title, _live.Shown.ShowBar.IsOn));
+            Assert.True(Says(page, "Voice control works, but the bar doesn’t"));
+            // The microphone is gone as well: then nothing on the page says that the rest works.
+            Now(voice.Now with { State = VoiceState.CantHear });
+            Assert.True(Says(page, "It can’t hear you"));
+            Assert.Equal("Without it you can’t see what was heard", BarRow(page)?.Help);
+            Assert.DoesNotContain(Look.All<TextBlock>(page), t => t.IsVisible && t.Text.Contains(" works", StringComparison.Ordinal));
+            Now(voice.Now with { State = VoiceState.Ready });
             Click(Called(page, "Show the bar"));
             Assert.Equal(["show the bar", "show the bar"], voice.Asked);
             Now(voice.Now with { IsBarShown = true, HasBarFailed = false });

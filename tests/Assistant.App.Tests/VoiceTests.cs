@@ -27,6 +27,37 @@ public class VoiceTests
         { nameof(VoiceState.Broken), Engine, "Voice control has stopped", Engine },
     };
 
+    /// <summary>28 Dec 2026: "Everything’s working" stood above "The bar has stopped working".</summary>
+    [Fact]
+    public void Home_does_not_say_that_everything_works_when_the_bar_has_failed() => Wpf.Run(() =>
+    {
+        const string All = "Everything’s working", NotTheBar = "Voice control works, but the bar doesn’t";
+        var voice = new FakeVoice(VoiceState.Ready);
+        voice.Now = voice.Now with { IsBarShown = true };
+        using var stage = Home(voice);
+        Assert.Equal((true, false), Says());
+        Now(voice.Now with { IsBarShown = false, HasBarFailed = true });
+        Assert.Equal((false, true), Says());
+        // The bar is back. And one that the user has hidden works.
+        Now(voice.Now with { IsBarShown = true, HasBarFailed = false });
+        Assert.Equal((true, false), Says());
+        Now(voice.Now with { IsBarShown = false });
+        Assert.Equal((true, false), Says());
+        // The microphone is gone as well.
+        Now(voice.Now with { State = VoiceState.CantHear, HasBarFailed = true });
+        Assert.Equal((false, false), Says());
+
+        (bool, bool) Says() => (Texts().Contains(All), Texts().Contains(NotTheBar));
+
+        List<string> Texts() => [.. Look.All<TextBlock>(stage.View).Where(t => t.IsVisible).Select(t => t.Text)];
+
+        void Now(VoiceNow now)
+        {
+            voice.Now = now;
+            Stage.Wait();
+        }
+    });
+
     /// <summary>Also when a double tap of the talk key turned it on.</summary>
     [Fact]
     public void Home_does_not_ask_for_the_talk_key_when_it_listens_without() => Wpf.Run(() =>

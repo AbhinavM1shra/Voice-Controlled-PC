@@ -32,6 +32,8 @@ internal sealed class VoiceViewModel : Observable
     public string Title => Now.State switch
     {
         VoiceState.Starting => "Starting…",
+        // Home says further down that the bar has stopped, so not "everything". One that is only hidden works.
+        VoiceState.Ready when Now.HasBarFailed => $"{AppInfo.Name} works, but the bar doesn’t",
         VoiceState.Ready => "Everything’s working",
         VoiceState.CantHear => "It can’t hear you",
         VoiceState.Paused => "Paused",

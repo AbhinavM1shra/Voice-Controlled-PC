@@ -100,7 +100,8 @@ internal sealed class HomeViewModel : Observable
 
     public string BarTitle => HasBarFailed ? "The bar has stopped working" : "The bar is hidden";
 
-    public string BarHelp => HasBarFailed ? "Everything else still works. You can try to show it again" : "It shows what it heard and what it does";
+    // True whatever else is going on: the microphone can be gone at the same time.
+    public string BarHelp => HasBarFailed ? "Without it you can’t see what was heard" : "It shows what it heard and what it does";
 
     /// <summary>Null with pretend data.</summary>
     public ICommand? ShowBar { get; }

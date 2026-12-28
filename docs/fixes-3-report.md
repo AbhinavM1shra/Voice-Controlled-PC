@@ -1,6 +1,6 @@
 # Report: four small fixes, 28 December 2026
 
-Branch `ui-fixes-3`, made from `ui-fixes-2`. Not pushed or merged. One commit for each point, and one that repairs three tests. **All tests are green:** 6,200 passed, 2 skipped as before.
+Branch `ui-fixes-3`, made from `ui-fixes-2`. Not pushed or merged. One commit for each point, and one that repairs three tests. **All tests are green:** 6,201 passed, 2 skipped as before.
 
 | | Before | Now |
 |---|---|---|
@@ -21,6 +21,5 @@ Branch `ui-fixes-3`, made from `ui-fixes-2`. Not pushed or merged. One commit fo
 
 - **Reading aloud was not tried live.** The app has no switch for it; only the console has (`--speak`).
 - **A hidden bar still comes back by itself** to ask or warn, as before. The switch then goes back on, too. Its small text says that it comes back.
-- **When the bar has failed, the top of Home still says "Everything's working".** The row about the bar is below that.
-- **The page Privacy still has the old text** ("So it makes the same mistake less often") under "Words you correct".
+- **Two more texts were put right afterwards.** When the bar has failed, the top of Home says "Voice control works, but the bar doesn't" and no longer "Everything's working". The page Privacy says "Learns a name after you correct it the same way twice" under "Words you correct", as set-up does.
 - With several test programs at once, a test with a short time limit can still fail now and then (`A_slow_model_times_out…`, `Words_that_are_in_use…`). Both are green in a run with less going on.

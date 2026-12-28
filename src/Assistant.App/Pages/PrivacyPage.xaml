@@ -12,7 +12,7 @@
           <t:SettingsRow Title="What it did" app:Later.Works="True" Help="The list in Activity" app:Row.Says="{Binding DeleteAfter.Says}">
             <ComboBox Width="{DynamicResource Size.DropDown}" ItemsSource="{Binding DeleteAfter.Options}" SelectedItem="{Binding DeleteAfter.Selected}" app:Row.CanChange="{Binding DeleteAfter.CanChange}" />
           </t:SettingsRow>
-          <t:SettingsRow Title="Words you correct" app:Later.Works="True" Help="So it makes the same mistake less often" app:Row.Says="{Binding KeepCorrections.Says}">
+          <t:SettingsRow Title="Words you correct" app:Later.Works="True" Help="So it makes the same mistake less often" app:Later.Help="Learns a name after you correct it the same way twice" app:Row.Says="{Binding KeepCorrections.Says}">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding KeepCorrections.IsOn}" app:Row.CanChange="{Binding KeepCorrections.CanChange}" />
           </t:SettingsRow>
           <t:SettingsRow Title="Recordings of your voice" app:Later.IsHidden="True" Help="Delete them any time">
