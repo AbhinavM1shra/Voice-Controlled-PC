@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -277,6 +278,12 @@ public class OwnBarTests
             Assert.True(own.IsShown);
             await BarStage.Until(() => voice.Now.IsBarShown);
             // What it can't do is said, and "show the bar" tries again.
+            var bar = (StatusBar)typeof(OwnBar).GetField("_bar", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(own)!;
+            for (var i = 0; i <= StatusBar.Tries; i++) await BarStage.BreakAsync(bar);
+            await BarStage.Until(() => voice.Now is { HasBarFailed: true, IsBarShown: false });
+            voice.ShowBar(true);
+            Assert.True(own.IsShown);
+            await BarStage.Until(() => voice.Now is { HasBarFailed: false, IsBarShown: true });
         }
         finally
         {

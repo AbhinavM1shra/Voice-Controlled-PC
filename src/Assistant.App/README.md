@@ -30,8 +30,8 @@ Closing the window only hides it. The app stays near the clock: click its icon t
 choose Quit. Opening the app a second time shows the window of the first. The app and the voice console can't run
 together, because both want the talk key and the model server's port: the second one says so and ends.
 
-The status bar is the app's own ([Assistant.Bar](../Assistant.Bar), below). It can be hidden: with its ✕, or from the icon's menu. Voice works
-without it. A question, or a warning that something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same
+The status bar is the app's own ([Assistant.Bar](../Assistant.Bar), below). It can be hidden: with its ✕, on the page General, or from the icon's menu. Voice
+works without it. Home says when it is hidden or has failed, with a button to show it again. A question, or a warning that something was not done, brings it back. Pause does the same as saying "go to sleep", and Resume the same
 as "wake up".
 
 Our own windows can be used by voice like any other app's: "click General", "show numbers", "scroll down", "close this

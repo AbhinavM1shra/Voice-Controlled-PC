@@ -94,6 +94,62 @@ public sealed class HomeTests() : PageTest("settings/01-home")
         }, new FakeVoice(VoiceState.Ready) { Models = new FakeModels(canDownload: false) }, opened: (_, live) => _live = live);
     }
 
+    /// <summary>28 Dec 2026: only the icon's menu could show a hidden bar again, and nothing said that it had failed.</summary>
+    [Fact]
+    public void Home_says_that_the_bar_is_hidden_or_has_failed_and_shows_it_again()
+    {
+        var voice = new FakeVoice(VoiceState.Ready);
+        voice.Now = voice.Now with { IsBarShown = true };
+        Page((page, _) =>
+        {
+            Assert.Null(BarRow(page));
+            // Its own ✕, or the icon's menu.
+            Now(voice.Now with { IsBarShown = false });
+            Assert.Equal(("The bar is hidden", false), (BarRow(page)?.Title, _live!.Shown.ShowBar.IsOn));
+            Click(Called(page, "Show the bar"));
+            Assert.Equal(["show the bar"], voice.Asked);
+            Assert.True(_live.Shown.ShowBar.IsOn);
+            Now(voice.Now with { IsBarShown = true });
+            Assert.Null(BarRow(page));
+
+            // It has failed: nobody wanted that, so the setting stays, and the same button tries again.
+            Now(voice.Now with { IsBarShown = false, HasBarFailed = true });
+            Assert.Equal(("The bar has stopped working", true), (BarRow(page)?.Title, _live.Shown.ShowBar.IsOn));
+            Click(Called(page, "Show the bar"));
+            Assert.Equal(["show the bar", "show the bar"], voice.Asked);
+            Now(voice.Now with { IsBarShown = true, HasBarFailed = false });
+            Assert.Null(BarRow(page));
+
+            // While it starts again nothing is known about the bar, and it was not hidden.
+            Now(voice.Now with { State = VoiceState.Starting, IsBarShown = false });
+            Assert.Null(BarRow(page));
+            // Voice control didn't start, and the bar is hidden all the same.
+            Now(voice.Now with { State = VoiceState.Failed });
+            Assert.Equal("The bar is hidden", BarRow(page)?.Title);
+
+            void Now(VoiceNow now)
+            {
+                voice.Now = now;
+                Stage.Wait();
+            }
+        }, voice, opened: (_, live) => _live = live);
+        Assert.Empty(voice.Used); // the bar's switch is not one of those that go to the engine
+    }
+
+    [Fact]
+    public void A_bar_that_was_hidden_the_last_time_is_said_from_the_start_and_never_with_pretend_data()
+    {
+        Page((_, _) => _live!.Shown.ShowBar.IsOn = false, opened: (_, live) => _live = live);
+        Page((page, _) => Assert.Equal("The bar is hidden", BarRow(page)?.Title), new FakeVoice(VoiceState.Starting));
+        Wpf.Run(() =>
+        {
+            using var stage = new Stage(new MainView("settings/01-home", new Assistant.App.Pretend.PretendApp()), 1280, 800);
+            Assert.DoesNotContain(Look.All<SettingsRow>(stage.View), r => r.IsVisible && r.Title.Contains("bar", StringComparison.Ordinal));
+        });
+    }
+
+    private static SettingsRow? BarRow(Assistant.App.Pages.SettingsPage page) => Look.All<SettingsRow>(page).SingleOrDefault(r => r.IsVisible && r.Title.StartsWith("The bar ", StringComparison.Ordinal));
+
     private static bool SaysOff(Assistant.App.Pages.SettingsPage page) => Look.All<SettingsRow>(page).Any(r => r is { Title: "Longer requests are off", IsVisible: true });
 
     private LiveSettings? _live;

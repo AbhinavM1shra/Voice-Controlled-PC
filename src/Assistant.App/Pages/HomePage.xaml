@@ -36,6 +36,9 @@
       <t:Column>
         <t:Card Title="Get more from it">
           <t:RowList>
+            <t:SettingsRow Title="{Binding BarTitle}" app:Later.Works="True" Help="{Binding BarHelp}" app:Row.IsThere="{Binding IsBarAway}">
+              <Button Style="{DynamicResource Button.SecondarySmall}" Content="Show the bar" app:NotYet.WithoutCommand="True" Command="{Binding ShowBar}" />
+            </t:SettingsRow>
             <t:SettingsRow Title="Longer requests are off" app:Later.Works="True" Help="Only short commands work" app:Row.IsThere="{Binding IsLongerOff}">
               <t:Controls>
                 <Button Style="{DynamicResource Button.SecondarySmall}" Content="Turn on" app:NotYet.WithoutCommand="True" Command="{Binding TurnLongerOn}" app:Row.IsThere="{Binding CanTurnLongerOn}" />

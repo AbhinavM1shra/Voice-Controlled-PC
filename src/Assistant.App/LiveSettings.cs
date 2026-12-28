@@ -37,6 +37,10 @@ internal sealed class LiveSettings
             Save(_now with { BarAtBottom = Shown.BarPosition.Selected.Name == ConnectedSettings.Positions[1] });
             _voice.PlaceBar(_now.BarAtBottom);
         };
+        Shown.ShowBar.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn) && !_following) ShowBar(Shown.ShowBar.IsOn);
+        };
         foreach (var setting in (Switch[])[Shown.ShowPanel, Shown.MarkUnsure]) setting.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(Switch.IsOn)) return;
@@ -161,6 +165,7 @@ internal sealed class LiveSettings
                 }
                 part.Show(voice);
             }
+            Shown.ShowBar.IsOn = voice.IsBarShown;
             if (voice != _now.Voice) Save(_now with { Voice = voice });
             SayWhereTheMicrophoneIs();
         }
@@ -230,6 +235,25 @@ internal sealed class LiveSettings
     }
 
     private const string NeedsHead = "Only when you point with your head";
+
+    /// <summary>
+    /// Shows the status bar or hides it, and keeps that. Not with the other settings of the engine: it works at once, also while the engine is busy or
+    /// doesn't run, and a bar that has failed is tried again although it was to be shown all the time.
+    /// </summary>
+    public void ShowBar(bool on)
+    {
+        Save(_now with { Voice = _now.Voice with { IsBarShown = on } });
+        _following = true;
+        try
+        {
+            Shown.ShowBar.IsOn = on;
+        }
+        finally
+        {
+            _following = false;
+        }
+        _voice.ShowBar(on);
+    }
 
     /// <summary>Opens or closes the window with the camera's picture.</summary>
     public void ShowCamera(bool on) => _voice.ShowCamera(on);

@@ -49,6 +49,9 @@ internal sealed class HomeViewModel : Observable
             setUp.Profile.Changed += () => window.BeginInvoke(() => Changed(""));
         }
         live.ProblemChanged += () => Changed("");
+        ShowBar = new RelayCommand(() => live.ShowBar(true));
+        voice.PropertyChanged += (_, _) => BarChanged();
+        live.Shown.ShowBar.PropertyChanged += (_, _) => BarChanged();
         TurnLongerOn = new RelayCommand(() =>
         {
             live.Shown.ChangedAt = "Home";
@@ -86,6 +89,26 @@ internal sealed class HomeViewModel : Observable
 
     /// <summary>Null with pretend data.</summary>
     public ICommand? TurnLongerOn { get; }
+
+    /// <summary>
+    /// Nobody sees the status bar: it is hidden, or it has failed. Only the icon's menu could show it again (28 Dec 2026). While voice control starts it is
+    /// not known yet whether the bar is there, so then it counts what was chosen.
+    /// </summary>
+    public bool IsBarAway => _live is not null && (HasBarFailed || (Voice.Now.State == VoiceState.Starting ? !_live.Shown.ShowBar.IsOn : !Voice.Now.IsBarShown));
+
+    private bool HasBarFailed => Voice.Now.HasBarFailed;
+
+    public string BarTitle => HasBarFailed ? "The bar has stopped working" : "The bar is hidden";
+
+    public string BarHelp => HasBarFailed ? "Everything else still works. You can try to show it again" : "It shows what it heard and what it does";
+
+    /// <summary>Null with pretend data.</summary>
+    public ICommand? ShowBar { get; }
+
+    private void BarChanged()
+    {
+        foreach (var name in (string[])[nameof(IsBarAway), nameof(BarTitle), nameof(BarHelp)]) Changed(name);
+    }
 
     /// <summary>What went wrong with the settings or with the folder that was picked, if anything did.</summary>
     public string? Problem => _live?.Problem ?? (_folderSays.Length > 0 ? _folderSays : null);
@@ -171,6 +194,11 @@ internal sealed class GeneralViewModel(PretendApp app, ConnectedSettings setting
     public Switch IgnoreOthers => settings.IgnoreOthers;
 
     public Switch StartWithWindows { get; } = startUp is null ? app.StartWithWindows : new StartUpSwitch(startUp);
+
+    /// <summary>False with pretend data.</summary>
+    public bool IsReal { get; } = live is not null;
+
+    public Switch ShowBar => settings.ShowBar;
 
     public Choice BarPosition => settings.BarPosition;
 

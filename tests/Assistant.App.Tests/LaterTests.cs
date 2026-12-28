@@ -28,7 +28,7 @@ public sealed class LaterTests : IDisposable
     [InlineData("settings/02-activity", "Search what it did|All|Commands|Dictation|Keep this list|Save|Delete")]
     [InlineData("settings/06-your-words", "Words|Apps|Fixes|My phrases|Name or word|How it sounds, if it’s unusual|Add|Import|Save")]
     [InlineData("settings/05-dictation", "Start by itself in a text box|Tidy|Word for word|Tidy|Word for word|Large numbers|Mark words it’s unsure about|Show the dictation panel|Learn names you correct")]
-    [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Top|Bottom|Sounds|Windows|Light|Dark")]
+    [InlineData("settings/04-general", "Test|Microphone|Change|Hands-free|Ignore other people’s voices|Show the bar|Top|Bottom|Sounds|Windows|Light|Dark")]
     public void Of_the_other_pages_only_what_is_connected_works(string screen, string works) => Real(screen, stage =>
     {
         var page = Look.All<Pages.SettingsPage>(stage.View).Single();
@@ -102,6 +102,7 @@ public sealed class LaterTests : IDisposable
     private void Real(string screen, Action<Stage> check) => Wpf.Run(() =>
     {
         var voice = new FakeVoice(VoiceState.Ready);
+        voice.Now = voice.Now with { IsBarShown = true }; // without it Home offers to show it
         using var errors = new WpfErrors();
         using var stage = new Stage(new MainView(screen, new PretendApp(), voice, Settings(voice)), 1280, 800);
         check(stage);

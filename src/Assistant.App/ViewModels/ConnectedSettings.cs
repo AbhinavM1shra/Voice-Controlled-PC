@@ -41,6 +41,7 @@ internal sealed class ConnectedSettings
         var voice = saved.Voice;
         Appearance = new Choice(Enum.GetNames<Appearance>(), saved.Appearance.ToString());
         BarPosition = new Choice(Positions, Positions[saved.BarAtBottom ? 1 : 0]);
+        ShowBar = new Switch(voice.IsBarShown);
         Microphone = new Choice([("", DefaultMicrophone), .. voice.Microphone is { } m ? ((string, string)[])[(m.Id, m.Name)] : []], voice.Microphone?.Id ?? "");
         TalkKey = new Choice([.. TalkKeys.All.Select(k => (k, TalkKeys.NameOf(k)))], voice.TalkKey);
         Documents = new Choice(Styles, Styles[voice.TidyDocuments ? 0 : 1]);
@@ -70,6 +71,9 @@ internal sealed class ConnectedSettings
 
     /// <summary>Windows, Light or Dark.</summary>
     public Choice Appearance { get; }
+
+    /// <summary>The status bar is on the screen. Its ✕ and the icon's menu change it, too. The design doesn't have it, so it is only on the real page.</summary>
+    public Switch ShowBar { get; } = new(true);
 
     /// <summary>Where the status bar is: Top or Bottom.</summary>
     public Choice BarPosition { get; }

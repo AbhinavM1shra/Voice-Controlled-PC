@@ -55,6 +55,52 @@ public sealed class GeneralTests : IDisposable
         }
     });
 
+    /// <summary>28 Dec 2026: a hidden bar was hard to get back.</summary>
+    [Fact]
+    public async Task The_bar_is_shown_and_hidden_here_too()
+    {
+        var voice = new FakeVoice(VoiceState.Ready);
+        voice.Now = voice.Now with { IsBarShown = true };
+        Page((page, _) =>
+        {
+            var rows = Look.All<SettingsRow>(page).Where(r => r.IsVisible).Select(r => r.Title).ToList();
+            Assert.Equal(rows.IndexOf("Bar position") - 1, rows.IndexOf("Show the bar"));
+            var show = Look.All<CheckBox>(Row(page, "Show the bar")).Single();
+            Assert.True(show.IsChecked);
+            show.IsChecked = false;
+            Assert.Equal(["hide the bar"], voice.Asked);
+            Now(voice.Now with { IsBarShown = false });
+            Assert.False(show.IsChecked);
+            // From the icon's menu, or because it has a question.
+            Now(voice.Now with { IsBarShown = true });
+            Assert.True(show.IsChecked);
+            // The bar has failed, which is nobody's wish.
+            Now(voice.Now with { IsBarShown = false, HasBarFailed = true });
+            Assert.True(show.IsChecked);
+            Assert.Equal(["hide the bar"], voice.Asked); // it only shows what is so already
+            // Also when voice control doesn't run.
+            Now(voice.Now with { State = VoiceState.Failed, HasBarFailed = false });
+            show.IsChecked = false;
+            Assert.Equal(["hide the bar", "hide the bar"], voice.Asked);
+
+            void Now(VoiceNow now)
+            {
+                voice.Now = now;
+                Stage.Wait();
+            }
+        }, voice: voice);
+        Assert.Empty(voice.Used); // it needs neither a new start nor the engine
+        var file = SettingsFile.Open(Path.Combine(_folder, "settings.json"));
+        await file.Saved;
+        Assert.False(file.Start.Voice.IsBarShown);
+        Page((page, _) => Assert.False(Look.All<CheckBox>(Row(page, "Show the bar")).Single().IsChecked));
+        Wpf.Run(() =>
+        {
+            using var stage = new Stage(new MainView("settings/04-general", new PretendApp()), 1280, 800);
+            Assert.DoesNotContain(Look.All<SettingsRow>(stage.View), r => r.IsVisible && r.Title == "Show the bar"); // the design doesn't have it
+        });
+    }
+
     [Fact]
     public void One_that_is_missing_at_the_start_says_so_right_away()
     {

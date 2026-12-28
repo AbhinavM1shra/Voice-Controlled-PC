@@ -36,6 +36,9 @@
           <t:SettingsRow Title="Start with Windows" app:Later.Works="True" Help="Starts by itself, with no questions" app:Row.Says="{Binding StartWithWindows.Says}">
             <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding StartWithWindows.IsOn}" app:Row.CanChange="{Binding StartWithWindows.CanChange}" />
           </t:SettingsRow>
+          <t:SettingsRow Title="Show the bar" app:Later.Works="True" Help="Hidden, it still comes back to ask or warn you" app:Row.IsThere="{Binding IsReal}">
+            <CheckBox Style="{DynamicResource Toggle}" IsChecked="{Binding ShowBar.IsOn}" />
+          </t:SettingsRow>
           <t:SettingsRow Title="Bar position" app:Later.Works="True" Help="Where the status bar sits">
             <t:Repeater Style="{DynamicResource ChoiceBar}" ItemsSource="{Binding BarPosition.Options}" />
           </t:SettingsRow>
