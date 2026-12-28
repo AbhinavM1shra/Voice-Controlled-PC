@@ -75,6 +75,16 @@ public sealed partial class BarFeed(AppClock clock)
         }
     }
 
+    /// <summary>
+    /// Nothing comes of an utterance, and there is nothing to say about it: a sound without words, somebody else's voice, or what was heard while an
+    /// answer was read aloud. Without this the bar went on saying "Working on it" for six seconds (28 Dec 2026).
+    /// </summary>
+    public void NothingCame(int utteranceId)
+    {
+        // No routes: his model then takes the words away, with no hint and no line in the history.
+        lock (_lock) Emit(new UtteranceRouted(Now(), utteranceId, "", []));
+    }
+
     /// <summary>Block 8's observers: each intent becomes a plan as it goes to Block 9, and ends with its result.</summary>
     public void Watch(IntentBus bus)
     {

@@ -340,7 +340,7 @@ public class BarCardTests
         Assert.NotEqual("", QuestionWords.Of(asks with { Learns = true }, false).Hint);
     }
 
-    private static void Final(BarStage stage, long id, string words)
+    internal static void Final(BarStage stage, long id, string words)
     {
         var segment = new AudioSegment
         {

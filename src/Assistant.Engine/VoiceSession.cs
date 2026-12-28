@@ -447,6 +447,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 _times.TryRemove(speech.UtteranceId, out _);
                 _hearing.TryRemove(speech.UtteranceId, out _);
                 Print($"#{speech.UtteranceId} (heard while an answer was read aloud: not acted on)");
+                NothingCame(speech.UtteranceId);
                 return;
             }
             // "stop" while an action runs (review issue 6): straight to Block 8 like the bar's stop
@@ -467,6 +468,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             _times.TryRemove(none.UtteranceId, out _);
             _audio.TryRemove(none.UtteranceId, out _);
             Print($"#{none.UtteranceId} (sound but no words, {none.AudioMs} ms: speech.no_speech)");
+            _bar?.NothingCame(none.UtteranceId);
             return Task.CompletedTask;
         });
         _speech.OnPartial += partial => Print($"  ... {partial.Text}");
@@ -531,6 +533,13 @@ public sealed partial class VoiceSession : IAsyncDisposable
         _focus.Failed += message => Print($"  ({message}: the listening mode will not follow focus)");
         _focus.Start();
     }
+
+    /// <summary>The bar stops working on it. In its turn: while something said before is still being worked out, "Working on it" is true.</summary>
+    private void NothingCame(int utteranceId) => Post(() =>
+    {
+        _bar?.NothingCame(utteranceId);
+        return Task.CompletedTask;
+    });
 
     /// <summary>Runs on the session's worker, after anything queued before it.</summary>
     public void Post(Func<Task> work) => TryPost(work);
@@ -1007,6 +1016,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 if (!PasswordHasFocus()) Activity?.Answered(given.UtteranceId, yes);
                 await RunHeldAsync(given, answered).ConfigureAwait(false);
             }
+            else _bar?.NothingCame(speech.UtteranceId); // the question had just run out
             times.ActionDoneMs = _clock.NowMs;
             var entry = VoiceLog.Entry(speech, [], answered, times, Options.LogWords);
             entry["answer"] = answer; // the answers were not logged at all before

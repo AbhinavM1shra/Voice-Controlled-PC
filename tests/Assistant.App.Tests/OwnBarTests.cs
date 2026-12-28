@@ -43,6 +43,37 @@ public class OwnBarTests
         Assert.Equal(played + 1, stage.Played);
     }
 
+    /// <summary>28 Dec 2026: it said "Working on it" for six seconds after every sound without words, and after words that nobody acts on.</summary>
+    [Theory]
+    [InlineData("", "One moment")]
+    [InlineData("It is twenty degrees", "Heard “It is twenty degrees”")]
+    public async Task When_nothing_comes_of_what_it_heard_it_is_ready_again_at_once(string words, string small)
+    {
+        await using var stage = new BarStage();
+        var feed = new BarFeed(new Assistant.Speech.VoicePc.AppClock(TimeSpan.Zero));
+        feed.Published += stage.Bar.Post;
+        stage.Connect();
+        var ready = stage.Look;
+        Assert.Equal("Ready", ready.Title);
+        BarCardTests.Final(stage, 7, words);
+        Assert.Equal(("Working on it", small), (stage.Look.Title, stage.Look.Small));
+
+        feed.NothingCame(7);
+        Assert.Equal(ready, stage.Look);
+        Assert.Empty(stage.See(c => c.Facts.Lines));
+        // What a gesture does next has nothing to do with those words.
+        stage.Bar.Post(new PlanQueued(MonoClock.Now, 90, 0, [new PlanStepInfo(0, StepKind.Command, "Scroll down", "scroll")], false));
+        stage.Bar.Post(new StepStarted(MonoClock.Now, 90, 0));
+        Assert.Equal(ready, stage.Look);
+
+        // Hands-free, where every sound in the room is heard, it goes on listening.
+        stage.Hold(false, handsFree: true);
+        BarCardTests.Final(stage, 8, words);
+        Assert.Equal("Working on it", stage.Look.Title);
+        feed.NothingCame(8);
+        Assert.Equal("Listening", stage.Look.Title);
+    }
+
     /// <summary>With the graphics card Windows kept up to 250 MB for these small windows (25 Dec 2026).</summary>
     [Fact]
     public async Task Its_windows_are_drawn_without_the_graphics_card()

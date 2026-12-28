@@ -449,6 +449,48 @@ public class BarFeedTests
         Assert.Equal("Hide numbers", BarFeed.Title(Make(IntentKind.Command, IntentAction.ShowNumbers, new JsonObject { ["state"] = "off" })));
     }
 
+    // ---- Nothing comes of it --------------------------------------------------------------------
+
+    /// <summary>
+    /// 28 Dec 2026: after a sound without words, somebody else's voice, or words heard while an answer was read aloud, the bar said "Working on it" for
+    /// six seconds, because nobody told it that nothing more would come.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("It is twenty degrees in Pune.")]
+    public void When_nothing_comes_of_it_his_bar_is_as_before_at_once(string heard)
+    {
+        using var rig = new Rig();
+        var before = rig.Bar();
+        Hear(rig, 7, heard);
+        Assert.Equal((CaptionKind.Final, (Decision?)null), (rig.Bar().Caption.Kind, rig.Bar().Caption.Decision)); // which reads as "Working on it"
+
+        rig.Feed.NothingCame(7);
+        var bar = rig.Bar();
+        Assert.Equal((before.Caption, before.Mic, before.Hint, before.Result), (bar.Caption, bar.Mic, bar.Hint, bar.Result));
+        Assert.Empty(bar.History);
+    }
+
+    [Fact]
+    public void The_words_of_a_newer_utterance_stay()
+    {
+        using var rig = new Rig();
+        Hear(rig, 7, "");
+        Hear(rig, 8, "Open Notepad.");
+        rig.Feed.NothingCame(7);
+        Assert.Equal((8L, "Open Notepad."), (rig.Bar().Caption.UtteranceId, rig.Bar().Caption.Text));
+    }
+
+    /// <summary>His own events for one utterance, from the first sound to the text.</summary>
+    private static void Hear(Rig rig, long id, string words)
+    {
+        var segment = SpeechMappingTests.Segment(id);
+        rig.Feed.Speech(new UtteranceStarted(Now, id, 1, segment.StartTime, segment.SpeechStart, segment.PauseBefore, segment.Trigger, false, segment.Mode, false));
+        rig.Feed.Speech(new UtteranceEnded(Now, segment));
+        rig.Feed.Speech(new TranscriptFinal(Now, segment, new Transcript { Text = words, Model = "test" }));
+    }
+
     // ---- Blocks 1-4 ---------------------------------------------------------------------------
 
     [Fact]

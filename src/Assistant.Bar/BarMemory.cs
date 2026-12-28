@@ -125,6 +125,8 @@ public sealed class BarMemory
                 _busySince ??= now;
                 break;
             case UtteranceRouted routed:
+                // Nothing came of it, so it must not stand under what a gesture does next.
+                if (routed.Text.Length == 0) Now = Now with { Heard = "" };
                 if (routed.Routes.All(r => r is not (CommandRoute or DictationTextRoute or DictationCommandRoute))) _busySince = null;
                 if (_reply?.Id == routed.UtteranceId) _reply = null; // a request of its own
                 if (routed.Text.Trim() is { Length: > 0 } said && !_asleep && !Now.IsSecret) Keep(new HeardLine(routed.UtteranceId, said.TrimEnd('.', ',', ' '), "", "", HeardKind.Done));
