@@ -314,7 +314,11 @@ internal sealed class EngineParts
         // whenever that changes.
         var slm = started.Add("model watch", new SlmWatch(assist, print));
         LateModelServer? late = null;
-        var longer = new LongerWatch(engine.LongerRequests, now => feed?.Fact(t => new Bar.LongerRequestsAre(t, now)));
+        var longer = new LongerWatch(engine.LongerRequests, now =>
+        {
+            feed?.Fact(t => new Bar.LongerRequestsAre(t, now));
+            if (now == Bar.LongerRequests.Work) session.LongerRequestsWork();
+        });
         session.Longer = () => longer.Now;
         var slmServer = started.Add("model server", await StartSlmAsync().ConfigureAwait(false));
         longer.Answers(slm.IsUp);

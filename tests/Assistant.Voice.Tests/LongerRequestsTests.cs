@@ -64,6 +64,39 @@ public sealed class LongerRequestsTests : IDisposable
         Assert.Equal([LongerRequests.Off, LongerRequests.Work], got.OfType<Did>().Select(d => d.Longer));
     }
 
+    /// <summary>28 Dec 2026: 20 of 74 sentences were heard too unclearly for the model, and the bar said of each that it is no command.</summary>
+    [Fact]
+    public async Task What_was_heard_too_unclearly_says_so()
+    {
+        var got = new List<SpeechEvent>();
+        var feed = new BarFeed(new Assistant.Speech.VoicePc.AppClock(TimeSpan.Zero));
+        feed.Published += got.Add;
+        using var bus = new IntentBus(new NotACommand(), new SystemClock());
+        feed.Watch(bus);
+        feed.Unclear(1);
+        await bus.Publish(None(1));
+        await bus.Publish(None(2));
+        Assert.Equal([true, false], got.OfType<Did>().Select(d => d.WasUnclear));
+
+        var pipeline = new UnderstandPipeline(UnderstandData.Load(), new SystemClock(), assist: new NullAssist());
+        string? why = null;
+        pipeline.Escalation.NotAsked += (_, w) => why = w;
+        await pipeline.ProcessAllAsync(Fixtures.Speech("make the writing here a bit bolder please", 0.4), Fixtures.Screen());
+        Assert.True(SlmEscalation.WasUnclear(why!), why);
+        Assert.False(SlmEscalation.WasUnclear(SlmEscalation.NotAskedNoModel));
+    }
+
+    /// <summary>28 Dec 2026: three sentences said while the model loaded were lost, and it looked as if longer requests were off.</summary>
+    [Theory]
+    [InlineData("Word", 20_000, false, false, "DoIt")]
+    [InlineData("word", 90_000, false, false, "DoIt")]
+    [InlineData("Excel", 20_000, false, false, "SayItAgain")]
+    [InlineData("Word", 90_001, false, false, "SayItAgain")]
+    [InlineData("Word", 20_000, true, false, "Nothing")]
+    [InlineData("Word", 20_000, false, true, "Nothing")]
+    public void What_was_said_while_the_model_loaded_is_done_in_the_same_window(string front, long later, bool stopped, bool asleep, string then) =>
+        Assert.Equal(then, new KeptSentence(Fixtures.Speech("make it a bit bolder please", 0.9), "Word", 5_000, 1).WhatThen(front, 5_000 + later, stopped, asleep).ToString());
+
     /// <summary>Unclear words, talk while typing, and what the grammar knows are not for the model, so they say nothing about it.</summary>
     [Theory]
     [InlineData("could you make the writing here a bit bolder please", 0.9, Mode.Command, true)]

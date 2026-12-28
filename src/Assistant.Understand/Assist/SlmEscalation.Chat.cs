@@ -90,6 +90,39 @@ public sealed partial class SlmEscalation
     /// <summary>While a sentence is thought over: the planner and its answers think first, with "think more"'s limits.</summary>
     private readonly AsyncLocal<bool> _thinkingHard = new();
 
+    /// <summary>What is being thought over for its steps now, and whether the user has given it up.</summary>
+    private CancellationTokenSource? _thinkingOver;
+    private volatile bool _givenUp;
+
+    /// <summary>A sentence is thought over for its steps: until that is done, nothing else that is said can be.</summary>
+    public bool IsThinkingOver => Volatile.Read(ref _thinkingOver) is not null;
+
+    /// <summary>
+    /// The user has gone on (28 Dec 2026: three times a "yes" to "Should I think more?" took 12 to 49 seconds and came to nothing, and all that was said
+    /// meanwhile waited for it, and then ran in another window). False: nothing is thought over.
+    /// </summary>
+    public bool StopThinkingOver()
+    {
+        if (Volatile.Read(ref _thinkingOver) is not { } thinking) return false;
+        _givenUp = true;
+        try
+        {
+            thinking.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            return false; // it was just ready
+        }
+        return true;
+    }
+
+    /// <summary>These words mean the thinking itself ("yes", "think more") and are no reason to give it up.</summary>
+    public bool WantsItThoughtOver(SpeechResult speech)
+    {
+        var words = TextNorm.Parts(TextNorm.Simplify(speech.Text));
+        return ChatPrompts.YesOrNo(words) == true || AsksToThinkMore(words);
+    }
+
     /// <summary>"Think more" is on: chat on and chat.think_more_tokens not 0.</summary>
     private bool ThinkMoreOn => ChatOn && _chat.ThinkMoreTokens > 0;
 
@@ -138,6 +171,8 @@ public sealed partial class SlmEscalation
         if (planned is not [{ Kind: IntentKind.None } only] || only.Args["reason"] is not JsonValue r || !r.TryGetValue<string>(out var reason)) return;
         // Text to write that could not be: "make it shorter" with nothing written says so itself; thinking would not help.
         if (_lastAsk is { } last && last.UtteranceId == utteranceId && last.Wrote) return;
+        // What it names is not on the screen. Thinking doesn't put it there (28 Dec 2026: 18 and 12 seconds, and the same answer).
+        if (only.Args[RejectedKindArg] is JsonValue k && k.TryGetValue<string>(out var kind) && kind == RejectedKind.NotOnScreen) return;
         var words = TextNorm.Parts(TextNorm.Simplify(heard));
         var why = reason switch
         {
@@ -202,25 +237,30 @@ public sealed partial class SlmEscalation
         }
         // Planned again, with thinking on, on the screen as it is now.
         Log?.Invoke($"chat: \"{heard}\" -> planning \"{last.Heard}\" again with thinking on (said {(int)(Now() - last.At).TotalSeconds} s ago)");
-        ChatNotice?.Invoke(grammar.UtteranceId, "Thinking it over… this can take a minute or two.");
+        ChatNotice?.Invoke(grammar.UtteranceId, "Thinking it over… Say something else to go on without it.");
         var again = grammar with { Args = (JsonObject)grammar.Args.DeepClone() };
         again.Args["heard"] = last.Heard;
         Asking(last.Heard, grammar.UtteranceId, last.Confidence, screen, thought: true);
         _thinkingHard.Value = true;
+        _givenUp = false;
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            budget.CancelAfter(_chat.ThinkMoreTimeoutMs);
+            budget.CancelAfter(Math.Min(_chat.ThinkMoreStepsMs, _chat.ThinkMoreTimeoutMs));
+            Volatile.Write(ref _thinkingOver, budget);
             var planned = await PlanAsync(again, last.Confidence, screen, state, clock, budget.Token).ConfigureAwait(false)
                 ?? [Fallback(again, ReasonUnavailable, 0, _assist.Model, "no plan", clock)];
+            if (_givenUp) return GivenUp();
+            if (budget.IsCancellationRequested && planned is [{ Kind: IntentKind.None }]) throw new OperationCanceledException(); // the planner says only "no answer"
             foreach (var intent in planned) intent.Args[ThinkMoreArg] = true;
             OfferAfter(planned, last.Heard, grammar.UtteranceId);
             return planned;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
+            if (_givenUp) return GivenUp();
             var timedOut = e is OperationCanceledException or TimeoutException;
-            Log?.Invoke($"chat: thinking over \"{last.Heard}\" gave up ({(timedOut ? $"over chat.think_more_timeout_ms {_chat.ThinkMoreTimeoutMs}" : e.GetType().Name)})");
+            Log?.Invoke($"chat: thinking over \"{last.Heard}\" gave up ({(timedOut ? $"over chat.think_more_steps_ms {_chat.ThinkMoreStepsMs}" : e.GetType().Name)})");
             ChatNotice?.Invoke(grammar.UtteranceId, timedOut ? "I thought for too long and gave up." : "Something went wrong while I was thinking.");
             var none = Fallback(again, ReasonUnavailable, 0, _assist.Model, timedOut ? "thinking took too long" : e.Message, clock);
             none.Args[RejectedKindArg] = timedOut ? RejectedKind.Timeout : RejectedKind.Error;
@@ -229,7 +269,14 @@ public sealed partial class SlmEscalation
         }
         finally
         {
+            Volatile.Write(ref _thinkingOver, null);
             _thinkingHard.Value = false;
+        }
+
+        IReadOnlyList<Intent> GivenUp()
+        {
+            Log?.Invoke($"chat: thinking over \"{last.Heard}\" was given up: something else was said");
+            return [Fallback(again, ReasonNotACommand, 0, _assist.Model, null, clock)];
         }
     }
 

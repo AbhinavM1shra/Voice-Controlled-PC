@@ -457,6 +457,10 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 NothingCame(speech.UtteranceId);
                 return;
             }
+            // What is thought over ("Should I think more?" - "yes") must not hold up what is said next, nor a "stop". Sounds from the room don't end it.
+            if (_pipeline.Escalation.IsThinkingOver && _mode.Current != Mode.Sleep && (IsStopWords(speech.Text, _data.Commands) || speech.Confidence >= 0.45)
+                && !_pipeline.Escalation.WantsItThoughtOver(speech) && _pipeline.Escalation.StopThinkingOver())
+                Print("  (something else was said: no longer thinking it over)");
             // "stop" while an action runs (review issue 6): straight to Block 8 like the bar's stop
             // button, not behind the action on the worker. Everything else still waits its turn.
             // Also while Part 2 is still working out the last utterance (block 6b can take seconds),
@@ -993,7 +997,29 @@ public sealed partial class VoiceSession : IAsyncDisposable
     // ---- One utterance ---------------------------------------------------------------------
 
     /// <param name="heardIn">The stop generation when the words were heard: after a later stop none of their intents run.</param>
-    private async Task HeardAsync(SpeechResult speech, int heardIn)
+    private Task HeardAsync(SpeechResult speech, int heardIn) => HeardAsync(speech, heardIn, wasKept: false);
+
+    private KeptSentence? _kept;
+
+    /// <summary>The language model has loaded: what was said for it meanwhile is done now (<see cref="KeptSentence"/>).</summary>
+    public void LongerRequestsWork() => Post(async () =>
+    {
+        if (Interlocked.Exchange(ref _kept, null) is not { } kept) return;
+        switch (kept.WhatThen(CaptureSafely().FocusedApp.Name, _clock.NowMs, StoppedSince(kept.HeardIn), asleep: _mode.Current == Mode.Sleep))
+        {
+            case KeptSentence.Then.DoIt:
+                Print("  (the language model is ready: now what was said while it loaded)");
+                await HeardAsync(kept.Speech with { TMs = _clock.NowMs }, _hold.Generation, wasKept: true).ConfigureAwait(false);
+                break;
+            case KeptSentence.Then.SayItAgain:
+                Print("  (the language model is ready; what was said while it loaded was for another window, or long ago)");
+                _bar?.Notice(kept.Speech.UtteranceId, "Longer requests are ready. Say it again if you still want it.");
+                break;
+        }
+    });
+
+    /// <param name="wasKept">It was said while the model loaded, and is done now.</param>
+    private async Task HeardAsync(SpeechResult speech, int heardIn, bool wasKept)
     {
         var times = Times(speech.UtteranceId);
         // What it hears while it is paused is nobody's business, "wake up" included.
@@ -1227,8 +1253,14 @@ public sealed partial class VoiceSession : IAsyncDisposable
             string? notAsked = null;
             if (intent is not null) _notAsked.TryRemove(intent.IntentId, out notAsked);
             if (notAsked is not null) notAskedWhy.Add(notAsked);
-            if (notAsked is SlmEscalation.NotAskedOff or SlmEscalation.NotAskedNoModel && Options.Act && _pipeline.Escalation.IsForTheModel(decision, intent, speech))
-                _bar?.Missed(speech.UtteranceId, notAsked == SlmEscalation.NotAskedOff ? Bar.LongerRequests.Off : Longer() == Bar.LongerRequests.GettingReady ? Bar.LongerRequests.GettingReady : Bar.LongerRequests.DontWork);
+            if (notAsked is SlmEscalation.NotAskedOff or SlmEscalation.NotAskedNoModel && _pipeline.Escalation.IsForTheModel(decision, intent, speech))
+            {
+                // "Work": it has just become ready, and LongerRequestsWork waits behind this utterance.
+                var missing = notAsked == SlmEscalation.NotAskedOff ? Bar.LongerRequests.Off : Longer() is Bar.LongerRequests.GettingReady or Bar.LongerRequests.Work ? Bar.LongerRequests.GettingReady : Bar.LongerRequests.DontWork;
+                if (missing == Bar.LongerRequests.GettingReady && !wasKept) _kept = new KeptSentence(speech, snapshot.FocusedApp.Name, _clock.NowMs, heardIn);
+                if (Options.Act) _bar?.Missed(speech.UtteranceId, missing);
+            }
+            else if (notAsked is not null && SlmEscalation.WasUnclear(notAsked)) _bar?.Unclear(speech.UtteranceId);
             foreach (var line in BlockLines.Part2(decision, intent, notAsked)) Print(line);
             if (Options.Json)
             {

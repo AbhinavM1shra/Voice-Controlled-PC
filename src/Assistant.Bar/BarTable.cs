@@ -117,9 +117,11 @@ public static class BarTable
         DidKind.NotACommand when did.Longer != LongerRequests.Work => new(did.Name.Length > 0 ? $"“{did.Name}” is not a short command" : "That’s not a short command", did.Longer switch
         {
             LongerRequests.Off => "Longer requests are off. Turn them on in Features",
-            LongerRequests.GettingReady => "Longer requests are getting ready. Say it again in a moment",
+            LongerRequests.GettingReady => "Longer requests are getting ready. I’ll do it in a moment",
             _ => "Longer requests don’t work now: their model doesn’t answer",
         }, BarSign.Warning) { Button = did.Longer == LongerRequests.Off ? new("Features", BarAct.Add) : null },
+        // 28 Dec 2026: 20 of 74 sentences were heard too unclearly, and the bar said of each that it is no command.
+        DidKind.NotACommand when did.WasUnclear => new("Didn’t hear that clearly", did.Name.Length > 0 ? $"It heard “{did.Name}”. Say it again" : "Nothing was done. Say it again", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.NotACommand => new(did.Name.Length > 0 ? $"“{did.Name}” is not a command" : "That’s not a command", did.Why.Length > 0 ? did.Why : "Nothing was done", BarSign.Warning, "Icon.ArrowClockwise"),
         DidKind.Declined => new("Cancelled", did.Words, BarSign.Quiet, "Icon.CloseOutlined"),
         DidKind.Stopped => new("Stopped", Small(did, f), BarSign.Quiet, "Icon.CloseOutlined"),

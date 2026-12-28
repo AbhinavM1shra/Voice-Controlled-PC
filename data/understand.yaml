@@ -685,6 +685,9 @@ chat:
   # the model thinking first. Its answer comes when it is ready; commands keep working meanwhile (a little slower).
   think_more_tokens: 4096       # most thinking tokens (about 20 a second here); 0 turns "think more" off
   think_more_timeout_ms: 300000 # give up after 5 minutes
+  # 28 Dec 2026: a request thought over for its steps holds up everything else that is said (49 s in a test, for nothing).
+  # It gives up after this, and at once when something else is said.
+  think_more_steps_ms: 30000
   think_more_within_min: 10     # only for something said in the last 10 minutes
   # After a command or question that could not be done or answered, the bar asks "Should I think more about it? Say
   # yes." A yes (or "think more") within this many seconds thinks it over; "no" or anything else goes on. 0: never asks.

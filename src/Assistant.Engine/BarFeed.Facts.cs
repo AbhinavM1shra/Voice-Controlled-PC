@@ -31,6 +31,13 @@ public sealed partial class BarFeed
     private Asks? _asked;
     private bool _secret;
     private (int Utterance, Bar.LongerRequests Why)? _missed;
+    private int _unclear;
+
+    /// <summary>These words were heard too unclearly for the model: what became of them says so.</summary>
+    public void Unclear(int utteranceId)
+    {
+        lock (_lock) _unclear = utteranceId;
+    }
 
     /// <summary>These words may be a longer request, and longer requests don't work now: what became of them says so.</summary>
     public void Missed(int utteranceId, Bar.LongerRequests why)
@@ -225,7 +232,7 @@ public sealed partial class BarFeed
         switch (result.Say?.Key)
         {
             case SayKeys.HeardTypeThat:
-                Emit(new Did(Now(), result.UtteranceId, DidKind.NotACommand, "That’s not a command") { Name = _secret ? "" : Text(result.Say, "heard"), CanUndo = false, Why = NoDictation ? "" : "Say “type that” to type it", Longer = _missed is { } missed && missed.Utterance == result.UtteranceId ? missed.Why : Bar.LongerRequests.Work });
+                Emit(new Did(Now(), result.UtteranceId, DidKind.NotACommand, "That’s not a command") { Name = _secret ? "" : Text(result.Say, "heard"), CanUndo = false, Why = NoDictation ? "" : "Say “type that” to type it", Longer = _missed is { } missed && missed.Utterance == result.UtteranceId ? missed.Why : Bar.LongerRequests.Work, WasUnclear = _unclear == result.UtteranceId });
                 break;
             case SayKeys.FailedNoDictation:
                 Emit(new Did(Now(), result.UtteranceId, DidKind.Failed, "Nothing to take back") { Why = "Nothing was typed since the last command" });

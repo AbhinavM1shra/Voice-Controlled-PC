@@ -27,6 +27,9 @@ public class ThinkMoreTests
     private sealed class Talker(params string[] plans) : ILanguageAssist
     {
         private int _next;
+        /// <summary>A plan that is thought over never comes.</summary>
+        public bool ThinksForever { get; init; }
+        public volatile bool IsThinking;
         public List<SlmChatRequest> Chats { get; } = [];
         public List<SlmToolRequest> Plans { get; } = [];
         public bool IsAvailable => true;
@@ -40,6 +43,11 @@ public class ThinkMoreTests
         {
             if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
             lock (Plans) Plans.Add(request);
+            if (ThinksForever && request.Think is not null)
+            {
+                IsThinking = true;
+                return Task.Delay(Timeout.Infinite, ct).ContinueWith<SlmToolReply?>(_ => throw new OperationCanceledException(ct), TaskScheduler.Default);
+            }
             var plan = _next < plans.Length ? plans[_next++] : "none";
             return Task.FromResult<SlmToolReply?>(new SlmToolReply(request.ReadLines?.Invoke(plan) ?? [], plan));
         }
@@ -57,9 +65,9 @@ public class ThinkMoreTests
         }
     }
 
-    private sealed class Talk(Talker talker)
+    private sealed class Talk(Talker talker, UnderstandData? data = null)
     {
-        public Run Run { get; } = new(assist: talker, data: V2);
+        public Run Run { get; } = new(assist: talker, data: data ?? V2);
         public List<string> Answers { get; } = [];
         public List<string> Notices { get; } = [];
         private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000));
@@ -183,7 +191,7 @@ public class ThinkMoreTests
     [Fact]
     public async Task A_plan_that_cannot_be_used_carries_the_offer_for_the_bar()
     {
-        var talker = new Talker("click the frobnicator", "click the frobnicator", "open calculator");
+        var talker = new Talker("frobnicate the thing", "frobnicate the thing", "open calculator");
         var talk = new Talk(talker);
         var failed = await talk.SayAsync("click the frobnicator please | 0.95");
         Assert.Equal(SlmEscalation.ReasonInvalid, failed.Args["reason"]!.GetValue<string>());
@@ -191,6 +199,52 @@ public class ThinkMoreTests
         await talk.SayAsync("yes | 0.95");
         Assert.Equal(new ChatConfig().ThinkMoreTokens, talker.Plans[^1].Think);
     }
+
+    /// <summary>28 Dec 2026: "yes" to that took 18 and 12 seconds, and what was named was still not on the screen.</summary>
+    [Fact]
+    public async Task What_is_not_on_the_screen_is_not_thought_over()
+    {
+        var talk = new Talk(new Talker("click the frobnicator", "click the frobnicator"));
+        var failed = await talk.SayAsync("click the frobnicator please | 0.95");
+        Assert.Equal((SlmEscalation.ReasonInvalid, SlmEscalation.RejectedKind.NotOnScreen), (failed.Args["reason"]!.GetValue<string>(), failed.Args[SlmEscalation.RejectedKindArg]!.GetValue<string>()));
+        Assert.Null(failed.Args[SlmEscalation.ThinkOfferedArg]);
+        Assert.DoesNotContain(talk.Notices, n => n.Contains("think more", StringComparison.Ordinal));
+    }
+
+    /// <summary>28 Dec 2026: 49 seconds of thinking for nothing, and all that was said meanwhile waited, and then ran in another window.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Thinking_over_a_request_ends_when_something_else_is_said_or_after_a_while(bool saidSomethingElse)
+    {
+        var talker = new Talker("frobnicate the thing", "frobnicate the thing") { ThinksForever = true };
+        var data = V2 with { Config = V2.Config with { Chat = V2.Config.Chat with { ThinkMoreStepsMs = saidSomethingElse ? 60_000 : 300 } } };
+        var talk = new Talk(talker, data);
+        var escalation = talk.Run.Pipeline.Escalation;
+        await talk.SayAsync("click the frobnicator please | 0.95");
+        Assert.False(escalation.IsThinkingOver);
+        Assert.False(escalation.StopThinkingOver());
+        var thinking = talk.SayAsync("yes | 0.95");
+        if (saidSomethingElse)
+        {
+            for (var i = 0; i < 500 && !talker.IsThinking; i++) await Task.Delay(10);
+            Assert.True(escalation.IsThinkingOver);
+            Assert.True(escalation.StopThinkingOver());
+        }
+        var ended = await thinking.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal((IntentKind.None, saidSomethingElse ? SlmEscalation.ReasonNotACommand : SlmEscalation.ReasonUnavailable), (ended.Kind, ended.Args["reason"]!.GetValue<string>()));
+        // Given up by the user it says nothing: the bar is about the next sentence by then.
+        Assert.Equal(!saidSomethingElse, talk.Notices.Contains("I thought for too long and gave up."));
+        Assert.False(escalation.IsThinkingOver);
+    }
+
+    [Theory]
+    [InlineData("yes", true)]
+    [InlineData("think more", true)]
+    [InlineData("no", false)]
+    [InlineData("scroll down", false)]
+    public void Only_a_yes_means_the_thinking(string said, bool means) =>
+        Assert.Equal(means, new Talk(new Talker()).Run.Pipeline.Escalation.WantsItThoughtOver(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(said + " | 0.95")));
 
     [Fact]
     public async Task A_remark_said_hands_free_is_not_offered()
@@ -282,7 +336,7 @@ public class ThinkMoreTests
     public void Understand_yaml_gives_think_more_four_thousand_tokens_and_five_minutes()
     {
         var config = UnderstandData.Load().Config;
-        Assert.Equal((4096, 300_000, 10, 30), (config.Chat.ThinkMoreTokens, config.Chat.ThinkMoreTimeoutMs, config.Chat.ThinkMoreWithinMin, config.Chat.ThinkOfferS));
+        Assert.Equal((4096, 300_000, 30_000, 10, 30), (config.Chat.ThinkMoreTokens, config.Chat.ThinkMoreTimeoutMs, config.Chat.ThinkMoreStepsMs, config.Chat.ThinkMoreWithinMin, config.Chat.ThinkOfferS));
         Assert.Equal(3, config.Slm.RecentSaid);
     }
 

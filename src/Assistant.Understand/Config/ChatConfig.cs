@@ -86,6 +86,9 @@ public sealed record ChatConfig
     /// <summary>"Think more" applies to what was said this many minutes ago at most.</summary>
     public int ThinkMoreWithinMin { get; init; } = 10;
 
+    /// <summary>A request thought over for its steps gives up after this. Until then nothing else can be done, so it is much less than <see cref="ThinkMoreTimeoutMs"/>.</summary>
+    public int ThinkMoreStepsMs { get; init; } = 30_000;
+
     /// <summary>
     /// After a command or question that could not be done or answered, "Should I think more about it? Say yes." is on
     /// the bar, and a yes within this many seconds thinks it over (0: never asked; "think more" still works).
@@ -119,6 +122,7 @@ public sealed class ChatYaml
     public int? ThinkMoreTokens { get; set; }
     public int? ThinkMoreTimeoutMs { get; set; }
     public int? ThinkMoreWithinMin { get; set; }
+    public int? ThinkMoreStepsMs { get; set; }
     public int? ThinkOfferS { get; set; }
 
     public static ChatConfig ToConfig(ChatYaml? y)
@@ -150,6 +154,7 @@ public sealed class ChatYaml
             ThinkMoreTokens = y.ThinkMoreTokens is 0 ? 0 : Range(y.ThinkMoreTokens, d.ThinkMoreTokens, 256, 32_768, "think_more_tokens (or 0)"),
             ThinkMoreTimeoutMs = Range(y.ThinkMoreTimeoutMs, d.ThinkMoreTimeoutMs, 10_000, 1_800_000, "think_more_timeout_ms"),
             ThinkMoreWithinMin = Range(y.ThinkMoreWithinMin, d.ThinkMoreWithinMin, 1, 240, "think_more_within_min"),
+            ThinkMoreStepsMs = Range(y.ThinkMoreStepsMs, d.ThinkMoreStepsMs, 5_000, 300_000, "think_more_steps_ms"),
             ThinkOfferS = Range(y.ThinkOfferS, d.ThinkOfferS, 0, 600, "think_offer_s"),
         };
     }

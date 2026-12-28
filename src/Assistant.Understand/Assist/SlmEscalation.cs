@@ -114,6 +114,9 @@ public sealed partial class SlmEscalation
     /// <summary><see cref="WhyNotEscalate"/>: it is on, and the model doesn't answer: it is still loading, has stopped, or is not on this PC.</summary>
     public const string NotAskedNoModel = "the model is not running";
 
+    /// <summary><see cref="WhyNotEscalate"/> said that the words were heard too unclearly to be given to the model.</summary>
+    public static bool WasUnclear(string notAsked) => notAsked.StartsWith("speech confidence ", StringComparison.Ordinal);
+
     /// <summary>
     /// 27 Dec 2026 (17 minutes with the switch off, and nobody noticed): clear words in command mode that the grammar doesn't know, which are what the model
     /// is there for. True also while it is off or not running, so that the user can be told what is missing.

@@ -130,6 +130,9 @@ public sealed record Did(TimeSpan Time, long UtteranceId, DidKind Kind, string W
     /// <summary>The words may be a longer request, and these don't work now: that is why it was not understood.</summary>
     public LongerRequests Longer { get; init; }
 
+    /// <summary>The words were heard too unclearly to be a request: <see cref="Name"/> may not be what was said at all.</summary>
+    public bool WasUnclear { get; init; }
+
     /// <summary>The bar shows it in another way, such as the numbers on the screen. It is only for the list of what was heard.</summary>
     public bool IsQuiet { get; init; }
 }

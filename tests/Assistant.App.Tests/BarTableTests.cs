@@ -56,7 +56,7 @@ public class BarTableTests
     /// <summary>27 Dec 2026: for two hours of a test longer requests were off, and the bar only said that it was not a command.</summary>
     [Theory]
     [InlineData(LongerRequests.Off, "Longer requests are off. Turn them on in Features", true)]
-    [InlineData(LongerRequests.GettingReady, "Longer requests are getting ready. Say it again in a moment", false)]
+    [InlineData(LongerRequests.GettingReady, "Longer requests are getting ready. I’ll do it in a moment", false)]
     [InlineData(LongerRequests.DontWork, "Longer requests don’t work now: their model doesn’t answer", false)]
     [InlineData(LongerRequests.Work, "Say “type that” to type it", false)]
     public void What_only_the_model_would_understand_says_why_it_was_not_asked(LongerRequests longer, string small, bool hasButton)
