@@ -685,6 +685,12 @@ public sealed partial class SlmEscalation
         public int AddedFrom { get; set; } = int.MaxValue;
         /// <summary>act.check_field (23 Dec 2026): the text field the plan clicked last, while the cursor should still be in it (args.into).</summary>
         public JsonObject? Field { get; set; }
+        /// <summary>act.one_step_search (23 Dec 2026): how many steps the intent now out does.</summary>
+        public int Together { get; set; } = 1;
+        /// <summary>act.pause_plans (23 Dec 2026): the app that was in front when the step now out was bound.</summary>
+        public FocusedApp? On { get; set; }
+        /// <summary>act.pause_plans: the intent now out only goes back to the plan's app; then the plan goes on from this.</summary>
+        public PausedAt? GoingBack { get; set; }
     }
 
     /// <summary>Phase 1 (slm.plan_cache): plans that ran to the end, used again for the same words on the same kind of screen.</summary>
@@ -1114,27 +1120,32 @@ public sealed partial class SlmEscalation
     /// </param>
     /// <param name="unchanged">23 Dec 2026: the step was a click, it ran, and nothing on the screen changed.</param>
     public async Task<PlanNext> NextAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
-        Func<int> nextIntentId, CancellationToken ct = default, Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null, bool unchanged = false)
+        Func<int> nextIntentId, CancellationToken ct = default, Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null, bool unchanged = false) =>
+        await WithinBudgetAsync(result.UtteranceId, $"next step after intent {result.IntentId}",
+            token => NextCoreAsync(result, screen, state, clock, nextIntentId, unchanged, token, recapture), ct, recapture is not null).ConfigureAwait(false);
+
+    /// <param name="waits">A page that loads may be waited for.</param>
+    private async Task<PlanNext> WithinBudgetAsync(int utteranceId, string what, Func<CancellationToken, Task<PlanNext>> work, CancellationToken ct, bool waits)
     {
         // 17 Dec 2026: a plan's next step (a repair, a re-plan with the image) gets the same overall
         // limit as an utterance, and an exception ends the plan with a reason instead of silently.
         var watch = Stopwatch.StartNew();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         // Waiting for a page to load has limits of its own (PageWait, for it to settle and for the step's control): not the model's time.
-        budget.CancelAfter(_config.PlanBudgetMs + (recapture is null ? 0 : (int)(2 * PageWait).TotalMilliseconds));
+        budget.CancelAfter(_config.PlanBudgetMs + (waits ? (int)(2 * PageWait).TotalMilliseconds : 0));
         try
         {
-            var next = await NextCoreAsync(result, screen, state, clock, nextIntentId, unchanged, budget.Token, recapture).ConfigureAwait(false);
+            var next = await work(budget.Token).ConfigureAwait(false);
             // "Think more" (21 Dec 2026): a plan that stopped before its end is offered to be thought over.
-            if (next.Intents.Count == 0 && next.Notice is { } stoppedAt && OfferThinkMore(result.UtteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
+            if (next.Intents.Count == 0 && next.Notice is { } stoppedAt and not (StillPaused or StillPausedNoYes) && OfferThinkMore(utteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
             return next;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             var why = e is OperationCanceledException or TimeoutException ? "the language model took too long" : $"an error ({e.GetType().Name})";
-            Log?.Invoke($"slm plan: next step after intent {result.IntentId} gave up after {watch.ElapsedMilliseconds} ms: {why} {e.Message}");
+            Log?.Invoke($"slm plan: {what} gave up after {watch.ElapsedMilliseconds} ms: {why} {e.Message}");
             var stopped = $"Stopped: {why}.";
-            return new PlanNext([], OfferThinkMore(result.UtteranceId, stopped) ?? stopped);
+            return new PlanNext([], OfferThinkMore(utteranceId, stopped) ?? stopped);
         }
     }
 
@@ -1154,6 +1165,19 @@ public sealed partial class SlmEscalation
             // Phase 4: step 1 started early; the rest of the plan is read before going on.
             await rest.ConfigureAwait(false);
             run.Rest = null;
+        }
+        if (run.GoingBack is { } held)
+        {
+            // act.pause_plans: back in the plan's app after "continue"; the plan goes on from where it was held.
+            run.GoingBack = null;
+            if (result.Status is ActionStatus.Done or ActionStatus.Already) return await GoOnAsync(run, held, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+            if (result.Status is not ActionStatus.Failed)
+            {
+                // A key was held, or its question had no yes: nothing of the plan is lost, so it stays paused.
+                lock (_runs) _paused ??= (run, held, clock.NowMs);
+                return PlanNext.Nothing with { Notice = result.Status == ActionStatus.Dropped ? StillPausedNoYes : StillPaused };
+            }
+            return StoppedBefore(run, "the app it was working in could not be brought back");
         }
         var step = run.Current + 1;
         var total = run.Steps.Count;
@@ -1641,7 +1665,12 @@ public sealed partial class SlmEscalation
     /// <summary>A plan step as an intent: always with the plan's args, so a later step runs under the plan's one yes.</summary>
     private Intent StepIntent(PlanRun run, BoundStep bound, int intentId, int snapshotId, long latency, string model, IClock clock, ScreenSnapshot? screen = null)
     {
-        if (screen is not null) bound = IntoField(run, bound, screen);
+        run.Together = 1;
+        if (screen is not null)
+        {
+            run.On = screen.FocusedApp;
+            bound = IntoField(run, bound, screen);
+        }
         var args = (JsonObject)bound.Args.DeepClone();
         run.Sets = bound.Action == IntentAction.Toggle && args["state"] is JsonValue sets && sets.TryGetValue<string>(out var onOff) ? onOff : null;
         args["heard"] = Heard(run.Grammar);

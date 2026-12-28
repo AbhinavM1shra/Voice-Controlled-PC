@@ -97,15 +97,21 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>Busy while the worker reads the screen and Part 2 (maybe block 6b) works out an utterance or a plan's next step.</summary>
     private readonly BusyCount _understanding = new();
     /// <summary>
-    /// Goes up at every stop (spoken, the bar's button, or the user taking over). Each utterance and
-    /// each plan step remembers the value from when it was heard; if it has gone up since, its
+    /// The stops (spoken, the bar's button, or the user taking over) and the pauses. Each utterance and
+    /// each plan step remembers the generation from when it was heard; if it has gone up since, its
     /// intents are not sent: a slow answer (block 6b, OCR) can never act after a stop.
     /// </summary>
-    private int _stopGeneration;
+    private readonly PlanHold _hold;
     /// <summary>The user taking the mouse or keyboard back while an utterance is handled; null when --takeover-px 0.</summary>
     private readonly TakeoverWatch? _takeover;
     private LowLevelMouseHook? _mouseHook;
     private readonly ConcurrentDictionary<int, Task<ActionResult>> _stoppedAtOnce = new();
+    /// <summary>The utterances whose "pause" was taken when it was heard; true: a plan was running, false: words were still being worked out.</summary>
+    private readonly ConcurrentDictionary<int, bool> _pausedAtOnce = new();
+    /// <summary>1 while the stop of a takeover is on its way: it stops the step that runs, not the plan.</summary>
+    private int _takeoverStop;
+    /// <summary>act.pause_plans: a pause left out what was said after the plan's words; the bar says so once the plan is held.</summary>
+    private volatile bool _restNotDone;
     // Block 6b field data (Phase 0, 10 Dec 2026), names only: the repair rules that fired since the
     // last log line, each plan step sent (until its result), and each utterance's plan tool names.
     private readonly ConcurrentQueue<string> _repairs = new();
@@ -143,6 +149,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         _windows = windows;
         _speech = speech;
         _clock = clock;
+        _hold = new PlanHold(pipeline.Escalation, clock);
         _print = print;
         _log = new VoiceLog(options.LogPath, options.LogWords);
         // The planner's live prompt, with words and screen text: only with --log-words (development).
@@ -457,7 +464,14 @@ public sealed partial class VoiceSession : IAsyncDisposable
             var busy = Volatile.Read(ref _acting) > 0 || _understanding.IsBusy;
             if (StopsAtOnce(speech, acting: busy, asking: _bus.Pending is not null, _data.Commands))
                 _stoppedAtOnce[speech.UtteranceId] = StopAtOnceAsync(speech);
-            var heardIn = Volatile.Read(ref _stopGeneration);
+            else if (PausesAtOnce(speech, planning: _data.Config.Act.PausePlans && _mode.Current != Mode.Sleep && (_pipeline.Escalation.AnyQueued || _understanding.IsBusy), asking: _bus.Pending is not null, Options))
+            {
+                var planRuns = _pipeline.Escalation.AnyQueued;
+                _pausedAtOnce[speech.UtteranceId] = planRuns;
+                _hold.Ask();
+                if (planRuns) _bar?.Notice(speech.UtteranceId, BarFeed.Pausing);
+            }
+            var heardIn = _hold.Generation;
             Post(() => HeardAsync(speech, heardIn));
             _hearing.TryRemove(speech.UtteranceId, out _);
         };
@@ -495,21 +509,30 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 _log.Write(VoiceLog.StepEntry(planned, result, first ? [] : DrainRepairs()));
             }
             // "stop" ends every queued 6b plan: no later step is sent.
-            if (result.Action == IntentAction.Stop)
+            // The stop of a takeover ends only the step that runs; TookOverAsync has seen to the plan (act.pause_plans).
+            if (result.Action == IntentAction.Stop && Interlocked.Exchange(ref _takeoverStop, 0) == 0)
             {
-                Interlocked.Increment(ref _stopGeneration);
-                if (_pipeline.Escalation.ForgetAll() > 0) Print("  (Block 6b: stop: the rest of the plan is dropped)");
+                _hold.Stop();
+                _restNotDone = false;
+                var paused = _pipeline.Escalation.DropPaused();
+                if (_pipeline.Escalation.ForgetAll() > 0 || paused) Print("  (Block 6b: stop: the rest of the plan is dropped)");
             }
             // Block 6b's planner queue: each step's result sends the next step, bound to a fresh screen.
             if (_pipeline.Escalation.IsQueued(result.IntentId))
             {
-                var stepOf = Volatile.Read(ref _stopGeneration);
+                var stepOf = _hold.Generation;
                 if (result.Status != ActionStatus.NeedsConfirm) Post(() => NextStepAsync(result, stepOf));
             }
             if (result.IntentId == _askedIntentId && result.Status == ActionStatus.Dropped && result.Say is null)
             {
                 _askedIntentId = null;
                 Print("  (Block 9: no yes or no within 10 s: dropped)");
+                // The parts that waited for the answer go now, not at the next words: a plan among them would still count as running.
+                Post(() =>
+                {
+                    if (_held?.AskedIntentId == result.IntentId) DropHeld("the question had no answer");
+                    return Task.CompletedTask;
+                });
             }
         };
 
@@ -564,7 +587,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     // ---- Stops and takeover ------------------------------------------------------------------
 
     /// <summary>True when a stop came after <paramref name="generation"/> was read.</summary>
-    private bool StoppedSince(int generation) => Volatile.Read(ref _stopGeneration) != generation;
+    private bool StoppedSince(int generation) => _hold.StoppedSince(generation);
 
     /// <summary>The physical keyboard (through the talk-key hook) and a mouse hook feed the takeover watch.</summary>
     private void StartTakeoverWatch()
@@ -607,7 +630,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
 
     /// <summary>
     /// The user moved the mouse, clicked or typed while an utterance was being handled: stop what
-    /// runs (as the stop button does) and let nothing more of it run.
+    /// runs (as the stop button does) and let nothing more of it run. act.pause_plans (23 Dec 2026): a plan is
+    /// kept for "continue"; so is one still being worked out, once it is there.
     /// </summary>
     private async Task TookOverAsync(string why)
     {
@@ -615,22 +639,35 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             var acting = Volatile.Read(ref _acting) > 0;
             var hasActed = acting && _bus.HasActed;
-            Interlocked.Increment(ref _stopGeneration);
-            var plans = _pipeline.Escalation.ForgetAll();
+            var canPause = _data.Config.Act.PausePlans && _bus.Pending is null;
+            // A plan whose last step has been done has nothing left to carry on with.
+            var atItsEnd = canPause && hasActed && !_pipeline.Escalation.AnyMore;
+            var planRuns = canPause && !atItsEnd && _pipeline.Escalation.AnyQueued;
+            var pausing = planRuns || canPause && _understanding.IsBusy;
+            _hold.TakeOver(hold: pausing);
+            var plans = pausing ? 0 : _pipeline.Escalation.ForgetAll();
             // 27 Dec 2026 ("click this" in our own window): the click was made, and it was only being looked what came of it. Whoever goes on with the
             // mouse then takes nothing over, and "Stopped" would not be true.
-            if (hasActed && plans == 0 && Volatile.Read(ref _partsAfter) == 0)
+            if (hasActed && !pausing && (plans == 0 || atItsEnd) && Volatile.Read(ref _partsAfter) == 0)
             {
                 Print($"  ({why}, after it was done: nothing to stop)");
                 return;
             }
             Print("");
-            Print($"  (you took control: {why}; stopped, and nothing more of what you said runs)");
-            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Stopped: you took control.");
+            Print($"  (you took control: {why}; stopped{(planRuns ? ", and the plan is paused" : ", and nothing more of what you said runs")})");
+            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), planRuns ? BarFeed.PausedByYou : "Stopped: you took control.");
             if (acting || plans > 0)
             {
                 var stop = Pressed(IntentAction.Stop, [], Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
-                Report(await _bus.Publish(stop).ConfigureAwait(false));
+                Volatile.Write(ref _takeoverStop, 1); // not a spoken stop: a plan that is paused stays paused
+                try
+                {
+                    Report(await _bus.Publish(stop).ConfigureAwait(false));
+                }
+                finally
+                {
+                    Volatile.Write(ref _takeoverStop, 0);
+                }
             }
         }
         catch (Exception e)
@@ -662,6 +699,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 // on the bar and no log line: the "sometimes nothing happens" with no trace.
                 try
                 {
+                    _hold.Clear();
                     Print($"  ! {e.GetType().Name}: {e.Message}");
                     _log.Write(VoiceLog.ErrorEntry(Volatile.Read(ref _lastUtteranceId), e));
                     _bar?.Warn(Volatile.Read(ref _lastUtteranceId), "Something went wrong, so nothing more was done. Say it again.");
@@ -990,6 +1028,24 @@ public sealed partial class VoiceSession : IAsyncDisposable
             return;
         }
 
+        // act.pause_plans (23 Dec 2026): "pause" while a plan's step asks: the step is not done, and it asks again after "continue".
+        if (_data.Config.Act.PausePlans && _bus.Pending is { } waiting && IsPauseWords(speech.Text)
+            && Options.TakesYes(speech.Activation, speech.Confidence) && await _hold.QuestionAsync(waiting).ConfigureAwait(false))
+        {
+            _pausedAtOnce.TryRemove(speech.UtteranceId, out _);
+            if (await _bus.Reject().ConfigureAwait(false) is { } unasked)
+            {
+                Settle(unasked);
+                Report(unasked);
+            }
+            _askedIntentId = null;
+            DropHeld("the plan was paused");
+            _hold.Clear();
+            SayPaused(speech.UtteranceId, PauseBy.Said);
+            PauseLogged("pause", "Paused the request");
+            return;
+        }
+
         if (_bus.Pending is not null && YesOrNo(speech.Text) is { } yes)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
@@ -1062,11 +1118,45 @@ public sealed partial class VoiceSession : IAsyncDisposable
             speech = before;
         }
 
+        // act.pause_plans (23 Dec 2026): "pause" taken when it was heard, unless there turned out to be no plan; "continue" for a paused one.
+        if (_pausedAtOnce.TryRemove(speech.UtteranceId, out var planRan))
+        {
+            var runs = _pipeline.Escalation.AnyQueued;
+            if (planRan || runs || _pipeline.Escalation.Paused is not null)
+            {
+                if (runs) _hold.Ask(); // words said before "pause" may have come in between
+                Print("  (handled when it was heard: the plan is held before its next step)");
+                PauseLogged("pause", "Paused the request");
+                return;
+            }
+            _hold.Clear();
+        }
+        if (_bus.Pending is null && _mode.Current != Mode.Sleep && PausedPlanNow() is { } paused && IsContinueWords(speech.Text) && Options.TakesYes(speech.Activation, speech.Confidence))
+        {
+            Print($"  (going on with the paused plan at step {paused.Step} of {paused.Of})");
+            _bar?.Notice(speech.UtteranceId, BarFeed.GoingOn(paused.Step, paused.Of));
+            await GoOnWithPlanAsync(heardIn).ConfigureAwait(false);
+            PauseLogged("continue", "Carried on with the request");
+            return;
+        }
+
+        void PauseLogged(string what, string did)
+        {
+            _reads.TryRemove(speech.UtteranceId, out _);
+            times.ActionDoneMs = _clock.NowMs;
+            var entry = VoiceLog.Entry(speech, [], [], times, Options.LogWords);
+            entry["plan"] = what;
+            _log.Write(entry);
+            Remember(speech, [], null, did);
+        }
+
         // Vision lane (Step 2): "click this", "scroll here" said alone, with --gesture: the pointer decides what they mean.
         var deictic = _vision?.MatchDeixis(speech);
 
         // The held rest of a list goes only with its question: a question no longer open leaves nothing to wait for.
         DropHeldIfUnasked("the question was not answered");
+        NothingToPause(); // one left over from before holds nothing of what was said now
+        _restNotDone = false;
         // From here until its last part has run, the user taking the mouse or keyboard stops it.
         using var watching = _takeover?.Arm();
         using var understanding = _understanding.Enter(); // a "stop" said meanwhile goes straight to Block 8
@@ -1118,6 +1208,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
         int? heldFrom = null;            // Week 4: an earlier part of this utterance is waiting for a yes
         var held = new List<Intent>();
         var notRun = new List<string>(); // parts not sent: a stop (or the user taking over) came after the words
+        var planPaused = false;          // act.pause_plans: a plan of this utterance is held, or will be after the step it is at
+        var planSent = 0;                // ... the intent of its first step
         var notAskedWhy = new List<string>(); // 21 Dec 2026: why the model was not asked, for the log (no words)
         for (var index = 0; index < results.Count; index++)
         {
@@ -1141,7 +1233,23 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 Print($"  ({UnderstandPipeline.DictationOff})");
                 _bar?.Warn(speech.UtteranceId, UnderstandPipeline.DictationOff);
             }
-            if (intent is null || !Options.Act) continue;
+            if (intent is null) continue;
+            if (!Options.Act)
+            {
+                _pipeline.Forget(intent.IntentId);
+                continue;
+            }
+            // "pause" holds a plan of this utterance: what was said after it does not run past it.
+            planPaused |= _hold.Asked == PauseBy.Said && _pipeline.Escalation.HasMore(planSent);
+            if (planPaused)
+            {
+                _pipeline.Forget(intent.IntentId);
+                _pipeline.NotSent(intent.IntentId);
+                _restNotDone = true;
+                notRun.Add(ContractEnum.ToWire(intent.Action));
+                refused.Add($"{ContractEnum.ToWire(intent.Action)}: the plan before it was paused");
+                continue;
+            }
             if (heldFrom is not null && intent.Kind != IntentKind.None)
             {
                 // 16 Dec 2026 (log: "new tab" ran while the "delete" before it waited for a yes): the
@@ -1165,6 +1273,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                     refused.Add($"{ContractEnum.ToWire(intent.Action)}: the window did not change");
                     Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)}: {from.FocusedApp.Name} is still in front.");
                     _bar?.Warn(speech.UtteranceId, $"Not run: {from.FocusedApp.Name} is still in front.");
+                    _pipeline.Forget(intent.IntentId); // or a plan never begun would count as running
                     _pipeline.NotSent(intent.IntentId);
                     continue;
                 }
@@ -1173,8 +1282,18 @@ public sealed partial class VoiceSession : IAsyncDisposable
                       $"{(rebound.Target?.Name != intent.Target?.Name ? $": target \"{rebound.Target?.Name}\"" : "")})");
                 intent = rebound;
             }
-            if (StoppedSince(heardIn))
+            var stopped = StoppedSince(heardIn); // read first: a takeover asks for its pause and stops in one go
+            if (await HoldUnsentAsync(intent, heardIn).ConfigureAwait(false))
             {
+                planPaused = true;
+                notRun.Add(ContractEnum.ToWire(intent.Action));
+                refused.Add($"{ContractEnum.ToWire(intent.Action)}: paused before it ran");
+                _pipeline.NotSent(intent.IntentId);
+                continue;
+            }
+            if (stopped || _hold.EndedSince(heardIn))
+            {
+                _pipeline.Forget(intent.IntentId); // or a plan never begun would count as running
                 // Idea from Opensky (16 Dec 2026): what was worked out after a stop must not act.
                 notRun.Add(ContractEnum.ToWire(intent.Action));
                 refused.Add($"{ContractEnum.ToWire(intent.Action)}: stopped before it ran");
@@ -1187,6 +1306,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 refused.Add($"{ContractEnum.ToWire(intent.Action)}: would act on this console ({where})");
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
                 _bar?.Warn(speech.UtteranceId, "Not run: it would act on the voice console. Switch to the app first.");
+                _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
@@ -1194,6 +1314,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             {
                 refused.Add($"{ContractEnum.ToWire(intent.Action)}: {practised}");
                 Print($"  ({ContractEnum.ToWire(intent.Action)} is not done: {practised})");
+                _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
@@ -1205,6 +1326,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
             var words = Dictated is { } kept && ShowsWords(intent, snapshot) ? kept : null;
             if (words is not null) await words.BeforeAsync(intent.Args["text"]?.GetValue<string>().Length ?? 0).ConfigureAwait(false);
             Volatile.Write(ref _partsAfter, results.Skip(index + 1).Count(r => r.intent is { Kind: not IntentKind.None }));
+            NewPlanStarts(intent);
+            if (_pipeline.Escalation.HasMore(intent.IntentId)) planSent = intent.IntentId;
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try
@@ -1246,6 +1369,12 @@ public sealed partial class VoiceSession : IAsyncDisposable
             if (intent.Kind == IntentKind.Clarify && result.Status == ActionStatus.Done) ShowChoices(intent, snapshot);
             if (result.Status == ActionStatus.NeedsConfirm && result.Say?.Key != SayKeys.ConfirmPlanStep) heldFrom = result.IntentId;
         }
+        if (planPaused && _restNotDone && _hold.Asked == PauseBy.Nobody && _pipeline.Escalation.Paused is not null)
+        {
+            _restNotDone = false; // held already, by the lines above
+            _bar?.Notice(speech.UtteranceId, BarFeed.PausedRestNotDone, hold: TimeSpan.FromSeconds(8));
+        }
+        NothingToPause();
         await AfterDictationAsync(speech, snapshot, results, actions, heardIn).ConfigureAwait(false);
         if (notRun.Count > 0) Print($"  (not run, stopped after these words were heard: {string.Join(", ", notRun)})");
         // The held rest of a list goes only with its question (a clear new command, a no, the 10 s):
@@ -1332,7 +1461,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
             var before = Interlocked.Exchange(ref _practice, value);
             if (before is null || value is not null) return;
             // What was said for practice and is still being worked out, such as by the language model, must not be done after it.
-            Interlocked.Increment(ref _stopGeneration);
+            _hold.Stop();
+            _pipeline.Escalation.DropPaused();
             _pipeline.Escalation.ForgetAll();
         }
     }
@@ -1765,10 +1895,14 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private async Task NextStepAsync(ActionResult result, int stepOf)
     {
         using var watching = _takeover?.Arm();
+        if (await HoldAfterAsync(result, stepOf).ConfigureAwait(false)) return;
         if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await SettleAsync(result, stepOf).ConfigureAwait(false);
-        if (StoppedSince(stepOf))
+        var stopped = StoppedSince(stepOf); // read first: a takeover asks for its pause and stops in one go
+        if (await HoldAfterAsync(result, stepOf).ConfigureAwait(false)) return; // said, or the user took over, while the screen came to rest
+        if (stopped || _hold.EndedSince(stepOf))
         {
             _pipeline.Escalation.ForgetAll();
+            NothingToPause();
             Print("  (Block 6b: stopped, so the next step is not asked for)");
             return;
         }
@@ -1795,30 +1929,127 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             // 17 Dec 2026: the rest of a plan used to vanish without a word when this threw.
             _pipeline.Escalation.ForgetAll();
+            NothingToPause();
             Print($"  ! Block 6b, next step: {e.GetType().Name}: {e.Message}");
             _log.Write(VoiceLog.ErrorEntry(result.UtteranceId, e));
             _bar?.Notice(result.UtteranceId, "Stopped: something went wrong before the next step.", warning: true);
             return;
         }
+        await SendNextAsync(next, result.UtteranceId, "next step", stepOf).ConfigureAwait(false);
+    }
+
+    /// <summary>What a plan does next: its line for the bar, then its steps.</summary>
+    private async Task SendNextAsync(PlanNext next, int utteranceId, string what, int stepOf)
+    {
         if (next.Notice is { } notice)
         {
             Print($"  Block 6b: {notice}");
-            _bar?.Notice(result.UtteranceId, notice, warning: true);
+            _bar?.Notice(utteranceId, notice, warning: true);
         }
         else if (next.Say is { Key: SayKeys.PlanDone } done && BarFeed.Notice(done) is { } said)
         {
             Print($"  Block 6b: {said}"); // Phase 4
-            if (said == BarFeed.LastClickChangedNothing) _bar?.Notice(result.UtteranceId, said);
+            if (said == BarFeed.LastClickChangedNothing) _bar?.Notice(utteranceId, said);
         }
-        await SendStepsAsync(next.Intents, "next step", stepOf).ConfigureAwait(false);
+        await SendStepsAsync(next.Intents, what, stepOf).ConfigureAwait(false);
+        NothingToPause();
     }
+
+    // ---- "pause" and "continue" for a running plan (act.pause_plans, 23 Dec 2026) --------------
+
+    /// <summary>How long a paused plan waits for "continue": later than this the screen it was made for is long gone.</summary>
+    private static readonly TimeSpan PausedFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>A pause was asked for: the plan is held after this step's result instead of going on. False: it goes on.</summary>
+    private async Task<bool> HoldAfterAsync(ActionResult result, int generation) =>
+        SayPaused(result.UtteranceId, await _hold.AfterAsync(result, generation).ConfigureAwait(false));
+
+    /// <summary>A pause was asked for: this step of a plan is held instead of sent. False: send it.</summary>
+    private async Task<bool> HoldUnsentAsync(Intent intent, int generation) =>
+        SayPaused(intent.UtteranceId, await _hold.BeforeAsync(intent, generation).ConfigureAwait(false));
+
+    /// <summary>
+    /// A new request with more than one step takes the paused plan's place; a single command leaves it for "continue".
+    /// Asked before every step: of a plan that starts early the second step is the first that tells.
+    /// </summary>
+    private void NewPlanStarts(Intent intent)
+    {
+        if (_pipeline.Escalation.IsLong(intent.IntentId) && _pipeline.Escalation.DropPaused()) Print("  (the paused plan is dropped: this is a new one)");
+    }
+
+    /// <summary>True: the plan was held, and the bar says so.</summary>
+    private bool SayPaused(int utteranceId, PauseBy by)
+    {
+        if (by == PauseBy.Nobody) return false;
+        var at = _pipeline.Escalation.Paused;
+        Print($"  (Block 6b: paused{(at is null ? "" : $" before step {at.Step} of {at.Of}")}; \"continue\" goes on with it)");
+        _bar?.Notice(utteranceId, _restNotDone ? BarFeed.PausedRestNotDone : by == PauseBy.TakenOver ? BarFeed.PausedByYou : BarFeed.Paused, hold: TimeSpan.FromSeconds(8));
+        _restNotDone = false;
+        return true;
+    }
+
+    /// <summary>A pause that found no plan to hold is over, so it does not hold a later one.</summary>
+    private void NothingToPause() => _hold.ClearIfIdle(asking: _bus.Pending is not null);
+
+    /// <summary>The paused plan, unless it has waited too long: then it is dropped.</summary>
+    private PausedPlan? PausedPlanNow()
+    {
+        if (_pipeline.Escalation.Paused is not { } paused) return null;
+        if (_clock.NowMs - paused.AtMs <= PausedFor.TotalMilliseconds) return paused;
+        _pipeline.Escalation.DropPaused();
+        Print($"  (the plan paused more than {PausedFor.Minutes} minutes ago is dropped)");
+        return null;
+    }
+
+    /// <summary>"continue": the screen as it is now, then the paused plan's next step on it.</summary>
+    private async Task GoOnWithPlanAsync(int heardIn)
+    {
+        using var watching = _takeover?.Arm();
+        _hold.Clear();
+        var utteranceId = _pipeline.Escalation.Paused?.UtteranceId ?? Volatile.Read(ref _lastUtteranceId);
+        PlanNext next;
+        using (_understanding.Enter())
+        {
+            var snapshot = CaptureSafely();
+            Prepare(snapshot);
+            var last = snapshot;
+            next = await _pipeline.ResumePlanAsync(snapshot, default, _ =>
+            {
+                var again = CaptureSafely();
+                Prepare(again);
+                last = again;
+                return Task.FromResult(again);
+            }).ConfigureAwait(false);
+            if (next.Stop is { } stop) _log.Write(VoiceLog.StopEntry(utteranceId, stop, last));
+        }
+        await SendNextAsync(next, utteranceId, "going on", heardIn).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// "pause" (or "hold on", "wait") said alone while a plan runs or is worked out, and no question waits: taken at once,
+    /// not behind the step that runs. As sure as a yes has to be, since nothing is lost by it.
+    /// </summary>
+    public static bool PausesAtOnce(SpeechResult speech, bool planning, bool asking, VoiceOptions options) =>
+        planning && !asking && IsPauseWords(speech.Text) && options.TakesYes(speech.Activation, speech.Confidence);
+
+    /// <summary>Words that pause a running plan, said alone. With no plan they mean what they always did ("pause" is the music's).</summary>
+    public static bool IsPauseWords(string text) => TextNorm.Simplify(text) is "pause" or "pause that" or "pause it" or "hold on" or "wait" or "wait a minute" or "wait a second";
+
+    /// <summary>Words that go on with a paused plan, said alone. With none paused they mean what they always did.</summary>
+    public static bool IsContinueWords(string text) => TextNorm.Simplify(text) is "continue" or "carry on" or "keep going" or "go on" or "resume";
 
     /// <summary>Sends a plan's next intents through Block 8, one at a time, never onto this console.</summary>
     private async Task SendStepsAsync(IReadOnlyList<Intent> intents, string what, int stepOf)
     {
         foreach (var intent in intents)
         {
-            if (StoppedSince(stepOf))
+            var stopped = StoppedSince(stepOf); // read first: a takeover asks for its pause and stops in one go
+            if (await HoldUnsentAsync(intent, stepOf).ConfigureAwait(false))
+            {
+                _pipeline.NotSent(intent.IntentId);
+                return;
+            }
+            if (stopped || _hold.EndedSince(stepOf))
             {
                 _pipeline.Escalation.ForgetAll();
                 _pipeline.NotSent(intent.IntentId);
@@ -1846,6 +2077,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 _pipeline.NotSent(intent.IntentId);
                 return;
             }
+            NewPlanStarts(intent);
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try
@@ -1864,7 +2096,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>
     /// "yes" / "no" (and close forms) while Block 9 waits for an answer; null for anything else.
     /// A word said twice counts once ("yeah yeah", "no no": both timed out before, 2026-12-10).
-    /// "wait" is a no: it only cancels.
+    /// "wait" and "hold on" are a no: they only cancel.
     /// </summary>
     public static bool? YesOrNo(string text)
     {
@@ -1874,7 +2106,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             "yes" or "yeah" or "yep" or "yes please" or "confirm" or "do it" => true,
             "no" or "nope" or "nah" or "no thanks" or "cancel" or "cancel that" or "no cancel" or "don t" or "dont"
-                or "no dont" or "dont do it" or "do not" or "wait" or "no wait" => false,
+                or "no dont" or "dont do it" or "do not" or "wait" or "no wait"
+                or "hold on" or "wait a minute" or "wait a second" => false,
             _ => null,
         };
     }
@@ -1956,7 +2189,11 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private void NotRun(IEnumerable<Intent> intents, string why)
     {
         var dropped = intents.ToList();
-        foreach (var intent in dropped) _pipeline.NotSent(intent.IntentId);
+        foreach (var intent in dropped)
+        {
+            _pipeline.Forget(intent.IntentId); // a plan among them would still count as running
+            _pipeline.NotSent(intent.IntentId);
+        }
         Print($"  (not run, {why}: {string.Join(", ", dropped.Select(i => ContractEnum.ToWire(i.Action)))})");
     }
 
@@ -1979,8 +2216,17 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             // The yes, and the step it answered, came after the words: a new window gets a moment to draw.
             await Task.Delay(SettleBeforeNextRound).ConfigureAwait(false);
+            var stopped = StoppedSince(held.Generation); // read first: a takeover asks for its pause and stops in one go
+            if (await HoldUnsentAsync(held.Intents[i], held.Generation).ConfigureAwait(false))
+            {
+                _pipeline.NotSent(held.Intents[i].IntentId);
+                if (i + 1 >= held.Intents.Count) return;
+                NotRun(held.Intents.Skip(i + 1), "the plan before it was paused");
+                _bar?.Notice(held.Intents[i].UtteranceId, BarFeed.PausedRestNotDone, hold: TimeSpan.FromSeconds(8));
+                return;
+            }
             // 17 Dec 2026 (review): a stop or a takeover since the words were heard drops what waited.
-            if (StoppedSince(held.Generation))
+            if (stopped || _hold.EndedSince(held.Generation))
             {
                 NotRun(held.Intents.Skip(i), "stopped since");
                 return;
@@ -1992,14 +2238,17 @@ public sealed partial class VoiceSession : IAsyncDisposable
             if (ActsOnForeground(intent.Action) && OnOwnConsole() is not null)
             {
                 Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
+                _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
             if (NotInPractice(intent) is not null)
             {
+                _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
+            NewPlanStarts(intent);
             Interlocked.Increment(ref _acting);
             ActionResult result;
             try

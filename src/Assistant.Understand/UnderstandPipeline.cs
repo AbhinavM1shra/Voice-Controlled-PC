@@ -355,6 +355,30 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             return screen;
         });
         var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct, observed, unchanged).ConfigureAwait(false);
+        return Follow(next, screen, result.UtteranceId);
+    }
+
+    /// <summary>
+    /// act.pause_plans (23 Dec 2026): "continue": the paused plan goes on from where it was held, on the screen as it is
+    /// now (see <see cref="SlmEscalation.ResumeAsync"/>).
+    /// </summary>
+    public async Task<PlanNext> ResumePlanAsync(ScreenSnapshot screen, CancellationToken ct = default, Func<CancellationToken, Task<ScreenSnapshot>>? recapture = null)
+    {
+        State.Observe(screen);
+        var utteranceId = Escalation.Paused?.UtteranceId;
+        var observed = recapture is null ? null : new Func<CancellationToken, Task<ScreenSnapshot>>(async c =>
+        {
+            screen = await recapture(c).ConfigureAwait(false);
+            State.Observe(screen);
+            return screen;
+        });
+        var next = await Escalation.ResumeAsync(screen, State, _clock, _intentIds.Next, ct, observed).ConfigureAwait(false);
+        return Follow(next, screen, utteranceId);
+    }
+
+    /// <summary>Part 2's own state follows what a plan does next.</summary>
+    private PlanNext Follow(PlanNext next, ScreenSnapshot screen, int? utteranceId)
+    {
         if (_config.Dictation.IsOff && next.Intents.Any(Types))
         {
             foreach (var typed in next.Intents) Escalation.Forget(typed.IntentId);
@@ -366,7 +390,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             State.Apply(intent, screen);
             Changed(intent, before);
         }
-        if (next.Intents.Count == 0 && next.Notice is not null) State.SaidFailed(result.UtteranceId);
+        if (next.Intents.Count == 0 && next.Notice is not null && utteranceId is { } id) State.SaidFailed(id);
         return next;
     }
 

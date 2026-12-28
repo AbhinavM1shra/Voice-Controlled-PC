@@ -204,6 +204,23 @@ public sealed partial class BarFeed(AppClock clock)
     /// <summary>23 Dec 2026: the same for one click asked for by name or number.</summary>
     public static string ClickChangedNothing(string? name) => $"Clicked {(string.IsNullOrWhiteSpace(name) ? "it" : Shorten(name))}, but no change was seen on the screen.";
 
+    /// <summary>23 Dec 2026 (act.pause_plans): "pause" was heard while a step runs.</summary>
+    public const string Pausing = "Pausing after this step.";
+
+    // "Paused" alone is what our bar says when it doesn't listen ("Say “wake up”"), so these say what is paused.
+
+    /// <summary>The plan is held.</summary>
+    public const string Paused = "Your request is paused. Say “continue” to carry on.";
+
+    /// <summary>The user took the mouse or keyboard while a plan ran.</summary>
+    public const string PausedByYou = "Your request is paused: you took control. Say “continue” to carry on.";
+
+    /// <summary>The plan is held, and more was said after it in the same breath: that is not kept.</summary>
+    public const string PausedRestNotDone = "Your request is paused. Say “continue” to carry on. What you said after it was not done.";
+
+    /// <summary>"continue" was heard.</summary>
+    public static string GoingOn(int step, int of) => $"Carrying on at step {step} of {of}.";
+
     /// <summary>The bar's short wording for a step: "Open Notepad", "Click Send", "Type “hello there”".</summary>
     public static string Title(Intent intent)
     {

@@ -149,6 +149,15 @@ public class BarTableTests
         Assert.Equal("Stop", BarTable.Look(acting, Facts with { Heard = "scroll down", IsLong = true }).Button!.Words);
     }
 
+    /// <summary>28 Dec 2026: "Paused" is for when it doesn't listen; a request that waits for "continue" is something else.</summary>
+    [Fact]
+    public void A_paused_request_is_told_from_paused_listening()
+    {
+        var look = BarTable.Look(Ready with { Hint = new(NoticeKind.Info, Voice.BarFeed.Paused) }, Facts with { HintIsNews = true });
+        Assert.Equal(("Your request is paused", "Say “continue” to carry on"), (look.Title, look.Small));
+        Assert.Equal("Your request is paused: you took control", BarTable.Look(Ready with { Hint = new(NoticeKind.Warning, Voice.BarFeed.PausedByYou) }, Facts with { HintIsNews = true }).Title);
+    }
+
     [Fact]
     public void His_hints_are_shown_while_they_are_the_newest()
     {
