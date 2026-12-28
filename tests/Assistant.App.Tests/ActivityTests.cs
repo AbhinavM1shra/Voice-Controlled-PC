@@ -246,7 +246,7 @@ public sealed class ActivityTests : IDisposable
         list.Put(new ActivityEntry(id, new DateTimeOffset(DateTime.Today.AddDays(-days).AddMinutes(1)), did, heard, Text: text));
 
     // As a click, the space bar and "click keep this list" do it.
-    internal static void Toggle(CheckBox box)
+    internal static void Toggle(System.Windows.Controls.Primitives.ToggleButton box)
     {
         ((System.Windows.Automation.Provider.IToggleProvider)System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(box).GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)).Toggle();
         Stage.Wait();

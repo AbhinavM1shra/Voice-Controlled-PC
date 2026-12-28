@@ -225,10 +225,35 @@ public sealed class RealSetUpTests : IDisposable
         files.Activity.Dispose();
     }
 
+    /// <summary>28 Dec 2026: the card is chosen already, and one click took it away. For three days longer requests were off, and nobody noticed.</summary>
+    [Fact]
+    public void Taking_away_the_card_for_longer_requests_asks_first() => SetUp((view, model, voice) =>
+    {
+        const string Question = "Turn off longer requests?";
+        model.Show("set-up/04-checking-your-pc");
+        At(model, "05-pc-check-done");
+        Click(Called(view, "Choose features"));
+        At(model, "06-choose-features");
+        Stage.Wait();
+        var card = Look.All<System.Windows.Controls.Primitives.ToggleButton>(view).Single(b => b.IsVisible && NameOf(b)?.StartsWith("Longer requests", StringComparison.Ordinal) == true);
+        var saved = voice.Shown!.LongerRequests;
+        Assert.Equal((true, true), (card.IsChecked, saved.IsOn));
+        ActivityTests.Asked(Question, "Cancel", () => ActivityTests.Toggle(card));
+        Assert.Equal((true, true), (card.IsChecked, saved.IsOn));
+        ActivityTests.Asked(Question, "Turn them off", () => ActivityTests.Toggle(card));
+        Assert.Equal((false, false), (card.IsChecked, saved.IsOn));
+        Assert.Equal("Off: only short commands will work", model.LongerRequestsHelp);
+        ActivityTests.Toggle(card); // that takes nothing away, so it doesn't ask
+        Assert.Equal((true, true), (card.IsChecked, saved.IsOn));
+        // The main window is still open behind set-up, and has the same switch.
+        saved.IsOn = false;
+        Assert.False(card.IsChecked);
+    }, Parts(Good));
+
     [Fact]
     public void Closed_in_the_middle_it_goes_on_at_the_same_page()
     {
-        SetUp((view, model, _) =>
+        SetUp((view, model, voice) =>
         {
             Enter(view, model, "03-create-your-profile");
             Type(view, "Your name", "Asha");
@@ -237,7 +262,7 @@ public sealed class RealSetUpTests : IDisposable
             Enter(view, model, "05-pc-check-done");
             Click(Called(view, "Choose features"));
             At(model, "06-choose-features");
-            model.LongerRequests.IsOn = false;
+            voice.Shown!.LongerRequests.IsOn = false; // the card itself asks first
             Enter(view, model, "07-installing");
             Enter(view, model, "08-your-privacy");
             model.KeepActivity.IsOn = true;
@@ -342,7 +367,7 @@ public sealed class RealSetUpTests : IDisposable
         At(model, "06-choose-features");
         Stage.Wait();
         Assert.Contains("“Tell Rahul I’m running late” in one go", Shown(view));
-        model.LongerRequests.IsOn = false;
+        voice.Shown!.LongerRequests.IsOn = false; // the card itself asks first
         Stage.Wait();
         Assert.Contains("Off: only short commands will work", Shown(view));
         Assert.Equal((false, "set-up/06-choose-features"), (voice.Used[^1].LongerRequests, voice.ChangedBy[^1]));

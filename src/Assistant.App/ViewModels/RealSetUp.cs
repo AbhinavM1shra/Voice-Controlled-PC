@@ -47,7 +47,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
     private SignIn _signIn;
     private PcLook? _pc;
     private Permissions _allows = new(Permission.Unknown, Permission.Unknown);
-    private readonly Switch _stay, _keeps;
+    private readonly Switch _stay, _keeps, _longer;
 
     /// <param name="app">For the few things on its pages that only the pretend data has.</param>
     public RealSetUp(PretendApp app, IVoice voice, LiveSettings live, SetUpFor why) : base(app)
@@ -60,11 +60,17 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         {
             if (e.PropertyName == nameof(Switch.IsOn)) OnKeeps();
         };
+        _longer = new Switch(Settings.LongerRequests.IsOn);
+        _longer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Switch.IsOn)) OnLonger();
+        };
         _practice = voice.Practise(this);
         voice.Changed += OnVoice;
         // The settings stay when this window goes, so Close takes these away again.
         foreach (var setting in Followed) setting.PropertyChanged += OnSetting;
         Settings.KeepActivity.PropertyChanged += OnKeepChanged;
+        Settings.LongerRequests.PropertyChanged += OnLongerChanged;
 
         AddWord = new RelayCommand(() => _ = AddWordAsync());
         EnterWord = new RelayCommand(() => _ = AddWordAsync(), () => NewWord.Trim().Length > 0);
@@ -159,6 +165,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         _voice.YourWords.Changed -= OnWords;
         foreach (var setting in Followed) setting.PropertyChanged -= OnSetting;
         Settings.KeepActivity.PropertyChanged -= OnKeepChanged;
+        Settings.LongerRequests.PropertyChanged -= OnLongerChanged;
         Settings.ChangedAt = ConnectedSettings.InSettings;
     }
 
@@ -550,10 +557,29 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         new("Icon.Mic", "Microphone", Found(pc.Microphones), pc.Microphones > 0, pc.Microphones == 0), new("Icon.Camera", "Camera", Found(pc.Cameras), pc.Cameras > 0),
     ];
 
-    public override Switch LongerRequests => Settings.LongerRequests;
+    /// <summary>
+    /// The card. It is chosen already, and one click takes it away: on 24 Dec 2026 that most likely turned longer requests off for three days, and nobody
+    /// noticed. So the setting follows it only after a question.
+    /// </summary>
+    public override Switch LongerRequests => _longer;
+
+    private void OnLonger()
+    {
+        if (_longer.IsOn) Settings.LongerRequests.IsOn = true;
+        // Outside of this event, because it opens a window that asks.
+        else if (Settings.LongerRequests.IsOn) _window.BeginInvoke(() =>
+        {
+            if (_longer.IsOn || !Settings.LongerRequests.IsOn) return; // chosen again meanwhile, or turned off elsewhere
+            if (Inside() is { } from && AskView.Ask(from, "Turn off longer requests?", "Then only short commands work. You can turn them on again in Features.", "Turn them off")) Settings.LongerRequests.IsOn = false;
+            else _longer.IsOn = true;
+        });
+    }
+
+    // It can also be changed in the main window, by the PC check and on the pages about too little space or a slow PC, where it is a choice of its own.
+    private void OnLongerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => _longer.IsOn = Settings.LongerRequests.IsOn;
 
     // The card has a tick when it is chosen, and one click more takes it away: then it says what that means.
-    public override string LongerRequestsHelp => LongerRequests.IsOn ? base.LongerRequestsHelp : "Off: only short commands will work";
+    public override string LongerRequestsHelp => Settings.LongerRequests.IsOn ? base.LongerRequestsHelp : "Off: only short commands will work";
 
     public override Switch FaceAndHands => Settings.FaceAndHands;
 
@@ -591,7 +617,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         {
             if (_pc is not { } pc) yield break;
             yield return ("Talking and typing", pc.Talking);
-            if (LongerRequests.IsOn && CanLongerRequests) yield return ("Longer requests", pc.LongerRequests);
+            if (Settings.LongerRequests.IsOn && CanLongerRequests) yield return ("Longer requests", pc.LongerRequests);
             if (FaceAndHands.IsOn && CanFaceAndHands) yield return ("Face and hands", pc.FaceAndHands);
         }
     }
@@ -628,7 +654,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
             foreach (var model in missing.Where(m => models.Of(m).Getting is { State: GetState.NoSpace })) models.Get(model, alsoMetered: false);
             return to;
         }
-        if (_pc is { } pc && (pc.Talking.OnlySpace || LongerRequests.IsOn && pc.LongerRequests.OnlySpace)) return Problems + "04-not-enough-space";
+        if (_pc is { } pc && (pc.Talking.OnlySpace || Settings.LongerRequests.IsOn && pc.LongerRequests.OnlySpace)) return Problems + "04-not-enough-space";
         var metered = false;
         if (Inside() is { } from)
         {
@@ -701,7 +727,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
         }
         else if (Space.Options[2].IsSelected)
         {
-            LongerRequests.IsOn = false;
+            Settings.LongerRequests.IsOn = false;
             RememberWishes();
         }
         else _smaller = true;
@@ -730,7 +756,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 
     private void ChooseForSlow()
     {
-        if (Slow.Options[2].IsSelected) LongerRequests.IsOn = false;
+        if (Slow.Options[2].IsSelected) Settings.LongerRequests.IsOn = false;
         else if (Slow.Options[0].IsSelected && _voice.Models is { CanDownload: true } models) models.SwitchTo(ModelOf.LongerRequestsSmaller);
     }
 
@@ -746,7 +772,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
     {
         if (!CanLongerRequests) Settings.LongerRequests.IsOn = false;
         if (!CanFaceAndHands) Settings.FaceAndHands.IsOn = false;
-        _parts.Progress.Want([.. ((bool On, string Name)[])[(LongerRequests.IsOn, "longerRequests"), (FaceAndHands.IsOn, "faceAndHands")] is var all ? all.Where(w => w.On).Select(w => w.Name) : []]);
+        _parts.Progress.Want([.. ((bool On, string Name)[])[(Settings.LongerRequests.IsOn, "longerRequests"), (FaceAndHands.IsOn, "faceAndHands")] is var all ? all.Where(w => w.On).Select(w => w.Name) : []]);
     }
 
     // The one with the bar is not in the list, too.
