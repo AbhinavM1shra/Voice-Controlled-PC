@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -124,6 +125,22 @@ internal sealed class BarStage : IAsyncDisposable
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         return 0;
     });
+
+    /// <summary>An error on the bar's thread. Done when another bar has taken its place, or none: before that, a second error would still go to the first one.</summary>
+    public static async Task BreakAsync(StatusBar bar)
+    {
+        var broken = Running(bar);
+        _ = broken!.Ask(c => c.View.Dispatcher.BeginInvoke(new Action(() => throw new InvalidOperationException("broken"))));
+        await Until(() => Running(bar) != broken);
+
+        // Under the bar's own lock: while it changes over there is none for a moment.
+        static BarThread? Running(StatusBar bar)
+        {
+            lock ((Lock)Hidden(bar, "_gate")!) return (BarThread?)Hidden(bar, "_thread");
+        }
+
+        static object? Hidden(StatusBar bar, string name) => typeof(StatusBar).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(bar);
+    }
 
     private void Ask(string what)
     {

@@ -49,6 +49,7 @@ public sealed class ReportTests : IDisposable
         var errors = new ErrorList(_folder);
         errors.Add("in a window", Thrown($"my secret words in C:\\Users\\{Environment.UserName}\\private"));
         errors.Add($"started for {Environment.UserName} on {Environment.MachineName} in {Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)}\\x");
+        await errors.Saved; // before the folder goes
         var to = Path.Combine(_folder, "report.zip");
         Assert.Null(await ReportFile.SaveAsync(to, "Voice control 1.0.0", Pc, settings, errors));
         var report = Read(to);

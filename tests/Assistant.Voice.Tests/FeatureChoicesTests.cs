@@ -101,6 +101,7 @@ public sealed class FeatureChoicesTests : IDisposable
         Assert.Equal(IntentAction.ListStart, (await Say(new UnderstandPipeline(Data, new SystemClock(), phrases: phrases), "make new number list")).Action);
         Assert.Equal(IntentKind.None, (await Say(new UnderstandPipeline(new FeatureChoices(ListsByVoice: false).In(Data), new SystemClock(), phrases: phrases), "make new number list")).Kind);
         Assert.Single(phrases.Load());
+        await phrases.Saved; // before the folder goes
     }
 
     [Fact]

@@ -229,12 +229,9 @@ public class OwnBarTests
     {
         await using var stage = new BarStage();
         stage.Connect();
-        for (var i = 1; i <= StatusBar.Tries + 1; i++)
-        {
-            _ = stage.See(c => c.View.Dispatcher.BeginInvoke(new Action(() => throw new InvalidOperationException("broken"))));
-            await BarStage.Until(() => stage.Asked.Count(a => a == "The bar had an error") == i);
-        }
+        for (var i = 0; i <= StatusBar.Tries; i++) await BarStage.BreakAsync(stage.Bar);
         await BarStage.Until(() => stage.Asked.Contains("failed"));
+        Assert.Equal(StatusBar.Tries + 1, stage.Asked.Count(a => a == "The bar had an error"));
         Assert.False(stage.Bar.IsShown);
         stage.Hold(true); // nobody is there, and nothing goes wrong
         stage.Bar.Show(true);
