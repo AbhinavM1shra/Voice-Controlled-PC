@@ -1,5 +1,9 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Assistant.Act.Execution;
 using Assistant.Act.Platform.Windows;
 using Assistant.Contracts;
+using FlaUI.Core.Tools;
 using Seen = Assistant.Act.Platform.Windows.ScreenReading.SeenControl;
 
 namespace Assistant.Act.Tests;
@@ -103,4 +107,32 @@ public class ScreenReadingTests
     [InlineData("Artist - Song", "Spotify", "Artist - Song")]
     public void A_short_title_leaves_out_the_apps_name(string title, string app, string expected) =>
         Assert.Equal(expected, ScreenReading.ShortTitle(title, app));
+
+    /// <summary>E_UNEXPECTED as FlaUI hands it on: a Win32Exception, thrown in Com.Call (the log of 28 Dec 2026, 15:38:50).</summary>
+    private static int AppFails() => Com.Call<int>(() => throw new COMException("", unchecked((int)0x8000FFFF)));
+
+    [Fact]
+    public void An_apps_own_failure_while_it_is_read_is_a_screen_that_changed_so_it_is_read_again()
+    {
+        Assert.Throws<Win32Exception>(() => AppFails());
+        var e = Assert.Throws<ActException>(() => ScreenReading.Whole(AppFails));
+        Assert.Equal(ActionErrors.TargetGone, e.Error);
+        Assert.IsType<Win32Exception>(e.InnerException);
+    }
+
+    [Fact]
+    public void A_read_that_works_or_fails_in_another_way_is_left_as_it_is()
+    {
+        Assert.Equal(5, ScreenReading.Whole(() => 5));
+        Assert.Throws<InvalidCastException>(() => ScreenReading.Whole<int>(() => throw new InvalidCastException()));
+        var gone = ActException.NotResponding("");
+        Assert.Same(gone, Assert.Throws<ActException>(() => ScreenReading.Whole<int>(() => throw gone)));
+    }
+
+    [Fact]
+    public void An_apps_own_failure_at_the_text_before_the_caret_only_means_no_text()
+    {
+        Assert.True(ScreenReading.NoTextToGive(Assert.Throws<Win32Exception>(() => AppFails())));
+        Assert.False(ScreenReading.NoTextToGive(new InvalidCastException()));
+    }
 }

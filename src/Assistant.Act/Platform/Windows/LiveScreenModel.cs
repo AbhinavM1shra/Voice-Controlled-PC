@@ -62,7 +62,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
         var title = top.FirstOrDefault(w => w.Handle == handle)?.Title ?? "";
         var app = new FocusedApp(exe, OwnName(processId) ?? ScreenReading.AppName(processName, description, title), title);
 
-        var read = platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20));
+        var read = ScreenReading.Whole(() => platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20)));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
             ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword) { TextBefore = f.TextBefore }
             : null;
@@ -233,7 +233,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             if (string.IsNullOrEmpty(value)) return null;
             return value.Length <= TextBeforeChars ? value : value[^TextBeforeChars..];
         }
-        catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException or ArgumentException or TimeoutException)
+        catch (Exception e) when (ScreenReading.NoTextToGive(e))
         {
             return null;
         }
@@ -607,6 +607,26 @@ public static class ScreenReading
     /// <param name="State">Phase 3 (detailed reads only): checked, unchecked, value=..., expanded, collapsed, selected.</param>
     public sealed record SeenControl(string Name, string ControlType, string AutomationId, int[] Rect, IReadOnlyList<ControlPattern> Patterns, bool Enabled, bool Offscreen,
         string? Landmark = null, string? State = null, int Parent = -1);
+
+    /// <summary>
+    /// One read of the screen. FlaUI makes a Win32Exception of some of an app's own failures (E_UNEXPECTED, while a page loads): that is the screen changing
+    /// while it was read, as when an element has gone, so whoever asked reads it once more. It used to end the command (28 Dec 2026).
+    /// </summary>
+    public static T Whole<T>(Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Win32Exception e)
+        {
+            throw Execution.ActException.TargetGone("the window could not be read", e);
+        }
+    }
+
+    /// <summary>An app that can't give the text before the caret says so in many ways; none of them is a failed read of the screen.</summary>
+    public static bool NoTextToGive(Exception e) =>
+        e is COMException or Win32Exception or InvalidOperationException or NotSupportedException or ArgumentException or TimeoutException;
 
     public static ScreenSnapshot Empty(int snapshotId, long tMs) => new()
     {
