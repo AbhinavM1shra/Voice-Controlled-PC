@@ -803,3 +803,25 @@ a `value` or a change upwards does, as before. Settings `gesture.hands.volume`, 
 - `undo` in a text takes back only what Block 10 did last there: text it typed (`deleted.dictation`), or anything else
   with Ctrl+Z when the text around the cursor is still as Block 10 left it (`undo.done`). Where no text can be, as in a
   list of files, it is Ctrl+Z as before.
+
+## Same-named controls and clicks that change nothing (23 Dec 2026)
+
+Abhinav's (9509e96), taken over on 28 Dec 2026 without the listing of same-named controls: here that is ours of 25 Dec.
+
+- **`clarify` args.options** can hold more than two: every control with a name the question offers. When they all
+  share one name the question reads "Which Delete? There are 5: say a number."
+- **`action.result.verified`** of a click is also true when the window's picture changed (`act.check_picture`),
+  not only when the window or the focus did.
+- **`plan.done`** has an optional **`unchanged: true`**: the last step was a click and nothing on the screen changed.
+
+## Plans: the right field, a web search in one step, pause and continue (23 Dec 2026)
+
+- **`type_text` args.into** `{name, control_type, rect, alone}` (optional; understand.yaml `act.check_field`): the text
+  field the plan clicked before it. Block 10 types only when that field has the cursor. New error
+  **`field_not_focused`** (failed): something else has it, and nothing was typed. Dictation never carries it.
+- **`open` args.web** `{web, new_tab, app?}` (optional; `act.one_step_search`): the browser, a new tab (or Ctrl+L), the
+  words and Enter in one intent. New say key **`web.searched`** `{text}`. `args.plan_together` is how many steps of the
+  plan the intent does. Fails with `field_not_focused` when the address bar does not take the cursor; Part 2 then sends the
+  plan's own steps one by one.
+- **Pause** (`act.pause_plans`): no message changed. "pause" and taking the mouse keep the rest of a plan; "continue" sends
+  its next step with a new intent_id, after a `switch_app` (args.plan_going_back) when another app is in front.
