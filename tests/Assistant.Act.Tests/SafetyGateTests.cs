@@ -257,8 +257,8 @@ public class ExactPhraseGateTests
     [InlineData(0.55, GateDecision.Run)]
     [InlineData(0.50, GateDecision.Run)]
     [InlineData(0.40, GateDecision.Ask)]
-    [InlineData(0.30, GateDecision.Ask)]
-    [InlineData(0.29, GateDecision.Drop)]
+    [InlineData(0.10, GateDecision.Ask)]
+    [InlineData(0.09, GateDecision.Drop)]
     public void An_exact_phrase_has_lower_bands(double confidence, GateDecision expected)
     {
         Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Scroll, confidence, null, Exact())));
@@ -285,8 +285,8 @@ public class ExactPhraseGateTests
     [InlineData(0.99, GateDecision.Ask)]
     [InlineData(0.60, GateDecision.Ask)]
     [InlineData(0.55, GateDecision.Ask)]
-    [InlineData(0.30, GateDecision.Ask)]
-    [InlineData(0.29, GateDecision.Drop)]
+    [InlineData(0.10, GateDecision.Ask)]
+    [InlineData(0.09, GateDecision.Drop)]
     public void A_risky_exact_phrase_always_asks(double confidence, GateDecision expected)
     {
         Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Invoke, confidence, Intents.Send, Exact())));
@@ -312,10 +312,27 @@ public class ExactPhraseGateTests
     }
 
     [Fact]
-    public void Exact_phrase_bands_default_to_050_and_030()
+    public void Exact_phrase_bands_default_to_050_and_010()
     {
         var options = new SafetyOptions();
         Assert.Equal(0.50, options.RunExactPhrasesAt);
-        Assert.Equal(0.30, options.ExactAskAt);
+        Assert.Equal(0.10, options.ExactAskAt);
+    }
+
+    /// <summary>28 Dec 2026: "press control s" was heard right at 0.38 and dropped. It is asked about, and runs no sooner than before.</summary>
+    [Theory]
+    [InlineData(0.09, true, GateDecision.Drop)]
+    [InlineData(0.38, true, GateDecision.Ask)]
+    [InlineData(0.38, false, GateDecision.Drop)]
+    [InlineData(0.70, true, GateDecision.Ask)]
+    [InlineData(0.90, true, GateDecision.Run)]
+    public void Keys_said_word_for_word_are_asked_about_below_the_usual_bar(double confidence, bool exact, GateDecision expected)
+    {
+        var args = new JsonObject { ["keys"] = new JsonArray("ctrl", "s") };
+        if (exact) args[SafetyGate.ExactKeysArg] = true;
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.PressKeys, confidence, null, args)));
+        args = (JsonObject)args.DeepClone();
+        args["source"] = "slm"; // a plan's keys are the model's, and not what was said
+        if (confidence < 0.6) Assert.Equal(GateDecision.Drop, Gate.Decide(Intents.Command(IntentAction.PressKeys, confidence, null, args)));
     }
 }

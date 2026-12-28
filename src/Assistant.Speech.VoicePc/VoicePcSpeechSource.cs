@@ -49,6 +49,12 @@ public sealed record VoicePcOptions
     /// </summary>
     public bool LiveCaptions { get; init; }
 
+    /// <summary>
+    /// The final recogniser, by its name in <see cref="ModelCatalog"/> (understand.yaml speech.model). When it isn't on this PC, or not whole,
+    /// Parakeet TDT v2 is used, and the notes say so.
+    /// </summary>
+    public string Model { get; init; } = ModelCatalog.ParakeetTdtV2Int8.Name;
+
     /// <summary>Check every Parakeet file against its pinned SHA-256 before loading (about a second).</summary>
     public bool VerifyModels { get; init; } = true;
 
@@ -235,6 +241,9 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     /// <summary>App time on his clock (his events' Time); Block 11's feed uses the same one.</summary>
     public AppClock Clock => _clock;
 
+    /// <summary>The recogniser that was loaded can make a confident "Yeah." of a noise (<see cref="ModelSpec.HearsYeahInNoise"/>).</summary>
+    public bool HearsYeahInNoise => ModelCatalog.Find(_final.Name)?.HearsYeahInNoise == true;
+
     /// <summary>The screen's hotwords (control names, command phrases for the mode), replaced per snapshot.</summary>
     public MutableHotwordSource ScreenHotwords { get; }
 
@@ -337,15 +346,40 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             : throw new FileNotFoundException($"{path} not found. Run scripts\\get-models.ps1 -NoLive, or pass --models <folder>.");
     }
 
+    /// <summary>The files of the model that was asked for, else those of Parakeet TDT v2; throws when that is missing, too.</summary>
+    internal static ModelFiles Chosen(VoicePcOptions options, string modelsDir, List<string> notes)
+    {
+        var usual = ModelCatalog.ParakeetTdtV2Int8;
+        var wanted = ModelCatalog.Find(options.Model) is { Kind: ModelKind.NemoTransducer } known ? known
+            : throw new ArgumentException($"speech.model: \"{options.Model}\" is not one of {string.Join(", ", ModelCatalog.All.Where(m => m.Kind == ModelKind.NemoTransducer).Select(m => m.Name))}.");
+        if (wanted != usual)
+        {
+            try
+            {
+                return Whole(wanted);
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                notes.Add($"Block 3: {wanted.Name} can't be used ({e.Message}), so {usual.Name} is");
+            }
+        }
+        return Whole(usual);
+
+        ModelFiles Whole(ModelSpec spec)
+        {
+            var files = ModelFiles.Locate(spec, modelsDir) ?? throw new FileNotFoundException($"{spec.Name} not found in {modelsDir}. Run scripts\\get-models.ps1 -NoLive.");
+            files.EnsurePresent();
+            if (options.VerifyModels) files.VerifyHashes();
+            return files;
+        }
+    }
+
     /// <summary>Block 3's final recogniser with Block 4's checks around it; throws when the model is missing.</summary>
     internal static ISegmentRecognizer Recognizer(VoicePcOptions options, string modelsDir, List<string> notes)
     {
-        var parakeet = ModelFiles.Locate(ModelCatalog.ParakeetTdtV2Int8, modelsDir)
-            ?? throw new FileNotFoundException($"{ModelCatalog.ParakeetTdtV2Int8.Name} not found in {modelsDir}. Run scripts\\get-models.ps1 -NoLive.");
-        parakeet.EnsurePresent();
-        if (options.VerifyModels) parakeet.VerifyHashes();
+        var parakeet = Chosen(options, modelsDir, notes);
         ISegmentRecognizer final = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = parakeet, NumThreads = options.AsrThreads, EnableHotwords = true, MaxParallel = options.RecheckSideBySide ? 2 : 1 });
-        notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {ModelCatalog.ParakeetTdtV2Int8.Licence}");
+        notes.Add($"Block 3: {final.Name}, hotwords {(final.SupportsHotwords ? "on" : "off")}, {parakeet.Spec.Licence}");
         if (options.HotwordRecheckBelow is { } below && final.SupportsHotwords)
         {
             TimeSpan? sideBySide = options.RecheckSideBySide ? HotwordRecheck.DefaultSideBySideUpTo : null;

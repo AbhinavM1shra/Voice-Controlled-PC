@@ -39,6 +39,12 @@ public sealed record ModelSpec
     public required string Url { get; init; }
 
     public required string Licence { get; init; }
+
+    /// <summary>Silence the model needs after the speech, added to the audio before each decode. Without it, it drops the end of the last word.</summary>
+    public TimeSpan SilenceAfter { get; init; }
+
+    /// <summary>Noise can come out of it as a confident "Yeah.", so that is no answer to a question.</summary>
+    public bool HearsYeahInNoise { get; init; }
 }
 
 /// <summary>
@@ -73,6 +79,34 @@ public static class ModelCatalog
     };
 
     /// <summary>
+    /// Final pass, more accurate on short commands: NVIDIA Parakeet Unified English 0.6B, int8 export by sherpa-onnx
+    /// (non-streaming, 25 Dec 2026). On 71 commands in Krish's recordings of 14 Dec it got 64 right, v2 56 (28 Dec 2026,
+    /// docs/speech-model.md); with hotwords a clip takes about 0.65 s, against 0.2 s. No durations, so a word ends where the next one starts.
+    /// </summary>
+    public static readonly ModelSpec ParakeetUnifiedInt8 = new()
+    {
+        Name = "parakeet-unified-en-0.6b-int8",
+        Folder = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
+        Kind = ModelKind.NemoTransducer,
+        Encoder = "encoder.int8.onnx",
+        Decoder = "decoder.int8.onnx",
+        Joiner = "joiner.int8.onnx",
+        Tokens = "tokens.txt",
+        Files =
+        [
+            new("encoder.int8.onnx", 42573649, "8bc29bba33af21aabbfb181a1e256bf70af9e0865294653b6beb2623bb711e4c"),
+            new("encoder.int8.weights", 611491584, "f1cf4caab697aaa20988a590f8c85f9ad9f45858f5f80a5715e1aed758198523"),
+            new("decoder.int8.onnx", 7257753, "a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6"),
+            new("joiner.int8.onnx", 1735860, "869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a"),
+            new("tokens.txt", 8952, "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"),
+        ],
+        Url = "https://huggingface.co/csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming/resolve/8a99bd99ad2c56dae89215b4523bfa090521a173",
+        Licence = "NVIDIA Open Model License (NVIDIA parakeet-unified-en-0.6b; review before shipping)",
+        SilenceAfter = TimeSpan.FromMilliseconds(500),
+        HearsYeahInNoise = true,
+    };
+
+    /// <summary>
     /// Live captions: NVIDIA's cache-aware streaming FastConformer hybrid large, 80 ms look-ahead
     /// (stt_en_fastconformer_hybrid_large_streaming_80ms), transducer branch as exported by sherpa-onnx.
     /// Lowercase without punctuation, which is fine for captions. Licence: the NGC model card puts it
@@ -99,7 +133,7 @@ public static class ModelCatalog
         Licence = "NGC Terms of Use (NVIDIA stt_en_fastconformer_hybrid_large_streaming_80ms; review before shipping)",
     };
 
-    public static IReadOnlyList<ModelSpec> All { get; } = [ParakeetTdtV2Int8, FastConformerStreaming80ms];
+    public static IReadOnlyList<ModelSpec> All { get; } = [ParakeetTdtV2Int8, ParakeetUnifiedInt8, FastConformerStreaming80ms];
 
     /// <summary>Looks a model up by <see cref="ModelSpec.Name"/> or folder name.</summary>
     public static ModelSpec? Find(string name) => All.FirstOrDefault(m =>

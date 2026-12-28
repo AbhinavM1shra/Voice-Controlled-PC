@@ -166,7 +166,8 @@ public class FeedbackLogTests
         Assert.Equal(CommandPhrases.Hotwords(data.Commands, Mode.Dictation).Concat(data.Formatting.Hotwords), dictation);
         Assert.DoesNotContain("Rahul", dictation);
         Assert.Equal([.. data.Config.ExtraHotwords, .. dictation], Block4Phrases.For(data, Mode.Dictation, extra: true));
-        Assert.Equal(CommandPhrases.Hotwords(data.Commands, Mode.Command), Block4Phrases.For(data, Mode.Command, extra: true));
+        Assert.Equal([.. CommandPhrases.Hotwords(data.Commands, Mode.Command), .. Block4Phrases.Folders], Block4Phrases.For(data, Mode.Command, extra: true));
+        Assert.DoesNotContain("downloads folder", dictation);
     }
 
     [Fact]

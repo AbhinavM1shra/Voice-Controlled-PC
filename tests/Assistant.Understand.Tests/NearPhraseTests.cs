@@ -23,6 +23,7 @@ public class NearPhraseTests
     [InlineData("make that world | 0.40", IntentAction.Format, "make that bold")]
     [InlineData("we go back | 0.50", IntentAction.GoBack, "go back")]
     [InlineData("open loadpad | 0.78", IntentAction.OpenApp, "open notepad")]
+    [InlineData("paste tag | 0.63", IntentAction.Paste, "paste that")] // 28 Dec 2026: "paste it again" (0.67) is no rival
     public void Words_spelled_close_to_one_command_are_that_command(string line, IntentAction action, string phrase)
     {
         var (decision, intent) = CommandMode().Say(line);
@@ -31,7 +32,7 @@ public class NearPhraseTests
         Assert.Equal(IntentKind.Command, intent!.Kind);
         Assert.Equal(action, intent.Action);
         Assert.Equal(line.Split(" | ")[0], intent.Args[UnderstandPipeline.NearHeardArg]!.GetValue<string>());
-        Assert.Contains(phrase.Split(' ')[^1], intent.Args.ToJsonString()); // e.g. "notepad", "bold"
+        if (action != IntentAction.Paste) Assert.Contains(phrase.Split(' ')[^1], intent.Args.ToJsonString()); // e.g. "notepad", "bold"
     }
 
     [Fact]

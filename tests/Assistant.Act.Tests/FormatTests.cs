@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
+using Assistant.Act.Platform;
 using Assistant.Act.Tests.Support;
 using Assistant.Contracts;
 
@@ -93,6 +94,54 @@ public class FormatTests
         Assert.Equal(ActionErrors.NothingToFormat, result.Error);
         Assert.Equal(SayKeys.FailedNothingToFormat, result.Say!.Key);
         Assert.Empty(fake.Input.Pressed);
+    }
+
+    /// <summary>28 Dec 2026: "make that bold" seven times in Notepad, with "nothing was typed" each time.</summary>
+    [Theory]
+    [InlineData(true, "WINWORD.EXE", "bold", "Ctrl+B")]
+    [InlineData(true, "WINWORD.EXE", "underline", "Ctrl+U")]
+    [InlineData(false, "Notepad.exe", "bold", "Ctrl+B")]
+    [InlineData(false, "Notepad.exe", "italic", "Ctrl+I")]
+    public async Task The_selected_text_is_formatted_though_block_10_did_not_type_it(bool rich, string process, string style, string key)
+    {
+        var (fake, run) = Selecting("some words of the user", 5, rich, process);
+        using var _ = run;
+        var result = await Valid(run.Executor.Run(Format(style, "that")));
+        Assert.Equal((ActionStatus.Done, SayKeys.Formatted), (result.Status, result.Say!.Key));
+        Assert.Equal([key], fake.Input.Pressed);
+        Assert.Equal("some words of the user", fake.Body.Editor!.Text);
+    }
+
+    /// <summary>In a plain box of another app Ctrl+B or Ctrl+U can do something else.</summary>
+    [Fact]
+    public async Task In_another_plain_box_the_selected_text_gets_marks_around_it()
+    {
+        var (fake, run) = Selecting("some words", 5, rich: false, "chrome.exe");
+        using var _ = run;
+        Assert.Equal(ActionStatus.Done, (await Valid(run.Executor.Run(Format("bold", "that")))).Status);
+        Assert.Equal("some **words**", fake.Body.Editor!.Text);
+        Assert.DoesNotContain(fake.Input.Pressed, p => p.StartsWith("Ctrl", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_long_selection_in_a_plain_box_is_left_alone()
+    {
+        var (fake, run) = Selecting(new string('a', 200), 200, rich: false, "chrome.exe");
+        using var _ = run;
+        Assert.Equal(ActionStatus.NotSupported, (await run.Executor.Run(Format("bold", "that"))).Status);
+        Assert.Empty(fake.Input.Pressed);
+    }
+
+    /// <summary>Text with its last characters selected by the user.</summary>
+    private static (FakePlatform Fake, TestExecutor Run) Selecting(string text, int last, bool rich, string process)
+    {
+        var fake = new FakePlatform();
+        var screen = rich ? Screens.Outlook() : Screens.Outlook(field: PlainField);
+        fake.Screen = screen with { FocusedApp = screen.FocusedApp with { Process = process } };
+        fake.Windows.Add(1, 100, Path.GetFileNameWithoutExtension(process), "Re: Quarterly review - Message", "rctrl_renwnd32");
+        foreach (var letter in text) fake.Body.Editor!.Send(letter);
+        Assert.Equal(BeforeCursor.Selected, fake.Body.Editor!.Select(text[^last..]));
+        return (fake, new TestExecutor(HandlerSet.Create(fake.Platform), screen: new StaticScreen(fake.Screen)));
     }
 
     [Fact]

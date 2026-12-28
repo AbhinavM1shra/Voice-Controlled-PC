@@ -17,13 +17,17 @@ namespace Assistant.Understand.Routing;
 /// &lt;control&gt; and &lt;number&gt; patterns are left out (controls have their own fuzzy match), and so are
 /// the one-word command_mode_only short forms and phrases under four letters: too little to go on.
 /// A phrase is taken only if it scores at least <see cref="Thresholds.NearPhraseAccept"/> and leads
-/// every phrase of another command (or another app or key) by <see cref="Thresholds.NearPhraseLead"/>:
+/// every phrase of another command (or another app or key) by <see cref="Thresholds.NearPhraseLead"/>
+/// (by two thirds of that when the other one is below the bar):
 /// two commands that close ("undo", "redo") give no guess.
 /// </para>
 /// </summary>
 public sealed class NearPhrases(IReadOnlySet<string> appNames, IReadOnlySet<string> deicticWords, double accept, double lead)
 {
     private const int MinLetters = 4;
+
+    /// <summary>The part of the lead that is needed over a command that is below the bar itself.</summary>
+    private const double FarRival = 2.0 / 3;
 
     private readonly Dictionary<CommandDef, IReadOnlyList<(string Phrase, string Squashed, string Group)>> _phrases = [];
 
@@ -46,7 +50,10 @@ public sealed class NearPhrases(IReadOnlySet<string> appNames, IReadOnlySet<stri
         if (ranked.Count == 0) return null;
         var found = ranked[0];
         var runnerUp = ranked.Count > 1 ? ranked[1].Score : 0;
-        if (!Score.AtLeast(found.Score, accept) || !Score.AtLeast(found.Score - runnerUp, lead)) return null;
+        // 28 Dec 2026: "paste tag" is "paste that" (0.78), and "paste it again" (0.67) kept it from being taken. One that isn't close enough itself is no
+        // rival, so a smaller lead over it will do.
+        var needed = runnerUp < accept ? lead * FarRival : lead;
+        if (!Score.AtLeast(found.Score, accept) || !Score.AtLeast(found.Score - runnerUp, needed)) return null;
         return (found.Command, found.Phrase, Score.Round(found.Score));
     }
 

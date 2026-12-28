@@ -3,13 +3,17 @@
 #   Layer 3: Parakeet TDT 0.6B v2 int8 (CC-BY-4.0, final transcripts, ~480 MB download) and the NeMo
 #            FastConformer streaming 80 ms model (NGC Terms of Use, live captions, ~450 MB), both as
 #            published by sherpa-onnx on its GitHub releases.
+#            Parakeet Unified English 0.6B int8 (NVIDIA Open Model License, 663 MB, 28 Dec 2026), which the app uses
+#            when it is there (understand.yaml speech.model), from Hugging Face at a pinned revision.
 # Works in Windows PowerShell 5.1 and PowerShell 7. Needs tar.exe (built into Windows 10 1803+).
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1            # everything
 #   powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoLive    # skip live captions
 #   powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -VadOnly   # Layers 1-2 only
+#   powershell -ExecutionPolicy Bypass -File scripts\get-models.ps1 -NoUnified # without Parakeet Unified (663 MB): the app then uses the v2
 param(
     [switch]$NoLive,
+    [switch]$NoUnified,
     [switch]$VadOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -113,6 +117,29 @@ Get-SherpaModel 'Parakeet TDT 0.6B v2 int8 (final transcripts)' `
         'joiner.int8.onnx'  = '77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428'
         'tokens.txt'        = 'ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d'
     }
+
+if (-not $NoUnified) {
+    $unified = 'sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming'
+    $from = "https://huggingface.co/csukuangfj2/$unified/resolve/8a99bd99ad2c56dae89215b4523bfa090521a173"
+    $pinned = [ordered]@{
+        'encoder.int8.onnx'    = '8bc29bba33af21aabbfb181a1e256bf70af9e0865294653b6beb2623bb711e4c'
+        'encoder.int8.weights' = 'f1cf4caab697aaa20988a590f8c85f9ad9f45858f5f80a5715e1aed758198523'
+        'decoder.int8.onnx'    = 'a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6'
+        'joiner.int8.onnx'     = '869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a'
+        'tokens.txt'           = 'dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff'
+    }
+    $dir = Join-Path $models $unified
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    foreach ($name in $pinned.Keys) {
+        $file = Join-Path $dir $name
+        if (Test-Sha256 $file $pinned[$name]) { continue }
+        Write-Host "Downloading Parakeet Unified: $name..."
+        Invoke-WebRequest -Uri "$from/$name" -OutFile "$file.part" -UseBasicParsing
+        if (-not (Test-Sha256 "$file.part" $pinned[$name])) { throw "Parakeet Unified: $name does not match its pinned SHA-256." }
+        Move-Item -Force "$file.part" $file
+    }
+    Write-Host "Parakeet Unified present: $dir"
+}
 
 if (-not $NoLive) {
     Get-SherpaModel 'FastConformer streaming 80 ms (live captions)' `

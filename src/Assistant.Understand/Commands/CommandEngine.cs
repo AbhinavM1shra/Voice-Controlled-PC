@@ -164,6 +164,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             args = lists.Apply(action, args, screen, state);
         }
         if (route.ExactPhrase && exactSlot) args[ExactPhraseArg] = true;
+        if (route.ExactPhrase && action == IntentAction.PressKeys && route.Near is null) args[ExactKeysArg] = true;
 
         if (route.Near is { } near)
         {
@@ -318,6 +319,9 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     /// from a lower confidence (SafetyGate.IsExactPhrase).
     /// </summary>
     public const string ExactPhraseArg = "exact_phrase";
+
+    /// <summary>The same for the keys of "press control s": Block 9 asks about it below its usual bar, and runs it no sooner (28 Dec 2026).</summary>
+    public const string ExactKeysArg = "exact_keys";
 
     /// <summary>
     /// Intent arg (Week 4): the matched control came from OCR ("ocr", or "uia_ocr" for a UI

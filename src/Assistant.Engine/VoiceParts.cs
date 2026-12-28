@@ -75,6 +75,8 @@ public sealed record VoiceOptions
 
     /// <summary>A spoken yes heard this way at this confidence is taken (a no always is).</summary>
     public bool TakesYes(Activation activation, double confidence) => confidence >= YesConfidenceFor(activation) - 1e-9;
+    /// <summary>--speech-model: another recogniser than understand.yaml speech.model for this run, to compare (28 Dec 2026).</summary>
+    public string? SpeechModel { get; init; }
     /// <summary>Block 5's near-command match (14 Dec 2026); --no-near-match turns it off, as before.</summary>
     public bool NearMatch { get; init; } = true;
     /// <summary>
@@ -153,6 +155,7 @@ public sealed record VoiceOptions
                 "--models" => options with { ModelsDir = Value() },
                 "--hands-free" => options with { HandsFree = true },
                 "--wav" => options with { WavPath = Value() },
+                "--speech-model" => options with { SpeechModel = Value() },
                 "--talk-key" => options with { TalkKey = Value() },
                 "--no-act" => options with { Act = false },
                 "--log-words" => options with { LogWords = true },
@@ -215,6 +218,9 @@ public sealed record VoiceOptions
 /// <summary>The phrases Block 4 is biased towards besides the names on screen.</summary>
 public static class Block4Phrases
 {
+    /// <summary>The user's folders, which are on no list of apps: "open the downloads folder" was heard as "download server" (28 Dec 2026).</summary>
+    public static readonly IReadOnlyList<string> Folders = [.. Assistant.Act.Handlers.AppTable.Folders.Where(f => f.Contains(' '))];
+
     /// <summary>
     /// The command phrases live in the mode; while dictating also the user's vocabulary (formatting.yaml, 12 Dec 2026)
     /// and, with <paramref name="extra"/>, understand.yaml hotwords.extra first (feedback round 3).
@@ -222,7 +228,8 @@ public static class Block4Phrases
     /// <param name="gestures">The camera's and the pointer's words (gestures.yaml), when they are on: only while commands are said (24 Dec 2026).</param>
     public static IEnumerable<string> For(UnderstandData data, Mode mode, bool extra = false, IEnumerable<string>? gestures = null)
     {
-        var phrases = CommandPhrases.Hotwords(data.Commands, mode);
+        IEnumerable<string> phrases = CommandPhrases.Hotwords(data.Commands, mode);
+        if (mode == Mode.Command) phrases = phrases.Concat(Folders);
         if (mode == Mode.Command && gestures is not null) return phrases.Union(gestures);
         if (mode != Mode.Dictation) return phrases;
         return (extra ? data.Config.ExtraHotwords : []).Concat(phrases).Concat(data.Formatting.Hotwords);

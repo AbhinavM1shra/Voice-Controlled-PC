@@ -1118,15 +1118,19 @@ public sealed partial class VoiceSession : IAsyncDisposable
             // A yes now has to be clear; a no stops at any confidence, since it only cancels.
             // 15 Dec 2026 (soft speech): how clear depends on how it was heard. Holding the talk key
             // shows it is the user (0.50); hands-free, room talk can answer too (0.65).
+            // 28 Dec 2026: "Yeah" doesn't count at all with a recogniser that makes one of a sound such as "uh" (MayBeNoise).
             var yesBar = Options.YesConfidenceFor(speech.Activation);
-            if (yes && !Options.TakesYes(speech.Activation, speech.Confidence))
+            var noise = MayBeNoise(speech.Text, _speech.HearsYeahInNoise);
+            if (yes && (noise || !Options.TakesYes(speech.Activation, speech.Confidence)))
             {
                 answer = "yes_unclear";
-                Print(string.Create(CultureInfo.InvariantCulture, $"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again."));
+                Print(noise ? "  Block 9: \"yeah\" can be a noise: not taken. Say \"yes\" or \"no\"."
+                    : string.Create(CultureInfo.InvariantCulture, $"  Block 9: a yes at confidence {speech.Confidence:0.00}, below {yesBar:0.00}: not taken. Say \"yes\" or \"no\" again."));
+                var again = noise ? "Was that a yes? Say \"yes\" or \"no\"." : "Was that a yes? Say \"yes\" or \"no\" again.";
                 // 17 Dec 2026 (live run 14:59): asked to say it again with 1.5 s left, the user was too late. The question
                 // gets its whole time again, and the bar asks it again.
-                if (_bus.AskAgain() && _bus.Pending is { } asked) _bar?.AskAgain(asked.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
-                else _bar?.Warn(speech.UtteranceId, "Was that a yes? Say \"yes\" or \"no\" again.");
+                if (_bus.AskAgain() && _bus.Pending is { } asked) _bar?.AskAgain(asked.UtteranceId, again);
+                else _bar?.Warn(speech.UtteranceId, again);
             }
             else if (await AnswerAsync(yes).ConfigureAwait(false) is { } given)
             {
@@ -1140,6 +1144,20 @@ public sealed partial class VoiceSession : IAsyncDisposable
             entry["answer"] = answer; // the answers were not logged at all before
             if (answer == "yes_unclear") Remember(speech, [], null);
             _log.Write(entry);
+            return;
+        }
+
+        // Nothing was asked, and "yeah" is no command: most likely nobody said it, so nothing is said about it either. Nor is it typed when it comes
+        // hands-free; whoever holds the talk key has said something.
+        if (Practice is null && MayBeNoise(speech.Text, _speech.HearsYeahInNoise) && LeavesAlone(_mode.Current, speech.Activation))
+        {
+            _reads.TryRemove(speech.UtteranceId, out _);
+            Print("  (\"yeah\" with no question open can be a noise: left alone)");
+            _bar?.NothingCame(speech.UtteranceId);
+            times.ActionDoneMs = _clock.NowMs;
+            var ignored = VoiceLog.Entry(speech, [], [], times, Options.LogWords);
+            ignored["ignored"] = "yeah_may_be_noise";
+            _log.Write(ignored);
             return;
         }
 
@@ -1281,6 +1299,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             await QuitHeardAsync(speech, times).ConfigureAwait(false);
             return;
         }
+        MarkWhatIsToBeClosed([.. results.Select(r => r.intent)]);
         times.IntentMs = _clock.NowMs;
         _bar?.Routed(speech, results, pointing is { Intents.Count: 0, Say: { } why } ? why : null);
         // With --no-act nothing comes after this: our bar says what it would do.
@@ -2188,6 +2207,27 @@ public sealed partial class VoiceSession : IAsyncDisposable
             Report(result);
         }
     }
+
+    /// <summary>
+    /// "Switch to X" opens an X that isn't open (28 Dec 2026). "Close X" and "switch to X and close it" come as a switch, too, and there only an X that is
+    /// open is meant: it must not be opened to be closed. Marked before the first part runs, since the rest may wait for an answer.
+    /// </summary>
+    public static void MarkWhatIsToBeClosed(IReadOnlyList<Intent?> parts)
+    {
+        for (var i = 0; i < parts.Count; i++)
+            if (parts[i] is { Action: IntentAction.SwitchApp } to && parts.Skip(i + 1).Any(p => p is { Action: IntentAction.CloseWindow or IntentAction.MinimizeWindow }))
+                to.Args[Assistant.Act.Handlers.SwitchAppHandler.OnlyIfOpenArg] = true;
+    }
+
+    /// <summary>Whether a "yeah" that may be a noise (<see cref="MayBeNoise"/>) is left alone when no question is open.</summary>
+    public static bool LeavesAlone(Mode? mode, Contracts.Activation activation) =>
+        mode == Mode.Command || mode == Mode.Dictation && activation != Contracts.Activation.PushToTalk;
+
+    /// <summary>
+    /// 28 Dec 2026: nothing but "yeah", from a recogniser that hears it in sounds (ModelSpec.HearsYeahInNoise): of 140 sounds such as "uh", "eh" and "ah"
+    /// Parakeet Unified made a confident "Yeah." of 9, and never a "Yes.". So it confirms nothing, however sure it is.
+    /// </summary>
+    public static bool MayBeNoise(string text, bool hearsYeahInNoise) => hearsYeahInNoise && TextNorm.Parts(text) is { Count: > 0 } words && words.All(w => w is "yeah" or "yea" or "yeh" or "ya" or "yah");
 
     /// <summary>
     /// "yes" / "no" (and close forms) while Block 9 waits for an answer; null for anything else.

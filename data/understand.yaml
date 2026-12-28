@@ -10,6 +10,7 @@ thresholds:
   # `confident` for a command phrase said on its own word for word, found by the exact grammar
   # (not tolerant matching, not a near miss), valid now, any slot as heard (no sounds-like app).
   # Block 9 runs such a phrase from 0.50, asks between 0.30 and 0.50; risky ones always ask.
+  # 28 Dec 2026, command mode: two words or more are asked about from near_phrase_min_confidence ("make that bold" at 0.14).
   # The confidence judged skips glue words, polite words and fillers ("scroll down the page").
   # The hands-free voice gate (Part 1) still drops background voices before this.
   exact_command_confident: 0.30
@@ -608,6 +609,11 @@ act:
 # Speech recogniser (23 Dec 2026). A short command heard unsure with the hint words (app names, commands, names on
 # screen) is also decoded without them, and each word keeps its better confidence.
 speech:
+  # 28 Dec 2026: the recogniser. parakeet-unified-en-0.6b-int8 got 64 of 71 commands right in Krish's recordings,
+  # parakeet-tdt-0.6b-v2-int8 56, but it takes about three times as long (0.65 s against 0.2 s). "Yeah" is no answer
+  # with it, because it hears that in sounds such as "uh": say "yes". Not on this PC (scripts/get-models.ps1): the v2 is
+  # used. docs/speech-model.md has the numbers. To compare in the console: --speech-model <name>.
+  model: parakeet-unified-en-0.6b-int8
   # true: both decodes of a short clip (up to 3 s) run at the same time, so an unsure command is ready about 0.1 s
   # sooner; the words are the same, but every short clip then costs two decodes. false: the second runs after the
   # first, and only when it is needed.

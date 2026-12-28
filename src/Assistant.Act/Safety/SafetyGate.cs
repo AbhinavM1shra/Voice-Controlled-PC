@@ -80,8 +80,11 @@ public sealed record SafetyOptions
     /// </summary>
     public double RunExactPhrasesAt { get; init; } = 0.50;
 
-    /// <summary>An exact phrase at or above this (and below <see cref="RunExactPhrasesAt"/>) is asked about; below it, dropped.</summary>
-    public double ExactAskAt { get; init; } = 0.30;
+    /// <summary>
+    /// An exact phrase at or above this (and below <see cref="RunExactPhrasesAt"/>) is asked about; below it, dropped. Part 2 has let it through before: one
+    /// word from 0.30 (thresholds.exact_command_confident), more words from 0.10 since 28 Dec 2026 (near_phrase_min_confidence), where they were dropped.
+    /// </summary>
+    public double ExactAskAt { get; init; } = 0.10;
 
     /// <summary>An exact app name (open_app / switch_app) runs from AskAt up without asking (practice-run gap 5, 10 Dec).</summary>
     public bool RunExactAppNames { get; init; } = true;
@@ -143,7 +146,9 @@ public sealed class SafetyGate
                 ? new(GateDecision.Run, null)
                 : new(GateDecision.Ask, GateReasons.Confidence);
         }
-        if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
+        // 28 Dec 2026: "press control s" at 0.38 was heard right and dropped. Its keys were said word for word, so it is asked about, and runs from RunAt as before.
+        if (intent.Confidence < Options.AskAt - Epsilon && !(IsFlag(intent, ExactKeysArg) && !IsSlm(intent) && intent.Confidence >= Options.ExactAskAt - Epsilon))
+            return new(GateDecision.Drop, GateReasons.LowConfidence);
         if (RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
         if (Options.RunExactAppNames && IsExactAppName(intent)) return new(GateDecision.Run, null);
         return intent.Confidence >= Options.RunAt - Epsilon
@@ -208,6 +213,9 @@ public sealed class SafetyGate
 
     /// <summary>The intent arg Part 2 sets on an exact phrase (CommandEngine.ExactPhraseArg).</summary>
     public const string ExactPhraseArg = "exact_phrase";
+
+    /// <summary>The intent arg Part 2 sets on "press ..." said word for word (CommandEngine.ExactKeysArg).</summary>
+    public const string ExactKeysArg = "exact_keys";
 
     /// <summary>Block 5 was unsure whether these words in a text field were text or a command (args.type_or_do).</summary>
     public static bool IsTypeOrDo(Intent intent) => intent.Args[TypeOrDoArg] is JsonValue v && v.TryGetValue<bool>(out var b) && b;

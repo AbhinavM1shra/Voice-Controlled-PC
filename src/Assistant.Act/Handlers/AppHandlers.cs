@@ -34,16 +34,56 @@ public static class AppTable
         // Settings is a packaged app: its window belongs to ApplicationFrameHost.
         new("Settings", "ms-settings:", ["settings", "windows settings"], ["systemsettings"],
             w => Is(w, "systemsettings") || (Is(w, "applicationframehost") && w.Title == "Settings")),
+        // The user's own folders (28 Dec 2026: "open downloads folder" was heard right three times, and no app is called that).
+        Folder("Downloads", "shell:Downloads", alone: true),
+        Folder("Documents", "shell:Personal", alone: true),
+        Folder("Pictures", "shell:My Pictures", alone: true),
+        // Their names alone can mean something else: an app for music, the desktop itself.
+        Folder("Music", "shell:My Music", alone: false),
+        Folder("Videos", "shell:My Video", alone: false),
+        Folder("Desktop", "shell:Desktop", alone: false),
     ];
 
-    public static AppEntry? Find(string? app) => app is null ? null : Entries.FirstOrDefault(e => e.Aliases.Contains(Simplify(app)));
+    /// <summary>What the folders above can be called, for Part 2 and for the speech model: as they are said after "open".</summary>
+    public static IReadOnlyList<string> Folders { get; } =
+        ["downloads folder", "documents folder", "pictures folder", "music folder", "videos folder", "desktop folder", "downloads", "documents", "pictures", "recycle bin"];
+
+    private static AppEntry Folder(string name, string place, bool alone)
+    {
+        var said = name.ToLowerInvariant();
+        return new(name, "explorer.exe", alone ? [said, $"{said} folder"] : [$"{said} folder"], [], w => Is(w, "explorer") && w.ClassName == "CabinetWClass" && Shows(w.Title, name), Arguments: place);
+    }
+
+    // "Downloads", "Downloads - File Explorer" and "Downloads and 2 more tabs - File Explorer", and not "Downloads 2024".
+    private static bool Shows(string title, string folder) =>
+        title.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && title[folder.Length..] is "" or [' ', '-', ..] or [' ', 'a', 'n', 'd', ' ', ..];
+
+    public static AppEntry? Find(string? app)
+    {
+        if (app is null) return null;
+        var name = Simplify(app);
+        return Of(name) ?? (Place(name) is { } place && place != name ? Of(place) : null);
+
+        static AppEntry? Of(string name) => Entries.FirstOrDefault(e => e.Aliases.Contains(name));
+    }
+
+    // "to the downloads folder", "my downloads": as people, and the model, say where to go. Only for a folder: "my word" is no app.
+    private static string? Place(string name)
+    {
+        var words = name.Split(' ').SkipWhile(w => w is "to" or "the" or "my").ToList();
+        var place = string.Join(' ', words);
+        return Folders.Contains(place) ? place : null;
+    }
 
     public static AppEntry? ForProcess(string process) =>
         Entries.FirstOrDefault(e => e.Processes.Contains(process.ToLowerInvariant()));
 
     /// <summary>"Microsoft  Word" -> "microsoft word".</summary>
     public static string Simplify(string text) =>
-        string.Join(' ', text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        string.Join(' ', Clean(text).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    /// <summary>A name without the end of its sentence: "claude." was looked for with its full stop, and not found (28 Dec 2026). "Paint.NET" and "Notepad++" stay.</summary>
+    public static string Clean(string name) => name.Trim().TrimEnd('.', ',', '!', '?', ';', ':', '"', '”', ' ').TrimStart('"', '“', ' ');
 
     private static bool Is(TopWindow window, string process) => string.Equals(window.ProcessName, process, StringComparison.OrdinalIgnoreCase);
 }
@@ -90,7 +130,7 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
 
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
-        var app = context.Arg("app") ?? "";
+        var app = AppTable.Clean(context.Arg("app") ?? "");
         if (AppTable.Find(app) is not { } entry)
         {
             if (_installed.Find(app) is { Shortcut: HostProgram.Shortcut }) return await new HostWindowHandler(Platform).ShowAsync(context, cancel).ConfigureAwait(false);
@@ -106,7 +146,6 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return await new SwitchAppHandler(Platform).SwitchToAsync(context, existing, entry.Name, cancel).ConfigureAwait(false);
         }
 
-        var before = windows.Select(w => w.Handle).ToHashSet();
         try
         {
             Platform.Launcher.Start(entry.Launch, entry.Arguments);
@@ -117,7 +156,8 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, entry.Name), ExecMethod.Shell);
         }
 
-        var (opened, goesOn) = await ItsWindowAsync(context, () => Windows.TopLevelWindows().FirstOrDefault(w => entry.Owns(w) && !before.Contains(w.Handle)), cancel).ConfigureAwait(false);
+        // None was its window before. File Explorer can show a folder in a window that was there, as another tab.
+        var (opened, goesOn) = await ItsWindowAsync(context, () => Windows.TopLevelWindows().FirstOrDefault(entry.Owns), cancel).ConfigureAwait(false);
         if (goesOn) return StillOpening(context, entry.Name);
         if (opened is null)
         {
@@ -133,13 +173,13 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
 
     /// <summary>
     /// The window of the app that was just started, or null after OpenWait. GoesOn: something else that was said waits, so this ends and the window is
-    /// waited for in the background (<see cref="SlowOpening"/>). Only for an open_app: a web search types into the window that comes.
+    /// waited for in the background (<see cref="SlowOpening"/>). Not for a web search, which types into the window that comes.
     /// </summary>
     private async Task<(TopWindow? Opened, bool GoesOn)> ItsWindowAsync(ActContext context, Func<TopWindow?> find, CancellationToken cancel)
     {
         TopWindow? opened = null;
         var clock = Stopwatch.StartNew();
-        var mayGoOn = context.Intent.Action == IntentAction.OpenApp;
+        var mayGoOn = context.Intent.Action is IntentAction.OpenApp or IntentAction.SwitchApp;
         bool ended;
         using (context.Verifying())
         {
@@ -287,15 +327,31 @@ public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? instal
 
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
-        var app = context.Arg("app") ?? context.Intent.Target?.App ?? "";
+        var app = AppTable.Clean(context.Arg("app") ?? context.Intent.Target?.App ?? "");
         if (_installed.Find(app) is { Shortcut: HostProgram.Shortcut }) return await new HostWindowHandler(Platform).ShowAsync(context, cancel).ConfigureAwait(false);
         var all = Windows.TopLevelWindows();
         var (window, name) = FindWindow(all, app, _installed);
         // A packaged app is found by the process inside its frame.
         if (window is null && app.Length > 0) window = AppFrames.Find(all, app, AppFrames.ChildProcesses);
+        if (window is null && OpensInstead(context) && (AppTable.Find(app) is not null || _installed.Find(app) is not null))
+        {
+            context.Note($"{name} has no window: opening it");
+            return await new OpenAppHandler(Platform, _installed).ExecuteAsync(context, cancel).ConfigureAwait(false);
+        }
         if (window is null) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, name));
         return await SwitchToAsync(context, window, name, cancel).ConfigureAwait(false);
     }
+
+    /// <summary>The intent arg for "switch to X" when only an open X is meant: "switch to X and close it" must not open it first.</summary>
+    public const string OnlyIfOpenArg = "only_if_open";
+
+    /// <summary>
+    /// 28 Dec 2026: "switch to Chrome" with Chrome closed failed, and the user said "open Chrome". A plan has its own way on when it fails, and a gesture
+    /// or a button is about what is open.
+    /// </summary>
+    private static bool OpensInstead(ActContext context) =>
+        context.Intent.Action == IntentAction.SwitchApp && context.Intent.Source == IntentSource.Speech && context.Arg("source") != "slm"
+        && context.Intent.Args[OnlyIfOpenArg] is null && context.Arg("app") is not null;
 
     /// <summary>
     /// The app's top-level window (app table, else process name, else title) and what to call the

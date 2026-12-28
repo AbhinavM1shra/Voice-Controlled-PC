@@ -34,6 +34,8 @@ public class BarSceneTests
         // The microphone by its name: it need not be a headset.
         ["Your headset isn’t connected"] = "“Headset” isn’t connected",
         ["Wait for headset"] = "Wait for it",
+        // "Again" would be wrong after a "yeah", which is no answer (28 Dec 2026).
+        ["That yes wasn’t clear enough. Say it again, or click the button."] = "That yes wasn’t clear enough. Say “yes” or “no”, or click a button.",
         // There is no such command.
         ["Say “add it”, or find it in Features"] = "You can add it in Features",
         // Paused, it still listens for "wake up", and a double tap doesn't wake it.

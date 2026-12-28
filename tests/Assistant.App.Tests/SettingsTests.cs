@@ -42,6 +42,8 @@ public class SettingsTests
                 // Windows sets the "’t" of this one closer than the design's program does: its left edge is 0.3 px further away than may be.
                 var differs = Look.Differences(stage.View, Inside(name), _ => colors);
                 differs.RemoveAll(d => d.StartsWith("Button / I can’t make this one is at [623.5,488 ", StringComparison.Ordinal));
+                // Since 28 Dec 2026 there are two speech models, with a licence each; everything else stays where the design has it.
+                if (name == "settings/17-about") differs.RemoveAll(d => d is "missing text \"Parakeet TDT 0.6B v2 by NVIDIA\"" or "missing text \"CC BY 4.0\"");
                 Assert.Empty(differs);
                 errors.AssertNone();
             }

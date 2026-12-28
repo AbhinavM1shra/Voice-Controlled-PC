@@ -96,6 +96,13 @@ public sealed class SherpaOfflineRecognizer : ISegmentRecognizer
         {
             hotwordText = null;
         }
+        int silence = (int)(options.Model.Spec.SilenceAfter.TotalSeconds * 16000);
+        if (silence > 0)
+        {
+            var longer = new float[samples.Length + silence];
+            samples.CopyTo(longer, 0);
+            samples = longer;
+        }
         slots.Wait();
         try
         {

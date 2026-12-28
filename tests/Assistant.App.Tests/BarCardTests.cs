@@ -105,7 +105,7 @@ public class BarCardTests
         Assert.Contains("Closes in 2 seconds", Texts(stage));
         var card = stage.See(c => c.Cards.Card);
         stage.Bar.Post(asks with { Time = MonoClock.Now, WasUnclear = true });
-        Assert.Contains("That yes wasn’t clear enough. Say it again, or click the button.", Texts(stage));
+        Assert.Contains("That yes wasn’t clear enough. Say “yes” or “no”, or click a button.", Texts(stage));
         Assert.Contains("Closes in 10 seconds", Texts(stage));
         Assert.Same(card, stage.See(c => c.Cards.Card));
         Click(stage, "Yes, send");

@@ -266,7 +266,7 @@ public sealed class HomeTests() : PageTest("settings/01-home")
                     if (window.Title == "About")
                     {
                         Assert.Contains(texts, t => t.StartsWith($"Version {AppInfo.Version}.", StringComparison.Ordinal));
-                        Assert.Contains("Parakeet TDT 0.6B v2 by NVIDIA", texts);
+                        Assert.Contains("Parakeet Unified and TDT v2 by NVIDIA", texts);
                         Click(Called((System.Windows.FrameworkElement)window.Content, "See all licences"));
                         return;
                     }

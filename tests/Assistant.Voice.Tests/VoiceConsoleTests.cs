@@ -389,6 +389,51 @@ public class VoiceOptionsTests
     [InlineData("Okay.", null)]           // too common in talk to be a yes
     public void Yes_or_no(string heard, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(heard));
 
+    /// <summary>28 Dec 2026: Parakeet Unified makes a confident "Yeah." of sounds such as "uh", so with it that is no answer to "Delete this?".</summary>
+    [Theory]
+    [InlineData("Yeah.", true)]
+    [InlineData("Yeah, yeah.", true)]
+    [InlineData("Ya", true)]
+    [InlineData("Yes.", false)]
+    [InlineData("Yes, yeah.", false)]
+    [InlineData("Yep.", false)]
+    [InlineData("Do it.", false)]
+    [InlineData("No.", false)]
+    [InlineData("Yeah open Word", false)] // more was said
+    [InlineData("", false)]
+    public void A_lone_yeah_can_be_a_noise_with_a_recogniser_that_hears_it_in_sounds(string heard, bool noise)
+    {
+        Assert.Equal(noise, VoiceSession.MayBeNoise(heard, hearsYeahInNoise: true));
+        Assert.False(VoiceSession.MayBeNoise(heard, hearsYeahInNoise: false));
+    }
+
+    /// <summary>28 Dec 2026: "switch to X" opens it when it isn't open, and "close Word, close Chrome" must not open Chrome to close it.</summary>
+    [Fact]
+    public async Task What_is_to_be_closed_is_not_opened_first()
+    {
+        var data = EngineParts.LoadSettings(VoiceOptions.Parse([]), AppIndex.Build([], new Dictionary<string, string>()), _ => { }, new UserFiles(Directory.CreateTempSubdirectory("assistant-close-").FullName));
+        async Task<List<bool?>> Marks(string said)
+        {
+            var parts = (await new Assistant.Understand.UnderstandPipeline(data, new SystemClock()).ProcessAllAsync(Fixtures.Speech(said, 0.95), Fixtures.Screen("explorer"))).Select(r => r.intent).ToList();
+            VoiceSession.MarkWhatIsToBeClosed(parts);
+            return [.. parts.Where(p => p?.Action == IntentAction.SwitchApp).Select(p => p!.Args[Assistant.Act.Handlers.SwitchAppHandler.OnlyIfOpenArg]?.GetValue<bool>())];
+        }
+        Assert.Equal([true], await Marks("switch to word and close it"));
+        Assert.Equal([true], await Marks("close word"));
+        Assert.Equal([null], await Marks("switch to word"));
+        Assert.All(await Marks("close word, close notepad"), m => Assert.True(m));
+    }
+
+    /// <summary>With no question open: no command, and typed only for somebody who holds the talk key.</summary>
+    [Theory]
+    [InlineData(Mode.Command, Activation.HandsFree, true)]
+    [InlineData(Mode.Command, Activation.PushToTalk, true)]
+    [InlineData(Mode.Dictation, Activation.HandsFree, true)]
+    [InlineData(Mode.Dictation, Activation.PushToTalk, false)]
+    [InlineData(Mode.Spelling, Activation.HandsFree, false)]
+    [InlineData(null, Activation.HandsFree, false)]
+    public void A_yeah_that_may_be_a_noise_is_left_alone(Mode? mode, Activation activation, bool alone) => Assert.Equal(alone, VoiceSession.LeavesAlone(mode, activation));
+
     [Fact]
     public void A_spoken_yes_needs_confidence_050_held_and_065_hands_free_unless_set()
     {

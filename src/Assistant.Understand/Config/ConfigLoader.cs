@@ -94,7 +94,7 @@ public static class ConfigLoader
                 OneStepSearch = dto.Act?.OneStepSearch ?? true,
                 PausePlans = dto.Act?.PausePlans ?? true,
             },
-            Speech = new SpeechConfig { RecheckSideBySide = dto.Speech?.RecheckSideBySide ?? new SpeechConfig().RecheckSideBySide },
+            Speech = new SpeechConfig { RecheckSideBySide = dto.Speech?.RecheckSideBySide ?? new SpeechConfig().RecheckSideBySide, Model = string.IsNullOrWhiteSpace(dto.Speech?.Model) ? null : dto.Speech.Model.Trim() },
             Dictation = DictationYaml.ToConfig(dto.Dictation),
             Chat = chat,
             CapitalizeClasses = dto.Capitalize.Classes,
@@ -575,6 +575,7 @@ public sealed class ActYaml
 public sealed class SpeechYaml
 {
     public bool? RecheckSideBySide { get; set; }
+    public string? Model { get; set; }
 }
 
 /// <summary>understand.yaml slm.vision (vision plan, Week 2, 17 Dec 2026).</summary>

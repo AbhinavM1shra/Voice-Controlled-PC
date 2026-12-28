@@ -40,14 +40,45 @@ public class SoftSpeechTests
         Assert.Equal(confidence, intent.Confidence);
     }
 
-    [Fact]
-    public void Under_030_it_is_not_confident()
+    [Theory]
+    [InlineData("undo | 0.29")]        // one word: a noise lands on it more easily
+    [InlineData("select all | 0.09")]
+    public void Under_the_bar_it_is_not_confident(string line)
     {
-        var (decision, intent) = CommandMode().Say("select all | 0.29");
+        var (decision, intent) = CommandMode().Say(line);
 
         Assert.False(decision.Checks.Confident);
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal("not_confident", intent.Args["reason"]!.GetValue<string>());
+    }
+
+    /// <summary>28 Dec 2026: heard right in Krish's recordings at these confidences and thrown away. Block 9 asks about them.</summary>
+    [Theory]
+    [InlineData("open notepad | 0.21", IntentAction.OpenApp)]
+    [InlineData("make that bold | 0.14", IntentAction.Format)]
+    [InlineData("select all | 0.10", IntentAction.Select)]
+    public void Two_words_or_more_that_are_a_command_word_for_word_are_one_from_010(string line, IntentAction action)
+    {
+        var (_, intent) = CommandMode().Say(line);
+
+        Assert.Equal((IntentKind.Command, action), (intent!.Kind, intent.Action));
+        Assert.True(Exact(intent));
+        Assert.InRange(intent.Confidence, 0.09, 0.22);
+        Assert.Null(intent.Args[UnderstandPipeline.LearnPhraseArg]);
+    }
+
+    [Fact]
+    public void While_dictating_unclear_words_are_no_command() =>
+        Assert.Equal(Mode.Dictation, new Run().Say("select all | 0.20").Decision.Mode);
+
+    [Fact]
+    public void Keys_said_word_for_word_are_marked_but_not_as_an_exact_phrase()
+    {
+        var (_, intent) = CommandMode().Say("press control s | 0.38");
+
+        Assert.Equal(IntentAction.PressKeys, intent!.Action);
+        Assert.False(Exact(intent));
+        Assert.True(intent.Args["exact_keys"]!.GetValue<bool>());
     }
 
     [Fact]

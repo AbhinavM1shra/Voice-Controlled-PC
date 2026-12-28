@@ -1,0 +1,11 @@
+NVIDIA Open Model License
+
+Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
+
+This is not the whole licence. The whole agreement is on NVIDIA's website:
+https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+
+It is for the speech model Parakeet Unified English 0.6B, which NVIDIA has published at
+https://huggingface.co/nvidia/parakeet-unified-en-0.6b
+
+The k2-fsa project has converted the model and made it smaller, for its library sherpa-onnx.

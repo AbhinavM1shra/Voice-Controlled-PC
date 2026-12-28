@@ -47,7 +47,7 @@ internal sealed class EngineParts
     /// <summary>The settings in data/, with the installed apps, the user's own words, and what the options change in them.</summary>
     public static UnderstandData LoadSettings(VoiceOptions options, AppIndex apps, Action<string> print, UserFiles? files = null)
     {
-        var data = UnderstandData.Load().WithApps(apps.Spoken);
+        var data = UnderstandData.Load().WithApps([.. apps.Spoken, .. AppTable.Folders.SelectMany(f => new[] { f, $"the {f}", $"my {f}" })]);
         if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
         if (options.Dictation is { } choices) data = choices.In(data);
         if (options.Features is { } features) data = features.In(data);
@@ -154,6 +154,7 @@ internal sealed class EngineParts
             // Block 4: below what Block 9 runs without asking (and so below Part 2's bar too), decode again without hotwords.
             HotwordRecheckBelow = Math.Max(data.Config.Thresholds.Confident, safety.RunAt),
             RecheckSideBySide = data.Config.Speech.RecheckSideBySide,
+            Model = options.SpeechModel ?? data.Config.Speech.Model ?? new VoicePcOptions().Model,
             // Feedback experiment 1: in dictation, also decode without hotwords, to compare.
             DecodeWithoutHotwords = options.Feedback,
             // Feedback round 3: a long dictation is cut between sentences, not inside one (words were lost there).

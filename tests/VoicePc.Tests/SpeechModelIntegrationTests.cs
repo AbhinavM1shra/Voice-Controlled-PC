@@ -69,6 +69,26 @@ public class SpeechModelIntegrationTests
         Assert.That(biased.Tokens.All(t => t.LogProb is not null), Is.True);
     }
 
+    /// <summary>28 Dec 2026: cut off right after the last word, it dropped the end of it ("Turn the volume") until silence was added.</summary>
+    [Test]
+    public void ParakeetUnifiedKeepsTheLastWordOfAClipThatEndsWithIt()
+    {
+        var files = Require(ModelCatalog.ParakeetUnifiedInt8);
+        string wav = Path.Combine(Require(ModelCatalog.ParakeetTdtV2Int8).Directory, "test_wavs", "0.wav");
+        if (!File.Exists(wav)) Assert.Ignore($"{wav} not found.");
+        using var recognizer = new SherpaOfflineRecognizer(new SherpaOfflineOptions { Model = files, NumThreads = 2, EnableHotwords = true });
+        float[] audio = Read(wav);
+        int end = Array.FindLastIndex(audio, x => Math.Abs(x) > 0.02f) + 1;
+        float[] cut = audio[..end];
+        var before = cut.ToArray();
+        var result = recognizer.Recognize(cut, ["Phoebe", "old portrait"]);
+        TestContext.Out.WriteLine($"Unified: \"{result.Text}\"");
+        Assert.That(result.Text.ToLowerInvariant().TrimEnd('.'), Does.EndWith("portrait"));
+        Assert.That(cut, Is.EqualTo(before), "the caller's audio is left as it is");
+        Assert.That(result.Tokens.All(t => t.LogProb is not null), Is.True);
+        Assert.That(recognizer.Recognize(new float[16000]).Text, Is.Empty);
+    }
+
     [Test]
     public void ParakeetDecodesTwoAtOnceOnOneModelWithTheSameResults()
     {

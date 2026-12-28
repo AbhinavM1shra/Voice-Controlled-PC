@@ -18,11 +18,12 @@ internal sealed record LicenceText(string Name, string Text);
 /// </summary>
 internal static class Licences
 {
-    private const string Mit = "MIT", Apache = "Apache 2.0", Ofl = "OFL 1.1", CreativeCommons = "CC BY 4.0";
+    private const string Mit = "MIT", Apache = "Apache 2.0", Ofl = "OFL 1.1", CreativeCommons = "CC BY 4.0", NvidiaOpen = "NVIDIA Open Model License";
 
     public static IReadOnlyList<MadeBy> Models { get; } =
     [
         new("Parakeet TDT 0.6B v2", "Speech recognition", "NVIDIA. Made smaller by the k2-fsa project", CreativeCommons),
+        new("Parakeet Unified English 0.6B", "Speech recognition", "NVIDIA. Made smaller by the k2-fsa project", NvidiaOpen),
         new("Silero VAD", "Hears when somebody speaks", "Copyright (c) 2020-present Silero Team", Mit),
         new("Qwen3 4B", "Longer requests", "Alibaba Cloud. Made smaller by Intel", Apache),
         new("MediaPipe", "Face and hand tracking", "Copyright The MediaPipe Authors, Google", Apache),
@@ -47,7 +48,7 @@ internal static class Licences
     ];
 
     /// <summary>The words of each licence, from the files in the folder Licences.</summary>
-    public static IReadOnlyList<LicenceText> Texts { get; } = [Read(CreativeCommons, "CC-BY-4.0"), Read(Mit, "MIT"), Read(Ofl, "OFL-1.1"), Read(Apache, "Apache-2.0")];
+    public static IReadOnlyList<LicenceText> Texts { get; } = [Read(CreativeCommons, "CC-BY-4.0"), Read(Mit, "MIT"), Read(Ofl, "OFL-1.1"), Read(Apache, "Apache-2.0"), Read(NvidiaOpen, "NVIDIA-Open-Model")];
 
     private static LicenceText Read(string name, string file)
     {

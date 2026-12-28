@@ -304,7 +304,7 @@ public sealed partial class BarFeed
         { Error: ActionErrors.NotChanged } => "Nothing has changed",
         { Error: ActionErrors.AppNotResponding } => "The app doesn’t answer",
         { Error: ActionErrors.NothingToDelete } => "What was typed last is not there any more",
-        { Error: ActionErrors.NothingToFormat } => "Nothing was typed just before",
+        { Error: ActionErrors.NothingToFormat } => "Select the text first, then say it again",
         { Error: ActionErrors.TargetGone } => "It isn’t on the screen",
         _ => "Something went wrong",
     };

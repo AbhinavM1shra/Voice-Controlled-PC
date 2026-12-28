@@ -179,6 +179,10 @@ public sealed class ModeRouter
             (body, matches, best) = (found.Tokens, found.Matches, found.Best);
         }
 
+        // 28 Dec 2026 (Krish's recordings): "Open Claude" at 0.21 and "Make that bold" at 0.14 were heard right and thrown away, while words that are only
+        // spelled like a command are asked about from 0.10. Two words or more that are a command word for word are no worse than those: Block 9 asks.
+        var softlyExact = commandMode && exactPhrase && _config.Thresholds.NearPhraseAccept > 0 && Core(body, screen).Count >= 2;
+
         var checks = new ModeChecks(
             KnownPhrase: matches.Count > 0,
             // Nothing matched means nothing to be invalid (example B reports true).
@@ -192,7 +196,7 @@ public sealed class ModeRouter
                     best is { IsFull: true } && best.Command.Args["recovery"] is not null ? RecoveryConfidence(speech, normalized)
                     : best is { IsFull: true } && WithoutLeadingFillers(speech, normalized, body) is double commandWords ? commandWords
                     : 0),
-                near is not null ? _config.Thresholds.NearPhraseMinConfidence
+                near is not null || softlyExact ? _config.Thresholds.NearPhraseMinConfidence
                 : exactPhrase ? _config.Thresholds.ExactCommandConfident : _config.Thresholds.Confident));
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
 

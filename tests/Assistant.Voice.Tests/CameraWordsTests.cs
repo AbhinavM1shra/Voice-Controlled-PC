@@ -104,7 +104,7 @@ public sealed class CameraWordsTests
     public void The_speech_model_gets_the_words_only_for_commands_and_only_when_they_are_on()
     {
         string[] gestures = ["pointer off", "click this"];
-        var before = CommandPhrases.Hotwords(Data.Commands, Mode.Command);
+        List<string> before = [.. CommandPhrases.Hotwords(Data.Commands, Mode.Command), .. Block4Phrases.Folders];
         Assert.Equal(before, Block4Phrases.For(Data, Mode.Command));
         Assert.Equal([.. before, "pointer off", "click this"], Block4Phrases.For(Data, Mode.Command, gestures: gestures));
         foreach (var mode in (Mode[])[Mode.Dictation, Mode.Sleep, Mode.Spelling])

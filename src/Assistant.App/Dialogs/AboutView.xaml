@@ -10,8 +10,8 @@
     <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding Version}" TextWrapping="Wrap" />
     <t:Card Title="Made with">
       <t:RowList>
-        <t:SettingsRow Title="Speech recognition" Help="Parakeet TDT 0.6B v2 by NVIDIA">
-          <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="CC BY 4.0" />
+        <t:SettingsRow Title="Speech recognition" Help="Parakeet Unified and TDT v2 by NVIDIA">
+          <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="NVIDIA Open, CC BY 4.0" />
         </t:SettingsRow>
         <t:SettingsRow Title="Face and hand tracking" Help="MediaPipe models by Google">
           <TextBlock Style="{DynamicResource Text.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Text="Apache 2.0" />

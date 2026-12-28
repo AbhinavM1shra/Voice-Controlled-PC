@@ -128,6 +128,8 @@ public class RecognitionTests
             Assert.Throws<InvalidDataException>(files.EnsurePresent); // truncated
             Assert.That(ModelCatalog.Find("parakeet-tdt-0.6b-v2-int8"), Is.SameAs(spec));
             Assert.That(ModelCatalog.Find(spec.Folder), Is.SameAs(spec));
+            Assert.That(ModelCatalog.Find("parakeet-unified-en-0.6b-int8"), Is.SameAs(ModelCatalog.ParakeetUnifiedInt8));
+            Assert.That((spec.SilenceAfter, spec.HearsYeahInNoise), Is.EqualTo((TimeSpan.Zero, false)), "the v2 decodes as it always did");
         }
         finally
         {

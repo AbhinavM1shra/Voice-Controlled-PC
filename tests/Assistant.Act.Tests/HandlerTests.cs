@@ -557,6 +557,67 @@ public class HandlerTests
         Assert.Equal("File Explorer", AppTable.ForProcess("explorer")!.Name);
     }
 
+    /// <summary>28 Dec 2026, 20:28 to 20:29: "open downloads folder" three times, each time heard right.</summary>
+    [Theory]
+    [InlineData("downloads", "Downloads", "shell:Downloads")]
+    [InlineData("downloads folder", "Downloads", "shell:Downloads")]
+    [InlineData("to downloads", "Downloads", "shell:Downloads")] // the plan of "open file explorer and go to downloads"
+    [InlineData("the Downloads folder.", "Downloads", "shell:Downloads")]
+    [InlineData("my documents", "Documents", "shell:Personal")]
+    [InlineData("pictures", "Pictures", "shell:My Pictures")]
+    [InlineData("music folder", "Music", "shell:My Music")]
+    [InlineData("videos folder", "Videos", "shell:My Video")]
+    [InlineData("desktop folder", "Desktop", "shell:Desktop")]
+    public async Task The_users_folders_open_by_name(string said, string name, string place)
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(6, 600, "explorer", $"{name} 2024 - File Explorer", "CabinetWClass"); // another folder
+        fake.Launcher.OnStart = _ => fake.Windows.Add(7, 600, "explorer", $"{name} - File Explorer", "CabinetWClass");
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App(said));
+        Assert.Equal([$"explorer.exe {place}"], fake.Launcher.Started);
+        Assert.Equal((ActionStatus.Done, name), (outcome.Status, Text(outcome.Say!, "app")));
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_open_is_brought_to_the_front_also_with_more_tabs()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(7, 600, "explorer", "Downloads and 2 more tabs - File Explorer", "CabinetWClass");
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("downloads"));
+        Assert.Empty(fake.Launcher.Started);
+        Assert.Equal((SayKeys.AppSwitched, (nint)7), (outcome.Say!.Key, fake.Windows.ForegroundHandle));
+    }
+
+    /// <summary>Windows 11 can show it as another tab of a window that was open: its title changes, and there is no new window.</summary>
+    [Fact]
+    public async Task A_folder_that_comes_as_a_tab_of_an_open_window_has_opened()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(6, 600, "explorer", "Home - File Explorer", "CabinetWClass");
+        fake.Launcher.OnStart = _ =>
+        {
+            fake.Windows.Remove(6);
+            fake.Windows.Add(6, 600, "explorer", "Downloads and 1 more tab - File Explorer", "CabinetWClass");
+        };
+        var (outcome, _) = await Run(fake, new OpenAppHandler(fake.Platform), IntentAction.OpenApp, args: App("downloads folder"));
+        Assert.Equal((ActionStatus.Done, "Downloads"), (outcome.Status, Text(outcome.Say!, "app")));
+    }
+
+    [Theory]
+    [InlineData("music")]   // an app can be called that
+    [InlineData("desktop")]
+    [InlineData("my word")]
+    [InlineData("downloads 2024")]
+    public void What_can_mean_something_else_is_no_folder(string said) => Assert.Null(AppTable.Find(said));
+
+    /// <summary>28 Dec 2026, 20:36: "no app is called claude."</summary>
+    [Theory]
+    [InlineData("claude.", "claude")]
+    [InlineData("“Claude”?", "claude")]
+    [InlineData("Paint.NET", "paint.net")]
+    [InlineData("Notepad++", "notepad++")]
+    public void A_name_is_looked_for_without_the_end_of_its_sentence(string said, string expected) => Assert.Equal(expected, AppTable.Simplify(said));
+
     [Fact]
     public async Task Open_an_unknown_app_is_app_not_found()
     {
@@ -778,15 +839,35 @@ public class HandlerTests
         Assert.False(outcome.Verified);
     }
 
+    /// <summary>28 Dec 2026: "switch to Chrome" failed because it was closed, and the user said "open Chrome".</summary>
     [Fact]
-    public async Task Switch_to_an_app_with_no_window_is_app_not_found()
+    public async Task Switch_to_an_app_that_is_not_open_opens_it()
     {
         var fake = new FakePlatform();
+        fake.Launcher.OnStart = _ => fake.Windows.Add(5, 500, "Notepad", "Untitled - Notepad", "Notepad");
 
-        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("word"));
+        var (outcome, context) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: App("notepad."));
+
+        Assert.Equal(["notepad.exe"], fake.Launcher.Started);
+        Assert.Equal((ActionStatus.Done, SayKeys.AppOpened), (outcome.Status, outcome.Say!.Key));
+        Assert.Contains(context.Notes, n => n.Contains("opening it", StringComparison.Ordinal));
+        Assert.Equal(new ExecutorOptions().OpenAppTimeout, new ExecutorOptions().TimeoutFor(IntentAction.SwitchApp));
+    }
+
+    [Theory]
+    [InlineData("word", SwitchAppHandler.OnlyIfOpenArg, "true")] // "switch to word and close it"
+    [InlineData("word", "source", "slm")]                         // a plan has its own way on
+    [InlineData("minesweeper", null, null)]                       // not on this PC
+    public async Task Switch_does_not_open_what_is_only_to_be_closed_or_is_not_there(string app, string? arg, string? value)
+    {
+        var fake = new FakePlatform();
+        var args = App(app);
+        if (arg is not null) args[arg] = value;
+
+        var (outcome, _) = await Run(fake, new SwitchAppHandler(fake.Platform), IntentAction.SwitchApp, args: args);
 
         Assert.Equal(ActionErrors.AppNotFound, outcome.Error);
-        Assert.Equal("Word", Text(outcome.Say, "app"));
+        Assert.Empty(fake.Launcher.Started);
     }
 
     // ---- minimize / close ------------------------------------------------------------------

@@ -17,4 +17,7 @@
     <ProjectReference Include="..\VoicePc.Platform.Windows\VoicePc.Platform.Windows.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Assistant.Voice.Tests" />
+  </ItemGroup>
 </Project>

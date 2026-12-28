@@ -34,7 +34,7 @@ public sealed record ExecutorOptions
 
     public TimeSpan TimeoutFor(IntentAction action) => action switch
     {
-        IntentAction.OpenApp or IntentAction.Open => OpenAppTimeout,
+        IntentAction.OpenApp or IntentAction.Open or IntentAction.SwitchApp => OpenAppTimeout, // switch_app opens an app that isn't
         // Phase 2: a set, then up to 1.5 s for the read-back to agree (brightness fades in).
         IntentAction.SystemSet => ActionTimeout + TimeSpan.FromSeconds(3),
         _ => ActionTimeout,

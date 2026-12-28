@@ -575,6 +575,9 @@ public sealed record SpeechConfig
 {
     /// <summary>A short clip is decoded with and without hotwords at the same time, not one after the other.</summary>
     public bool RecheckSideBySide { get; init; } = true;
+
+    /// <summary>The recogniser, by its name in ModelCatalog (28 Dec 2026); null: Parakeet TDT v2.</summary>
+    public string? Model { get; init; }
 }
 
 /// <summary>understand.yaml act (Phase 1, 17 Dec 2026): switches for Blocks 9 + 10, set on ActPlatform by the app.</summary>

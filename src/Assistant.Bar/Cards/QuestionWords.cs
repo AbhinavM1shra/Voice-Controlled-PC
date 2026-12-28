@@ -34,7 +34,7 @@ public sealed record QuestionWords(string Title, string Text, string No, string 
                 AskWhy.Risky => new($"{asks.Does}?", $"This presses the keys{In(asks)}.", "Cancel", "Yes, press them"),
                 _ => new($"{asks.Does}?", asks.Heard.Length > 0 ? $"It heard “{asks.Heard}”, but it isn’t sure." : "It isn’t sure that it heard you right.", "No", "Yes"),
             };
-        return asks.WasUnclear ? words with { Note = "That yes wasn’t clear enough. Say it again, or click the button." } : words;
+        return asks.WasUnclear ? words with { Note = "That yes wasn’t clear enough. Say “yes” or “no”, or click a button." } : words;
     }
 
     private static QuestionWords Click(Asks asks, bool isOutlined)

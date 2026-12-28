@@ -56,7 +56,8 @@ public static class ActivityWords
         return intent.Action switch
         {
             IntentAction.Open when Arg(intent, "web") is { Length: > 0 } web => BarFeed.IsAddress(web) ? $"Went to {web}" : "Searched the web",
-            IntentAction.OpenApp when result.Say?.Key == SayKeys.AppOpening => $"Opening {App(intent)}",
+            IntentAction.OpenApp or IntentAction.SwitchApp when result.Say?.Key == SayKeys.AppOpening => $"Opening {App(intent)}",
+            IntentAction.SwitchApp when result.Say?.Key == SayKeys.AppOpened => $"Opened {App(intent)}",
             IntentAction.OpenApp or IntentAction.Open => $"Opened {App(intent) ?? "Settings"}",
             IntentAction.SwitchApp => $"Switched to {App(intent)}",
             _ when Assistant.Act.Safety.SafetyGate.IsQuitHost(intent) => BarFeed.Title(intent),

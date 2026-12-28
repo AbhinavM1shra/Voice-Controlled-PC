@@ -49,6 +49,7 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--hands-free-yes-confidence <0-1>` | The same for a yes heard hands-free (default 0.65). |
 | `--models <dir>` | Another models folder. |
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
+| `--speech-model <name>` | Another recogniser than `speech.model` in `data/understand.yaml` for this run: `parakeet-unified-en-0.6b-int8` or `parakeet-tdt-0.6b-v2-int8`. |
 | `--live-captions` | Live captions. Needs the FastConformer model (`get-models.ps1` without `-NoLive`); its licence terms are not settled, so it is off. |
 | `--apps [name]` | List the installed apps it knows, or what one name opens, then exit. |
 | `--log <file>` or `--log none` | The utterance log. Default `logs/voice-log.jsonl`: ids, confidences and timings, no words. |
@@ -450,7 +451,7 @@ A wrong name or value stops the start with a message saying which. The demo scri
 | 1 | Microphone, 16 kHz mono, in memory | `VoicePc.Audio`, `VoicePc.Platform.Windows` |
 | 2 | Talk key or hands-free, Silero voice detection | `VoicePc.Activation` |
 | 3 | End of an utterance: 300 ms of pause for commands, 800 ms for dictation | `VoicePc.Activation` |
-| 4 | Speech to text: Parakeet TDT 0.6B v2, helped by the names on screen | `VoicePc.Recognition`, `Assistant.Speech.VoicePc` |
+| 4 | Speech to text: Parakeet Unified 0.6B, else TDT 0.6B v2 ([why](docs/speech-model.md)), helped by the names on screen | `VoicePc.Recognition`, `Assistant.Speech.VoicePc` |
 | 5 | Command or dictation? | `Assistant.Understand/Routing` |
 | 6 | Command grammar, matching the names of controls | `Assistant.Understand/Commands` |
 | 6b | Language model plan for what the grammar does not know | `Assistant.Understand/Assist` |

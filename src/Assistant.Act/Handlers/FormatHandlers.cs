@@ -127,7 +127,7 @@ public sealed class ListHandler(ActPlatform platform) : OsHandler(platform)
 /// the opening mark, Right over it, the closing one) or typed for on / off; "# " .. "### " at the
 /// start of the line for a heading. Normal text: not_supported.</item>
 /// </list>
-/// "that" needs what Block 10 typed last, still in the same element (else failed
+/// "that" is the selected text, if there is any (28 Dec 2026), else what Block 10 typed last, still in the same element (else failed
 /// nothing_to_format). On / off are remembered per app and field, so "bold on" twice does not turn
 /// it off again (already); "bold off" for bold Block 10 did not turn on does nothing (already).
 /// The last dictation stays the last after a format ("scratch that" still removes it), longer by
@@ -167,6 +167,8 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
     private ActOutcome That(ActContext context, string style, string scope, bool rich, CancellationToken cancel)
     {
         var input = Platform.Input;
+        // 28 Dec 2026: "make that bold" seven times in Notepad, and each time only the last dictation counted. What the user has selected is what is meant.
+        if (FocusedOrNull()?.ReadCursor()?.Selected is { } selected && !string.IsNullOrWhiteSpace(selected)) return Selection(context, selected, style, scope, rich, cancel);
         if (context.LastTyped is not { } typed || !StillWhereTyped(context, typed, FocusedOrNull()))
         {
             context.Note(context.LastTyped is null ? "nothing typed since the last action" : "focus is not where that text was typed");
@@ -194,6 +196,32 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
         }
         return Formatted(style, scope);
     }
+
+    /// <summary>Most characters that marks are put around: the cursor walks over each.</summary>
+    private const int MostMarked = 80;
+
+    /// <summary>
+    /// The selected text: with the editor's own key where it has one, and Notepad has bold and italic, too. Elsewhere Ctrl+U or Ctrl+B can do something
+    /// else (Chrome shows the page's source), so there it gets the marks.
+    /// </summary>
+    private ActOutcome Selection(ActContext context, string selected, string style, string scope, bool rich, CancellationToken cancel)
+    {
+        context.Note($"{selected.Length} selected characters");
+        if (rich || style != "underline" && IsNotepad(context))
+        {
+            Platform.Input.Press(Key.Ctrl, KeyFor(style));
+            return Formatted(style, scope);
+        }
+        if (selected.Length > MostMarked || selected.Contains('\n') || selected.Contains('\r')) return ActOutcome.NotSupported(IntentAction.Format);
+        var (open, close) = Marks(style);
+        Platform.Input.Press(Key.Left); // to where the selection begins
+        Platform.Input.Type(open, cancel);
+        Platform.Input.Repeat(selected.Length, cancel, Key.Right);
+        Platform.Input.Type(close, cancel);
+        return Formatted(style, scope);
+    }
+
+    private static bool IsNotepad(ActContext context) => Path.GetFileNameWithoutExtension(context.Screen?.FocusedApp.Process ?? "").Equals("notepad", StringComparison.OrdinalIgnoreCase);
 
     private ActOutcome OnOff(ActContext context, string style, string scope, bool rich, CancellationToken cancel)
     {
