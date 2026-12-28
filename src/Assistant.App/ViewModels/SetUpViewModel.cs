@@ -223,6 +223,8 @@ internal partial class SetUpViewModel : Observable
 
     public virtual Switch KeepCorrections => App.KeepCorrections;
 
+    public virtual string KeepCorrectionsHelp => "So it makes the same mistake less often";
+
     public Switch KeepRecordings => App.KeepRecordings;
 
     public Switch HelpTrain => App.HelpTrain;

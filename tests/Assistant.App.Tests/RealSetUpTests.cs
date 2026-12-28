@@ -115,6 +115,7 @@ public sealed class RealSetUpTests : IDisposable
         Enter(view, model, "08-your-privacy");
         Assert.False(model.KeepActivity.IsOn);
         Assert.DoesNotContain("recordings", Shown(view));
+        Assert.Contains("Learns a name after you correct it the same way twice", Shown(view));
         Enter(view, model, "09-your-words");
         Assert.Empty(model.Words);
         Type(view, "Type a name or word", "Priyanka");

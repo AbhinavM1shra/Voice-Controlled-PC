@@ -775,6 +775,8 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 
     public override Switch KeepCorrections => Settings.LearnNames;
 
+    public override string KeepCorrectionsHelp => "Learns a name after you correct it the same way twice";
+
     public override string WelcomeRemark => "You can close this at any time, and finish it later.";
 
     public override bool IgnoresOthers => Settings.IgnoreOthers.IsOn;

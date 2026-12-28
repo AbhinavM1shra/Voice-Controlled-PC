@@ -16,7 +16,7 @@
           <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepActivity.IsOn}" />
         </t:SettingsRow.Lead>
       </t:SettingsRow>
-      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Learn from words I correct" Help="So it makes the same mistake less often">
+      <t:SettingsRow Style="{DynamicResource SettingsRow.Tick}" Title="Learn from words I correct" Help="{Binding KeepCorrectionsHelp}">
         <t:SettingsRow.Lead>
           <CheckBox Style="{DynamicResource TickBox}" IsChecked="{Binding KeepCorrections.IsOn}" />
         </t:SettingsRow.Lead>
