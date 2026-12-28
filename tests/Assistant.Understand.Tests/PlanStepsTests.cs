@@ -9,7 +9,7 @@ using Assistant.Understand.Tests.Support;
 namespace Assistant.Understand.Tests;
 
 /// <summary>
-/// 23 Dec 2026: what a plan's steps carry when they are sent (act.check_field), and a plan that is
+/// 23 Dec 2026: what a plan's steps carry when they are sent (act.check_field, act.one_step_search), and a plan that is
 /// paused and goes on (act.pause_plans).
 /// </summary>
 public class PlanStepsTests
@@ -46,6 +46,14 @@ public class PlanStepsTests
 
     private static SlmToolCall Call(string name, string arguments = "{}") => SlmTools.Call(name, JsonValue.Create(arguments));
 
+    private static readonly SlmToolCall[] Search =
+    [
+        Call("open_app", """{"app":"chrome"}"""), Call("press_keys", """{"keys":"ctrl+t"}"""),
+        Call("type_text", """{"text":"cheap flights to delhi"}"""), Call("press_keys", """{"keys":"enter"}"""),
+    ];
+
+    private const string SearchLine = "open chrome then a new tab and type cheap flights to delhi and press enter | 0.95";
+
     private static readonly SlmToolCall[] Note =
     [
         Call("open_app", """{"app":"notepad"}"""), Call("type_text", """{"text":"buy milk and eggs"}"""), Call("press_keys", """{"keys":"ctrl+s"}"""),
@@ -65,7 +73,7 @@ public class PlanStepsTests
         Config = Run.Data.Config with
         {
             Slm = Run.Data.Config.Slm with { GoalAgent = false, GoalLaneSecondLook = false, Planner = PlannerVersion.V1, PlanCache = false },
-            Act = (act ?? (a => a))(Run.Data.Config.Act),
+            Act = (act ?? (a => a))(Run.Data.Config.Act with { OneStepSearch = true }), // off in Run.Data
         },
     };
 
@@ -80,12 +88,89 @@ public class PlanStepsTests
     private static ScreenSnapshot In(Run run, string process, string name, FocusedField? field = null, params ControlInfo[] controls) =>
         run.Screen.Current with { FocusedApp = new FocusedApp(process, name, name), FocusedField = field, Controls = [.. run.Screen.Current.Controls, .. controls] };
 
+    private static ScreenSnapshot Chrome(Run run) => In(run, "chrome.exe", "Chrome");
+
     private static ScreenSnapshot Notepad(Run run, string? before = null) =>
         In(run, "notepad.exe", "Notepad", new FocusedField("Text editor", "Document", FieldKind.PlainText, false) { TextBefore = before });
 
     private static readonly ScriptedClock At = new(20_000);
 
     private static string? Text(Intent intent) => intent.Args["text"]?.GetValue<string>();
+
+    // ---- One-step web search --------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_web_search_is_sent_as_one_step_and_the_plan_reads_the_same()
+    {
+        var (run, first) = await Say(new Answers(Search), SearchLine);
+
+        ContractSchema.AssertValid(first);
+        Assert.Equal(IntentAction.Open, first.Action);
+        Assert.Equal("cheap flights to delhi", first.Args["web"]!.GetValue<string>());
+        Assert.Equal("chrome", first.Args["app"]!.GetValue<string>());
+        Assert.True(first.Args["new_tab"]!.GetValue<bool>());
+        Assert.Equal(4, first.Args[SlmEscalation.TogetherArg]!.GetValue<int>());
+        Assert.Contains("cheap flights to delhi", first.Args[SlmEscalation.ReadBackArg]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var end = await run.Pipeline.NextStepAsync(Result(first), Chrome(run));
+        Assert.Empty(end.Intents);
+        Assert.Equal(SayKeys.PlanDone, end.Say!.Key);
+        Assert.Equal(4, end.Say.Args["steps"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task When_the_one_step_types_nothing_the_plans_own_steps_run_without_asking_the_model()
+    {
+        var assist = new Answers(Search);
+        var (run, first) = await Say(assist, SearchLine);
+
+        var sent = Assert.Single((await run.Pipeline.NextStepAsync(Result(first, ActionStatus.Failed, ActionErrors.FieldNotFocused, verified: false), Chrome(run))).Intents);
+        Assert.Equal(IntentAction.PressKeys, sent.Action); // the browser is in front already
+        var typed = Assert.Single((await run.Pipeline.NextStepAsync(Result(sent), Chrome(run))).Intents);
+        Assert.Equal("cheap flights to delhi", Text(typed));
+        Assert.Single(assist.Prompts);
+    }
+
+    [Fact]
+    public async Task With_the_switch_off_the_steps_go_one_by_one()
+    {
+        var (_, first) = await Say(new Answers(Search), SearchLine, Data(a => a with { OneStepSearch = false }));
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+    }
+
+    /// <summary>Ours: with the browser in front already, a search that our WebSteps gave its Enter, and a website's address.</summary>
+    [Fact]
+    public async Task With_a_browser_in_front_the_three_steps_are_one()
+    {
+        var run = new Run(assist: new Answers(Search[1..]), data: Data());
+        run.Screen.SetFieldFocused(false);
+        var line = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("new tab type cheap flights to delhi and press enter | 0.95");
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(line, Chrome(run))).intent!;
+
+        ContractSchema.AssertValid(first);
+        Assert.Equal((IntentAction.Open, 3), (first.Action, first.Args[SlmEscalation.TogetherArg]!.GetValue<int>()));
+        Assert.Null(first.Args["app"]);
+        Assert.Equal(SayKeys.PlanDone, (await run.Pipeline.NextStepAsync(Result(first), Chrome(run))).Say!.Key);
+    }
+
+    /// <summary>Ours: with dictation turned off in the app nothing is typed, in one step no more than in four.</summary>
+    [Fact]
+    public async Task With_dictation_off_a_search_is_not_typed_in_one_step_either()
+    {
+        var data = Data();
+        data = data with { Config = data.Config with { Dictation = data.Config.Dictation with { IsOff = true } } };
+        var (run, first) = await Say(new Answers(Search), SearchLine, data);
+        Assert.Equal((IntentKind.None, UnderstandPipeline.ReasonDictationOff), (first.Kind, first.Args["reason"]!.GetValue<string>()));
+        Assert.False(run.Pipeline.Escalation.AnyQueued);
+    }
+
+    [Fact]
+    public async Task Typing_in_another_app_is_not_a_web_search()
+    {
+        var (_, first) = await Say(new Answers(Note), NoteLine);
+        Assert.Equal(IntentAction.OpenApp, first.Action);
+        Assert.Null(first.Args[SlmEscalation.TogetherArg]);
+    }
 
     // ---- Typing into the field that was clicked -------------------------------------------------
 

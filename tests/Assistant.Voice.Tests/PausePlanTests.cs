@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Assistant.Contracts;
 using Assistant.Voice.Tests.Support;
 
 namespace Assistant.Voice.Tests;
@@ -34,4 +36,13 @@ public class PausePlanTests
     [InlineData("wait", false)]
     [InlineData("pause", null)] // a plan's question is held by it; for any other it is no answer
     public void Asking_for_time_answers_a_question_with_no(string said, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(said));
+
+    [Theory]
+    [InlineData("cheap flights to delhi", "Search “cheap flights to delhi”")]
+    [InlineData("github.com", "Go to github.com")]
+    public void A_web_search_in_one_step_has_its_own_title(string web, string title)
+    {
+        var intent = VoiceSession.Pressed(IntentAction.Open, new JsonObject { ["web"] = web, ["app"] = "chrome" }, 1, 1, 0);
+        Assert.Equal(title, BarFeed.Title(intent));
+    }
 }

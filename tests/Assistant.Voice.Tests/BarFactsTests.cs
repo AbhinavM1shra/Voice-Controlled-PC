@@ -192,6 +192,18 @@ public class BarFactsTests
         Assert.Equal("Did all 3 steps", Assert.Single(ours.OfType<Did>()).Words);
     }
 
+    /// <summary>28 Dec 2026 (act.one_step_search): the browser, a new tab, the words and Enter are one step for Block 10 and four of the plan.</summary>
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(5, false)]
+    public async Task A_web_search_in_one_step_counts_as_all_it_does(int of, bool isTheEnd)
+    {
+        var rig = new Rig(intent => Result(intent, ActionStatus.Done));
+        rig.Feed.StepsOf = _ => [.. Enumerable.Range(1, of).Select(n => $"Step {n}")];
+        await rig.Bus.Publish(Send with { IntentId = 21, Args = new JsonObject { ["plan_id"] = 3, ["plan_step"] = 1, ["plan_steps"] = of, ["plan_together"] = 4 } });
+        Assert.Equal(isTheEnd ? ["Did all 4 steps"] : [], rig.Got.OfType<Did>().Select(d => d.Words));
+    }
+
     [Fact]
     public async Task A_step_that_fails_is_the_end_of_it()
     {

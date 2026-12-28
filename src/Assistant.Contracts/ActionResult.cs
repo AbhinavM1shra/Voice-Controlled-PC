@@ -272,6 +272,8 @@ public static class SayKeys
     public const string FailedSystem = "failed.system";
     /// <summary>{name}: open showed a Settings page.</summary>
     public const string SettingsOpened = "settings.opened";
+    /// <summary>{text}: 23 Dec 2026. A plan's web search (or address) was typed into the browser's address bar and entered, in one step.</summary>
+    public const string WebSearched = "web.searched";
     /// <summary>{name, value} (Phase 3, 10 Dec 2026): set_value read back: "Font size is 14".</summary>
     public const string ValueSet = "value.set";
     /// <summary>{name}: scroll_to brought the control into view.</summary>

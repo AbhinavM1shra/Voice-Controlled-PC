@@ -55,6 +55,7 @@ public static class ActivityWords
         if (IsTyping(intent)) return $"Typed {Count(intent)}{(app.Length > 0 ? $" in {app}" : "")}";
         return intent.Action switch
         {
+            IntentAction.Open when Arg(intent, "web") is { Length: > 0 } web => BarFeed.IsAddress(web) ? $"Went to {web}" : "Searched the web",
             IntentAction.OpenApp or IntentAction.Open => $"Opened {App(intent) ?? "Settings"}",
             IntentAction.SwitchApp => $"Switched to {App(intent)}",
             _ when Assistant.Act.Safety.SafetyGate.IsQuitHost(intent) => BarFeed.Title(intent),

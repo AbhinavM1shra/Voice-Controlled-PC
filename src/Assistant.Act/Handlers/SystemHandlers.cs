@@ -76,6 +76,7 @@ public sealed class OpenHandler(ActPlatform platform, InstalledApps? installed =
 {
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
+        if (context.Arg(WebSearch.Arg) is { Length: > 0 } words) return await SearchAsync(context, words, cancel).ConfigureAwait(false);
         var uri = context.Arg("uri");
         if (uri is null)
         {
@@ -109,6 +110,110 @@ public sealed class OpenHandler(ActPlatform platform, InstalledApps? installed =
             ? ActOutcome.Done(ExecMethod.Shell, Say.Name(SayKeys.SettingsOpened, name), verified: true) with { StateAfter = "foreground" }
             : ActOutcome.Failed(ActionErrors.AppDidntOpen, Say.App(SayKeys.FailedAppNotFound, name), ExecMethod.Shell, verified: false);
     }
+
+    /// <summary>
+    /// 23 Dec 2026: open the browser (args.app; none: the one in front), a new tab, the words, Enter. The same keys as
+    /// the plan's four steps, so the person's own window, profile and search engine are used, but without a wait and a
+    /// screen read between them: only for the address bar to have the cursor. If something else has it, nothing is typed.
+    /// </summary>
+    private async Task<ActOutcome> SearchAsync(ActContext context, string words, CancellationToken cancel)
+    {
+        var expected = context.ExpectedApp;
+        if (context.Arg("app") is { Length: > 0 })
+        {
+            var opened = await new OpenAppHandler(Platform, installed).ExecuteAsync(context, cancel).ConfigureAwait(false);
+            if (opened.Status is not (ActionStatus.Done or ActionStatus.Already)) return opened;
+            expected = ForegroundApp();
+            context.InFront = expected; // later steps are for the browser
+        }
+        var check = new ActContext(context.Intent, context.Screen, context.Time) { AskedOn = context.AskedOn, ExpectedApp = expected };
+        if (await new Resolve.PreFlight(Platform).CheckAsync(check, cancel).ConfigureAwait(false) is { } blocked) return blocked;
+        if (!SettleRule.IsBrowser(FrontProcess())) return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, context.Arg("app") ?? "the browser"));
+
+        var before = Title();
+        var had = FocusedOrNull();
+        // An empty new tab is used as it is; one more would only be left behind.
+        var blank = PressKeysHandler.LooksLikeNewTab(before);
+        var newTab = !blank && context.Intent.Args[WebSearch.NewTabArg] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<bool>(out var wanted) && wanted;
+        if (newTab) Platform.Input.Press(Key.Ctrl, Key.T);
+        else Platform.Input.Press(Key.Ctrl, Key.L);
+        bool ready;
+        using (context.Verifying())
+        {
+            // A new tab has another title; without one the field that had the cursor before may be the page's own.
+            ready = await WaitForAsync(() => TakesText(FocusedOrNull()) is true && (newTab ? Title() != before : blank || !StillIn(had)), Timings.FieldWait, cancel).ConfigureAwait(false);
+        }
+        if (!ready)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (newTab) Platform.Input.Press(Key.Ctrl, Key.L); // the tab came late: its address bar, once more
+            bool? now = null;
+            using (context.Verifying()) await WaitForAsync(() => (now = TakesText(FocusedOrNull())) is true, Timings.FieldWait, cancel).ConfigureAwait(false);
+            if (now is false)
+            {
+                const string why = "the address bar did not take the cursor";
+                return ActOutcome.Failed(ActionErrors.FieldNotFocused, CheckFailed(context, why), ExecMethod.Keyboard, verified: false) with { StateAfter = why };
+            }
+            context.Note(now is null ? "cannot tell what has the cursor: typed anyway" : "the address bar was slow to take the cursor");
+        }
+        cancel.ThrowIfCancellationRequested();
+        if (!SettleRule.IsBrowser(FrontProcess())) return ActOutcome.Blocked(ActionErrors.FocusChanged, Say.App(SayKeys.BlockedFocusChanged, context.Arg("app") ?? "the browser"));
+        var tab = Title();
+        Platform.Input.Type(words, cancel);
+        cancel.ThrowIfCancellationRequested();
+        Platform.Input.Press(Key.Enter);
+        bool loaded;
+        using (context.Verifying()) loaded = await WaitForAsync(() => Title() != tab, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);
+        if (!loaded) context.Note("the page had not come yet"); // slow, not failed
+        return ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.WebSearched, ("text", words)), verified: loaded ? true : null);
+    }
+
+    private string FrontProcess()
+    {
+        var front = Windows.Foreground();
+        return front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
+    }
+
+    private string Title()
+    {
+        var front = Windows.Foreground();
+        return Windows.TopLevelWindows().FirstOrDefault(w => w.Handle == front)?.Title ?? "";
+    }
+
+    /// <summary>What has the cursor takes text; null: not known.</summary>
+    private static bool? TakesText(IUiElement? focused)
+    {
+        try
+        {
+            return focused is null ? null : focused.ControlType is "Edit" or "ComboBox";
+        }
+        catch (ActException)
+        {
+            return null;
+        }
+    }
+
+    private bool StillIn(IUiElement? had)
+    {
+        try
+        {
+            return had is not null && FocusedOrNull() is { } now && now.SameAs(had);
+        }
+        catch (ActException)
+        {
+            return false;
+        }
+    }
+}
+
+/// <summary>The intent args of a web search done in one step (understand.yaml act.one_step_search, 23 Dec 2026).</summary>
+public static class WebSearch
+{
+    /// <summary>What to type into the address bar: search words or an address.</summary>
+    public const string Arg = "web";
+
+    /// <summary>True: in a new tab; false: in the tab in front.</summary>
+    public const string NewTabArg = "new_tab";
 }
 
 internal static class SystemHandlers

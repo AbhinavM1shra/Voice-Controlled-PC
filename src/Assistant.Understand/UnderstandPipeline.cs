@@ -1058,6 +1058,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
 
     /// <summary>It puts the user's words somewhere, or is a mode in which they would be.</summary>
     private static bool Types(Intent intent) => intent.Kind == IntentKind.Dictation || intent.Action == IntentAction.TypeText
+        || intent.Action == IntentAction.Open && intent.Args[SlmEscalation.WebArg] is not null // a web search in one step (act.one_step_search)
         || intent.Action == IntentAction.SetMode && intent.Args["mode"] is JsonValue mode && mode.TryGetValue<string>(out var name) && name is "dictation" or "spelling";
 
     private Intent NotTyped(Intent types)

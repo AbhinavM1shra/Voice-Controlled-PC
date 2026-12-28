@@ -305,6 +305,8 @@ public sealed class ActivityTests : IDisposable
     {
         { IntentAction.OpenApp, """{"app":"visual studio code"}""", null, "Opened Visual studio code" },
         { IntentAction.SwitchApp, """{"app":"Outlook"}""", null, "Switched to Outlook" },
+        { IntentAction.Open, """{"web":"cheap flights to delhi","new_tab":true,"app":"chrome"}""", null, "Searched the web" },
+        { IntentAction.Open, """{"web":"github.com","new_tab":false}""", null, "Went to github.com" },
         { IntentAction.Invoke, "{}", "Send", "Clicked Send" },
         { IntentAction.ClickNumber, """{"number":5}""", null, "Clicked number 5" },
         { IntentAction.PressKeys, """{"keys":["ctrl","s"]}""", null, "Pressed Ctrl+S" },

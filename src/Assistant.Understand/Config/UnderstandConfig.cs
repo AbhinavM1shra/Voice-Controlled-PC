@@ -592,6 +592,9 @@ public sealed record ActConfig
     /// <summary>23 Dec 2026: a plan that clicked a text field and then types does so only when that field has the cursor.</summary>
     public bool CheckField { get; init; } = true;
 
+    /// <summary>23 Dec 2026: a plan's browser, Ctrl+T, words and Enter run as one step.</summary>
+    public bool OneStepSearch { get; init; } = true;
+
     /// <summary>23 Dec 2026: "pause", or taking the mouse, keeps the rest of a plan for "continue"; false: it is dropped.</summary>
     public bool PausePlans { get; init; } = true;
 }

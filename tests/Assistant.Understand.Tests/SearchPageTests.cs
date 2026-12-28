@@ -68,9 +68,9 @@ public class SearchPageTests
     private static ScreenSnapshot YouTube(int snapshotId) => Page(snapshotId, "YouTube", "youtube.com", YouTubeTop);
     private static ScreenSnapshot Loading(int snapshotId) => Page(snapshotId, "youtube.com", "youtube.com");
 
-    private static async Task<(Run Run, Intent First)> Say(Answers assist, string line)
+    private static async Task<(Run Run, Intent First)> Say(Answers assist, string line, UnderstandData? data = null)
     {
-        var run = new Run(app: FakeApp.Chrome, assist: assist);
+        var run = new Run(app: FakeApp.Chrome, assist: assist, data: data);
         run.Screen.SetFieldFocused(false);
         var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(line), run.Screen.Current);
         var intent = Assert.Single(results).intent!;
@@ -138,6 +138,23 @@ public class SearchPageTests
         var end = await Next(run, search, YouTube(953));
         Assert.Empty(end.Intents);
         Assert.Equal(SayKeys.PlanDone, end.Say!.Key);
+    }
+
+    /// <summary>28 Dec 2026 (act.one_step_search, as understand.yaml has it): the address goes in one step, its page is waited for, and the search is in the page's own box.</summary>
+    [Fact]
+    public async Task In_one_step_the_address_goes_first_and_then_the_page_is_searched()
+    {
+        Assert.True(UnderstandData.Load().Config.Act.OneStepSearch);
+        var data = Run.Data with { Config = Run.Data.Config with { Act = Run.Data.Config.Act with { OneStepSearch = true } } };
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked, data);
+        Assert.Equal("press_keys ctrl+t", Did(first));
+
+        var website = Assert.Single((await Next(run, first, run.Screen.Current)).Intents);
+        Assert.Equal((IntentAction.Open, "youtube", false, 3), (website.Action, website.Args["web"]!.GetValue<string>()[..7], website.Args["new_tab"]!.GetValue<bool>(), website.Args[SlmEscalation.TogetherArg]!.GetValue<int>()));
+
+        var focus = Assert.Single((await Next(run, website, run.Screen.Current, Loading(960), YouTube(961), YouTube(962))).Intents);
+        Assert.Equal("focus Search (ComboBox)", Did(focus));
+        Assert.Equal("type_text virat kohli", Did(Assert.Single((await Next(run, focus, YouTube(963))).Intents)));
     }
 
     /// <summary>28 Dec 2026 (act.check_field): twice in Chrome the box had the cursor, and a moment later the words were not in it. Now they are typed only while it has it.</summary>

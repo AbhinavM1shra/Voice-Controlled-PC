@@ -221,6 +221,9 @@ public sealed partial class BarFeed(AppClock clock)
     /// <summary>"continue" was heard.</summary>
     public static string GoingOn(int step, int of) => $"Carrying on at step {step} of {of}.";
 
+    /// <summary>What a web search in one step types is an address, and no words to search for.</summary>
+    internal static bool IsAddress(string web) => web.Contains('.') && !web.Contains(' ');
+
     /// <summary>The bar's short wording for a step: "Open Notepad", "Click Send", "Type “hello there”".</summary>
     public static string Title(Intent intent)
     {
@@ -228,6 +231,11 @@ public sealed partial class BarFeed(AppClock clock)
         if (Assistant.Act.Safety.SafetyGate.IsQuitHost(intent)) return $"Quit {Arg(intent, "app")}";
         if (Assistant.Act.Safety.SafetyGate.HostSwitch(intent) is { } turns) return CameraWords.Title(turns);
         if (FormatOrListTitle(intent) is { } own) return own; // their target is just the focused field
+        if (intent.Action == IntentAction.Open && Arg(intent, "web") is { } web)
+        {
+            // act.one_step_search (23 Dec 2026): "Search “weather in pune”", "Go to github.com".
+            return IsAddress(web) ? $"Go to {Shorten(web)}" : $"Search “{Shorten(web)}”";
+        }
         var name = intent.Target?.Name ?? Capitalise(Arg(intent, "app"));
         var verb = intent.Action switch
         {

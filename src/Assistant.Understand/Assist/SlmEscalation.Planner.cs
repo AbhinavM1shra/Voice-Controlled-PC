@@ -687,6 +687,8 @@ public sealed partial class SlmEscalation
         public JsonObject? Field { get; set; }
         /// <summary>act.one_step_search (23 Dec 2026): how many steps the intent now out does.</summary>
         public int Together { get; set; } = 1;
+        /// <summary>act.one_step_search: the search in one step did not work; the plan's own steps are used.</summary>
+        public bool OneByOne { get; set; }
         /// <summary>act.pause_plans (23 Dec 2026): the app that was in front when the step now out was bound.</summary>
         public FocusedApp? On { get; set; }
         /// <summary>act.pause_plans: the intent now out only goes back to the plan's app; then the plan goes on from this.</summary>
@@ -1184,6 +1186,11 @@ public sealed partial class SlmEscalation
         switch (result.Status)
         {
             case ActionStatus.Done or ActionStatus.Already:
+                for (var together = Math.Min(run.Together, total - run.Current); together > 1; together--)
+                {
+                    run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current])); // act.one_step_search: one intent did several steps
+                    run.Current++;
+                }
                 run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current]) + (_config.StepResults ? Outcome(result) : ""));
                 run.Current++;
                 // slm.related_clicks (19 Dec 2026, desktop bench all-on6: after "Turn on now" worked, the goal check
@@ -1246,6 +1253,16 @@ public sealed partial class SlmEscalation
                     var expectChange = Submits(run, run.Current - 1)
                         || (result.Status == ActionStatus.Done && run.Steps[run.Current - 1].Tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp);
                     screen = await SettleAsync(run, screen, title, expectChange, ct).ConfigureAwait(false);
+                }
+                return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+            case ActionStatus.Failed when run.Together > 1 && result.Error == ActionErrors.FieldNotFocused:
+                // act.one_step_search: nothing was typed; the plan's own steps, one at a time, without asking the model.
+                Log?.Invoke($"slm plan #{run.Id}: the web search in one step did not work; one step at a time");
+                run.OneByOne = true;
+                if (run.Steps[run.Current].Tool != SlmPlanner.PressKeys && InBrowser(screen))
+                {
+                    run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current])); // the browser is open
+                    run.Current++;
                 }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             case ActionStatus.Failed when result.Verified == false:
@@ -1669,6 +1686,7 @@ public sealed partial class SlmEscalation
         if (screen is not null)
         {
             run.On = screen.FocusedApp;
+            if (WebSearchFrom(run, bound, screen) is { } search) (bound, run.Together) = search;
             bound = IntoField(run, bound, screen);
         }
         var args = (JsonObject)bound.Args.DeepClone();
@@ -1682,6 +1700,7 @@ public sealed partial class SlmEscalation
         args[PlanIdArg] = run.Id;
         args[PlanStepArg] = run.Current + 1;
         args[PlanStepsArg] = run.Steps.Count;
+        if (run.Together > 1) args[TogetherArg] = run.Together;
         // Phase 4: a later step may be the first that asks; its question reads back what is left.
         if (run.Current > 0) args[ReadBackArg] = DeleteRules.ReadBack(run.Steps, run.Current, run.Picked, screen);
         run.Picked = bound.Target?.Name;

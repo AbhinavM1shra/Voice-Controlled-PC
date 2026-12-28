@@ -44,7 +44,7 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     /// none. The one the user sees: after closing an app that only hides (Copilot), the next step
     /// of the utterance is for the window in view, not for the hidden one.
     /// </summary>
-    private FocusedApp? ForegroundApp()
+    protected FocusedApp? ForegroundApp()
     {
         var window = Windows.SeenInFront();
         if (window == 0) return null;

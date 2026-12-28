@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Assistant.Bar;
 using Assistant.Contracts;
 using Assistant.Understand;
+using Assistant.Understand.Assist;
 using VoicePc.Speech;
 
 namespace Assistant.Voice;
@@ -105,7 +106,8 @@ public sealed partial class BarFeed
         var ok = result.Status is ActionStatus.Done or ActionStatus.Already;
         if (PlanStep(intent) is { } step && PlanSteps(intent) is { } of && of > 1 && ok)
         {
-            if (step < of) return; // the next one is on its way
+            // A web search does several steps of the plan in one (act.one_step_search).
+            if (step + (Number(intent, SlmEscalation.TogetherArg) ?? 1) - 1 < of) return; // the next one is on its way
             Emit(new Did(Now(), result.UtteranceId, DidKind.Done, $"Did all {of} steps"));
             return;
         }

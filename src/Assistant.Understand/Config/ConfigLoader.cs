@@ -91,6 +91,7 @@ public static class ConfigLoader
                 CheckPicture = dto.Act?.CheckPicture ?? true,
                 WaitUntilStill = dto.Act?.WaitUntilStill ?? true,
                 CheckField = dto.Act?.CheckField ?? true,
+                OneStepSearch = dto.Act?.OneStepSearch ?? true,
                 PausePlans = dto.Act?.PausePlans ?? true,
             },
             Speech = new SpeechConfig { RecheckSideBySide = dto.Speech?.RecheckSideBySide ?? new SpeechConfig().RecheckSideBySide },
@@ -566,6 +567,7 @@ public sealed class ActYaml
     public bool? CheckPicture { get; set; }
     public bool? WaitUntilStill { get; set; }
     public bool? CheckField { get; set; }
+    public bool? OneStepSearch { get; set; }
     public bool? PausePlans { get; set; }
 }
 
