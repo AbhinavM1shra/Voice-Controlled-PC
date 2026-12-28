@@ -47,7 +47,9 @@ public static class ActionTargets
         {
             return TargetKind.Point;
         }
-        if (context.Snapshot?.FocusedField is { } field && field.Name == target.Name && field.ControlType == target.ControlType)
+        // 23 Dec 2026: with two fields of that name, the one with the keyboard may not be the one meant: found by its place.
+        if (context.Snapshot is { FocusedField: { } field } on && field.Name == target.Name && field.ControlType == target.ControlType
+            && on.Controls.Count(c => c.Name == target.Name && c.ControlType == target.ControlType) < 2)
         {
             return TargetKind.FocusedField;
         }
@@ -66,7 +68,8 @@ public interface IElementResolver
 /// Window: the foreground window. FocusedField: the focused element. Control: when the intent's
 /// snapshot is still current, its control's automation_id; the foreground window is searched by
 /// automation_id + control type, then name + control type, then name alone, until
-/// <see cref="ActTimings.FindTimeout"/>.
+/// <see cref="ActTimings.FindTimeout"/>. When several match, the one where the target was seen
+/// (<see cref="SameNamed"/>); when none is clearly there, not found.
 /// </summary>
 public sealed class ElementResolver(ActPlatform platform) : IElementResolver
 {
@@ -101,14 +104,86 @@ public sealed class ElementResolver(ActPlatform platform) : IElementResolver
         if (queries.Count == 0) return null;
         if (!context.SnapshotMatches) context.Note("snapshot is not current: finding the target by name");
 
-        return await Waits.UntilAsync(() =>
+        string? unsure = null;
+        var found = await Waits.UntilAsync(() =>
         {
+            unsure = null;
             if (platform.ForegroundWindow() is not { } root) return null;
+            var seenAt = SeenAt(context);
             foreach (var query in queries)
             {
-                if (platform.Tree.FindFirst(root, query) is { } found) return found;
+                if (seenAt is null)
+                {
+                    if (platform.Tree.FindFirst(root, query) is { } first) return first;
+                    continue;
+                }
+                var all = platform.Tree.FindAll(root, query);
+                if (all.Count == 0) continue;
+                if (SameNamed.Nearest(all, context.Intent.Target!.Name, seenAt) is { } nearest)
+                {
+                    if (all.Count > 1) context.Note($"{all.Count} controls match: the one where it was seen");
+                    return nearest.Element;
+                }
+                // The looser queries only find more of them.
+                unsure = $"not used: {all.Count} controls match and none is clearly the one that was seen";
+                return null;
             }
             return null;
         }, platform.Timings.FindTimeout, platform.Timings.Poll, cancel).ConfigureAwait(false);
+        if (found is null && unsure is not null) context.Note(unsure);
+        return found;
+    }
+
+    /// <summary>
+    /// Where the target should be now: its place in the snapshot the intent was made from, moved with the window.
+    /// Null when that is not known, or with act.same_named off.
+    /// </summary>
+    private IReadOnlyList<int>? SeenAt(ActContext context)
+    {
+        if (!platform.SameNamed || context.TargetControl is not { } seen || !ScreenRect.IsUsable(seen.Rect)) return null;
+        if (context.TargetWindowRect is not { Count: 4 } then || platform.Pointer?.WindowRect(platform.Windows.Foreground()) is not { Count: 4 } now) return seen.Rect;
+        return [seen.Rect[0] + now[0] - then[0], seen.Rect[1] + now[1] - then[1], seen.Rect[2], seen.Rect[3]];
+    }
+}
+
+/// <summary>
+/// 23 Dec 2026 (an idea from OpenSkyDrive): two rows each with a "Delete" button. Which of several controls that
+/// match by name is the one that was on the screen when the words were understood. No UI Automation here.
+/// </summary>
+public static class SameNamed
+{
+    /// <summary>This close (pixels, centre to centre) is the same place.</summary>
+    public const double SamePlace = 12;
+
+    /// <summary>
+    /// The one of <paramref name="found"/> nearest to <paramref name="seenAt"/>, those named exactly
+    /// <paramref name="name"/> first (rows of a list often share an automation id). Null when it cannot be told: the
+    /// nearest has moved, and another is less than twice as far away.
+    /// </summary>
+    public static FoundElement? Nearest(IReadOnlyList<FoundElement> found, string name, IReadOnlyList<int> seenAt)
+    {
+        var named = found.Where(f => string.Equals(f.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count > 0) found = named;
+        if (found.Count <= 1) return found.FirstOrDefault();
+        var placed = found.Where(f => ScreenRect.IsUsable(f.Rect)).Select(f => (Found: f, Away: Away(f.Rect!, seenAt))).OrderBy(f => f.Away).ToList();
+        if (placed.Count == 0) return found[0]; // no places to tell them apart by: the first, as before
+        if (placed.Count == 1 || placed[0].Away <= SamePlace || placed[0].Away * 2 < placed[1].Away) return placed[0].Found;
+        return null;
+    }
+
+    private static double Away(IReadOnlyList<int> a, IReadOnlyList<int> b)
+    {
+        var (ax, ay) = ScreenRect.Centre(a);
+        var (bx, by) = ScreenRect.Centre(b);
+        return Math.Sqrt(((ax - bx) * (ax - bx)) + ((ay - by) * (ay - by)));
+    }
+
+    /// <summary>The same control reported twice: the middle of each is inside the other.</summary>
+    public static bool SameSpot(IReadOnlyList<int> a, IReadOnlyList<int> b)
+    {
+        if (!ScreenRect.IsUsable(a) || !ScreenRect.IsUsable(b)) return true;
+        var (ax, ay) = ScreenRect.Centre(a);
+        var (bx, by) = ScreenRect.Centre(b);
+        return ScreenRect.Contains(a, bx, by) && ScreenRect.Contains(b, ax, ay);
     }
 }

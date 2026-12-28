@@ -180,9 +180,11 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
     public static string Left(IReadOnlyList<string> done, string failed) =>
         $"Already done: {(done.Count == 0 ? "nothing" : string.Join(", ", done))}\nDid not work: {failed}\nWrite only the steps still needed, on the screen as it is now. If it cannot be done: none";
 
-    /// <summary>For a plan that has run (slm.goal_agent): the next steps, or none when it is reached.</summary>
-    public static string Next(IReadOnlyList<string> done) =>
-        $"Already done: {string.Join(", ", done)}\nIf that is all they asked for, write none. If not, write only the steps still needed.";
+    /// <summary>For a plan that has run (slm.goal_agent, or a last click that changed nothing): the next steps, or none when it is reached.</summary>
+    public static string Next(IReadOnlyList<string> done, bool unchanged = false) =>
+        $"Already done: {string.Join(", ", done)}\n"
+        + (unchanged ? "The last step changed nothing on the screen. If what they asked for is there already, write none. If not, write only the steps to do it another way."
+            : "If that is all they asked for, write none. If not, write only the steps still needed.");
 
     private static string Flat(string answer) => SlmPlanner.Clip(answer.ReplaceLineEndings(" / ").Trim(), 200);
 

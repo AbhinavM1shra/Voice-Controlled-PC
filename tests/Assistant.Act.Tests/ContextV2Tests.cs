@@ -73,7 +73,7 @@ public class ContextV2Tests
     }
 
     [Fact]
-    public void Detailed_choice_keeps_labels_and_no_two_alike()
+    public void Detailed_choice_keeps_labels_and_same_named_controls_in_different_places()
     {
         var window = new Seen("Settings", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true, false, Landmarks.Content);
         Seen[] seen =
@@ -85,7 +85,8 @@ public class ContextV2Tests
             new("Off screen label", "Text", "", [100, 1800, 100, 20], [], true, true, Landmarks.Content, null, 0),
         ];
         var controls = Landmarks.Choose(window, seen, focus: null, max: 10, maxText: 5);
-        Assert.Single(controls, c => c.Name == "Night light");
+        Assert.Equal(2, controls.Count(c => c.Name == "Night light")); // until 23 Dec 2026 the second had no number
+        Assert.Single(Landmarks.Choose(window, seen, focus: null, max: 10, maxText: 5, keepSameNamed: false), c => c.Name == "Night light");
         Assert.Contains(controls, c => c.Name == "Change brightness" && c.Patterns.Count == 0);
         Assert.DoesNotContain(controls, c => c.Name == "Off screen label");
         Assert.Equal("value=100", controls.Single(c => c.Name == "Brightness").State);

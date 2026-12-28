@@ -44,9 +44,11 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 if (candidates.Count >= 2 && Score.AtMost(candidates[0].Score - candidates[1].Score, _t.ClarifyWithin))
                 {
                     // Two plausible controls: ask, don't guess (example E).
-                    var options = candidates.Take(2).Select(c => new ClarifyOption(c.Control.Id, c.Control.Name, c.Score)).ToList();
+                    var options = Choices(candidates).Select(c => new ClarifyOption(c.Control.Id, c.Control.Name, c.Score)).ToList();
+                    var names = options.Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    var question = names.Count > 1 ? $"{names[0]}, or {names[1]}?" : $"Which {names[0]}? There are {options.Count}: say a number.";
                     return Make(speech, screen, intentId, clock, IntentKind.Clarify, IntentAction.AskUser, null,
-                        IntentArgs.From(new ClarifyArgs($"{options[0].Name}, or {options[1].Name}?", options)),
+                        IntentArgs.From(new ClarifyArgs(question, options)),
                         heard, span);
                 }
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept))
@@ -163,6 +165,17 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         if (route.ExactPhrase && exactSlot) args[ExactPhraseArg] = true;
 
         return Make(speech, screen, intentId, clock, kind, action, target, args, Score.Round(heard * matchScore), span);
+    }
+
+    /// <summary>
+    /// What to ask about: the best control and the next one, and, since 23 Dec 2026, every other control with the
+    /// name of either ("click delete" with a Delete on each row): each has its own number on the screen.
+    /// </summary>
+    private List<ControlScore> Choices(IReadOnlyList<ControlScore> candidates)
+    {
+        var near = candidates.Where(c => Score.AtMost(candidates[0].Score - c.Score, _t.ClarifyWithin)).ToList();
+        var names = near.Take(2).Select(c => TextNorm.Simplify(c.Control.Name)).ToHashSet(StringComparer.Ordinal);
+        return [.. near.Where(c => names.Contains(TextNorm.Simplify(c.Control.Name)))];
     }
 
     /// <summary>

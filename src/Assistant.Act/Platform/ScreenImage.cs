@@ -36,15 +36,23 @@ public static class ImageMarks
     /// <summary>
     /// The snapshot's controls that can be acted on (a pattern, or read off the screen by OCR) and
     /// have a place on screen, as numbers (c14 -> 14), in the snapshot's order, at most
-    /// <paramref name="max"/>. The window itself (c1) is not marked.
+    /// <paramref name="max"/>. The window itself (c1) is not marked. 23 Dec 2026: more controls that share a
+    /// name get the numbers left over, so they never push out one with a name of its own.
     /// </summary>
-    public static IReadOnlyList<ImageMark> Pick(ScreenSnapshot snapshot, int max) =>
-        [.. snapshot.Controls
+    public static IReadOnlyList<ImageMark> Pick(ScreenSnapshot snapshot, int max)
+    {
+        var all = snapshot.Controls
             .Where(c => !c.Patterns.Contains(ControlPattern.Window) && (c.Patterns.Count > 0 || c.Source is not null) && c.Enabled && ScreenRect.IsUsable(c.Rect))
-            .Select(c => (Control: c, Number: Number(c.Id)))
+            .Select((c, i) => (Control: c, Number: Number(c.Id), Order: i))
             .Where(x => x.Number > 1)
-            .Take(max)
-            .Select(x => new ImageMark(x.Number, x.Control.Rect))];
+            .ToList();
+        if (all.Count > max)
+        {
+            var firsts = all.DistinctBy(x => (x.Control.Name.ToLowerInvariant(), x.Control.ControlType, x.Control.Landmark)).Select(x => x.Order).ToHashSet();
+            all = [.. all.OrderBy(x => firsts.Contains(x.Order) ? 0 : 1).ThenBy(x => x.Order).Take(max).OrderBy(x => x.Order)];
+        }
+        return [.. all.Select(x => new ImageMark(x.Number, x.Control.Rect))];
+    }
 
     /// <summary>c14 -> 14; 0 when the id is not of that form.</summary>
     public static int Number(string id) =>

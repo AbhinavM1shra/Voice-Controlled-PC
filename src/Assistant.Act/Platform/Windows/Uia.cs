@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Assistant.Act.Execution;
 using Assistant.Contracts;
+using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Conditions;
 using FlaUI.Core.Definitions;
@@ -141,6 +142,11 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     public bool IsPassword => uia.Run(() => Raw.Properties.IsPassword.ValueOrDefault);
     public int ProcessId => uia.Run(() => Raw.Properties.ProcessId.ValueOrDefault);
     public nint WindowHandle => uia.Run(() => (nint)Raw.Properties.NativeWindowHandle.ValueOrDefault);
+    public IReadOnlyList<int>? Rect => uia.Run<IReadOnlyList<int>>(() =>
+    {
+        var r = Raw.Properties.BoundingRectangle.ValueOrDefault;
+        return [r.X, r.Y, r.Width, r.Height];
+    });
 
     public IUiElement? Parent => uia.Run(() => Raw.Parent) is { } parent ? new UiaElement(uia, parent) : null;
 
@@ -290,20 +296,53 @@ internal sealed class UiaTree(UiaThread uia) : IUiTree
         var raw = Raw(root);
         return Wrap(uia.Run(() =>
         {
-            var cf = uia.Automation.ConditionFactory;
-            var parts = new List<ConditionBase>();
-            if (!string.IsNullOrEmpty(query.AutomationId)) parts.Add(cf.ByAutomationId(query.AutomationId));
-            if (!string.IsNullOrEmpty(query.Name)) parts.Add(cf.ByName(query.Name, PropertyConditionFlags.IgnoreCase));
-            if (!string.IsNullOrEmpty(query.ControlType))
-            {
-                if (!Enum.TryParse<UiaControlType>(query.ControlType, ignoreCase: true, out var type)) return null;
-                parts.Add(cf.ByControlType(type));
-            }
-            if (parts.Count == 0) return null;
-            ConditionBase condition = parts.Count == 1 ? parts[0] : new AndCondition([.. parts]);
+            if (Condition(query) is not { } condition) return null;
             var found = raw.FindAllDescendants(condition);
             return found.FirstOrDefault(e => !e.Properties.IsOffscreen.ValueOrDefault) ?? found.FirstOrDefault();
         }));
+    }
+
+    public IReadOnlyList<FoundElement> FindAll(IUiElement root, ElementQuery query)
+    {
+        var raw = Raw(root);
+        return uia.Run<IReadOnlyList<FoundElement>>(() =>
+        {
+            if (Condition(query) is not { } condition) return [];
+            // Name, place and visibility come with the search, not in three more calls for each element.
+            var element = uia.Automation.PropertyLibrary.Element;
+            var cache = new CacheRequest { TreeScope = FlaUI.Core.Definitions.TreeScope.Element };
+            cache.Add(element.Name);
+            cache.Add(element.BoundingRectangle);
+            cache.Add(element.IsOffscreen);
+            using (cache.Activate())
+            {
+                var found = raw.FindAllDescendants(condition);
+                var shown = found.Where(e => !e.Properties.IsOffscreen.ValueOrDefault).ToArray();
+                return
+                [
+                    .. (shown.Length > 0 ? shown : found).Select(e =>
+                    {
+                        var r = e.Properties.BoundingRectangle.ValueOrDefault;
+                        return new FoundElement(new UiaElement(uia, e), e.Properties.Name.ValueOrDefault ?? "", [r.X, r.Y, r.Width, r.Height]);
+                    }),
+                ];
+            }
+        });
+    }
+
+    /// <summary>The query as a UI Automation condition; null when it asks for nothing or for an unknown control type. On the UIA thread.</summary>
+    private ConditionBase? Condition(ElementQuery query)
+    {
+        var cf = uia.Automation.ConditionFactory;
+        var parts = new List<ConditionBase>();
+        if (!string.IsNullOrEmpty(query.AutomationId)) parts.Add(cf.ByAutomationId(query.AutomationId));
+        if (!string.IsNullOrEmpty(query.Name)) parts.Add(cf.ByName(query.Name, PropertyConditionFlags.IgnoreCase));
+        if (!string.IsNullOrEmpty(query.ControlType))
+        {
+            if (!Enum.TryParse<UiaControlType>(query.ControlType, ignoreCase: true, out var type)) return null;
+            parts.Add(cf.ByControlType(type));
+        }
+        return parts.Count switch { 0 => null, 1 => parts[0], _ => new AndCondition([.. parts]) };
     }
 
     public string? PageAddress(nint window) => window == 0 ? null : uia.Run(() =>

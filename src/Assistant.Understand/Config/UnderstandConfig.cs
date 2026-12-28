@@ -543,4 +543,22 @@ public sealed record ActConfig
 {
     /// <summary>press_keys is checked: the window in front, its title, the focused control and its value, and the clipboard are read before and after; a change marks the step checked.</summary>
     public bool CheckKeys { get; init; }
+
+    /// <summary>23 Dec 2026: controls that share a name each get a number, and a click goes to the one that was seen, not the first in the window.</summary>
+    public bool SameNamed { get; init; } = true;
+
+    /// <summary>23 Dec 2026: a small picture of the window before a click and after it. When nothing changed, the planner takes one more look and the ending says so.</summary>
+    public bool CheckPicture { get; init; } = true;
+
+    /// <summary>23 Dec 2026: after a step, the next one waits until the screen is still; false: a fixed 350 ms.</summary>
+    public bool WaitUntilStill { get; init; } = true;
+
+    /// <summary>23 Dec 2026: a plan that clicked a text field and then types does so only when that field has the cursor.</summary>
+    public bool CheckField { get; init; } = true;
+
+    /// <summary>23 Dec 2026: a plan's browser, Ctrl+T, words and Enter run as one step.</summary>
+    public bool OneStepSearch { get; init; } = true;
+
+    /// <summary>23 Dec 2026: "pause", or taking the mouse, keeps the rest of a plan for "continue"; false: it is dropped.</summary>
+    public bool PausePlans { get; init; } = true;
 }

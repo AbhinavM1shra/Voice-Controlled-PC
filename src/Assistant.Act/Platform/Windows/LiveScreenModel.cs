@@ -28,6 +28,9 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// <summary>Text labels kept.</summary>
     public int MaxTextLabels { get; init; } = 40;
 
+    /// <summary>23 Dec 2026 (understand.yaml act.same_named): controls that share a name are all kept, each with its own number; false: only the one nearest the focus.</summary>
+    public bool KeepSameNamed { get; init; } = true;
+
     public ScreenSnapshot Current { get; private set; } = ScreenReading.Empty(0, clock.NowMs);
 
     /// <summary>One of the last 16 snapshots by id: Block 10 checks a queued intent against the app of the one it was made from.</summary>
@@ -65,7 +68,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword) { TextBefore = f.TextBefore }
             : null;
         var window = new ScreenReading.SeenControl(title, "Window", read.WindowAutomationId, read.WindowRect, [ControlPattern.Window], true, false);
-        var controls = withControls ? KeepShownNumbers(handle, Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels)) : [];
+        var controls = withControls ? KeepShownNumbers(handle, Landmarks.Choose(window, read.Controls, read.Field?.Rect, MaxControls, MaxTextLabels, KeepSameNamed)) : [];
         if (withControls)
         {
             lock (_numbersGate) _lastWindow = (id, handle, [.. read.Unnamed.Select(u => new ControlInfo("", "", u.ControlType, u.AutomationId, u.Rect, u.Patterns, true) { Landmark = u.Landmark })]);
@@ -105,7 +108,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             FocusedApp = new FocusedApp(exe, ScreenReading.AppName(windows.ProcessName(processId), description, title), title),
             FocusedField = null,
             ListState = ListState.None,
-            Controls = Landmarks.Choose(window, read.Controls, null, MaxControls, MaxTextLabels),
+            Controls = Landmarks.Choose(window, read.Controls, null, MaxControls, MaxTextLabels, KeepSameNamed),
         };
     }
 
@@ -650,25 +653,31 @@ public static class Landmarks
 
     /// <summary>
     /// The controls for a snapshot: the actionable controls as <see cref="ScreenReading.Choose"/>
-    /// picks them, plus up to <paramref name="maxText"/> named text labels (merged), with no two
-    /// alike (same name, type and landmark).
+    /// picks them, plus up to <paramref name="maxText"/> named text labels (merged). Two controls alike
+    /// (same name, type and landmark) are both kept when they are in different places (23 Dec 2026: with
+    /// two "Delete" buttons one had no number, and "click delete" could press either); the same one
+    /// reported twice, and labels alike, are kept once.
     /// </summary>
-    public static IReadOnlyList<ControlInfo> Choose(ScreenReading.SeenControl window, IReadOnlyList<ScreenReading.SeenControl> seen, int[]? focus, int max, int maxText)
+    public static IReadOnlyList<ControlInfo> Choose(ScreenReading.SeenControl window, IReadOnlyList<ScreenReading.SeenControl> seen, int[]? focus, int max, int maxText, bool keepSameNamed = true)
     {
         var merged = MergeText(seen);
         var labels = merged.Where(c => c.ControlType == "Text" && c.Patterns.Count == 0 && !c.Offscreen && c.Name.Trim().Length > 1 && c.Rect is [_, _, > 0, > 0])
             .Take(maxText)
             .Select(c => c with { Patterns = [], Enabled = true });
-        var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var places = new Dictionary<string, List<IReadOnlyList<int>>>(StringComparer.OrdinalIgnoreCase);
         var actionable = ScreenReading.Choose(window, merged, focus, max);
         var result = new List<ControlInfo>();
         foreach (var c in actionable)
         {
-            if (unique.Add($"{c.Name}|{c.ControlType}|{c.Landmark}")) result.Add(c with { Id = $"c{result.Count + 1}" });
+            var key = $"{c.Name}|{c.ControlType}|{c.Landmark}";
+            if (!places.TryGetValue(key, out var taken)) places[key] = taken = [];
+            if (taken.Count > 0 && (!keepSameNamed || taken.Any(r => Resolve.SameNamed.SameSpot(r, c.Rect)))) continue;
+            taken.Add(c.Rect);
+            result.Add(c with { Id = $"c{result.Count + 1}" });
         }
         foreach (var c in labels)
         {
-            if (unique.Add($"{c.Name}|{c.ControlType}|{c.Landmark}"))
+            if (places.TryAdd($"{c.Name}|{c.ControlType}|{c.Landmark}", []))
                 result.Add(new ControlInfo($"c{result.Count + 1}", c.Name, c.ControlType, c.AutomationId, c.Rect, [], true) { Landmark = c.Landmark, State = c.State });
         }
         return result;

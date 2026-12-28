@@ -21,7 +21,7 @@
     <ProjectReference Include="..\Assistant.Harness\Assistant.Harness.csproj" />
     <!-- For Block 12's app index (AppIndex.cs, linked below): the Start-menu scan and app names. -->
     <ProjectReference Include="..\Assistant.Speech.VoicePc\Assistant.Speech.VoicePc.csproj" />
-    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
   </ItemGroup>
 

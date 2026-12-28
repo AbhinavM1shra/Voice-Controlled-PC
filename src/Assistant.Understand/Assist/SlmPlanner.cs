@@ -1315,7 +1315,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         var left = said.Where(w => !LeftFiller.Contains(w) && !StepVerbs.Contains(w) && !OffWords.Contains(w) && !OnWords.Contains(w) && !menu.Contains(w)).ToList();
         if (left.Count == 0) return null;
         var items = screen.Controls.Where(c => c.Enabled && c.ControlType is "MenuItem" or "CheckBox" or "RadioButton"
-            && TextNorm.Simplify(c.Name) is { Length: > 0 } n && !n.Split(' ').All(MenuNames.Contains)).ToList();
+            && TextNorm.Simplify(c.Name) is { Length: > 0 } n && !n.Split(' ').All(MenuNames.Contains)).FirstOfEachName().ToList();
         var ranked = matcher.Rank(string.Join(' ', left), items);
         if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept)) return null;
         if (ranked.Count > 1 && ranked[1].Score >= ranked[0].Score) return null;
@@ -1409,6 +1409,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         var name = ControlName(given);
         var labels = screen.Controls
             .Where(c => !c.Patterns.Contains(ControlPattern.Toggle) && !c.Patterns.Contains(ControlPattern.ExpandCollapse) && c.Patterns.Contains(ControlPattern.Invoke))
+            .FirstOfEachName()
             .Select(c => (Control: c, Label: FlipLabel.Parse(c.Name)))
             .Where(c => c.Label is { } l && (l.What.Length == 0 || !l.What.Split(' ').All(LeadsOn.Contains)))
             .ToList();

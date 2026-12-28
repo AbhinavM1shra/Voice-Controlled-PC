@@ -2,6 +2,16 @@ using Assistant.Contracts;
 
 namespace Assistant.Understand;
 
+/// <summary>
+/// 23 Dec 2026: the screen lists every control that shares a name (each "Delete" of a list has its own number).
+/// Where only the names matter, the first of each (nearest the focus) stands for the rest, so prompts stay short.
+/// </summary>
+public static class SameNamedControls
+{
+    public static IEnumerable<ControlInfo> FirstOfEachName(this IEnumerable<ControlInfo> controls) =>
+        controls.DistinctBy(c => (c.Name.Trim().ToLowerInvariant(), c.ControlType, c.Landmark));
+}
+
 /// <summary>Builds intent.target for things that are not fuzzy-matched by name.</summary>
 internal static class Targets
 {

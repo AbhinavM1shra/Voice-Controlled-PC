@@ -450,6 +450,61 @@ public class VisionTests
     }
 
     [Fact]
+    public async Task An_aim_with_x_and_y_joined_in_x_is_a_click_on_that_point()
+    {
+        // 25 Dec 2026, Qwen3.5-4B: the end of the x parameter left out, so y came inside x.
+        var assist = new Seeing([Call("click_point", """{"x":"937\n<parameter=y>\n83","label":"blue tick"}""")]);
+        var (_, intent) = await Rig(assist, data: Run.Data).SayAsync("click the blue tick | 0.95");
+
+        Assert.Single(assist.Requests);
+        Assert.Equal((1199, 80), PointOf(intent!));
+    }
+
+    [Theory]
+    [InlineData("""{"x":"234\n<parameter=y>\n536","label":"a button"}""", 234, 536)]
+    [InlineData("""{"x":"234\n<parameter=y>\n536"}""", 234, 536)]
+    [InlineData("""{"x":" 0<parameter=y>1000\n"}""", 0, 1000)]
+    // As before: numbers, and a number with stray text behind it.
+    [InlineData("""{"x":234,"y":536,"label":"a button"}""", 234, 536)]
+    [InlineData("""{"x":"666,","y":392}""", 666, 392)]
+    [InlineData("""{"x":468,"y":"560\n</"}""", 468, 560)]
+    public async Task An_aim_is_read(string arguments, int x, int y)
+    {
+        var at = await AimAtAsync(arguments);
+
+        Assert.Equal((x, y), (at!.Value.X, at.Value.Y));
+    }
+
+    [Theory]
+    [InlineData("""{"x":"234\n<parameter=y>\n536\n<parameter=y>\n700"}""")]   // three numbers
+    [InlineData("""{"x":"234\n<parameter=y>\n536 700"}""")]
+    [InlineData("""{"x":"234 100\n<parameter=y>\n536"}""")]
+    [InlineData("""{"x":"234\n<parameter=y>\n"}""")]                          // one number
+    [InlineData("""{"x":"\n<parameter=y>\n536"}""")]
+    [InlineData("""{"x":"234"}""")]
+    [InlineData("""{"x":"234\n<parameter=y>\n1001"}""")]                      // outside 0 to point_scale
+    [InlineData("""{"x":"1001\n<parameter=y>\n536"}""")]
+    [InlineData("""{"x":"234\n<parameter=y>\n99999999999"}""")]
+    [InlineData("""{"x":"-234\n<parameter=y>\n536"}""")]                      // negative
+    [InlineData("""{"x":"234\n<parameter=y>\n-536"}""")]
+    [InlineData("""{"x":"23.4\n<parameter=y>\n536"}""")]                      // not whole
+    [InlineData("""{"x":"left\n<parameter=y>\ntop"}""")]                      // words
+    [InlineData("""{"x":"about 234\n<parameter=y>\n536"}""")]
+    [InlineData("""{"x":"234\n<parameter=y>\n536 or so"}""")]
+    [InlineData("""{"x":"234\n<parameter=label>\n536"}""")]                   // not the tag for y
+    [InlineData("""{"x":"234, 536"}""")]
+    [InlineData("""{"y":"536\n<parameter=x>\n234"}""")]                       // y before x
+    [InlineData("""{"x":"<parameter=y>\n536\n<parameter=x>\n234"}""")]
+    public async Task An_aim_that_is_not_plainly_one_point_is_no_answer(string arguments) =>
+        Assert.Null(await AimAtAsync(arguments));
+
+    private static Task<SlmEscalation.AimPoint?> AimAtAsync(string arguments)
+    {
+        var image = new SlmImage([1], 1280, 800, [0, 0, 1280, 800], 1, 1) { PointScale = 1000 };
+        return Rig(new Seeing([Call("click_point", arguments)]), data: Run.Data).Pipeline.Escalation.AimAsync(image, null, "click the blue tick", CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Two_actions_joined_by_and_go_to_the_planner()
     {
         var assist = new Seeing([Call("click_point", """{"x":937,"y":83,"label":"the avatar"}""")], []);

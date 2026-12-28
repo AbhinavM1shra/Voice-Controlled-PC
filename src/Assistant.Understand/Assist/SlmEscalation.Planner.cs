@@ -234,7 +234,8 @@ public sealed partial class SlmEscalation
             var call = SlmTools.Calls(reply).FirstOrDefault(c => c.Name == SlmPlanner.ClickPoint && c.Arguments is not null);
             if (call is null) return null;
             var point = new PlannedStep(SlmPlanner.ClickPoint, call.Arguments!);
-            if (Coordinate(point, "x") is not { } x || Coordinate(point, "y") is not { } y || image.ToScreen(x, y) is null) return null;
+            var joined = Joined(point);
+            if ((joined?.X ?? Coordinate(point, "x")) is not { } x || (joined?.Y ?? Coordinate(point, "y")) is not { } y || image.ToScreen(x, y) is null) return null;
             return new AimPoint(x, y, point.Text("label"));
         }
         catch (Exception e) when (!ct.IsCancellationRequested && e is TimeoutException or OperationCanceledException or HttpRequestException or InvalidOperationException)
@@ -242,6 +243,20 @@ public sealed partial class SlmEscalation
             return null;
         }
     }
+
+    /// <summary>
+    /// An aim whose x carries the y as well: the model left out the end of the x parameter, and the server
+    /// put "234\n&lt;parameter=y&gt;\n536" in x (25 Dec 2026, Qwen3.5-4B on 6 of 10 pictures; every point was
+    /// right). Read only when there is no y of its own and x is just that: a whole number, the tag for y, a
+    /// whole number. Anything else is null, for a wrong point clicks the wrong thing.
+    /// </summary>
+    private static (int X, int Y)? Joined(PlannedStep point) =>
+        !point.Args.ContainsKey("y") && point.Args["x"] is JsonValue v && v.TryGetValue<string>(out var s) && JoinedPoint().Match(s) is { Success: true } m
+            ? (int.Parse(m.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture), int.Parse(m.Groups[2].ValueSpan, System.Globalization.CultureInfo.InvariantCulture))
+            : null;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A\s*([0-9]{1,5})\s*<parameter=y>\s*([0-9]{1,5})\s*\z")]
+    private static partial System.Text.RegularExpressions.Regex JoinedPoint();
 
     /// <summary>
     /// An aim's x or y: a number, or a number written as text with stray punctuation (17 Dec 2026,
@@ -538,7 +553,7 @@ public sealed partial class SlmEscalation
         Log?.Invoke($"slm vision: fast click in {latency} ms ({how}): {readBack}");
         FastClicked?.Invoke(grammar.UtteranceId);
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, [pinned]) { Out = grammar.IntentId, Saw = image.HasPicture };
-        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, image.HasPicture ? _assist.VisionModel ?? _assist.Model : "ocr", clock);
+        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, image.HasPicture ? _assist.VisionModel ?? _assist.Model : "ocr", clock, screen);
         intent.Args[ReadBackArg] = readBack;
         intent.Args["slm_fast_click"] = true;
         lock (_runs) _runs[intent.IntentId] = run;
@@ -614,6 +629,8 @@ public sealed partial class SlmEscalation
         public int GoalRounds { get; set; }
         /// <summary>slm.goal_agent: the goal check was asked again once after it said done too early (a half-done step, a part left).</summary>
         public bool PushedOnce { get; set; }
+        /// <summary>act.check_picture (23 Dec 2026): the model was asked to look again after a last click that changed nothing.</summary>
+        public bool LookedAgain { get; set; }
         /// <summary>The state ("on", "off") the step now out sets its control to, or null.</summary>
         public string? Sets { get; set; }
         /// <summary>slm.goal_lane: the plan came down the goal path; repairs and second looks ask with the goal page and keep to its rules.</summary>
@@ -622,6 +639,16 @@ public sealed partial class SlmEscalation
         public string? Picked { get; set; }
         /// <summary>Index of the first step planned after the plan was first read out (a repair, a second look): no yes has covered it.</summary>
         public int AddedFrom { get; set; } = int.MaxValue;
+        /// <summary>act.check_field (23 Dec 2026): the text field the plan clicked last, while the cursor should still be in it (args.into).</summary>
+        public JsonObject? Field { get; set; }
+        /// <summary>act.one_step_search (23 Dec 2026): how many steps the intent now out does.</summary>
+        public int Together { get; set; } = 1;
+        /// <summary>act.one_step_search: the search in one step did not work; the plan's own steps are used.</summary>
+        public bool OneByOne { get; set; }
+        /// <summary>act.pause_plans (23 Dec 2026): the app that was in front when the step now out was bound.</summary>
+        public FocusedApp? On { get; set; }
+        /// <summary>act.pause_plans: the intent now out only goes back to the plan's app; then the plan goes on from this.</summary>
+        public PausedAt? GoingBack { get; set; }
     }
 
     /// <summary>Phase 1 (slm.plan_cache): plans that ran to the end, used again for the same words on the same kind of screen.</summary>
@@ -641,7 +668,7 @@ public sealed partial class SlmEscalation
             return null;
         }
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, CacheKey = key, FromCache = true };
-        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, watch.ElapsedMilliseconds, "plan_cache", clock);
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, watch.ElapsedMilliseconds, "plan_cache", clock, screen);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
         intent.Args["slm_cached"] = true;
         lock (_runs) _runs[intent.IntentId] = run;
@@ -967,7 +994,7 @@ public sealed partial class SlmEscalation
             Saw = image is not null,
             CacheKey = _config.PlanCache && correction is null && !_thinkingHard.Value ? PlanCache.Key(heard, screen) : null,
         };
-        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         Wrote(intent, screen);
         lock (_runs) _runs[intent.IntentId] = run;
@@ -996,8 +1023,13 @@ public sealed partial class SlmEscalation
     /// After a step of a queued plan has a result: the next step bound to <paramref name="screen"/>
     /// (captured after the step ran), a repair after a failure, or the end of the plan.
     /// </summary>
+    /// <param name="unchanged">23 Dec 2026: the step was a click, it ran, and nothing on the screen changed.</param>
     public async Task<PlanNext> NextAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
-        Func<int> nextIntentId, CancellationToken ct = default)
+        Func<int> nextIntentId, bool unchanged = false, CancellationToken ct = default) =>
+        await WithinBudgetAsync(result.UtteranceId, $"next step after intent {result.IntentId}",
+            token => NextCoreAsync(result, screen, state, clock, nextIntentId, unchanged, token), ct).ConfigureAwait(false);
+
+    private async Task<PlanNext> WithinBudgetAsync(int utteranceId, string what, Func<CancellationToken, Task<PlanNext>> work, CancellationToken ct)
     {
         // 17 Dec 2026: a plan's next step (a repair, a re-plan with the image) gets the same overall
         // limit as an utterance, and an exception ends the plan with a reason instead of silently.
@@ -1006,22 +1038,22 @@ public sealed partial class SlmEscalation
         budget.CancelAfter(_config.PlanBudgetMs);
         try
         {
-            var next = await NextCoreAsync(result, screen, state, clock, nextIntentId, budget.Token).ConfigureAwait(false);
+            var next = await work(budget.Token).ConfigureAwait(false);
             // "Think more" (21 Dec 2026): a plan that stopped before its end is offered to be thought over.
-            if (next.Intents.Count == 0 && next.Notice is { } stoppedAt && OfferThinkMore(result.UtteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
+            if (next.Intents.Count == 0 && next.Notice is { } stoppedAt and not (StillPaused or StillPausedNoYes) && OfferThinkMore(utteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
             return next;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             var why = e is OperationCanceledException or TimeoutException ? "the language model took too long" : $"an error ({e.GetType().Name})";
-            Log?.Invoke($"slm plan: next step after intent {result.IntentId} gave up after {watch.ElapsedMilliseconds} ms: {why} {e.Message}");
+            Log?.Invoke($"slm plan: {what} gave up after {watch.ElapsedMilliseconds} ms: {why} {e.Message}");
             var stopped = $"Stopped: {why}.";
-            return new PlanNext([], OfferThinkMore(result.UtteranceId, stopped) ?? stopped);
+            return new PlanNext([], OfferThinkMore(utteranceId, stopped) ?? stopped);
         }
     }
 
     private async Task<PlanNext> NextCoreAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
-        Func<int> nextIntentId, CancellationToken ct)
+        Func<int> nextIntentId, bool unchanged, CancellationToken ct)
     {
         PlanRun? run;
         lock (_runs)
@@ -1036,11 +1068,29 @@ public sealed partial class SlmEscalation
             await rest.ConfigureAwait(false);
             run.Rest = null;
         }
+        if (run.GoingBack is { } held)
+        {
+            // act.pause_plans: back in the plan's app after "continue"; the plan goes on from where it was held.
+            run.GoingBack = null;
+            if (result.Status is ActionStatus.Done or ActionStatus.Already) return await GoOnAsync(run, held, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+            if (result.Status is not ActionStatus.Failed)
+            {
+                // A key was held, or its question had no yes: nothing of the plan is lost, so it stays paused.
+                lock (_runs) _paused ??= (run, held, clock.NowMs);
+                return PlanNext.Nothing with { Notice = result.Status == ActionStatus.Dropped ? StillPausedNoYes : StillPaused };
+            }
+            return StoppedBefore(run, "the app it was working in could not be brought back");
+        }
         var step = run.Current + 1;
         var total = run.Steps.Count;
         switch (result.Status)
         {
             case ActionStatus.Done or ActionStatus.Already:
+                for (var together = Math.Min(run.Together, total - run.Current); together > 1; together--)
+                {
+                    run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current])); // act.one_step_search: one intent did several steps
+                    run.Current++;
+                }
                 run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current]) + (_config.StepResults ? Outcome(result) : ""));
                 run.Current++;
                 // slm.related_clicks (19 Dec 2026, desktop bench all-on6: after "Turn on now" worked, the goal check
@@ -1057,25 +1107,47 @@ public sealed partial class SlmEscalation
                     return await RepairAsync(run, left, screen, state, clock,
                         nextIntentId, ct, replan: true).ConfigureAwait(false);
                 }
-                if (!stateReached && run.Current >= run.Steps.Count && (_config.GoalAgent || run.Goal && _config.GoalLaneSecondLook) && run.GoalRounds < _config.GoalRounds && !run.FromCache && UsesPlanner && _assist.IsAvailable
+                if (unchanged) Log?.Invoke($"slm plan #{run.Id}: step {step} of {total} ran and nothing on the screen changed");
+                var looks = (_config.GoalAgent || run.Goal && _config.GoalLaneSecondLook) && run.GoalRounds < _config.GoalRounds && !run.FromCache;
+                // act.check_picture (23 Dec 2026): a second look costs a model call, so without goal_agent it is taken only when the
+                // last click changed nothing, once a plan. Not a failure: a click on what is already chosen changes nothing either.
+                if (!stateReached && run.Current >= run.Steps.Count && (looks || unchanged && !run.LookedAgain) && UsesPlanner && _assist.IsAvailable
                     && !EndsByLeaving(run.Steps[^1]) && !(SlmPlanner.FromRecipe(run.Steps[^1]) && SlmPlanner.Parts(Heard(run.Grammar)).Count <= SlmPlanner.Asked(run.Steps)))
                 {
                     // Phase 2 (slm.goal_agent): the plan ran; the model looks at the screen now and says
                     // whether the goal is reached, or what to do next.
                     run.GoalRounds++;
-                    if (await GoalNextAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false) is { } next) return next;
+                    if (unchanged)
+                    {
+                        run.LookedAgain = true;
+                        if (!looks) run.PushedOnce = true; // one question, not a second one for a part left
+                        ForgetCached(run);
+                    }
+                    if (await GoalNextAsync(run, screen, state, clock, nextIntentId, ct, unchanged ? NothingChanged : null).ConfigureAwait(false) is { } next) return next;
                     total = run.Steps.Count;
                 }
                 if (run.Current >= run.Steps.Count)
                 {
                     Log?.Invoke($"slm plan #{run.Id}: all {total} steps done");
                     // Phase 1 (slm.plan_cache): a plan the model made that ran as planned is kept.
-                    if (run.CacheKey is { } key && !run.FromCache && !run.Repaired && !run.Replanned && !run.Saw && PlanCache.Keepable(run.Steps))
+                    if (run.CacheKey is { } key && !unchanged && !run.FromCache && !run.Repaired && !run.Replanned && !run.Saw && PlanCache.Keepable(run.Steps))
                     {
                         Plans.Keep(key, run.Steps);
                         Log?.Invoke($"slm plan #{run.Id}: kept in the plan cache");
                     }
-                    return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = total }) };
+                    var done = new JsonObject { ["steps"] = total };
+                    if (unchanged) done["unchanged"] = true;
+                    return PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, done) };
+                }
+                return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+            case ActionStatus.Failed when run.Together > 1 && result.Error == ActionErrors.FieldNotFocused:
+                // act.one_step_search: nothing was typed; the plan's own steps, one at a time, without asking the model.
+                Log?.Invoke($"slm plan #{run.Id}: the web search in one step did not work; one step at a time");
+                run.OneByOne = true;
+                if (run.Steps[run.Current].Tool != SlmPlanner.PressKeys && InBrowser(screen))
+                {
+                    run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current])); // the browser is open
+                    run.Current++;
                 }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             case ActionStatus.Failed when result.Verified == false:
@@ -1287,7 +1359,7 @@ public sealed partial class SlmEscalation
     {
         var heard = Heard(run.Grammar);
         var image = run.Saw || VisionMode == VisionMode.Always ? await LookAsync(screen, run.Grammar.UtteranceId, ct).ConfigureAwait(false) : null;
-        var user = Short(image) ? _short.User(heard, screen, state, V2.ShortPlanner.Next(run.Done))
+        var user = Short(image) ? _short.User(heard, screen, state, V2.ShortPlanner.Next(run.Done, unchanged: push == NothingChanged))
             : WithMarks(_planner.User(heard, screen, state), screen, image)
             + $"GOAL: the person's words above (HEARD). DONE SO FAR, in order: {string.Join(", ", run.Done)}\n"
             + "The screen above is the screen NOW, after those steps.\n"
@@ -1370,6 +1442,10 @@ public sealed partial class SlmEscalation
         return new PlanNext([intent]);
     }
 
+    /// <summary>What the model is told on a second look after a click that changed nothing (act.check_picture).</summary>
+    private const string NothingChanged = "The last step ran, but nothing on the screen changed. If what was asked for is on the screen already, answer: none. "
+        + "Otherwise do it another way.\n";
+
     /// <summary>The plan ended by closing or minimizing a window: the goal check would only find another window in front.</summary>
     private static bool EndsByLeaving(PlannedStep last) =>
         last.Tool == SlmPlanner.Window && last.Text("action")?.ToLowerInvariant() is "close" or "minimize"
@@ -1422,6 +1498,13 @@ public sealed partial class SlmEscalation
     /// <summary>A plan step as an intent: always with the plan's args, so a later step runs under the plan's one yes.</summary>
     private Intent StepIntent(PlanRun run, BoundStep bound, int intentId, int snapshotId, long latency, string model, IClock clock, ScreenSnapshot? screen = null)
     {
+        run.Together = 1;
+        if (screen is not null)
+        {
+            run.On = screen.FocusedApp;
+            if (WebSearchFrom(run, bound, screen) is { } search) (bound, run.Together) = search;
+            bound = IntoField(run, bound, screen);
+        }
         var args = (JsonObject)bound.Args.DeepClone();
         run.Sets = bound.Action == IntentAction.Toggle && args["state"] is JsonValue sets && sets.TryGetValue<string>(out var onOff) ? onOff : null;
         args["heard"] = Heard(run.Grammar);
@@ -1433,6 +1516,7 @@ public sealed partial class SlmEscalation
         args[PlanIdArg] = run.Id;
         args[PlanStepArg] = run.Current + 1;
         args[PlanStepsArg] = run.Steps.Count;
+        if (run.Together > 1) args[TogetherArg] = run.Together;
         // Phase 4: a later step may be the first that asks; its question reads back what is left.
         if (run.Current > 0) args[ReadBackArg] = DeleteRules.ReadBack(run.Steps, run.Current, run.Picked, screen);
         run.Picked = bound.Target?.Name;
@@ -1600,7 +1684,7 @@ public sealed partial class SlmEscalation
             CacheKey = _config.PlanCache ? PlanCache.Key(heard, screen) : null,
         };
         run.Rest = RestOfPlanAsync(run, asking, heard, screen, image, state);
-        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
+        var intent = StepIntent(run, bound, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
         intent.Args["slm_early_start"] = true;
         lock (_runs) _runs[intent.IntentId] = run;

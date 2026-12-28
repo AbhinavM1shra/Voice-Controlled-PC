@@ -39,7 +39,7 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         action is IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
 
     /// <summary>The app in front now (process, and the app table's name for it), or null when Windows names none.</summary>
-    private FocusedApp? ForegroundApp()
+    protected FocusedApp? ForegroundApp()
     {
         var window = Windows.Foreground();
         if (window == 0) return null;
@@ -100,6 +100,19 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
 
     protected Task<bool> WaitForAsync(Func<bool> done, TimeSpan timeout, CancellationToken cancel) =>
         Waits.UntilAsync(done, timeout, Timings.Poll, cancel);
+
+    /// <summary>
+    /// 23 Dec 2026 (act.check_picture): after a click, until ChangeWait is over, whether <paramref name="seen"/> (the
+    /// window or the focus changed) or the small picture taken before it shows a change. A click whose effect is only
+    /// drawn (a tab, an answer, a list) used to count as "no change was seen".
+    /// </summary>
+    protected async Task<bool> ClickChangedAsync(ActContext context, Func<bool> seen, CancellationToken cancel)
+    {
+        bool? picture = null;
+        var changed = await WaitForAsync(() => seen() || (picture = Platform.Watch?.ChangedSince(context.Intent.IntentId)) == true, Timings.ChangeWait, cancel).ConfigureAwait(false);
+        if (picture is { } p) context.Note(p ? "the picture of the window changed" : "nothing changed in the window's picture");
+        return changed;
+    }
 
     /// <summary>The focused element, or null if UI Automation cannot say right now.</summary>
     protected IUiElement? FocusedOrNull()

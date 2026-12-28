@@ -58,6 +58,8 @@ public static class ActionErrors
     public const string TargetGone = "target_gone";
     /// <summary>The target control is disabled.</summary>
     public const string NotEnabled = "not_enabled";
+    /// <summary>23 Dec 2026: a plan's type_text, and the field it clicked before (args.into) does not have the cursor; nothing was typed.</summary>
+    public const string FieldNotFocused = "field_not_focused";
     /// <summary>The target has no way to do this action (no UI Automation pattern or fallback).</summary>
     public const string PatternMissing = "pattern_missing";
     /// <summary>open_app / switch_app: the app is not known or not installed.</summary>
@@ -88,7 +90,7 @@ public static class ActionErrors
     [
         FocusChanged, ElevatedWindow, KeysHeld, TerminalEnter, TargetGone, NotEnabled, PatternMissing,
         AppNotFound, AppDidntOpen, NotChanged, AppNotResponding, UnknownAction, Exception, NothingToDelete,
-        NothingToFormat, DuplicateIntentId, DialogWaiting,
+        NothingToFormat, DuplicateIntentId, DialogWaiting, FieldNotFocused,
     ];
 }
 
@@ -147,7 +149,7 @@ public static class SayKeys
     public const string FailedNotChanged = "failed.not_changed";
     /// <summary>{action, name, why}: Phase 4 (11 Dec 2026). The step ran but its after-check failed ("typed, but the field does not show it").</summary>
     public const string FailedCheck = "failed.check";
-    /// <summary>{steps}: Phase 4. Every step of a 6b plan ran and was checked.</summary>
+    /// <summary>{steps, unchanged?}: Phase 4. Every step of a 6b plan ran and was checked. unchanged (23 Dec 2026) is true when the last step was a click and nothing on the screen changed.</summary>
     public const string PlanDone = "plan.done";
     /// <summary>{step, of, what, why}: Phase 4. A 6b plan stopped: which step, what it was, and why.</summary>
     public const string PlanStopped = "plan.stopped";
@@ -266,6 +268,8 @@ public static class SayKeys
     public const string FailedSystem = "failed.system";
     /// <summary>{name}: open showed a Settings page.</summary>
     public const string SettingsOpened = "settings.opened";
+    /// <summary>{text}: 23 Dec 2026. A plan's web search (or address) was typed into the browser's address bar and entered, in one step.</summary>
+    public const string WebSearched = "web.searched";
     /// <summary>{name, value} (Phase 3, 10 Dec 2026): set_value read back: "Font size is 14".</summary>
     public const string ValueSet = "value.set";
     /// <summary>{name}: scroll_to brought the control into view.</summary>

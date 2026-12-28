@@ -380,6 +380,14 @@ matching:
 # Blocks 9 + 10 (Phase 1 of "Reliable planning with Qwen3.5-4B", 17 Dec 2026): off until a bench shows it helps.
 act:
   check_keys: false             # press_keys reads the window, focus, value and clipboard before and after; a change marks it checked
+  # 23 Dec 2026, three ideas from OpenSkyDrive. Tests pass; not measured on a bench yet, so each can be turned off here.
+  same_named: true              # controls that share a name each get a number, and the click goes to the one that was seen; false: only one is listed and the first in the window is clicked
+  check_picture: true           # a tiny picture of the window before and after a click: when nothing changed, the model looks once more and the bar says so
+  wait_until_still: true        # before a plan's next step, wait until the screen stops moving (0.1 to 2.5 s, by the step); false: always 350 ms
+  # Three more (23 Dec 2026), also not measured on a bench yet.
+  check_field: true             # a plan that clicked a text box and then types: only when that box has the cursor, else nothing is typed; dictation is not affected
+  one_step_search: true         # browser, Ctrl+T, words and Enter of a plan run as one step, without a wait and a screen read between them
+  pause_plans: true             # "pause", or taking the mouse, keeps the rest of a plan and "continue" goes on with it; false: the rest is dropped
 
 # Dictation (20 Dec 2026), from ideas in the open-source app Hex: how speech is recorded and how the
 # words get into the app. Each line is a switch; leaving one out gives the value shown here.

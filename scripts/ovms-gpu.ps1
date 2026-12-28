@@ -133,6 +133,11 @@ if ($Model -eq 'Qwen35') {
         $weights = (Resolve-Path $qwen35Path).Path.Replace('\', '/')
         if ($graph -match 'models_path:\s*"\./"' -and $graph -notmatch 'max_num_batched_tokens') {
             $graph = $graph -replace 'models_path:\s*"\./"', "models_path: `"$weights`", max_num_batched_tokens: $MaxBatchedTokens"
+            # Prompt reuse (23 Dec 2026): at its defaults OVMS 2026.5.1 reused no prompt tokens for Qwen3.5. A saved state every
+            # 16 cache blocks, in a fixed 1 GB, reuses about 1,500 of 2,000: planner median 1.44 s -> 0.62 s, same scores,
+            # about 1 GB more memory. To undo, delete the next two lines.
+            if ($graph -notmatch 'cache_interval_multiplier') { $graph = $graph -replace 'enable_prefix_caching:\s*true', 'enable_prefix_caching: true, cache_interval_multiplier: 16' }
+            $graph = $graph -replace 'cache_size:\s*0\b', 'cache_size: 1'
             $served = Join-Path ([IO.Path]::GetTempPath()) 'assistant-ovms-qwen35'
             New-Item -ItemType Directory -Force $served | Out-Null
             [IO.File]::WriteAllText((Join-Path $served 'graph.pbtxt'), $graph)

@@ -77,7 +77,7 @@ public class CommandEngineTests
 
         Assert.Equal(IntentKind.Clarify, intent!.Kind);
         var args = IntentArgs.Read<ClarifyArgs>(intent.Args);
-        Assert.Equal("Send, or Send?", args.Question);
+        Assert.Equal("Which Send? There are 2: say a number.", args.Question); // "Send, or Send?" until 23 Dec 2026
         Assert.Equal(["c1", "c9"], args.Options.Select(o => o.ControlId));
     }
 

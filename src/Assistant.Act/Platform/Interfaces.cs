@@ -29,6 +29,8 @@ public interface IUiElement
     int ProcessId { get; }
     /// <summary>Its native window handle; 0 if it has none.</summary>
     nint WindowHandle { get; }
+    /// <summary>23 Dec 2026: [x, y, width, height] in screen pixels now; null when not known.</summary>
+    IReadOnlyList<int>? Rect => null;
     IUiElement? Parent { get; }
     bool SameAs(IUiElement other);
 
@@ -88,6 +90,10 @@ public interface IUiElement
 /// <param name="ControlType">Null or empty: any. A UI Automation control type name.</param>
 public sealed record ElementQuery(string? AutomationId, string? Name, string? ControlType);
 
+/// <summary>23 Dec 2026: one of the elements a query matched, with its name and place read in the same call.</summary>
+/// <param name="Rect">[x, y, width, height] in screen pixels; null when not known.</param>
+public sealed record FoundElement(IUiElement Element, string Name, IReadOnlyList<int>? Rect);
+
 /// <summary>Finding elements.</summary>
 public interface IUiTree
 {
@@ -95,6 +101,12 @@ public interface IUiTree
     IUiElement? FocusedElement();
     /// <summary>The first matching descendant, preferring one that is on screen.</summary>
     IUiElement? FindFirst(IUiElement root, ElementQuery query);
+    /// <summary>
+    /// 23 Dec 2026 (same-named controls): every matching descendant that is on screen, or every one when none is.
+    /// Default: only the first.
+    /// </summary>
+    IReadOnlyList<FoundElement> FindAll(IUiElement root, ElementQuery query) =>
+        FindFirst(root, query) is { } first ? [new FoundElement(first, first.Name, null)] : [];
     /// <summary>20 Dec 2026: the address of the page in a browser window (its document's value), or null.</summary>
     string? PageAddress(nint window) => null;
     /// <summary>The first descendant that can scroll vertically.</summary>
@@ -190,6 +202,8 @@ public sealed record ActTimings
     public TimeSpan InvokeWait { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>How long to watch for a change after acting (state, focus, windows, clipboard).</summary>
     public TimeSpan ChangeWait { get; init; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>23 Dec 2026: how long the field a plan clicked has to take the cursor before the plan types into it, and a browser's address bar after Ctrl+T.</summary>
+    public TimeSpan FieldWait { get; init; } = TimeSpan.FromMilliseconds(600);
     /// <summary>close_window: how long the window has to disappear.</summary>
     public TimeSpan CloseWait { get; init; } = TimeSpan.FromMilliseconds(1500);
     /// <summary>open_app: how long the new window has to appear.</summary>
@@ -277,6 +291,18 @@ public sealed record ActPlatform(IUiTree Tree, IWindowManager Windows, IInput In
     /// focused control and its value, and the clipboard before and after; a change marks it checked.
     /// </summary>
     public bool CheckKeys { get; init; }
+
+    /// <summary>
+    /// 23 Dec 2026 (understand.yaml act.same_named): of several controls with the target's name, the one where the
+    /// target was seen is used. False: the first one in the window, as before.
+    /// </summary>
+    public bool SameNamed { get; init; } = true;
+
+    /// <summary>
+    /// 23 Dec 2026 (understand.yaml act.check_picture): a small picture of the window in front, taken before a click
+    /// and compared after it. Null: clicks are checked by window and focus only.
+    /// </summary>
+    public ScreenWatch? Watch { get; init; }
 
     /// <summary>How words go in (20 Dec 2026, understand.yaml dictation); null: key by key into whatever is in front.</summary>
     public TextInsertion? Insertion { get; init; }

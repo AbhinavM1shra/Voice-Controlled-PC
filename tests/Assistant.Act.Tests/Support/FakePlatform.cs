@@ -15,6 +15,8 @@ public sealed class FakeUiElement : IUiElement
     public int ProcessId { get; set; } = 100;
     public nint WindowHandle { get; set; }
     public IUiElement? Parent { get; set; }
+    /// <summary>Where it is on the screen now (23 Dec 2026: same-named controls are told apart by it); null: not known.</summary>
+    public IReadOnlyList<int>? Rect { get; set; }
     public List<string> Calls { get; } = [];
 
     public bool SameAs(IUiElement other) => ReferenceEquals(this, other);
@@ -162,6 +164,12 @@ public sealed class FakeUiTree : IUiTree
     {
         lock (Queries) Queries.Add(query);
         lock (Descendants) return Descendants.FirstOrDefault(e => Matches(e, query));
+    }
+
+    public IReadOnlyList<FoundElement> FindAll(IUiElement root, ElementQuery query)
+    {
+        lock (Queries) Queries.Add(query);
+        lock (Descendants) return [.. Descendants.Where(e => Matches(e, query)).Select(e => new FoundElement(e, e.Name, e.Rect))];
     }
 
     public IUiElement? FindFirstScrollable(IUiElement root)
@@ -341,6 +349,7 @@ public sealed class FakePlatform
         KeysHeldWait = TimeSpan.FromMilliseconds(40),
         InvokeWait = TimeSpan.FromMilliseconds(30),
         ChangeWait = TimeSpan.FromMilliseconds(40),
+        FieldWait = TimeSpan.FromMilliseconds(40),
         CloseWait = TimeSpan.FromMilliseconds(80),
         OpenWait = TimeSpan.FromMilliseconds(150),
     };
@@ -375,14 +384,17 @@ public sealed class FakePlatform
     /// <summary>How words go in (20 Dec 2026); null: typed, as before.</summary>
     public TextInsertion? Insertion { get; set; }
 
-    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion };
+    /// <summary>The small pictures of the window (23 Dec 2026); null: none are taken, as before.</summary>
+    public ScreenWatch? Watch { get; set; }
+
+    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion, Watch = Watch };
 
     public ActContext Context(Intent intent) => new(intent, Screen, TimeProvider.System);
 
     /// <summary>Adds a control to the Outlook window.</summary>
-    public FakeUiElement AddControl(string name, string type = "Button", string automationId = "")
+    public FakeUiElement AddControl(string name, string type = "Button", string automationId = "", IReadOnlyList<int>? rect = null)
     {
-        var control = new FakeUiElement { Name = name, ControlType = type, AutomationId = automationId, Parent = Window };
+        var control = new FakeUiElement { Name = name, ControlType = type, AutomationId = automationId, Parent = Window, Rect = rect };
         lock (Tree.Descendants) Tree.Descendants.Add(control);
         return control;
     }

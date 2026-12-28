@@ -98,7 +98,14 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     /// <summary>No space before these: they belong to the word before.</summary>
     private const string Closing = ",.;:!?)]}”’";
 
-    protected override Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
+    {
+        // 23 Dec 2026 (act.check_field): a plan that clicked a field types only once the cursor is in it.
+        if (TypingField.Of(context) is { } field && await new TypingField(Platform, field).ReachAsync(context, cancel).ConfigureAwait(false) is { } elsewhere) return elsewhere;
+        return Type(context, cancel);
+    }
+
+    private ActOutcome Type(ActContext context, CancellationToken cancel)
     {
         var text = context.Arg("text") ?? "";
         var focused = FocusedOrNull();
@@ -106,7 +113,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         // Talk and act (21 Dec 2026): text the planner wrote, with its layout, goes into Word or Outlook
         // with the editor's own styles; anywhere else args.text (the same words as plain lines) is typed.
         if (!sensitive && FormatTarget.IsRich(context) && Blocks(context) is { Count: > 0 } blocks)
-            return Task.FromResult(TypeStyled(context, blocks, focused, cancel));
+            return TypeStyled(context, blocks, focused, cancel);
         // A dictation right after Block 10's own, in the same place, continues it: "Hello." then
         // "How are you." used to come out as "Hello.How are you." (2026-12-09). Never in a password.
         var spaces = !sensitive && text.Length > 0 && context.LastTyped is { } before
@@ -128,7 +135,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         var say = text.Length == 0 ? null
             : sensitive ? Say.Of(SayKeys.TypedPassword, ("chars", text.Length))
             : Say.Of(SayKeys.Typed, ("chars", text.Length), ("text", text));
-        return Task.FromResult(new ActOutcome
+        return new ActOutcome
         {
             Status = ActionStatus.Done,
             Method = ExecMethod.Keyboard,
@@ -140,7 +147,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             TypedInto = focused,
             LeadingSpaces = spaces,
             LastChar = text.Length > 0 ? text[^1] : null,
-        });
+        };
     }
 
     /// <summary>args.layout: [{style, text}], style heading_1, bullet, numbered or normal; null when absent or empty.</summary>

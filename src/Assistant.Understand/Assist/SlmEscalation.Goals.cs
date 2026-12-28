@@ -232,7 +232,7 @@ public sealed partial class SlmEscalation
         var readBack = DeleteRules.ReadBack(aimed, screen: screen);
         Log?.Invoke($"slm goal: \"{heard}\" -> \"{plan.Goal}\", {aimed.Count} step{(aimed.Count == 1 ? "" : "s")} in {latency} ms{(plan.AsksFirst is { } why ? $", asks first ({why})" : "")}: {readBack}");
         var run = new PlanRun(grammar.IntentId, grammar, plan.AsksFirst is null ? heardConfidence : Math.Min(heardConfidence, GoalAskConfidence), aimed) { Out = grammar.IntentId, Goal = true };
-        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock);
+        var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         intent.Args[GoalArg] = plan.Goal ?? "";
         if (plan.AsksFirst is { } asks) intent.Args[GoalAskArg] = asks;

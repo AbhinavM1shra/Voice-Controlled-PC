@@ -42,7 +42,8 @@ public interface IUnderstandPipeline
     /// A step of a queued 6b plan has a result: the next step bound to <paramref name="screen"/>
     /// (captured after that step ran), a repair, or nothing (see <see cref="SlmEscalation.NextAsync"/>).
     /// </summary>
-    Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default) =>
+    /// <param name="unchanged">23 Dec 2026: the step was a click, it ran, and nothing on the screen changed.</param>
+    Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, bool unchanged = false, CancellationToken ct = default) =>
         Task.FromResult(PlanNext.Nothing);
 }
 
@@ -283,12 +284,26 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public static bool ChangesWindow(IntentAction action) =>
         action is IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
 
-    public async Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, CancellationToken ct = default)
+    public async Task<PlanNext> NextStepAsync(ActionResult result, ScreenSnapshot screen, bool unchanged = false, CancellationToken ct = default)
     {
         State.Observe(screen);
-        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+        var next = await Escalation.NextAsync(result, screen, State, _clock, _intentIds.Next, unchanged, ct).ConfigureAwait(false);
         foreach (var intent in next.Intents) State.Apply(intent, screen);
         if (next.Intents.Count == 0 && next.Notice is not null) State.SaidFailed(result.UtteranceId);
+        return next;
+    }
+
+    /// <summary>
+    /// act.pause_plans (23 Dec 2026): "continue": the paused plan goes on from where it was held, on the screen as it is
+    /// now (see <see cref="SlmEscalation.ResumeAsync"/>).
+    /// </summary>
+    public async Task<PlanNext> ResumePlanAsync(ScreenSnapshot screen, CancellationToken ct = default)
+    {
+        State.Observe(screen);
+        var utteranceId = Escalation.Paused?.UtteranceId;
+        var next = await Escalation.ResumeAsync(screen, State, _clock, _intentIds.Next, ct).ConfigureAwait(false);
+        foreach (var intent in next.Intents) State.Apply(intent, screen);
+        if (next.Intents.Count == 0 && next.Notice is not null && utteranceId is { } id) State.SaidFailed(id);
         return next;
     }
 

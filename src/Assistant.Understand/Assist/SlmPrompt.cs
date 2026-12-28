@@ -115,6 +115,7 @@ public sealed class SlmPrompt(ActionCatalog actions, SlmConfig config)
         return screen.Controls
             .Where(c => c.Enabled && c.Patterns.Count > 0 && !IsPassword(c, screen))
             .OrderBy(c => { var (x, y) = Centre(c); return (x - fx) * (x - fx) + (y - fy) * (y - fy); })
+            .FirstOfEachName()
             .Take(config.MaxControls)
             .ToList();
     }

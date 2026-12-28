@@ -113,7 +113,7 @@ if (ownWords.Problem is { } ownWordsProblem) Console.WriteLine($"  Vocabulary: {
 var assist = LanguageAssist.Create(data.Config.Slm);
 if (options.CheckSlm) return await CheckSlmAsync(assist, data.Config.Slm, options.StartSlm);
 using var windows = new WindowsPlatform();
-var screen = new LiveScreenModel(windows, clock);
+var screen = new LiveScreenModel(windows, clock) { KeepSameNamed = data.Config.Act.SameNamed };
 var capabilities = Assistant.Act.Capabilities.WindowsCapabilities.Create(windows.Platform.Input);
 var safety = new SafetyOptions { RiskWords = data.Config.RiskWords };
 // Phase 1 (17 Dec 2026, act.check_keys, off by default): press_keys reads the screen before and after.
@@ -129,7 +129,12 @@ var insertion = new Assistant.Act.Platform.TextInsertion(new Win32Clipboard())
     ReturnToApp = dictation.ReturnToApp,
 };
 using var executor = new Executor(new SafetyGate(safety),
-    HandlerSet.Create(windows.Platform with { CheckKeys = data.Config.Act.CheckKeys, Insertion = insertion }, apps.Apps, capabilities), screen, clock,
+    HandlerSet.Create(windows.Platform with
+    {
+        CheckKeys = data.Config.Act.CheckKeys, Insertion = insertion,
+        // 23 Dec 2026: the click goes to the control that was seen; a small picture says whether it did anything.
+        SameNamed = data.Config.Act.SameNamed, Watch = data.Config.Act.CheckPicture ? windows.Platform.Watch : null,
+    }, apps.Apps, capabilities), screen, clock,
     new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3) });
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);

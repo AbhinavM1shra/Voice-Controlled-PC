@@ -150,6 +150,7 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
         var uiaBusy = false;
+        Platform.Watch?.Before(context.Intent.IntentId);
 
         ExecMethod method;
         if (context.Intent.Args[SelectOnlyArg] is System.Text.Json.Nodes.JsonValue only && only.TryGetValue<bool>(out var o) && o && element!.CanSelect)
@@ -186,10 +187,10 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         bool changed;
         using (context.Verifying())
         {
-            changed = await WaitForAsync(() =>
+            changed = await ClickChangedAsync(context, () =>
                 Windows.Foreground() != foreground
                 || Windows.TopLevelWindows().Count != windowCount
-                || (!uiaBusy && FocusMoved(focused)), Timings.ChangeWait, cancel).ConfigureAwait(false);
+                || (!uiaBusy && FocusMoved(focused)), cancel).ConfigureAwait(false);
         }
         return ActOutcome.Done(method, Say.Name(SayKeys.InvokeDone, context.TargetName), verified: changed);
     }
@@ -240,16 +241,17 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
 
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
+        Platform.Watch?.Before(context.Intent.IntentId);
         if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
         context.Note($"clicked at {x},{y} ({seen.Source ?? "uia"} target)");
 
         bool changed;
         using (context.Verifying())
         {
-            changed = await WaitForAsync(() =>
+            changed = await ClickChangedAsync(context, () =>
                 Windows.Foreground() != foreground
                 || Windows.TopLevelWindows().Count != windowCount
-                || FocusMoved(focused), Timings.ChangeWait, cancel).ConfigureAwait(false);
+                || FocusMoved(focused), cancel).ConfigureAwait(false);
         }
         return ActOutcome.Done(ExecMethod.Mouse, Say.Name(SayKeys.InvokeDone, context.TargetName), verified: changed);
     }
@@ -512,15 +514,16 @@ public sealed class PointHandler(ActPlatform platform) : OsHandler(platform)
 
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
+        Platform.Watch?.Before(context.Intent.IntentId);
         if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
         context.Note($"clicked at {x},{y} (vision point)");
         bool changed;
         using (context.Verifying())
         {
-            changed = await WaitForAsync(() =>
+            changed = await ClickChangedAsync(context, () =>
                 Windows.Foreground() != foreground
                 || Windows.TopLevelWindows().Count != windowCount
-                || (FocusedOrNull() is { } now && (focused is null || !now.SameAs(focused))), Timings.ChangeWait, cancel).ConfigureAwait(false);
+                || (FocusedOrNull() is { } now && (focused is null || !now.SameAs(focused))), cancel).ConfigureAwait(false);
         }
         return ActOutcome.Done(ExecMethod.Mouse, Say.Name(SayKeys.InvokeDone, Name(context)), verified: changed);
     }
@@ -581,15 +584,16 @@ public sealed class GridHandler(ActPlatform platform) : OsHandler(platform)
 
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
+        Platform.Watch?.Before(context.Intent.IntentId);
         if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
         context.Note($"clicked grid cell {number} at {x},{y}");
         bool changed;
         using (context.Verifying())
         {
-            changed = await WaitForAsync(() =>
+            changed = await ClickChangedAsync(context, () =>
                 Windows.Foreground() != foreground
                 || Windows.TopLevelWindows().Count != windowCount
-                || (FocusedOrNull() is { } now && (focused is null || !now.SameAs(focused))), Timings.ChangeWait, cancel).ConfigureAwait(false);
+                || (FocusedOrNull() is { } now && (focused is null || !now.SameAs(focused))), cancel).ConfigureAwait(false);
         }
         return ActOutcome.Done(ExecMethod.Mouse, Say.Of(SayKeys.GridClicked, ("number", number)), verified: changed);
     }

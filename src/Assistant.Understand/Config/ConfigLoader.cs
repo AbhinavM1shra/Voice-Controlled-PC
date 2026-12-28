@@ -81,7 +81,16 @@ public static class ConfigLoader
             Routing = Routing(dto.Routing),
             Matching = Matching(dto.Matching),
             Perception = Perception(dto.Perception),
-            Act = new ActConfig { CheckKeys = dto.Act?.CheckKeys ?? false },
+            Act = new ActConfig
+            {
+                CheckKeys = dto.Act?.CheckKeys ?? false,
+                SameNamed = dto.Act?.SameNamed ?? true,
+                CheckPicture = dto.Act?.CheckPicture ?? true,
+                WaitUntilStill = dto.Act?.WaitUntilStill ?? true,
+                CheckField = dto.Act?.CheckField ?? true,
+                OneStepSearch = dto.Act?.OneStepSearch ?? true,
+                PausePlans = dto.Act?.PausePlans ?? true,
+            },
             Dictation = DictationYaml.ToConfig(dto.Dictation),
             Chat = chat,
             CapitalizeClasses = dto.Capitalize.Classes,
@@ -495,6 +504,12 @@ public sealed class SamplingYaml
 public sealed class ActYaml
 {
     public bool? CheckKeys { get; set; }
+    public bool? SameNamed { get; set; }
+    public bool? CheckPicture { get; set; }
+    public bool? WaitUntilStill { get; set; }
+    public bool? CheckField { get; set; }
+    public bool? OneStepSearch { get; set; }
+    public bool? PausePlans { get; set; }
 }
 
 /// <summary>understand.yaml slm.vision (vision plan, Week 2, 17 Dec 2026).</summary>
