@@ -12,16 +12,21 @@ Branch `ui-fixes-2`, made from `ui-night-3`. Not pushed or merged. One commit fo
 | **6. "Click this"** | You went on with the mouse, and that counted as a stop. | What is done stays "done". |
 | **7. Endless scrolling** | **Not proven:** the log doesn't show where the hand was. It began 0.7 s after the camera opened. | A hand resting at the face, or there when the camera opens, doesn't scroll. It ends when the page stops moving, or after 12 s. |
 | **8. Pointer at the top edge** | Probably the head went past the range from set-up. The first set-up failed because the head turned too little. | The pointer comes back from the edge by itself. If it is stuck, the bar says: say "recenter". That is now also in "What can I say". |
-| **9. Same sentence dropped** | Probably a close call: the model must be 75% sure that it is only a remark. The number wasn't logged. | From 75 to 88% the app asks. The same words within a minute are not dropped again. The number is logged. |
+| **9. Same sentence dropped** | **Not proven.** The model took it for a remark, not a request. Why it was done once is not known; a close call, as this report first said, is unlikely (see "Checked on 28 December"). | From 75 to 88% the app asks. The same words within a minute are not dropped again. The number is logged. |
 | **10. Search in a website** | The model's plan had no Enter, and no step to open the browser. | The app adds both itself, and uses the page's own search box. |
 
 ## What I could not check
 
-- **Nothing was tried with the real camera, your voice, the real language model, Notepad or Chrome.** Only typing was tried for real, in my own window: five kinds of boxes, all right, "scratch that" too. A very slow box where the clipboard can't be used needs about 6 seconds for a short sentence.
-- **The long real run was not done.** It refuses to start below 30% battery, and the PC was at 22%.
-- The limits for gestures come from one recording of 18 December, and the 88% is a guess.
+- **Nothing was tried with the real camera, your voice, Notepad or Chrome.** Typing was tried for real, in my own window: five kinds of boxes, all right, "scratch that" too. A very slow box where the clipboard can't be used needs about 6 seconds for a short sentence.
+- The limits for gestures come from one recording of 18 December.
 - Three earlier whole runs, with 3 to 5 test programs at once on a PC in energy saver, had one or two failures each: four different tests that wait only a short time. None is about code changed here. One is fixed; run one after the other, all are green.
 - Test kit 0.2.1 doesn't have any of this yet.
+
+## Checked on 28 December (on `abhinav-port`, which has all of this)
+
+- **The real run, with Windows' voices in my own window: 27 tries right.** "Scratch that" and "undo" in all 12 situations, short texts in slow boxes, longer requests off and on. Two more tries ended early because a voice was misheard ("a" for "the"), and nine couldn't start because Windows has lost the files of three voices.
+- **The 88%, with the real language model:** it does no harm and hardly ever matters. Of 455 sentences 2 lie between 75 and 88%, and in 156 tries of the whole way it never asked. 95% would be better: it would also ask for "go to the tab on the left" (94%), and no remark that I measured would be asked about.
+- **Said again:** four requests that were dropped were done the second time. **But a remark said twice can do something too, without asking** ("my handwriting used to be lovely"). That came with point 9 and is still so.
 
 ## Please test again
 
