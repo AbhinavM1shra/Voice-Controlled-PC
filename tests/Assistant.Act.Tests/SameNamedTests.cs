@@ -77,6 +77,46 @@ public class SameNamedTests
         Assert.Same(moved, await Find(fake.Platform, Context(fake)));
     }
 
+    [Fact]
+    public void Of_two_fields_with_one_name_the_target_is_found_by_place_not_by_the_keyboard()
+    {
+        var fake = new FakePlatform();
+        fake.Screen = fake.Screen with
+        {
+            FocusedField = new FocusedField("Amount", "Edit", FieldKind.PlainText, IsPassword: false),
+            Controls = [Control("c1", "Form", [0, 0, 900, 900], "Window"), Control("c2", "Amount", [10, 10, 90, 20], "Edit"), Control("c3", "Amount", [10, 50, 90, 20], "Edit")],
+        };
+        var intent = Intents.Command(IntentAction.Focus, target: new IntentTarget("c3", "Amount", "Edit", "Outlook"));
+        Assert.Equal(TargetKind.Control, ActionTargets.Classify(fake.Context(intent)));
+
+        fake.Screen = fake.Screen with { Controls = [.. fake.Screen.Controls.Take(2)] };
+        Assert.Equal(TargetKind.FocusedField, ActionTargets.Classify(fake.Context(intent)));
+    }
+
+    /// <summary>Ours: also with the real way to it, the keyboard being in the first field.</summary>
+    [Fact]
+    public async Task Going_to_the_second_of_two_fields_leaves_the_first_alone()
+    {
+        var fake = new FakePlatform();
+        var first = fake.AddControl("Amount", "Edit", rect: [10, 10, 90, 20]);
+        var second = fake.AddControl("Amount", "Edit", rect: [10, 50, 90, 20]);
+        fake.Tree.Focused = first;
+        second.OnFocus = () => fake.Tree.Focused = second;
+        fake.Screen = fake.Screen with
+        {
+            FocusedField = new FocusedField("Amount", "Edit", FieldKind.PlainText, IsPassword: false),
+            Controls = [Control("c1", "Form", [0, 0, 900, 900], "Window"), Control("c2", "Amount", [10, 10, 90, 20], "Edit"), Control("c3", "Amount", [10, 50, 90, 20], "Edit")],
+        };
+        var intent = Intents.Command(IntentAction.Focus, target: new IntentTarget("c3", "Amount", "Edit", "Outlook"));
+        var context = new ActContext(intent, fake.Screen, TimeProvider.System) { TargetControl = fake.Screen.Controls[2] };
+
+        var outcome = await new Handlers.FocusHandler(fake.Platform).ExecuteAsync(context, default);
+
+        Assert.Equal(ActionStatus.Done, outcome.Status);
+        Assert.Equal(["SetFocus"], second.Calls);
+        Assert.Empty(first.Calls);
+    }
+
     // ---- What the snapshot lists ---------------------------------------------------------------
 
     private static Seen Button(string name, int x, int y) =>

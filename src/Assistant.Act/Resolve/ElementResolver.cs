@@ -47,7 +47,9 @@ public static class ActionTargets
         {
             return TargetKind.Point;
         }
-        if (context.Snapshot?.FocusedField is { } field && field.Name == target.Name && field.ControlType == target.ControlType)
+        // 23 Dec 2026: with two fields of that name, the one with the keyboard may not be the one meant: found by its place.
+        if (context.Snapshot is { FocusedField: { } field } on && field.Name == target.Name && field.ControlType == target.ControlType
+            && on.Controls.Count(c => c.Name == target.Name && c.ControlType == target.ControlType) < 2)
         {
             return TargetKind.FocusedField;
         }

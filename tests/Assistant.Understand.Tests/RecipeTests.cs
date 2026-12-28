@@ -324,6 +324,28 @@ public class RecipeTests
         Assert.Null(Related(true).MenuItemLeft([view, new PlannedStep("click", new JsonObject { ["name"] = "Zoom in" })], words, screen));
     }
 
+    // 28 Dec 2026: since 25 Dec every copy is on the snapshot, and two of a name were taken for two to choose between: a plan then used neither.
+    [Fact]
+    public void A_menu_item_that_is_there_twice_is_still_found()
+    {
+        var screen = On(Control("c1", "View", "MenuItem", ControlPattern.ExpandCollapse), Control("c2", "Status bar", "MenuItem", ControlPattern.Toggle),
+            Control("c9", "Status bar", "MenuItem", ControlPattern.Toggle));
+        PlannedStep view = new("click", new JsonObject { ["name"] = "View" });
+        Assert.Equal("Status bar", Related(true).MenuItemLeft([view], "show the status bar", screen)?.Text("name"));
+        // Two different ones that fit the same are still no answer.
+        Assert.Null(Related(true).MenuItemLeft([view], "show the bar", On(Control("c1", "View", "MenuItem", ControlPattern.ExpandCollapse),
+            Control("c2", "Status bar", "MenuItem", ControlPattern.Toggle), Control("c3", "Ribbon bar", "MenuItem", ControlPattern.Toggle))));
+    }
+
+    [Fact]
+    public void A_button_named_for_what_it_does_is_still_used_when_it_is_there_twice()
+    {
+        PlannedStep ruler = new("ui_toggle", new JsonObject { ["target"] = "ruler", ["state"] = "off" });
+        var screen = On(Control("c1", "Hide ruler", "Button", ControlPattern.Invoke), Control("c9", "Hide ruler", "Button", ControlPattern.Invoke));
+        var bound = Related(true).Bind(ruler, screen, out _);
+        Assert.Equal((IntentAction.Toggle, "c1"), (bound?.Action, bound?.Target?.ControlId));
+    }
+
     [Fact]
     public void A_sum_is_not_the_answer_written_down()
     {

@@ -13,7 +13,7 @@
 | **7. Prompt reuse** | possible, but no use | Qwen3-4B takes the same settings (`ovms-gpu.ps1 -PromptReuse`), but reuses its prompts without them. So it is off. |
 | **8. Settings and contract** | taken | The five switches are on, as in his. |
 
-**Left out:** `act.same_named` with its listing and resolver (ours does that since 25 Dec) and the five of his ten `SameNamedTests` that belong to it: switched off, two fields with one name, the nearest one, an exact name first, marks on the picture. Also the repair of an aim that has x and y in one, because only Qwen3.5-4B aims at pictures.
+**Left out:** `act.same_named` with its listing and resolver (ours does that since 25 Dec) and the four of his ten `SameNamedTests` that belong to it: switched off, the nearest one, an exact name first, marks on the picture. Also the repair of an aim that has x and y in one, because only Qwen3.5-4B aims at pictures.
 
 ## Two answers
 
@@ -31,7 +31,7 @@ Each action less saves a wait and a look at the screen. The words are typed only
 
 ## Tests
 
-**6,324 passed, 2 skipped as before; it was 6,212.** All were run after each part (7 and 8 together). One row of an old test was replaced: "click send" with a Send in every row now asks. While the PC was busy, tests with short time limits failed in some runs; each of them passed when run again. Our tests also caught one real fault in the new code (a number written the way Windows is set), which is repaired.
+**6,328 passed, 2 skipped as before; it was 6,212.** All were run after each part (7 and 8 together). One row of an old test was replaced: "click send" with a Send in every row now asks. While the PC was busy, tests with short time limits failed in some runs; each of them passed when run again. Our tests also caught one real fault in the new code (a number written the way Windows is set), which is repaired.
 
 ## Benches
 
@@ -60,13 +60,14 @@ Then in a second window, all switches on, and all off. After that the same two w
 
 **Nothing was tried by voice or with real clicks.** Only the small picture was taken for real: about 50 ms each.
 
-## Also worth taking from his code
+## Taken afterwards: two faults of ours
 
-1. **Two fields with the same name:** ours goes to the one with the keyboard, also when the other one was meant. One line in `ActionTargets.Classify`.
-2. **A menu item, or a button such as "Turn on now", that is on the screen twice** can be missed by a plan. That is our own fault of 25 Dec. His `FirstOfEachName`, in two places of `SlmPlanner`.
-3. **The aim with x and y in one**, on the day we take Qwen3.5-4B.
+Krish asked for these on 28 Dec, after the first version of this report. Both repairs are his code, and the new tests fail without them.
 
-Tests that are not in the code showed that 1 and 2 go wrong today. They are not changed, because the brief leaves these parts out. There is nothing else: this is the only commit that his `main` has and we don't.
+1. **Two fields with the same name:** ours went to the one with the keyboard, also when the other one was meant (`ActionTargets.Classify`).
+2. **A menu item, or a button such as "Turn on now", that is on the screen twice** was missed by a plan. That was our own fault of 25 Dec (`FirstOfEachName` in two places of `SlmPlanner`). Of two copies it takes the one nearest to the field you are in (else to the middle of the window), as before 25 Dec.
+
+Still worth taking: the aim with x and y in one, on the day we take Qwen3.5-4B. There is nothing else: this is the only commit that his `main` has and we don't.
 
 ## Questions for Abhinav
 
