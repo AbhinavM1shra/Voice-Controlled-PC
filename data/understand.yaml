@@ -362,10 +362,12 @@ capitalize:
 # "don't save": the "Save changes?" prompt's button that throws the work away (Word, Notepad, Excel).
 # 18 Dec 2026 (desktop bench: "could you shut this notepad tab for me" clicked a tab's Close without a
 # question; goal bench: OneDrive's "Start backup" was planned): close and backup ask first too.
+# 28 Dec 2026 (checked against the risk lists of other assistants): installing, consent and sharing ask first
+# too: "Install", "Allow", "Accept all", "I agree", "Share", "Move to Trash", "Wire money".
 risk_words: [send, delete, remove, discard, erase, wipe, pay, buy, purchase, order, checkout,
              check out, submit, sign out, log out, logout, sign off, uninstall, reset, publish,
              post, transfer, unsubscribe, empty trash, empty recycle bin, "don't save", do not save,
-             close, start backup, back up, backup]
+             close, start backup, back up, backup, install, allow, accept, agree, share, trash, wire]
 
 # Block 6b: in command mode, when the grammar gives kind none, ask a small on-device language
 # model (SLM) what was meant. Optional: with no model running, Part 2 works grammar-only.

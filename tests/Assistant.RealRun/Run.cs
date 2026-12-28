@@ -197,7 +197,7 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     {
         await SayAsync("command mode");
         Begin();
-        string[] wanted = ["Bold", "Italic", "Remember me", "Share", "Share 2"];
+        string[] wanted = ["Bold", "Italic", "Remember me", "Pin", "Pin 2"];
         var name = wanted[(number - 1) % wanted.Length];
         await SayAsync("show numbers");
         // Which number stands on that control: the one whose place is there.

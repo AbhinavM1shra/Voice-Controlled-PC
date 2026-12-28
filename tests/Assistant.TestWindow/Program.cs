@@ -34,7 +34,7 @@ internal sealed class TestWindow : Window
         if (file is not null) _file = new StreamWriter(file, append: true) { AutoFlush = true };
         (Title, Width, Height, Left, Top, FontSize, Background) = ("Test window", 1000, 640, 160, 170, 16, Brushes.White);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var name in (string[])["Bold", "Italic", "Send", "Delete", "Share"]) tools.Children.Add(Button(name, name));
+        foreach (var name in (string[])["Bold", "Italic", "Send", "Delete", "Pin"]) tools.Children.Add(Button(name, name));
         var tick = new CheckBox { Content = "Remember me", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         // Not Click: that one is not raised when a program ticks it.
         tick.Checked += (_, _) => Write("click", "Remember me", "on");
@@ -47,7 +47,7 @@ internal sealed class TestWindow : Window
         AutomationProperties.SetName(list, "Fruit");
         list.SelectionChanged += (_, _) => Write("click", $"{list.SelectedItem}", "chosen");
         // Under it is an empty place, where a click does nothing.
-        var side = new StackPanel { Margin = new Thickness(12, 0, 0, 0), Children = { Button("Share", "Share 2"), list } };
+        var side = new StackPanel { Margin = new Thickness(12, 0, 0, 0), Children = { Button("Pin", "Pin 2"), list } };
         _named["Empty"] = new Border { Height = 120, Background = Brushes.Transparent };
         side.Children.Add(_named["Empty"]);
         var all = new DockPanel { Margin = new Thickness(16) };

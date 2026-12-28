@@ -17,6 +17,13 @@ public class SafetyLinesTests
     [InlineData("Pay now")]
     [InlineData("Sign out")]
     [InlineData("Uninstall")]
+    [InlineData("Install")]
+    [InlineData("Allow")]
+    [InlineData("Accept all")]
+    [InlineData("I agree")]
+    [InlineData("Share")]
+    [InlineData("Move to Trash")]
+    [InlineData("Wire money")]
     public void Buttons_like_these_always_ask_and_a_thumbs_up_is_not_enough(string name)
     {
         foreach (var exact in (bool[])[false, true])
@@ -26,6 +33,15 @@ public class SafetyLinesTests
             Assert.False(VoiceSession.ThumbsUpAnswers(verdict.Reason));
         }
     }
+
+    /// <summary>28 Dec 2026: the risk words are whole words, so names that only start like one run as before.</summary>
+    [Theory]
+    [InlineData("Installed apps")]
+    [InlineData("Shared with me")]
+    [InlineData("Allowance")]
+    [InlineData("Wireless")]
+    public void Names_that_only_start_like_a_risk_word_run(string name) =>
+        Assert.Equal(GateDecision.Run, Gate.Decide(Command(IntentAction.Invoke, 1, false, new IntentTarget("c1", name, "Button", "App"))));
 
     [Fact]
     public void Closing_a_window_or_a_tab_always_asks()
