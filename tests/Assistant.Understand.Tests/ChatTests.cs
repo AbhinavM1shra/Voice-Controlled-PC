@@ -398,12 +398,79 @@ public class ChatTests
 
     // ---- Follow-ups on written text (step 6) ---------------------------------------------------
 
+    /// <summary>29 Dec 2026: "can you write me a to do list" with Settings in front typed 149 words into nothing.</summary>
+    [Fact]
+    public async Task With_no_text_field_in_front_a_new_document_comes_first()
+    {
+        var data = V2 with { Config = V2.Config with { Slm = V2.Config.Slm with { GoalAgent = false } } };
+        var run = new Run(app: FakeApp.Chrome, assist: new Talker("compose a to do list"), data: data);
+        run.Screen.SetFieldFocused(false);
+        var first = await SayAsync(run, "write me a to do list | 0.95");
+        Assert.Equal((IntentAction.OpenApp, "Word"), (first.Action, first.Args["app"]!.GetValue<string>()));
+        var inWord = new Run(app: FakeApp.Word, assist: new Talker("compose a to do list"), data: data);
+        Assert.Equal(IntentAction.TypeText, (await SayAsync(inWord, "write me a to do list | 0.95")).Action);
+    }
+
+    /// <summary>29 Dec 2026: an email to a landlord ended with "[Name]".</summary>
+    [Theory]
+    [InlineData("Hi there,\n\nThe tap is leaking.\n\nBest regards,\n\n[Name]", "Hi there,|The tap is leaking.|Best regards,")]
+    [InlineData("Dear [Landlord's Name],\n\nThe tap is leaking.\n\nBest regards,\n[Your Name]", "Hello,|The tap is leaking.|Best regards,")]
+    [InlineData("The list [draft] stays.", "The list [draft] stays.")]
+    public void Gaps_to_fill_in_are_left_out(string answer, string blocks) => Assert.Equal(blocks, string.Join('|', ChatText.Parse(answer).Select(b => b.Text)));
+
+    /// <summary>29 Dec 2026: "now add three facts about it as a bulleted list" wrote the text anew, and half of it was gone.</summary>
+    [Fact]
+    public async Task Something_to_add_leaves_the_text_as_it_is()
+    {
+        Assert.False(SlmEscalation.AsksToAdd("add it before the first line"));
+        Assert.False(SlmEscalation.AsksToAdd("make it shorter"));
+        var data = V2 with { Config = V2.Config with { Slm = V2.Config.Slm with { GoalAgent = false } } };
+        var run = new Run(app: FakeApp.Word, assist: new Talker("compose a thank-you note", "rewrite add three facts"), data: data);
+        await run.Pipeline.NextStepAsync(Done(await SayAsync(run, "write a thank you note | 0.95")), run.Screen.Current);
+        Assert.Equal(IntentAction.TypeText, (await SayAsync(run, "now add three facts about it | 0.95")).Action);
+    }
+
+    [Theory]
+    [InlineData("write a short thank you note to my team", true)]
+    [InlineData("please write a poem about rain", true)]
+    [InlineData("write that in a kinder way", false)]
+    [InlineData("write that a bit shorter", false)]
+    [InlineData("make it more friendly", false)]
+    [InlineData("write a shorter version", false)]
+    public async Task A_new_text_is_no_change_of_the_last_one(string heard, bool isNew)
+    {
+        Assert.Equal(isNew, SlmEscalation.AsksForANewText(heard));
+        var data = V2 with { Config = V2.Config with { Slm = V2.Config.Slm with { GoalAgent = false } } };
+        var run = new Run(app: FakeApp.Word, assist: new Talker("compose a thank-you note", "rewrite the note"), data: data); // the model says "rewrite" each time
+        await run.Pipeline.NextStepAsync(Done(await SayAsync(run, "write a thank you note | 0.95")), run.Screen.Current);
+        Assert.Equal(isNew ? IntentAction.TypeText : IntentAction.Delete, (await SayAsync(run, $"{heard} | 0.95")).Action);
+    }
+
+    /// <summary>
+    /// 29 Dec 2026: another window came in front while a note was written, so it was never typed. Every request to write was then a change of that note, and
+    /// failed, because it was not there to be taken out.
+    /// </summary>
+    [Theory]
+    [InlineData(ActionStatus.Cancelled, false)]
+    [InlineData(ActionStatus.Blocked, false)]
+    [InlineData(ActionStatus.Done, true)]
+    public async Task Only_a_text_that_was_typed_can_be_changed(ActionStatus status, bool isThere)
+    {
+        var data = V2 with { Config = V2.Config with { Slm = V2.Config.Slm with { GoalAgent = false } } }; // its look afterwards would take the second answer
+        var run = new Run(app: FakeApp.Word, assist: new Talker("compose a thank-you note", "rewrite shorter"), data: data);
+        var typed = await SayAsync(run, "write a thank you note | 0.95");
+        Assert.Equal(IntentAction.TypeText, typed.Action);
+        await run.Pipeline.NextStepAsync(Done(typed) with { Status = status }, run.Screen.Current);
+        Assert.Equal(isThere, (await SayAsync(run, "make it shorter | 0.95")).Action == IntentAction.Delete);
+    }
+
     [Fact]
     public async Task Make_it_shorter_takes_out_the_written_text_and_types_the_new_one()
     {
         var assist = new Talker("open notepad\ncompose a thank-you note", "rewrite shorter") { Written = "Thank you all for coming to my party." };
-        var run = new Run(assist: assist, data: V2);
+        var run = new Run(assist: assist, data: V2 with { Config = V2.Config with { Slm = V2.Config.Slm with { GoalAgent = false } } });
         var typed = (await NextAsync(run, await SayAsync(run, "open notepad and write a thank-you note for my party | 0.95")))!;
+        await NextAsync(run, typed); // it has been typed
 
         var removed = await SayAsync(run, "make it a bit shorter | 0.95");
         Assert.Equal(IntentAction.Delete, removed.Action);

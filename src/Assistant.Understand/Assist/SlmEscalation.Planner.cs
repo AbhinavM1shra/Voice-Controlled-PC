@@ -687,6 +687,8 @@ public sealed partial class SlmEscalation
         public JsonObject? Field { get; set; }
         /// <summary>act.one_step_search (23 Dec 2026): how many steps the intent now out does.</summary>
         public int Together { get; set; } = 1;
+        /// <summary>29 Dec 2026: the page's own search box could not be used, and the web was searched on that site.</summary>
+        public bool SearchedElsewhere { get; set; }
         /// <summary>act.one_step_search: the search in one step did not work; the plan's own steps are used.</summary>
         public bool OneByOne { get; set; }
         /// <summary>act.pause_plans (23 Dec 2026): the app that was in front when the step now out was bound.</summary>
@@ -712,6 +714,7 @@ public sealed partial class SlmEscalation
             return null;
         }
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed) { Out = grammar.IntentId, CacheKey = key, FromCache = true };
+        if (AskWhich(run, first, screen, grammar.IntentId, clock) is { } which) return which;
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, watch.ElapsedMilliseconds, "plan_cache", clock, screen);
         intent.Args[ReadBackArg] = SlmPlanner.ReadBack(aimed);
         intent.Args["slm_cached"] = true;
@@ -1086,6 +1089,7 @@ public sealed partial class SlmEscalation
             Saw = image is not null,
             CacheKey = _config.PlanCache && correction is null && !_thinkingHard.Value ? PlanCache.Key(heard, screen) : null,
         };
+        if (AskWhich(run, first, screen, grammar.IntentId, clock) is { } which) return ([which], null);
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         Wrote(intent, screen);
@@ -1161,6 +1165,7 @@ public sealed partial class SlmEscalation
             if (result.Status == ActionStatus.NeedsConfirm) return PlanNext.Nothing; // waits for the answer
             _runs.Remove(result.IntentId);
         }
+        WasTyped(result);
         run.Recapture = recapture;
         if (run.Rest is { } rest)
         {
@@ -1227,6 +1232,9 @@ public sealed partial class SlmEscalation
                     if (await GoalNextAsync(run, screen, state, clock, nextIntentId, ct, unchanged ? NothingChanged : null).ConfigureAwait(false) is { } next) return next;
                     total = run.Steps.Count;
                 }
+                var opensSite = BareSite(run) is not null;
+                if (opensSite) screen = await ToTheSiteAsync(run, screen, ct).ConfigureAwait(false);
+                total = run.Steps.Count;
                 if (run.Current >= run.Steps.Count && run.RestLost is { } lost)
                 {
                     // 17 Dec 2026: the plan's other steps could not follow the step started early: said, not "done".
@@ -1250,9 +1258,9 @@ public sealed partial class SlmEscalation
                 if (run.TitleAtSend is { } title)
                 {
                     // An app opened or switched to (not one already in front) can take a moment to come up, as a page does.
-                    var expectChange = Submits(run, run.Current - 1)
+                    var expectChange = Submits(run, run.Current - 1) || run.Steps[run.Current - 1].Args[SitePages.LeavesArg] is not null
                         || (result.Status == ActionStatus.Done && run.Steps[run.Current - 1].Tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp);
-                    screen = await SettleAsync(run, screen, title, expectChange, ct).ConfigureAwait(false);
+                    if (!opensSite) screen = await SettleAsync(run, screen, title, expectChange, ct).ConfigureAwait(false);
                 }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
             case ActionStatus.Failed when run.Together > 1 && result.Error == ActionErrors.FieldNotFocused:
@@ -1265,6 +1273,17 @@ public sealed partial class SlmEscalation
                     run.Current++;
                 }
                 return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+            case ActionStatus.Failed when run.Current + 1 < run.Steps.Count && !run.SearchedElsewhere && InBrowser(screen) && SlmPlanner.AddressBar(screen) is { } bar && SlmPlanner.Held(bar) is { } open
+                    && SlmPlanner.IsWebAddress(open) && run.Steps[run.Current] is { Tool: SlmPlanner.FocusField } box && box.Args[SlmPlanner.ScreenControlArg] is not null
+                    && run.Steps.Skip(run.Current + 1).FirstOrDefault(s => s.Tool != SlmPlanner.PressKeys) is { Tool: SlmPlanner.TypeText } words:
+            {
+                // 29 Dec 2026, nasa.gov: its search box can't be given the cursor. The web is searched instead, on that site.
+                SlmRepairs.Hit("a search box that takes no cursor: the web is searched, on that site");
+                run.SearchedElsewhere = true;
+                var onward = run.Steps.IndexOf(words) + 2; // the words, and the Enter after them
+                run.Steps = [.. run.Steps.Take(run.Current), .. SitePages.WebSearch(words.Text("text")!, open), .. run.Steps.Skip(onward)];
+                return await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+            }
             case ActionStatus.Failed when result.Verified == false:
             {
                 // Phase 4: the step ran but its after-check failed (Block 10 has already tried its other
@@ -1333,6 +1352,8 @@ public sealed partial class SlmEscalation
     private static bool SettingLeftUnchanged(PlanRun run)
     {
         if (run.Steps.Count == 0 || run.Steps.Any(s => s.Tool is SlmPlanner.UiToggle or SlmPlanner.UiSetValue or SlmPlanner.SystemSet)) return false;
+        // "How much space is left on my laptop" has an "on", and is no wish to switch anything (29 Dec 2026: "the setting itself has not been changed yet").
+        if (V2.GoalRules.AsksToKnow(Heard(run.Grammar))) return false;
         var heard = " " + TextNorm.Simplify(Heard(run.Grammar)) + " ";
         var words = TextNorm.Parts(heard.Trim());
         return run.Steps[^1].Tool switch
@@ -1411,6 +1432,7 @@ public sealed partial class SlmEscalation
             return await RepairAsync(run, $"{SlmPlanner.Describe(planned)}: {problem}", screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
         }
         var id = nextIntentId();
+        if (AskWhich(run, bound, screen, id, clock) is { } which) return new PlanNext([which]);
         var intent = StepIntent(run, bound, id, screen.SnapshotId, 0, _assist.Model, clock, screen);
         Wrote(intent, screen);
         run.Out = id;
@@ -1479,6 +1501,8 @@ public sealed partial class SlmEscalation
         // A second ui_find is not followed: one re-plan per plan.
         var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? Worded(KeptFor(run, read, heard, screen), heard).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
         if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
+        // A page of the settings is no stand-in for an app that isn't installed (29 Dec 2026: "open YouTube and search for ..." ended on the printers).
+        if (steps is not null && run.Cause == $"failed:{ActionErrors.AppNotFound}" && !Text.TextNorm.Parts(heard).Contains("settings")) steps = [.. steps.Where(s => s.Tool != SlmPlanner.Open || _planner.Settings?.Find(s.Text("target") ?? "") is null)];
         // Phase 3: a re-plan that starts over ("open display settings" again, desktop run 10 Dec) loses the steps already done.
         if (steps is not null)
             steps = [.. steps.SkipWhile(s => run.Steps.Take(run.Current).Any(d => d.Tool == s.Tool && JsonNode.DeepEquals(d.Args, s.Args)))];
@@ -1519,6 +1543,7 @@ public sealed partial class SlmEscalation
             return StopAt(run, end, run.Current + 1, SlmPlanner.Describe(planned), problem ?? "", $"repair_step_not_found:{run.Cause}");
         }
         var id = nextIntentId();
+        if (AskWhich(run, bound, screen, id, clock) is { } which) return new PlanNext([which]);
         var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply?.Model ?? _assist.Model, clock, screen);
         intent.Args["slm_repair"] = true;
         run.Out = id;
@@ -1618,6 +1643,7 @@ public sealed partial class SlmEscalation
             return StopAt(run, end, run.Current + 1, SlmPlanner.Describe(planned), problem ?? "", "goal_step_not_found");
         }
         var id = nextIntentId();
+        if (AskWhich(run, bound, screen, id, clock) is { } which) return new PlanNext([which]);
         var intent = StepIntent(run, bound, id, screen.SnapshotId, watch.ElapsedMilliseconds, reply.Reply?.Model ?? _assist.Model, clock, screen);
         intent.Args["slm_goal_round"] = run.GoalRounds;
         run.Out = id;
@@ -2066,6 +2092,10 @@ public sealed partial class SlmEscalation
 
     /// <summary>17 Dec 2026: how long a step waits for what it needs on screen (a website still loading), and how often it looks again.</summary>
     public static readonly TimeSpan PageWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>For the search box of a website that was just opened (29 Dec 2026: YouTube showed its own only after more than 5 s, and nothing was searched).</summary>
+    public static readonly TimeSpan SiteWait = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan ButtonAfter = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan PageLook = TimeSpan.FromMilliseconds(400);
 
     /// <summary>
@@ -2074,12 +2104,12 @@ public sealed partial class SlmEscalation
     /// it was found on, or the last one read.
     /// </summary>
     private static async Task<(T? Found, ScreenSnapshot Screen)> WaitOnScreenAsync<T>(PlanRun run, ScreenSnapshot screen, Func<ScreenSnapshot, T?> find,
-        CancellationToken ct) where T : class
+        CancellationToken ct, TimeSpan? wait = null) where T : class
     {
         var found = find(screen);
         if (found is not null || run.Recapture is not { } recapture || run.Current == 0) return (found, screen);
         var watch = Stopwatch.StartNew();
-        while (found is null && watch.Elapsed < PageWait)
+        while (found is null && watch.Elapsed < (wait ?? PageWait))
         {
             await Task.Delay(PageLook, ct).ConfigureAwait(false);
             screen = await recapture(ct).ConfigureAwait(false);
@@ -2098,7 +2128,7 @@ public sealed partial class SlmEscalation
         if (SlmPlanner.GoesToWebsite(run.Steps, run.Current))
         {
             (var bar, screen) = await WaitOnScreenAsync(run, screen, SlmPlanner.AddressBar, ct).ConfigureAwait(false);
-            if (bar is null) return (NoAddressBar(run, run.Steps[run.Current + 1]), screen);
+            if (bar is null && !WebSteps.IsBrowser(screen)) return (NoAddressBar(run, run.Steps[run.Current + 1]), screen);
         }
         if (run.Steps[run.Current].Tool == SlmPlanner.SearchPage)
         {
@@ -2117,14 +2147,15 @@ public sealed partial class SlmEscalation
         (problem, code) = (null, null);
         if (aimed[0].Tool == SlmPlanner.SearchPage)
         {
-            if (SlmPlanner.SearchOrWebSearchSteps(aimed[0], screen) is not { } searching)
+            if ((SlmPlanner.SearchOrWebSearchSteps(aimed[0], screen) ?? (SitePages.SearchButton(screen) is { } button ? SitePages.OpenSearch(button, aimed[0]) : null)) is not { } searching)
             {
                 (problem, code) = ("step 1: no search box on this page", "no_search_box");
                 return null;
             }
             aimed = [.. searching, .. aimed.Skip(1)];
         }
-        if (SlmPlanner.GoesToWebsite(aimed, 0) && SlmPlanner.AddressBar(screen) is null)
+        // A browser can hide its address bar behind a box of its own ("find on this page", 29 Dec 2026); Ctrl+L works there, too.
+        if (SlmPlanner.GoesToWebsite(aimed, 0) && !WebSteps.IsBrowser(screen))
         {
             (problem, code) = ("step 1: no browser in front for the website", "no_address_bar");
             return null;
@@ -2132,11 +2163,46 @@ public sealed partial class SlmEscalation
         return aimed;
     }
 
+    /// <summary>The name of a website that was typed without an ending and just sent (Ctrl+L, the name, Enter); null: that was not the last step.</summary>
+    private static string? BareSite(PlanRun run) =>
+        run.Current >= 3 && Submits(run, run.Current - 1) && SlmPlanner.GoesToWebsite(run.Steps, run.Current - 3) && run.Steps[run.Current - 2].Text("text") is { } site && !SlmPlanner.IsWebAddress(site) ? site : null;
+
+    /// <summary>
+    /// 29 Dec 2026: "open google maps and search for beaches in goa" searched Google for "beaches in goagoogle maps". When the browser shows what it found for a
+    /// name, and not the website, the result that is the site is opened next.
+    /// </summary>
+    private async Task<ScreenSnapshot> ToTheSiteAsync(PlanRun run, ScreenSnapshot screen, CancellationToken ct)
+    {
+        var name = BareSite(run)!;
+        screen = await SettleAsync(run, screen, run.TitleAtSend ?? "", expectChange: true, ct).ConfigureAwait(false);
+        if (!SitePages.IsResults(screen)) return screen;
+        (var link, screen) = await WaitOnScreenAsync(run, screen, s => SitePages.LinkTo(name, s), ct, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        if (link is null) return screen;
+        SlmRepairs.Hit("a site's name found results: the site itself is opened");
+        run.Steps = [.. run.Steps.Take(run.Current), SitePages.Press(link, leaves: true), .. run.Steps.Skip(run.Current)];
+        return screen;
+    }
+
     /// <summary>17 Dec 2026: the search_page step now out as the steps it runs as, on the page's search box (waited for); false: none.</summary>
     private static async Task<(bool Found, ScreenSnapshot Screen)> ExpandSearchAsync(PlanRun run, ScreenSnapshot screen, CancellationToken ct)
     {
         var planned = run.Steps[run.Current];
-        var (steps, now) = await WaitOnScreenAsync(run, screen, s => SlmPlanner.SearchOrWebSearchSteps(planned, s), ct).ConfigureAwait(false);
+        var opened = planned.Args[SitePages.OpenedArg] is not null;
+        // On the way to a website its own box is waited for: until the page is there the address bar can be empty, and then the web was searched.
+        var site = Enumerable.Range(0, run.Current).Reverse().Where(i => SlmPlanner.GoesToWebsite(run.Steps, i)).Select(i => run.Steps[i + 1].Text("text")).FirstOrDefault();
+        Func<ScreenSnapshot, IReadOnlyList<PlannedStep>?> find = s => site is null && !opened ? SlmPlanner.SearchOrWebSearchSteps(planned, s) : SlmPlanner.SearchSteps(planned, s);
+        var (steps, now) = await WaitOnScreenAsync(run, screen, find, ct, opened ? PageWait : ButtonAfter).ConfigureAwait(false);
+        if (steps is null && !opened)
+        {
+            // A page can show a button before its box; when no box has come by now, the button opens it.
+            (steps, now) = await WaitOnScreenAsync(run, now, s => find(s) ?? (SitePages.SearchButton(s) is { } button ? SitePages.OpenSearch(button, planned) : null), ct, SiteWait - ButtonAfter).ConfigureAwait(false);
+        }
+        if (steps is null && site is not null && SlmPlanner.AddressBar(now) is { } bar)
+        {
+            SlmRepairs.Hit("a site without a search of its own: the web is searched, on that site");
+            // The site that is open says better which one it is than the name that was said.
+            steps = SitePages.WebSearch(planned.Text("query")!.Trim(), SlmPlanner.Held(bar) is { } open && SlmPlanner.IsWebAddress(open) ? open : site);
+        }
         if (steps is null) return (false, now);
         run.Steps = [.. run.Steps.Take(run.Current), .. steps, .. run.Steps.Skip(run.Current + 1)];
         return (true, now);

@@ -27,3 +27,4 @@ GetAncestor
 GetWindowRect
 GetGUIThreadInfo
 MapVirtualKey
+EnumChildWindows

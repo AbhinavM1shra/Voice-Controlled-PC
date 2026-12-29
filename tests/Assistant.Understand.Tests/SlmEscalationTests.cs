@@ -26,7 +26,7 @@ public class SlmEscalationTests
     public async Task No_match_escalates_and_a_picked_command_runs()
     {
         var assist = FakeAssist.Picking("click Send");
-        var (decision, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (decision, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
 
         // The commands alone first (Send is not there: 0), then the full menu.
         Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
@@ -159,7 +159,7 @@ public class SlmEscalationTests
     public async Task No_pick_from_the_commands_alone_asks_the_full_menu(string answer)
     {
         var assist = new FakeAssist(r => r.Ask == SlmAsk.PickCommand ? new SlmReply(answer, 0.9) : new SlmReply(FakeAssist.Number(r, "click Send").ToString(), 0.9));
-        var (_, intent) = await CommandMode(assist).SayAsync("hit the send button | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("hit that send button | 0.95");
 
         Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
         Assert.Equal("Send", intent!.Target!.Name);
@@ -186,7 +186,7 @@ public class SlmEscalationTests
 
     [Theory]
     [InlineData("thanks for the update | 0.95")]   // the pre-filter: no action word, no control word
-    [InlineData("please send | 0.55")]             // the words may be wrong
+    [InlineData("please send it | 0.55")]             // the words may be wrong
     [InlineData("next item | 0.95")]               // not_valid_in_state is a deliberate no
     [InlineData("click send | 0.95")]              // the grammar already succeeded
     public async Task These_never_reach_the_slm(string line)
@@ -201,7 +201,7 @@ public class SlmEscalationTests
     public async Task Dictation_never_reaches_the_slm()
     {
         var assist = FakeAssist.Picking("click Send");
-        var (decision, intent) = await new Run(assist: assist).SayAsync("please send the report | 0.95");
+        var (decision, intent) = await new Run(assist: assist).SayAsync("please send it the report | 0.95");
         Assert.Equal(Mode.Dictation, decision.Mode);
         Assert.Equal(IntentKind.Dictation, intent!.Kind);
         Assert.Empty(assist.Calls); // not even a prewarm: a text field has focus
@@ -213,7 +213,7 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("click Send");
         var run = CommandMode(assist);
         await run.SayAsync("go to sleep | 0.95");
-        var (decision, intent) = await run.SayAsync("please send | 0.95");
+        var (decision, intent) = await run.SayAsync("please send it | 0.95");
         Assert.Equal(Mode.Sleep, decision.Mode);
         Assert.Null(intent);
         Assert.Empty(assist.Asks);
@@ -224,7 +224,7 @@ public class SlmEscalationTests
     {
         var down = FakeAssist.Picking("click Send");
         down.IsAvailable = false;
-        var (_, intent) = await CommandMode(down).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(down).SayAsync("please send it | 0.95");
         Assert.Empty(down.Calls);
         Assert.Equal("no_match", Reason(intent!));
         Assert.Null(intent!.Args["source"]);
@@ -232,13 +232,13 @@ public class SlmEscalationTests
         var off = FakeAssist.Picking("click Send");
         var run = CommandMode(off);
         run.Pipeline.Escalation.Enabled = false;
-        await run.SayAsync("please send | 0.95");
+        await run.SayAsync("please send it | 0.95");
         Assert.Empty(off.Calls);
     }
 
     [Theory]
     [InlineData("thanks for the update | 0.95", "no action word and no on-screen control name in the words")]
-    [InlineData("please send | 0.55", "speech confidence 0.55 is below slm.min_confidence 0.60")]
+    [InlineData("please send it | 0.55", "speech confidence 0.55 is below slm.min_confidence 0.60")]
     [InlineData("next item | 0.95", "grammar reason not_valid_in_state is not sent to the model")]
     [InlineData("click send | 0.95", "the grammar matched")]
     public async Task Each_intent_not_sent_to_the_model_says_why(string line, string why)
@@ -257,13 +257,13 @@ public class SlmEscalationTests
     {
         var down = FakeAssist.Picking("click Send");
         down.IsAvailable = false;
-        Assert.Equal("the model is not running", await WhyNot(CommandMode(down), "please send | 0.95"));
+        Assert.Equal("the model is not running", await WhyNot(CommandMode(down), "please send it | 0.95"));
 
         var off = CommandMode(FakeAssist.Picking("click Send"));
         off.Pipeline.Escalation.Enabled = false;
-        Assert.Equal("6b is off (:slm off)", await WhyNot(off, "please send | 0.95"));
+        Assert.Equal("6b is off (:slm off)", await WhyNot(off, "please send it | 0.95"));
 
-        Assert.Equal("dictation, not a command", await WhyNot(new Run(assist: FakeAssist.Picking("click Send")), "please send the report | 0.95"));
+        Assert.Equal("dictation, not a command", await WhyNot(new Run(assist: FakeAssist.Picking("click Send")), "please send it the report | 0.95"));
 
         static async Task<string?> WhyNot(Run run, string line)
         {
@@ -281,7 +281,7 @@ public class SlmEscalationTests
         var reasons = new List<string>();
         run.Pipeline.Escalation.NotAsked += (_, reason) => reasons.Add(reason);
 
-        var (_, intent) = await run.SayAsync("please send | 0.95");
+        var (_, intent) = await run.SayAsync("please send it | 0.95");
 
         Assert.Equal("slm", intent!.Args["source"]!.GetValue<string>());
         Assert.Empty(reasons);
@@ -292,7 +292,7 @@ public class SlmEscalationTests
     {
         var run = new Run();
         var e = run.Pipeline.Escalation;
-        Assert.True(e.PassesPreFilter("please send", run.Screen.Current));          // action word
+        Assert.True(e.PassesPreFilter("please send it", run.Screen.Current));          // action word
         Assert.True(e.PassesPreFilter("the attachment thing", run.Screen.Current)); // close to "Attach"
         Assert.True(e.PassesPreFilter("silence everything", run.Screen.Current));   // starts with a goal verb
         Assert.True(e.PassesPreFilter("stop playing", run.Screen.Current));         // starts with a step the planner can write
@@ -410,7 +410,7 @@ public class SlmEscalationTests
     public async Task A_runtime_without_probabilities_counts_every_pick_as_sure()
     {
         var assist = new FakeAssist(r => new SlmReply(FakeAssist.Number(r, "click Send").ToString(), null));
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
         Assert.Equal(IntentAction.Invoke, intent!.Action);
         Assert.Equal(0.95, intent.Confidence);
     }
@@ -421,7 +421,7 @@ public class SlmEscalationTests
     [InlineData("", "is not a menu number")]
     public async Task Answers_that_are_not_on_the_menu_are_rejected(string text, string why)
     {
-        var (_, intent) = await CommandMode(FakeAssist.Saying(text)).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Saying(text)).SayAsync("please send it | 0.95");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(IntentAction.None, intent.Action);
@@ -434,7 +434,7 @@ public class SlmEscalationTests
     public async Task Text_after_the_number_is_ignored()
     {
         var assist = new FakeAssist(r => new SlmReply($"{FakeAssist.Number(r, "click Send")}. click Send", 0.9));
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
         Assert.Equal("Send", intent!.Target!.Name);
     }
 
@@ -490,19 +490,19 @@ public class SlmEscalationTests
         assist.Delay = TimeSpan.FromSeconds(10);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var (_, intent) = await CommandMode(assist, fast).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(assist, fast).SayAsync("please send it | 0.95");
 
         Assert.True(watch.ElapsedMilliseconds < 3000, $"took {watch.ElapsedMilliseconds} ms");
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonUnavailable, Reason(intent));
-        Assert.Equal("please send", intent.Args["heard"]!.GetValue<string>());
+        Assert.Equal("please send it", intent.Args["heard"]!.GetValue<string>());
         Assert.Equal("fake-slm", intent.Args["model"]!.GetValue<string>()); // named even with no answer
     }
 
     [Fact]
     public async Task No_answer_falls_back_to_kind_none()
     {
-        var (_, intent) = await CommandMode(new FakeAssist(_ => null)).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(new FakeAssist(_ => null)).SayAsync("please send it | 0.95");
         Assert.Equal(SlmEscalation.ReasonUnavailable, Reason(intent!));
     }
 
@@ -512,7 +512,7 @@ public class SlmEscalationTests
         var assist = FakeAssist.Picking("click Send");
         var run = CommandMode(assist);
         await run.SayAsync("click attach file | 0.95");
-        await run.SayAsync("please send | 0.95");
+        await run.SayAsync("please send it | 0.95");
         await run.SayAsync("please send it again | 0.95");
         Assert.Contains("RECENT COMMANDS: invoke Attach File; invoke Send", assist.Asks[^1].UserPrompt); // the third utterance's
     }
@@ -532,17 +532,17 @@ public class SlmEscalationTests
         Assert.Equal(SlmAsk.Prewarm, prewarm.Ask);
         Assert.Equal(1, prewarm.MaxTokens);
 
-        await run.SayAsync("please send | 0.95");
+        await run.SayAsync("please send it | 0.95");
         Assert.Equal([SlmAsk.PickCommand, SlmAsk.Pick], assist.Asks.Select(a => a.Ask));
         var (commandsAlone, full) = (assist.Asks[0], assist.Asks[1]);
         Assert.Equal(prewarm.SystemPrompt, full.SystemPrompt);
         Assert.StartsWith(prewarm.UserPrompt, full.UserPrompt); // what the server read is reused
-        Assert.EndsWith("HEARD: \"please send\"\n", full.UserPrompt);
+        Assert.EndsWith("HEARD: \"please send it\"\n", full.UserPrompt);
         // The short menu is the full menu's first items: the prewarm covers it up to its last item.
         Assert.Equal(prewarm.SystemPrompt, commandsAlone.SystemPrompt);
         var screenPart = commandsAlone.UserPrompt[..commandsAlone.UserPrompt.IndexOf("RECENT COMMANDS", StringComparison.Ordinal)];
         Assert.StartsWith(screenPart, prewarm.UserPrompt);
-        Assert.EndsWith("HEARD: \"please send\"\n", commandsAlone.UserPrompt);
+        Assert.EndsWith("HEARD: \"please send it\"\n", commandsAlone.UserPrompt);
 
         run.Screen.Focus(FakeApp.Word);
         run.Screen.SetFieldFocused(false);
@@ -576,7 +576,7 @@ public class SlmEscalationTests
         var pipeline = new UnderstandPipeline(Run.Data, clock, assist: assist);
         using var service = new UnderstandService(speech, screen, pipeline);
 
-        speech.Emit("please send | 0.95"); // a partial, then the final
+        speech.Emit("please send it | 0.95"); // a partial, then the final
         // The prewarm runs in the background and is never waited for.
         Assert.True(SpinWait.SpinUntil(() => { lock (assist.Calls) return assist.Calls.Any(c => c.Ask == SlmAsk.Prewarm); }, 2000));
         Assert.Contains(assist.Calls, c => c.Ask == SlmAsk.Pick);
@@ -666,7 +666,7 @@ public class SlmEscalationTests
         Assert.Equal(50, menu.Count(i => i.Spec.Wire == "invoke"));
         Assert.Equal(Enumerable.Range(1, menu.Count), menu.Select(i => i.Number));
 
-        var user = prompt.User("please send", menu, screen, run.Pipeline.State);
+        var user = prompt.User("please send it", menu, screen, run.Pipeline.State);
         Assert.Contains("1. open <app>", user);
         Assert.Contains("click Button 1", user);
         Assert.True(user.IndexOf("MENU:", StringComparison.Ordinal) < user.IndexOf("RECENT COMMANDS", StringComparison.Ordinal));

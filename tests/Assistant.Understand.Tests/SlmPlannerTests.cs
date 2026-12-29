@@ -118,7 +118,7 @@ public class SlmPlannerTests
     public async Task Click_by_name_is_bound_to_this_screens_control()
     {
         var assist = new Answers([Call("click", """{"name":"send button"}""")]);
-        var (_, intent) = await Say(assist, "go ahead and hit the send button | 0.95");
+        var (_, intent) = await Say(assist, "go ahead and hit that send button | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent.Action);
         Assert.Equal("c1", intent.Target!.ControlId);

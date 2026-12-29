@@ -147,8 +147,8 @@ public sealed class TextInsertion(IClipboard clipboard)
         lock (_gate) return _pending?.Restored ?? Task.CompletedTask;
     }
 
-    /// <summary>So long at most it waits for a text that is not there yet.</summary>
-    public TimeSpan LateRestoreAfter { get; init; } = TimeSpan.FromSeconds(3);
+    /// <summary>So long at most it waits for a text that is not there yet. 3 s until 29 Dec 2026: Word takes longer for the first one after its start.</summary>
+    public TimeSpan LateRestoreAfter { get; init; } = TimeSpan.FromSeconds(8);
 
     private async Task RestoreLaterAsync(Pending mine, TimeSpan after, Func<bool>? arrived)
     {

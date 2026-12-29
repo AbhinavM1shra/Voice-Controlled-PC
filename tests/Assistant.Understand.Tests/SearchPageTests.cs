@@ -332,17 +332,64 @@ public class SearchPageTests
     }
 
     [Fact]
-    public async Task A_page_without_a_search_box_stops_the_plan_and_says_so()
+    public async Task A_page_without_a_search_box_has_a_button_for_it()
     {
         var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
         var enter = await ToEnter(run, first);
-        var noBox = Page(980, "Some page", "example.com", new ControlInfo("", "Search", "Button", "", [10, 10, 40, 40], [ControlPattern.Invoke], true));
+        var button = new ControlInfo("", "Open quick search, type / to search", "Button", "", [900, 110, 400, 40], [ControlPattern.Invoke], true);
 
-        var next = await Next(run, enter, noBox);
+        var press = Assert.Single((await Next(run, enter, Page(980, "Some page", "example.com", button))).Intents);
+        Assert.Equal((IntentAction.Invoke, "c3"), (press.Action, press.Target!.ControlId));
 
-        Assert.Empty(next.Intents);
-        Assert.Equal("Stopped at step 5 of 5: search for “virat kohli”: no search box on this page.", next.Notice);
-        Assert.Equal("no_search_box", next.Stop!.Why);
+        // What it opens has the box.
+        var opened = Page(981, "Some page", "example.com", button, new ControlInfo("", "Search", "ComboBox", "", [700, 70, 560, 40], [ControlPattern.Value], true) { Landmark = "dialog" });
+        var box = Assert.Single((await Next(run, press, opened)).Intents);
+        Assert.Equal((IntentAction.Focus, "c4"), (box.Action, box.Target!.ControlId));
+        Assert.Equal("type_text virat kohli", Did(Assert.Single((await Next(run, box, opened with { SnapshotId = 982 })).Intents)));
+    }
+
+    /// <summary>Until 29 Dec 2026 the plan stopped there, and nothing was searched.</summary>
+    [Fact]
+    public async Task Without_box_and_button_the_web_is_searched_on_that_site()
+    {
+        var (run, first) = await Say(new Answers(TabYouTubeSearch), Asked);
+        var enter = await ToEnter(run, first);
+        var keys = Assert.Single((await Next(run, enter, Page(980, "Some page", "example.com", new ControlInfo("", "Search with your voice", "Button", "", [10, 10, 40, 40], [ControlPattern.Invoke], true)))).Intents);
+        Assert.Equal("press_keys ctrl+l", Did(keys));
+        Assert.Equal("type_text virat kohli site:example.com", Did(Assert.Single((await Next(run, keys, Page(981, "Some page", "example.com"))).Intents)));
+    }
+
+    /// <summary>29 Dec 2026: "open google maps and search for beaches in goa" typed "beaches in goa" before "google maps" into Google's own box.</summary>
+    [Fact]
+    public async Task A_site_said_without_its_ending_is_opened_from_the_results()
+    {
+        var (run, first) = await Say(new Answers([Call("go_to_website", """{"address":"google maps"}"""), Call("search_page", """{"query":"beaches in goa"}""")]), "open google maps and search for beaches in goa | 0.95");
+        var typed = Assert.Single((await Next(run, first, Page(970, "New Tab", ""))).Intents);
+        var enter = Assert.Single((await Next(run, typed, Page(971, "New Tab", "google maps"))).Intents);
+        Assert.Equal("press_keys enter", Did(enter));
+        var results = Page(972, "google maps - Google Search", "google.com/search?q=google+maps",
+            new ControlInfo("", "Search", "ComboBox", "", [300, 230, 1400, 100], [ControlPattern.Value], true) { State = "collapsed, value=\"google maps\"" },
+            new ControlInfo("", "Google Maps – Apps on Google Play Google Play https://play.google.com › store › apps", "Hyperlink", "", [325, 400, 700, 142], [ControlPattern.Invoke], true),
+            new ControlInfo("", "Google Maps Google Maps https://maps.google.com", "Hyperlink", "", [325, 600, 342, 142], [ControlPattern.Invoke], true));
+        var link = Assert.Single((await Next(run, enter, results)).Intents);
+        Assert.Equal((IntentAction.Invoke, "c5"), (link.Action, link.Target!.ControlId));
+        var maps = Page(973, "Google Maps", "google.com/maps", new ControlInfo("", "Search Google Maps", "ComboBox", "", [100, 100, 300, 40], [ControlPattern.Value], true));
+        Assert.Equal((IntentAction.Focus, "c3"), (Assert.Single((await Next(run, link, maps)).Intents) is var box ? (box.Action, box.Target!.ControlId) : default));
+    }
+
+    [Theory]
+    [InlineData("google maps", "https://maps.google.com", true)]
+    [InlineData("google maps", "https://www.google.com › maps", true)]
+    [InlineData("stack overflow", "https://stackoverflow.com", true)]
+    [InlineData("flipkart", "https://www.flipkart.com", true)]
+    [InlineData("times of india", "https://timesofindia.indiatimes.com", true)]
+    [InlineData("google maps", "https://play.google.com › store › apps › details", false)]
+    [InlineData("weather in goa", "https://www.accuweather.com › en › in › goa", false)]
+    [InlineData("flipkart", "https://en.wikipedia.org › wiki › Flipkart", false)]
+    public void The_site_itself_is_told_by_its_address(string name, string address, bool isIt)
+    {
+        var page = Page(990, $"{name} - Google Search", "", new ControlInfo("", $"Some title {address}", "Hyperlink", "", [325, 600, 342, 142], [ControlPattern.Invoke], true));
+        Assert.Equal(isIt, SitePages.LinkTo(name, page) is not null);
     }
 
     [Fact]

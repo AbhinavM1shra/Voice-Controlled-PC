@@ -23,8 +23,15 @@ public sealed record CaretPlace(string Before, string Selected, string After)
 /// Whether two texts are the same words (25 Dec 2026). "Scratch that" and "undo" take only text away that Block 10 has typed itself, so what stands in the box
 /// is compared with it. Apps write some of it in their own way: another line end, a curly quote. A text that has become longer or shorter is another one.
 /// </summary>
-public static class OwnText
+public static partial class OwnText
 {
+    /// <summary>
+    /// The mark that an editor puts before each item of a list and reads out as text: "• cake", "2. songs" (29 Dec 2026: what was typed had none, so "undo that"
+    /// and "make it shorter" after a list said that the words aren't there any more).
+    /// </summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"(^|\n)(?:[\u2022\u25E6\u25AA\u25CF\u25CB\u25A0\u2023\uF0B7\uF0A7]|\d{1,3}[.)])[ \t]+")]
+    private static partial System.Text.RegularExpressions.Regex ListMark();
+
     public static bool Same(string stands, string typed) => string.Equals(Normal(stands), Normal(typed), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Exactly this stands before the cursor now, after what stood there at the start.</summary>
@@ -57,7 +64,7 @@ public static class OwnText
         return found is not null && Normal(found).All(c => letters.Contains(c, StringComparison.OrdinalIgnoreCase)) ? found : null;
     }
 
-    /// <summary>Each line end as "\n", each kind of quote, dash and space as the one of the keyboard, and nothing that can't be seen.</summary>
+    /// <summary>Each line end as "\n", each kind of quote, dash and space as the one of the keyboard, and nothing that can't be seen, nor the mark before an item of a list.</summary>
     public static string Normal(string text)
     {
         var normal = new System.Text.StringBuilder(text.Length);
@@ -92,6 +99,6 @@ public static class OwnText
                     break;
             }
         }
-        return normal.ToString();
+        return ListMark().Replace(normal.ToString(), "$1");
     }
 }

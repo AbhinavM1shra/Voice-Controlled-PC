@@ -136,6 +136,17 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     }
 
     /// <summary>
+    /// The focused element, asked again while UI Automation gives none (29 Dec 2026: Word was busy with a new page. Where the text went was not known then, and
+    /// "make it shorter" said that it can't read the box, with the text right before the cursor).
+    /// </summary>
+    protected async Task<IUiElement?> FocusedSoonAsync(CancellationToken cancel)
+    {
+        IUiElement? focused = null;
+        await WaitForAsync(() => (focused = FocusedOrNull()) is not null, Timings.ChangeWait, cancel).ConfigureAwait(false);
+        return focused;
+    }
+
+    /// <summary>
     /// Focus is still where <paramref name="typed"/> went: the same element, or, when UI Automation
     /// could not say then or now, the same app. The delete of the last dictation, "bold that" and
     /// the space before the next dictation all need it.
@@ -166,8 +177,8 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     protected async Task<ActOutcome> TakeAwayAsync(ActContext context, TypedRecord typed, CancellationToken cancel)
     {
         var window = Windows.Foreground();
-        var focused = FocusedOrNull();
-        if (typed.Text is not { Length: > 0 } text || typed.Element is null || focused is null) return Kept(context, SayKeys.FailedCantReadBox, "what was typed, or the box, is not known");
+        if (typed.Text is not { Length: > 0 } text || typed.Element is null) return Kept(context, SayKeys.FailedCantReadBox, "what was typed, or the box it went into, is not known");
+        if (await FocusedSoonAsync(cancel).ConfigureAwait(false) is not { } focused) return Kept(context, SayKeys.FailedCantReadBox, "no box says that it has the cursor");
         if (!StillWhereTyped(context, typed, focused)) return Kept(context, SayKeys.FailedNotBeforeCursor, "focus is not where that text was typed");
         var found = BeforeCursor.CantRead;
         // Right after it was typed or pasted an app can still be busy with it.

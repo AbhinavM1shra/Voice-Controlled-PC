@@ -4,7 +4,7 @@
 thresholds:
   # decided (2026-12-08, from the field test: README "Field test"): speech confidence needed for
   # `confident`. Was 0.85, which typed or dropped most short commands heard right. Block 9
-  # (SafetyGate) still runs a command only at 0.85 and asks "yes or no" between 0.60 and 0.85.
+  # (SafetyGate) runs a command from 0.75 (0.85 until 29 Dec 2026) and asks "yes or no" between 0.60 and that.
   confident: 0.60
   # 15 Dec 2026 (soft speech: whispered commands heard right at 0.4-0.85 were typed or asked about):
   # `confident` for a command phrase said on its own word for word, found by the exact grammar
@@ -572,7 +572,7 @@ matching:
   enabled: true
   # Not "new": it is part of "new line" and "new paragraph". Not "now": "scroll down three now" is
   # deliberately not said alone (suite.yaml, TextHelperTests).
-  glue_words: [a, an, the, my, some, please]
+  glue_words: [a, an, the, my, some, please, bit, little]   # "scroll down a bit" (29 Dec 2026)
   # Each group's first word stands for the group.
   equivalents:
     - [start, begin, create, make]

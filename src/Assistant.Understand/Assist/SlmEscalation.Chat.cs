@@ -361,6 +361,14 @@ public sealed partial class SlmEscalation
         var left = new List<PlannedStep>();
         // Where the text will go: the app the plan brings forward before it, else the one in front.
         var app = screen.FocusedApp.Name;
+        // 29 Dec 2026: "write me a to do list" with Settings in front typed 149 words into nothing, and said done.
+        if (ChatOn && HasNowhereToWrite(steps, screen))
+        {
+            SlmRepairs.Hit("chat: no text field in front, so a new document first");
+            app = "Word";
+            left.Add(new PlannedStep(SlmPlanner.OpenApp, new JsonObject { ["app"] = app }));
+            left.Add(new PlannedStep(SlmPlanner.PressKeys, new JsonObject { ["keys"] = "ctrl+n" }));
+        }
         foreach (var step in steps)
         {
             switch (step.Tool)
@@ -381,6 +389,16 @@ public sealed partial class SlmEscalation
                 case SlmPlanner.Compose when ChatOn:
                     Noted(utteranceId, null, wrote: true);
                     left.Add(StartWriting(step, heard, app, null));
+                    break;
+                case SlmPlanner.Rewrite or SlmPlanner.Compose when ChatOn && AsksToAdd(heard) && app == screen.FocusedApp.Name && LastWrittenIn(screen) is { } soFar:
+                    SlmRepairs.Hit("chat: something was to be added, and the text stays");
+                    Noted(utteranceId, null, wrote: true);
+                    left.Add(StartWriting(new PlannedStep(SlmPlanner.Compose, new JsonObject { ["what"] = heard }), heard, app, null, soFar));
+                    break;
+                case SlmPlanner.Rewrite when ChatOn && AsksForANewText(heard):
+                    SlmRepairs.Hit("chat: a new text was asked for, not a change of the last one");
+                    Noted(utteranceId, null, wrote: true);
+                    left.Add(StartWriting(new PlannedStep(SlmPlanner.Compose, new JsonObject { ["what"] = heard }), heard, app, null));
                     break;
                 case SlmPlanner.Rewrite when ChatOn:
                     Noted(utteranceId, null, wrote: true);
@@ -404,6 +422,28 @@ public sealed partial class SlmEscalation
         }
         return left;
     }
+
+    private static readonly string[] WritesIn = ["word", "notepad", "outlook", "excel", "powerpoint", "onenote", "wordpad"];
+
+    /// <summary>A text is to be written first of all, and nothing in front takes one. An app for writing is trusted to, also when its field could not be read.</summary>
+    private static bool HasNowhereToWrite(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen) =>
+        steps[0].Tool == SlmPlanner.Compose && screen.FocusedField is null && screen.Controls.Count > 0 && !TextNorm.Parts(screen.FocusedApp.Name).Any(WritesIn.Contains);
+
+    /// <summary>
+    /// "Write a thank-you note to my team" is a new text, also when one was written a moment ago (29 Dec 2026: the model took it for a change of that one). "Write
+    /// it again" and "write that shorter" point at the one that is there.
+    /// </summary>
+    public static bool AsksForANewText(string heard)
+    {
+        var words = TextNorm.Parts(heard).SkipWhile(w => w is "please" or "now" or "can" or "could" or "you" or "computer").ToList();
+        return words.Count > 2 && words[0] is "write" or "compose" or "draft" && !words.Any(w => w is "it" or "that" or "this" or "them" or "again" or "version");
+    }
+
+    /// <summary>"Now add three facts about it": the text of a moment ago stays as it is, and more comes after it (29 Dec 2026: it was written anew, and half of it was gone).</summary>
+    public static bool AsksToAdd(string heard) =>
+        TextNorm.Parts(heard).SkipWhile(w => w is "please" or "now" or "then" or "and" or "also" or "can" or "could" or "you" or "computer").ToList() is ["add", _, ..] words
+        // "Add a comma after hello", "add it to the start" change what is there.
+        && !words.Any(w => w is "before" or "above" or "start" or "beginning" or "between" or "after");
 
     /// <summary>What the sentence being planned asked: a question answered, or text written.</summary>
     private void Noted(int utteranceId, string? question, bool wrote)
@@ -466,7 +506,7 @@ public sealed partial class SlmEscalation
         string.Join(' ', ChatText.Parse(answer).Select(b => b.Text.Replace('\n', ' '))).Trim();
 
     /// <summary>The compose step with its writing started; its id is in args.compose_id.</summary>
-    private PlannedStep StartWriting(PlannedStep step, string heard, string? app, (LastWritten Text, string How)? rewrite)
+    private PlannedStep StartWriting(PlannedStep step, string heard, string? app, (LastWritten Text, string How)? rewrite, LastWritten? soFar = null)
     {
         var id = $"w{Interlocked.Increment(ref _writeIds)}";
         var what = step.Text("what") ?? heard;
@@ -476,6 +516,10 @@ public sealed partial class SlmEscalation
             var words = ChatPrompts.WordsAsked(r.How) ?? Math.Max(ChatText.Words(r.Text.Blocks) * 2, _chat.ComposeDefaultWords);
             request = new(ChatPrompts.WriteSystem, [], ChatPrompts.RewriteUser(ChatText.Markup(r.Text.Blocks), r.How, heard),
                 ChatPrompts.TokensFor(words, _chat.ComposeMaxTokens), _chat.Temperature) { Purpose = "rewrite" };
+        }
+        else if (soFar is not null)
+        {
+            request = ChatPrompts.ComposeRequest(_chat, what, heard, app) with { UserPrompt = ChatPrompts.AddUser(ChatText.Markup(soFar.Blocks), what, heard) };
         }
         else
         {
@@ -553,13 +597,27 @@ public sealed partial class SlmEscalation
         return (new BoundStep(IntentAction.TypeText, Targets.FocusedField(screen) ?? Targets.FocusedWindow(screen), args), null);
     }
 
-    /// <summary>A composed type_text was sent: rewrite can change it from now on.</summary>
+    /// <summary>The composed text now on its way: it counts as written when it has been typed (<see cref="WasTyped"/>).</summary>
+    private LastWritten? _onItsWay;
+
+    /// <summary>
+    /// 29 Dec 2026: another window came in front while a note was written, nothing was typed, and from then on every request to write was taken for a change
+    /// of that note, and failed, because it was not there to be taken out.
+    /// </summary>
+    private void WasTyped(ActionResult result)
+    {
+        if (_onItsWay is not { } text || text.IntentId != result.IntentId || result.Status == ActionStatus.NeedsConfirm) return;
+        _onItsWay = null;
+        if (result.Status == ActionStatus.Done) _lastWritten = text;
+    }
+
+    /// <summary>A composed type_text was sent: once it is typed, rewrite can change it.</summary>
     private void Wrote(Intent intent, ScreenSnapshot screen)
     {
         if (intent.Action != IntentAction.TypeText || intent.Args[ComposedArg] is not JsonValue c || !c.TryGetValue<bool>(out var composed) || !composed) return;
         var blocks = intent.Args["layout"] is JsonArray layout
             ? [.. layout.OfType<JsonObject>().Select(b => new ComposedBlock(b["style"]?.GetValue<string>() ?? ComposedBlock.Normal, b["text"]?.GetValue<string>() ?? ""))]
             : ChatText.Parse(intent.Args["text"]?.GetValue<string>() ?? "");
-        _lastWritten = new LastWritten(blocks, intent.IntentId, Now(), screen.FocusedApp.Name);
+        _onItsWay = new LastWritten(blocks, intent.IntentId, Now(), screen.FocusedApp.Name);
     }
 }

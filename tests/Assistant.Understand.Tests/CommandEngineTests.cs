@@ -204,7 +204,7 @@ public class CommandEngineTests
 
     [Theory]
     [InlineData("open your heart | 0.95")]
-    [InlineData("open sent items | 0.95")]
+    [InlineData("open sent items folder | 0.95")] // "open sent items" presses Sent Items since 29 Dec 2026 (ShopPageTests)
     [InlineData("open up the attachment menu | 0.95")]
     [InlineData("switch to word and make it bold | 0.95")]
     public void An_app_slot_does_not_take_any_words(string line)

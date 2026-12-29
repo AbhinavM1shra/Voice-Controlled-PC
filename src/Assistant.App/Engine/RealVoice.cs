@@ -124,6 +124,10 @@ internal sealed class RealVoice : IVoice
         // The console's own options, so that "Face and hands" is exactly what --gesture is.
         List<string> options = [];
         if (!act) options.Add("--no-act");
+#if DEBUG
+        // A test with recordings: what they say and what the model answers goes into a log of the test, and nothing into the user's own.
+        if (played is not null && Environment.GetEnvironmentVariable("ASSISTANT_TEST_LOG") is { Length: > 0 } testLog) options.AddRange(["--log", testLog, "--log-words"]);
+#endif
         if (!startModelServer) options.Add("--no-slm-start");
         if (s.HandsFree) options.Add("--hands-free");
         if (!s.IgnoreOthers) options.Add("--no-voice-gate");

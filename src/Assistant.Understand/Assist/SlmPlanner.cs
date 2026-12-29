@@ -488,7 +488,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     {
         if (string.IsNullOrWhiteSpace(expression)) return null;
         var e = expression.ToLowerInvariant().Replace("×", "*").Replace("x", "*").Replace("÷", "/").Replace(" times ", "*").Replace("divided by", "/")
-            .Replace(" plus ", "+").Replace(" minus ", "-").Replace("percent", "%").Replace(" ", "");
+            .Replace(" of ", "*").Replace(" plus ", "+").Replace(" minus ", "-").Replace("percent", "%").Replace(" ", "");
         e = global::System.Text.RegularExpressions.Regex.Replace(e, @"(?:sqrt|√|squareroot|root)\(?([0-9.]+)\)?", "$1@");
         e = global::System.Text.RegularExpressions.Regex.Replace(e, @"\^2|²", "q");
         // "80*15%": Calculator's % key works on what came before; 0.15 always means 15 percent.
@@ -888,7 +888,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             SearchPage => Need("query") ?? (step.Text("query")!.Trim().Length is 0 or > 200 ? $"search_page query \"{step.Text("query")}\"" : null),
             Scroll => step.Text("direction") is "up" or "down" ? null : $"scroll direction \"{step.Text("direction")}\"",
             SelectAll => null,
-            Format => step.Text("style") is { } s && Styles.Contains(s) ? (step.Text("scope") is null or "that" or "on" or "off" ? null : $"format scope \"{step.Text("scope")}\"") : $"format style \"{step.Text("style")}\"",
+            Format => step.Text("style") is { } s && (Styles.Contains(s) || s is "bigger" or "smaller") ? (step.Text("scope") is null or "that" or "on" or "off" ? null : $"format scope \"{step.Text("scope")}\"") : $"format style \"{step.Text("style")}\"",
             AskUser => Need("question"),
             SystemGet => step.Text("property") is { } gp && SystemProperties.Contains(gp.ToLowerInvariant()) ? null : $"system_get property \"{step.Text("property")}\"",
             SystemSet => step.Text("property") is not { } sp || !SystemProperties.Contains(sp.ToLowerInvariant()) ? $"system_set property \"{step.Text("property")}\""
@@ -924,7 +924,18 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <param name="screen">The window in front, for the one Enter that needs no words (<see cref="OpensFolderToMoveTo"/>).</param>
     public static IReadOnlyList<PlannedStep> KeepSaid(IReadOnlyList<PlannedStep> steps, string heard, out List<string> dropped, bool relatedClicks = false, bool whole = true, ScreenSnapshot? screen = null)
     {
-        var kept = OnlySaid(steps, heard, out dropped, relatedClicks, whole, screen);
+        // "Open the first video" is that thing of the page and nothing else: with none on the page yet it says so (29 Dec 2026: any key was pressed instead).
+        if (whole && screen is not null && steps.Count > 0 && PageItems.Asked(heard) != 0 && WebSteps.IsBrowser(screen) && !steps.Any(s => s.Tool is Click or UiInvoke or AskUser))
+        {
+            dropped = [.. steps.Select(Describe)];
+            SlmRepairs.Hit("one of the page: a click on it, or nothing");
+            return [new PlannedStep(Click, new JsonObject { ["name"] = string.Join(' ', TextNorm.Parts(heard).SkipWhile(w => PageItems.Asked(w + " one") == 0)) })];
+        }
+        var kept = OnlySaid([.. steps.Select(s => Louder(OnTheScreen(s, heard), heard))], heard, out dropped, relatedClicks, whole, screen);
+        // "Select everything and make it bold" came back the other way round (29 Dec 2026): only the last text got bold, and then all was selected.
+        if (kept is [{ Tool: Format }, { Tool: PressKeys } all] && KeyText(all.Text("keys")) == "ctrl+a") kept = [kept[1], kept[0]];
+        // 29 Dec 2026: "is my bluetooth on" opened its page and switched it on.
+        kept = V2.GoalRules.NothingSwitched(kept, heard);
         return whole && screen is not null ? WebSteps.Complete(kept, heard, screen) : kept;
     }
 
@@ -1009,7 +1020,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     .Where(w => !w.All(char.IsDigit)).ToList();
                 // Words never said; or the whole utterance as the text ("send my love to everyone at
                 // home" in command mode, live bench): said, but not asked to be typed.
-                if (words.Count > 0 && (!WordsSaid(words, said) || words.Count >= 0.85 * said.Count && !AsksToWriteThis(heard)))
+                // Only numbers, and none was said (29 Dec 2026: "20" for "make it bigger" took the place of a whole document).
+                var numbersOnly = words.Count == 0 && Plain(step.Tool == TypeText ? step.Args["text"] : step.Args["value"]).Any(char.IsDigit) && !NumberWords.AnySaid(heardWords);
+                if (numbersOnly || words.Count > 0 && (!WordsSaid(words, said) || words.Count >= 0.85 * said.Count && !AsksToWriteThis(heard)))
                 {
                     SlmRepairs.Hit("type_text dropped: words not said");
                     dropped.Add(Describe(step));
@@ -1027,6 +1040,15 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             {
                 // slm.related_clicks (19 Dec 2026, goal bench all-on5: "write a shopping list" pressed Ctrl+S 2 of 3).
                 SlmRepairs.Hit("save dropped: not asked for");
+                dropped.Add(Describe(step));
+                continue;
+            }
+            else if (step.Tool == PressKeys && Keys(step.Text("keys")) is { } other && (string.Join('+', other) is "ctrl+tab" or "ctrl+shift+tab" && !said.Overlaps(OtherTabWords)
+                || string.Join('+', other) == "ctrl+shift+t" && !said.Overlaps(ClosedTabWords)))
+            {
+                // 29 Dec 2026: "open the third picture" and "open the second question" went to another tab, with nothing like it on the page. "Open the first video", said
+                // before the page had come, brought back a window that had been closed days before.
+                SlmRepairs.Hit("another tab dropped: not asked for");
                 dropped.Add(Describe(step));
                 continue;
             }
@@ -1510,6 +1532,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     private static string? KeyText(string? keys) => Keys(keys) is { } parsed ? string.Join("+", parsed) : null;
 
     /// <summary>Most of the words were said (numbers aside): text to type comes from the person.</summary>
+    private static readonly HashSet<string> OtherTabWords = new(StringComparer.Ordinal) { "tab", "tabs", "page", "pages", "site", "website", "next", "previous", "other", "another", "switch", "back", "control", "ctrl" };
+
+    private static readonly HashSet<string> ClosedTabWords = new(StringComparer.Ordinal) { "reopen", "closed", "restore", "undo", "back", "again", "recover", "control", "ctrl" };
+
     private static bool WordsSaid(IReadOnlyList<string> words, HashSet<string> said) =>
         words.Count == 0 || words.Count(said.Contains) >= Math.Ceiling(words.Count * 0.6);
 
@@ -1521,7 +1547,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     public static ControlInfo? AddressBar(ScreenSnapshot screen) => screen.Controls.FirstOrDefault(c =>
         c.Enabled && c.ControlType is "Edit" or "ComboBox" && c.Patterns.Contains(ControlPattern.Value) && c.Landmark is null or "menu"
-        && ((c.State is { } state && state.StartsWith("value=", StringComparison.Ordinal) && IsWebAddress(state["value=".Length..]))
+        && (IsWebAddress(Held(c))
             || TextNorm.Simplify(c.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("address")));
 
     /// <summary>17 Dec 2026: a whole region (a page, a pane) with nothing to press on it: not a click target.</summary>
@@ -1533,6 +1559,14 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public static bool GoesToWebsite(IReadOnlyList<PlannedStep> steps, int index) =>
         index >= 0 && index + 1 < steps.Count && steps[index].Tool == PressKeys && KeyText(steps[index].Text("keys")) == "ctrl+l"
         && IsWebsiteText(steps[index + 1]);
+
+    /// <summary>The text in a box, from its state as it is read: value="google maps", and Google's own search box says collapsed, value="google maps". Null: empty, or not said.</summary>
+    public static string? Held(ControlInfo box)
+    {
+        const string key = "value=";
+        var at = box.State?.IndexOf(key, StringComparison.Ordinal) ?? -1;
+        return at >= 0 && box.State![(at + key.Length)..].Trim().Trim('"') is { Length: > 0 } text ? text : null;
+    }
 
     public static bool IsWebAddress(string? text)
     {
@@ -1671,7 +1705,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         .Where(c => c.Enabled && (c.ControlType == "Edit" || c.ControlType == "ComboBox")
             && TextNorm.Simplify(c.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("search")
             && c.Landmark is null or "content" or "dialog"
-            && !(c.State is { } state && state.StartsWith("value=", StringComparison.Ordinal) && IsWebAddress(state["value=".Length..])))
+            && !IsWebAddress(Held(c)))
         .OrderBy(c => c.Landmark == "content" ? 0 : 1)
         .ThenBy(c => c.Patterns.Contains(ControlPattern.Value) ? 0 : 1)
         .ThenByDescending(c => c.Rect.Count == 4 ? c.Rect[2] : 0)
@@ -1688,7 +1722,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     public static IReadOnlyList<PlannedStep>? SearchOrWebSearchSteps(PlannedStep step, ScreenSnapshot screen) =>
         SearchSteps(step, screen)
-        ?? (AddressBar(screen) is { } bar && !(bar.State is { } state && state.StartsWith("value=", StringComparison.Ordinal) && state.Length > "value=".Length)
+        ?? (AddressBar(screen) is { } bar && Held(bar) is null
             ? [
                 new(PressKeys, new JsonObject { ["keys"] = "ctrl+l" }),
                 new(TypeText, new JsonObject { ["text"] = step.Text("query")!.Trim() }),
@@ -1699,6 +1733,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public static IReadOnlyList<PlannedStep>? SearchSteps(PlannedStep step, ScreenSnapshot screen) => SearchBox(screen) is not { } box ? null :
     [
         new(FocusField, new JsonObject { ["name"] = box.Name, [ScreenControlArg] = box.Id }),
+        // The words of the search before go: "chess" became "minecraft launcherchess" (29 Dec 2026).
+        .. Held(box) is not null ? (PlannedStep[])[new(PressKeys, new JsonObject { ["keys"] = "ctrl+a" })] : [],
         new(TypeText, new JsonObject { ["text"] = step.Text("query")!.Trim() }),
         new(PressKeys, new JsonObject { ["keys"] = "enter" }),
     ];
@@ -1710,12 +1746,16 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     private static readonly Dictionary<string, string[]> PropertyWords = new()
     {
-        ["volume"] = ["volume", "sound", "hear", "loud", "louder", "quiet", "quieter", "softer", "audio", "speaker", "speakers"],
+        ["volume"] = ["volume", "sound", "hear", "loud", "louder", "quiet", "quieter", "softer", "audio", "speaker", "speakers",
+            "turn it down", "turn it up", "turn that down", "turn that up", "turn this down", "turn this up"],
         ["mute"] = ["mute", "unmute", "muted", "unmuted", "silence", "sound", "volume", "audio", "hear"],
         ["brightness"] = ["brightness", "bright", "brighter", "dim", "dimmer", "screen", "display", "darker", "lighter"],
         ["dark_mode"] = ["dark", "darker", "darken", "light mode", "light theme", "theme", "lighter"],
         ["media"] = ["music", "song", "songs", "track", "tune", "play", "pause", "resume", "next", "previous", "skip", "playing", "playback", "media", "video", "podcast"],
     };
+
+    /// <summary>Each of them alone: a word of these is no slip for another one ("pause it" is no "paste it").</summary>
+    internal static readonly HashSet<string> SystemWords = PropertyWords.Values.SelectMany(w => w).Where(w => !w.Contains(' ')).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Phase 4: parts of a window; "hide the status bar" hides one, not the window (multi-word ones as one string).</summary>
     public static readonly string[] UiParts = ["status bar", "toolbar", "tool bar", "menu", "menu bar", "ribbon", "sidebar", "side bar", "panel", "pane", "title bar", "address bar", "bookmarks bar", "navigation pane", "ruler"];
@@ -1794,6 +1834,38 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     public IReadOnlyList<PlannedStep> AimAtApps(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen) => AimAtApps(steps, screen, out _);
 
+    /// <summary>
+    /// "My mouse pointer is too small" and "the text on my screen is too small" came back as bigger letters, and in Word the selected text grew (29 Dec 2026).
+    /// What was named is not in the document: its page of Settings.
+    /// </summary>
+    private static PlannedStep OnTheScreen(PlannedStep step, string heard)
+    {
+        if (step.Tool != Format || step.Text("style") is not ("bigger" or "smaller")) return step;
+        var said = TextNorm.Parts(heard);
+        var page = said.Any(w => w is "mouse" or "pointer" or "cursor") ? "mouse pointer" : said.Any(w => w is "screen" or "display" or "monitor") ? "text size" : null;
+        return page is null ? step : new PlannedStep(Open, new JsonObject { ["target"] = page });
+    }
+
+    /// <summary>"Turn it up a bit" scrolled up (29 Dec 2026). With nothing else said it is the sound.</summary>
+    private static PlannedStep Louder(PlannedStep step, string heard)
+    {
+        if (step.Tool != Scroll) return step;
+        var said = TextNorm.Parts(heard).Where(w => w is not ("please" or "now" or "a" or "little" or "bit" or "some" or "more" or "again" or "lot" or "just" or "can" or "could" or "you")).ToList();
+        return said is ["turn", "it" or "that" or "this", "up" or "down"]
+            ? new PlannedStep(SystemSet, new JsonObject { ["property"] = "volume", ["change"] = said[2] == "up" ? "+10" : "-10" }) : step;
+    }
+
+    private static readonly string[] Editors = ["word", "outlook", "excel", "powerpoint", "onenote", "wordpad", "publisher"];
+
+    /// <summary>
+    /// "The text is too small" is about the letters of a document only where there is one; anywhere else it is the size of the text on the whole screen (29 Dec 2026:
+    /// with Settings in front it "did not work").
+    /// </summary>
+    private static PlannedStep LettersOf(PlannedStep step, string? inFront, ScreenSnapshot screen) =>
+        step.Tool == Format && step.Text("style") is "bigger" or "smaller" && !(inFront is not null && TextNorm.Parts(inFront).Any(Editors.Contains))
+            && !screen.Controls.Any(c => c.Name is "Increase Font Size" or "Grow font")
+            ? new PlannedStep(Open, new JsonObject { ["target"] = "text size" }) : step;
+
     /// <param name="fromFirst">
     /// How many of the steps returned stand for steps[0]: 0 when it was left out (its app in front already, its
     /// field focused), 2 for a switch_app added before it. An early-started step 1 uses it (17 Dec 2026).
@@ -1809,7 +1881,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         for (var index = 0; index < steps.Count; index++)
         {
             if (index == 1) fromFirst = result.Count;
-            var step = AtOpenWindow(steps[index], screen);
+            var step = LettersOf(AtOpenWindow(steps[index], screen), inFront, screen);
             // 17 Dec 2026 (live run): go_to_website presses Enter itself; the model's own Enter after it went to the page.
             if (website && step.Tool == PressKeys && KeyText(step.Text("keys")) == "enter" && Times(step) is null or 1)
             {
@@ -1956,6 +2028,8 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             case FocusField when step.Text(ScreenControlArg) is { } id && screen.Controls.FirstOrDefault(c => c.Id == id && c.Name == step.Text("name")) is { } exact:
                 // 17 Dec 2026: the search box found on this screen (SearchSteps), not another control of the same name.
                 return new(IntentAction.Focus, Targets.Of(exact, screen), new JsonObject { ["control_query"] = exact.Name, ["match_score"] = 1.0 });
+            case Click when step.Text(ScreenControlArg) is { } pressed && screen.Controls.FirstOrDefault(c => c.Id == pressed && c.Name == step.Text("name")) is { } found:
+                return new(IntentAction.Invoke, Targets.Of(found, screen), new JsonObject { ["control_query"] = found.Name, ["match_score"] = 1.0 });
             case SearchPage:
                 problem = "search_page runs as the steps SearchSteps makes of it";
                 return null;
@@ -1967,6 +2041,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 // never clicked.
                 var controls = screen.Controls.Where(c => !c.Patterns.Contains(ControlPattern.Window) && (step.Tool == FocusField || !IsRegion(c))).ToList();
                 var ranked = matcher.Rank(name, controls);
+                // "The first video", unless something is called exactly that.
+                if (step.Tool == Click && PageItems.Asked(name) is var place and not 0 && !(ranked.Count > 0 && Score.AtLeast(ranked[0].Score, 1)) && PageItems.Nth(screen, place) is { } item)
+                    return new(IntentAction.Invoke, Targets.Of(item, screen), new JsonObject { ["control_query"] = name, ["match_score"] = 1.0 });
                 if ((ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept)) && Bare(name) is { } bare)
                     ranked = matcher.Rank(bare, controls); // "the send button" -> "send"
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept))
@@ -2002,6 +2079,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             }
             case SelectAll:
                 return new(IntentAction.Select, Targets.FocusedField(screen) ?? Targets.FocusedWindow(screen), new JsonObject { ["scope"] = "all" });
+            case Format when step.Text("style") is "bigger" or "smaller" && screen.Controls.FirstOrDefault(c => c.Enabled && c.Name == (step.Text("style") == "bigger" ? "Increase Font Size" : "Decrease Font Size")
+                    && c.Patterns.Contains(ControlPattern.Invoke)) is { } size && !screen.FocusedApp.Process.StartsWith("winword", StringComparison.OrdinalIgnoreCase) && !screen.FocusedApp.Process.StartsWith("outlook", StringComparison.OrdinalIgnoreCase):
+                // Excel and others have a button for it and no key.
+                return new(IntentAction.Invoke, Targets.Of(size, screen), new JsonObject { ["control_query"] = size.Name, ["match_score"] = 1.0 });
             case Format:
                 return new(IntentAction.Format, Targets.FocusedField(screen) ?? Targets.FocusedWindow(screen),
                     new JsonObject { ["style"] = step.Text("style"), ["scope"] = step.Text("scope") ?? "that" });
@@ -2017,6 +2098,11 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 // A Settings page from data/settings-catalog.yaml; anything else is an app (open_app).
                 var target = step.Text("target")!;
                 var page = Settings.Find(target) ?? (TextNorm.Simplify(target).Split(' ').Contains("settings") ? Settings.Find("settings") : null);
+                // "Show me the cheapest ones first" came back as the page "price low to high" of Settings, and a link on the shop's page has that name (29 Dec 2026).
+                var bare = string.Join(' ', TextNorm.Parts(TextNorm.Simplify(target)).Where(w => w is not ("settings" or "setting" or "page")));
+                if (bare.Length > 3 && Settings.Find(target) is null && matcher.Rank(bare, screen.Controls.Where(c => c.Enabled && c.Patterns.Contains(ControlPattern.Invoke)).ToList()) is [var best, ..]
+                    && Score.AtLeast(best.Score, thresholds.ControlAccept))
+                    return new(IntentAction.Invoke, Targets.Of(best.Control, screen), new JsonObject { ["control_query"] = bare, ["match_score"] = Score.Round(best.Score) });
                 if (page is not null) return new(IntentAction.Open, null, new JsonObject { ["uri"] = page.Uri, ["name"] = page.Name, ["target"] = target });
                 var app = appAliases.TryGetValue(TextNorm.Simplify(target), out var aliased) ? aliased : target;
                 return new(IntentAction.OpenApp, null, new JsonObject { ["app"] = app });
@@ -2268,7 +2354,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     private static readonly HashSet<string> RoleWords = ["button", "link", "icon", "field", "box", "checkbox", "menu", "option", "item", "control"];
 
     /// <summary>The name without "the" before it and a role word after it ("the send button" -> "send"), or null if nothing came off.</summary>
-    private static string? Bare(string name)
+    internal static string? Bare(string name)
     {
         var words = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         var before = words.Count;

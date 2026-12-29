@@ -119,6 +119,25 @@ public sealed class OwnTextTests : IDisposable
         Assert.Equal("Hello.", other.Editor.Text);
     }
 
+    /// <summary>29 Dec 2026: Word reads the mark of each item out as text, and after a list "undo that" found its own words no more.</summary>
+    [Theory]
+    [InlineData("Bring:\r\u2022 A blanket\r\u2022 A drink", "Bring:\nA blanket\nA drink", true)]
+    [InlineData("1.\tEggs\r2.\tMilk", "Eggs\nMilk", true)]
+    [InlineData("In 2026. Then", "In 2026. Then", true)]
+    [InlineData("We need 3. eggs", "We need eggs", false)] // in the middle of a line it is text
+    [InlineData("\u2022 A blanket", "A drink", false)]
+    public void The_mark_of_an_item_is_no_text(string stands, string typed, bool same) => Assert.Equal(same, OwnText.Same(stands, typed));
+
+    /// <summary>29 Dec 2026: UI Automation can't say for a moment where the cursor is.</summary>
+    [Fact]
+    public async Task Where_the_cursor_is_is_asked_again()
+    {
+        await Dictate("Hello.");
+        _fake.Tree.Unsure = 2;
+        Assert.Equal(ActionStatus.Done, (await Scratch()).Status);
+        Assert.Equal("", Box.Text);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)] // it says its text, and can't select it

@@ -142,7 +142,7 @@ public sealed partial class SlmEscalation
         if (asked.Reply is not { } reply) return new GoalPlan(null, null, Problem: "no answer", TimedOut: asked.TimedOut);
         var goal = ShortPlanner.GoalOf(reply.Content);
         if (reply.Calls.Count == 0) return reply.Cut ? new GoalPlan(reply, null, goal, Problem: "the answer was cut off") : new GoalPlan(reply, [], goal);
-        var copied = ShortPlanner.CopiesExample(reply.Content, heard);
+        var copied = ShortPlanner.CopiesExample(reply.Content, heard) || ShortPlanner.CopiesThePage(reply.Content);
         if (_planner.Read(reply.Calls, out var problem, most: ShortPlanner.GoalLines * 2) is not { } read || copied)
         {
             problem ??= "it wrote the words of an example";
@@ -162,7 +162,7 @@ public sealed partial class SlmEscalation
             Log?.Invoke($"slm goal: \"{heard}\" -> {deletes}: {Short(reply.Content)}; asking once more");
             return await AskGoalPlanAsync(heard, screen, state, watch, ct, ShortPlanner.NothingDeleted).ConfigureAwait(false);
         }
-        var steps = GoalRules.InNewDocument(read, heard, screen);
+        var steps = GoalRules.OnlyLooks(GoalRules.InNewDocument(read, heard, screen), heard);
         if (!await GoalCheck.ServesAsync(_assist, heard, ShortPlanner.GoalSteps(reply.Content), _overruled == heard, ct).ConfigureAwait(false))
         {
             Log?.Invoke($"slm goal: \"{heard}\" -> its plan does nothing about what was said: {Short(reply.Content)}");
@@ -178,7 +178,7 @@ public sealed partial class SlmEscalation
     private IReadOnlyList<PlannedStep> KeptFor(PlanRun run, IReadOnlyList<PlannedStep> read, string heard, ScreenSnapshot screen)
     {
         if (!run.Goal) return SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen);
-        var steps = GoalRules.InNewDocument(DeleteRules.OneWay(read, heard), heard, screen);
+        var steps = GoalRules.OnlyLooks(GoalRules.InNewDocument(DeleteRules.OneWay(read, heard), heard, screen), heard);
         if ((DeleteRules.Unasked(steps, heard, screen) ?? GoalRules.WhyAsk(steps, heard, screen)) is not { } why) return steps;
         Log?.Invoke($"slm goal #{run.Id}: what was left to do {why}; not done on a guess");
         return [];
@@ -242,6 +242,7 @@ public sealed partial class SlmEscalation
             Goal = true,
             TitleAtSend = screen.FocusedApp.WindowTitle,
         };
+        if (AskWhich(run, first, screen, grammar.IntentId, clock) is { } which) return [which];
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         intent.Args[GoalArg] = plan.Goal ?? "";

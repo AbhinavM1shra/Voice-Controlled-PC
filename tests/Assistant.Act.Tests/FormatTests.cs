@@ -188,6 +188,21 @@ public class FormatTests
         Assert.Equal(["Hello.", " World."], fake.Input.Typed);
     }
 
+    /// <summary>29 Dec 2026: the button for it wasn't read, and then the model typed "20" over the whole selected text.</summary>
+    [Theory]
+    [InlineData("bigger", "Ctrl+Shift+Period")]
+    [InlineData("smaller", "Ctrl+Shift+Comma")]
+    public async Task Bigger_and_smaller_letters_are_keys_and_nothing_is_typed(string style, string keys)
+    {
+        var (fake, run) = Desktop();
+        using var _ = run;
+        await run.Executor.Run(Intents.Dictation("Hi."));
+
+        Assert.Equal(ActionStatus.Done, (await Valid(run.Executor.Run(Format(style, "that")))).Status);
+        Assert.Equal(["Hi."], fake.Input.Typed);
+        Assert.Equal([keys, keys, "Right"], fake.Input.Pressed.SkipWhile(k => k == "Shift+Left"));
+    }
+
     [Theory]
     [InlineData("heading_1", "Ctrl+Alt+D1")]
     [InlineData("heading_2", "Ctrl+Alt+D2")]

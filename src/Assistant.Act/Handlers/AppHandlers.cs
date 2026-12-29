@@ -146,6 +146,7 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return await new SwitchAppHandler(Platform).SwitchToAsync(context, existing, entry.Name, cancel).ConfigureAwait(false);
         }
 
+        if (Windows.CloseEmptyShells(entry.Name) is > 0 and var shells) context.Note($"{shells} empty frame of {entry.Name} closed first");
         try
         {
             Platform.Launcher.Start(entry.Launch, entry.Arguments);
@@ -239,6 +240,7 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
             return await new SwitchAppHandler(Platform).SwitchToAsync(context, existing, app.Name, cancel).ConfigureAwait(false);
         }
 
+        if (Windows.CloseEmptyShells(app.Name) is > 0 and var shells) context.Note($"{shells} empty frame of {app.Name} closed first");
         var before = windows.Select(w => w.Handle).ToHashSet();
         try
         {

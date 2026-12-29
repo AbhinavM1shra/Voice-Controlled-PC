@@ -39,8 +39,8 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         {
             case SlotKind.Control:
             {
-                var all = matcher.Rank(match.SlotText, screen.Controls);
-                var ranked = OneOfEachName(all);
+                var all = RankSlot(match.SlotText, screen);
+                var ranked = OneOfEachThing(OneOfEachName(all));
                 var candidates = ranked.Where(r => Score.AtLeast(r.Score, _t.ClarifyFloor)).ToList();
                 if (Choices(candidates, all) is { Count: >= 2 } choices)
                 {
@@ -49,7 +49,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                     var names = options.Select(o => o.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     // Two long names by their titles, if those differ.
                     if (names.Count > 1 && names.Select(ControlNames.Short).Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count) names = [.. names.Select(ControlNames.Short)];
-                    var question = names.Count > 1 ? $"{names[0]}, or {names[1]}?" : $"Which {names[0]}? There are {options.Count}: say a number.";
+                    var question = names.Count > 1 ? $"{names[0]}, or {names[1]}?" : WhichOf(names[0], options.Count);
                     return Make(speech, screen, intentId, clock, IntentKind.Clarify, IntentAction.AskUser, null,
                         IntentArgs.From(new ClarifyArgs(question, options)),
                         heard, span);
@@ -72,6 +72,9 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
                 exactSlot = Score.AtLeast(matchScore, 1.0);
                 target = Targets.Of(ranked[0].Control, screen);
                 // "click Bold" on a toggle button is a toggle (flip), which Block 10 can check (review issue 6).
+                // "Go to the next page", "go to trending games": the cursor on a button or a link is no use to anybody; it is pressed (29 Dec 2026).
+                if (action == IntentAction.Focus && ranked[0].Control is { ControlType: not ("Edit" or "ComboBox" or "Document" or "Slider" or "Spinner") } to
+                    && to.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.SelectionItem)) action = IntentAction.Invoke;
                 if (action == IntentAction.Invoke && ranked[0].Control.Patterns.Contains(ControlPattern.Toggle)) action = IntentAction.Toggle;
                 args["matched_phrase"] = match.Pattern.Text;
                 args["match_score"] = matchScore;
@@ -211,6 +214,16 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
         return copies;
     }
 
+    /// <summary>
+    /// <paramref name="one"/> and the other controls on the screen that are called the same and can be clicked as well, each in a place of its own: "Add to
+    /// cart" on every product of a shop. One: there is nothing to ask.
+    /// </summary>
+    internal static IReadOnlyList<ControlInfo> SameNamed(ControlInfo one, IReadOnlyList<ControlInfo> all) =>
+        [.. Copies(new ControlScore(one, 1), [.. all.Where(c => c.Enabled).Select(c => new ControlScore(c, 1))]).Select(c => c.Control)];
+
+    /// <summary>The question about several of one name; each gets its number on the screen.</summary>
+    internal static string WhichOf(string name, int count) => $"Which {name}? There are {count}: say a number.";
+
     private static bool HasPlace(ControlInfo c) => c.Rect is [_, _, > 0, > 0];
 
     /// <summary>Something can be done with it, or OCR read it off the screen; a plain text label is only a name.</summary>
@@ -220,10 +233,10 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     private static bool SamePlace(IReadOnlyList<int> a, IReadOnlyList<int> b)
     {
         return MiddleIn(a, b) && MiddleIn(b, a);
-
-        static bool MiddleIn(IReadOnlyList<int> of, IReadOnlyList<int> rect) =>
-            of[0] + of[2] / 2 is var x && of[1] + of[3] / 2 is var y && x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3];
     }
+
+    private static bool MiddleIn(IReadOnlyList<int> of, IReadOnlyList<int> rect) =>
+        of[0] + of[2] / 2 is var x && of[1] + of[3] / 2 is var y && x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3];
 
     /// <summary>
     /// A &lt;control&gt; phrase whose spoken name fits no control on screen: no clear match and
@@ -232,7 +245,7 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
     public bool FindsNoControl(PhraseMatch match, ScreenSnapshot screen)
     {
         if (match.Pattern.Slot != SlotKind.Control) return false;
-        var ranked = OneOfEachName(matcher.Rank(match.SlotText, screen.Controls));
+        var ranked = OneOfEachThing(OneOfEachName(RankSlot(match.SlotText, screen)));
         var candidates = ranked.Where(r => Score.AtLeast(r.Score, _t.ClarifyFloor)).ToList();
         var clarify = candidates.Count >= 2 && Score.AtMost(candidates[0].Score - candidates[1].Score, _t.ClarifyWithin);
         return !clarify && (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, _t.ControlAccept));
@@ -262,11 +275,103 @@ public sealed class CommandEngine(UnderstandConfig config, IControlMatcher match
             .ToList();
     }
 
+    /// <summary>
+    /// One thing that is read twice is one (29 Dec 2026, YouTube): the heading "All 8 Artemis Missions Explained" and the link in it, "All 8 Artemis Missions
+    /// Explained 24 minutes, 41 seconds", were asked about for every video. The same place, and one name begins with the other: the one that can be clicked best.
+    /// </summary>
+    private static IReadOnlyList<ControlScore> OneOfEachThing(IReadOnlyList<ControlScore> ranked)
+    {
+        if (ranked.Count < 2) return ranked;
+        var kept = new List<ControlScore>();
+        foreach (var next in ranked)
+        {
+            var at = kept.FindIndex(k => OneThing(k.Control, next.Control));
+            if (at < 0) kept.Add(next);
+            else if (Clickable(next.Control) > Clickable(kept[at].Control)) kept[at] = next with { Score = kept[at].Score };
+        }
+        return kept;
+    }
+
+    private static bool OneThing(ControlInfo a, ControlInfo b)
+    {
+        if (!HasPlace(a) || !HasPlace(b) || !(MiddleIn(a.Rect, b.Rect) || MiddleIn(b.Rect, a.Rect))) return false;
+        var (x, y) = (LevenshteinControlMatcher.Prepare(a.Name), LevenshteinControlMatcher.Prepare(b.Name));
+        return x.Length > 0 && y.Length > 0 && ($"{x} ".StartsWith($"{y} ", StringComparison.Ordinal) || $"{y} ".StartsWith($"{x} ", StringComparison.Ordinal));
+    }
+
     private static int Clickable(ControlInfo c) =>
         (HasPlace(c) ? 8 : 0)
         + (c.Landmark == "dialog" ? 4 : 0)
         + (c.Patterns.Contains(ControlPattern.Invoke) ? 2 : 0)
         + (string.Equals(c.ControlType, "button", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+
+    /// <summary>"The next page button" is "next page" when nothing is called the whole of it.</summary>
+    private IReadOnlyList<ControlScore> RankSlot(string said, ScreenSnapshot screen)
+    {
+        var ranked = matcher.Rank(said, screen.Controls);
+        return ranked.Count > 0 && Score.AtLeast(ranked[0].Score, _t.ControlAccept) || Assist.SlmPlanner.Bare(said) is not { } bare ? ranked : matcher.Rank(bare, screen.Controls);
+    }
+
+    /// <summary>Words that may stand around the name of a thing without wishing for more than the thing itself.</summary>
+    private static readonly HashSet<string> AroundAName = new(StringComparer.Ordinal)
+    {
+        "go", "to", "the", "a", "an", "open", "show", "me", "take", "bring", "up", "press", "click", "tap", "hit", "select", "choose", "pick", "on", "into", "please", "now", "i", "want", "see", "view",
+        "button", "link", "tab", "icon", "section", "option",
+    };
+
+    /// <summary>
+    /// The one thing on the screen whose whole name was said, with nothing else asked (29 Dec 2026): "go to the next page", "show me trending games". It was the
+    /// language model's to decide, which scrolled with a "Next page" button in its list. Several of that name: which one. Null: the words name nothing here.
+    /// </summary>
+    public Intent? Named(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock)
+    {
+        var words = LevenshteinControlMatcher.Prepare(string.Join(' ', route.Body.Select(t => t.Text))).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        ControlInfo? best = null;
+        var length = 0;
+        foreach (var c in screen.Controls)
+        {
+            if (!c.Enabled || !HasPlace(c) || c.ControlType is "Edit" or "Document" or "Window" or "Pane" || !c.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.SelectionItem)) continue;
+            foreach (var name in ControlNames.Titles(c.Name).Append(c.Name))
+            {
+                var parts = LevenshteinControlMatcher.Prepare(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length <= length || parts.Sum(p => p.Length) < 4) continue;
+                var at = PlaceOf(parts, words);
+                if (at < 0) continue;
+                var around = words.Where((_, i) => i < at || i >= at + parts.Length).ToList();
+                // One word alone may be said to anybody ("home"); with a word that asks for it, or two words, it is the thing.
+                if (around.Any(w => !AroundAName.Contains(w)) || around.Count == 0 && parts.Length < 2) continue;
+                (best, length) = (c, parts.Length);
+            }
+        }
+        if (best is null) return null;
+        var heard = route.CommandConfidence;
+        var span = Timing.Span(speech, route.Body.Select(t => t.WordIndex));
+        var same = SameNamed(best, screen.Controls);
+        if (same.Count > 1)
+        {
+            return Make(speech, screen, intentId, clock, IntentKind.Clarify, IntentAction.AskUser, null,
+                IntentArgs.From(new ClarifyArgs(WhichOf(ControlNames.Short(best.Name.Trim()), same.Count), [.. same.Select(c => new ClarifyOption(c.Id, c.Name, 1))])), heard, span);
+        }
+        var args = new JsonObject { ["matched_phrase"] = "<control>", ["match_score"] = 1.0 };
+        if (best.Source is { Length: > 0 } source) args[ControlSourceArg] = source;
+        return Make(speech, screen, intentId, clock, IntentKind.Command, IntentAction.Invoke, Targets.Of(best, screen), args, heard, span);
+    }
+
+    /// <summary>"Open the first video", "the second one": that thing of the page (<see cref="PageItems"/>). Null: nothing like it was said, or the page has none.</summary>
+    public Intent? OneOfThePage(RouteResult route, SpeechResult speech, ScreenSnapshot screen, int intentId, IClock clock)
+    {
+        var place = PageItems.Asked(TextNorm.Parts(string.Join(' ', route.Body.Select(t => t.Text))));
+        if (place == 0 || PageItems.Nth(screen, place) is not { } item) return null;
+        return Make(speech, screen, intentId, clock, IntentKind.Command, IntentAction.Invoke, Targets.Of(item, screen), new JsonObject { ["matched_phrase"] = "<control>", ["match_score"] = 1.0 },
+            route.CommandConfidence, Timing.Span(speech, route.Body.Select(t => t.WordIndex)));
+    }
+
+    private static int PlaceOf(string[] parts, string[] words)
+    {
+        for (var i = 0; i + parts.Length <= words.Length; i++)
+            if (parts.AsSpan().SequenceEqual(words.AsSpan(i, parts.Length))) return i;
+        return -1;
+    }
 
     private static IntentTarget? TargetOf(CommandDef command, ScreenSnapshot screen) => command.Target switch
     {

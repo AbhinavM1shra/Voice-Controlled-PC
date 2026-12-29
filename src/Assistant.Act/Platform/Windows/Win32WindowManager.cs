@@ -76,7 +76,7 @@ internal sealed class Win32WindowManager(bool hasOwnWindows = false) : IWindowMa
         {
             if (!PInvoke.IsWindowVisible(hwnd) || IsCloaked(hwnd)) continue;
             var title = Title(hwnd);
-            if (title.Length == 0) continue;
+            if (title.Length == 0 || IsEmptyShell(hwnd)) continue;
             var processId = ProcessIdOf(Handle(hwnd));
             if (!names.TryGetValue(processId, out var name)) names[processId] = name = ProcessName(processId);
             // In a program with windows of its own, the bar and the overlays next to them are no windows to anybody.
@@ -84,6 +84,40 @@ internal sealed class Win32WindowManager(bool hasOwnWindows = false) : IWindowMa
             windows.Add(new TopWindow(Handle(hwnd), processId, name, title, ClassName(hwnd)));
         }
         return windows;
+    }
+
+    /// <summary>
+    /// The frame that is left of a Store app which has ended: Windows still shows its last picture, and nothing takes keys any more (29 Dec 2026: Calculator showed
+    /// the sum of half an hour before, and "work out 4500 times 2" said done). A minimised app has its window outside its frame, too, and is one.
+    /// </summary>
+    private static bool IsEmptyShell(HWND hwnd)
+    {
+        if (PInvoke.IsIconic(hwnd) || ClassName(hwnd) != "ApplicationFrameWindow") return false;
+        var lives = false;
+        PInvoke.EnumChildWindows(hwnd, (child, _) => !(lives = ClassName(child) == "Windows.UI.Core.CoreWindow"), default);
+        return !lives;
+    }
+
+    /// <summary>Empty at two looks: a frame gets its window a moment after it comes.</summary>
+    public int CloseEmptyShells(string title)
+    {
+        List<HWND> Empty()
+        {
+            var found = new List<HWND>();
+            PInvoke.EnumWindows((hwnd, _) =>
+            {
+                if (PInvoke.IsWindowVisible(hwnd) && !IsCloaked(hwnd) && Title(hwnd).Equals(title, StringComparison.OrdinalIgnoreCase) && IsEmptyShell(hwnd)) found.Add(hwnd);
+                return true;
+            }, default);
+            return found;
+        }
+        var first = Empty();
+        if (first.Count == 0) return 0;
+        Thread.Sleep(300);
+        var left = Empty().Where(first.Contains).ToList();
+        foreach (var shell in left) PInvoke.PostMessage(shell, PInvoke.WM_CLOSE, default, default);
+        if (left.Count > 0) Thread.Sleep(500);
+        return left.Count;
     }
 
     public bool Exists(nint window) => window != 0 && PInvoke.IsWindow(Hwnd(window)) && PInvoke.IsWindowVisible(Hwnd(window));
@@ -418,6 +452,8 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
         Platform.Key.MediaPlayPause => VIRTUAL_KEY.VK_MEDIA_PLAY_PAUSE,
         Platform.Key.MediaNext => VIRTUAL_KEY.VK_MEDIA_NEXT_TRACK,
         Platform.Key.MediaPrevious => VIRTUAL_KEY.VK_MEDIA_PREV_TRACK,
+        Platform.Key.Period => VIRTUAL_KEY.VK_OEM_PERIOD,
+        Platform.Key.Comma => VIRTUAL_KEY.VK_OEM_COMMA,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 }

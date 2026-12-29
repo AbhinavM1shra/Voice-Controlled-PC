@@ -163,7 +163,10 @@ public sealed class FakeUiTree : IUiTree
 
     public IUiElement? FromHandle(nint window) => Windows.GetValueOrDefault(window);
 
-    public IUiElement? FocusedElement() => Focused;
+    /// <summary>So many times it can't say which box has the cursor.</summary>
+    public int Unsure { get; set; }
+
+    public IUiElement? FocusedElement() => Unsure > 0 && Unsure-- > 0 ? null : Focused;
 
     public IUiElement? FindFirst(IUiElement root, ElementQuery query)
     {

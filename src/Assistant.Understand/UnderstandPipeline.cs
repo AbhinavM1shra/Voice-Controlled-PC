@@ -6,6 +6,7 @@ using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Dictation.Formatting;
 using Assistant.Understand.Routing;
+using Assistant.Understand.Text;
 
 namespace Assistant.Understand;
 
@@ -172,6 +173,14 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
     {
         speech = WithNumber(speech, screen);
+        if (WebsiteSaid(speech, screen) is { } site)
+        {
+            var was = State.Save();
+            State.Apply(site.Intent, screen);
+            Changed(site.Intent, was);
+            State.Said(speech, [site.Intent]);
+            return [(site.Decision, site.Intent)];
+        }
         var steps = Steps(speech, screen);
         // From the last to the first, so that each finds Part 2's state as it left it.
         for (var i = steps.Count - 1; i >= 0 && _config.Dictation.IsOff; i--)
@@ -229,6 +238,32 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         State.Said(speech, [.. results.Select(r => r.intent)]);
         return results;
     }
+
+    /// <summary>The browser that opens web pages on this PC, by name; the host knows it. For an address said while none is open.</summary>
+    public Func<string?>? DefaultBrowser { get; set; }
+
+    /// <summary>
+    /// 28 Dec 2026 (live run): "amazon.in" said on its own was no command, and to go there took "type that" and "press enter". It is one now, without the
+    /// model: the same as "go to amazon.in". Where the words are dictated they stay text, except in the browser's own address bar.
+    /// </summary>
+    private (ModeDecision Decision, Intent Intent)? WebsiteSaid(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (State.Mode != RouterMode.Normal || _config.Dictation.IsOff || SpokenAddress.Alone(speech.Text, Escalation.Planner.WebEndings) is not { } address) return null;
+        var route = _router.Route(speech, screen, State, _clock);
+        if (route.Decision.Mode == Mode.Command ? route.Match is not null : !InAddressBar(screen)) return null;
+        var args = new JsonObject { [SlmEscalation.WebArg] = address, [SlmEscalation.NewTabArg] = false, ["heard"] = speech.Text };
+        if (!WebSteps.IsBrowser(screen))
+        {
+            if ((WebSteps.OpenBrowser(screen) ?? DefaultBrowser?.Invoke()) is not { Length: > 0 } browser) return null;
+            args["app"] = browser;
+        }
+        var goes = IntentFactory.Make(speech, screen, _intentIds.Next(), _clock, IntentKind.Command, IntentAction.Open, null, args, speech.Confidence,
+            Timing.Span(speech, Enumerable.Range(0, speech.Words.Count)));
+        return (route.Decision with { Mode = Mode.Command }, goes);
+    }
+
+    private static bool InAddressBar(ScreenSnapshot screen) =>
+        screen.FocusedField is { } field && WebSteps.IsBrowser(screen) && SlmPlanner.AddressBar(screen) is { } bar && bar.Name == field.Name && bar.ControlType == field.ControlType;
 
     /// <summary>
     /// A type_text intent's args.text. Read alone: args carry more than <see cref="DictationArgs"/> names (would_drop with
@@ -525,6 +560,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             Mode.Spelling => _spelling.Build(speech, screen, _intentIds.Next(), _clock),
             _ => null, // sleep, ignore
         };
+        // The whole name of one thing on the screen: that is pressed, whatever else the words could mean to the model.
+        if (route.Decision.Mode == Mode.Command && State.Mode == RouterMode.Normal && intent is { Kind: IntentKind.None } none && none.Args["reason"]?.GetValue<string>() is "no_match" or "no_control_match"
+            && (_commands.Named(route, speech, screen, none.IntentId, _clock) ?? _commands.OneOfThePage(route, speech, screen, none.IntentId, _clock)) is { } named) intent = named;
         // Phase 4: unsure whether words in a text field were text or a command: Block 9 asks "Do that, or type it?" first.
         if (intent is not null && route.AskTypeOrDo) intent.Args[TypeOrDoArg] = true;
         // Layer 2: a yes to this question teaches the wording (VoiceSession calls Learn).

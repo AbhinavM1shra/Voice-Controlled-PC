@@ -141,7 +141,7 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
 
     protected override ActOutcome? Refuse(ActContext context) =>
         FormatTarget.IsTerminal(context)
-        || (context.Arg("style") == "normal" && !FormatTarget.IsRich(context))
+        || (context.Arg("style") is "normal" or "bigger" or "smaller" && !FormatTarget.IsRich(context))
         || Style(context) is null
             ? ActOutcome.NotSupported(IntentAction.Format)
             : null;
@@ -178,7 +178,7 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
         if (rich)
         {
             input.Repeat(chars, cancel, Key.Shift, Key.Left);
-            input.Press(Key.Ctrl, KeyFor(style));
+            Give(style);
             input.Press(Key.Right); // collapse the selection at its end, where typing goes on
             context.KeepTyped(typed);
         }
@@ -209,7 +209,7 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
         context.Note($"{selected.Length} selected characters");
         if (rich || style != "underline" && IsNotepad(context))
         {
-            Platform.Input.Press(Key.Ctrl, KeyFor(style));
+            Give(style);
             return Formatted(style, scope);
         }
         if (selected.Length > MostMarked || selected.Contains('\n') || selected.Contains('\r')) return ActOutcome.NotSupported(IntentAction.Format);
@@ -219,6 +219,16 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
         Platform.Input.Repeat(selected.Length, cancel, Key.Right);
         Platform.Input.Type(close, cancel);
         return Formatted(style, scope);
+    }
+
+    /// <summary>
+    /// The editor's own key for it. Bigger and smaller: two sizes, so that one can see it. The button on the ribbon can't always be read (29 Dec 2026: then the model
+    /// typed "20", and that took the place of the whole selected text).
+    /// </summary>
+    private void Give(string style)
+    {
+        if (style is "bigger" or "smaller") Platform.Input.Repeat(2, CancellationToken.None, Key.Ctrl, Key.Shift, style == "bigger" ? Key.Period : Key.Comma);
+        else Platform.Input.Press(Key.Ctrl, KeyFor(style));
     }
 
     private static bool IsNotepad(ActContext context) => Path.GetFileNameWithoutExtension(context.Screen?.FocusedApp.Process ?? "").Equals("notepad", StringComparison.OrdinalIgnoreCase);
@@ -286,6 +296,7 @@ public sealed class FormatHandler(ActPlatform platform) : OsHandler(platform)
     private static string? Style(ActContext context) => context.Arg("style") switch
     {
         "bold" or "italic" or "underline" or "heading_1" or "heading_2" or "heading_3" or "normal" => context.Arg("style"),
+        "bigger" or "smaller" when context.Arg("scope") is null or "that" => context.Arg("style"),
         _ => null,
     };
 

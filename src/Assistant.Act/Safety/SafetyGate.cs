@@ -57,8 +57,14 @@ public sealed record GateVerdict(GateDecision Decision, string? Reason);
 /// <summary>Block 9 thresholds and risk rules.</summary>
 public sealed record SafetyOptions
 {
-    /// <summary>A command at or above this confidence runs.</summary>
-    public double RunAt { get; init; } = 0.85;
+    /// <summary>
+    /// A command at or above this confidence runs. 0.85 until 29 Dec 2026: between 0.75 and 0.85 the question was answered with yes 91 times and with no 12
+    /// times. What is risky asks at any confidence.
+    /// </summary>
+    public double RunAt { get; init; } = 0.75;
+
+    /// <summary>The same for an app name that only sounds like what was said ("open nodepad"): it is a guess, so it has to be heard as clearly as before.</summary>
+    public double RunSoundsLikeAt { get; init; } = 0.85;
 
     /// <summary>A command at or above this (and below <see cref="RunAt"/>) is asked about; below it, dropped.</summary>
     public double AskAt { get; init; } = 0.60;
@@ -151,7 +157,7 @@ public sealed class SafetyGate
             return new(GateDecision.Drop, GateReasons.LowConfidence);
         if (RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
         if (Options.RunExactAppNames && IsExactAppName(intent)) return new(GateDecision.Run, null);
-        return intent.Confidence >= Options.RunAt - Epsilon
+        return intent.Confidence >= (intent.Args["heard_app"] is null ? Options.RunAt : Math.Max(Options.RunAt, Options.RunSoundsLikeAt)) - Epsilon
             ? new(GateDecision.Run, null)
             : new(GateDecision.Ask, GateReasons.Confidence);
     }

@@ -184,6 +184,12 @@ public interface IWindowManager
     /// <summary>SetForegroundWindow after input that lifts the foreground lock (a zero mouse move, else an Alt tap), then checks GetForegroundWindow; true at once when it is already in front.</summary>
     bool BringToFront(nint window);
     void PostClose(nint window);
+
+    /// <summary>
+    /// Closes the frames that are left of <paramref name="title"/>, a Store app that has ended. Windows puts a new page of Settings into such a frame, and it is never
+    /// seen (29 Dec 2026: "how much space is left" opened nothing, six times). How many there were.
+    /// </summary>
+    int CloseEmptyShells(string title) => 0;
     uint ClipboardSequence();
 
     /// <summary>
@@ -252,6 +258,8 @@ public enum Key
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
     // 10 Dec 2026 (field run 14:12: "increase the volume", "turn on caps lock"): system keys.
     CapsLock, VolumeUp, VolumeDown, VolumeMute, MediaPlayPause, MediaNext, MediaPrevious,
+    // The size of letters in Word, Outlook and PowerPoint: Ctrl+Shift with these (29 Dec 2026).
+    Period, Comma,
     // No key on Windows: the built-in screen's brightness through WMI, 10% a press (Win32Input).
     BrightnessUp, BrightnessDown,
 }

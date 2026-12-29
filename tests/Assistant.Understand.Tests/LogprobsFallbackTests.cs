@@ -45,7 +45,7 @@ public class LogprobsFallbackTests
         return assist;
     }
 
-    private static readonly SlmRequest Pick = new("system", "user", 1, "please send", "no_match", []);
+    private static readonly SlmRequest Pick = new("system", "user", 1, "please send it", "no_match", []);
 
     [Fact]
     public async Task A_refused_request_is_retried_without_logprobs_and_its_confidence_is_unknown()
@@ -108,7 +108,7 @@ public class LogprobsFallbackTests
         var run = new Run(assist: assist);
         run.Screen.SetFieldFocused(false);
 
-        var (_, intent) = await run.SayAsync("please send | 0.95");
+        var (_, intent) = await run.SayAsync("please send it | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
         Assert.Equal(0.95 * SlmEscalation.UnknownAnswerConfidence, intent.Confidence, 2);

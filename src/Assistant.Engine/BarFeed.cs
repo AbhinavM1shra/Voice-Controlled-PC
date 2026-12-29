@@ -267,6 +267,7 @@ public sealed partial class BarFeed(AppClock clock)
                 var scope = Arg(intent, "scope");
                 if (style is "heading_1" or "heading_2" or "heading_3") return $"Heading {style[^1]}";
                 if (style == "normal") return "Normal text";
+                if (style is "bigger" or "smaller") return style == "bigger" ? "Bigger letters" : "Smaller letters";
                 var word = style switch { "bold" => "Bold", "italic" => scope is "on" or "off" ? "Italics" : "Italicize", "underline" => "Underline", _ => "Format" };
                 return scope switch { "on" => $"{word} on", "off" => $"{word} off", "that" => $"{word} that", _ => word };
             }

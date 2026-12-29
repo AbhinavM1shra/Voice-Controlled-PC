@@ -265,6 +265,10 @@ public static partial class ChatPrompts
     public static string RewriteUser(string text, string how, string heard) =>
         $"The text you wrote:\n{text}\n\nChange it: {how}\nTheir words: {heard}\nWrite the whole text again with the change, in the same layout.";
 
+    /// <summary>The live part of a request to go on: the text as it stands, and what is to come after it.</summary>
+    public static string AddUser(string text, string what, string heard) =>
+        $"The text so far:\n{text}\n\nAdd to it: {what}\nTheir words: {heard}\nWrite only the new part, which comes right after that text. Do not repeat the text or its title.";
+
     /// <summary>"200 words", "a hundred words", "50-word": the length asked for.</summary>
     public static int? WordsAsked(string text)
     {

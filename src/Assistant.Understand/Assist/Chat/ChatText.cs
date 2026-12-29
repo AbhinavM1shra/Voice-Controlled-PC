@@ -22,10 +22,27 @@ public sealed record ComposedBlock(string Style, string Text)
 /// </summary>
 public static partial class ChatText
 {
+    /// <summary>
+    /// "[Name]", "[Your Name]", "[Date]" (29 Dec 2026: at the end of a letter, although the model is told to write around what it doesn't know): it goes, and with it a
+    /// line that is nothing else. "Dear [Landlord's Name]," becomes "Hello,".
+    /// </summary>
+    private static string WithoutGaps(string text)
+    {
+        if (!text.Contains('[')) return text;
+        text = GreetingGap().Replace(text, "Hello$1");
+        return string.Join('\n', text.Split('\n').Where(l => !Gap().IsMatch(l) || Gap().Replace(l, "").Trim(' ', ',', '.', '-', ':').Length > 0).Select(l => Gap().Replace(l, "").TrimEnd()));
+    }
+
+    [GeneratedRegex(@"\b(?:Dear|Hi|Hello|Hey)\s+\[[^\[\]\n]{1,40}\](\s*[,!:]?)", RegexOptions.IgnoreCase)]
+    private static partial Regex GreetingGap();
+
+    [GeneratedRegex(@"[ \t]*\[(?:[^\[\]\n]{0,30}\b)?(?:name|date|address|phone|number|email|company|title|position|contact|signature|time|place|location)\b[^\[\]\n]{0,20}\]", RegexOptions.IgnoreCase)]
+    private static partial Regex Gap();
+
     /// <summary>The blocks of a writer's answer; empty when there is no text in it.</summary>
     public static IReadOnlyList<ComposedBlock> Parse(string answer)
     {
-        var lines = Clean(answer).Split('\n').Select(l => l.TrimEnd()).ToList();
+        var lines = WithoutGaps(Clean(answer)).Split('\n').Select(l => l.TrimEnd()).ToList();
         var blocks = new List<ComposedBlock>();
         var paragraph = new StringBuilder();
         void EndParagraph()

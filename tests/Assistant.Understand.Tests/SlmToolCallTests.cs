@@ -161,7 +161,7 @@ public class SlmToolCallTests
     [Fact]
     public async Task No_call_is_not_a_command()
     {
-        var (_, intent) = await CommandMode(Saying("none")).SayAsync("hit the send button | 0.95");
+        var (_, intent) = await CommandMode(Saying("none")).SayAsync("hit that send button | 0.95");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
@@ -187,7 +187,7 @@ public class SlmToolCallTests
     [InlineData("```json\n[{\"name\":\"click\",\"arguments\":\"{\\\"name\\\":\\\"Send\\\"}\"}]\n```")]
     public async Task Calls_the_server_left_in_the_content_are_read(string content)
     {
-        var (_, intent) = await CommandMode(Saying(content)).SayAsync("hit the send button | 0.95");
+        var (_, intent) = await CommandMode(Saying(content)).SayAsync("hit that send button | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
         Assert.Equal("Send", intent.Target!.Name);
@@ -196,7 +196,7 @@ public class SlmToolCallTests
     [Fact]
     public async Task Broken_json_in_the_content_is_rejected_not_ignored()
     {
-        var (_, intent) = await CommandMode(Saying("""<tool_call>{"name":"click","arguments":{"name":</tool_call>""")).SayAsync("hit the send button | 0.95");
+        var (_, intent) = await CommandMode(Saying("""<tool_call>{"name":"click","arguments":{"name":</tool_call>""")).SayAsync("hit that send button | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
     }
@@ -210,7 +210,7 @@ public class SlmToolCallTests
         assist.SupportsTools = false;
         assist.Menu = request => new SlmReply(FakeAssist.Number(request, "click Send").ToString(), 0.9);
 
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
 
         Assert.Empty(assist.ToolCalls);
         Assert.Equal(IntentAction.Invoke, intent!.Action);
@@ -221,7 +221,7 @@ public class SlmToolCallTests
     {
         var assist = new FakeToolAssist(_ => null) { Menu = request => new SlmReply(FakeAssist.Number(request, "click Send").ToString(), 0.9) };
 
-        var (_, intent) = await CommandMode(assist).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
 
         Assert.Single(assist.Asks);
         Assert.Equal(IntentAction.Invoke, intent!.Action);
@@ -232,7 +232,7 @@ public class SlmToolCallTests
     public async Task Menu_only_assists_keep_working()
     {
         // FakeAssist has no tools (ILanguageAssist's defaults).
-        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("please send it | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
     }
@@ -241,7 +241,7 @@ public class SlmToolCallTests
     public async Task A_slow_tool_answer_is_slm_unavailable_not_a_menu_retry()
     {
         var slow = new SlowToolAssist();
-        var (_, intent) = await CommandMode(slow, With(s => s with { ToolTimeoutMs = 100, ColdToolTimeoutMs = 100, StepBudgetMs = 200, MaxPlanSteps = 1 })).SayAsync("please send | 0.95");
+        var (_, intent) = await CommandMode(slow, With(s => s with { ToolTimeoutMs = 100, ColdToolTimeoutMs = 100, StepBudgetMs = 200, MaxPlanSteps = 1 })).SayAsync("please send it | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonUnavailable, Reason(intent!));
         Assert.Equal(0, slow.MenuCalls);

@@ -87,6 +87,7 @@ public sealed class OpenHandler(ActPlatform platform, InstalledApps? installed =
         var name = context.Arg("name") ?? uri;
         if (!uri.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) || uri.Any(char.IsWhiteSpace))
             return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, name));
+        if (Windows.CloseEmptyShells("Settings") is > 0 and var shells) context.Note($"{shells} empty frame of Settings closed first");
         try
         {
             Platform.Launcher.Start(uri, "");

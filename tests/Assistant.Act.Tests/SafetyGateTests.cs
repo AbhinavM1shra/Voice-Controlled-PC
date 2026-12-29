@@ -11,8 +11,8 @@ public class SafetyGateTests
 
     [Theory]
     [InlineData(1.0, GateDecision.Run)]
-    [InlineData(0.85, GateDecision.Run)]
-    [InlineData(0.8499, GateDecision.Ask)]
+    [InlineData(0.75, GateDecision.Run)]
+    [InlineData(0.7499, GateDecision.Ask)]
     [InlineData(0.70, GateDecision.Ask)]
     [InlineData(0.60, GateDecision.Ask)]
     [InlineData(0.5999, GateDecision.Drop)]
@@ -44,8 +44,8 @@ public class SafetyGateTests
     }
 
     [Theory]
-    [InlineData(0.85, GateDecision.Run)]
-    [InlineData(0.84, GateDecision.Ask)]
+    [InlineData(0.75, GateDecision.Run)]
+    [InlineData(0.74, GateDecision.Ask)]
     [InlineData(0.60, GateDecision.Ask)]
     [InlineData(0.59, GateDecision.Drop)]
     public void Gate_dictation_applies_the_command_bands(double confidence, GateDecision expected)
@@ -55,10 +55,10 @@ public class SafetyGateTests
     }
 
     [Fact]
-    public void Defaults_are_085_and_060_with_dictation_ungated()
+    public void Defaults_are_075_and_060_with_dictation_ungated()
     {
         var options = new SafetyOptions();
-        Assert.Equal(0.85, options.RunAt);
+        Assert.Equal(0.75, options.RunAt); // 0.85 until 29 Dec 2026
         Assert.Equal(0.60, options.AskAt);
         Assert.False(options.GateDictation);
     }

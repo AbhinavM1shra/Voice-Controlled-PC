@@ -110,8 +110,9 @@ public sealed class DarkModeCapability : ISystemCapability
             key.SetValue("AppsUseLightTheme", dark ? 0 : 1, RegistryValueKind.DWord);
             key.SetValue("SystemUsesLightTheme", dark ? 0 : 1, RegistryValueKind.DWord);
         }
-        // Apps and the taskbar repaint on this broadcast.
-        SendMessageTimeout(0xFFFF /* HWND_BROADCAST */, 0x001A /* WM_SETTINGCHANGE */, 0, "ImmersiveColorSet", 0x0002 /* SMTO_ABORTIFHUNG */, 1000, out _);
+        // Apps and the taskbar repaint on this broadcast. It waits up to a second for every window, so nobody waits for it: with a few slow windows the
+        // step took too long, and "the app doesn't answer" was said about a dark mode that was on (29 Dec 2026).
+        _ = Task.Run(() => SendMessageTimeout(0xFFFF /* HWND_BROADCAST */, 0x001A /* WM_SETTINGCHANGE */, 0, "ImmersiveColorSet", 0x0002 /* SMTO_ABORTIFHUNG */, 1000, out _));
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

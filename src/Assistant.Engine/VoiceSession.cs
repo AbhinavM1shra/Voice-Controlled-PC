@@ -2205,6 +2205,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
             }
             Settle(result);
             Report(result);
+            // The plan came to a name that several have, and asks (28 Dec 2026).
+            if (intent.Kind == IntentKind.Clarify && result.Status == ActionStatus.Done) ShowChoices(intent, _screen.Current);
         }
     }
 

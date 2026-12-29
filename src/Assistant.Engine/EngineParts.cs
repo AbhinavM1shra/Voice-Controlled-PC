@@ -126,6 +126,8 @@ internal sealed class EngineParts
         var status = new Assistant.Act.Capabilities.SystemStatus(capabilities);
         status.Refresh();
         pipeline.Escalation.SystemStatus = status.Line;
+        pipeline.DefaultBrowser = Assistant.Act.Platform.Windows.DefaultBrowser.Name;
+        Assistant.Understand.Assist.WebSteps.DefaultBrowser = Assistant.Act.Platform.Windows.DefaultBrowser.Name;
         pipeline.Escalation.Search = screen;
         // Phase 1 (17 Dec 2026, slm.plan_cache, off by default): plans that ran to the end, on this PC only.
         if (data.Config.Slm.PlanCache) pipeline.Escalation.Plans = new PlanCache(files.In(PlanCache.FileName));

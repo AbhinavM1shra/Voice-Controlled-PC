@@ -467,6 +467,12 @@ public sealed partial class SlmEscalation
     public async Task<IReadOnlyList<Intent>> EscalateAllAsync(Intent grammar, ModeDecision decision, SpeechResult speech, ScreenSnapshot screen,
         PipelineState state, IClock clock, CancellationToken ct = default)
     {
+        if (SpokenAddress.Restore(Heard(grammar), speech.Text, _planner.WebEndings) is var withAddresses && withAddresses != Heard(grammar))
+        {
+            var args = (JsonObject)grammar.Args.DeepClone();
+            args["heard"] = withAddresses;
+            grammar = grammar with { Args = args };
+        }
         if (UsesPlanner)
         {
             // Talk and act (21 Dec 2026): hands-free answers need the address word or a recent answer.

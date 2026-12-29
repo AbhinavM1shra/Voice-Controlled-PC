@@ -35,6 +35,44 @@ public class WebStepsTests
     public void A_search_is_sent(string heard, string keys, bool box, string steps) =>
         Assert.Equal(steps, Plan(heard, Screen(FakeApp.Chrome, box), Key(keys), Type("smartphones")));
 
+    /// <summary>29 Dec 2026: Wikipedia's front page has the cursor in its search box, and there "taj mahal" was typed and never sent.</summary>
+    [Fact]
+    public void After_a_website_its_search_box_is_used()
+    {
+        PlannedStep site = new(SlmPlanner.GoToWebsite, new() { ["address"] = "wikipedia" });
+        const string both = "go to wikipedia; search for “taj mahal”";
+        Assert.Equal(both, Plan("go to wikipedia and look up the taj mahal", Screen(FakeApp.Chrome), site, Type("taj mahal")));
+        Assert.Equal(both, Plan("go to wikipedia and look up the taj mahal", Screen(FakeApp.Chrome), site, Type("taj mahal"), Key("enter")));
+        Assert.EndsWith("press Enter; search for “taj mahal”", Plan("go to wikipedia and look up the taj mahal", Screen(FakeApp.Chrome), Key("ctrl+l"), Type("wikipedia.org"), Key("enter"), Type("taj mahal")));
+        Assert.EndsWith("type “taj mahal”", Plan("go to wikipedia and type taj mahal", Screen(FakeApp.Chrome), site, Type("taj mahal")));
+    }
+
+    /// <summary>29 Dec 2026: "weather" became a website, and "mumbai tomorrow" was searched for.</summary>
+    [Theory]
+    [InlineData("look up the weather in mumbai tomorrow", "weather", "mumbai tomorrow", "press Ctrl+L; type “weather in mumbai tomorrow”; press Enter")]
+    [InlineData("go to youtube and search for cats", "youtube", "cats", "go to youtube; search for “cats”")]
+    [InlineData("search youtube for cats", "youtube.com", "cats", "go to youtube; search for “cats”")]
+    public void What_was_said_as_one_is_one_search(string heard, string site, string words, string steps) =>
+        Assert.Equal(steps, Plan(heard, Screen(FakeApp.Chrome), new PlannedStep(SlmPlanner.GoToWebsite, new() { ["address"] = site }), Search(words)));
+
+    /// <summary>29 Dec 2026: with no browser open, "go to youtube.com" had nowhere to go.</summary>
+    [Fact]
+    public void With_no_browser_open_the_one_chosen_in_Windows_is_opened()
+    {
+        var screen = Screen(FakeApp.Word, false, "Word");
+        PlannedStep site = new(SlmPlanner.GoToWebsite, new() { ["address"] = "youtube.com" });
+        Assert.Equal("go to youtube.com", Plan("go to youtube.com", screen, site));
+        try
+        {
+            WebSteps.DefaultBrowser = () => "Microsoft Edge";
+            Assert.Equal("open Microsoft Edge; go to youtube.com", Plan("go to youtube.com", screen, site));
+        }
+        finally
+        {
+            WebSteps.DefaultBrowser = null;
+        }
+    }
+
     [Fact]
     public void In_a_search_box_that_was_clicked_too()
     {

@@ -209,6 +209,7 @@ public sealed class Fence(string program, IWindowManager windows)
         public void Minimize(nint window) => throw Refused("it changes a window");
         public void Maximize(nint window) => throw Refused("it changes a window");
         public void PostClose(nint window) => throw Refused("it closes a window");
+        public int CloseEmptyShells(string title) => 0;
 
         /// <summary>Only between windows of the program, such as from its dialog back to its main window.</summary>
         public bool BringToFront(nint window)

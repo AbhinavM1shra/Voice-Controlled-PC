@@ -59,6 +59,12 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
     /// <summary>False: this snapshot is one of <see cref="CaptureUnread"/>, so it says nothing about what is in the window.</summary>
     public bool WasRead(int snapshotId) => !_unread.ContainsKey(snapshotId);
 
+    /// <summary>
+    /// So long an app gets for its window, and then for the text field alone. Of 4,955 windows 99 of 100 were read within 1.4 s, and two took longer than 6 s without anything being wrong. It was 20 s for each: Word was
+    /// busy with something of its own, and "select everything and make it bigger" waited 40 s, with everything that was said after it (29 Dec 2026).
+    /// </summary>
+    private static readonly TimeSpan WindowWait = TimeSpan.FromSeconds(6), FocusWait = TimeSpan.FromSeconds(2);
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _unread = new();
 
     private ScreenSnapshot Capture(bool withControls, bool unread = false)
@@ -93,7 +99,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             });
         }
 
-        var read = ScreenReading.Whole(() => platform.Uia.Run(() => Read(handle, processId, withControls), TimeSpan.FromSeconds(20)));
+        var read = ScreenReading.Whole(() => platform.Uia.Run(() => Read(handle, processId, withControls), withControls ? WindowWait : FocusWait));
         var field = read.Field is { } f && ScreenReading.IsTextField(f.ControlType, f.ReadOnly)
             ? new FocusedField(f.Name, f.ControlType, ScreenReading.GuessKind(processName, f.ClassName, f.ControlType), f.IsPassword) { TextBefore = f.TextBefore }
             : null;

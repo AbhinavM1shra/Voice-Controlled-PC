@@ -35,6 +35,47 @@ public static class GoalRules
 
     private static bool Writes(PlannedStep step) => step.Tool is SlmPlanner.TypeText or SlmPlanner.Compose || Combo(step) == "ctrl+v";
 
+    /// <summary>Tools that look and show, and leave everything as it is.</summary>
+    private static readonly HashSet<string> OnlyShows = new(StringComparer.Ordinal)
+    {
+        SlmPlanner.Open, SlmPlanner.OpenApp, SlmPlanner.SwitchApp, SlmPlanner.SystemGet, SlmPlanner.Reply, SlmPlanner.GoToWebsite, SlmPlanner.SearchPage, SlmPlanner.AskUser, SlmPlanner.Scroll,
+    };
+
+    /// <summary>
+    /// Who asks wants to know something, and nothing is changed for that (29 Dec 2026: "how much battery do I have left" turned the battery saver off, the volume and
+    /// the brightness up and the night light on). "How do I ..." and "why is it so dark" are wishes, and no such questions. Steps for the web (its keys) stay.
+    /// </summary>
+    public static IReadOnlyList<PlannedStep> OnlyLooks(IReadOnlyList<PlannedStep> steps, string heard)
+    {
+        if (!AsksToKnow(heard)) return steps;
+        var kept = steps.Where((s, i) => OnlyShows.Contains(s.Tool) || Enumerable.Range(0, 3).Any(back => SlmPlanner.GoesToWebsite(steps, i - back))).ToList();
+        if (kept.Count < steps.Count) SlmRepairs.Hit("a question: steps that change something left out");
+        return kept;
+    }
+
+    /// <summary>The same for a plan of the ordinary kind, which may type and press keys to find the answer ("what is 15 percent of 3400"): nothing is switched or set.</summary>
+    public static IReadOnlyList<PlannedStep> NothingSwitched(IReadOnlyList<PlannedStep> steps, string heard)
+    {
+        static bool Switches(PlannedStep s) => s.Tool is SlmPlanner.SystemSet or SlmPlanner.UiToggle or SlmPlanner.UiSetValue || s.Args["state"] is not null;
+        // The first alone may be what was meant: "is there a way to mute this". After a step that shows it, it is not.
+        if (steps.Count < 2 || Switches(steps[0]) || !steps.Any(Switches) || !AsksToKnow(heard)) return steps;
+        SlmRepairs.Hit("a question: what it would have switched is left out");
+        return [.. steps.Where(s => !Switches(s))];
+    }
+
+    public static bool AsksToKnow(string heard)
+    {
+        var words = TextNorm.Parts(TextNorm.Simplify(heard)).SkipWhile(w => w is "please" or "computer" or "and" or "so" or "tell" or "me" or "show").ToList();
+        return words switch
+        {
+            ["how", "much" or "many" or "long" or "far" or "big" or "full" or "old" or "fast" or "warm" or "cold", ..] => true,
+            ["what" or "whats" or "which" or "when" or "where" or "wheres" or "who" or "whos", ..] => true,
+            // Not "do not disturb on", nor "is it possible to ...".
+            ["is" or "are" or "do" or "does" or "did" or "am" or "was" or "have" or "has", not ("it" or "not"), ..] => !words.Contains("possible"),
+            _ => false,
+        };
+    }
+
     /// <summary>
     /// The plan with a new document opened before anything is written in Word, Excel, PowerPoint or Notepad: what is open
     /// there is the person's own. Not when the plan has made one, has moved the cursor to a box of the app's (find, a

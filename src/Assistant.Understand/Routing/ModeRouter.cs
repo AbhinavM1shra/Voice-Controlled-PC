@@ -248,6 +248,12 @@ public sealed class ModeRouter
         // A command verb the phrase lacks (14 Dec 2026 live run: "close calculator" became "open
         // calculator", one letter-edit closer than any close command): a different command, no guess.
         if (said.Any(w => !phraseWords.Contains(w) && _config.Routing.CommandVerbs.Contains(w))) return null;
+        // A word that asks for something else ("pause it" became "paste it", 29 Dec 2026).
+        if (said.Any(w => !phraseWords.Contains(w) && Assist.SlmPlanner.SystemWords.Contains(w))) return null;
+        // The name of a thing on the screen ("close the chat" with a Chat button became "close this", 29 Dec 2026): meant is that thing, no guess.
+        var joined = $" {string.Join(' ', heard.Select(t => t.Text))} ";
+        if (screen.Controls.Any(c => c.Enabled && c.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.SelectionItem or ControlPattern.Toggle)
+                && Text.TextNorm.Parts(c.Name) is { Count: > 0 } name && name.Sum(w => w.Length) >= 4 && !name.All(phraseWords.Contains) && joined.Contains($" {string.Join(' ', name)} ", StringComparison.Ordinal))) return null;
         var tokens = words.Select((w, i) => new NormToken(w, heard[Math.Min(heard.Count - 1, i * heard.Count / words.Length)].WordIndex)).ToList();
         tokens[^1] = tokens[^1] with { WordIndex = heard[^1].WordIndex };
         var matches = Matches(tokens, live, maxNameWords, commandMode: true);

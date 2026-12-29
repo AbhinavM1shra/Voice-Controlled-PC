@@ -55,7 +55,7 @@ public class SafetyLinesTests
     }
 
     [Theory]
-    [InlineData(0.84, GateDecision.Ask)]
+    [InlineData(0.74, GateDecision.Ask)]
     [InlineData(0.60, GateDecision.Ask)]
     [InlineData(0.59, GateDecision.Drop)]
     [InlineData(0.10, GateDecision.Drop)]

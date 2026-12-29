@@ -36,6 +36,9 @@ public static class NumberWords
     public static int? TryParseAfter(IReadOnlyList<string> tokens, bool afterWords) =>
         TryParse(tokens) ?? (afterWords && tokens.Count == 1 && SoundsLike.TryGetValue(tokens[0], out var n) ? n : null);
 
+    /// <summary>A number is among the words, in digits or written out.</summary>
+    public static bool AnySaid(IEnumerable<string> words) => words.Any(w => w.Any(char.IsAsciiDigit) || Units.ContainsKey(w) || Tens.ContainsKey(w) || w is "hundred" or "thousand" or "half");
+
     /// <summary>The value of normalised tokens that together say one number, or null.</summary>
     public static int? TryParse(IReadOnlyList<string> tokens)
     {

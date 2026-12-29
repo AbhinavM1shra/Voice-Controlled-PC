@@ -173,13 +173,21 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     {
         // 23 Dec 2026 (act.check_field): a plan that clicked a field types only once the cursor is in it.
         if (TypingField.Of(context) is { } field && await new TypingField(Platform, field).ReachAsync(context, cancel).ConfigureAwait(false) is { } elsewhere) return elsewhere;
-        return Type(context, cancel);
+        // Written text takes seconds anyway, and what comes next ("make it shorter") needs to know where it went.
+        var focused = Blocks(context) is { Count: > 0 } ? await FocusedSoonAsync(cancel).ConfigureAwait(false) : FocusedOrNull();
+        return Type(context, focused, cancel);
     }
 
-    private ActOutcome Type(ActContext context, CancellationToken cancel)
+    /// <summary>Where the text went, when no box could say before that it has the cursor: the one that has it now, in the same window. Never a password.</summary>
+    private IUiElement? Landed(nint window)
+    {
+        if (window == 0 || Windows.Foreground() != window) return null;
+        return FocusedOrNull() is { IsPassword: false } now ? now : null;
+    }
+
+    private ActOutcome Type(ActContext context, IUiElement? focused, CancellationToken cancel)
     {
         var text = context.Arg("text") ?? "";
-        var focused = FocusedOrNull();
         var sensitive = context.Screen?.FocusedField?.IsPassword == true || focused?.IsPassword == true;
         // The program's own password boxes are never filled in by voice (23 Dec 2026).
         if (sensitive && Windows.ProcessIdOf(Windows.Foreground()) == Environment.ProcessId)
@@ -307,6 +315,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             input.Press(Key.Enter);
             typed++;
         }
+        var patience = Platform.Insertion?.LateRestoreAfter ?? TimeSpan.Zero;
         foreach (var (style, words) in blocks)
         {
             cancel.ThrowIfCancellationRequested();
@@ -318,17 +327,22 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             }
             if (!list || before != style)
             {
-                if (!list || before is "bullet" or "numbered") input.Press(Key.Ctrl, Key.Shift, Key.N);
+                // Also when a list was written here before: its next item would get a second bullet.
+                if (!list || before is "bullet" or "numbered" || before is null && goesOn) input.Press(Key.Ctrl, Key.Shift, Key.N);
                 if (style == "heading_1") input.Press(Key.Ctrl, Key.Alt, Key.D1);
                 if (list) input.Type(style == "numbered" ? "1. " : "* ", cancel);
             }
-            if (Platform.Insertion is { } insertion && insertion.ShouldPaste(words, process) && insertion.TryPaste(words, process, input, cancel)) pasted = true;
+            if (Platform.Insertion is { } insertion && insertion.ShouldPaste(words, process) && insertion.TryPaste(words, process, input, cancel, IsThere(focused, words)))
+            {
+                pasted = true;
+                // The next block goes on the clipboard, too: Word had not read the one before yet, so one fact stood there twice and another one was lost.
+                if (!Await(IsThere(focused, words), patience, cancel)) patience = TimeSpan.FromMilliseconds(500); // it is written there in another way
+            }
             else input.Type(words, cancel);
             typed += words.Length;
             before = style;
         }
-        // What comes after (dictation, more text) is Normal again, not part of a list or a heading.
-        if (before is not "normal") input.Press(Key.Ctrl, Key.Shift, Key.N);
+        // Until 29 Dec 2026 Normal was given here, for what comes after. The cursor still stands in the last item then, and that one lost its bullet each time.
         if (pasted) context.Note("pasted");
         context.Note($"styled: {blocks.Count} blocks");
         var all = string.Join(' ', blocks.Select(b => b.Text));
@@ -342,7 +356,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
             Undo = Undo.Of(IntentAction.Undo),
             TextLength = typed,
             TypedText = (goesOn ? "\n" : "") + string.Join('\n', blocks.Select(b => b.Text)),
-            TypedInto = focused,
+            TypedInto = focused ?? Landed(front),
             LeadingSpaces = 0,
             LastChar = all.Length > 0 ? all[^1] : null,
         };
@@ -419,6 +433,37 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     }
 
     /// <summary>Whether the typed text shows, for whoever has to know it later; null: the box can't say.</summary>
+    private static bool Await(Func<bool>? done, TimeSpan atMost, CancellationToken cancel)
+    {
+        for (var watch = System.Diagnostics.Stopwatch.StartNew(); done?.Invoke() == false;)
+        {
+            if (watch.Elapsed >= atMost) return false;
+            if (cancel.WaitHandle.WaitOne(30)) cancel.ThrowIfCancellationRequested();
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The end of a pasted block stands before the cursor, or the box can't say. Word that has just started reads the clipboard late: after half a second it was
+    /// the user's own again, and Word said that it "has encountered a problem", with only the heading written (29 Dec 2026).
+    /// </summary>
+    private static Func<bool>? IsThere(IUiElement? field, string words)
+    {
+        if (field is null) return null;
+        var end = OwnText.Normal(words.Length > 40 ? words[^40..] : words).Trim();
+        return () =>
+        {
+            try
+            {
+                return field.ReadCursor() is not { } now || OwnText.Normal(now.Before).Contains(end, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (ActException)
+            {
+                return false; // it is busy with it
+            }
+        };
+    }
+
     private static Func<bool>? Arrived(ActContext context) =>
         context.CheckState is TypedCheck { Start: { } start } typed ? () => typed.Field.ReadCursor() is not { } now || OwnText.Stands(start, now, typed.Text) : null;
 

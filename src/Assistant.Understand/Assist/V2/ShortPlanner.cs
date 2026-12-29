@@ -592,6 +592,12 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
     /// <summary>Steps that mean something twice in a row ("keys tab", "volume -10"); "open notepad" twice does not.</summary>
     private static bool Repeats(string line) => line.Split(' ')[0].ToLowerInvariant() is "keys" or "scroll" or "volume" or "brightness" or "type";
 
+    /// <summary>
+    /// A line of the page itself, written off: "settings PAGE - network", for "my laptop is so slow today" (29 Dec 2026). A model that does so no longer thinks about
+    /// what was said: the lines around it turned the dark mode off.
+    /// </summary>
+    public static bool CopiesThePage(string answer) => answer.Split('\n').Any(line => line.Trim().Split(' ') is [_, "PAGE" or "NAME" or "WORDS" or "ADDRESS" or "KEYS", ..]);
+
     private IEnumerable<SlmToolCall> Line(string line)
     {
         static SlmToolCall Call(string tool, params (string Key, JsonNode? Value)[] args)
@@ -607,6 +613,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         // note) in up to 8 of 64 answers. What these steps take is plain letters and digits, so nothing of theirs is lost.
         if (PlainSteps.Contains(verb)) rest = rest.TrimEnd(Stray(rest)).Trim();
         var name = Name(rest);
+        if (CopiesThePage(line)) return [];
         // "setting volume 50", "set mute on": the word before the step word.
         if (verb is "setting" or "set" && name.Split(' ')[0].ToLowerInvariant() is "volume" or "brightness" or "mute" or "media") return Line(rest);
         switch (verb)
@@ -620,7 +627,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
                 return Folder(name) is { } folder ? [Call(SlmPlanner.Open, ("target", folder))] : [Call(SlmPlanner.OpenApp, ("app", name))];
             case "minimize" or "maximize" or "restore" or "close":
                 return IsThis(name) ? [Call(SlmPlanner.Window, ("action", verb))] : [Call(SlmPlanner.Window, ("action", verb), ("app", name))];
-            case "click" or "press" when name.Length > 0 && !(verb == "press" && SlmPlanner.Keys(rest) is not null):
+            case "click" or "press" or "toggle" when name.Length > 0 && !(verb == "press" && SlmPlanner.Keys(rest) is not null):
                 return [Call(SlmPlanner.Click, ("name", name))];
             case "type" or "write" when rest.Length > 0:
                 return PointsOnly(rest) ? [Call(SlmPlanner.AskUser, ("question", "What should I write?"))] : [Call(SlmPlanner.TypeText, ("text", Unquoted(rest)))];
@@ -640,9 +647,8 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
                 {
                     "center" or "centre" => [KeysCall("ctrl+e")],
                     "bullet" or "bullets" or "list" => [KeysCall("ctrl+shift+l")],
-                    // Word's own buttons; marked as made from a step word, so they need not share a word with what was said.
-                    "bigger" or "larger" => [Call(SlmPlanner.Click, ("name", "Increase Font Size"), (SlmPlanner.RecipeArg, 0))],
-                    "smaller" => [Call(SlmPlanner.Click, ("name", "Decrease Font Size"), (SlmPlanner.RecipeArg, 0))],
+                    "bigger" or "larger" => [Call(SlmPlanner.Format, ("style", "bigger"))],
+                    "smaller" => [Call(SlmPlanner.Format, ("style", "smaller"))],
                     _ => [Call(SlmPlanner.Format, ("style", style))],
                 };
             }
