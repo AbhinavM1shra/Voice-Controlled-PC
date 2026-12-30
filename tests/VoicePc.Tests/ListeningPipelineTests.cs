@@ -212,7 +212,7 @@ public class ListeningPipelineTests
         Assert.That(Sec(seg.SpeechStart), Is.EqualTo(1.0).Within(FrameMs / 1000));
         Assert.That(Sec(seg.StartTime), Is.GreaterThanOrEqualTo(0.7 - FrameMs / 1000)); // never before press − 500 ms
         Assert.That(seg.Trigger, Is.EqualTo(ActivationTrigger.PushToTalk));
-        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Pause));
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Released)); // 28 Dec 2026: 0.9 s of silence with the key held is not the end
     }
 
     [Test]
@@ -283,6 +283,274 @@ public class ListeningPipelineTests
 
         var seg = h.Segments.Single();
         Assert.That(Sec(seg.SpeechEnd), Is.EqualTo(1.71).Within(2 * FrameMs / 1000)); // "ap-ple" is kept whole
+    }
+
+    [Test]
+    public void APauseWithTheTalkKeyHeldDoesNotCutTheCommand()
+    {
+        // "Open a new tab and" (0.7 s to think) "search for music": one command, not two.
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(3.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.6), Quiet(0.7), Tone(0.6), Quiet(1.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(Sec(seg.SpeechStart), Is.EqualTo(1.0).Within(FrameMs / 1000));
+        Assert.That(Sec(seg.SpeechEnd), Is.EqualTo(2.9).Within(FrameMs / 1000));
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Released));
+        // Letting go still ends it at once: 100 ms of silence, not the 1.2 s pause.
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(100, 100 + 2 * FrameMs));
+    }
+
+    [Test]
+    public void ALongPauseWithTheTalkKeyHeldStillEndsTheCommand()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(6.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.5), Tone(0.5), Quiet(3.0)));
+
+        var segs = h.Segments;
+        Assert.That(segs, Has.Count.EqualTo(2));
+        Assert.That(segs[0].EndReason, Is.EqualTo(SegmentEndReason.Pause));
+        Assert.That((segs[0].EmittedAt - segs[0].SpeechEnd).TotalMilliseconds, Is.InRange(1200, 1200 + 2 * FrameMs));
+    }
+
+    [Test]
+    public void ReleasingAfterAPauseEndsTheCommandAtTheRelease()
+    {
+        // 0.8 s of silence with the key down, then the release: no waiting for the rest of the 1.2 s.
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(2.3));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(2.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Released));
+        Assert.That((seg.EmittedAt - Harness.At(2.3)).TotalMilliseconds, Is.InRange(0, 2 * FrameMs));
+    }
+
+    [Test]
+    public void TheEarlyDecodeStartsAsSoonWithTheTalkKeyHeld()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(2.3));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(2.0)));
+
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+        var seg = h.Segments.Single();
+        Assert.That((hint.Time - seg.SpeechEnd).TotalMilliseconds, Is.InRange(150, 150 + FrameMs));
+        Assert.That(hint.Preview.Samples, Is.EqualTo(seg.Samples)); // so the text decoded early is the one used
+    }
+
+    [Test]
+    public void HandsFreeAndDictationKeepTheirPauses()
+    {
+        var handsFree = new Harness();
+        handsFree.Activation.SetHandsFree(true, Harness.At(0));
+        handsFree.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(0.7), Tone(0.5), Quiet(2.0)));
+        Assert.That(handsFree.Segments, Has.Count.EqualTo(2));
+
+        var dictation = new Harness();
+        dictation.Activation.SetMode(RecognitionMode.Dictation, Harness.At(0));
+        dictation.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        dictation.Activation.TalkKeyUp(Harness.At(6.0));
+        dictation.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0), Tone(0.5), Quiet(3.0)));
+        Assert.That(dictation.Segments, Has.Count.EqualTo(2));
+        Assert.That((dictation.Segments[0].EmittedAt - dictation.Segments[0].SpeechEnd).TotalMilliseconds, Is.InRange(800, 800 + 2 * FrameMs));
+    }
+
+    private static readonly ListeningOptions LongerHandsFree = new() { Endpointer = new() { HandsFreeCommandPause = TimeSpan.FromMilliseconds(700) } };
+
+    [Test]
+    public void AHandsFreeCommandCanHaveALongerPauseToo()
+    {
+        // "Open a new tab and" (0.5 s) "search for music" is one command; 0.7 s of silence ends it.
+        var h = new Harness(LongerHandsFree);
+        h.Activation.SetHandsFree(true, Harness.At(0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.6), Quiet(0.5), Tone(0.6), Quiet(1.0), Tone(0.5), Quiet(2.0)));
+
+        var segs = h.Segments;
+        Assert.That(segs, Has.Count.EqualTo(2));
+        Assert.That(Sec(segs[0].SpeechEnd), Is.EqualTo(2.7).Within(FrameMs / 1000));
+        Assert.That((segs[0].EmittedAt - segs[0].SpeechEnd).TotalMilliseconds, Is.InRange(700, 700 + 2 * FrameMs));
+        // The early decode starts as soon as ever, at each pause.
+        var hints = h.Events.OfType<UtterancePausing>().ToList();
+        Assert.That(hints, Has.Count.EqualTo(3));
+        Assert.That(hints[1].Preview.Samples, Is.EqualTo(segs[0].Samples));
+        Assert.That((hints[1].Time - segs[0].SpeechEnd).TotalMilliseconds, Is.InRange(150, 150 + FrameMs));
+    }
+
+    [Test]
+    public void AWholeCommandHandsFreeEndsAfterTheOrdinaryPause()
+    {
+        var h = new Harness(LongerHandsFree);
+        h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.2)));
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+
+        h.Activation.CommandComplete(hint.Preview.Id, Harness.At(1.6));
+        h.Feed(Quiet(1.0), at: 1.6);
+
+        var seg = h.Segments.Single();
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(300, 300 + 2 * FrameMs));
+    }
+
+    [Test]
+    public void TheTalkKeyWithHandsFreeOnIsPushToTalkAndLettingGoEndsIt()
+    {
+        // Held through a 1 s pause as ever, and once it is up the ordinary pause ends the command.
+        var h = new Harness(LongerHandsFree);
+        h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(3.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(1.0), Tone(0.5), Quiet(2.0)));
+
+        var seg = h.Segments.Single();
+        Assert.That(seg.Trigger, Is.EqualTo(ActivationTrigger.PushToTalk));
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(300, 300 + 2 * FrameMs));
+    }
+
+    [Test]
+    public void AKeyPressedAWordLateMakesTheUtterancePushToTalk()
+    {
+        var h = new Harness();
+        h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Activation.TalkKeyDown(Harness.At(1.4), shift: false); // speech began at 1.0
+        h.Activation.TalkKeyUp(Harness.At(2.1));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(1.0), Quiet(1.0), Tone(0.5), Quiet(1.0)));
+
+        Assert.That(h.Segments.Select(s => s.Trigger), Is.EqualTo(new[] { ActivationTrigger.PushToTalk, ActivationTrigger.HandsFree }));
+    }
+
+    [Test]
+    public void TheHeldPauseIsASetting()
+    {
+        // At or below the ordinary pause: as before 28 Dec 2026.
+        var h = new Harness(new ListeningOptions { Endpointer = new() { HeldCommandPause = TimeSpan.Zero } });
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(4.0));
+
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(0.7), Tone(0.5), Quiet(2.0)));
+
+        Assert.That(h.Segments, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void AWholeCommandEndsAfterTheOrdinaryPauseWithTheKeyHeld()
+    {
+        // "stop" with the key still down: known to be a whole command from its early text, so 300 ms end it.
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.2)));
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+
+        h.Activation.CommandComplete(hint.Preview.Id, Harness.At(1.6));
+        h.Feed(Quiet(1.0), at: 1.6);
+
+        var seg = h.Segments.Single();
+        Assert.That(seg.EndReason, Is.EqualTo(SegmentEndReason.Pause));
+        Assert.That(seg.Samples, Is.EqualTo(hint.Preview.Samples));
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(300, 300 + 2 * FrameMs));
+        Assert.That(h.Pipeline.Listening, Is.True); // the key is still down: the next words are heard
+    }
+
+    [Test]
+    public void AWholeCommandKnownLateEndsAtOnce()
+    {
+        // The early text took longer than the ordinary pause (a busy graphics chip).
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.6)));
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+        Assert.That(h.Segments, Is.Empty);
+
+        h.Activation.CommandComplete(hint.Preview.Id, Harness.At(2.0));
+        h.Feed(Quiet(0.5), at: 2.0);
+
+        var seg = h.Segments.Single();
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(600, 600 + 3 * FrameMs));
+    }
+
+    [Test]
+    public void SpeakingOnAfterAWholeCommandIsOneUtterance()
+    {
+        // "stop" (0.25 s) "the music" (0.7 s) "please": the words after it make it another command, with its own pauses.
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(4.0));
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.2)));
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+
+        h.Activation.CommandComplete(hint.Preview.Id, Harness.At(1.6));
+        h.Feed(TestAudio.Concat(Quiet(0.05), Tone(0.5), Quiet(0.7), Tone(0.4), Quiet(2.0)), at: 1.6);
+
+        var seg = h.Segments.Single();
+        Assert.That(Sec(seg.SpeechEnd), Is.EqualTo(3.25).Within(FrameMs / 1000));
+    }
+
+    [Test]
+    public void AWholeCommandHeardTooLateOrOfAnotherUtteranceEndsNothing()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Activation.TalkKeyUp(Harness.At(4.0));
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.4), Quiet(0.25), Tone(0.1)));
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+
+        h.Activation.CommandComplete(hint.Preview.Id, Harness.At(1.75));     // the user speaks on already
+        h.Feed(TestAudio.Concat(Tone(0.4), Quiet(0.2)), at: 1.75);
+        h.Activation.CommandComplete(hint.Preview.Id + 7, Harness.At(2.35)); // another utterance's
+        h.Feed(TestAudio.Concat(Quiet(0.5), Tone(0.4), Quiet(2.0)), at: 2.35);
+
+        var seg = h.Segments.Single();
+        Assert.That(Sec(seg.SpeechEnd), Is.EqualTo(3.25).Within(FrameMs / 1000));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AnUnfinishedCommandWaitsLonger(bool held)
+    {
+        // "open a new tab and" (1.8 s) "search for cats" (0.5 s) is one command; after it the ordinary pauses are back.
+        var h = new Harness(LongerHandsFree);
+        if (held) h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        else h.Activation.SetHandsFree(true, Harness.At(0));
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(0.2)));
+        var hint = h.Events.OfType<UtterancePausing>().Single();
+
+        h.Activation.CommandUnfinished(hint.Preview.Id, Harness.At(1.7));
+        h.Feed(TestAudio.Concat(Quiet(1.6), Tone(0.5), Quiet(3.0)), at: 1.7);
+
+        var seg = h.Segments.Single();
+        Assert.That(Sec(seg.SpeechEnd), Is.EqualTo(3.8).Within(FrameMs / 1000));
+        Assert.That((seg.EmittedAt - seg.SpeechEnd).TotalMilliseconds, Is.InRange(held ? 1200 : 700, (held ? 1200 : 700) + 2 * FrameMs));
+    }
+
+    [Test]
+    public void AnUnfinishedCommandEndsInTheEndAndWithTheKey()
+    {
+        var h = new Harness();
+        h.Activation.TalkKeyDown(Harness.At(0.9), shift: false);
+        h.Feed(TestAudio.Concat(Quiet(1.0), Tone(0.5), Quiet(0.2)));
+        h.Activation.CommandUnfinished(h.Events.OfType<UtterancePausing>().Single().Preview.Id, Harness.At(1.7));
+        h.Feed(Quiet(3.0), at: 1.7);
+        Assert.That((h.Segments.Single().EmittedAt - h.Segments.Single().SpeechEnd).TotalMilliseconds, Is.InRange(2500, 2500 + 2 * FrameMs));
+
+        h.Feed(TestAudio.Concat(Tone(0.5), Quiet(0.2)), at: 4.7);
+        h.Activation.CommandUnfinished(h.Events.OfType<UtterancePausing>().Last().Preview.Id, Harness.At(5.4));
+        h.Activation.TalkKeyUp(Harness.At(5.5));
+        h.Feed(Quiet(1.0), at: 5.4);
+        Assert.That(h.Segments, Has.Count.EqualTo(2));
+        Assert.That(h.Segments[1].EndReason, Is.EqualTo(SegmentEndReason.Released));
+        Assert.That(Sec(h.Segments[1].EmittedAt), Is.LessThan(5.9));
     }
 
     [Test]

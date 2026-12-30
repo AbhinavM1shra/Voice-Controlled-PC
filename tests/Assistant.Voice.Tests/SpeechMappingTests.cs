@@ -192,7 +192,18 @@ public class SpeechMappingTests
     {
         var info = SpeechMapping.DecodeOf(Final(ToggleBold, Segment(shift: true)));
 
-        Assert.Equal(new DecodeInfo(7, 120, 42, true), info);
+        Assert.Equal((7, 120, 42, true, (string?)null), (info.UtteranceId, info.DecodeMs, info.Hotwords, info.ShiftHeld, info.Ignored));
+    }
+
+    [Fact]
+    public void Decode_info_carries_how_loud_the_speech_and_the_room_were()
+    {
+        var info = SpeechMapping.DecodeOf(Final(ToggleBold, Segment() with { SpeechLevelDbfs = -31.26f, NoiseFloorDbfs = -58.04f }));
+        Assert.Equal((-31.3f, -58f), (info.SpeechDbfs, info.NoiseDbfs));
+
+        var unmeasured = SpeechMapping.DecodeOf(Final(ToggleBold, Segment() with { SpeechLevelDbfs = -120f, NoiseFloorDbfs = float.NaN }));
+        Assert.Null(unmeasured.SpeechDbfs);
+        Assert.Null(unmeasured.NoiseDbfs);
     }
 
     [Fact]
@@ -214,4 +225,33 @@ public class SpeechMappingTests
     [InlineData(Mode.Ignore, RecognitionMode.Command)]
     public void Part_2_mode_to_the_partners_recognition_mode(Mode mode, RecognitionMode expected) =>
         Assert.Equal(expected, SpeechMapping.RecognitionModeOf(mode));
+
+    // ---- words the recogniser writes in two ----------------------------------------------------------------
+
+    [Theory]
+    [InlineData("What is the weather to day?", "What is the weather today?")]
+    [InlineData("To day", "Today")]
+    [InlineData("Will it rain to morrow", "Will it rain tomorrow")]
+    [InlineData("a note about to morrow's meeting", "a note about tomorrow's meeting")]
+    [InlineData("Set volume to fifty per cent.", "Set volume to fifty percent.")]
+    [InlineData("what is on to night", "what is on tonight")]
+    [InlineData("it changes from day to day", "it changes from day to day")]
+    [InlineData("switch to day view", "switch to day view")]
+    [InlineData("go to day three", "go to day three")]
+    [InlineData("switch to night mode", "switch to night mode")]
+    [InlineData("say it to, day after day", "say it to, day after day")]
+    public void Today_and_percent_are_one_word(string heard, string written)
+    {
+        var words = heard.Split(' ').Select((w, i) => new WordInfo(w, i * 100, i * 100 + 90, 0.9 - i * 0.01)).ToList();
+        var speech = new SpeechResult
+        {
+            TMs = 1, UtteranceId = 1, Text = heard, Confidence = 0.8, Words = words, Activation = ContractActivation.PushToTalk, EndReason = EndReason.KeyReleased,
+            Profile = Profile.Default, AudioMs = 1, LatencyMs = 0, Model = "test",
+        };
+        var joined = SplitWords.Join(speech);
+        Assert.Equal(written, joined.Text);
+        Assert.Equal(written.Split(' '), joined.Words.Select(w => w.W));
+        Assert.Equal((words[0].StartMs, words[^1].EndMs), (joined.Words[0].StartMs, joined.Words[^1].EndMs));
+        Assert.Equal(words.Min(w => w.Conf), joined.Words.Min(w => w.Conf));
+    }
 }

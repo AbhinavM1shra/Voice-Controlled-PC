@@ -24,6 +24,7 @@ public sealed class Run
         Config = File.Config with
         {
             Slm = File.Config.Slm with { Planner = PlannerVersion.V1, GoalAgent = true },
+            AskPerOrder = false, // most of these are about what the model makes of a whole sentence
             Routing = File.Config.Routing with { ModeFollowsFocus = true },
         },
     };
@@ -40,6 +41,9 @@ public sealed class Run
             Routing = Data.Config.Routing with { GoalsInTextFields = false },
         },
     };
+
+    /// <summary>The same, with a sentence of several orders left to it whole, which is not read order by order (29 Dec 2026).</summary>
+    public static readonly UnderstandData WholeSentences = PlannerOnly with { Config = PlannerOnly.Config with { MaxChainedCommands = 1 } };
 
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 

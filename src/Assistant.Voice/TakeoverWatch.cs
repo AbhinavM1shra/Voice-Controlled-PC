@@ -9,7 +9,13 @@ namespace Assistant.Voice;
 /// other tools (eye trackers, on-screen keyboards), which would otherwise stop every action they
 /// overlap with. Pure logic, fed by the hooks; thread-safe.
 /// </summary>
-public sealed class TakeoverWatch(int tolerancePixels)
+/// <param name="tolerancePixels">How far the mouse may drift while a move counts.</param>
+/// <param name="movesCount">
+/// Whether a move or the wheel counts now; null: whenever the watch is armed. 28 Dec 2026: while the words are only being
+/// worked out nothing can get in the mouse's way, yet every move of more than 10 pixels threw the command away, which looks
+/// as if it had never been heard. A click or a key counts then too: it can change the window the command is about.
+/// </param>
+public sealed class TakeoverWatch(int tolerancePixels, Func<bool>? movesCount = null)
 {
     private readonly Lock _lock = new();
     private int _armed;
@@ -17,7 +23,7 @@ public sealed class TakeoverWatch(int tolerancePixels)
     private long _dy;
     private bool _fired;
 
-    /// <summary>How far the mouse may drift (straight-line distance since arming) before it counts.</summary>
+    /// <summary>How far the mouse may drift (straight-line distance since moves began to count) before it is a takeover.</summary>
     public int TolerancePixels { get; } = Math.Max(1, tolerancePixels);
 
     /// <summary>True while at least one <see cref="Arm"/> is open.</summary>
@@ -25,7 +31,7 @@ public sealed class TakeoverWatch(int tolerancePixels)
 
     /// <summary>
     /// Raised at most once per arming, with what the user did ("mouse moved", "mouse clicked",
-    /// "key pressed"). Raised on the hook's thread: hand the work to another thread.
+    /// "mouse wheel turned", "key pressed"). Raised on the hook's thread: hand the work to another thread.
     /// </summary>
     public event Action<string>? TookOver;
 
@@ -48,10 +54,17 @@ public sealed class TakeoverWatch(int tolerancePixels)
     public void OnMouseMove(int dx, int dy, bool injected)
     {
         if (injected || !Armed) return;
+        var counts = movesCount?.Invoke() ?? true;
         string? why = null;
         lock (_lock)
         {
             if (_armed == 0 || _fired) return;
+            if (!counts)
+            {
+                _dx = 0; // the distance is taken from where the mouse is when moves begin to count
+                _dy = 0;
+                return;
+            }
             _dx += dx;
             _dy += dy;
             if (_dx * _dx + _dy * _dy > (long)TolerancePixels * TolerancePixels) why = Fire("mouse moved");
@@ -59,8 +72,14 @@ public sealed class TakeoverWatch(int tolerancePixels)
         if (why is not null) TookOver?.Invoke(why);
     }
 
-    /// <summary>A mouse button or the wheel.</summary>
+    /// <summary>A mouse button.</summary>
     public void OnMouseButton(bool injected) => OnInput(injected, "mouse clicked");
+
+    /// <summary>The wheel: like a move, it counts only while moves do.</summary>
+    public void OnMouseWheel(bool injected)
+    {
+        if (movesCount?.Invoke() ?? true) OnInput(injected, "mouse wheel turned");
+    }
 
     /// <summary>A key other than the talk key went down.</summary>
     public void OnKey(bool injected) => OnInput(injected, "key pressed");

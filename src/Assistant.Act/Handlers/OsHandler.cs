@@ -54,13 +54,6 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     /// </summary>
     protected virtual Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel) => Task.FromResult<PostCheck?>(null);
 
-    /// <summary>
-    /// Phase 4: one more try on the step's other path after a failed check
-    /// (API then UI, UI then keys). False: there is no other path, or it is not safe to try (some
-    /// of the text may have landed).
-    /// </summary>
-    protected virtual Task<bool> RetryAsync(ActContext context, CancellationToken cancel) => Task.FromResult(false);
-
     private async Task<ActOutcome> AfterCheckAsync(ActContext context, ActOutcome done, CancellationToken cancel)
     {
         PostCheck? check;
@@ -68,14 +61,7 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         if (check is null) return done;
         if (check.Passed) return done with { Verified = true };
         context.Note($"after-check failed: {check.Why}");
-        if (await RetryAsync(context, cancel).ConfigureAwait(false))
-        {
-            context.Note("tried once more on the other path");
-            using (context.Verifying()) check = await CheckAsync(context, cancel).ConfigureAwait(false);
-            if (check is null) return done;
-            if (check.Passed) return done with { Verified = true };
-            context.Note($"after-check failed again: {check.Why}");
-        }
+        if (check.Unsure) return done with { Verified = false };
         return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, check.Why), done.Method, verified: false) with { StateAfter = check.Why };
     }
 
@@ -112,6 +98,27 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
         var changed = await WaitForAsync(() => seen() || (picture = Platform.Watch?.ChangedSince(context.Intent.IntentId)) == true, Timings.ChangeWait, cancel).ConfigureAwait(false);
         if (picture is { } p) context.Note(p ? "the picture of the window changed" : "nothing changed in the window's picture");
         return changed;
+    }
+
+    /// <summary>
+    /// The window a click at the spot reaches, and this app's own bar when that lies over it (0: it does not). 28 Dec 2026: the
+    /// bar is at the top of the screen, where browsers have their tabs, and 9 clicks were refused because of it (20 to 23 Dec).
+    /// </summary>
+    protected (nint Under, nint Bar) WindowUnder(IPointer pointer, int x, int y)
+    {
+        var top = pointer.WindowAt(x, y);
+        if (top == 0 || top == Windows.Foreground() || Windows.ProcessIdOf(top) != Environment.ProcessId) return (top, 0);
+        using var through = pointer.LetThrough(top);
+        return through is null ? (top, 0) : (pointer.WindowAt(x, y), top);
+    }
+
+    /// <summary>The click, through the <paramref name="bar"/> when it lies over the spot: that stays out of the way until the app underneath has had time to take it.</summary>
+    protected async Task<bool> ClickAsync(IPointer pointer, int x, int y, nint bar, CancellationToken cancel)
+    {
+        using var through = bar == 0 ? null : pointer.LetThrough(bar);
+        if (!pointer.Click(x, y)) return false;
+        if (through is not null) await Task.Delay(Timings.ClickThrough, cancel).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>The focused element, or null if UI Automation cannot say right now.</summary>
@@ -169,10 +176,13 @@ public abstract class OsHandler(ActPlatform platform, bool preFlight = true) : I
     protected static string Percent(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 }
 
-/// <summary>Phase 4: an after-check's verdict and, when it failed, why in a few words ("the field does not show the text").</summary>
-public sealed record PostCheck(bool Passed, string Why)
+/// <summary>Phase 4: an after-check's verdict and, when it failed, why in a few words ("no new tab or window appeared").</summary>
+/// <param name="Unsure">28 Dec 2026: what was read may be wrong itself, so the step counts as done, with no change seen (verified false).</param>
+public sealed record PostCheck(bool Passed, string Why, bool Unsure = false)
 {
     public static readonly PostCheck Pass = new(true, "");
 
     public static PostCheck Fail(string why) => new(false, why);
+
+    public static PostCheck NotSeen(string why) => new(false, why, Unsure: true);
 }

@@ -252,6 +252,28 @@ public class BarFeedTests
         Assert.Null(BarFeed.OverlayHint(shown with { Say = null }));
     }
 
+    /// <summary>29 Dec 2026: "what's the volume" was read, and the bar said only that it had been.</summary>
+    [Theory]
+    [InlineData("volume", "60%", "The volume is 60%.")]
+    [InlineData("brightness", "40%", "The brightness is 40%.")]
+    [InlineData("mute", "on", "The sound is off.")]
+    [InlineData("mute", "off", "The sound is on.")]
+    [InlineData("dark_mode", "on", "Dark mode is on.")]
+    [InlineData("battery", "73%, charging", "The battery is at 73%, charging.")]
+    [InlineData("battery", "charging", "The battery is charging.")]
+    [InlineData("time", "7:42 AM", "It is 7:42 AM.")]
+    [InlineData("date", "Tuesday, 29 December 2026", "It is Tuesday, 29 December 2026.")]
+    [InlineData("media", "next", null)]
+    public async Task What_was_read_is_shown(string property, string value, string? shown)
+    {
+        using var rig = new Rig();
+        rig.Runner.Answer = _ => (ActionStatus.Done, null, new SayMessage(SayKeys.SystemValue, new JsonObject { ["property"] = property, ["value"] = value }));
+
+        await rig.Bus.Publish(Make(IntentKind.Command, IntentAction.SystemGet)).WaitAsync(Wait);
+
+        Assert.Equal(shown, rig.Bar().Hint?.Text);
+    }
+
     [Fact]
     public async Task A_6b_plan_asks_once_and_says_how_many_steps_follow()
     {
@@ -299,7 +321,7 @@ public class BarFeedTests
         await rig.Bus.Publish(Make(IntentKind.None, IntentAction.None, new JsonObject { ["heard"] = "open world", ["reason"] = "no_match" })).WaitAsync(Wait);
 
         Assert.DoesNotContain(rig.Events, e => e is PlanQueued);
-        Assert.Equal(new HintView(NoticeKind.Hint, "Heard “open world”. Say “type that” to type it."), rig.Bar().Hint);
+        Assert.Equal(new HintView(NoticeKind.Hint, "Heard “open world”, but that isn't a command I know. Say “type that” to type it."), rig.Bar().Hint);
     }
 
     [Fact]

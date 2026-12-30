@@ -32,7 +32,7 @@ public class ShortPlannerTests
             $"{s.Tool} {string.Join(' ', s.Args.Where(a => a.Key is not ("recipe" or "select_only")).Select(a => a.Value!.ToString()))}".Trim()));
     }
 
-    private sealed class Lines(params string[] answers) : ILanguageAssist
+    internal sealed class Lines(params string[] answers) : ILanguageAssist
     {
         private int _next;
         public List<SlmToolRequest> Requests { get; } = [];
@@ -113,13 +113,62 @@ public class ShortPlannerTests
     [InlineData("switch light mode on", "system_set dark_mode off")]
     [InlineData("switch night light on", "open night light > ui_toggle night light on")]
     [InlineData("read volume", "system_get volume")]
+    [InlineData("read battery", "system_get battery")] // what the model answers to "how much battery is left", though its page has no such thing
     [InlineData("calc 12*7", "open_app calculator > press_keys escape > type_text 12*7=")]
     [InlineData("calc programmer", "open_app calculator > press_keys alt+4")]
     [InlineData("new_folder reports", "press_keys ctrl+shift+n > type_text reports > press_keys enter")]
     [InlineData("rename draft > final", "ui_select draft > press_keys f2 > type_text final > press_keys enter")]
     [InlineData("copy this", "press_keys ctrl+c")]
     [InlineData("ask Which one?", "ask_user Which one?")]
+    // 29 Dec 2026: words that are no step on the page, for things that are. "refresh Gmail" used to be thrown away.
+    [InlineData("refresh Gmail", "press_keys f5")]
+    [InlineData("reload", "press_keys f5")]
+    [InlineData("undo", "press_keys ctrl+z")]
+    [InlineData("redo", "press_keys ctrl+y")]
+    [InlineData("save", "press_keys ctrl+s")]
+    [InlineData("print this page", "press_keys ctrl+p")]
+    [InlineData("paste", "press_keys ctrl+v")]
+    [InlineData("back", "press_keys alt+left")]
+    [InlineData("go back", "press_keys alt+left")]
+    [InlineData("go to the previous page", "press_keys alt+left")]
+    [InlineData("forward", "press_keys alt+right")]
+    [InlineData("go forward", "press_keys alt+right")]
+    [InlineData("zoom in", "press_keys ctrl+plus")]
+    [InlineData("zoom out", "press_keys ctrl+minus")]
+    [InlineData("pause the video", "system_set media play_pause")]
+    [InlineData("play", "system_set media play_pause")]
+    [InlineData("stop music", "system_set media play_pause")]
+    [InlineData("select all", "press_keys ctrl+a")]
+    [InlineData("select Second result", "click Second result")]
+    [InlineData("tick Remember me", "click Remember me")]
+    [InlineData("tap OK", "click OK")]
+    [InlineData("enter hello there", "type_text hello there")]
+    [InlineData("go to Gmail", "open_app Gmail")]
     public void Each_step_line_is_its_step_tool(string line, string steps) => Assert.Equal(steps, Steps(line));
+
+    [Theory]
+    [InlineData("minimize outlook", "close outlook", "window close outlook")]             // it was answered so on 28 Dec 2026
+    [InlineData("minimize", "close this window", "window close")]
+    [InlineData("maximize", "quit this", "window close")]
+    [InlineData("minimize outlook", "hide outlook", "window minimize outlook")]
+    [InlineData("restore", "exit full screen", "window restore")]                          // no word for closing the window
+    [InlineData("media next", "play the video", "system_set media play_pause")]
+    [InlineData("media previous", "resume the song", "system_set media play_pause")]
+    [InlineData("media next", "play the next song", "system_set media next")]
+    [InlineData("media previous", "play that one again", "system_set media previous")]
+    public void What_the_words_say_goes_before_a_near_miss(string answer, string heard, string steps) => Assert.Equal(steps, Steps(answer, heard));
+
+    /// <summary>"Close outlook" heard as "those outlook": only the app is named, so what should happen to it is a guess.</summary>
+    [Theory]
+    [InlineData("those outlook | 0.95", "close outlook", true)]
+    [InlineData("get rid of outlook | 0.95", "close outlook", false)]
+    [InlineData("put outlook out of sight | 0.95", "minimize outlook", false)]
+    public async Task A_window_step_nobody_asked_for_in_words_is_asked_about(string line, string answer, bool asks)
+    {
+        var intent = await Say(new Lines(answer), line, V2);
+        Assert.Equal(IntentKind.Command, intent.Kind);
+        Assert.Equal(asks, intent.Args[Assistant.Understand.Commands.CommandEngine.AskFirstArg]?.GetValue<bool>() ?? false);
+    }
 
     [Theory]
     [InlineData("none")]
@@ -338,6 +387,32 @@ public class ShortPlannerTests
         Assert.Equal(steps, string.Join(" > ", Planner.Read(read, out _)!.Select(s => $"{s.Tool} {string.Join(' ', s.Args.Select(a => a.Value!.ToString()))}")), ignoreCase: true);
     }
 
+    /// <summary>28 Dec 2026, asked on the laptop with these windows open: the current model's and the trained one's answers.</summary>
+    [Theory]
+    [InlineData("switch Google Chrome (Voice click test) on\nclick pricing", "switch to voice click test and click pricing", "open_app Google Chrome Voice click test > click pricing")]
+    [InlineData("switch Voice click test on\nclick pricing", "switch to voice click test and click pricing", "open_app Google Chrome Voice click test > click pricing")]
+    [InlineData("click Google Chrome (Voice click test)\nclick pricing", "switch to voice click test and click pricing", "open_app Google Chrome Voice click test > click pricing")]
+    [InlineData("open google chrome\nclick pricing", "switch to voice click test and click pricing", "open_app Google Chrome Voice click test > click pricing")]
+    [InlineData("switch Voice click test on\nclick file", "switch to voice menu test and click file", "open_app Windows PowerShell Voice menu test > click file")] // the other window
+    [InlineData("open windows powershell\nclick file", "switch to voice menu test and click file", "open_app Windows PowerShell Voice menu test > click file")]
+    [InlineData("switch Google Chrome (BBC News, hidden) on", "back to the headlines", "open_app Google Chrome BBC News")]                   // the model's reading
+    [InlineData("open google chrome", "open chrome", "open_app google chrome")]                                                            // no title said: any window of it
+    [InlineData("switch bluetooth on", "turn on bluetooth", "open bluetooth > ui_toggle bluetooth on")]
+    [InlineData("click Equals", "click equals", "click Equals")]
+    public void A_step_on_a_window_of_the_list_goes_to_that_window(string answer, string heard, string steps) =>
+        Assert.Equal(steps, OnScreen(answer, heard, With(new OpenWindow("Google Chrome", "BBC News") { Minimized = true }, new OpenWindow("Google Chrome", "Voice click test"), new OpenWindow("Windows PowerShell", "Voice menu test"))));
+
+    [Fact]
+    public void Another_window_of_the_app_in_front_is_gone_to()
+    {
+        var screen = With(new OpenWindow("Calculator", "Exchange rates"));
+        Assert.Equal("open_app Calculator Exchange rates", OnScreen("open calculator", "switch to the exchange rates", screen));
+        var steps = Planner.AimAtApps(Planner.Read(Short().Read("switch Exchange rates on\nclick clear", "switch to exchange rates and click clear", screen), out _)!, screen);
+        Assert.Equal(["Exchange rates", null], steps.Select(s => s.Text(OpenWindow.Arg)));
+        var bound = Planner.Bind(steps[0], screen, out _)!;
+        Assert.Equal((IntentAction.OpenApp, "Exchange rates"), (bound.Action, bound.Args[OpenWindow.Arg]?.GetValue<string>()));
+    }
+
     [Fact]
     public void Reopening_a_tab_where_there_are_none_or_opening_what_is_in_front_means_the_window_before()
     {
@@ -497,7 +572,7 @@ public class ShortPlannerTests
     [InlineData("no", SlmEscalation.ReasonNotACommand)] // a remark: nothing to say about it
     public async Task Nothing_whole_in_a_cut_off_answer_is_told_to_the_person(string remark, string reason)
     {
-        var intent = await Say(new Lines("") { Remark = remark, Cut = true }, "the screen is far too dark turn it up | 0.95", V2);
+        var intent = await Say(new Lines("") { Remark = remark, Cut = true }, "these colours hurt my eyes do something about them | 0.95", V2);
         Assert.Equal((IntentKind.None, reason), (intent.Kind, intent.Args["reason"]!.GetValue<string>()));
         if (reason == SlmEscalation.ReasonInvalid) Assert.Equal(SlmEscalation.RejectedKind.CutOff, intent.Args[SlmEscalation.RejectedKindArg]!.GetValue<string>());
     }

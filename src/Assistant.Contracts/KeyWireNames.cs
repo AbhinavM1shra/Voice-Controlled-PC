@@ -5,7 +5,7 @@ namespace Assistant.Contracts;
 /// the keys, shared by Part 2 (which hears them), Block 9 (risky keys), Block 10 (which presses
 /// them) and the bar (which shows them). Lowercase: ctrl, alt, shift, win, a..z, 0..9, f1..f12,
 /// enter, escape, tab, space, backspace, delete, insert, home, end, page_up, page_down, up,
-/// down, left, right. Modifiers come first, in <see cref="Modifiers"/> order.
+/// down, left, right, plus, minus, period, comma, slash, equals, print_screen. Modifiers come first, in <see cref="Modifiers"/> order.
 /// </summary>
 public static class KeyWireNames
 {
@@ -18,6 +18,14 @@ public static class KeyWireNames
         // 10 Dec 2026 (field run 14:12): system keys.
         "caps_lock", "volume_up", "volume_down", "volume_mute", "play_pause", "next_track", "previous_track",
         "brightness_up", "brightness_down",
+        // 29 Dec 2026: "zoom in" is Ctrl and plus. The keys of the number pad, which mean the same in every keyboard layout.
+        "plus", "minus",
+        // The same day: YouTube plays faster with Shift and the full stop, and VS Code comments a line out with Ctrl and the slash.
+        "period", "comma", "slash",
+        // And the key of "=" and "+": Excel adds up with Alt and it, and Word writes superscript with Ctrl, Shift and it. The number pad's plus does neither.
+        "equals",
+        // With the Windows key: the whole screen, on the clipboard and in Pictures\Screenshots, with nothing to choose.
+        "print_screen",
     };
 
     /// <summary>A wire name this contract knows.</summary>
@@ -46,6 +54,11 @@ public static class KeyWireNames
         "brightness_up" => "Brightness Up",
         "brightness_down" => "Brightness Down",
         "backspace" => "Backspace",
+        "period" => ".",
+        "comma" => ",",
+        "slash" => "/",
+        "equals" => "=",
+        "print_screen" => "Print Screen",
         _ when key.Length == 1 => key.ToUpperInvariant(),
         _ when key.Length is 2 or 3 && key[0] == 'f' && char.IsDigit(key[1]) => key.ToUpperInvariant(),
         _ => char.ToUpperInvariant(key[0]) + key[1..],

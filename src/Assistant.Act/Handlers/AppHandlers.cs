@@ -10,8 +10,9 @@ namespace Assistant.Act.Handlers;
 /// <param name="Launch">What the shell starts.</param>
 /// <param name="Aliases">args.app values that mean this app (lowercase, single spaces).</param>
 /// <param name="Arguments">Command-line arguments for <paramref name="Launch"/> ("" for none).</param>
+/// <param name="IsFolder">A folder: any new window of File Explorer is it, whatever its title.</param>
 public sealed record AppEntry(
-    string Name, string Launch, IReadOnlyList<string> Aliases, IReadOnlyList<string> Processes, Func<TopWindow, bool> Owns, string Arguments = "");
+    string Name, string Launch, IReadOnlyList<string> Aliases, IReadOnlyList<string> Processes, Func<TopWindow, bool> Owns, string Arguments = "", bool IsFolder = false);
 
 /// <summary>The apps open_app knows. Others: app_not_found.</summary>
 public static class AppTable
@@ -24,13 +25,60 @@ public static class AppTable
             w => Is(w, "winword") && w.ClassName == "OpusApp", Arguments: "/w"),
         new("Edge", "msedge.exe", ["edge", "microsoft edge", "msedge"], ["msedge"],
             w => Is(w, "msedge") && w.ClassName == "Chrome_WidgetWin_1"),
-        // explorer.exe also owns the taskbar and desktop; only its folder windows count.
-        new("File Explorer", "explorer.exe", ["explorer", "file explorer", "windows explorer"], ["explorer"],
-            w => Is(w, "explorer") && w.ClassName == "CabinetWClass"),
+        new("File Explorer", "explorer.exe", ["explorer", "file explorer", "windows explorer"], ["explorer"], IsFolderWindow),
         // Settings is a packaged app: its window belongs to ApplicationFrameHost.
         new("Settings", "ms-settings:", ["settings", "windows settings"], ["systemsettings"],
             w => Is(w, "systemsettings") || (Is(w, "applicationframehost") && w.Title == "Settings")),
     ];
+
+    /// <summary>
+    /// 29 Dec 2026: the folders everybody has, by their own names in the shell, as they may lie in OneDrive. "Open downloads"
+    /// and "my pictures" were apps that are not there. An installed app of the same name goes first.
+    /// </summary>
+    public static IReadOnlyList<AppEntry> Folders { get; } =
+    [
+        Folder("Downloads", "shell:Downloads", "download folder"),
+        Folder("Documents", "shell:Personal", "document folder"),
+        Folder("Pictures", "shell:My Pictures", "picture folder", "images folder"),
+        Folder("Screenshots", "shell:Screenshots", "screenshot folder"),
+        Folder("Music", "shell:My Music"),
+        Folder("Videos", "shell:My Video", "video folder"),
+        Folder("Desktop", "shell:Desktop"),
+        Folder("Recycle Bin", "shell:RecycleBinFolder", "trash"),
+        Folder("This PC", "shell:MyComputerFolder", "my computer", "my pc", "this computer"),
+    ];
+
+    /// <summary>
+    /// 29 Dec 2026: parts of Windows that are in no list of apps. "Open device manager" was asked about as "open task manager".
+    /// </summary>
+    public static IReadOnlyList<AppEntry> Tools { get; } =
+    [
+        new("Device Manager", "devmgmt.msc", ["device manager"], ["mmc"], w => Is(w, "mmc") && w.Title == "Device Manager"),
+        new("Disk Management", "diskmgmt.msc", ["disk management"], ["mmc"], w => Is(w, "mmc") && w.Title == "Disk Management"),
+    ];
+
+    public static AppEntry? FindTool(string? name) => name is null ? null : Tools.FirstOrDefault(t => t.Aliases.Contains(Simplify(name)));
+
+    /// <summary>The folder a name means: "downloads", "my downloads", "the downloads folder".</summary>
+    public static AppEntry? FindFolder(string? name)
+    {
+        if (name is null) return null;
+        var words = Simplify(name);
+        while (true)
+        {
+            var bare = words.EndsWith(" folder", StringComparison.Ordinal) ? words[..^" folder".Length] : words;
+            if (Folders.FirstOrDefault(f => f.Aliases.Contains(words) || f.Aliases.Contains(bare)) is { } folder) return folder;
+            if (new[] { "the ", "my " }.FirstOrDefault(s => words.StartsWith(s, StringComparison.Ordinal)) is not { } start) return null;
+            words = words[start.Length..];
+        }
+    }
+
+    /// <summary>Its window is one of File Explorer called "Downloads", "Downloads - File Explorer" or "Downloads and 2 more tabs - File Explorer".</summary>
+    private static AppEntry Folder(string name, string place, params string[] others) =>
+        new(name, place, [name.ToLowerInvariant(), .. others], ["explorer"], w => IsFolderWindow(w) && (w.Title == name || w.Title.StartsWith(name + " ", StringComparison.OrdinalIgnoreCase)), IsFolder: true);
+
+    /// <summary>explorer.exe also owns the taskbar and the desktop.</summary>
+    internal static bool IsFolderWindow(TopWindow window) => Is(window, "explorer") && window.ClassName == "CabinetWClass";
 
     public static AppEntry? Find(string? app) => app is null ? null : Entries.FirstOrDefault(e => e.Aliases.Contains(Simplify(app)));
 
@@ -87,12 +135,11 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var app = context.Arg("app") ?? "";
-        if (AppTable.Find(app) is not { } entry)
-        {
-            return _installed.Find(app) is { } other
-                ? await OpenInstalledAsync(context, other, cancel).ConfigureAwait(false)
-                : ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app));
-        }
+        // One window, by its title: there is nothing to start when it is gone.
+        if (context.Arg(OpenWindow.Arg) is not null) return await new SwitchAppHandler(Platform, _installed).ExecuteAsync(context, cancel).ConfigureAwait(false);
+        var known = AppTable.Find(app);
+        if (known is null && _installed.Find(app) is { } other) return await OpenInstalledAsync(context, other, cancel).ConfigureAwait(false);
+        if ((known ?? AppTable.FindFolder(app) ?? AppTable.FindTool(app)) is not { } entry) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, app));
 
         var windows = Windows.TopLevelWindows();
         if (windows.FirstOrDefault(entry.Owns) is { } existing)
@@ -115,9 +162,13 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
         TopWindow? opened;
         using (context.Verifying())
         {
-            opened = await Waits.UntilAsync(
-                () => Windows.TopLevelWindows().FirstOrDefault(w => entry.Owns(w) && !before.Contains(w.Handle)),
-                Timings.OpenWait, Timings.Poll, cancel).ConfigureAwait(false);
+            opened = await Waits.UntilAsync(() =>
+            {
+                var now = Windows.TopLevelWindows();
+                // A folder may open as a tab of a window that was there, and Windows may call it something else.
+                return entry.IsFolder ? now.FirstOrDefault(entry.Owns) ?? now.FirstOrDefault(w => AppTable.IsFolderWindow(w) && !before.Contains(w.Handle))
+                    : now.FirstOrDefault(w => entry.Owns(w) && !before.Contains(w.Handle));
+            }, Timings.OpenWait, Timings.Poll, cancel).ConfigureAwait(false);
         }
         if (opened is null)
         {
@@ -211,6 +262,9 @@ public sealed class OpenAppHandler(ActPlatform platform, InstalledApps? installe
 /// </summary>
 public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? installed = null) : OsHandler(platform, preFlight: false)
 {
+    /// <summary>args.or_open true (29 Dec 2026): "switch to spotify", which has no window, opens it. A plan that switches to an app to close it says nothing of this.</summary>
+    public const string OrOpenArg = "or_open";
+
     private readonly InstalledApps _installed = installed ?? InstalledApps.None;
 
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
@@ -218,11 +272,21 @@ public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? instal
         var app = context.Arg("app") ?? context.Intent.Target?.App ?? "";
         var all = Windows.TopLevelWindows();
         var (window, name) = FindWindow(all, app, _installed);
+        if (Titled(all, context, app, _installed) is { } titled) window = titled;
+        // That window is gone or shows something else, and the app has others: which of them is not known.
+        else if (context.Arg(OpenWindow.Arg) is not null && window is not null && all.Count(w => !IsShell(w) && w.ProcessName == window.ProcessName) > 1) window = null;
         // A packaged app is found by the process inside its frame.
         if (window is null && app.Length > 0) window = AppFrames.Find(all, app, AppFrames.ChildProcesses);
+        if (window is null && OrOpens(context.Intent) && context.Arg(OpenWindow.Arg) is null)
+        {
+            context.Note($"{name} has no window: opening it");
+            return await new OpenAppHandler(Platform, _installed).ExecuteAsync(context, cancel).ConfigureAwait(false);
+        }
         if (window is null) return ActOutcome.Failed(ActionErrors.AppNotFound, Say.App(SayKeys.FailedAppNotFound, name));
         return await SwitchToAsync(context, window, name, cancel).ConfigureAwait(false);
     }
+
+    public static bool OrOpens(Intent intent) => intent.Args[OrOpenArg] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<bool>(out var opens) && opens;
 
     /// <summary>
     /// The app's top-level window (app table, else process name, else title) and what to call the
@@ -232,7 +296,25 @@ public sealed class SwitchAppHandler(ActPlatform platform, InstalledApps? instal
     {
         if (AppTable.Find(app) is { } entry) return (windows.FirstOrDefault(entry.Owns), entry.Name);
         if (installed?.Find(app) is { } known) return (ByName(windows, known.Name) ?? ByName(windows, app), known.Name);
+        if ((AppTable.FindFolder(app) ?? AppTable.FindTool(app)) is { } folder) return (windows.FirstOrDefault(folder.Owns), folder.Name);
         return (ByName(windows, app), app);
+    }
+
+    /// <summary>
+    /// 28 Dec 2026: the window of args.window, a title as the snapshot gives it (cut at 40 characters, without the app's
+    /// name), before others one of the app itself. Null: none was given, or no window has that title any more.
+    /// </summary>
+    internal static TopWindow? Titled(IReadOnlyList<TopWindow> windows, ActContext context, string app, InstalledApps installed)
+    {
+        if (context.Arg(OpenWindow.Arg)?.TrimEnd('…') is not { Length: > 0 } title) return null;
+        var process = FindWindow(windows, app, installed).Window?.ProcessName;
+        var open = windows.Where(w => !IsShell(w)).OrderBy(w => w.ProcessName == process ? 0 : 1).ToList(); // else in the order of their use
+        return open.FirstOrDefault(w => w.Title.TrimStart().StartsWith(title, StringComparison.OrdinalIgnoreCase))
+            ?? open.FirstOrDefault(w => w.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
+            // "(1) Inbox" is "(2) Inbox" by now.
+            ?? (Letters(title) is { Length: > 0 } letters && open.Where(w => Letters(w.Title).StartsWith(letters, StringComparison.Ordinal)).ToList() is [var one] ? one : null);
+
+        static string Letters(string text) => string.Concat(text.Where(char.IsLetter)).ToLowerInvariant();
     }
 
     public async Task<ActOutcome> SwitchToAsync(ActContext context, TopWindow window, string name, CancellationToken cancel)

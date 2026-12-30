@@ -305,6 +305,29 @@ public class RecognitionTests
     }
 
     [Test]
+    public async Task TheEarlyTextIsToldBeforeTheUtteranceEnds()
+    {
+        var a = TestSpeech.Segment(seconds: 1.3);
+        var heard = new List<(long Id, string Text)>();
+        var told = new TaskCompletionSource();
+        var channel = Channel.CreateUnbounded<SpeechEvent>();
+        await using var host = new RecognitionHost(channel.Reader, new FakeFinal(), null, null,
+            new RecognitionOptions { PartialInterval = TimeSpan.Zero, UseAudioClock = true },
+            heardEarly: (id, text) =>
+            {
+                heard.Add((id, text));
+                told.TrySetResult();
+            });
+        host.Start();
+        foreach (var e in Utterance(a).ToList()[..^1]) channel.Writer.TryWrite(e);
+        channel.Writer.TryWrite(new UtterancePausing(a.EmittedAt, a));
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10)); // the utterance is still open
+        channel.Writer.Complete();
+
+        Assert.That(heard, Is.EqualTo(new[] { (a.Id, "utterance of 1.30 s") }));
+    }
+
+    [Test]
     public async Task AnEarlyDecodeOfOtherAudioIsThrownAway()
     {
         var a = TestSpeech.Segment(seconds: 1.3);

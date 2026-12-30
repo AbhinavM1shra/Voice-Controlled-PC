@@ -42,6 +42,37 @@ public class ControlMatcherTests
 
     private static readonly LevenshteinControlMatcher WithSound = new(partialNameFactor: 0.72, phoneticScore: 0.85);
 
+    /// <summary>29 Dec 2026: "click decrease font size" pressed "Increase Font Size", the only one there: 16 letters of 18 are the same.</summary>
+    [Theory]
+    [InlineData("decrease font size", "Increase Font Size")]
+    [InlineData("unsubscribe", "Subscribe")]
+    [InlineData("select all", "Deselect all")]
+    [InlineData("mark as read", "Mark as unread")]
+    [InlineData("turn off captions", "Turn on captions")]
+    [InlineData("restart now", "Start now")]
+    [InlineData("page two", "Page 3")]
+    [InlineData("budget 2025", "budget 2026.xlsx")]
+    [InlineData("chapter four", "Chapter 14")]
+    public void A_name_that_means_the_contrary_or_has_another_number_is_no_match(string spoken, string name)
+    {
+        ControlInfo[] controls = [new("c1", name, "Button", "", [0, 0, 10, 10], [ControlPattern.Invoke], true)];
+        Assert.True(WithSound.Rank(spoken, controls)[0].Score < 0.6, $"{WithSound.Rank(spoken, controls)[0].Score}");
+    }
+
+    [Theory]
+    [InlineData("decrease font size", "Decrease Font Size")]
+    [InlineData("budget twenty twenty six", "budget 2026")]
+    [InlineData("budget 2026", "budget 2026.xlsx")]
+    [InlineData("mark as red", "Mark as read")]
+    [InlineData("unsubscribed", "Unsubscribe")]
+    [InlineData("inbox", "Inbox 3 unread")]
+    [InlineData("item two", "Item 2 of 5")]
+    public void Its_own_name_still_is_one(string spoken, string name)
+    {
+        ControlInfo[] controls = [new("c1", name, "Button", "", [0, 0, 10, 10], [ControlPattern.Invoke], true)];
+        Assert.True(WithSound.Rank(spoken, controls)[0].Score >= 0.72, $"{WithSound.Rank(spoken, controls)[0].Score}");
+    }
+
     [Fact]
     public void A_sound_alike_finds_the_control()
     {
@@ -73,6 +104,17 @@ public class ControlMatcherTests
         var ranked = Matcher.Rank("page one content", FakeScreenModel.Word(1, 0).Controls);
         Assert.Equal("c3", ranked[0].Control.Id); // "Page 1 content"
         Assert.Equal(1.0, ranked[0].Score);
+    }
+
+    [Theory]
+    [InlineData("privacy and security", "Privacy & security")]
+    [InlineData("Privacy security", "Privacy & security")]
+    [InlineData("q and a", "Q&A")]
+    [InlineData("file", "&File")] // the key to press, not a word
+    public void An_ampersand_is_said_as_and_or_not_at_all(string spoken, string name)
+    {
+        var control = FakeScreenModel.Word(1, 0).Controls[0] with { Name = name, Enabled = true };
+        Assert.Equal(1.0, Matcher.Rank(spoken, [control])[0].Score);
     }
 
     [Fact]

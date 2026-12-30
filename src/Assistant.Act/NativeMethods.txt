@@ -26,3 +26,4 @@ GetAncestor
 GetWindowRect
 GetGUIThreadInfo
 MapVirtualKey
+LockWorkStation

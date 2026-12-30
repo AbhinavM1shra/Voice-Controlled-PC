@@ -82,6 +82,12 @@ public sealed class CloseWindowHandler(ActPlatform platform) : OsHandler(platfor
         if (failure is not null) return failure;
         var handle = element!.WindowHandle is not 0 and var h ? h : Windows.Foreground();
         var processId = Windows.ProcessIdOf(handle);
+        // 28 Dec 2026: closing the desktop is asking Windows to shut the computer down.
+        if (TextInsertion.IsShell(handle, Windows.ProcessName(processId), Windows.ClassName(handle), ""))
+        {
+            context.Note("close_window: only the desktop or the taskbar is in front");
+            return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, "a window to close"));
+        }
         var app = AppLabel(context, handle);
         if (IsTheDialogTheLastCloseOpened(context, element, handle))
         {

@@ -41,7 +41,8 @@ public static class BlockLines
                 break;
             case IntentKind.Command:
                 lines.Add($"  Block 6   no grammar match");
-                lines.Add($"  Block 6b  the model picked {Describe(intent)} in {Arg(intent, "slm_latency_ms")} ms, confidence {Num(intent.Confidence)}");
+                if (intent.Args["as_said"] is not null) lines.Add($"  Block 6b  not asked: read from the words, {Describe(intent)}, confidence {Num(intent.Confidence)}");
+                else lines.Add($"  Block 6b  the model picked {Describe(intent)} in {Arg(intent, "slm_latency_ms")} ms, confidence {Num(intent.Confidence)}");
                 break;
             case IntentKind.Clarify:
                 lines.Add($"  Block 6b  the model asks: {Arg(intent, "question")}");

@@ -35,6 +35,10 @@ const string Usage = """
       --models <dir>     the models folder (default: models/ at the top of the repo)
       --no-act           stop after Part 2: show the intent, do nothing
       --wav <file>       replay a 16 kHz WAV file instead of the microphone, then exit (for tests)
+      --wav-held <file>  the same, heard as if the talk key were held from start to end
+      --hear-files       for tests: the app as in use, but instead of the microphone it hears the files
+                         given here with hold, hear and rest. It ends, with exit code 3, as soon as
+                         somebody touches the mouse or the keyboard
       --log <file>|none  the utterance log (default logs/voice-log.jsonl): ids, routes,
                          confidences, timings and lengths; no words
       --log-words        development only: also write the words heard to that log
@@ -62,7 +66,8 @@ const string Usage = """
       --mic-mode <m>     Windows mic processing: speech (default), communications (Voice Clarity and
                          OEM voice isolation, e.g. Lenovo "Only My Voice"), default or raw
       --takeover-px <n>  while what you said is being done, moving the mouse more than n pixels,
-                         clicking or typing stops it (default 10; 0: off)
+                         clicking or typing stops it (default 100; 0: off). While it is still
+                         being worked out, only a click or a key does
       --no-early-decode  decode only after the end-of-speech pause (by default decoding starts during it)
       --speak            read the answers to questions aloud (also chat.speak: true in understand.yaml)
 
@@ -75,6 +80,9 @@ const string Usage = """
       vocabulary        your own words; also: add Raunak = rownak, remove, import and export (.hexwords files)
       chat [clear]      questions and answers kept for follow-ups; clear: forget them
       ocr [x2]          read the text of the app window behind this console with OCR (x2: enlarge first)
+      hold <file>       with --hear-files: hear a 16 kHz WAV file with the talk key held ("hear <file>":
+                         without it, for hands-free)
+      rest [seconds]    with --hear-files: wait until nothing is heard, worked out or done any more
     Closing the bar (its X button) quits too.
     """;
 
@@ -128,6 +136,7 @@ var insertion = new Assistant.Act.Platform.TextInsertion(new Win32Clipboard())
     CheckTarget = dictation.CheckTarget,
     ReturnToApp = dictation.ReturnToApp,
 };
+VoiceSession? hearing = null; // set below: a question does not run out while its answer is being said
 using var executor = new Executor(new SafetyGate(safety),
     HandlerSet.Create(windows.Platform with
     {
@@ -135,7 +144,7 @@ using var executor = new Executor(new SafetyGate(safety),
         // 23 Dec 2026: the click goes to the control that was seen; a small picture says whether it did anything.
         SameNamed = data.Config.Act.SameNamed, Watch = data.Config.Act.CheckPicture ? windows.Platform.Watch : null,
     }, apps.Apps, capabilities), screen, clock,
-    new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3) });
+    new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3), Answering = () => hearing?.IsHearing == true });
 // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
 using var bus = new IntentBus(executor, clock);
 // Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
@@ -164,7 +173,15 @@ try
         ModelsDir = options.ModelsDir,
         HandsFree = options.HandsFree,
         WavPath = options.WavPath,
+        WavHoldsKey = options.WavHoldsKey,
+        HearFiles = options.HearFiles,
         TalkKey = options.TalkKey,
+        // 28 Dec 2026: a pause to think no longer cuts a command in two while the talk key is held, and seldom does hands-free.
+        HeldCommandPause = TimeSpan.FromMilliseconds(data.Config.HeldCommandPauseMs),
+        HandsFreeCommandPause = TimeSpan.FromMilliseconds(data.Config.HandsFreeCommandPauseMs),
+        UnfinishedCommandPause = TimeSpan.FromMilliseconds(data.Config.UnfinishedCommandPauseMs),
+        IsWholeCommand = (text, talkKeyHeld) => VoiceSession.IsWholeCommand(text, data.Commands, talkKeyHeld),
+        IsUnfinishedCommand = text => VoiceSession.IsUnfinishedCommand(text, data.Commands),
         LiveCaptions = options.LiveCaptions,
         EarlyDecode = options.EarlyDecode,
         DecodeWhileSpeaking = data.Config.Dictation.DecodeWhileSpeaking,
@@ -203,8 +220,16 @@ catch (Exception e) when (e is FileNotFoundException or InvalidDataException or 
 var feed = options.Bar && options.WavPath is null ? new BarFeed(speech.Clock) : null;
 await using var session = new VoiceSession(options, data, pipeline, screen, bus, windows, speech, clock, feed, ownConsole, ocr,
     new Assistant.Perception.MarkedCapture());
+hearing = session;
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var exitCode = 0;
+session.HandsOffEnded += what =>
+{
+    session.Print($"  (somebody is at the computer, {what}: the test ends)");
+    exitCode = 3;
+    quit.TrySetResult();
+};
 FeedbackBar? bar = null;
 if (feed is not null)
 {
@@ -239,7 +264,7 @@ using var quietAudio = options.WavPath is not null || QuietAudioWhileSpeaking.Is
     : new QuietAudioWhileSpeaking(dictation, new WindowsQuietPlatform(), QuietAudioWhileSpeaking.DefaultJournal, why => session.Print($"  (other apps' sound: {why})"));
 if (quietAudio is not null) speech.OnEvent += quietAudio.On;
 foreach (var note in speech.Notes) Console.WriteLine($"  {note}");
-Console.WriteLine($"  Never acted on: {session.GuardedConsole} (the window this console runs in, found at start-up)");
+Console.WriteLine($"  Runs in: {session.GuardedConsole}. That window is never closed, and nothing is typed into its terminal");
 Console.WriteLine($"  Block 12 app index: {apps.Count} installed apps ({apps.Count - apps.FromAppsFolder} Start-menu shortcuts, " +
     $"{apps.FromAppsFolder} more from the Apps folder; {apps.ScanMs} ms), {apps.DisplayNames.Count} names as hotwords. Type apps <name> to look one up");
 // Block 6b: say whether the model answers (a test question), start it if nothing answers, and say
@@ -334,6 +359,20 @@ while (!quit.Task.IsCompleted)
             case "apps":
                 foreach (var appLine in AppLookup.Describe(apps, arg)) session.Print(appLine);
                 break;
+            case "hold" or "hear" when options.HearFiles:
+                try
+                {
+                    await UntilQuit(speech.HearAsync(arg.Trim('"'), holdTalkKey: command == "hold"));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException)
+                {
+                    session.Print($"  ! {command}: {e.Message}");
+                }
+                break;
+            case "rest" when options.HearFiles:
+                var rest = session.RestAsync(TimeSpan.FromSeconds(int.TryParse(arg, out var seconds) && seconds > 0 ? seconds : 60));
+                if (await UntilQuit(rest)) session.Print(await rest);
+                break;
             case "hands-free":
                 speech.SetHandsFree(arg != "off");
                 session.Print(arg != "off" ? "  (hands-free on)" : $"  (hands-free off: hold {speech.TalkKeyName})");
@@ -345,7 +384,15 @@ while (!quit.Task.IsCompleted)
     }
 }
 quit.TrySetResult();
-return 0;
+return exitCode;
+
+// Waits for it, but not beyond the end of this console. False: that came first.
+async Task<bool> UntilQuit(Task work)
+{
+    if (await Task.WhenAny(work, quit.Task) != work) return false;
+    await work; // says what went wrong
+    return true;
+}
 
 // Block 6b at start-up: a test question if the model answers; else the server started here (it
 // stops with this console), unless --no-slm-start, a replayed file, or nothing local to start.

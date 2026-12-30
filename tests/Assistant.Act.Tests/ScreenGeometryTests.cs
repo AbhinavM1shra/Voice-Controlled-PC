@@ -49,6 +49,17 @@ public class ScreenGeometryTests
     }
 
     [Fact]
+    public void Only_the_parts_of_a_window_that_show_are_covered()
+    {
+        // 28 Dec 2026: the bar's window is much bigger than the bar. Here it hangs over the top of the area.
+        IReadOnlyList<int> bar = [50, 0, 300, 60];
+        Assert.Equal([[110, 30, 180, 12], [110, 42, 180, 12], [110, 54, 180, 6]], ScreenRect.Strips([0, 30, 400, 300], [bar], (x, _) => x is >= 110 and < 290, 12));
+        Assert.Equal([[50, 30, 60, 12], [290, 30, 60, 12]], ScreenRect.Strips([0, 30, 400, 12], [bar], (x, _) => x is < 110 or >= 290, 12)); // clear in the middle
+        Assert.Empty(ScreenRect.Strips([0, 30, 400, 300], [bar], (_, _) => false, 12));
+        Assert.Empty(ScreenRect.Strips([0, 60, 400, 300], [bar], (_, _) => true, 12)); // below it
+    }
+
+    [Fact]
     public void Badges_grow_with_the_monitors_scale_and_the_number_of_digits()
     {
         Assert.Equal((16, 18), NumberBadges.Size(7, 1.0));

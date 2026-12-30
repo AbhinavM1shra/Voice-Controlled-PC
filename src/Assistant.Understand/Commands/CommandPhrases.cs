@@ -13,6 +13,17 @@ namespace Assistant.Understand.Commands;
 /// </summary>
 public static class CommandPhrases
 {
+    /// <summary>
+    /// 29 Dec 2026: what long commands are made of and commands.yaml does not have, and names that were misheard in them. "Search for"
+    /// was heard as "such for", "lofi" as "loafy".
+    /// </summary>
+    public static IReadOnlyList<string> AlsoSaid { get; } =
+    [
+        "search for", "and search for", "then search for", "go to YouTube", "search YouTube for", "and type", "and play", "then play", "and press enter", "and open", "and close", "and go to", "in a new tab", "open a new tab", "on YouTube",
+        "the first video", "the second video", "the first result", "the first link", "play some", "lofi", "lofi music", "lofi beats", "lofi hip hop", "full screen", "sort by price", "night light", "Gmail", "WhatsApp", "open WhatsApp", "Notepad", "open Notepad",
+        "Netflix", "Spotify", "Amazon", "Wikipedia", "GitHub", "write an email to", "send a message to", "reply saying",
+    ];
+
     public static IReadOnlyList<string> Hotwords(CommandCatalog catalog, Mode mode)
     {
         var routerMode = mode switch
@@ -25,7 +36,7 @@ public static class CommandPhrases
         var phrases = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         // Short forms ("click that") are not commands while dictating, so not hotwords then either.
-        foreach (var pattern in catalog.LiveIn(routerMode).Where(c => mode != Mode.Dictation || !c.CommandModeOnly).SelectMany(c => c.Patterns))
+        foreach (var pattern in catalog.LiveIn(routerMode).Where(c => !c.Hidden && (mode != Mode.Dictation || !c.CommandModeOnly)).SelectMany(c => c.Patterns))
         {
             foreach (var run in new[] { pattern.Prefix, pattern.Suffix })
             {
@@ -38,6 +49,7 @@ public static class CommandPhrases
                 }
             }
         }
+        if (mode == Mode.Command) phrases.AddRange(AlsoSaid.Where(p => seen.Add(p)));
         return phrases;
     }
 }

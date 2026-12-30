@@ -285,6 +285,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
     /// </summary>
     private List<SlmToolCall> OnScreen(IReadOnlyList<SlmToolCall> calls, ScreenSnapshot? screen, string heard)
     {
+        calls = AtWindows(calls, screen, heard);
         var saysTab = TextNorm.Parts(TextNorm.Simplify(heard)).Any(w => w is "tab" or "tabs");
         // "bring back what i was working on" in Calculator answered "reopen the closed tab": a window without tabs has none to reopen.
         if (!saysTab && calls.Count == 1 && Pressed(calls[0], "ctrl+shift+t") && screen is { OpenWindows.Count: > 1 } && screen.Controls.Count > 0
@@ -298,7 +299,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         var listed = screen is null || !screen.FocusedApp.Name.Equals("File Explorer", StringComparison.OrdinalIgnoreCase) ? []
             : screen.Controls.Where(c => c.ControlType is "ListItem" or "TreeItem").Select(c => TextNorm.Simplify(c.Name)).ToList();
         // The same words answered "open calculator" with Calculator in front: opening what is in front already, and was not named, does nothing.
-        if (calls.Count == 1 && calls[0].Name == SlmPlanner.OpenApp && screen is { OpenWindows.Count: > 1 } && LastNamed(heard) is null
+        if (calls.Count == 1 && calls[0].Name == SlmPlanner.OpenApp && calls[0].Arguments?[OpenWindow.Arg] is null && screen is { OpenWindows.Count: > 1 } && LastNamed(heard) is null
             && TextNorm.Simplify(calls[0].Arguments?["app"]?.GetValue<string>() ?? "") is { Length: > 0 } opens && opens == TextNorm.Simplify(screen.FocusedApp.Name)
             && !TextNorm.Simplify(heard).Contains(opens, StringComparison.Ordinal))
         {
@@ -346,6 +347,39 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
             result.Add(call);
         }
         return result;
+    }
+
+    /// <summary>
+    /// 28 Dec 2026: "switch to voice click test and click pricing" was answered "switch Google Chrome (Voice click test) on",
+    /// a setting, or "click Voice click test". A step on a line of the window list, or on a title, goes to that window; and
+    /// where the words name a window by its title, it is that one and not another of the same app.
+    /// </summary>
+    private IReadOnlyList<SlmToolCall> AtWindows(IReadOnlyList<SlmToolCall> calls, ScreenSnapshot? screen, string heard)
+    {
+        if (screen?.OpenWindows is not { Count: > 1 }) return calls;
+        var named = WindowTitles.NamedIn(heard, screen);
+        var result = new List<SlmToolCall>();
+        for (var i = 0; i < calls.Count; i++)
+        {
+            var call = calls[i];
+            // "switch X on" was read as the page of X in Settings, and the switch on it.
+            var page = call.Name == SlmPlanner.Open && i + 1 < calls.Count && calls[i + 1].Name == SlmPlanner.UiToggle;
+            var said = page ? Text(calls[i + 1], "target") : call.Name == SlmPlanner.UiToggle ? Text(call, "target") : call.Name == SlmPlanner.Click ? Text(call, "name") : call.Name == SlmPlanner.OpenApp ? Text(call, "app") : null;
+            var window = said is null ? null : WindowTitles.Listed(said, screen);
+            if (window is null && call.Name == SlmPlanner.OpenApp && named is not null && said is not null && Same(named.App, said)) window = named;
+            if (window is null || call.Name != SlmPlanner.OpenApp && (settings.Find(said!) is not null || screen.Controls.Any(c => Same(c.Name, said!))))
+            {
+                result.Add(call);
+                continue;
+            }
+            if (named is not null && !WindowTitles.Names(heard, window)) window = named;
+            SlmRepairs.Hit("short planner: a window of the list, by its title");
+            result.Add(Step(SlmPlanner.OpenApp, ("app", window.App), (OpenWindow.Arg, window.Title)));
+            if (page) i++;
+        }
+        return result;
+
+        static string? Text(SlmToolCall call, string arg) => call.Arguments?[arg] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
     }
 
     /// <summary>File Explorer itself, or a folder of theirs (documents, downloads).</summary>
@@ -475,7 +509,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
         var kept = new List<SlmToolCall>();
         foreach (var call in calls)
         {
-            if (call.Name is SlmPlanner.OpenApp or SlmPlanner.SwitchApp
+            if (call.Name is SlmPlanner.OpenApp or SlmPlanner.SwitchApp && !(call.Arguments?[OpenWindow.Arg]?.GetValue<string>() is { } title && WindowTitles.Names(heard, new OpenWindow("", title)))
                 && TextNorm.Parts(TextNorm.Simplify(call.Arguments?["app"]?.GetValue<string>() ?? "")) is { Count: > 0 } app && !app.All(said.Contains))
             {
                 SlmRepairs.Hit("short planner: writing, an app not named is not opened");
@@ -542,11 +576,21 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
             SlmRepairs.Hit("short planner: mute means on");
             return new SlmToolCall(call.Name, new JsonObject { ["property"] = "mute", ["value"] = "on" }, "{\"property\":\"mute\",\"value\":\"on\"}");
         }
+        // "Play the video" answered "media next" would play another one.
+        if (call.Name == SlmPlanner.SystemSet && call.Arguments?["property"]?.GetValue<string>() == "media" && call.Arguments["value"]?.GetValue<string>() is "next" or "previous"
+            && said.Overlaps(["play", "pause", "resume", "unpause", "stop", "continue"]) && !said.Overlaps(OtherOneWords))
+        {
+            SlmRepairs.Hit("short planner: nothing said of another one, so play or pause");
+            return new SlmToolCall(call.Name, new JsonObject { ["property"] = "media", ["value"] = "play_pause" }, "{\"property\":\"media\",\"value\":\"play_pause\"}");
+        }
         if (call.Name == SlmPlanner.Window && call.Arguments is { } args && only && SlmPlanner.Parts(heard).Count <= 1)
         {
-            var action = said.Overlaps(HideWords) ? "minimize" : said.Overlaps(FillWords) || said.Contains("screen") && said.Overlaps(["full", "whole", "entire"]) ? "maximize"
+            // 29 Dec 2026: "close Chrome" was answered "minimize Google Chrome".
+            var closes = said.Overlaps(["close", "quit", "exit", "shut", "kill", "terminate"]) && !said.Overlaps(["full", "fullscreen", "mode", "view", "tab", "tabs"]);
+            var action = closes ? said.Overlaps(HideWords) || said.Overlaps(FillWords) ? null : "close"
+                : said.Overlaps(HideWords) ? "minimize" : said.Overlaps(FillWords) || said.Contains("screen") && said.Overlaps(["full", "whole", "entire"]) ? "maximize"
                 : said.Overlaps(["unminimize", "unminimise"]) ? "open" : null;
-            if (action is not null && args["action"]?.GetValue<string>() != action && !said.Overlaps(["close", "quit", "exit"]))
+            if (action is not null && args["action"]?.GetValue<string>() != action && (closes || !said.Overlaps(["close", "quit", "exit"])))
             {
                 SlmRepairs.Hit($"short planner: window {action} from the words");
                 if (action == "open") return args["app"] is { } app ? new SlmToolCall(SlmPlanner.OpenApp, new JsonObject { ["app"] = app.DeepClone() }, "{}") : call;
@@ -560,6 +604,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
 
     private static readonly string[] HideWords = ["hide", "minimize", "minimise", "shrink", "tuck"];
     private static readonly string[] FillWords = ["maximize", "maximise", "fullscreen"];
+    private static readonly string[] OtherOneWords = ["next", "previous", "skip", "last", "another", "other", "else", "different", "change", "before", "after", "following", "forward", "back", "again"];
 
     public IReadOnlyList<SlmToolCall> Read(string answer)
     {
@@ -604,6 +649,28 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
             case LastWindow:
             case "open" when Bare(name).Replace(' ', '_') == LastWindow:
                 return [Call(LastWindow)];
+            // 29 Dec 2026: words that are no step on the page, for things that are ("refresh Gmail", answered to "refresh my inbox",
+            // was thrown away whole).
+            case "refresh" or "reload":
+                return [KeysCall("f5")];
+            case "undo" or "redo" or "save" or "print" or "paste" or "cut":
+                return [KeysCall(verb switch { "undo" => "ctrl+z", "redo" => "ctrl+y", "save" => "ctrl+s", "print" => "ctrl+p", "paste" => "ctrl+v", _ => "ctrl+x" })];
+            case "back" or "go" when verb == "back" || Bare(name) is "back" or "to the previous page" or "to previous page" or "to the page before":
+                return [KeysCall("alt+left")];
+            case "forward" or "go" when verb == "forward" || Bare(name) is "forward":
+                return [KeysCall("alt+right")];
+            case "zoom" when Bare(rest) is "in" or "out":
+                return [KeysCall(Bare(rest) == "in" ? "ctrl+plus" : "ctrl+minus")];
+            case "play" or "pause" or "resume" or "stop" when IsThis(name) || TextNorm.Parts(TextNorm.Simplify(name)).All(w => w is "the" or "this" or "that" or "video" or "music" or "song" or "movie"):
+                return [Call(SlmPlanner.SystemSet, ("property", "media"), ("value", "play_pause"))];
+            case "select" when Bare(name) is "all" or "everything":
+                return [KeysCall("ctrl+a")];
+            case "select" or "choose" or "check" or "tick" or "focus" or "tap" when name.Length > 0 && !IsThis(name):
+                return [Call(SlmPlanner.Click, ("name", name))];
+            case "enter" or "input" or "dictate" when rest.Length > 0:
+                return PointsOnly(rest) ? [Call(SlmPlanner.AskUser, ("question", "What should I write?"))] : [Call(SlmPlanner.TypeText, ("text", Unquoted(rest)))];
+            case "go" when name.StartsWith("to ", StringComparison.OrdinalIgnoreCase) && name.Length > 5:
+                return Line("open " + name[3..]);
             case "open" or "go" or "launch" or "start" when name.Length > 0:
                 // "open bluetooth settings" is the page; a folder or an app is what its name says.
                 if (name.Contains("settings", StringComparison.OrdinalIgnoreCase) || name.Contains(' ') && settings.Find(name) is { } page && page.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return [Page(name)];
@@ -648,7 +715,7 @@ public sealed partial class ShortPlanner(SlmConfig config, SettingsCatalog setti
                 return [Call(SlmPlanner.SystemSet, ("property", "mute"), ("value", verb == "unmute" || Bare(rest) == "off" ? "off" : "on"))];
             case "media" when name.Length > 0:
                 return [Call(SlmPlanner.SystemSet, ("property", "media"), ("value", MediaWords.Contains(Bare(name)) || Bare(name) == "play pause" ? "play_pause" : Bare(name)))];
-            case "read" when Bare(rest) is "volume" or "brightness":
+            case "read" when Bare(rest) is "volume" or "brightness" or "battery" or "time" or "date": // the page has only the first two
                 return [Call(SlmPlanner.SystemGet, ("property", Bare(rest)))];
             case "switch" or "setting" or "turn" when Switch().Match(rest) is { Success: true } m:
                 return SwitchCalls(m.Groups[1].Value.Trim(), m.Groups[2].Value.ToLowerInvariant());

@@ -77,6 +77,7 @@ public static class NumberWords
     public static string ToDigits(string simplified)
     {
         var words = simplified.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (!words.Any(w => Units.ContainsKey(w) || Tens.ContainsKey(w))) return string.Join(' ', words);
         var output = new List<string>(words.Length);
         var i = 0;
         while (i < words.Length)

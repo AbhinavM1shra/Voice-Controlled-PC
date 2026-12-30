@@ -134,7 +134,7 @@ public class VisionOnDemandTests
     {
         var assist = new Seeing(OpenNotepadAndType);
         var rig = new Rig(assist);
-        var (_, intent) = await rig.SayAsync("open notepad and type hello world | 0.95");
+        var (_, intent) = await rig.SayAsync("bring notepad up and type hello world | 0.95");
 
         var request = Assert.Single(assist.Requests);
         Assert.Null(request.Image);
@@ -274,7 +274,7 @@ public class VisionOnDemandTests
     {
         var assist = new Seeing(OpenNotepadAndType);
         var rig = new Rig(assist, With(VisionMode.Always));
-        await rig.SayAsync("open notepad and type hello world | 0.95");
+        await rig.SayAsync("bring notepad up and type hello world | 0.95");
 
         var request = Assert.Single(assist.Requests);
         Assert.NotNull(request.Image);

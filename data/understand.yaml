@@ -4,15 +4,32 @@
 thresholds:
   # decided (2026-12-08, from the field test: README "Field test"): speech confidence needed for
   # `confident`. Was 0.85, which typed or dropped most short commands heard right. Block 9
-  # (SafetyGate) still runs a command only at 0.85 and asks "yes or no" between 0.60 and 0.85.
+  # (SafetyGate) runs a command heard this surely, unless it is risky or its target is a guess
+  # (28 Dec 2026: it asked "yes or no" between 0.60 and 0.85, and the answer was yes 34 times of 35).
   confident: 0.60
   # 15 Dec 2026 (soft speech: whispered commands heard right at 0.4-0.85 were typed or asked about):
   # `confident` for a command phrase said on its own word for word, found by the exact grammar
   # (not tolerant matching, not a near miss), valid now, any slot as heard (no sounds-like app).
-  # Block 9 runs such a phrase from 0.50, asks between 0.30 and 0.50; risky ones always ask.
+  # Block 9 runs such a phrase from here too (until 28 Dec 2026 it asked below 0.50); risky ones always ask.
   # The confidence judged skips glue words, polite words and fillers ("scroll down the page").
   # The hands-free voice gate (Part 1) still drops background voices before this.
   exact_command_confident: 0.30
+  # 28 Dec 2026: the confidence judged is the least sure word's, and of 127 commands dropped for it since
+  # 13 Dec, 55 were said again at once. With the talk key held the words are meant for the app, so below
+  # the bars above the mean of the words decides instead, and from this mean up a command that is still
+  # unsure is asked about ("Open Chrome? Say yes or no.") instead of dropped; the model is asked from here
+  # up too. A command phrase word for word is asked about at any confidence. 0.60 or more: as before.
+  held_ask_from: 0.30
+  # The same for hands-free, where the words may be somebody else's: one unsure word among sure ones is asked
+  # about, never overlooked. 1: dropped, as before.
+  hands_free_ask_from: 0.60
+  # 28 Dec 2026: an accent, a quiet first sound or noise turns "close this tab" into "goes this stab". With the talk
+  # key held, words that are no command are compared by sound with the commands there are (1 is the same sound).
+  # From misheard_ask_from up the app asks ("Close this tab? Say yes or no.") where the model made nothing of the
+  # words and nothing would have happened. From misheard_sure_from up it does so at once, without the model, and
+  # scrolling, sound, brightness and the numbers run without asking, if the words were sure too. 1: never.
+  misheard_ask_from: 0.78
+  misheard_sure_from: 0.90
   control_accept: 0.80          # decided: accept the top control match at or above this
   clarify_within: 0.10          # decided: top two this close -> ask the user
   clarify_floor: 0.70           # agreed for example E: both clarify options must reach this
@@ -30,7 +47,8 @@ thresholds:
   noise_dictation_max_words: 2
 
 # "<escape word> <anything>" is always typed. "literal" is decided; "type" is from the
-# partner architecture (Layer 4: "type <words>" forces text).
+# partner architecture (Layer 4: "type <words>" forces text). In command mode, text after "type" ends at
+# a key or button said after it: "type hello and press enter" (28 Dec 2026).
 escape_words: [literal, type]
 # "<word> <command>" is always treated as a command, never typed (partner architecture:
 # "command <words>"). If it does not match, the intent is kind none.
@@ -52,6 +70,16 @@ pauses:
   # long (from word timings) is split out and run as a command; the rest is typed.
   # Partner architecture default for the command pause.
   command_pause_ms: 300
+  # 28 Dec 2026: while the talk key is held down, a command ends after this much silence instead of 300 ms,
+  # so stopping to think no longer cuts it in two. Letting the key go ends it at once, as before.
+  # 0: 300 ms with the key held too.
+  held_command_pause_ms: 1200
+  # The same when listening hands-free, where nothing says that the command is over but the silence. A command
+  # phrase without a name in it ("scroll down", "new tab") still ends after 300 ms. 0: 300 ms for all of them.
+  hands_free_command_pause_ms: 700
+  # After words that something must follow ("open a new tab and", "switch to", "click"), with the key held or hands-free.
+  # Letting the key go still ends it at once. 0: no longer than any other command.
+  unfinished_command_pause_ms: 2500
 
 # Several commands in one breath (ported from the partner's Block 5), command mode only:
 # "open notepad and switch to word" runs both, in order, when every part between these words
@@ -59,6 +87,9 @@ pauses:
 chain:
   connectors: [and, then]
   max_commands: 4
+  # 29 Dec 2026: of several orders in one sentence, those the app cannot read by itself go to the model one at a time, each
+  # when its turn comes, on the window that the ones before it have left. false: the model plans the whole sentence at once.
+  ask_per_order: true
 
 # Names the <app> slot of "open <app>" / "switch to <app>" accepts, with the dictation_style apps
 # below. The snapshot does not list installed apps, so this is a fixed list. Without it the slot
@@ -77,6 +108,57 @@ known_apps: [Outlook, Word, Excel, PowerPoint, OneNote, Teams, Microsoft Teams, 
 app_aliases:
   vs code: Visual Studio Code
   code: Visual Studio Code
+
+# Websites (28 Dec 2026): what "open youtube", "go to gmail" and "search amazon for a kettle" mean when no app of that name
+# is installed. They run without the model. address is typed into a new tab; search, where the site has one, gets the words
+# after it. Any other address ("go to github.com") works without being listed. Change amazon.in to your country's Amazon.
+websites:
+  Google: { address: google.com, search: "google.com/search?q=" }
+  YouTube: { address: youtube.com, search: "youtube.com/results?search_query=" }
+  YouTube Music: { address: music.youtube.com, search: "music.youtube.com/search?q=" }
+  Gmail: { address: mail.google.com }
+  Google Maps: { address: google.com/maps, search: "google.com/maps/search/" }
+  Google Images: { address: images.google.com, search: "google.com/search?udm=2&q=" }
+  Google News: { address: news.google.com, search: "news.google.com/search?q=" }
+  Google Scholar: { address: scholar.google.com, search: "scholar.google.com/scholar?q=" }
+  Google Translate: { address: translate.google.com }
+  Google Drive: { address: drive.google.com }
+  Google Docs: { address: docs.google.com }
+  Google Sheets: { address: sheets.google.com }
+  Google Slides: { address: slides.google.com }
+  Google Calendar: { address: calendar.google.com }
+  Google Meet: { address: meet.google.com }
+  Google Photos: { address: photos.google.com }
+  WhatsApp Web: { address: web.whatsapp.com }
+  ChatGPT: { address: chatgpt.com }
+  Claude: { address: claude.ai }
+  Gemini: { address: gemini.google.com }
+  Perplexity: { address: perplexity.ai, search: "perplexity.ai/search?q=" }
+  Wikipedia: { address: en.wikipedia.org, search: "en.wikipedia.org/w/index.php?search=" }
+  GitHub: { address: github.com, search: "github.com/search?q=" }
+  Hugging Face: { address: huggingface.co, search: "huggingface.co/models?search=" }
+  Stack Overflow: { address: stackoverflow.com, search: "stackoverflow.com/search?q=" }
+  LinkedIn: { address: linkedin.com, search: "linkedin.com/search/results/all/?keywords=" }
+  Reddit: { address: reddit.com, search: "reddit.com/search/?q=" }
+  Twitter: { address: x.com, search: "x.com/search?q=" }
+  Facebook: { address: facebook.com, search: "facebook.com/search/top?q=" }
+  Instagram: { address: instagram.com }
+  Pinterest: { address: pinterest.com, search: "pinterest.com/search/pins/?q=" }
+  Quora: { address: quora.com, search: "quora.com/search?q=" }
+  Amazon: { address: amazon.in, search: "amazon.in/s?k=" }
+  Flipkart: { address: flipkart.com, search: "flipkart.com/search?q=" }
+  Myntra: { address: myntra.com }
+  Swiggy: { address: swiggy.com }
+  Zomato: { address: zomato.com }
+  IRCTC: { address: irctc.co.in }
+  Netflix: { address: netflix.com, search: "netflix.com/search?q=" }
+  Hotstar: { address: hotstar.com }
+  Prime Video: { address: primevideo.com }
+  Cricbuzz: { address: cricbuzz.com }
+  IMDb: { address: imdb.com, search: "imdb.com/find/?q=" }
+  Canva: { address: canva.com }
+  Bing: { address: bing.com, search: "bing.com/search?q=" }
+  DuckDuckGo: { address: duckduckgo.com, search: "duckduckgo.com/?q=" }
 
 # Words the <this> slot accepts ("close this" -> the focused window).
 deictic_words: [this, that, it]

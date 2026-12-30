@@ -289,7 +289,101 @@ public class VoiceOptionsTests
     [InlineData("No, don't.", false)]
     [InlineData("Wait.", false)]          // only cancels
     [InlineData("Okay.", null)]           // too common in talk to be a yes
+    [InlineData("Yes, do it.", true)]     // 28 Dec 2026: these answered nothing, so the question was dropped
+    [InlineData("Yes, go ahead.", true)]
+    [InlineData("Go ahead.", true)]
+    [InlineData("Please do.", true)]
+    [InlineData("Um, yes please.", true)]
+    [InlineData("Yes, that's right.", true)]
+    [InlineData("Never mind.", false)]
+    [InlineData("No, leave it.", false)]
+    [InlineData("No thank you.", false)]
+    [InlineData("Don't close it.", false)]
+    [InlineData("Not now.", false)]
+    [InlineData("Do.", null)]
+    [InlineData("Thanks.", null)]
+    [InlineData("Yes, but not that one.", null)]
+    [InlineData("Yes, no.", null)]
+    [InlineData("No, open the other one.", null)]
+    [InlineData("Go back.", null)]
+    [InlineData("Sure.", null)]
+    [InlineData("That's right.", null)]
     public void Yes_or_no(string heard, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(heard));
+
+    [Theory]
+    [InlineData("Okay.", true)]
+    [InlineData("Ok, do it.", true)]
+    [InlineData("Sure, go ahead.", true)]
+    [InlineData("That's right.", true)]
+    [InlineData("Of course.", true)]
+    [InlineData("Okay, no.", false)]
+    [InlineData("Okay, never mind.", false)]
+    [InlineData("Okay, open Notepad.", null)] // a new command, not an answer
+    [InlineData("Okay, thanks for that.", null)]
+    [InlineData("Continue typing.", null)]
+    public void With_the_talk_key_held_more_words_answer(string heard, bool? expected) => Assert.Equal(expected, VoiceSession.YesOrNo(heard, talkKeyHeld: true));
+
+    [Theory]
+    [InlineData("Yes, close it.", true)]
+    [InlineData("Yes, close the window.", true)]
+    [InlineData("Yeah, close Notepad.", true)]
+    [InlineData("Okay, close it.", true)]
+    [InlineData("Yes, save it.", null)]       // something else first
+    [InlineData("Yes, close the tab.", null)]
+    [InlineData("Yes, open Notepad.", null)]
+    [InlineData("Close it.", null)]           // the command again: it asks again
+    public void Yes_and_the_questions_own_words_is_a_yes(string heard, bool? expected)
+    {
+        var asked = VoiceSession.Pressed(IntentAction.CloseWindow, [], 1, 1, 0) with { Target = new IntentTarget(null, "Untitled", "window", "Notepad") };
+        Assert.Equal(expected, VoiceSession.YesOrNo(heard, talkKeyHeld: true, asked));
+    }
+
+    [Fact]
+    public void Yes_send_it_answers_the_send_buttons_question_and_no_other()
+    {
+        var send = VoiceSession.Pressed(IntentAction.Invoke, [], 1, 1, 0) with { Target = new IntentTarget("c3", "Send", "button", "Mail") };
+        var open = VoiceSession.Pressed(IntentAction.OpenApp, new JsonObject { ["app"] = "notepad" }, 1, 1, 0);
+
+        Assert.True(VoiceSession.YesOrNo("yes send it", asked: send));
+        Assert.Null(VoiceSession.YesOrNo("yes send it", asked: open));
+        Assert.True(VoiceSession.YesOrNo("yes open notepad", asked: open));
+    }
+
+    [Theory]
+    [InlineData("Yes.", 0.55, true, 0.50)]
+    [InlineData("Yeah.", 0.62, true, 0.75)]   // what a "no" was heard as
+    [InlineData("Yeah.", 0.62, false, 0.50)]  // only about what was heard: easy to take back
+    [InlineData("Yes, close it.", 0.55, true, 0.50)]
+    [InlineData("Okay.", 0.55, true, 0.75)]
+    public void An_unclear_yeah_does_not_close_or_send_anything(string heard, double confidence, bool cannotBeUndone, double needed) =>
+        Assert.Equal(needed, VoiceSession.YesNeeds(Fixtures.Speech(heard, confidence), cannotBeUndone, new VoiceOptions()));
+
+    [Theory]
+    [InlineData("Open a new tab and", true)]
+    [InlineData("Switch to", true)]
+    [InlineData("Search for", true)]
+    [InlineData("Click", true)]
+    [InlineData("Open", true)]
+    [InlineData("Open Notepad and type", true)]
+    [InlineData("Open Notepad, then press", true)]
+    [InlineData("Scroll down", false)]      // whole, though "scroll down three" exists too
+    [InlineData("Open Notepad", false)]
+    [InlineData("Click open", false)]       // the Open button
+    [InlineData("Turn it on", false)]
+    [InlineData("Undo that", false)]
+    [InlineData("Turn the volume up", false)]
+    [InlineData("", false)]
+    public void Some_words_cannot_be_all_of_a_command(string heard, bool unfinished) =>
+        Assert.Equal(unfinished, VoiceSession.IsUnfinishedCommand(heard, UnderstandData.Load().Commands));
+
+    [Theory]
+    [InlineData("yes", true)]
+    [InlineData("no", true)]
+    [InlineData("go ahead", false)]    // "go ahead and open notepad" may follow
+    [InlineData("never mind", false)]
+    [InlineData("not now", false)]
+    public void Only_the_shortest_answers_end_at_a_short_pause(string heard, bool whole) =>
+        Assert.Equal(whole, VoiceSession.IsWholeCommand(heard, UnderstandData.Load().Commands, talkKeyHeld: true));
 
     [Fact]
     public void A_spoken_yes_needs_confidence_050_held_and_065_hands_free_unless_set()

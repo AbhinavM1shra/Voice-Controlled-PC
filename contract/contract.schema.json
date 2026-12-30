@@ -549,6 +549,10 @@
           "type": "boolean",
           "description": "Optional (screen perception, Week 3): the mouse grid is on screen, so a spoken number means a grid cell (1-9), not control c<number>. Left out when it is not."
         },
+        "numbers_shown": {
+          "type": "boolean",
+          "description": "Optional (28 Dec 2026): the numbers overlay is on screen, so a spoken number means control c<number>. False: no numbers are shown, and a number is only the name of a control (\"click 9\"). Left out when not known: then it means c<number>, as before."
+        },
         "open_apps": {
           "type": "array",
           "maxItems": 12,

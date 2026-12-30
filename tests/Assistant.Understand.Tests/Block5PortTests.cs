@@ -1,6 +1,7 @@
 using Assistant.Contracts;
 using Assistant.Understand.Assist;
 using Assistant.Understand.Commands;
+using Assistant.Understand.Config;
 using Assistant.Understand.Tests.Support;
 
 namespace Assistant.Understand.Tests;
@@ -85,6 +86,38 @@ public class Block5PortTests
         Assert.True(results[1].Intent!.TStartMs >= results[0].Intent!.TEndMs);
     }
 
+    // 28 Dec 2026: one hold of the talk key is one utterance, however often the user pauses in it.
+    [Theory]
+    [InlineData("scroll down / scroll down", new[] { IntentAction.Scroll, IntentAction.Scroll })]
+    [InlineData("copy / switch to word / paste", new[] { IntentAction.Copy, IntentAction.SwitchApp, IntentAction.Paste })]
+    [InlineData("scroll down / and go back", new[] { IntentAction.Scroll, IntentAction.GoBack })]
+    [InlineData("open / notepad and switch to word", new[] { IntentAction.OpenApp, IntentAction.SwitchApp })] // the pause is inside a command
+    public void Commands_said_one_after_another_in_one_hold_all_run(string said, IntentAction[] actions)
+    {
+        var results = CommandMode().SayAll($"{said} | 0.95");
+
+        Assert.Equal(actions, results.Select(r => r.Intent!.Action));
+        Assert.All(results, r => Assert.Equal(IntentKind.Command, r.Intent!.Kind));
+    }
+
+    [Theory]
+    [InlineData("open a new tab and / search for some music")]
+    [InlineData("open notepad / and write a letter to mum")]
+    public void A_pause_inside_one_request_leaves_it_whole(string said)
+    {
+        var (_, intent) = Assert.Single(CommandMode().SayAll($"{said} | 0.95"));
+
+        Assert.Equal(IntentKind.None, intent!.Kind); // for the model, with all its words
+    }
+
+    [Fact]
+    public void A_pause_inside_one_command_does_not_matter()
+    {
+        var (_, intent) = Assert.Single(CommandMode().SayAll("go / back | 0.95"));
+
+        Assert.Equal(IntentAction.GoBack, intent!.Action);
+    }
+
     [Fact]
     public async Task A_chain_is_not_escalated_and_a_failed_chain_still_is()
     {
@@ -109,13 +142,10 @@ public class Block5PortTests
     }
 
     [Theory]
-    [InlineData("forward", "go_forward")]
-    [InlineData("louder", "volume_up")]
-    [InlineData("quieter", "volume_down")]
     [InlineData("click", "click_pointer")]
     [InlineData("click here", "click_pointer")]
     [InlineData("click that", "click_pointer")]
-    [InlineData("um, forward please", "go_forward")]
+    [InlineData("um, click here please", "click_pointer")]
     public void Short_forms_without_a_v1_action_are_kind_none_needs_v2(string said, string v2)
     {
         var (_, intent) = CommandMode().Say($"{said} | 0.95");
@@ -123,6 +153,55 @@ public class Block5PortTests
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(CommandEngine.ReasonNeedsV2, Reason(intent));
         Assert.Equal(v2, intent.Args["v2_action"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("forward")]
+    [InlineData("go forward")]
+    [InlineData("um, forward please")]
+    public void Forward_is_alt_right(string said)
+    {
+        // Until 28 Dec 2026 it was understood and did nothing.
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal((IntentKind.Command, IntentAction.PressKeys), (intent!.Kind, intent.Action));
+        Assert.Equal(["alt", "right"], intent.Args["keys"]!.AsArray().Select(k => k!.GetValue<string>()));
+        Assert.True(intent.Args[CommandEngine.ExactPhraseArg]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("louder", "up")]
+    [InlineData("quieter", "down")]
+    [InlineData("quieter please", "down")]
+    public void Louder_and_quieter_move_the_volume(string said, string change)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal((IntentKind.Command, IntentAction.SystemSet), (intent!.Kind, intent.Action));
+        Assert.Equal(("volume", change), (intent.Args["property"]!.GetValue<string>(), intent.Args["change"]!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("minimize this window", IntentAction.MinimizeWindow)]
+    [InlineData("minimise the window", IntentAction.MinimizeWindow)]
+    [InlineData("maximise this window", IntentAction.MaximizeWindow)]
+    [InlineData("maximize this window please", IntentAction.MaximizeWindow)]
+    [InlineData("restore this window", IntentAction.RestoreWindow)]
+    [InlineData("close this window", IntentAction.CloseWindow)]
+    public void This_window_is_the_one_in_front(string said, IntentAction action)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal((IntentKind.Command, action), (intent!.Kind, intent.Action));
+    }
+
+    [Fact]
+    public void Keys_in_the_command_file_must_be_key_names()
+    {
+        const string Command = "- id: x\n  patterns: [\"x\"]\n  action: press_keys\n  valid_states: [any]\n  args: { keys: KEYS }\n";
+
+        Assert.Equal(2, CommandCatalog.Parse(Command.Replace("KEYS", "alt+left"))["x"].Args["keys"]!.AsArray().Count);
+        Assert.Throws<InvalidDataException>(() => CommandCatalog.Parse(Command.Replace("KEYS", "alt+sideways")));
     }
 
     [Fact]
@@ -175,7 +254,7 @@ public class Block5PortTests
     [Fact]
     public async Task Needs_v2_is_never_escalated()
     {
-        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("forward | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("click here | 0.95");
 
         Assert.Equal(CommandEngine.ReasonNeedsV2, Reason(intent!));
         Assert.Null(intent!.Args["source"]);

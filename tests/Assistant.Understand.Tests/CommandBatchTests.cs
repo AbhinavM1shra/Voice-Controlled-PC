@@ -161,6 +161,82 @@ public class CommandBatchTests
         Assert.Equal(CommandEngine.ReasonNoSuchNumber, intent.Args["reason"]!.GetValue<string>());
     }
 
+    // ---- "click nine" with no numbers on the screen (28 Dec 2026) ----------------------------------------------
+
+    /// <summary>Calculator as UI Automation reads it: the ninth control on the list is not the 9 key.</summary>
+    private static ScreenSnapshot Calculator(Run run, bool? numbersShown, bool nine = true)
+    {
+        string[] names = ["Calculator", "Open Navigation", "Standard", "Percent", "Clear", "Backspace", "Divide by", "Seven", "Eight", .. nine ? new[] { "Nine" } : [], "Multiply by"];
+        return run.Screen.Current with
+        {
+            NumbersShown = numbersShown,
+            Controls = [.. names.Select((n, i) => new ControlInfo($"c{i + 1}", n, i == 0 ? "Window" : "Button", "", [100 * i, 100, 80, 40], [ControlPattern.Invoke], true))],
+        };
+    }
+
+    private static Intent In(ScreenSnapshot screen, Run run, string said, double confidence = 0.95)
+    {
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{said} | {confidence.ToString(System.Globalization.CultureInfo.InvariantCulture)}"), screen);
+        return intent!;
+    }
+
+    [Theory]
+    [InlineData("click nine")]
+    [InlineData("click 9")]
+    [InlineData("click number nine")]
+    [InlineData("nine")]
+    public void With_no_numbers_on_the_screen_a_number_is_the_control_of_that_name(string said)
+    {
+        var run = CommandMode();
+        var intent = In(Calculator(run, numbersShown: false), run, said, 0.4); // number words are heard softly: an exact slot, as on the overlay
+
+        Assert.Equal(IntentAction.Invoke, intent.Action);
+        Assert.Equal("Nine", intent.Target!.Name);
+        Assert.Equal("c10", intent.Target.ControlId);
+        Assert.True(intent.Args[CommandEngine.ExactPhraseArg]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)] // a snapshot that does not say: as before
+    public void With_the_numbers_shown_it_is_the_control_that_has_that_number(bool? shown)
+    {
+        var run = CommandMode();
+        var intent = In(Calculator(run, shown), run, "click nine");
+
+        Assert.Equal(IntentAction.ClickNumber, intent.Action);
+        Assert.Equal("Eight", intent.Target!.Name); // c9
+    }
+
+    [Fact]
+    public void A_number_that_names_nothing_is_not_clicked_somewhere_else()
+    {
+        var run = CommandMode();
+        var screen = Calculator(run, numbersShown: false, nine: false);
+
+        var bare = In(screen, run, "nine");
+        Assert.Equal(IntentKind.None, bare.Kind);
+        Assert.Equal(CommandEngine.ReasonNoSuchNumber, bare.Args["reason"]!.GetValue<string>());
+        Assert.False(bare.Args[CommandEngine.NumbersShownArg]!.GetValue<bool>());
+
+        // "click nine" may be on the screen all the same (a calculator drawn on a web page): looked for like any name.
+        var click = In(screen, run, "click nine");
+        Assert.Equal("no_control_match", click.Args["reason"]!.GetValue<string>());
+        Assert.Equal("9", click.Args["control_query"]!.GetValue<string>());
+        Assert.True(run.Pipeline.MissesControl(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click nine | 0.95"), screen));
+    }
+
+    [Fact]
+    public void A_number_named_after_opening_an_app_waits_for_that_apps_screen()
+    {
+        var run = CommandMode();
+        var screen = Calculator(run, numbersShown: false);
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("open notepad and click nine | 0.95");
+
+        Assert.Single(run.Pipeline.ProcessAll(speech, screen)); // not cut into two commands: the planner gets the whole sentence
+        Assert.Equal(2, run.Pipeline.ProcessAll(speech with { Text = "open notepad and scroll down", Words = [] }, screen).Count);
+    }
+
     [Theory]
     [InlineData("show grid", "on")]
     [InlineData("mouse grid", "on")]
@@ -206,6 +282,11 @@ public class CommandBatchTests
     [Theory]
     [InlineData("show numbers", "show_numbers", "on")]
     [InlineData("numbers on", "show_numbers", "on")]
+    [InlineData("show me the numbers", "show_numbers", "on")]
+    [InlineData("two numbers", "show_numbers", "on")] // what the recogniser makes of it
+    [InlineData("2 numbers", "show_numbers", "on")]
+    [InlineData("to numbers", "show_numbers", "on")]
+    [InlineData("numbers", "show_numbers", "on")]
     [InlineData("hide numbers", "show_numbers", "off")]
     [InlineData("clear numbers", "show_numbers", "off")]
     public void Show_and_hide_numbers(string said, string action, string state)
@@ -214,6 +295,88 @@ public class CommandBatchTests
 
         Assert.Equal(action, ContractEnum.ToWire(intent!.Action));
         Assert.Equal(state, intent.Args["state"]!.GetValue<string>()); // "on" / "off" stay strings
+    }
+
+    [Theory]
+    [InlineData("two numbers")]
+    [InlineData("numbers")]
+    [InlineData("show desktop")]
+    [InlineData("close everything")]
+    public void In_a_text_field_these_are_words(string said)
+    {
+        var (_, intent) = new Run().Say($"{said} | 0.95");
+
+        Assert.Equal(IntentKind.Dictation, intent!.Kind);
+    }
+
+    [Theory]
+    [InlineData("two numbers please and thank you")]
+    [InlineData("add the two numbers")]
+    public void Two_numbers_in_a_longer_sentence_is_not_show_numbers(string said)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.NotEqual(IntentAction.ShowNumbers, intent!.Action);
+    }
+
+    [Theory]
+    [InlineData("show desktop")]
+    [InlineData("show the desktop")]
+    [InlineData("minimize everything")]
+    [InlineData("minimise all windows")]
+    public void Show_desktop_presses_its_keys(string said)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal(IntentAction.PressKeys, intent!.Action);
+        Assert.Equal(["win", "d"], intent.Args["keys"]!.AsArray().Select(k => k!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("volume up", "volume", "up")]
+    [InlineData("turn the volume up", "volume", "up")]
+    [InlineData("turn down the volume please", "volume", "down")]
+    [InlineData("increase the brightness", "brightness", "up")]
+    [InlineData("dim the screen", "brightness", "down")]
+    public void Sound_and_brightness_need_no_model(string said, string property, string change)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal(IntentAction.SystemSet, intent!.Action);
+        Assert.Equal(property, intent.Args["property"]!.GetValue<string>());
+        Assert.Equal(change, intent.Args["change"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("turn the volume up to fifty percent")] // the amount is for the model
+    [InlineData("volume up in the video")]
+    public void With_an_amount_or_a_place_they_are_not_the_whole_command(string said)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.NotEqual(IntentAction.SystemSet, intent!.Action);
+    }
+
+    [Theory]
+    [InlineData("page down", "page_down")]
+    [InlineData("page up", "page_up")]
+    public void Page_keys_by_their_name(string said, string key)
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal(IntentAction.PressKeys, intent!.Action);
+        Assert.Equal([key], intent.Args["keys"]!.AsArray().Select(k => k!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("close everything")]
+    [InlineData("close all windows")]
+    public void Close_everything_is_the_window_in_front(string said) // and Block 9 asks first
+    {
+        var (_, intent) = CommandMode().Say($"{said} | 0.95");
+
+        Assert.Equal(IntentAction.CloseWindow, intent!.Action);
+        Assert.Equal("Window", intent.Target!.ControlType);
     }
 
     [Theory]

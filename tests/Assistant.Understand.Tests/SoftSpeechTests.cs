@@ -42,7 +42,7 @@ public class SoftSpeechTests
     [Fact]
     public void Under_030_it_is_not_confident()
     {
-        var (decision, intent) = CommandMode().Say("select all | 0.29");
+        var (decision, intent) = CommandMode().Say("select all | 0.29 | hands_free");
 
         Assert.False(decision.Checks.Confident);
         Assert.Equal(IntentKind.None, intent!.Kind);
@@ -88,7 +88,7 @@ public class SoftSpeechTests
     [Fact]
     public void A_sound_alike_app_is_not_exact()
     {
-        var (_, intent) = CommandMode().Say("open nodepad | 0.45");
+        var (_, intent) = CommandMode().Say("open nodepad | 0.45 | hands_free");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal("not_confident", intent.Args["reason"]!.GetValue<string>());

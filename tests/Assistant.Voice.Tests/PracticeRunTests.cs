@@ -54,6 +54,101 @@ public class PracticeRunTests
     }
 
     [Fact]
+    public void Windows_Terminal_is_found_where_it_only_shows_a_console_that_Explorer_started()
+    {
+        // 28 Dec 2026: PowerShell from the Start menu: voice (100) <- dotnet run (90) <- powershell (80) <- explorer (10), shown by Windows Terminal (70).
+        var windows = new[] { Window(0x600, 60, "chrome"), Window(0x700, 70, "WindowsTerminal"), Window(0x10, 10, "explorer") };
+
+        var guard = OwnConsole.Resolve(new OwnConsole.Snapshot(0x99, false, [100, 90, 80, 10], Terminal: 0x700), windows);
+
+        Assert.Equal("WindowsTerminal (process 70)", guard.Description);
+        Assert.True(guard.Owns(0x700, 70));
+        Assert.False(guard.Owns(0x10, 10));
+
+        // A Windows that does not say whose it is: Explorer is still not it, or no folder window could be used.
+        var unknown = OwnConsole.Resolve(new OwnConsole.Snapshot(0x99, false, [100, 90, 80, 10]), windows);
+        Assert.StartsWith("not found", unknown.Description);
+        Assert.False(unknown.Owns(0x10, 10));
+    }
+
+    [Fact]
+    public void Only_a_console_leaves_the_words_to_the_window_behind_it()
+    {
+        Assert.True(OwnConsole.Resolve(new OwnConsole.Snapshot(0x77, true, [100]), []).IsOnlyAConsole);
+        Assert.True(OwnConsole.Resolve(new OwnConsole.Snapshot(0x99, false, [100, 70]), [Window(0x700, 70, "WindowsTerminal")]).IsOnlyAConsole);
+        Assert.False(OwnConsole.Resolve(new OwnConsole.Snapshot(0x99, false, [100, 60]), [Window(0x600, 60, "Code")]).IsOnlyAConsole); // the words may be for the editor
+        Assert.False(OwnConsole.Resolve(new OwnConsole.Snapshot(0, false, [100]), []).IsOnlyAConsole);
+    }
+
+    [Theory]
+    [InlineData(IntentAction.Scroll, null, true)]
+    [InlineData(IntentAction.Invoke, null, true)]
+    [InlineData(IntentAction.TypeText, null, true)]
+    [InlineData(IntentAction.CloseWindow, null, true)]
+    [InlineData(IntentAction.PressKeys, "ctrl+s", true)]
+    [InlineData(IntentAction.PressKeys, "win+d", false)]
+    [InlineData(IntentAction.PressKeys, "alt+tab", false)]
+    [InlineData(IntentAction.SystemSet, null, false)]
+    [InlineData(IntentAction.SystemGet, null, false)]
+    [InlineData(IntentAction.Open, null, false)] // a settings page
+    [InlineData(IntentAction.OpenApp, null, false)]
+    [InlineData(IntentAction.Stop, null, false)]
+    [InlineData(IntentAction.SetMode, null, false)]
+    public void Only_what_acts_on_the_window_in_front_is_refused_on_the_console(IntentAction action, string? keys, bool acts)
+    {
+        var args = new JsonObject();
+        if (keys is not null) args["keys"] = new JsonArray([.. keys.Split('+').Select(k => (JsonNode)k)]);
+        Assert.Equal(acts, VoiceSession.ActsOnForeground(action, args));
+    }
+
+    [Theory]
+    // In VS Code, where most of what is said is for the editor around the terminal.
+    [InlineData(IntentAction.MinimizeWindow, null, false, true, null)]
+    [InlineData(IntentAction.ShowNumbers, null, false, true, null)]
+    [InlineData(IntentAction.Invoke, null, false, true, null)]
+    [InlineData(IntentAction.Scroll, null, false, true, null)]
+    [InlineData(IntentAction.TypeText, null, false, false, null)]
+    [InlineData(IntentAction.TypeText, null, false, true, "the cursor is in the terminal")]
+    [InlineData(IntentAction.PressKeys, "ctrl+c", false, true, "the cursor is in the terminal")] // would end this app
+    [InlineData(IntentAction.PressKeys, "ctrl+s", false, false, null)]
+    [InlineData(IntentAction.CloseWindow, null, false, false, "voice control runs in that window")]
+    [InlineData(IntentAction.PressKeys, "alt+f4", false, false, "voice control runs in that window")]
+    // In a console of its own.
+    [InlineData(IntentAction.MinimizeWindow, null, true, true, null)]
+    [InlineData(IntentAction.CloseWindow, null, true, true, "voice control runs in that window")]
+    [InlineData(IntentAction.TypeText, null, true, false, "Switch to the app first")]
+    [InlineData(IntentAction.ShowNumbers, null, true, true, "Switch to the app first")]
+    [InlineData(IntentAction.SystemSet, null, true, true, null)]
+    public void What_would_end_the_app_or_type_into_it_is_refused_and_nothing_else(IntentAction action, string? keys, bool onlyAConsole, bool cursorInTerminal, string? why)
+    {
+        var args = new JsonObject();
+        if (keys is not null) args["keys"] = new JsonArray([.. keys.Split('+').Select(k => (JsonNode)k)]);
+        var line = VoiceSession.WhyNotOnConsole(Make(IntentKind.Command, action, args), onlyAConsole, () => cursorInTerminal);
+        if (why is null) Assert.Null(line);
+        else Assert.Contains(why, line);
+    }
+
+    [Theory]
+    [InlineData("Terminal 1, powershell", FieldKind.Code, true)]
+    [InlineData("Program.cs, Editor Group 1", FieldKind.Code, false)]
+    [InlineData("Message input", FieldKind.Code, false)]
+    [InlineData("", FieldKind.Code, true)]                  // no telling
+    [InlineData("Command", FieldKind.Terminal, true)]
+    [InlineData(null, FieldKind.Code, true)]
+    public void The_terminal_is_told_from_the_editor_by_its_name(string? name, FieldKind kind, bool terminal) =>
+        Assert.Equal(terminal, OwnConsole.CursorInTerminal(name is null ? null : new FocusedField(name, "Edit", kind, false)));
+
+    [Fact]
+    public void A_search_is_for_the_window_in_front_unless_it_opens_the_browser_itself()
+    {
+        Assert.True(VoiceSession.ActsOnForeground(IntentAction.Open, new JsonObject { ["web"] = "weather in pune" }));
+        // "Open youtube" right after the start, with the app's own console in front.
+        var opens = Make(IntentKind.Command, IntentAction.Open, new JsonObject { ["web"] = "youtube.com", ["app"] = "Google Chrome" });
+        Assert.False(VoiceSession.ActsOnForeground(opens.Action, opens.Args));
+        foreach (var onlyAConsole in new[] { true, false }) Assert.Null(VoiceSession.WhyNotOnConsole(opens, onlyAConsole, () => true));
+    }
+
+    [Fact]
     public void Nothing_found_guards_nothing_and_says_so()
     {
         var guard = OwnConsole.Resolve(new OwnConsole.Snapshot(0, false, [100]), [Window(0x10, 10, "explorer")]);

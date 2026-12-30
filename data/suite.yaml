@@ -271,9 +271,10 @@
   group: F command mode grammar
   say: go to sent items
   expect: command
-  action: focus
+  action: invoke
   control: Sent Items
   escalated: false
+  note: going to a folder opens it (28 Dec 2026); "focus sent items" only puts the cursor on it
 - id: F07
   group: F command mode grammar
   say: expand attach file
@@ -871,15 +872,18 @@
 - id: P07
   group: P ported from the partner's Block 5
   say: forward
-  expect: none
-  args: { reason: needs_v2_action, v2_action: go_forward }
+  expect: command
+  action: press_keys
   escalated: false
+  note: Alt+Right since 28 Dec 2026; it did nothing before
 - id: P08
   group: P ported from the partner's Block 5
   say: louder
-  expect: none
-  args: { reason: needs_v2_action, v2_action: volume_up }
+  expect: command
+  action: system_set
+  args: { property: volume, change: up }
   escalated: false
+  note: the volume up by 10 since 28 Dec 2026; it did nothing before
 - id: P09
   group: P ported from the partner's Block 5
   say: three

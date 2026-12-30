@@ -123,9 +123,9 @@ public class PlanningPhase1Tests
         var run = new Run(assist: assist, data: With(s => s with { PlanCache = true, GoalAgent = false }));
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
 
-        var first = await SayAsync(run, speech, "open notepad and type hello | 0.95");
+        var first = await SayAsync(run, speech, "bring notepad up and type hello | 0.95");
         await RunToEndAsync(run, first);
-        var again = await SayAsync(run, speech, "open notepad and type hello | 0.95");
+        var again = await SayAsync(run, speech, "bring notepad up and type hello | 0.95");
 
         Assert.Single(assist.Prompts);
         Assert.Equal(1, run.Pipeline.Escalation.Plans.Count);
@@ -141,9 +141,9 @@ public class PlanningPhase1Tests
         var assist = new Answers(NotepadPlan);
         var run = new Run(assist: assist, data: With(s => s with { PlanCache = true }));
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
-        await RunToEndAsync(run, await SayAsync(run, speech, "open notepad and type hello | 0.95"));
+        await RunToEndAsync(run, await SayAsync(run, speech, "bring notepad up and type hello | 0.95"));
 
-        var again = await SayAsync(run, speech, "open notepad and type hello | 0.95");
+        var again = await SayAsync(run, speech, "bring notepad up and type hello | 0.95");
         await run.Pipeline.NextStepAsync(Result(again, ActionStatus.Failed, "app_not_found"), run.Screen.Current);
 
         Assert.Equal(0, run.Pipeline.Escalation.Plans.Count);
@@ -155,8 +155,8 @@ public class PlanningPhase1Tests
         var assist = new Answers(NotepadPlan, NotepadPlan);
         var run = new Run(assist: assist, data: With(s => s with { GoalAgent = false }));
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
-        await RunToEndAsync(run, await SayAsync(run, speech, "open notepad and type hello | 0.95"));
-        await SayAsync(run, speech, "open notepad and type hello | 0.95");
+        await RunToEndAsync(run, await SayAsync(run, speech, "bring notepad up and type hello | 0.95"));
+        await SayAsync(run, speech, "bring notepad up and type hello | 0.95");
 
         Assert.Equal(2, assist.Prompts.Count);
         Assert.Equal(0, run.Pipeline.Escalation.Plans.Count);

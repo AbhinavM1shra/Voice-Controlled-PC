@@ -23,6 +23,10 @@ public static class TextNorm
 
     public static string Simplify(string raw) => string.Join(' ', Parts(raw));
 
+    /// <summary><see cref="Parts"/> of a name on the screen, which is remembered: every sentence is compared with all of them.</summary>
+    public static IReadOnlyList<string> NameParts(string name) => Names.Of(name);
+    private static readonly Kept<IReadOnlyList<string>> Names = new(Parts);
+
     /// <summary>For closed-class lookup: lowercase, outer punctuation trimmed, inner kept ("3:30pm," -> "3:30pm").</summary>
     public static string ClassToken(string raw) =>
         raw.ToLowerInvariant().Trim().Trim(raw.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray());

@@ -143,6 +143,57 @@ public class SameNamedTests
         Assert.Equal(controls.Count, controls.Select(c => c.Id).Distinct().Count());
     }
 
+    private static Seen Kind(string name, string controlType, int[] rect, params ControlPattern[] patterns) =>
+        new(name, controlType, "", rect, patterns, true, false, Landmarks.Menu, null, 0);
+
+    [Fact]
+    public void One_control_listed_as_two_types_gets_one_number()
+    {
+        // The new Notepad's menu bar, 28 Dec 2026.
+        var window = new Seen("Notepad", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true, false, Landmarks.Content);
+        Seen[] seen =
+        [
+            Kind("File", "MenuItem", [59, 146, 41, 32], ControlPattern.Invoke, ControlPattern.ExpandCollapse), Kind("File", "Button", [59, 146, 41, 32], ControlPattern.Invoke),
+            Kind("Edit", "Button", [108, 146, 44, 32], ControlPattern.Invoke), Kind("Edit", "MenuItem", [108, 146, 44, 32], ControlPattern.Invoke, ControlPattern.ExpandCollapse),
+            Kind("Font", "ComboBox", [300, 146, 120, 32], ControlPattern.ExpandCollapse, ControlPattern.Value), Kind("Font", "Edit", [302, 148, 96, 28], ControlPattern.Value),
+        ];
+
+        var controls = Landmarks.Choose(window, seen, focus: null, max: 20, maxText: 5);
+
+        Assert.Equal(["ComboBox Font", "MenuItem Edit", "MenuItem File"], controls.Skip(1).Select(c => $"{c.ControlType} {c.Name}").Order());
+        Assert.Equal(["c1", "c2", "c3", "c4"], controls.Select(c => c.Id));
+    }
+
+    [Fact]
+    public void A_box_and_a_button_of_one_name_stay_two_and_so_do_two_places()
+    {
+        var window = new Seen("Page", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true, false, Landmarks.Content);
+        Seen[] seen =
+        [
+            Kind("Search", "Edit", [100, 10, 300, 30], ControlPattern.Value), Kind("Search", "Button", [100, 10, 300, 30], ControlPattern.Invoke),
+            Kind("Settings", "Button", [100, 100, 60, 30], ControlPattern.Invoke), Kind("Settings", "Hyperlink", [100, 140, 60, 30], ControlPattern.Invoke),
+        ];
+
+        var controls = Landmarks.Choose(window, seen, focus: null, max: 20, maxText: 5);
+
+        Assert.Equal(2, controls.Count(c => c.Name == "Search"));
+        Assert.Equal(2, controls.Count(c => c.Name == "Settings"));
+    }
+
+    [Fact]
+    public void The_words_inside_a_link_are_not_a_second_control_but_a_label_elsewhere_is()
+    {
+        static Seen Label(string name, int x, int y) => new(name, "Text", "", [x, y, 50, 20], [], true, false, Landmarks.Content);
+        var window = new Seen("Shop", "Window", "", [0, 0, 1000, 800], [ControlPattern.Window], true, false, Landmarks.Content);
+        Seen[] seen = [Button("Pricing", 100, 100) with { ControlType = "Hyperlink" }, Label("Pricing", 105, 105), Button("Search", 100, 300), Label("Search", 100, 500)];
+
+        var controls = Landmarks.Choose(window, seen, focus: null, max: 20, maxText: 5);
+
+        Assert.Equal("Hyperlink", Assert.Single(controls, c => c.Name == "Pricing").ControlType);
+        Assert.Equal(["Button", "Text"], controls.Where(c => c.Name == "Search").Select(c => c.ControlType));
+        Assert.Equal(Enumerable.Range(1, controls.Count).Select(i => $"c{i}"), controls.Select(c => c.Id));
+    }
+
     [Fact]
     public void On_the_picture_copies_only_get_the_marks_left_over()
     {

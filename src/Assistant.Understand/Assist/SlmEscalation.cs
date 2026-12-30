@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -21,6 +22,11 @@ public sealed partial class SlmEscalation
     public const string ReasonInvalid = "slm_invalid";
     public const string ReasonUnavailable = "slm_unavailable";
     public const string ReasonNotACommand = "slm_not_a_command";
+    /// <summary>
+    /// 28 Dec 2026: nothing to run, and the user knows why: they said stop while it was worked out, or <see cref="ChatNotice"/>
+    /// has told them. No hint on the bar, which would say that "stop" or "no" is not a command it knows.
+    /// </summary>
+    public const string ReasonTold = "slm_told";
     /// <summary>A valid plan, carried in args.steps: contract v1 has no kind "plan" yet.</summary>
     public const string ReasonPlanNeedsV2 = "slm_plan_needs_v2";
     /// <summary>The model picked something, but with confidence below slm.min_answer_confidence. Silent.</summary>
@@ -33,6 +39,7 @@ public sealed partial class SlmEscalation
     private readonly ActionCatalog _actions;
     private readonly SlmPrompt _prompt;
     private readonly IReadOnlySet<string> _knownApps;
+    private readonly IReadOnlySet<string> _installed;
     /// <summary>routing.goal_verbs, each as its words.</summary>
     private readonly IReadOnlyList<string[]> _goalVerbs;
     /// <summary>routing.request_openers ("can you", "please"), allowed before a fast click's verb.</summary>
@@ -41,6 +48,8 @@ public sealed partial class SlmEscalation
     private readonly IReadOnlySet<string> _appNames;
     private readonly SlmPlanner _planner;
     private readonly V2.ShortPlanner _short;
+    private readonly WebWords _web;
+    private readonly PlainWords _plain;
 
     /// <summary>The short planner (slm.planner: v2), for the bench.</summary>
     public V2.ShortPlanner ShortPlanner => _short;
@@ -48,6 +57,10 @@ public sealed partial class SlmEscalation
     private readonly ChatConfig _chat;
     /// <summary>The grammar's control matcher, for vision on demand's "does the click name a control" check.</summary>
     private readonly IControlMatcher _matcher;
+    /// <summary>thresholds.held_ask_from: with the talk key held the model is asked from this confidence up.</summary>
+    private readonly double _heldAskFrom;
+    /// <summary>thresholds.hands_free_ask_from: hands-free it is asked too when the mean of the words is this high.</summary>
+    private readonly double _handsFreeAskFrom;
 
     public SlmEscalation(UnderstandData data, ILanguageAssist assist, IControlMatcher? matcher = null)
     {
@@ -57,12 +70,15 @@ public sealed partial class SlmEscalation
         _actions = new ActionCatalog(data.Commands);
         _prompt = new SlmPrompt(_actions, _config);
         _knownApps = data.Config.KnownApps;
+        _installed = data.Config.InstalledApps;
         _goalVerbs = [.. data.Config.Routing.GoalVerbs.Select(v => v.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(v => v.Length > 0)];
         _requestOpeners = data.Config.Routing.RequestOpeners;
         _appNames = data.Config.InstalledApps.Count == 0
             ? data.Config.KnownApps
             : data.Config.KnownApps.Union(data.Config.InstalledApps).ToHashSet(StringComparer.Ordinal);
         var t = data.Config.Thresholds;
+        _heldAskFrom = Math.Min(t.HeldAskFrom, _config.MinConfidence);
+        _handsFreeAskFrom = t.HandsFreeAskFrom;
         _matcher = matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore, data.Config.Perception.FactorFor);
         _planner = new SlmPlanner(_config, _prompt, _matcher, t, data.Config.AppAliases)
         {
@@ -70,6 +86,8 @@ public sealed partial class SlmEscalation
             IsKnownApp = _appNames.Contains,
             Retrieval = new Context.Retrieval(data.Settings, data.Config.KnownApps.Concat(data.Config.InstalledApps), data.Examples),
         };
+        _web = new WebWords(data.Config.Websites, data.Config.KnownApps, _installed);
+        _plain = new PlainWords(data.Config.KnownApps, _installed, data.Config.AppAliases) { Settings = data.Settings };
         _chat = data.Config.Chat;
         _short = new V2.ShortPlanner(_config, data.Settings, data.ShortExamples, data.ShortApps, _appNames, _chat);
         _short.JustWrote = screen => LastWrittenIn(screen) is { } last ? string.Join(" ", last.Blocks.Select(b => b.Text)) : null;
@@ -108,6 +126,15 @@ public sealed partial class SlmEscalation
     public bool ShouldEscalate(ModeDecision decision, Intent? intent, SpeechResult speech, ScreenSnapshot screen, PipelineState state) =>
         WhyNotEscalate(decision, intent, speech, screen, state) is null;
 
+    /// <summary>How <see cref="WhyNotEscalate"/> starts when the words were heard too unsurely; Block 11 says so on the bar.</summary>
+    public const string NotAskedUnsure = "speech confidence";
+
+    /// <summary>What <see cref="WhyNotEscalate"/> says when no model answers.</summary>
+    public const string NotAskedNoModel = "the model is not running";
+
+    /// <summary>28 Dec 2026: words without an action word that the goal check took for no request: they ended with nothing in the log.</summary>
+    public const string NotAskedNoGoal = "no action word and no on-screen control name in the words, and the goal check said no";
+
     /// <summary>
     /// Block 6b: why <see cref="ShouldEscalate"/> says no, in a few words (no words heard), or null
     /// when it says yes. The checks run in the same order, so the model's availability is only
@@ -117,28 +144,47 @@ public sealed partial class SlmEscalation
     {
         if (!Enabled) return "6b is off (:slm off)";
         if (!_config.Enabled) return "6b is off (slm.enabled: false)";
+        if (WhyNotHere(decision, intent, state) is { } here) return here;
+        var heardConfidence = SpeechConfidence(speech);
+        // Talk and act (field log, 21 Dec 2026): hands-free questions came in at 0.23-0.51 and never reached the model.
+        // A question-shaped sentence goes on from chat.question_min_confidence: an answer is only shown, and any
+        // step planned from it carries the low confidence to Block 9, which asks first or drops it.
+        if (ChatOn && IsForChat(TextNorm.Parts(Heard(intent!))) && Score.AtLeast(heardConfidence, _chat.QuestionMinConfidence)
+            && !Score.AtLeast(heardConfidence, _config.MinConfidence))
+        {
+            if (!_assist.IsAvailable) return NotAskedNoModel;
+            SlmRepairs.Hit($"chat: question-shaped words asked at speech confidence {heardConfidence.ToString("0.00", CultureInfo.InvariantCulture)}");
+            return null;
+        }
+        // 28 Dec 2026: with the talk key held it is asked from thresholds.held_ask_from, and hands-free also with a few unsure words
+        // among sure ones (hands_free_ask_from). Below slm.min_confidence Block 9 asks before the plan runs.
+        if (TooUnsure(speech) is { } unsure) return unsure;
+        if (!_assist.IsAvailable) return NotAskedNoModel;
+        if (!PassesPreFilter(Heard(intent!), screen) && !OnlyAsGoal(Heard(intent!), screen)) return "no action word and no on-screen control name in the words";
+        return null;
+    }
+
+    /// <summary>The model is there to plan what the grammar leaves over.</summary>
+    internal bool CanPlan => Enabled && _config.Enabled && UsesPlanner && _assist.IsAvailable;
+
+    /// <summary>Why these words are nobody's but the grammar's: not a command, asleep, matched already, or not valid now.</summary>
+    private string? WhyNotHere(ModeDecision decision, Intent? intent, PipelineState state)
+    {
         if (decision.Mode != Mode.Command) return "dictation, not a command";
         if (state.Mode != RouterMode.Normal) return $"the router is in {state.Mode.ToString().ToLowerInvariant()} mode";
         if (intent is null) return "no intent";
         if (intent.Kind != IntentKind.None) return "the grammar matched";
         var reason = intent.Args["reason"]?.GetValue<string>();
-        if (reason is null || !_config.EscalateReasons.Contains(reason)) return $"grammar reason {reason ?? "(none)"} is not sent to the model";
+        return reason is null || !_config.EscalateReasons.Contains(reason) ? $"grammar reason {reason ?? "(none)"} is not sent to the model" : null;
+    }
+
+    private string? TooUnsure(SpeechResult speech)
+    {
         var heardConfidence = SpeechConfidence(speech);
-        // Talk and act (field log, 21 Dec 2026): hands-free questions came in at 0.23-0.51 and never reached the model.
-        // A question-shaped sentence goes on from chat.question_min_confidence: an answer is only shown, and any
-        // step planned from it carries the low confidence to Block 9, which asks first or drops it.
-        if (ChatOn && IsForChat(TextNorm.Parts(Heard(intent))) && Score.AtLeast(heardConfidence, _chat.QuestionMinConfidence)
-            && !Score.AtLeast(heardConfidence, _config.MinConfidence))
-        {
-            if (!_assist.IsAvailable) return "the model is not running";
-            SlmRepairs.Hit($"chat: question-shaped words asked at speech confidence {heardConfidence.ToString("0.00", CultureInfo.InvariantCulture)}");
-            return null;
-        }
-        if (!Score.AtLeast(heardConfidence, _config.MinConfidence))
-            return $"speech confidence {heardConfidence.ToString("0.00", CultureInfo.InvariantCulture)} is below slm.min_confidence {_config.MinConfidence.ToString("0.00", CultureInfo.InvariantCulture)}";
-        if (!_assist.IsAvailable) return "the model is not running";
-        if (!PassesPreFilter(Heard(intent), screen) && !OnlyAsGoal(Heard(intent), screen)) return "no action word and no on-screen control name in the words";
-        return null;
+        var held = speech.Activation == Activation.PushToTalk;
+        var from = held ? _heldAskFrom : _config.MinConfidence;
+        return Score.AtLeast(heardConfidence, from) || !held && Score.AtLeast(MeanConfidence(speech), _handsFreeAskFrom) ? null
+            : $"{NotAskedUnsure} {heardConfidence.ToString("0.00", CultureInfo.InvariantCulture)} is below {(held ? "thresholds.held_ask_from" : "slm.min_confidence")} {from.ToString("0.00", CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>
@@ -147,14 +193,33 @@ public sealed partial class SlmEscalation
     /// sure words are skipped. Field run 10 Dec 2026: "switch to Word and go down a bit" was 0.29
     /// because of "Word" alone, every other word 0.94 or more. The model still hears every word,
     /// and Block 9 asks before any 6b pick runs.
+    /// <para>28 Dec 2026: with the talk key held, below slm.min_confidence, the mean of the words when that is higher.
+    /// Since 13 Dec the mean reached 0.60 in 98 of 100 commands that worked, and in 61 of 100 that were dropped.</para>
     /// </summary>
     public double SpeechConfidence(SpeechResult speech)
     {
+        var sure = LeastSure(speech);
+        return speech.Activation == Activation.PushToTalk && !Score.AtLeast(sure, _config.MinConfidence) ? Math.Max(sure, MeanConfidence(speech)) : sure;
+    }
+
+    /// <summary>
+    /// The least sure word, the weakest skipped: what a plan runs on. 28 Dec 2026: the mean lets the model be asked, but of the
+    /// plans that only the mean let run, half were wrong ("word shipples Visual Studio Code", 0.22 and 0.70, minimised it).
+    /// </summary>
+    private double LeastSure(SpeechResult speech)
+    {
         var skip = _config.IgnoreWeakestWords;
         var confs = speech.Words.Select(w => w.Conf).OfType<double>().Order().ToList();
-        if (skip <= 0 || confs.Count != speech.Words.Count || confs.Count < skip + 2) return speech.Confidence;
+        if (confs.Count == 0 || confs.Count != speech.Words.Count || skip <= 0 || confs.Count < skip + 2) return speech.Confidence;
         return Math.Max(speech.Confidence, confs[skip]);
     }
+
+    /// <summary>The mean confidence of an utterance's words, for the plans that may run on it (<see cref="DoesNoHarm"/>).</summary>
+    private readonly ConcurrentDictionary<int, double> _means = new();
+
+    /// <summary>The mean of the word confidences; the speech confidence when a word has none.</summary>
+    private static double MeanConfidence(SpeechResult speech) =>
+        speech.Words.Count > 0 && speech.Words.All(w => w.Conf is not null) ? Score.Round(speech.Words.Average(w => w.Conf!.Value)) : speech.Confidence;
 
     /// <summary>
     /// Worth asking only if the words contain an action word (click, open, send...), an app name
@@ -438,8 +503,9 @@ public sealed partial class SlmEscalation
     /// first step (the rest are queued, see <see cref="NextAsync"/>). With the menu (the server has no
     /// tool model, or refused tools) one intent.
     /// </summary>
+    /// <param name="offer">Whether "Should I think more about it?" is asked when nothing comes of it; not when the caller asks something else then.</param>
     public async Task<IReadOnlyList<Intent>> EscalateAllAsync(Intent grammar, ModeDecision decision, SpeechResult speech, ScreenSnapshot screen,
-        PipelineState state, IClock clock, CancellationToken ct = default)
+        PipelineState state, IClock clock, CancellationToken ct = default, bool offer = true)
     {
         if (UsesPlanner)
         {
@@ -455,30 +521,50 @@ public sealed partial class SlmEscalation
             if (AnswersThinkOffer(speech) || AsksToThinkMore(TextNorm.Parts(TextNorm.Simplify(Heard(grammar)))))
                 return await ThinkMoreAsync(grammar, speech, screen, state, clock, ct).ConfigureAwait(false);
             // slm.goal_lane: words the pre-filter would have held back go on only when they are a goal.
-            if (OnlyAsGoal(Heard(grammar), screen) && !await IsGoalAsync(Heard(grammar), null, ct).ConfigureAwait(false)) return [grammar];
+            if (OnlyAsGoal(Heard(grammar), screen) && !await IsGoalAsync(Heard(grammar), null, ct).ConfigureAwait(false))
+            {
+                ReportNotAsked(grammar, NotAskedNoGoal);
+                return [grammar];
+            }
             _offer = null; // anything else said: the offer is gone
-            if (ChatOn) Asking(Heard(grammar), grammar.UtteranceId, SpeechConfidence(speech), screen);
+            var sure = LeastSure(speech);
+            if (_means.Count > 64) _means.Clear();
+            _means[grammar.UtteranceId] = MeanConfidence(speech);
+            if (ChatOn) Asking(Heard(grammar), grammar.UtteranceId, sure, screen);
             var watch = Stopwatch.StartNew();
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
             budget.CancelAfter(_config.PlanBudgetMs);
+            using var stop = new CancellationTokenSource(); // ended by StopPlanning
+            using var linked = stop.Token.Register(budget.Cancel);
+            Planning(stop);
             try
             {
-                if (await PlanAsync(grammar, SpeechConfidence(speech), screen, state, clock, budget.Token).ConfigureAwait(false) is { } planned)
+                if (await PlanAsync(grammar, sure, screen, state, clock, budget.Token).ConfigureAwait(false) is { } planned)
                 {
+                    if (stop.IsCancellationRequested)
+                    {
+                        foreach (var intent in planned) Forget(intent.IntentId);
+                        return [Fallback(grammar, ReasonTold, watch.ElapsedMilliseconds, _assist.Model, null, clock)];
+                    }
                     if (planned is [var only]) AnswerInstead(only, Heard(grammar), screen);
-                    OfferAfter(planned, Heard(grammar), grammar.UtteranceId);
+                    if (offer) OfferAfter(planned, Heard(grammar), grammar.UtteranceId);
                     return planned;
                 }
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
+                if (stop.IsCancellationRequested) return [Fallback(grammar, ReasonTold, watch.ElapsedMilliseconds, _assist.Model, null, clock)];
                 var timedOut = e is OperationCanceledException or TimeoutException;
                 var why = timedOut ? $"over slm.plan_budget_ms {_config.PlanBudgetMs}" : $"runtime error {e.GetType().Name}: {e.Message}";
                 Log?.Invoke($"slm plan: \"{Heard(grammar)}\" -> gave up after {watch.ElapsedMilliseconds} ms ({why})");
                 var none = Fallback(grammar, ReasonUnavailable, watch.ElapsedMilliseconds, _assist.Model, why, clock);
                 none.Args[RejectedKindArg] = timedOut ? RejectedKind.Timeout : RejectedKind.Error;
-                OfferAfter([none], Heard(grammar), grammar.UtteranceId);
+                if (offer) OfferAfter([none], Heard(grammar), grammar.UtteranceId);
                 return [none];
+            }
+            finally
+            {
+                Planning(null);
             }
         }
         return [await EscalateAsync(grammar, decision, speech, screen, state, clock, ct).ConfigureAwait(false)];

@@ -41,10 +41,11 @@ public class ChatTests
     }
 
     /// <summary>One line answer per planner request; ChatAsync answers with <see cref="Written"/>.</summary>
-    private sealed class Talker(params string[] answers) : ILanguageAssist
+    internal sealed class Talker(params string[] answers) : ILanguageAssist
     {
         private int _next;
         public List<SlmChatRequest> Chats { get; } = [];
+        public List<SlmToolRequest> Asked { get; } = [];
         public bool IsAvailable => true;
         public string Model => "fake-qwen3.5";
         public bool SupportsTools => true;
@@ -58,6 +59,7 @@ public class ChatTests
         public Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
         {
             if (request.Prewarm) return Task.FromResult<SlmToolReply?>(new SlmToolReply([], ""));
+            Asked.Add(request);
             var answer = _next < answers.Length ? answers[_next++] : "none";
             return Task.FromResult<SlmToolReply?>(new SlmToolReply(request.ReadLines?.Invoke(answer) ?? [], answer));
         }
@@ -215,6 +217,30 @@ public class ChatTests
         var asked = Assert.Single(assist.Chats);
         Assert.Equal(ChatPrompts.WriteSystem, asked.SystemPrompt);
         Assert.Contains("birthday party", asked.UserPrompt, StringComparison.Ordinal);
+    }
+
+    /// <summary>29 Dec 2026: "write a poem about rain" at the desktop was written, and then had nowhere to go.</summary>
+    [Theory]
+    [InlineData("desk", true)]
+    [InlineData("video", true)]
+    [InlineData("files", true)]
+    [InlineData("docs", false)]     // Google Docs: its cursor may not be seen
+    [InlineData("note", false)]
+    [InlineData("word", false)]
+    public async Task A_text_gets_a_new_page_where_nothing_takes_text(string place, bool page)
+    {
+        var assist = new Talker("compose a short poem about rain") { Written = "The rain falls on the roof." };
+        var run = new Run(assist: assist, data: V2);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("could you write a short poem about rain | 0.95"), PlainWordsTests.Places[place]);
+        var intent = results[^1].intent;
+        List<string> did = [];
+        while (intent is not null && did.Count < 6)
+        {
+            did.Add(intent.Action switch { IntentAction.OpenApp => "open " + intent.Args["app"], IntentAction.PressKeys => "keys " + string.Join('+', intent.Args["keys"]!.AsArray()), var other => other.ToString() });
+            var next = await run.Pipeline.NextStepAsync(Done(intent), PlainWordsTests.Places["note"]);
+            intent = next.Intents.Count > 0 ? next.Intents[0] : null;
+        }
+        Assert.Equal(page ? ["open notepad", "keys ctrl+n", "TypeText"] : ["TypeText"], did);
     }
 
     [Fact]
@@ -479,7 +505,7 @@ public class ChatTests
     public async Task Low_confidence_words_that_are_not_a_question_are_still_not_sent()
     {
         var assist = new Talker("open notepad");
-        var (intent, _) = await AskAsync(new Run(assist: assist, data: V2), "get notepad going for me right now | 0.45");
+        var (intent, _) = await AskAsync(new Run(assist: assist, data: V2), "get notepad going for me right now | 0.45 | hands_free");
         Assert.NotEqual("slm", intent.Args["source"]?.GetValue<string>());
     }
 
@@ -506,7 +532,7 @@ public class ChatTests
     [InlineData("system_get")] // a setting with none named: unreadable twice
     public async Task A_question_that_comes_to_nothing_is_answered(string plan)
     {
-        var (intent, answer) = await AskAsync(new Run(assist: new Talker(plan, plan) { Written = "It is Monday." }, data: V2), "what day of the week is it today | 0.95");
+        var (intent, answer) = await AskAsync(new Run(assist: new Talker(plan, plan) { Written = "It is Monday." }, data: V2), "what day of the week was it then | 0.95");
         Assert.Equal(SlmEscalation.ReasonAnswers, intent.Args["reason"]!.GetValue<string>());
         Assert.Equal("It is Monday.", await answer.WaitAsync(TimeSpan.FromSeconds(5)));
     }

@@ -85,6 +85,7 @@ public sealed class LiveScreenModel(WindowsPlatform platform, IClock clock) : IS
             MinimizedApps = withControls ? MinimizedApps(top) : null,
             OpenWindows = withControls ? OpenWindows(top, handle) : null,
             GridShown = platform.Platform.Overlay is { GridShown: true } ? true : null,
+            NumbersShown = platform.Platform.Overlay is { } overlay ? overlay is { IsShown: true, GridShown: false } : null,
         });
     }
 
@@ -656,7 +657,7 @@ public static class Landmarks
     /// picks them, plus up to <paramref name="maxText"/> named text labels (merged). Two controls alike
     /// (same name, type and landmark) are both kept when they are in different places (23 Dec 2026: with
     /// two "Delete" buttons one had no number, and "click delete" could press either); the same one
-    /// reported twice, and labels alike, are kept once.
+    /// reported twice, also as two types (<see cref="PressedTheSame"/>), and labels alike, are kept once.
     /// </summary>
     public static IReadOnlyList<ControlInfo> Choose(ScreenReading.SeenControl window, IReadOnlyList<ScreenReading.SeenControl> seen, int[]? focus, int max, int maxText, bool keepSameNamed = true)
     {
@@ -669,6 +670,11 @@ public static class Landmarks
         var result = new List<ControlInfo>();
         foreach (var c in actionable)
         {
+            if (keepSameNamed && result.FindIndex(r => PressedTheSame(r, c)) is >= 0 and var there)
+            {
+                if (WaysToPress(c) > WaysToPress(result[there])) result[there] = c with { Id = result[there].Id };
+                continue;
+            }
             var key = $"{c.Name}|{c.ControlType}|{c.Landmark}";
             if (!places.TryGetValue(key, out var taken)) places[key] = taken = [];
             if (taken.Count > 0 && (!keepSameNamed || taken.Any(r => Resolve.SameNamed.SameSpot(r, c.Rect)))) continue;
@@ -677,11 +683,35 @@ public static class Landmarks
         }
         foreach (var c in labels)
         {
+            // 28 Dec 2026: a browser reports a link and, inside it, its words as a label of the same name; "click pricing"
+            // then asked "Which Pricing? There are 2". The words of a control that is listed are not listed again.
+            var (x, y) = ScreenRect.Centre(c.Rect);
+            if (result.Any(r => string.Equals(r.Name.Trim(), c.Name.Trim(), StringComparison.OrdinalIgnoreCase) && ScreenRect.Contains(r.Rect, x, y))) continue;
             if (places.TryAdd($"{c.Name}|{c.ControlType}|{c.Landmark}", []))
                 result.Add(new ControlInfo($"c{result.Count + 1}", c.Name, c.ControlType, c.AutomationId, c.Rect, [], true) { Landmark = c.Landmark, State = c.State });
         }
         return result;
     }
+
+    /// <summary>
+    /// 28 Dec 2026: one thing on the screen that Windows lists as two types. The menus of the new Notepad are each a menu
+    /// item with a button of the same name in the same spot, so "click file" asked "Which File? There are 2". Two things
+    /// to press, or two boxes to write in (a combo box and its edit box); a box and a button there stay two.
+    /// </summary>
+    private static bool PressedTheSame(ControlInfo a, ControlInfo b) =>
+        string.Equals(a.Name.Trim(), b.Name.Trim(), StringComparison.OrdinalIgnoreCase)
+        && (WaysToPress(a) > 0 && WaysToPress(b) > 0 && IsBox(a) == IsBox(b) || IsBox(a) && IsBox(b))
+        && ScreenRect.IsUsable(a.Rect) && ScreenRect.IsUsable(b.Rect) && Resolve.SameNamed.SameSpot(a.Rect, b.Rect);
+
+    private static bool IsBox(ControlInfo c) => c.ControlType is "Edit" or "ComboBox";
+
+    /// <summary>Of two that are one, the one that can do more is kept: pressing or switching it comes before opening or selecting it.</summary>
+    private static int WaysToPress(ControlInfo c) => c.Patterns.Sum(p => p switch
+    {
+        ControlPattern.Invoke or ControlPattern.Toggle => 2,
+        ControlPattern.ExpandCollapse or ControlPattern.SelectionItem => 1,
+        _ => 0,
+    });
 
     /// <summary>ui_find's scoring: the share of the query's words found in the name (any order), whole name first.</summary>
     public static double Score(string query, string name)

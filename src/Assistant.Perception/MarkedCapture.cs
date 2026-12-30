@@ -27,10 +27,7 @@ public sealed class MarkedCapture : IScreenImager
         var height = Math.Max(1, (int)Math.Round(area[3] * scale));
 
         using var shot = new Bitmap(area[2], area[3], PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(shot))
-        {
-            g.CopyFromScreen(area[0], area[1], 0, 0, new Size(area[2], area[3]), CopyPixelOperation.SourceCopy);
-        }
+        WindowCapture.Copy(shot, area, window);
         cancel.ThrowIfCancellationRequested();
 
         using var image = new Bitmap(width, height, PixelFormat.Format24bppRgb);

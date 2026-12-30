@@ -211,6 +211,12 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
     public void Press(params Key[] chord)
     {
         if (Brightness.Step(chord) is int step) { Brightness.Change(step); return; }
+        // Windows takes Win+L from a real keyboard only, so "lock the computer" did nothing (29 Dec 2026).
+        if (chord is [Key.Win, Key.L])
+        {
+            if (!PInvoke.LockWorkStation()) throw new Win32Exception(Marshal.GetLastWin32Error());
+            return;
+        }
         var keys = chord.Select(ToVirtualKey).ToList();
         foreach (var key in keys)
         {
@@ -354,6 +360,13 @@ internal sealed class Win32Input(TimeSpan gap) : IInput
         Platform.Key.MediaPlayPause => VIRTUAL_KEY.VK_MEDIA_PLAY_PAUSE,
         Platform.Key.MediaNext => VIRTUAL_KEY.VK_MEDIA_NEXT_TRACK,
         Platform.Key.MediaPrevious => VIRTUAL_KEY.VK_MEDIA_PREV_TRACK,
+        Platform.Key.Plus => VIRTUAL_KEY.VK_ADD,
+        Platform.Key.Minus => VIRTUAL_KEY.VK_SUBTRACT,
+        Platform.Key.Period => VIRTUAL_KEY.VK_OEM_PERIOD,
+        Platform.Key.Comma => VIRTUAL_KEY.VK_OEM_COMMA,
+        Platform.Key.Slash => VIRTUAL_KEY.VK_OEM_2,
+        Platform.Key.EqualSign => VIRTUAL_KEY.VK_OEM_PLUS,
+        Platform.Key.PrintScreen => VIRTUAL_KEY.VK_SNAPSHOT,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 }
@@ -375,11 +388,11 @@ internal static class MarkedInput
     };
 
     /// <summary>
-    /// Letters, digits, Ctrl and Shift carry their scan code, as a real key press does: Chromium apps read
+    /// Letters, digits, the signs beside them, Ctrl and Shift carry their scan code, as a real key press does: Chromium apps read
     /// the key from it, and without one VS Code's terminal does not see Ctrl+V as paste (20 Dec 2026, from Hex).
     /// </summary>
     private static ushort ScanOf(VIRTUAL_KEY key) =>
-        key is VIRTUAL_KEY.VK_CONTROL or VIRTUAL_KEY.VK_SHIFT || (ushort)key is (>= '0' and <= '9') or (>= 'A' and <= 'Z')
+        key is VIRTUAL_KEY.VK_CONTROL or VIRTUAL_KEY.VK_SHIFT or VIRTUAL_KEY.VK_OEM_PERIOD or VIRTUAL_KEY.VK_OEM_COMMA or VIRTUAL_KEY.VK_OEM_2 or VIRTUAL_KEY.VK_OEM_PLUS || (ushort)key is (>= '0' and <= '9') or (>= 'A' and <= 'Z')
             ? (ushort)PInvoke.MapVirtualKey((uint)key, MAP_VIRTUAL_KEY_TYPE.MAPVK_VK_TO_VSC)
             : (ushort)0;
 
@@ -397,6 +410,32 @@ internal static class MarkedInput
         type = INPUT_TYPE.INPUT_MOUSE,
         Anonymous = new INPUT._Anonymous_e__Union { mi = new MOUSEINPUT { dwFlags = flags, dwExtraInfo = OwnInput.Marker } },
     };
+
+    /// <summary>
+    /// The wheel over a point, a notch an event, as a hand turns it: some apps count events and not how far each goes. Then the
+    /// pointer goes back to where it was.
+    /// </summary>
+    public static void Wheel(System.Drawing.Point at, int notches)
+    {
+        if (notches == 0) return;
+        lock (ClickGate)
+        {
+            var before = FlaUI.Core.Input.Mouse.Position;
+            FlaUI.Core.Input.Mouse.Position = at;
+            var turn = Button(MOUSE_EVENT_FLAGS.MOUSEEVENTF_WHEEL);
+            turn.Anonymous.mi.mouseData = unchecked((uint)(notches > 0 ? -WheelNotch : WheelNotch));
+            var turns = new INPUT[Math.Abs(notches)];
+            Array.Fill(turns, turn);
+            var sent = PInvoke.SendInput(turns, Marshal.SizeOf<INPUT>());
+            Thread.Sleep(WheelTaken);
+            FlaUI.Core.Input.Mouse.Position = before;
+            if (sent != turns.Length) throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+    }
+
+    private const int WheelNotch = 120;
+    /// <summary>Windows looks what is under the pointer when it hands the wheel on, not when it is sent.</summary>
+    private static readonly TimeSpan WheelTaken = TimeSpan.FromMilliseconds(60);
 
     /// <summary>The keys a real keyboard sends with the extended-key flag (navigation block, right-hand modifiers, Windows keys, ...).</summary>
     public static bool IsExtended(VIRTUAL_KEY key) => key is VIRTUAL_KEY.VK_INSERT or VIRTUAL_KEY.VK_DELETE
@@ -443,7 +482,12 @@ internal static class MarkedInput
 /// <summary>Clicks by position for text OCR read (screen perception, Week 2, 16 Dec 2026).</summary>
 internal sealed class Win32Pointer : IPointer
 {
-    public unsafe nint WindowAt(int x, int y)
+    public nint WindowAt(int x, int y) => RootAt(x, y);
+
+    /// <summary>For a click at a control's own point: <see cref="LetThrough(nint)"/> when this app's own bar is over it.</summary>
+    public static IDisposable? LetOwnThrough(int x, int y) => RootAt(x, y) is var top and not 0 ? PassOver(top) : null;
+
+    private static unsafe nint RootAt(int x, int y)
     {
         var at = PInvoke.WindowFromPoint(new System.Drawing.Point(x, y));
         if (at.IsNull) return 0;
@@ -463,6 +507,52 @@ internal sealed class Win32Pointer : IPointer
             return false;
         }
     }
+
+    public bool Wheel(int x, int y, int notches)
+    {
+        try
+        {
+            MarkedInput.Wheel(new System.Drawing.Point(x, y), notches);
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The bar is a layered window, and Windows' hit test passes those by while they have WS_EX_TRANSPARENT. Nothing else
+    /// about it changes: it stays where it is and goes on drawing.
+    /// </summary>
+    public IDisposable? LetThrough(nint window) => PassOver(window);
+
+    private static PassedThrough? PassOver(nint window)
+    {
+        if (GetWindowThreadProcessId(window, out var process) == 0 || process != Environment.ProcessId) return null;
+        var style = GetWindowLong(window, GwlExStyle);
+        if ((style & WsExLayered) == 0 || (style & WsExTransparent) != 0) return null;
+        _ = SetWindowLong(window, GwlExStyle, style | WsExTransparent);
+        return new PassedThrough(window);
+    }
+
+    private sealed class PassedThrough(nint window) : IDisposable
+    {
+        public void Dispose() => _ = SetWindowLong(window, GwlExStyle, GetWindowLong(window, GwlExStyle) & ~WsExTransparent);
+    }
+
+    private const int GwlExStyle = -20;
+    private const int WsExTransparent = 0x00000020;
+    private const int WsExLayered = 0x00080000;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out int process);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(nint window, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong(nint window, int index, int value);
 
     /// <summary>DWM's extended frame bounds (no invisible borders), clipped to the monitor the window is mostly on.</summary>
     public unsafe IReadOnlyList<int>? VisibleRect(nint window)

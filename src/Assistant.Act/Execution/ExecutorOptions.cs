@@ -14,6 +14,17 @@ public sealed record ExecutorOptions
     /// <summary>How long an intent waits for a yes after needs_confirm.</summary>
     public TimeSpan ConfirmWindow { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// 28 Dec 2026: true while somebody speaks or their words are being worked out. The question then waits a second
+    /// longer, up to <see cref="ConfirmExtensions"/> times: a "yes" begun in the ninth second came after its question was dropped.
+    /// Null: <see cref="ConfirmWindow"/> is all there is.
+    /// </summary>
+    public Func<bool>? Answering { get; init; }
+
+    public int ConfirmExtensions { get; init; } = 10;
+
+    public TimeSpan ConfirmExtension { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>How many results with an undo step the journal keeps.</summary>
     public int UndoJournalSize { get; init; } = 20;
 
@@ -45,7 +56,7 @@ public sealed record ExecutorOptions
     /// </summary>
     public TimeSpan TimeoutFor(Intent intent, TypedRecord? lastTyped = null)
     {
-        var timeout = TimeoutFor(intent.Action);
+        var timeout = intent.Action == IntentAction.SwitchApp && Handlers.SwitchAppHandler.OrOpens(intent) ? OpenAppTimeout : TimeoutFor(intent.Action);
         if (intent.Action == IntentAction.TypeText
             && intent.Args["text"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<string>(out var text))
         {

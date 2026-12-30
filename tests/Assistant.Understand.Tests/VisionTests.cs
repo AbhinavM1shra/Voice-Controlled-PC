@@ -177,7 +177,7 @@ public class VisionTests
     {
         var assist = new Seeing([Call("click", """{"name":"Send"}""")]) { SupportsVision = false };
         var run = Rig(assist);
-        await run.SayAsync("go ahead and hit send | 0.95");
+        await run.SayAsync("please send this on its way | 0.95");
 
         var request = Assert.Single(assist.Requests);
         Assert.Null(request.Image);
@@ -421,7 +421,7 @@ public class VisionTests
     {
         // "Sent Items" is numbered (3) on the image: the planner's click_mark binds to it.
         var assist = new Seeing([Call("click_mark", """{"number":3,"label":"Sent Items"}""")]);
-        var (_, intent) = await Rig(assist, data: Run.Data).SayAsync("click the sent items folder | 0.95");
+        var (_, intent) = await Rig(assist, data: Run.Data).SayAsync("click sent items in the folder list | 0.95");
 
         Assert.True(IsPlanner(Assert.Single(assist.Requests)));
         Assert.Equal("Sent Items", intent!.Target!.Name);
@@ -592,7 +592,7 @@ public class VisionTests
     {
         var assist = new Seeing([Call("click", """{"name":"Send"}""")]);
         var run = Rig(assist, _ => null);
-        var (_, intent) = await run.SayAsync("go ahead and hit send | 0.95");
+        var (_, intent) = await run.SayAsync("please send this on its way | 0.95");
 
         Assert.Null(Assert.Single(assist.Requests).Image);
         Assert.Equal("Send", intent!.Target!.Name);

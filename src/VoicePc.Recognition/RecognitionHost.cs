@@ -38,6 +38,7 @@ public sealed class RecognitionHost : IAsyncDisposable
     private readonly IHotwordSource? hotwords;
     private readonly RecognitionOptions options;
     private readonly VoiceGate? gate;
+    private readonly Action<long, string>? heardEarly;
     private readonly JsonlTrace? trace;
     private readonly Channel<SpeechEvent> output = Channel.CreateUnbounded<SpeechEvent>(
         new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
@@ -63,8 +64,13 @@ public sealed class RecognitionHost : IAsyncDisposable
     /// Drops hands-free utterances that are most likely someone else's voice (see <see cref="VoiceGate"/>);
     /// they still get a final, with empty text and <see cref="Transcript.Ignored"/> set. Null: no gate.
     /// </param>
+    /// <param name="heardEarly">
+    /// Told the text of each early decode with its utterance's id, on the final worker's thread: the user has
+    /// paused and may still go on. Keep it short.
+    /// </param>
     public RecognitionHost(ChannelReader<SpeechEvent> input, ISegmentRecognizer? final, IStreamingRecognizer? live,
-        IHotwordSource? hotwords = null, RecognitionOptions? options = null, JsonlTrace? trace = null, VoiceGate? gate = null)
+        IHotwordSource? hotwords = null, RecognitionOptions? options = null, JsonlTrace? trace = null, VoiceGate? gate = null,
+        Action<long, string>? heardEarly = null)
     {
         if (final is null && live is null)
         {
@@ -76,6 +82,7 @@ public sealed class RecognitionHost : IAsyncDisposable
         this.hotwords = hotwords;
         this.options = options ?? new RecognitionOptions();
         this.gate = gate;
+        this.heardEarly = heardEarly;
         this.trace = trace;
     }
 
@@ -416,6 +423,7 @@ public sealed class RecognitionHost : IAsyncDisposable
             (gainDb, audio) = Louder(preview, audio);
             IReadOnlyList<string>? hot = final!.SupportsHotwords ? hotwords?.For(preview.Mode) : null;
             early = new EarlyResult(preview.Id, preview.Samples, gainDb, hot?.ToArray(), AfterChunks(preview, hot) ?? final.Recognize(audio, hot));
+            heardEarly?.Invoke(preview.Id, early.Result.Text);
         }
         catch
         {

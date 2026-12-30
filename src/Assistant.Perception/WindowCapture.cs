@@ -40,16 +40,33 @@ public static class WindowCapture
         return rect;
     }
 
+    /// <summary>
+    /// Copies <paramref name="area"/> of the screen, which <paramref name="window"/> is on, into <paramref name="shot"/>. What
+    /// this process draws over it, the bar, is painted over with the colour beside it (28 Dec 2026).
+    /// </summary>
+    internal static void Copy(Bitmap shot, IReadOnlyList<int> area, nint window)
+    {
+        using var g = Graphics.FromImage(shot);
+        // Asked before and after the copy: the bar grows and shrinks.
+        var own = Act.Platform.Windows.OwnParts.Over(area, window);
+        g.CopyFromScreen(area[0], area[1], 0, 0, new Size(area[2], area[3]), CopyPixelOperation.SourceCopy);
+        foreach (var part in own.Concat(Act.Platform.Windows.OwnParts.Over(area, window)))
+        {
+            int x = part[0] - area[0], y = part[1] - area[1];
+            var beside = x >= Act.Platform.Windows.OwnParts.Step ? x - Act.Platform.Windows.OwnParts.Step : x + part[2] + Act.Platform.Windows.OwnParts.Step;
+            using var paint = new SolidBrush(beside < shot.Width ? shot.GetPixel(beside, y + (part[3] / 2)) : Color.Gray);
+            g.FillRectangle(paint, x, y, part[2], part[3]);
+        }
+    }
+
     /// <summary>Captures <paramref name="area"/> of the screen, enlarged by <paramref name="scale"/> (1 = as is), capped at <paramref name="maxDimension"/> pixels a side.</summary>
-    public static CapturedImage Capture(IReadOnlyList<int> area, double scale = 1, int maxDimension = 10000)
+    /// <param name="window">The window the area is of.</param>
+    public static CapturedImage Capture(IReadOnlyList<int> area, nint window, double scale = 1, int maxDimension = 10000)
     {
         var started = Stopwatch.StartNew();
         scale = Math.Max(0.25, Math.Min(scale, Math.Min((double)maxDimension / area[2], (double)maxDimension / area[3])));
         using var shot = new Bitmap(area[2], area[3], PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(shot))
-        {
-            g.CopyFromScreen(area[0], area[1], 0, 0, new Size(area[2], area[3]), CopyPixelOperation.SourceCopy);
-        }
+        Copy(shot, area, window);
         var image = shot;
         Bitmap? scaled = null;
         try

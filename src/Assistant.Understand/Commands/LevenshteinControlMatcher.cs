@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Assistant.Contracts;
 using Assistant.Understand.Text;
 
@@ -16,16 +17,19 @@ namespace Assistant.Understand.Commands;
 /// (<see cref="PhoneticKey"/>) scores at least that much, or that times partial_name_factor
 /// for a run of its words. "click sand" then finds Send. The exact-words rule keeps
 /// example E a question: "sent" is literally in "Sent Items", so Send gets no sound bonus.
+///
+/// 29 Dec 2026: a name that means the contrary, or has another number (<see cref="Contrary"/>), counts half: that is no match.
 /// </summary>
 public sealed class LevenshteinControlMatcher(double partialNameFactor, double? phoneticScore = null, Func<string?, double>? sourceFactor = null) : IControlMatcher
 {
     public IReadOnlyList<ControlScore> Rank(string spoken, IReadOnlyList<ControlInfo> controls)
     {
-        var query = Prepare(spoken);
-        var enabled = controls.Where(c => c.Enabled).Select(c => (Control: c, Name: Prepare(c.Name))).ToList();
+        var query = New(Prepare(spoken));
+        var saysAnd = query.Words.Contains("and");
+        var enabled = controls.Where(c => c.Enabled).Select(c => (Control: c, Name: saysAnd ? NamedWithAnd.Of(c.Name) : Named.Of(c.Name))).ToList();
         var scores = enabled.Select(c => new ControlScore(c.Control, Score(query, c.Name))).ToList();
 
-        if (phoneticScore is double sound && query.Length > 0 && !enabled.Any(c => ContainsExactly(query, c.Name)))
+        if (phoneticScore is double sound && query.Text.Length > 0 && !enabled.Any(c => ContainsExactly(query, c.Name)))
         {
             scores = scores
                 .Select((s, i) => s with { Score = Math.Max(s.Score, SoundScore(query, enabled[i].Name, sound)) })
@@ -40,45 +44,95 @@ public sealed class LevenshteinControlMatcher(double partialNameFactor, double? 
                 .ToList();
         }
         return scores
-            .OrderByDescending(s => s.Score) // stable: ties keep screen order
-            .ToList();
+            .OrderByDescending(s => s.Score)
+            .ThenBy(s => OnlyShows(s.Control)) // 28 Dec 2026: "click new tab" is the button, not the page called New Tab
+            .ToList(); // stable: ties keep screen order
     }
+
+    /// <summary>Whether an enabled control has exactly this name, as they are compared.</summary>
+    public static bool AnyCalled(string spoken, IReadOnlyList<ControlInfo> controls)
+    {
+        var query = New(Prepare(spoken));
+        if (query.Text.Length == 0) return false;
+        var names = query.Words.Contains("and") ? NamedWithAnd : Named;
+        foreach (var control in controls)
+        {
+            if (control.Enabled && names.Of(control.Name).Text == query.Text) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Words, a page or a window: there to look at, with nothing to press. A text box can be clicked, so it is not one.</summary>
+    public static bool OnlyShows(ControlInfo control) =>
+        control.ControlType is "Text" or "Document" or "Window" or "Pane" or "Group" or "Image" or "TitleBar"
+        && !control.Patterns.Any(p => p is ControlPattern.Invoke or ControlPattern.Toggle or ControlPattern.ExpandCollapse or ControlPattern.SelectionItem);
+
+    /// <summary>28 Dec 2026: "Privacy &amp; security", said as "privacy and security"; the sign was dropped, and the name was not found.</summary>
+    private static readonly Regex And = new(@"(?<=\w)\s*&\s*(?=\w)", RegexOptions.CultureInvariant);
 
     /// <summary>Lowercase, punctuation stripped, number words as digits.</summary>
     public static string Prepare(string raw) => NumberWords.ToDigits(TextNorm.Simplify(raw));
 
+    /// <summary>The same for a name on the screen, which is remembered. What was said is not.</summary>
+    public static string PrepareName(string name) => Named.Of(name).Text;
+
+    /// <summary>A name as it is compared, with its words, where each begins, and how they sound.</summary>
+    private sealed record Name(string Text, string[] Words, int[] Starts, string[] Sounds)
+    {
+        private Spelling? _spelling;
+        public Spelling Spelling => _spelling ??= new Spelling(Text);
+    }
+
+    private static readonly Kept<Name> Named = new(raw => New(Prepare(raw))), NamedWithAnd = new(raw => New(Prepare(And.Replace(raw, " and "))));
+
+    private static Name New(string text)
+    {
+        var words = text.Split(' ');
+        var starts = new int[words.Length];
+        for (var i = 1; i < words.Length; i++) starts[i] = starts[i - 1] + words[i - 1].Length + 1;
+        return new Name(text, words, starts, [.. words.Select(w => PhoneticKey.Word(w))]);
+    }
+
     /// <summary>Spelling similarity. Both arguments already prepared (see <see cref="Prepare"/>).</summary>
-    public double Score(string query, string name)
+    public double Score(string query, string name) => Score(New(query), New(name));
+
+    private double Score(Name query, Name name)
     {
-        if (query.Length == 0 || name.Length == 0) return 0;
-        var whole = Similarity(query, name);
-        var partial = Windows(query, name).Select(w => Similarity(query, w)).DefaultIfEmpty(0).Max();
-        return Understand.Score.Round(Math.Max(whole, partial * partialNameFactor));
+        if (query.Text.Length == 0 || name.Text.Length == 0) return 0;
+        var best = Alike(query, name, 0, name.Words.Length);
+        for (var i = 0; name.Words.Length > query.Words.Length && i + query.Words.Length <= name.Words.Length; i++) best = Math.Max(best, Alike(query, name, i, query.Words.Length) * partialNameFactor);
+        return Understand.Score.Round(best);
     }
 
-    private double SoundScore(string query, string name, double sound)
+    /// <summary>How alike the query is to the words of the name from the one at <paramref name="from"/>.</summary>
+    private static double Alike(Name query, Name name, int from, int count)
     {
-        if (name.Length == 0) return 0;
-        var key = PhoneticKey.Of(query);
-        if (key.Replace(" ", "").Length < 2) return 0; // one consonant is too little to go on
-        if (PhoneticKey.Of(name) == key) return sound;
-        return Windows(query, name).Any(w => PhoneticKey.Of(w) == key)
-            ? Understand.Score.Round(sound * partialNameFactor)
-            : 0;
+        var end = name.Starts[from + count - 1] + name.Words[from + count - 1].Length;
+        var alike = query.Spelling.Similarity(name.Text.AsSpan(name.Starts[from]..end));
+        return alike > 0 && Contrary.Are(query.Words, name.Words.AsSpan(from, count)) ? alike * 0.5 : alike;
     }
 
-    private static bool ContainsExactly(string query, string name) =>
-        name == query || Windows(query, name).Contains(query);
-
-    /// <summary>Each run of the name's words as long as the query, when the name is longer.</summary>
-    private static IEnumerable<string> Windows(string query, string name)
+    private double SoundScore(Name query, Name name, double sound)
     {
-        var queryWords = query.Split(' ');
-        var nameWords = name.Split(' ');
-        for (var i = 0; nameWords.Length > queryWords.Length && i + queryWords.Length <= nameWords.Length; i++)
+        if (name.Text.Length == 0 || query.Sounds.Sum(s => s.Length) < 2) return 0; // one consonant is too little to go on
+        if (Sounds(0, name.Words.Length)) return sound;
+        for (var i = 0; name.Words.Length > query.Words.Length && i + query.Words.Length <= name.Words.Length; i++)
         {
-            yield return string.Join(' ', nameWords, i, queryWords.Length);
+            if (Sounds(i, query.Words.Length)) return Understand.Score.Round(sound * partialNameFactor);
         }
+        return 0;
+
+        bool Sounds(int from, int count) => name.Sounds.AsSpan(from, count).SequenceEqual(query.Sounds) && !Contrary.Are(query.Words, name.Words.AsSpan(from, count));
+    }
+
+    /// <summary>The whole name, or a run of its words.</summary>
+    private static bool ContainsExactly(Name query, Name name)
+    {
+        for (var i = 0; i + query.Words.Length <= name.Words.Length; i++)
+        {
+            if (name.Words.AsSpan(i, query.Words.Length).SequenceEqual(query.Words)) return true;
+        }
+        return false;
     }
 
     public static double Similarity(string a, string b)
@@ -87,10 +141,59 @@ public sealed class LevenshteinControlMatcher(double partialNameFactor, double? 
         return longest == 0 ? 1 : 1 - (double)Distance(a, b) / longest;
     }
 
-    public static int Distance(string a, string b)
+    public static int Distance(string a, string b) => Spelling.ByLetters(a, b);
+}
+
+/// <summary>
+/// Letters to change, add or leave out between one word or name and others. One of up to 64 plain letters is compared a whole
+/// column at a time (Myers 1999, Hyyrö 2003), as a sentence is compared with every name on the page many times over.
+/// </summary>
+public sealed class Spelling
+{
+    private readonly string _own;
+    private readonly ulong[]? _where;
+
+    public Spelling(string own)
     {
-        var previous = new int[b.Length + 1];
-        var current = new int[b.Length + 1];
+        _own = own;
+        if (own.Length is 0 or > 64 || !System.Text.Ascii.IsValid(own)) return;
+        _where = new ulong[128];
+        for (var i = 0; i < own.Length; i++) _where[own[i]] |= 1UL << i;
+    }
+
+    /// <summary>1 - distance / the longer length.</summary>
+    public double Similarity(ReadOnlySpan<char> other)
+    {
+        var longest = Math.Max(_own.Length, other.Length);
+        return longest == 0 ? 1 : 1 - (double)Distance(other) / longest;
+    }
+
+    public int Distance(ReadOnlySpan<char> other)
+    {
+        if (_where is null) return ByLetters(_own, other);
+        var (up, down, distance, last) = (ulong.MaxValue, 0UL, _own.Length, 1UL << (_own.Length - 1));
+        foreach (var letter in other)
+        {
+            var same = letter < 128 ? _where[letter] : 0;
+            var x = same | down;
+            var across = (((same & up) + up) ^ up) | same;
+            var more = down | ~(across | up);
+            var less = up & across;
+            if ((more & last) != 0) distance++;
+            if ((less & last) != 0) distance--;
+            more = (more << 1) | 1;
+            less <<= 1;
+            up = less | ~(x | more);
+            down = more & x;
+        }
+        return distance;
+    }
+
+    /// <summary>The same, one letter at a time.</summary>
+    public static int ByLetters(ReadOnlySpan<char> a, ReadOnlySpan<char> b)
+    {
+        Span<int> previous = b.Length < 256 ? stackalloc int[b.Length + 1] : new int[b.Length + 1];
+        Span<int> current = b.Length < 256 ? stackalloc int[b.Length + 1] : new int[b.Length + 1];
         for (var j = 0; j <= b.Length; j++) previous[j] = j;
         for (var i = 1; i <= a.Length; i++)
         {
@@ -100,7 +203,9 @@ public sealed class LevenshteinControlMatcher(double partialNameFactor, double? 
                 var substitution = previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1);
                 current[j] = Math.Min(substitution, Math.Min(previous[j] + 1, current[j - 1] + 1));
             }
-            (previous, current) = (current, previous);
+            var last = previous;
+            previous = current;
+            current = last;
         }
         return previous[b.Length];
     }

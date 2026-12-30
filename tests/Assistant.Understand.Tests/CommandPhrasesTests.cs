@@ -38,6 +38,15 @@ public class CommandPhrasesTests
     }
 
     [Fact]
+    public void What_the_recogniser_hears_wrongly_is_no_hint_for_it()
+    {
+        var phrases = For(Mode.Command);
+
+        Assert.Contains("show numbers", phrases);
+        Assert.DoesNotContain(phrases, p => p is "two numbers" or "numbers" or "to numbers" or "close everything");
+    }
+
+    [Fact]
     public void Asleep_only_the_wake_phrases()
     {
         var phrases = For(Mode.Sleep);
@@ -54,7 +63,7 @@ public class CommandPhrasesTests
         {
             Assert.All(For(mode), p =>
             {
-                Assert.Equal(p.ToLowerInvariant(), p);
+                if (!CommandPhrases.AlsoSaid.Contains(p)) Assert.Equal(p.ToLowerInvariant(), p); // names there are written as the recogniser writes them
                 Assert.DoesNotContain('<', p);
                 Assert.False(p.Split(' ').Any(w => w.All(char.IsAsciiDigit)), p);
             });

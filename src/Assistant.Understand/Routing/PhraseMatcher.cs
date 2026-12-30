@@ -23,7 +23,7 @@ public sealed record PhraseMatch(
     /// </summary>
     public string? SoundsLikeApp { get; init; }
 
-    /// <summary>1 for words matched as heard; the sounds-like score for <see cref="SoundsLikeApp"/>.</summary>
+    /// <summary>1 for words matched as heard; the sounds-like score for <see cref="SoundsLikeApp"/> and for a window's title.</summary>
     public double SlotScore { get; init; } = 1.0;
 }
 
@@ -37,15 +37,21 @@ public static class PhraseMatcher
     /// hold the one app they sound like (<see cref="PhraseMatch.SoundsLikeApp"/>). Words that are an
     /// app as heard always win.
     /// </param>
+    /// <param name="titled">How well words fit the title of something open (<see cref="SlotKind.Window"/>), or null when they fit none.</param>
     public static IReadOnlyList<PhraseMatch> FindAll(
         IReadOnlyList<NormToken> tokens, IEnumerable<CommandDef> commands, IReadOnlySet<string> deicticWords,
-        IReadOnlySet<string>? knownApps = null, AppNames? soundsLike = null)
+        IReadOnlySet<string>? knownApps = null, AppNames? soundsLike = null, Func<CommandPattern, string, double?>? titled = null)
     {
         var matches = new List<PhraseMatch>();
         foreach (var command in commands)
         foreach (var pattern in command.Patterns)
         for (var start = 0; start < tokens.Count; start++)
         {
+            if (pattern.Slot == SlotKind.Window)
+            {
+                if (titled is not null && TitleAt(tokens, start, pattern, titled) is var (last, words, score)) matches.Add(new PhraseMatch(command, pattern, start, last, words, start == 0 && last == tokens.Count) { SlotScore = score });
+                continue;
+            }
             var exact = TryMatchAt(tokens, start, pattern, deicticWords, knownApps, null, out var end, out var slot, out _);
             if (exact)
             {
@@ -128,6 +134,20 @@ public static class PhraseMatcher
                 }
                 return false;
         }
+    }
+
+    /// <summary>A &lt;window&gt; slot: as many words as possible that fit a title, then the suffix.</summary>
+    private static (int End, IReadOnlyList<NormToken> Slot, double Score)? TitleAt(IReadOnlyList<NormToken> tokens, int start, CommandPattern pattern, Func<CommandPattern, string, double?> titled)
+    {
+        if (!LiteralsAt(tokens, start, pattern.Prefix)) return null;
+        var from = start + pattern.Prefix.Count;
+        for (var to = tokens.Count - pattern.Suffix.Count; to > from; to--)
+        {
+            if (!LiteralsAt(tokens, to, pattern.Suffix)) continue;
+            var words = tokens.Skip(from).Take(to - from).ToList();
+            if (titled(pattern, string.Join(' ', words.Select(t => t.Text))) is { } score) return (to + pattern.Suffix.Count, words, score);
+        }
+        return null;
     }
 
     private static bool LiteralsAt(IReadOnlyList<NormToken> tokens, int at, IReadOnlyList<string> words)

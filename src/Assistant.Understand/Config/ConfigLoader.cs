@@ -27,7 +27,11 @@ public static class ConfigLoader
             t.NoiseDictationBelow is null ? 0.30 : Unit(t.NoiseDictationBelow, "thresholds.noise_dictation_below"),
             t.NoiseDictationMaxWords is null ? 2 : t.NoiseDictationMaxWords.Value >= 0 ? t.NoiseDictationMaxWords.Value
                 : throw new InvalidDataException("thresholds.noise_dictation_max_words must be 0 or more (0: never drop)."),
-            t.ExactCommandConfident is null ? 0.30 : Unit(t.ExactCommandConfident, "thresholds.exact_command_confident"));
+            t.ExactCommandConfident is null ? 0.30 : Unit(t.ExactCommandConfident, "thresholds.exact_command_confident"),
+            t.HeldAskFrom is null ? 0.30 : Unit(t.HeldAskFrom, "thresholds.held_ask_from"),
+            t.HandsFreeAskFrom is null ? 0.60 : Unit(t.HandsFreeAskFrom, "thresholds.hands_free_ask_from"),
+            t.MisheardAskFrom is null ? 0.78 : Unit(t.MisheardAskFrom, "thresholds.misheard_ask_from"),
+            t.MisheardSureFrom is null ? 0.90 : Unit(t.MisheardSureFrom, "thresholds.misheard_sure_from"));
 
         var escapeWords = Words(dto.EscapeWords, "escape_words");
         var forceCommandWords = Words(dto.ForceCommandWords, "force_command_words");
@@ -45,8 +49,12 @@ public static class ConfigLoader
             EscapeWords = escapeWords,
             ForceCommandWords = forceCommandWords,
             CommandPauseMs = Positive(dto.Pauses.CommandPauseMs, "pauses.command_pause_ms"),
+            HeldCommandPauseMs = Pause(dto.Pauses.HeldCommandPauseMs, "pauses.held_command_pause_ms"),
+            HandsFreeCommandPauseMs = Pause(dto.Pauses.HandsFreeCommandPauseMs, "pauses.hands_free_command_pause_ms"),
+            UnfinishedCommandPauseMs = Pause(dto.Pauses.UnfinishedCommandPauseMs, "pauses.unfinished_command_pause_ms"),
             ChainConnectors = Words(dto.Chain.Connectors, "chain.connectors"),
             MaxChainedCommands = Positive(dto.Chain.MaxCommands, "chain.max_commands"),
+            AskPerOrder = dto.Chain.AskPerOrder,
             PoliteWords = Words(dto.PoliteWords, "polite_words"),
             AppSuffixPrepositions = Words(dto.FocusedAppSuffix.Prepositions, "focused_app_suffix.prepositions"),
             AppSuffixArticles = Words(dto.FocusedAppSuffix.Articles, "focused_app_suffix.articles"),
@@ -56,6 +64,9 @@ public static class ConfigLoader
                 .ToHashSet(StringComparer.Ordinal),
             AppAliases = dto.AppAliases.Where(a => TextNorm.Simplify(a.Key).Length > 0 && !string.IsNullOrWhiteSpace(a.Value))
                 .ToDictionary(a => TextNorm.Simplify(a.Key), a => a.Value.Trim(), StringComparer.Ordinal),
+            Websites = [.. dto.Websites.Select(w => TextNorm.Simplify(w.Key).Length > 0 && !string.IsNullOrWhiteSpace(w.Value?.Address)
+                ? new Website(w.Key.Trim(), w.Value.Address.Trim(), string.IsNullOrWhiteSpace(w.Value.Search) ? null : w.Value.Search.Trim())
+                : throw new InvalidDataException($"websites: '{w.Key}' has no address."))],
             RiskWords = Words(dto.RiskWords, "risk_words"),
             MaxRepeatWordLength = Positive(dto.Normalise.MaxRepeatWordLength, "normalise.max_repeat_word_length"),
             MaxFragmentLength = Positive(dto.Normalise.MaxFragmentLength, "normalise.max_fragment_length"),
@@ -337,6 +348,9 @@ public static class ConfigLoader
     private static int Positive(int value, string name) =>
         value > 0 ? value : throw new InvalidDataException($"{name} must be a positive integer.");
 
+    private static int Pause(int value, string name) =>
+        value is >= 0 and <= 5000 ? value : throw new InvalidDataException($"{name} must be 0 to 5000.");
+
     private static string Required(string? value, string name) =>
         string.IsNullOrEmpty(value) ? throw new InvalidDataException($"{name} is required.") : value;
 
@@ -366,6 +380,7 @@ public sealed class UnderstandYaml
     public List<string> DeicticWords { get; set; } = [];
     public List<string> KnownApps { get; set; } = [];
     public Dictionary<string, string> AppAliases { get; set; } = [];
+    public Dictionary<string, WebsiteYaml> Websites { get; set; } = [];
     public List<string> RiskWords { get; set; } = [];
     public NormaliseYaml Normalise { get; set; } = new();
     public DictationStyleYaml DictationStyle { get; set; } = new();
@@ -425,17 +440,31 @@ public sealed class ThresholdsYaml
     public double? NoiseDictationBelow { get; set; }
     public int? NoiseDictationMaxWords { get; set; }
     public double? ExactCommandConfident { get; set; }
+    public double? HeldAskFrom { get; set; }
+    public double? HandsFreeAskFrom { get; set; }
+    public double? MisheardAskFrom { get; set; }
+    public double? MisheardSureFrom { get; set; }
+}
+
+public sealed class WebsiteYaml
+{
+    public string Address { get; set; } = "";
+    public string? Search { get; set; }
 }
 
 public sealed class PausesYaml
 {
     public int CommandPauseMs { get; set; }
+    public int HeldCommandPauseMs { get; set; } = 1200;
+    public int HandsFreeCommandPauseMs { get; set; } = 700;
+    public int UnfinishedCommandPauseMs { get; set; } = 2500;
 }
 
 public sealed class ChainYaml
 {
     public List<string> Connectors { get; set; } = [];
     public int MaxCommands { get; set; }
+    public bool AskPerOrder { get; set; }
 }
 
 public sealed class SlmYaml

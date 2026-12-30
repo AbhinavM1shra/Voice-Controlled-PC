@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Assistant.Contracts;
+using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Understand.Text;
 
@@ -603,6 +604,12 @@ public sealed partial class SlmEscalation
     /// <summary>Whether this escalation plans with step tools: the server has the tool model; else the menu.</summary>
     public bool UsesPlanner => _assist.SupportsTools;
 
+    /// <summary>On a step (29 Dec 2026): it runs when what it names is on the screen, and is passed over when it is not ("Don't save", after a window was closed).</summary>
+    public const string IfThereArg = "if_there";
+
+    /// <summary>On a click in a list (29 Dec 2026): the name was typed into the list's search box already.</summary>
+    internal const string LookedUpArg = "looked_up";
+
     /// <summary>A plan being run: its steps, the next to send, the intent now out, and whether it was repaired.</summary>
     private sealed class PlanRun(int id, Intent grammar, double confidence, List<PlannedStep> steps)
     {
@@ -635,6 +642,10 @@ public sealed partial class SlmEscalation
         public string? Sets { get; set; }
         /// <summary>slm.goal_lane: the plan came down the goal path; repairs and second looks ask with the goal page and keep to its rules.</summary>
         public bool Goal { get; init; }
+        /// <summary>28 Dec 2026: read from the words themselves (<see cref="WebWords"/>, <see cref="PlainWords"/>), not planned by the model, which is not asked whether it is done.</summary>
+        public bool AsSaid { get; init; }
+        /// <summary>When a step does not work the model is not asked for another way (<see cref="WebPlan.Final"/>).</summary>
+        public bool Final { get; init; }
         /// <summary>The name on the screen of the control the last step picked: what a Delete after it deletes.</summary>
         public string? Picked { get; set; }
         /// <summary>Index of the first step planned after the plan was first read out (a repair, a second look): no yes has covered it.</summary>
@@ -647,6 +658,8 @@ public sealed partial class SlmEscalation
         public bool OneByOne { get; set; }
         /// <summary>act.pause_plans (23 Dec 2026): the app that was in front when the step now out was bound.</summary>
         public FocusedApp? On { get; set; }
+        /// <summary>29 Dec 2026: the title of the window then. While it is the same, the page is still the old one.</summary>
+        public string? Title { get; set; }
         /// <summary>act.pause_plans: the intent now out only goes back to the plan's app; then the plan goes on from this.</summary>
         public PausedAt? GoingBack { get; set; }
     }
@@ -788,7 +801,7 @@ public sealed partial class SlmEscalation
         // early, so the calculator-mode rule never ran): words naming a Calculator mode wait for the whole plan.
         // slm.stream_lines (21 Dec 2026): the short planner's early start may come before a plan in several parts is
         // whole; RestOfPlanAsync asks once more for parts left out while step 1 runs.
-        var firstCall = heardConfidence >= EarlyStartConfidence && correction is null && (!Short(image) || _config.StreamLines)
+        var firstCall = heardConfidence >= EarlyStartConfidence && correction is null && !_wholePlan.Value && (!Short(image) || _config.StreamLines)
             && !(_config.CoverAll && SlmPlanner.Parts(heard).Count > 1 && !Short(image))
             && !(_config.Recipes && SlmPlanner.CalculatorModeAsked(heard) is not null)
             ? new TaskCompletionSource<SlmToolCall>(TaskCreationOptions.RunContinuationsAsynchronously)
@@ -894,7 +907,7 @@ public sealed partial class SlmEscalation
         }
         steps = SlmPlanner.KeepSaid(steps, heard, out var unsaid, _config.RelatedClicks, screen: screen);
         if (unsaid.Count > 0) Log?.Invoke($"slm plan: \"{heard}\" -> left out, never said: {string.Join("; ", unsaid)}");
-        steps = Worded(steps, heard);
+        steps = Worded(steps, heard, screen);
         // slm.recipes (19 Dec 2026, desktop bench all-on4: "put the calculator back in standard mode" planned
         // system_set media 3 of 3): words that name the calculator and one of its modes are that mode's keys.
         if (_config.Recipes && SlmPlanner.CalculatorModeAsked(heard) is { } calculatorMode && SlmPlanner.Parts(heard).Count <= 1
@@ -1027,28 +1040,42 @@ public sealed partial class SlmEscalation
     public async Task<PlanNext> NextAsync(ActionResult result, ScreenSnapshot screen, PipelineState state, IClock clock,
         Func<int> nextIntentId, bool unchanged = false, CancellationToken ct = default) =>
         await WithinBudgetAsync(result.UtteranceId, $"next step after intent {result.IntentId}",
-            token => NextCoreAsync(result, screen, state, clock, nextIntentId, unchanged, token), ct).ConfigureAwait(false);
+            token => NextCoreAsync(result, screen, state, clock, nextIntentId, unchanged, token), ct,
+            mayThink: result.Error != ActionErrors.Exception).ConfigureAwait(false); // a fault in the app: thinking cannot help
 
-    private async Task<PlanNext> WithinBudgetAsync(int utteranceId, string what, Func<CancellationToken, Task<PlanNext>> work, CancellationToken ct)
+    private async Task<PlanNext> WithinBudgetAsync(int utteranceId, string what, Func<CancellationToken, Task<PlanNext>> work, CancellationToken ct, bool mayThink = true)
     {
         // 17 Dec 2026: a plan's next step (a repair, a re-plan with the image) gets the same overall
         // limit as an utterance, and an exception ends the plan with a reason instead of silently.
         var watch = Stopwatch.StartNew();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(_config.PlanBudgetMs);
+        using var stop = new CancellationTokenSource(); // ended by StopPlanning
+        using var linked = stop.Token.Register(budget.Cancel);
+        Planning(stop);
         try
         {
             var next = await work(budget.Token).ConfigureAwait(false);
+            if (stop.IsCancellationRequested)
+            {
+                foreach (var intent in next.Intents) Forget(intent.IntentId);
+                return PlanNext.Nothing;
+            }
             // "Think more" (21 Dec 2026): a plan that stopped before its end is offered to be thought over.
-            if (next.Intents.Count == 0 && next.Notice is { } stoppedAt and not (StillPaused or StillPausedNoYes) && OfferThinkMore(utteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
+            if (mayThink && next.Intents.Count == 0 && next.Notice is { } stoppedAt and not (StillPaused or StillPausedNoYes) && OfferThinkMore(utteranceId, stoppedAt) is { } offer) next = next with { Notice = offer };
             return next;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
+            if (stop.IsCancellationRequested) return PlanNext.Nothing;
             var why = e is OperationCanceledException or TimeoutException ? "the language model took too long" : $"an error ({e.GetType().Name})";
             Log?.Invoke($"slm plan: {what} gave up after {watch.ElapsedMilliseconds} ms: {why} {e.Message}");
             var stopped = $"Stopped: {why}.";
-            return new PlanNext([], OfferThinkMore(utteranceId, stopped) ?? stopped);
+            return new PlanNext([], (mayThink ? OfferThinkMore(utteranceId, stopped) : null) ?? stopped);
+        }
+        finally
+        {
+            Planning(null);
         }
     }
 
@@ -1098,7 +1125,7 @@ public sealed partial class SlmEscalation
                 var stateReached = _config.RelatedClicks && run.Current >= run.Steps.Count && run.Sets is { } set && result.Verified != false
                     && SlmPlanner.StateInWords(Heard(run.Grammar)) == set && SlmPlanner.Parts(Heard(run.Grammar)).Count <= 1;
                 if (stateReached) Log?.Invoke($"slm plan #{run.Id}: {(result.Status == ActionStatus.Already ? "already" : "now")} {run.Sets}, as asked; no more steps");
-                if (!stateReached && run.Current >= run.Steps.Count && SettingLeftUnchanged(run))
+                if (!stateReached && !run.AsSaid && run.Current >= run.Steps.Count && SettingLeftUnchanged(run))
                 {
                     // Phase 4 (desktop run, 10 Dec 22:09: "turn on night light" opened the page and said done):
                     // the words asked for a state, the plan only opened the page. Plan the rest on the page now open.
@@ -1111,7 +1138,7 @@ public sealed partial class SlmEscalation
                 var looks = (_config.GoalAgent || run.Goal && _config.GoalLaneSecondLook) && run.GoalRounds < _config.GoalRounds && !run.FromCache;
                 // act.check_picture (23 Dec 2026): a second look costs a model call, so without goal_agent it is taken only when the
                 // last click changed nothing, once a plan. Not a failure: a click on what is already chosen changes nothing either.
-                if (!stateReached && run.Current >= run.Steps.Count && (looks || unchanged && !run.LookedAgain) && UsesPlanner && _assist.IsAvailable
+                if (!stateReached && !run.AsSaid && run.Current >= run.Steps.Count && (looks || unchanged && !run.LookedAgain) && UsesPlanner && _assist.IsAvailable
                     && !EndsByLeaving(run.Steps[^1]) && !(SlmPlanner.FromRecipe(run.Steps[^1]) && SlmPlanner.Parts(Heard(run.Grammar)).Count <= SlmPlanner.Asked(run.Steps)))
                 {
                     // Phase 2 (slm.goal_agent): the plan ran; the model looks at the screen now and says
@@ -1144,7 +1171,7 @@ public sealed partial class SlmEscalation
                 // act.one_step_search: nothing was typed; the plan's own steps, one at a time, without asking the model.
                 Log?.Invoke($"slm plan #{run.Id}: the web search in one step did not work; one step at a time");
                 run.OneByOne = true;
-                if (run.Steps[run.Current].Tool != SlmPlanner.PressKeys && InBrowser(screen))
+                if (run.Steps[run.Current].Tool != SlmPlanner.PressKeys && NewTab.InBrowser(screen))
                 {
                     run.Done.Add(SlmPlanner.Describe(run.Steps[run.Current])); // the browser is open
                     run.Current++;
@@ -1219,6 +1246,47 @@ public sealed partial class SlmEscalation
         Func<int> nextIntentId, CancellationToken ct)
     {
         var planned = run.Steps[run.Current];
+        if (planned.Args[SlmPlanner.RowArg] is not null && planned.Args[LookedUpArg] is null && planned.Text("name") is { } who && SlmPlanner.RowsOf(who, screen).Count == 0
+            && PlainWords.LookUp(who, screen) is { } lookUp)
+        {
+            // 29 Dec 2026: the list begins with the latest chats and ends where the window does; the box above it finds the others.
+            Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1} of {run.Steps.Count}: not in the list, looked up with its search box");
+            var again = new JsonObject(planned.Args.Select(a => KeyValuePair.Create(a.Key, a.Value?.DeepClone()))) { [LookedUpArg] = true };
+            run.Steps = [.. run.Steps.Take(run.Current), .. lookUp, new(planned.Tool, again), .. run.Steps.Skip(run.Current + 1)];
+            if (run.AddedFrom is var from && from < int.MaxValue && from > run.Current) run.AddedFrom = from + lookUp.Count;
+            planned = run.Steps[run.Current];
+        }
+        var guessed = false;
+        var part = planned.Text(WordsArg);
+        var isPart = planned.Args[PartStepsArg] is JsonValue length && length.TryGetValue<int>(out _);
+        if (part is not null && (isPart || planned.Tool == SlmPlanner.AskPart || planned.Tool == SlmPlanner.AsSaid && Bound(planned, screen, out _) is null))
+        {
+            // 29 Dec 2026: the next order of several, on the screen that the ones before it have left: "reply", in the email that is open now.
+            var count = isPart ? planned.Args[PartStepsArg]!.GetValue<int>() : 1;
+            var now = ReadPart?.Invoke(part, screen);
+            if (now is { Already: true })
+            {
+                Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1} of {run.Steps.Count} was not needed: {now.Nothing}");
+                run.Steps = [.. run.Steps.Take(run.Current), .. run.Steps.Skip(run.Current + count)];
+                return run.Current < run.Steps.Count ? await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false)
+                    : PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = run.Steps.Count }) };
+            }
+            if (now is { Steps.Count: > 0 } && (isPart || now.Steps[0].Tool != SlmPlanner.AsSaid || Bound(now.Steps[0], screen, out _) is not null))
+            {
+                // The text of "type hello and press enter" got no full stop, and gets none now.
+                if (!(planned.Tool == SlmPlanner.TypeText && now.Steps is [{ Tool: SlmPlanner.TypeText } text] && text.Text("text") == planned.Text("text") + "."))
+                    run.Steps = [.. run.Steps.Take(run.Current), .. now.Steps, .. run.Steps.Skip(run.Current + count)];
+                planned = run.Steps[run.Current];
+                guessed = !now.Sure;
+            }
+            else if (!isPart && now is { Nothing: { } none })
+            {
+                var ended = $"Stopped at step {run.Current + 1} of {run.Steps.Count}: {part}: {none}.";
+                Log?.Invoke($"slm plan #{run.Id}: {ended}");
+                return new PlanNext([], ended) { Say = Stopped(run.Current + 1, run.Steps.Count, part, none) };
+            }
+            else if (!isPart && !run.Final) return await PlanPartAsync(run, part, screen, state, clock, nextIntentId, ct).ConfigureAwait(false);
+        }
         // Phase 3: ui_find searches the window now and the rest is planned again with what it found.
         if (planned.Tool == SlmPlanner.UiFind)
         {
@@ -1239,7 +1307,14 @@ public sealed partial class SlmEscalation
                 return new PlanNext([], stopped) { Say = Stopped(run.Current + 1, run.Steps.Count, SlmPlanner.Describe(planned), problem!) };
             }
         }
-        else bound = _planner.Bind(planned, screen, out problem);
+        else bound = Bound(planned, screen, out problem);
+        if (bound is null && planned.Args[IfThereArg] is JsonValue only && only.TryGetValue<bool>(out var ifThere) && ifThere)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1} of {run.Steps.Count} was not needed: {problem}");
+            run.Steps = [.. run.Steps.Take(run.Current), .. run.Steps.Skip(run.Current + 1)];
+            return run.Current < run.Steps.Count ? await SendCurrentAsync(run, screen, state, clock, nextIntentId, ct).ConfigureAwait(false)
+                : PlanNext.Nothing with { Say = new SayMessage(SayKeys.PlanDone, new JsonObject { ["steps"] = run.Steps.Count }) };
+        }
         if (bound is null && !run.Replanned && run.Current > 0
             && ChangesWindow(run.Steps[run.Current - 1].Tool))
         {
@@ -1253,11 +1328,61 @@ public sealed partial class SlmEscalation
         }
         var id = nextIntentId();
         var intent = StepIntent(run, bound, id, screen.SnapshotId, 0, _assist.Model, clock, screen);
+        if (guessed) intent.Args[CommandEngine.AskFirstArg] = true; // "the second story": is it this one?
         Wrote(intent, screen);
         run.Out = id;
         lock (_runs) _runs[id] = run;
         Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1} of {run.Steps.Count}: {SlmPlanner.Describe(planned)} in {screen.FocusedApp.Name}");
         return new PlanNext([intent]);
+    }
+
+    /// <summary>The whole plan is waited for: another plan's steps come after it.</summary>
+    private readonly AsyncLocal<bool> _wholePlan = new();
+
+    /// <summary>
+    /// 29 Dec 2026: "open Chrome, go to YouTube and ...", with an order in it that could not be read from its words: the model is asked
+    /// for that one alone, as if only it had been said, on the screen that the orders before it have left. It got the whole sentence
+    /// and the first screen before, and did half of it. What was to come after goes on after its steps.
+    /// </summary>
+    private async Task<PlanNext> PlanPartAsync(PlanRun run, string part, ScreenSnapshot screen, PipelineState state, IClock clock, Func<int> nextIntentId, CancellationToken ct)
+    {
+        var after = run.Steps.Skip(run.Current + 1).ToList();
+        IReadOnlyList<Intent>? planned = null;
+        if (UsesPlanner && _assist.IsAvailable)
+        {
+            Log?.Invoke($"slm plan #{run.Id}: step {run.Current + 1} of {run.Steps.Count}: \"{part}\" is asked of the model by itself");
+            var grammar = run.Grammar with { IntentId = nextIntentId(), SnapshotId = screen.SnapshotId, Kind = IntentKind.None, Action = IntentAction.None, Target = null, Args = new JsonObject { ["heard"] = part } };
+            _wholePlan.Value = true;
+            state.Underway.Value = run.Grammar.UtteranceId;
+            try
+            {
+                planned = await PlanAsync(grammar, run.Confidence, screen, state, clock, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _wholePlan.Value = false;
+                state.Underway.Value = null;
+            }
+        }
+        if (planned is [{ Kind: IntentKind.Command } intent])
+        {
+            lock (_runs)
+            {
+                if (_runs.TryGetValue(intent.IntentId, out var now) && after.Count > 0)
+                {
+                    now.AddedFrom = Math.Min(now.AddedFrom, now.Steps.Count);
+                    now.Steps = [.. now.Steps, .. after];
+                    now.CacheKey = null; // the steps are no longer those of these words
+                }
+            }
+            return new PlanNext([intent]);
+        }
+        // It was a question, and is answered: that was its part.
+        if (planned is [{ Args: var args }] && args["reason"]?.GetValue<string>() is ReasonAnswers or ReasonSays && after.Count == 0) return PlanNext.Nothing;
+        const string why = "I do not know how to do that here";
+        var stopped = $"Stopped at step {run.Current + 1} of {run.Steps.Count}: {part}: {why}.";
+        Log?.Invoke($"slm plan #{run.Id}: {stopped}");
+        return new PlanNext([], stopped) { Say = Stopped(run.Current + 1, run.Steps.Count, part, why) };
     }
 
     /// <summary>
@@ -1272,7 +1397,7 @@ public sealed partial class SlmEscalation
         var at = Math.Min(run.Current + 1, run.Steps.Count); // all steps ran: the last one
         var stopped = $"Stopped at step {at} of {run.Steps.Count}: {what}.";
         ForgetCached(run);
-        if ((replan ? run.Replanned : run.Repaired) || !UsesPlanner || !_assist.IsAvailable || (run.Steps.Count > 0 && IsChatStep(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)])))
+        if (run.Final || (replan ? run.Replanned : run.Repaired) || !UsesPlanner || !_assist.IsAvailable || (run.Steps.Count > 0 && IsChatStep(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)])))
         {
             Log?.Invoke($"slm plan #{run.Id}: {stopped}");
             return new PlanNext([], stopped) { Say = Stopped(Math.Min(run.Current + 1, run.Steps.Count), run.Steps.Count, SlmPlanner.Describe(run.Steps[Math.Min(run.Current, run.Steps.Count - 1)]), what) };
@@ -1290,8 +1415,19 @@ public sealed partial class SlmEscalation
     /// (19 Dec 2026, desktop bench: "Schedule night light" came from the repair, which had neither rule; and a
     /// repaired "Click View" without the plan's state was not seen as done already, so View was clicked again).
     /// </summary>
-    private IReadOnlyList<PlannedStep> Worded(IReadOnlyList<PlannedStep> steps, string heard) =>
-        _config.RelatedClicks ? SlmPlanner.WithoutUnsaidQualifiers(SlmPlanner.WithStateFromWords(steps, heard), heard) : steps;
+    private IReadOnlyList<PlannedStep> Worded(IReadOnlyList<PlannedStep> steps, string heard, ScreenSnapshot screen) =>
+        NewTab.Fix(Websites(WithoutCutText(_config.RelatedClicks ? SlmPlanner.WithoutUnsaidQualifiers(SlmPlanner.WithStateFromWords(steps, heard), heard) : steps), screen), heard, screen, _installed);
+
+    /// <summary>
+    /// 28 Dec 2026: "open a new tab in Notepad and write the", and then a pause to think: the "the" was typed. The steps
+    /// before it run, and the text comes with what is said next.
+    /// </summary>
+    private static IReadOnlyList<PlannedStep> WithoutCutText(IReadOnlyList<PlannedStep> steps)
+    {
+        if (steps.Count < 2 || steps[^1] is not { Tool: SlmPlanner.TypeText } last || !UnfinishedWords.All(last.Text("text") ?? "")) return steps;
+        SlmRepairs.Hit("text left out: the sentence stopped before it");
+        return [.. steps.Take(steps.Count - 1)];
+    }
 
     /// <summary>The model asked again for what is left, on the screen now; its first step bound and sent.</summary>
     private async Task<PlanNext> AskAgainAsync(PlanRun run, string what, string stopped, string? found, ScreenSnapshot screen, PipelineState state, IClock clock,
@@ -1312,7 +1448,7 @@ public sealed partial class SlmEscalation
         var reply = await AskPlannerAsync(user, heard, watch, ct, image: image, screen: screen, goal: run.Goal).ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         // A second ui_find is not followed: one re-plan per plan.
-        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? Worded(KeptFor(run, read, heard, screen), heard).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
+        var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read ? Worded(KeptFor(run, read, heard, screen), heard, screen).Where(s => s.Tool != SlmPlanner.UiFind).ToList() : null;
         if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
         // Phase 3: a re-plan that starts over ("open display settings" again, desktop run 10 Dec) loses the steps already done.
         if (steps is not null)
@@ -1374,7 +1510,7 @@ public sealed partial class SlmEscalation
         var reply = await AskPlannerAsync(user, heard, watch, ct, image: image, screen: screen, goal: run.Goal).ConfigureAwait(false);
         var calls = reply.Reply is null ? [] : SlmTools.Calls(reply.Reply);
         var steps = calls.Count == 0 ? null : _planner.Read(calls, out _) is { } read
-            ? Worded(KeptFor(run, read, heard, screen), heard).Where(s => s.Tool is not (SlmPlanner.UiFind or SlmPlanner.AskUser or SlmPlanner.Say)).ToList() : null;
+            ? Worded(KeptFor(run, read, heard, screen), heard, screen).Where(s => s.Tool is not (SlmPlanner.UiFind or SlmPlanner.AskUser or SlmPlanner.Say)).ToList() : null;
         if (steps is not null) steps = Seen(await AimStepsAsync(steps, screen, image, heard, run.Grammar.UtteranceId, ct).ConfigureAwait(false), screen, image, out _);
         var room = _planner.PlanLimit * 2 - run.Steps.Count;
         if (steps is not null && room <= 0)
@@ -1502,6 +1638,7 @@ public sealed partial class SlmEscalation
         if (screen is not null)
         {
             run.On = screen.FocusedApp;
+            run.Title = screen.FocusedApp.WindowTitle;
             if (WebSearchFrom(run, bound, screen) is { } search) (bound, run.Together) = search;
             bound = IntoField(run, bound, screen);
         }
@@ -1517,11 +1654,23 @@ public sealed partial class SlmEscalation
         args[PlanStepArg] = run.Current + 1;
         args[PlanStepsArg] = run.Steps.Count;
         if (run.Together > 1) args[TogetherArg] = run.Together;
+        if (run.AsSaid) args[AsSaidArg] = true;
         // Phase 4: a later step may be the first that asks; its question reads back what is left.
         if (run.Current > 0) args[ReadBackArg] = DeleteRules.ReadBack(run.Steps, run.Current, run.Picked, screen);
         run.Picked = bound.Target?.Name;
         // 22 Dec 2026: a yes was to the plan as it was read out; Block 9 asks again before a risky step added since.
         if (run.Current >= run.AddedFrom) args[AddedArg] = true;
+        // 28 Dec 2026: words heard this unsurely get a plan, but no step of it runs before the person has said yes to it,
+        // unless all it does is scroll, move the cursor or change the sound or light, and the words were clear on the whole.
+        var confidence = run.Confidence;
+        if (!Score.AtLeast(confidence, _config.MinConfidence))
+        {
+            if ((run.AsSaid || DoesNoHarm(run, bound.Action)) && _means.TryGetValue(run.Grammar.UtteranceId, out var mean) && Score.AtLeast(mean, _config.MinConfidence)) confidence = mean;
+            else args[CommandEngine.AskFirstArg] = true;
+        }
+        if (run.Current == 0 && !run.AsSaid && (GuessesKeys(run.Steps, Heard(run.Grammar)) || !run.Goal && run.Steps.Count == 1 && SlmPlanner.GuessesWindow(run.Steps[0], Heard(run.Grammar)))) args[CommandEngine.AskFirstArg] = true;
+        // The first step may run before the rest of the plan is written, so the typing asks too, unless there was a yes to all of it.
+        if (!run.AsSaid && (run.Current == 0 || run.Steps[run.Current] is { Tool: SlmPlanner.TypeText } || KeysOnce(run.Steps[run.Current]) == "enter") && SendsUnasked(run.Steps, Heard(run.Grammar), screen)) args[CommandEngine.AskFirstArg] = true;
         // Phase 4: Block 5 was unsure the words were a command: the first step asks "Do that, or type it?".
         if (run.Current == 0 && run.Grammar.Args[UnderstandPipeline.TypeOrDoArg] is JsonValue unsure && unsure.TryGetValue<bool>(out var u) && u) args[UnderstandPipeline.TypeOrDoArg] = true;
         return run.Grammar with
@@ -1533,15 +1682,93 @@ public sealed partial class SlmEscalation
             Action = bound.Action,
             Target = bound.Target,
             Args = args,
-            Confidence = Score.Round(run.Confidence),
+            Confidence = Score.Round(confidence),
         };
     }
+
+    /// <summary>Nothing in the plan opens, closes, moves, presses or types anything: a wrong one is put right with a word.</summary>
+    private static bool DoesNoHarm(PlanRun run, IntentAction now) =>
+        now is IntentAction.Scroll or IntentAction.ScrollTo or IntentAction.Focus or IntentAction.SystemGet or IntentAction.SystemSet
+        && run.Steps.All(s => ReferenceEquals(s, run.Steps[run.Current]) || s.Tool is SlmPlanner.Scroll or SlmPlanner.UiScrollTo or SlmPlanner.FocusField or SlmPlanner.SystemGet or SlmPlanner.SystemSet);
+
+    private static readonly System.Text.RegularExpressions.Regex SaysToWrite = new("\\b(?:send|sends|sending|message|msg|text|tell|say|saying|says|type|write|reply|respond|answer|ask|post|comment|wish|ping|share|forward|enter|know|invite|thank|greet|inform|remind)\\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 29 Dec 2026: a search in a chat came out as text in the field "Type a message" and Enter. What is sent cannot be taken back, so a
+    /// plan that does that is asked about first when the words say nothing of writing to anybody.
+    /// </summary>
+    private static bool SendsUnasked(IReadOnlyList<PlannedStep> steps, string heard, ScreenSnapshot? screen)
+    {
+        if (SaysToWrite.IsMatch(heard)) return false;
+        var (field, typed) = (screen?.FocusedField?.Name ?? screen?.Controls.FirstOrDefault(c => SlmPlanner.TakesText(c) && PlainWords.IsMessageField(c.Name))?.Name ?? "", false);
+        foreach (var step in steps)
+        {
+            if (step.Tool is SlmPlanner.FocusField or SlmPlanner.Click) (field, typed) = (step.Text("name") ?? "", false);
+            else if (step.Tool == SlmPlanner.TypeText) typed = true;
+            else if (step.Tool == SlmPlanner.PressKeys && step.Text("keys") == "enter")
+            {
+                if (typed && PlainWords.IsMessageField(field)) return true;
+            }
+            else (field, typed) = ("", false); // another window, or a box that keys open
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 28 Dec 2026: "some issues", heard right, pressed Ctrl+Shift+Esc. A plan of keys alone, from words that are no order and
+    /// name nothing that keys are for, is the model's guess: asked about first.
+    /// </summary>
+    private bool GuessesKeys(IReadOnlyList<PlannedStep> steps, string heard) =>
+        steps.All(s => s.Tool == SlmPlanner.PressKeys) && !V2.ShortPlanner.IsOrder(heard, _goalVerbs)
+        && !TextNorm.Parts(TextNorm.Simplify(heard)).Any(V2.ShortPlanner.StepWords.Contains);
 
     /// <summary>Phase 3: ui_find's search (the host's UI Automation tree search); null: ui_find finds nothing.</summary>
     public IControlSearch? Search { get; set; }
 
     /// <summary>Phase 3: how long ui_find may search.</summary>
     public TimeSpan FindBudget { get; set; } = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>
+    /// 29 Dec 2026: how long to go on looking for what a plan's next step names, when the step that ran has opened a window or a page
+    /// and it does not show that yet. Outlook and WhatsApp draw their lists seconds after their window, which stands still until then,
+    /// and the plan was given up. Zero: there is nothing to wait for.
+    /// </summary>
+    /// <param name="screen">The screen as it is now.</param>
+    public TimeSpan StillToCome(ActionResult result, ScreenSnapshot screen)
+    {
+        if (result.Status is not (ActionStatus.Done or ActionStatus.Already)) return TimeSpan.Zero;
+        PlannedStep opened, next;
+        bool known;
+        string? title;
+        lock (_runs)
+        {
+            if (!_runs.TryGetValue(result.IntentId, out var run) || run.GoingBack is not null || run.Rest is not null) return TimeSpan.Zero;
+            var ran = run.Current + Math.Max(1, Math.Min(run.Together, run.Steps.Count - run.Current)) - 1;
+            if (ran + 1 >= run.Steps.Count) return TimeSpan.Zero;
+            (opened, next, known, title) = (run.Steps[ran], run.Steps[ran + 1], run.Final || run.AsSaid, run.Title);
+        }
+        // 29 Dec 2026: "search for cooking videos and play the second one", on YouTube: the page from before is there for a while, with a
+        // second video of its own. It has gone when the title has; a page that has the same one is not waited for long.
+        if (known && NewTab.InBrowser(screen) && title == screen.FocusedApp.WindowTitle && !AreKeysOfTheBrowser(next)
+            && (opened.Tool == SlmPlanner.PressKeys && opened.Text("keys") == "enter" || result.Target?.ControlType == "Hyperlink")) return PageWait;
+        var inList = next.Args[SlmPlanner.RowArg] is not null;
+        var opens = opened.Tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp or SlmPlanner.Open || NewTab.InBrowser(screen) && opened.Tool == SlmPlanner.PressKeys && opened.Text("keys") == "enter"
+            || inList && opened.Tool == SlmPlanner.TypeText; // into the search box above the list
+        // A menu, a dialog or another page may come of a click.
+        var clicked = opened.Tool is SlmPlanner.Click or SlmPlanner.ClickMark or SlmPlanner.UiInvoke or SlmPlanner.UiSelect or SlmPlanner.AsSaid;
+        if (opens && next.Tool == SlmPlanner.AskPart && screen.Controls.Count < 3) return ShortWait; // the model is to see what is there
+        if (!opens && !clicked || !(NamesAControl(next) || next.Tool is SlmPlanner.FocusField or SlmPlanner.AsSaid) || next.Args[IfThereArg] is not null || Bound(next, screen, out _) is not null
+            || next.Text(WordsArg) is { } part && ReadPart?.Invoke(part, screen) is { } ready && (ready.Already || ready.Nothing is null)) return TimeSpan.Zero;
+        if (!opens) return known ? ClickWait : ShortWait;
+        // What the model named may not be there at all; it plans the rest again on what is. A list that is drawn shows no more by itself.
+        return known && !(inList && (opened.Tool == SlmPlanner.TypeText || SlmPlanner.Rows(screen).Any())) ? LongestWait : ShortWait;
+    }
+
+    /// <summary>"Open a new tab" need not wait for the page before it.</summary>
+    private static bool AreKeysOfTheBrowser(PlannedStep step) => step.Tool == SlmPlanner.PressKeys && step.Text("keys") is "ctrl+t" or "ctrl+n" or "ctrl+w" or "ctrl+l" or "ctrl+tab" or "ctrl+shift+tab" || ChangesWindow(step.Tool) || step.Tool is SlmPlanner.SystemSet;
+
+    private static readonly TimeSpan PageWait = TimeSpan.FromSeconds(3), LongestWait = TimeSpan.FromSeconds(10), ClickWait = TimeSpan.FromSeconds(4), ShortWait = TimeSpan.FromSeconds(1.5);
 
     /// <summary>Steps after which the window in front may be another one.</summary>
     private static bool ChangesWindow(string tool) => tool is SlmPlanner.OpenApp or SlmPlanner.SwitchApp or SlmPlanner.Window or SlmPlanner.Open;
@@ -1650,8 +1877,8 @@ public sealed partial class SlmEscalation
         }
     }
 
-    /// <summary>Phase 4: early start needs words heard as surely as Block 9's run band (SafetyOptions.RunAt).</summary>
-    public const double EarlyStartConfidence = 0.85;
+    /// <summary>Phase 4: early start needs words heard as surely as Block 9 needs to run a plan's step (SafetyOptions.RunPlanStepsAt).</summary>
+    public const double EarlyStartConfidence = 0.80;
 
     /// <summary>Phase 4: first steps that never ask and are easy to undo: they may start before the rest of the plan has decoded.</summary>
     private static readonly HashSet<string> EarlySafe = new(StringComparer.Ordinal)
@@ -1674,7 +1901,10 @@ public sealed partial class SlmEscalation
         if (OpensUnsaid(read, heard)) return null; // slm.goal_lane: a clear goal may still outrank this plan
         var safe = EarlySafe.Contains(step.Tool)
             || (step.Tool == SlmPlanner.Window && step.Text("action")?.ToLowerInvariant() is "minimize" or "maximize" or "restore");
-        if (!safe || SlmPlanner.KeepSaid([step], heard, out _, _config.RelatedClicks, whole: false).Count == 0) return null;
+        // 28 Dec 2026: only as the model wrote it. In "open a new tab and search for ..." it writes "open a new tab", which KeepSaid
+        // makes Ctrl+T; started early it was an app of that name, which nobody has, and the plan ended there.
+        if (!safe || Websites(SlmPlanner.KeepSaid([step], heard, out _, _config.RelatedClicks, whole: false), screen) is not [var kept]
+            || kept.Tool != step.Tool || !JsonNode.DeepEquals(kept.Args, step.Args)) return null;
         var aimed = _planner.AimAtApps([step], screen).ToList();
         if (aimed.Count != 1 || _planner.Bind(aimed[0], screen, out _) is not { } bound) return null;
         var run = new PlanRun(grammar.IntentId, grammar, heardConfidence, aimed)
@@ -1730,7 +1960,7 @@ public sealed partial class SlmEscalation
         var read = calls.Count == 0 ? null : _planner.Read(calls, out _);
         if (read is not null) read = Seen(await AimStepsAsync(read, screen, image, heard, run.Grammar.UtteranceId, CancellationToken.None).ConfigureAwait(false), screen, image, out _);
         if (read is null || read.Any(s => s.Tool is SlmPlanner.AskUser or SlmPlanner.UiFind)) return null;
-        return Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen), heard);
+        return Worded(SlmPlanner.KeepSaid(read, heard, out _, _config.RelatedClicks, screen: screen), heard, screen);
     }
 
     /// <summary>

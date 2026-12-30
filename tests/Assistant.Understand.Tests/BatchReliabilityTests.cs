@@ -193,7 +193,7 @@ public class BatchReliabilityTests
                 ? Task.FromResult<SlmToolReply?>(new SlmToolReply([Call("click", """{"name":"Send"}"""), Call("press_keys", """{"keys":"ctrl+s"}""")], ""))
                 : throw new ArgumentException("broken"),
         };
-        var (run, first) = await Say(assist, "go ahead and hit send then save it | 0.95");
+        var (run, first) = await Say(assist, "go ahead and hit send then keep a copy of it | 0.95", Run.WholeSentences);
         Assert.Equal(IntentKind.Command, first.Kind);
 
         // The click fails; its repair asks the model, which throws.

@@ -1,6 +1,7 @@
 using Assistant.Contracts;
 using VoicePc;
 using VoicePc.Activation;
+using VoicePc.Activation.Endpointing;
 using VoicePc.Activation.Input;
 using VoicePc.Activation.Vad;
 using VoicePc.Audio;
@@ -83,6 +84,37 @@ public sealed record VoicePcOptions
 
     /// <summary>How much silence after (or around) the talk key's release ends listening (understand.yaml dictation.release_pad_ms).</summary>
     public TimeSpan ReleasePad { get; init; } = new ListeningOptions().ReleasePad;
+
+    /// <summary>The silence that ends a command while the talk key is held (understand.yaml pauses.held_command_pause_ms).</summary>
+    public TimeSpan HeldCommandPause { get; init; } = new EndpointerOptions().HeldCommandPause;
+
+    /// <summary>The silence that ends a command heard hands-free (understand.yaml pauses.hands_free_command_pause_ms).</summary>
+    public TimeSpan HandsFreeCommandPause { get; init; } = new EndpointerOptions().HandsFreeCommandPause;
+
+    /// <summary>
+    /// Whether these words are a whole command as they are ("stop", "yes"), so that the ordinary pause ends them, not
+    /// <see cref="HeldCommandPause"/> or <see cref="HandsFreeCommandPause"/>. The flag says whether the talk key is down.
+    /// Asked with each early decode's text, on the recogniser's thread: keep it short. Null: no words are.
+    /// </summary>
+    public Func<string, bool, bool>? IsWholeCommand { get; init; }
+
+    /// <summary>
+    /// Whether more must follow these words ("open a new tab and"), so that only <see cref="UnfinishedCommandPause"/> ends
+    /// the command. Asked like <see cref="IsWholeCommand"/>. Null: nothing says so.
+    /// </summary>
+    public Func<string, bool>? IsUnfinishedCommand { get; init; }
+
+    /// <summary>The silence that ends a command that is clearly not finished (understand.yaml pauses.unfinished_command_pause_ms).</summary>
+    public TimeSpan UnfinishedCommandPause { get; init; } = new EndpointerOptions().UnfinishedCommandPause;
+
+    /// <summary>For tests: the replayed file is heard as if the talk key were held from start to end, instead of hands-free.</summary>
+    public bool WavHoldsKey { get; init; }
+
+    /// <summary>
+    /// For tests of the running app: no microphone, but the WAV files given to <see cref="VoicePcSpeechSource.HearAsync"/>, heard
+    /// in a quiet room. Everything else, the talk key's hook too, is as in use.
+    /// </summary>
+    public bool HearFiles { get; init; }
 }
 
 /// <summary>Speech started: Block 2 confirmed speech and opened an utterance.</summary>
@@ -98,7 +130,11 @@ public sealed record SpeechEnd(int UtteranceId, long SpeechEndMs, long ClosedMs,
 /// <param name="DecodeMs">The partner's decode time (Transcript.DecodeTime): part of latency_ms, which runs from the end of speech.</param>
 /// <param name="Hotwords">How many hotwords the decode was biased towards.</param>
 /// <param name="ShiftHeld">Shift was held with the talk key (the partner's "force typing"; Part 2 has no field for it yet).</param>
-public sealed record DecodeInfo(int UtteranceId, int DecodeMs, int Hotwords, bool ShiftHeld);
+/// <param name="Ignored">Why the voice gate left the utterance out (levels and confidence, no words), or null.</param>
+/// <param name="SpeechDbfs">How loud the speech was, or null when it was not measured.</param>
+/// <param name="NoiseDbfs">How loud the room was before it, or null when it was not measured.</param>
+public sealed record DecodeInfo(int UtteranceId, int DecodeMs, int Hotwords, bool ShiftHeld, string? Ignored = null,
+    float? SpeechDbfs = null, float? NoiseDbfs = null);
 
 /// <summary>
 /// Blocks 1-4 from the VoicePc projects, in-process, wired
@@ -117,15 +153,17 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     private readonly ISegmentRecognizer _final;
     private readonly IStreamingRecognizer? _live;
     private readonly VoiceGate? _gate;
+    private readonly FileMicrophone? _files;
     private TalkKeyHook? _talkKey;
     private Task? _pump;
     private int _disposed;
 
     private VoicePcSpeechSource(VoicePcOptions options, AppClock clock, ActivationController activation, ListeningHost listening,
         RecognitionHost recognition, ISegmentRecognizer final, IStreamingRecognizer? live, MutableHotwordSource screenHotwords, IReadOnlyList<string> notes,
-        VoiceGate? gate)
+        VoiceGate? gate, FileMicrophone? files)
     {
         _options = options;
+        _files = files;
         _clock = clock;
         Activation = activation;
         _listening = listening;
@@ -162,10 +200,14 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     public event Action<SpeechEvent> OnEvent = delegate { };
 
     /// <summary>
-    /// A key other than the talk key went down on the physical keyboard (not this app's typing).
+    /// A key other than the talk key went down on the physical keyboard (not this app's typing, and not Shift, Ctrl,
+    /// Alt or the Windows key, which do nothing by themselves).
     /// Raised on the keyboard hook's thread: keep handlers short. Never raised when a WAV file is replayed.
     /// </summary>
     public event Action OnUserKey = delegate { };
+
+    /// <summary>Any key at all, the talk key and Shift too, went down on the physical keyboard. Like <see cref="OnUserKey"/> otherwise.</summary>
+    public event Action OnAnyKey = delegate { };
 
     /// <summary>A key asked to discard a long dictation, and a second one will. On the keyboard hook's thread, like <see cref="OnUserKey"/>.</summary>
     public event Action OnDiscardAsked = delegate { };
@@ -262,16 +304,35 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             var activation = new ActivationController();
             var replay = options.WavPath is not null;
             activation.SetMode(RecognitionMode.Command);
-            if (options.HandsFree || replay) activation.SetHandsFree(true);
+            if (options.HandsFree || replay && !options.WavHoldsKey) activation.SetHandsFree(true);
+            var soundFiles = options.HearFiles && !replay ? new FileMicrophone() : null;
             IAudioSource source = replay
                 ? new WavFileSource(options.WavPath!, realTime: true)
-                : new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
+                : soundFiles ?? (IAudioSource)new WasapiSpeechCapture(new WasapiCaptureOptions { Category = options.MicMode });
             var vad = new SileroVad(new SileroVadOptions { ModelPath = sileroPath });
-            listening = new ListeningHost(source, vad, activation, new ListeningOptions { EarlyDecode = options.EarlyDecode, ReleasePad = options.ReleasePad, DecodeWhileSpeaking = options.DecodeWhileSpeaking });
+            listening = new ListeningHost(source, vad, activation, new ListeningOptions
+            {
+                EarlyDecode = options.EarlyDecode,
+                ReleasePad = options.ReleasePad,
+                DecodeWhileSpeaking = options.DecodeWhileSpeaking,
+                Endpointer = new EndpointerOptions
+                {
+                    HeldCommandPause = options.HeldCommandPause,
+                    HandsFreeCommandPause = options.HandsFreeCommandPause,
+                    UnfinishedCommandPause = options.UnfinishedCommandPause,
+                },
+            });
             if (options.EarlyDecode) notes.Add("Block 3: decodes during the end-of-speech pause (the text is kept only if no more speech follows)");
-            var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate);
-            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed)" : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
-            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate);
+            var recognition = new RecognitionHost(listening.Events, final, live, hotwords, new RecognitionOptions(), gate: gate,
+                heardEarly: (id, text) =>
+                {
+                    if (options.IsWholeCommand?.Invoke(text, activation.TalkKeyHeld) == true) activation.CommandComplete(id);
+                    else if (options.IsUnfinishedCommand?.Invoke(text) == true) activation.CommandUnfinished(id);
+                });
+            notes.Add(replay ? $"Input: {options.WavPath} (replayed at real speed{(options.WavHoldsKey ? ", as if the talk key were held" : "")})"
+                : soundFiles is not null ? "Input: sound files only, for tests; the microphone is not used"
+                : $"Input: the default microphone (WASAPI, {options.MicMode.ToString().ToLowerInvariant()} category)");
+            return new VoicePcSpeechSource(options, new AppClock(clock), activation, listening, recognition, final, live, screenHotwords, notes, gate, soundFiles);
         }
         catch
         {
@@ -287,6 +348,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     {
         _pump = Task.Run(PumpAsync);
         _recognition.Start();
+        if (_options is { WavPath: not null, WavHoldsKey: true }) Activation.TalkKeyDown(MonoClock.Now, shift: false);
         _listening.Start();
         if (_options.WavPath is null)
         {
@@ -299,7 +361,11 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
             _talkKey.DiscardAsked += _ => OnDiscardAsked();
             _talkKey.ShortcutPressed += () => OnTypeLast();
             if (_talkKey.ShortcutWarning is { } warning) OnNotice(warning);
-            _talkKey.UserKeyDown += _ => OnUserKey();
+            _talkKey.UserKeyDown += e =>
+            {
+                if (!KeyNames.IsModifier(e.VirtualKey)) OnUserKey();
+            };
+            _talkKey.PhysicalKeyDown += _ => OnAnyKey();
             _talkKey.KeyUpLost += _ => OnNotice($"{TalkKeyName}'s release never reached voice control (a Windows prompt or an admin window had the keyboard), so listening stopped.");
         }
     }
@@ -311,6 +377,25 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
     public void SetMode(Mode mode) => Activation.SetMode(SpeechMapping.RecognitionModeOf(mode));
 
     public void SetHandsFree(bool on) => Activation.SetHandsFree(on);
+
+    /// <summary>
+    /// For tests (<see cref="VoicePcOptions.HearFiles"/>): this 16 kHz WAV file is heard as if it were spoken now, with the
+    /// talk key held from its first sound to its last, or with the key left alone. Completes when it has been heard.
+    /// </summary>
+    public async Task HearAsync(string wavPath, bool holdTalkKey)
+    {
+        if (_files is null) throw new InvalidOperationException("Sound files are heard only with --hear-files.");
+        var heard = _files.HearAsync(wavPath); // read before the key goes down: a file that cannot be read holds nothing
+        if (holdTalkKey) Activation.TalkKeyDown(MonoClock.Now, shift: false);
+        try
+        {
+            await heard.ConfigureAwait(false);
+        }
+        finally
+        {
+            if (holdTalkKey) Activation.TalkKeyUp(MonoClock.Now);
+        }
+    }
 
     private async Task PumpAsync()
     {

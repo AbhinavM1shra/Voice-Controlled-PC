@@ -12,6 +12,7 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 | Addition | Where | Why |
 | --- | --- | --- |
 | `grid_shown` (boolean) | `screen.snapshot` | Added 16 Dec (screen perception, Week 3): the mouse grid is on screen. While it is, `click_number` means a grid cell: no target, `args.grid: true`, `args.number` 1-9, and `args.zoom: true` for a bare number (zoom into the cell) or false for "click N" (click its centre). Left out when the grid is not shown. |
+| `numbers_shown` (boolean) | `screen.snapshot` | Added 28 Dec: whether the numbers overlay is on screen. False: "click 9" is the control called 9 (an `invoke`), and a bare number with no control of that name is kind none, reason `no_such_number`, `args.numbers_shown: false`. Before, it clicked control c9, which nobody could see. Left out when not known: a number then means control c<number>, as before. |
 | `controls[].source` (`ocr` / `uia_ocr`), `controls[].source_confidence` (0-1) | `screen.snapshot` | Added 16 Dec (screen perception, Week 2): controls that came from OCR. `ocr` is text read off the screen with no UI Automation element: Block 10 clicks the centre of its rect (only if the window has not moved and nothing covers the spot). `uia_ocr` is an unnamed clickable element named from the text inside it. They come after UI Automation's controls, so the ids the numbers overlay shows do not move. Left out for UI Automation's own controls. Windows.Media.Ocr gives no confidence, so `source_confidence` is left out for now. |
 | `focused_field.text_before` (string) | `screen.snapshot` | Added 12 Dec (dictation formatting): up to 120 characters before the caret, from UI Automation's text pattern, so dictated numbers follow the document's style. Never read for password fields. Optional: left out when unreadable. |
 
@@ -19,6 +20,11 @@ see also the v2 proposal doc (changes C1-C10, decisions D1-D6).
 
 | Addition | Where | Why |
 | --- | --- | --- |
+| `args.ask_first: true` | any command | Added 28 Dec: the words were heard too unsurely to run and too surely to drop (`thresholds.held_ask_from`, `hands_free_ask_from`), or only sound like the command. Block 9 asks at any confidence. |
+| `args.as_said: true`, `args.says` | the first step of a command read from the words, any action | Added 28 Dec: "google ...", "search for ... on youtube", "open youtube", "go to github.com", "open a new tab" and "next tab" are read from the words, without the model; since 29 Dec most everyday commands are (see the end of this file). Block 9 takes such a plan as a command the grammar knows. `says` is what the whole of it does, for the bar. The sites are in `understand.yaml` (`websites`). |
+| `args.sounds_like` (0-1), `args.meant` | any command | Added 28 Dec: the words heard ("goes this stab") are no command but sound this much like this one ("close this tab"). Only with the talk key held, always with `ask_first`, except scrolling, sound, brightness, page up and down, and the numbers. `meant` (29 Dec) is the command in words, when it was found by changing the words heard ("show all winners": "show all windows"). |
+| kind `none`, `reason: "nothing_to_do"`, `args.why` | a command read from the words | Added 29 Dec: understood, and there is nothing to do: `why` says it for the bar ("Spotify is not open"). Never sent to the model. |
+| `args.if_there: true` | a step of a plan | Added 29 Dec, inside Block 6b only: a step whose control is not on the screen is passed over instead of failing the plan ("close without saving": "Don't save" is pressed only when it is asked). |
 | `args.vision` (`mark` / `point`), `args.point` [x, y], `args.window_rect` [x, y, w, h], `args.name` | a step the vision model planned (6b) | Added 17 Dec (vision, Week 2): `mark` is a step on a control the model picked by the number drawn on the screenshot (click_mark); `point` is a step from a point it picked (click_point). A point on a control becomes a normal targeted step. A point on no control is `click_number` with **no target**, `args.point` in physical screen pixels, `args.window_rect` (the window's visible frame when the image was taken) and `args.name` (what the model said is there): Block 10 clicks it only if the window in front is still in the same place, the point is inside it and no other window covers it (otherwise `target_gone`). Left out for steps planned without an image. |
 | intent kind `none`, `reason: "slm_answers"` | a question or small talk (talk and act) | Added 21 Dec: everything the planner planned was a `reply` step: the model's answer is shown on the bar (and printed); nothing runs. Silent for Block 11's heard hint. Chat history (questions and answers) stays in Part 2's memory only. `args.chat_from` (`slm_not_a_command` / `slm_invalid`): a question-shaped sentence whose plan came to nothing was answered instead (field log, 21 Dec). `args.chat_held: true`: hands-free, every answer was held back (no address word, no recent answer), so nothing was shown. Both are also in voice-log `route`. |
 | `args.composed: true`, `args.layout` [{`style`, `text`}], `args.composed_words`, `args.compose_ms` | `type_text` of text the planner wrote | Added 21 Dec (talk and act): "open notepad and write a thank-you note" types text the model wrote. `args.text` is the same words as plain lines ("- " and "1. " items, blank lines between paragraphs); `args.layout` is the same text in blocks, `style` one of `heading_1`, `bullet`, `numbered`, `normal`. Block 10 types the layout with the editor's own styles in a rich-text field (Word, Outlook) and `args.text` anywhere else. "scratch that" removes it as it removes a dictation. |
@@ -359,7 +365,9 @@ All additive. Three new switches in data/understand.yaml, all off by default
   the step fails: `status: failed`, `error: not_changed`, `verified: false`, `state_after` = why,
   say key **`failed.check`** `{action, name, why}`. Block 6b then stops the plan and says which step
   and why (no model repair). A failed type_text check always stops the plan (typing again could
-  double the text).
+  double the text). *Since 28 Dec 2026 type_text has no second try: writing the Value replaced all that was in the
+  field, and none of the 8 tries on record helped. Words that do not show in the field are `status: done`,
+  `verified: false`, and the plan goes on.*
 - **`safety.confirm_risky_only`.** Block 9 no longer asks for every 6b plan: a step asks only for
   its own risk (risky control by risk_words, close_window, risky keys) or for unsure speech (the
   ask band is unchanged). Safe steps before the first risky one run; that one asks once
@@ -411,6 +419,11 @@ no intent carries `slm_continues` or `slm_mode: tool_calls`.
   before the one in front, 2 for the one before it. Left out when it is not known to have been used.
 - `open_apps` and `minimized_apps` now name packaged apps (Calculator, Settings) by their window
   titles; before they could all read "Application Frame Host".
+- **`args.window`** on `switch_app` and `open_app` (28 Dec 2026, optional): the title of the window meant, as in
+  `open_windows`. Block 10 looks for it among the app's own windows first, then by the start of the title, by a part of
+  it, and by its letters alone ("(1) Inbox" is "(2) Inbox" by now). When it is gone, `app_not_found`: no other window
+  comes to the front and nothing is started. The grammar gives it too: commands.yaml has a **`<window>`** slot, words
+  of the title of something open.
 
 ## Dictation into apps (20 Dec 2026)
 
@@ -441,3 +454,33 @@ no intent carries `slm_continues` or `slm_mode: tool_calls`.
   plan's own steps one by one.
 - **Pause** (`act.pause_plans`): no message changed. "pause" and taking the mouse keep the rest of a plan; "continue" sends
   its next step with a new intent_id, after a `switch_app` (args.plan_going_back) when another app is in front.
+
+## Everyday commands without the model (29 Dec 2026)
+
+- **`scroll` args.amount** is in twentieths of what the window shows, 1 to 200; none means half of it. Before, it was
+  that many small steps, 40 pixels each in Chrome. New **args.to_end** `true`: all the way in that direction.
+- **`switch_app` args.or_open** `true` (the grammar's "switch to <app>"): an app without a window is opened.
+- **`open_app` and `switch_app` args.app** can be one of the user's folders ("downloads", "documents", "pictures",
+  "music", "videos", "desktop", "recycle bin", "this pc"): it opens in File Explorer, and its window counts as the app's.
+- **`press_keys`**: new key names **`plus`** and **`minus`** (the number pad's), **`period`**, **`comma`** and **`slash`**. `win+l` locks the PC and is always asked
+  about, for nobody can unlock it by voice.
+- **`system_get` args.property** can also be **`battery`**, **`time`** and **`date`**, with `system.value` as the answer.
+  The bar shows the value; before, it showed only that something had been read.
+- **`type_text`** of text the model wrote, where nothing on the screen takes text (the desktop, File Explorer, a web page
+  that is no document): `open_app` Notepad and `press_keys` Ctrl+N come first, as steps of the same plan.
+- **commands.yaml**: `hidden: true` on a command that is understood but not listed in the help.
+- **`copy`** in a console is Ctrl+Shift+C (the old console window: Ctrl+Insert). Ctrl+C with nothing selected ends the
+  program that runs there.
+- **`type_text` args.text** ends without a full stop of our own, and begins without a capital, where the field takes an
+  address or what to look for; names (of a file, a subject line) keep their capital.
+
+Inside Part 2 only, none of it in the messages:
+
+- A plan can come from the words alone (`as_said`, model "none"). Its steps can be **commands of the grammar kept as words**
+  (`as_said` with `words`), and later parts of a sentence carry their words too (`words`, `part_steps`): both are read again when
+  their turn comes, on the screen as it is then. `slm_step` can therefore be `as_said`.
+- A `click` step with **`row`** takes the one row of a list that begins with the name ("Asha Rao See you at six 9:12").
+- **`SlmEscalation.StillToCome(result, screen)`** says how long the voice app may go on looking for what the next step
+  needs, after an app, a page or a dialog was opened: `LateWindow` looks every 0.4 s, for 10 s at most.
+- A name that means the opposite of what was said ("Increase font size" for "decrease font size"), or has another number,
+  is never taken for it (`Contrary`).

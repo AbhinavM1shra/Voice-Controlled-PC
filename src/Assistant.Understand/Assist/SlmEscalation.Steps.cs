@@ -76,14 +76,6 @@ public sealed partial class SlmEscalation
 
     // ---- act.one_step_search -----------------------------------------------------------------
 
-    private static readonly HashSet<string> BrowserNames = new(StringComparer.Ordinal)
-    {
-        "chrome", "google chrome", "edge", "microsoft edge", "firefox", "mozilla firefox", "brave", "brave browser", "opera", "vivaldi",
-    };
-
-    private static bool InBrowser(ScreenSnapshot screen) =>
-        Dictation.Formatting.DictationMode.Browsers.Contains(DictationYaml.Process(screen.FocusedApp.Process));
-
     /// <summary>
     /// The steps from the current one on are a web search as the model writes it (open a browser, unless one is in front;
     /// Ctrl+T or Ctrl+L; the words; Enter): one intent that does them all, and how many it does. Null: not one.
@@ -92,20 +84,22 @@ public sealed partial class SlmEscalation
     {
         if (!_act.OneStepSearch || run.OneByOne || run.GoingBack is not null) return null;
         var at = run.Current;
-        string? app = null;
+        string? app = null, title = null;
         if (first.Action is IntentAction.OpenApp or IntentAction.SwitchApp)
         {
             app = first.Args["app"]?.GetValue<string>();
-            if (app is null || !BrowserNames.Contains(TextNorm.Simplify(app))) return null;
+            title = first.Args[OpenWindow.Arg]?.GetValue<string>();
+            if (app is null || !NewTab.IsBrowser(app)) return null;
             at++;
         }
-        else if (!InBrowser(screen)) return null;
+        else if (!NewTab.InBrowser(screen)) return null;
         if (run.Steps.Count < at + 3) return null;
         var (keys, words, enter) = (run.Steps[at], run.Steps[at + 1], run.Steps[at + 2]);
         if (KeysOnce(keys) is not ("ctrl+t" or "ctrl+l") || KeysOnce(enter) != "enter" || words.Tool != SlmPlanner.TypeText
             || RawText(words)?.Trim() is not { Length: > 0 } text || text.Contains('\n') || text.Contains('\r')) return null;
         var args = new JsonObject { [WebArg] = text, [NewTabArg] = KeysOnce(keys) == "ctrl+t" };
         if (app is not null) args["app"] = app;
+        if (title is not null) args[OpenWindow.Arg] = title;
         return (new BoundStep(IntentAction.Open, null, args), at + 3 - run.Current);
     }
 

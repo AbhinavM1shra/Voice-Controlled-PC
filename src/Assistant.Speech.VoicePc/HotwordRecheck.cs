@@ -12,12 +12,21 @@ namespace Assistant.Speech.VoicePc;
 /// the words are the same (ignoring case and punctuation), the boost only cost confidence: each
 /// word keeps the better of its two confidences. If they differ, the boosted result stands as it
 /// is. It never changes the words, so it cannot make a command out of something not heard.
+/// <para>
+/// 28 Dec 2026: with one exception. In a silence of 0.8 s or more inside an utterance the boost can make the decoder say
+/// a hotword over and over ("click", a pause, "file" came as "Click click click click click. Click File."); without it
+/// that did not happen once in 356 recordings. So when the boosted words repeat themselves and the same audio gives fewer
+/// words without hotwords, those are what was said. "Scroll down, scroll down" is the same both ways and stays.
+/// </para>
 /// Wraps the partner's recogniser; his code is not changed.
 /// </summary>
 public sealed class HotwordRecheck(ISegmentRecognizer inner, double recheckBelow, int maxWords = HotwordRecheck.DefaultMaxWords) : ISegmentRecognizer
 {
-    /// <summary>Commands are short; longer dictation is not decoded twice.</summary>
-    public const int DefaultMaxWords = 6;
+    /// <summary>
+    /// Longer dictation is not decoded twice. Was 6 until 28 Dec 2026: 18 of the 127 commands dropped for one
+    /// unsure word since 13 Dec had more words than that ("open a new tab and search for ...").
+    /// </summary>
+    public const int DefaultMaxWords = 12;
 
     public string Name => inner.Name;
 
@@ -31,15 +40,37 @@ public sealed class HotwordRecheck(ISegmentRecognizer inner, double recheckBelow
         var boosted = inner.Recognize(samples, hotwords);
         if (hotwords is not { Count: > 0 }) return boosted;
         var words = TranscriptBuilder.Words(boosted);
-        if (words.Count is 0 || words.Count > maxWords || !(TranscriptBuilder.Confidence(words) < recheckBelow)) return boosted;
+        var repeats = RepeatsItself(words);
+        if (words.Count is 0 || !repeats && (words.Count > maxWords || !(TranscriptBuilder.Confidence(words) < recheckBelow))) return boosted;
 
         var plain = inner.Recognize(samples, null);
         var plainWords = TranscriptBuilder.Words(plain);
+        if (repeats && plainWords.Count > 0 && plainWords.Count < words.Count)
+        {
+            Rechecked?.Invoke(false, plain.DecodeTime);
+            return plain with { DecodeTime = boosted.DecodeTime + plain.DecodeTime };
+        }
         var same = SameWords(words, plainWords);
         Rechecked?.Invoke(same, plain.DecodeTime);
         var merged = same ? Raise(boosted, words.Zip(plainWords, (b, p) => Better(b.Confidence, p.Confidence)).ToList()) : boosted;
         return merged with { DecodeTime = boosted.DecodeTime + plain.DecodeTime };
     }
+
+    /// <summary>A word, or up to <see cref="LongestRepeat"/> words, said twice in a row.</summary>
+    public static bool RepeatsItself(IReadOnlyList<TranscriptWord> words)
+    {
+        var keys = words.Select(w => Key(w.Text)).ToList();
+        for (var length = 1; length <= LongestRepeat; length++)
+        {
+            for (var start = 0; start + 2 * length <= keys.Count; start++)
+            {
+                if (Enumerable.Range(start, length).All(i => keys[i] == keys[i + length])) return true;
+            }
+        }
+        return false;
+    }
+
+    private const int LongestRepeat = 4;
 
     /// <summary>The same words in the same order, ignoring case and punctuation.</summary>
     public static bool SameWords(IReadOnlyList<TranscriptWord> a, IReadOnlyList<TranscriptWord> b) =>

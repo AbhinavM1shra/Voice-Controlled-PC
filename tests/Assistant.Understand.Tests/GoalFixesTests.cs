@@ -144,7 +144,8 @@ public class GoalFixesTests
         var assist = new Answers(
             [Call("open_app", """{"app":"notepad"}""")],
             [Call("open_app", """{"app":"notepad"}"""), Call("type_text", """{"text":"hello world"}"""), Call("press_keys", """{"keys":"ctrl+s"}""")]);
-        var data = Run.Data with { Config = Run.Data.Config with { Slm = Run.Data.Config.Slm with { CoverAll = true } } };
+        // One command at a time: such a sentence is read without the model since 29 Dec 2026.
+        var data = Run.Data with { Config = Run.Data.Config with { MaxChainedCommands = 1, Slm = Run.Data.Config.Slm with { CoverAll = true } } };
         var run = new Run(assist: assist, data: data);
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
@@ -161,7 +162,7 @@ public class GoalFixesTests
     public async Task Off_a_plan_that_stops_after_step_one_is_kept()
     {
         var assist = new Answers([Call("open_app", """{"app":"notepad"}""")]);
-        var run = new Run(assist: assist, data: Run.PlannerOnly);
+        var run = new Run(assist: assist, data: Run.PlannerOnly with { Config = Run.PlannerOnly.Config with { MaxChainedCommands = 1 } });
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
         await run.Pipeline.ProcessAllAsync(speech.Parse("start notepad then type hello world and save the file | 0.95"), run.Screen.Current);
@@ -188,7 +189,7 @@ public class GoalFixesTests
         var run = new Run(assist: assist, data: data);
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
-        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("write hello in notepad | 0.95"), run.Screen.Current)).intent!;
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("get notepad up with hello in it | 0.95"), run.Screen.Current)).intent!;
         Assert.Equal(IntentAction.OpenApp, first.Action);
 
         run.Screen.SetFieldFocused(true);
@@ -213,7 +214,7 @@ public class GoalFixesTests
         var run = new Run(assist: assist, data: data);
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
-        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("write hello in notepad | 0.95"), run.Screen.Current)).intent!;
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("get notepad up with hello in it | 0.95"), run.Screen.Current)).intent!;
         var next = await run.Pipeline.NextStepAsync(Done(first), run.Screen.Current);
         Assert.Empty(next.Intents);
         Assert.Equal(2, assist.Prompts.Count);
@@ -242,7 +243,7 @@ public class GoalFixesTests
         var run = new Run(assist: assist, data: data);
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
-        var intent = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("what is 12 times 7 | 0.95"), run.Screen.Current)).intent!;
+        var intent = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("work out how much twelve boxes of seven are | 0.95"), run.Screen.Current)).intent!;
         for (var i = 0; i < 5; i++)
         {
             var next = await run.Pipeline.NextStepAsync(Done(intent), run.Screen.Current);
@@ -282,7 +283,7 @@ public class GoalFixesTests
             var assist = new Answers(press, []);
             var run = With(assist, related, agent: true);
             var page = run.Screen.Current with { Controls = [Control("c1", "Night light", "Button", ControlPattern.Invoke), Control("c2", "Turn on now", "Button", ControlPattern.Invoke)] };
-            var first = await First(run, "turn on night light", page);
+            var first = await First(run, "turn on night light on this page", page);
             Assert.Equal(related ? IntentAction.Toggle : IntentAction.Invoke, first.Action);
             var next = await run.Pipeline.NextStepAsync(Done(first) with { Status = status, Verified = true }, page);
             Assert.Empty(next.Intents);
@@ -369,7 +370,7 @@ public class GoalFixesTests
         var run = new Run(assist: assist, data: Run.PlannerOnly);
         run.Screen.SetFieldFocused(false);
         var speech = new FakeSpeechSource(new ScriptedClock(10_000));
-        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("write hello in notepad | 0.95"), run.Screen.Current)).intent!;
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("get notepad up with hello in it | 0.95"), run.Screen.Current)).intent!;
         var next = await run.Pipeline.NextStepAsync(Done(first), run.Screen.Current);
         Assert.Empty(next.Intents);
         Assert.Single(assist.Prompts);

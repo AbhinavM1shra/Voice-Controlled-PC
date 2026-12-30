@@ -1,11 +1,14 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Assistant.Contracts;
 using Assistant.Understand.Assist;
+using Assistant.Understand.Assist.Chat;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Understand.Dictation;
 using Assistant.Understand.Dictation.Formatting;
 using Assistant.Understand.Routing;
+using Assistant.Understand.Text;
 
 namespace Assistant.Understand;
 
@@ -59,7 +62,7 @@ public sealed class Sequence(int start = 1)
     public int Next() => _source?.Invoke() ?? Interlocked.Increment(ref _next) - 1;
 }
 
-public sealed class UnderstandPipeline : IUnderstandPipeline
+public sealed partial class UnderstandPipeline : IUnderstandPipeline
 {
     private readonly IClock _clock;
     private readonly Sequence _intentIds;
@@ -71,6 +74,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     private readonly SpellingEngine _spelling = new();
     private readonly IControlMatcher _matcher;
     private readonly InlineCommands _inline;
+    private readonly MisheardCommand _misheard;
+    private readonly MisheardWords _misheardWords;
 
     /// <summary>
     /// OCR text pointing (17 Dec 2026): the words OCR last read in the window a snapshot shows, or
@@ -100,7 +105,7 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         var t0 = data.Config.Thresholds;
         matcher ??= new LevenshteinControlMatcher(t0.PartialNameFactor, t0.PhoneticScore, data.Config.Perception.FactorFor);
         _matcher = matcher;
-        Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance, matcher);
+        Escalation = new SlmEscalation(data, assist ?? NullAssist.Instance, matcher) { ReadPart = ReadNow, BindPart = BindKnown };
         _clock = clock;
         _intentIds = intentIds ?? new Sequence();
         _config = data.Config;
@@ -112,6 +117,8 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
             matcher ?? new LevenshteinControlMatcher(t.PartialNameFactor, t.PhoneticScore, data.Config.Perception.FactorFor),
             new ListStateMachine(data.Config));
         _inline = new InlineCommands(data.Commands, data.Config);
+        _misheard = new MisheardCommand(data.Commands, data.Config);
+        _misheardWords = new MisheardWords(data.Config, _misheard.Verbs);
         _dictation = new DictationEngine(data.Config, data.Formatting, _inline);
         _formatting = data.Formatting;
         if (_router.Tolerant is { } tolerant)
@@ -153,7 +160,9 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public async Task<IReadOnlyList<(ModeDecision decision, Intent? intent)>> ProcessAllAsync(
         SpeechResult speech, ScreenSnapshot screen, CancellationToken ct = default)
     {
-        var steps = Steps(speech, screen);
+        if (State.Mode == RouterMode.Normal && State.ListeningMode(screen) == Mode.Command) speech = HeardOrders.Right(HeardEnter.Right(speech, screen));
+        var steps = TypesInto(speech, screen) ?? Steps(speech, screen);
+        steps = Politely(speech, steps, screen) ?? steps;
         Remember([.. steps.Select(s => s.Intent)], screen);
         var results = new List<(ModeDecision decision, Intent? intent)>(steps.Count);
         foreach (var (decision, intent, recovered) in steps)
@@ -165,15 +174,42 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 results.Add((decision, intent));
                 continue;
             }
+            // 28 Dec 2026: "google ...", "open youtube", "next tab": read from the words, with no wait for the model. 29 Dec: "close chrome", "zoom in".
+            if (Escalation.AsSaid(decision, intent, words, screen, State, _clock, () => Site?.Invoke(screen), alone: steps.Count == 1, several: steps.Count == 1 ? () => Several(words, screen) : null) is { } asSaid)
+            {
+                State.Apply(asSaid, screen);
+                results.Add((decision, asSaid));
+                continue;
+            }
+            // 29 Dec 2026: "again minimise this": the grammar's command in plainer words.
+            if (steps.Count == 1 && decision.Mode == Mode.Command && State.Mode == RouterMode.Normal && intent.Kind == IntentKind.None && CameToNothing(intent) && !Escalation.AnswersThinkOffer(words)
+                && Reworded.Order(Polite.Order(words.Text, held: words.Activation == Activation.PushToTalk)) is { } plainer && Meant(new SoundsLike(plainer, 1, Said: true), words, screen) is { } same)
+            {
+                results.Add((decision, same));
+                continue;
+            }
+            // 28 Dec 2026: "goes this stab" is asked about as "close this tab", at once or when the model makes nothing of it either.
+            var alike = steps.Count == 1 ? SoundsLike(decision, intent, words, screen) : null;
+            if (alike is { OnlyTheApp: false } && Score.AtLeast(alike.Likeness, _config.Thresholds.MisheardSureFrom) && Meant(alike, words, screen) is { } meant)
+            {
+                results.Add((decision, meant));
+                continue;
+            }
             // "Think more" (21 Dec 2026): a yes or no to "Should I think more?" goes to the model's side whatever the grammar made of it.
             if (!Escalation.AnswersThinkOffer(words) && Escalation.WhyNotEscalate(decision, intent, words, screen, State) is { } why)
             {
+                if (alike is not null && Meant(alike, words, screen) is { } likely)
+                {
+                    results.Add((decision, likely));
+                    continue;
+                }
                 Escalation.ReportNotAsked(intent, why);
                 results.Add((decision, intent));
                 continue;
             }
             // One intent: a plan's first step (the rest are queued), or the menu's pick.
-            var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, ct).ConfigureAwait(false);
+            var better = await Escalation.EscalateAllAsync(intent, decision, words, screen, State, _clock, ct, offer: alike is null).ConfigureAwait(false);
+            if (alike is not null && (better is [{ Kind: IntentKind.None } none] && CameToNothing(none) || alike.OnlyTheApp && OpensNothingKnown(better)) && Meant(alike, words, screen) is { } instead) better = [instead];
             foreach (var step in better)
             {
                 State.Apply(step, screen);
@@ -183,6 +219,106 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         State.Said(speech, [.. results.Select(r => r.intent)]);
         return results;
     }
+
+    /// <summary>Intent arg (28 Dec 2026): how much the words heard sound like this command, which they are not (<see cref="MisheardCommand"/>).</summary>
+    public const string SoundsLikeArg = "sounds_like";
+
+    /// <summary>And that command in words, for a log that may hold words.</summary>
+    public const string MeantArg = "meant";
+
+    /// <summary>
+    /// The command that words said with the talk key held sound like, when they are none themselves. Hands-free they may be
+    /// somebody else's, so there only one said with other small words ("open the calculator") counts. A yes or no to
+    /// "Should I think more?" is only that.
+    /// </summary>
+    private SoundsLike? SoundsLike(ModeDecision decision, Intent intent, SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (decision.Mode != Mode.Command || State.Mode != RouterMode.Normal || Escalation.AnswersThinkOffer(speech)
+            || intent.Kind != IntentKind.None || intent.Args["reason"]?.GetValue<string>() is not ("no_match" or "not_said_alone" or "no_control_match")) return null;
+        var heard = intent.Args["heard"]?.GetValue<string>() ?? speech.Text;
+        var from = _config.Thresholds.MisheardAskFrom;
+        var alike = _misheard.Of(heard, screen, from);
+        if (alike is { Said: true }) return alike;
+        if (speech.Activation != Activation.PushToTalk) return null;
+        // 29 Dec 2026: and any other wording, with the words changed that may have been heard wrongly.
+        if (from >= 1) return alike;
+        if (MisheardWords.Usual(heard, said => Writes(said, speech, screen)) is { } usual) return usual;
+        var other = !Score.AtLeast(Escalation.SpeechConfidence(speech), _config.Thresholds.HeldAskFrom) ? null : _misheardWords.Of(Polite.Order(heard, held: true), screen, from,
+            word => speech.Words.Where(w => TextNorm.Parts(w.W).Contains(word)).Select(w => w.Conf ?? 1).DefaultIfEmpty(1).Min(), said => Writes(said, speech, screen));
+        return other is not null && (alike is null || other.Likeness > alike.Likeness) ? other : alike;
+    }
+
+    /// <summary>
+    /// What these words would write or search for here, "" when they are another command, and null when they are none that is
+    /// read without a model. Changes nothing.
+    /// </summary>
+    private string? Writes(string said, SpeechResult speech, ScreenSnapshot screen)
+    {
+        var words = speech with { Text = said, Confidence = 1, Words = [.. said.Split(' ').Select(w => new WordInfo(w, null, null, 1))] };
+        if (said is "stop" or "cancel") return ""; // the assistant's own
+        if (Escalation.ReadAsSaid(words, said, screen, () => Site?.Invoke(screen), exactly: true) is { } plan)
+            return plan.Nothing is null ? Written(plan) : null;
+        var known = _router.Route(words, screen, State, _clock) is { AllPass: true, ExactPhrase: true, Decision.Mode: Mode.Command, Match: { Command: { Recovery: null, V2Action: null } command } match }
+            && !PipelineState.IsSetting(command.Action) && !ListStateMachine.Handles(command.Action)
+            && match.Pattern.Slot switch
+            {
+                null or SlotKind.This or SlotKind.Keys => true,
+                SlotKind.Control => SpokenName.IsCalled(match.SlotText, screen.Controls) && !_commands.FindsNoControl(match, screen),
+                SlotKind.App => _config.AppsHere().Contains(TextNorm.Simplify(match.SlotText)) || _config.AppAliases.ContainsKey(TextNorm.Simplify(match.SlotText)),
+                _ => false,
+            };
+        return known ? "" : null;
+    }
+
+    /// <summary>What a plan writes or searches for, and whom it writes to.</summary>
+    private static string Written(WebPlan plan) => string.Join(' ', plan.Steps.Select(s => s.Tool == SlmPlanner.TypeText ? s.Text("text") : s.Args[SlmPlanner.RowArg] is not null ? s.Text("name") : null)
+        .Where(t => t is not null && t.Any(char.IsLetter) && (t.Contains(' ') || !t.Contains('.'))));
+
+    /// <summary>All that the model made of "open you do" is to open an app that nobody knows.</summary>
+    private bool OpensNothingKnown(IReadOnlyList<Intent> better) =>
+        better is [{ Kind: IntentKind.Command, Action: IntentAction.OpenApp or IntentAction.SwitchApp } open] && open.Args[SlmEscalation.WebArg] is null
+        && open.Args["app"]?.GetValue<string>() is { } app && TextNorm.Simplify(app) is var name && !_config.AppsHere().Contains(name) && !_config.KnownApps.Contains(name) && !_config.AppAliases.ContainsKey(name);
+
+    /// <summary>The model was asked and nothing is to be done: not after a stop, nor when the words were for another app.</summary>
+    private static bool CameToNothing(Intent none) =>
+        none.Args["reason"]?.GetValue<string>() is SlmEscalation.ReasonNotACommand or SlmEscalation.ReasonInvalid or SlmEscalation.ReasonUnavailable or "no_match" or "not_said_alone" or "no_control_match";
+
+    /// <summary>
+    /// <paramref name="alike"/> as if it had been said, for Block 9 to ask about. What does no harm runs when the likeness and
+    /// the words were sure: a wrong scroll is put right with a word. Null when it is no command here.
+    /// </summary>
+    private Intent? Meant(SoundsLike alike, SpeechResult speech, ScreenSnapshot screen)
+    {
+        var sure = speech.Words.Count > 0 && speech.Words.All(w => w.Conf is not null) ? speech.Words.Average(w => w.Conf!.Value) : speech.Confidence;
+        var said = speech with
+        {
+            Text = alike.Phrase,
+            Confidence = sure,
+            Words = [.. alike.Phrase.Split(' ').Select(w => new WordInfo(w, null, null, sure))],
+        };
+        if (Step(said, screen) is not [{ Intent: { } intent, Decision: var decision }]) return null;
+        State.Heard(speech, null); // "type that" types what was heard
+        if (intent.Kind == IntentKind.None)
+        {
+            if (Escalation.AsSaid(decision, intent, said, screen, State, _clock, () => Site?.Invoke(screen)) is not { } asSaid) return null;
+            intent = asSaid;
+            State.Apply(intent, screen);
+        }
+        if (intent.Kind is not (IntentKind.Command or IntentKind.Clarify)) return null;
+        if (alike.Said) return intent;
+        intent.Args[SoundsLikeArg] = alike.Likeness;
+        intent.Args[MeantArg] = alike.Phrase;
+        SlmRepairs.Hit("misheard: the command it sounds like");
+        if (intent.Kind == IntentKind.Clarify) return intent;
+        intent.Args.Remove(CommandEngine.ExactPhraseArg);
+        var harmless = (intent.Action is IntentAction.Scroll or IntentAction.ShowNumbers or IntentAction.SystemSet || PagesOnly(intent)) && Score.AtLeast(alike.Likeness, _config.Thresholds.MisheardSureFrom) && Score.AtLeast(sure, _config.Thresholds.Confident);
+        if (harmless) intent.Args.Remove(CommandEngine.AskFirstArg);
+        else intent.Args[CommandEngine.AskFirstArg] = true;
+        return intent;
+    }
+
+    private static bool PagesOnly(Intent intent) =>
+        intent.Action == IntentAction.PressKeys && intent.Args["keys"] is System.Text.Json.Nodes.JsonArray { Count: 1 } keys && keys[0]!.GetValue<string>() is "page_down" or "page_up";
 
     /// <summary>One utterance's dictation, its parts joined as they were typed, for <see cref="History"/>. Never from a password field.</summary>
     private void Remember(IReadOnlyList<Intent?> intents, ScreenSnapshot screen)
@@ -245,7 +381,24 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public bool MissesControl(SpeechResult speech, ScreenSnapshot screen)
     {
         var route = _router.Route(speech, screen, State, _clock);
-        return route.Decision.Mode == Mode.Command && route.Match is { } match && _commands.FindsNoControl(match, screen);
+        return route.Decision.Mode == Mode.Command && route.Match is { } match && _commands.FindsNoControl(match, screen)
+            && !Escalation.IsReadAsSaid(speech, string.Join(' ', route.Body.Select(t => t.Text)), screen, () => Site?.Invoke(screen));
+    }
+
+    /// <summary>
+    /// 28 Dec 2026: whether these words are for the window in front, as far as they show it themselves: words to type, a command
+    /// that <paramref name="actsOnWindow"/> (asked with its args), or something else that is neither for the web or another window nor a plain question.
+    /// Reads only, like <see cref="MissesControl"/>.
+    /// </summary>
+    public bool IsForTheWindow(SpeechResult speech, ScreenSnapshot screen, Func<IntentAction, JsonObject, bool> actsOnWindow)
+    {
+        if (State.Mode != RouterMode.Normal || !Score.AtLeast(speech.Confidence, _config.Thresholds.ExactCommandConfident)) return false;
+        var route = _router.Route(speech, screen, State, _clock);
+        if (route.Decision.Mode == Mode.Dictation) return true;
+        if (route.Match is { } match && route.AllPass) return match.Command.V2Action is null && actsOnWindow(match.Command.Action, match.Command.Args);
+        var words = route.Body.Select(t => t.Text).ToList();
+        return words.Count > 1 && (ChatPrompts.Shape(words) != "question" || words is [_, "you", ..]) // "can you scroll down" is none
+            && !Escalation.IsForAnotherWindow(speech, string.Join(' ', words), screen, () => Site?.Invoke(screen));
     }
 
     public void Forget(int intentId) => Escalation.Forget(intentId);
@@ -493,13 +646,52 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     public IReadOnlyList<(ModeDecision decision, Intent? intent)> ProcessAll(SpeechResult speech, ScreenSnapshot screen) =>
         Steps(speech, screen).Select(s => (s.Decision, s.Intent)).ToList();
 
+    /// <summary>
+    /// 29 Dec 2026: "type cat videos in the search box" typed all of it wherever the cursor was, as "type" makes text of what comes
+    /// after it. Where the end says which box it is for, the whole is a command, for <see cref="PlainWords"/> or the model to read.
+    /// </summary>
+    private List<StepResult>? TypesInto(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Command || !Escalation.TypesInto(speech, screen) && !GoesOn(speech, screen)) return null;
+        var route = _router.Route(speech, screen, State, _clock);
+        if (route is not { Escaped: true, Decision.Mode: Mode.Dictation }) return null;
+        State.Observe(screen);
+        var decision = _router.Route(speech, screen, State, _clock, force: Mode.Command).Decision;
+        if (decision.Mode != Mode.Command) return null;
+        var intent = IntentFactory.Make(speech, screen, _intentIds.Next(), _clock, IntentKind.None, IntentAction.None, null,
+            new JsonObject { ["heard"] = decision.NormalizedText, ["reason"] = "no_match" }, speech.Confidence, Timing.Span(speech, Enumerable.Range(0, speech.Words.Count)));
+        State.Heard(speech, intent);
+        return [new(decision, intent, null)];
+    }
+
+    private static readonly Regex TypesFirst = new("^\\W*(?:(?:please|now|then|and|ok|okay)\\W+)*type\\b.*[\\w,.]\\W+(?:and|then)\\b", Loosely);
+    private static readonly Regex OnlyPresses = new("\\b(?:and|then)\\W+(?:(?:and|then)\\W+)*(?!(?:press|hit|click|tap|type)\\b)\\w", Loosely);
+
+    /// <summary>"Type good morning and then save it": more than a text and the keys after it, which <see cref="TypeThenPress"/> reads.</summary>
+    private bool GoesOn(SpeechResult speech, ScreenSnapshot screen) =>
+        TypesFirst.IsMatch(speech.Text) && OnlyPresses.IsMatch(speech.Text) && Several(speech, screen) is not null;
+
+    /// <summary>29 Dec 2026: "can you close this window, please" is no command as it stands, and "close this window" is one (<see cref="Polite"/>).</summary>
+    private List<StepResult>? Politely(SpeechResult speech, List<StepResult> steps, ScreenSnapshot screen)
+    {
+        if (steps is not [{ Recovered: null, Decision.Mode: Mode.Command, Intent: { Kind: IntentKind.None } none }] || State.Mode != RouterMode.Normal || !CameToNothing(none) || Escalation.AnswersThinkOffer(speech)
+            || Polite.Request(speech, held: speech.Activation == Activation.PushToTalk) is not { } order) return null;
+        // While dictating "could you close the door for me" is typed as it was said.
+        if (State.ListeningMode(screen) == Mode.Dictation && _router.Route(order, screen, State, _clock).Decision.Mode != Mode.Command) return null;
+        if (TypesInto(order, screen) is { } more) return more; // "please type good morning and then save it"
+        var asked = Steps(order, screen);
+        if (asked.Count > 0 && asked.All(s => s.Intent is { Kind: not IntentKind.None })) return asked;
+        State.Heard(speech, none);
+        return null;
+    }
+
     private List<StepResult> Steps(SpeechResult speech, ScreenSnapshot screen)
     {
         State.Observe(screen);
         // The list Part 2 started in this field, when the screen model cannot see it (2026-12-09).
         screen = State.WithTrackedList(screen);
         if (SpokenList(speech, screen) is { } listed) return listed;
-        var parts = Inline(speech, screen) ?? Split(speech, screen) ?? Chain(speech, screen);
+        var parts = Inline(speech, screen) ?? Split(speech, screen) ?? TypeThenPress(speech, screen) ?? Chain(speech, screen);
         if (parts is null) return EndImplicitList(speech, screen) ?? Step(speech, screen);
 
         var results = new List<StepResult>();
@@ -768,6 +960,10 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
     /// with the same utterance_id. Anything else runs whole, as before (kind none, then 6b). Not
     /// chained: a part that acts on a control after one that opens, switches, closes or
     /// minimises a window, since that control is on a screen Part 2 has not seen.
+    /// <para>28 Dec 2026: while the talk key is held a pause no longer ends the utterance, so commands said one
+    /// after another in one hold arrive together. A pause of pauses.command_pause_ms parts them as "and" does
+    /// ("scroll down", a breath, "scroll down"), again only when every part is a whole command. Otherwise
+    /// ("open a new tab and", a breath, "search for music") the pauses count for nothing.</para>
     /// </summary>
     private List<Piece>? Chain(SpeechResult speech, ScreenSnapshot screen)
     {
@@ -779,16 +975,91 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
         var words = timed
             ? speech.Words
             : speech.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => new WordInfo(w, null, null, null)).ToList();
-        if (words.Count < 3 || !words.Any(w => _config.ChainConnectors.Contains(Text.TextNorm.Simplify(w.W)))) return null;
+        if (words.Count < 2) return null;
+        var connected = words.Count >= 3 && words.Any(w => _config.ChainConnectors.Contains(Text.TextNorm.Simplify(w.W)));
+        var paused = Enumerable.Range(1, words.Count - 1).Where(AfterPause).ToHashSet();
+        if (!connected && paused.Count == 0) return null;
         if (Route(speech, screen, ZeroClock.Instance).AllPass) return null; // already one command
+        return (paused.Count > 0 ? ChainAt(speech, screen, words, timed, paused) : null)
+            ?? (connected ? ChainAt(speech, screen, words, timed, new HashSet<int>()) : null);
 
+        bool AfterPause(int i) => words[i].StartMs is { } start && words[i - 1].EndMs is { } end && start - end >= _config.CommandPauseMs;
+    }
+
+    /// <summary>
+    /// 28 Dec 2026: "type hello and press enter" typed "Hello and press enter." In command mode the text after "type" ends
+    /// where a key or a button to press follows "and", "then", a comma or a pause, and after that "type" starts another text:
+    /// "type dear sam, press enter, type thanks". Only when what follows is whole commands; "literal ..." still types every
+    /// word, and so does "type" in dictation mode.
+    /// </summary>
+    private List<Piece>? TypeThenPress(SpeechResult speech, ScreenSnapshot screen)
+    {
+        if (State.Mode != RouterMode.Normal || State.ListeningMode(screen) != Mode.Command) return null;
+        var words = Text.TextNorm.SourceWords(speech);
+        var plain = words.Select(Text.TextNorm.Simplify).ToList();
+        if (plain.Count < 4 || plain[0] != "type") return null;
+        var parts = new List<Piece>();
+        var text = 0; // where the text being read starts; -1 after a command
+        for (var at = 2; at < plain.Count - 1; at++)
+        {
+            if (EndBefore(at) is not { } before) continue;
+            if (plain[at] == "type")
+            {
+                if (text < 0) text = at;
+                continue;
+            }
+            var next = Enumerable.Range(at + 1, plain.Count - at - 1).Select(EndBefore).FirstOrDefault(e => e is not null) ?? plain.Count;
+            if (Pressed(at, next) is not { } commands)
+            {
+                if (text < 0) return null;
+                continue;
+            }
+            if (text >= 0) parts.Add(new Piece(NoComma(Slice(speech, words, text, before)), text, PartKind.Any));
+            parts.AddRange(commands);
+            text = -1;
+        }
+        if (parts.Count == 0) return null;
+        if (text >= 0) parts.Add(new Piece(Slice(speech, words, text, plain.Count), text, PartKind.Any));
+        return parts;
+
+        // The comma belongs to the pause, not to the text.
+        static SpeechResult NoComma(SpeechResult part) => part with
+        {
+            Text = part.Text.TrimEnd(','),
+            Words = part.Words.Count == 0 ? part.Words : [.. part.Words.SkipLast(1), part.Words[^1] with { W = part.Words[^1].W.TrimEnd(',') }],
+        };
+
+        // Where the part before word i ends, when a new one may start there; null when none does.
+        int? EndBefore(int i)
+        {
+            if (plain[i] is not ("press" or "hit" or "click" or "tap" or "type")) return null;
+            var end = i;
+            while (end > 2 && _config.ChainConnectors.Contains(plain[end - 1])) end--;
+            var paused = speech.Words.Count > 0 && speech.Words[i].StartMs is { } start && speech.Words[i - 1].EndMs is { } last && start - last >= _config.CommandPauseMs;
+            return end < i || paused || words[i - 1].EndsWith(',') || words[i - 1].EndsWith('.') ? end : null;
+        }
+
+        List<Piece>? Pressed(int from, int to)
+        {
+            var said = Slice(speech, words, from, to);
+            if (Route(said, screen, ZeroClock.Instance) is { Decision.Mode: Mode.Command, Match.IsFull: true }) return [new Piece(said, from, PartKind.Command)];
+            var timed = said.Words.Count > 0;
+            var list = timed ? said.Words : [.. words.Skip(from).Take(to - from).Select(w => new WordInfo(w, null, null, null))];
+            return ChainAt(said, screen, list, timed, new HashSet<int>())?.Select(p => p with { Offset = p.Offset + from }).ToList();
+        }
+    }
+
+    /// <summary>The utterance cut at its connectors and before each word of <paramref name="paused"/>, or null when a part is no whole command.</summary>
+    private List<Piece>? ChainAt(SpeechResult speech, ScreenSnapshot screen, IReadOnlyList<WordInfo> words, bool timed, IReadOnlySet<int> paused)
+    {
         var ranges = new List<(int From, int To)>();
         var from = 0;
         for (var i = 0; i < words.Count; i++)
         {
-            if (!_config.ChainConnectors.Contains(Text.TextNorm.Simplify(words[i].W))) continue;
+            var connector = _config.ChainConnectors.Contains(Text.TextNorm.Simplify(words[i].W));
+            if (!connector && !paused.Contains(i)) continue;
             if (i > from) ranges.Add((from, i));
-            from = i + 1;
+            from = connector ? i + 1 : i;
         }
         if (from < words.Count) ranges.Add((from, words.Count));
         if (ranges.Count < 2 || ranges.Count > _config.MaxChainedCommands) return null;
@@ -803,7 +1074,11 @@ public sealed class UnderstandPipeline : IUnderstandPipeline
                 : speech with { Text = string.Join(' ', words.Skip(start).Take(end - start).Select(w => w.W)), Words = [] };
             var route = Route(part, probe, ZeroClock.Instance);
             if (route is not { AllPass: true, Decision.Mode: Mode.Command, Match: { IsFull: true } match } || match.Command.V2Action is not null) return null;
-            if (windowChanged && match.Pattern.Slot == SlotKind.Control) return null;
+            if (match.Command.Id == "screenshot" && end < words.Count) return null; // it lets one choose: Several takes the whole screen
+            if (windowChanged && CommandEngine.NamesControl(match, screen)) return null;
+            // 28 Dec 2026: "click file and click save": Save is not there before File is open. The model plans the whole, and
+            // each of its steps is looked up when its turn comes.
+            if (Escalation.CanPlan && _commands.FindsNoControl(match, screen)) return null;
             windowChanged |= match.Command.Action is IntentAction.OpenApp or IntentAction.SwitchApp
                 or IntentAction.CloseWindow or IntentAction.MinimizeWindow;
             probe = After(match, probe);

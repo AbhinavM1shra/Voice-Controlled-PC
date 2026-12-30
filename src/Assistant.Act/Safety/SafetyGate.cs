@@ -18,7 +18,7 @@ public enum GateDecision
 /// <summary>Why Block 9 asks first: confirm.ask's <c>args.reason</c>, and the act log's note.</summary>
 public static class GateReasons
 {
-    /// <summary>A command between <see cref="SafetyOptions.AskAt"/> and <see cref="SafetyOptions.RunAt"/>.</summary>
+    /// <summary>A command between <see cref="SafetyOptions.AskAt"/> and the confidence its kind runs at, or marked <see cref="SafetyGate.AskFirstArg"/>.</summary>
     public const string Confidence = "confidence";
     /// <summary>close_window: unsaved work may go.</summary>
     public const string CloseWindow = "close_window";
@@ -50,11 +50,30 @@ public sealed record GateVerdict(GateDecision Decision, string? Reason);
 /// <summary>Block 9 thresholds and risk rules.</summary>
 public sealed record SafetyOptions
 {
-    /// <summary>A command at or above this confidence runs.</summary>
+    /// <summary>A command at or above this confidence runs, also when its target is only the nearest match to what was heard.</summary>
     public double RunAt { get; init; } = 0.85;
 
-    /// <summary>A command at or above this (and below <see cref="RunAt"/>) is asked about; below it, dropped.</summary>
+    /// <summary>A command at or above this (and below the confidence it runs at) is asked about; below it, dropped.</summary>
     public double AskAt { get; init; } = 0.60;
+
+    /// <summary>
+    /// 28 Dec 2026: a command that matches a command phrase, its control or app named as heard
+    /// (<see cref="SafetyGate.IsAsHeard"/>), runs at or above this. Below <see cref="RunAt"/> it was asked
+    /// about, and since 13 Dec the answer to those questions was yes 34 times and no once.
+    /// </summary>
+    public double RunAsHeardAt { get; init; } = 0.60;
+
+    /// <summary>
+    /// 28 Dec 2026: a step of a plan (block 6b) runs at or above this. Between 0.80 and 0.85 the answer was
+    /// yes 23 times and no twice; below 0.80, 29 and 13, so there it still asks.
+    /// </summary>
+    public double RunPlanStepsAt { get; init; } = 0.80;
+
+    /// <summary>
+    /// 28 Dec 2026: the same for a step that one word takes back (<see cref="SafetyGate.IsEasilyUndone"/>:
+    /// scrolling, the volume, minimising): yes 12 times and no once.
+    /// </summary>
+    public double RunEasyPlanStepsAt { get; init; } = 0.60;
 
     /// <summary>False (default): dictation always runs, since typing can be undone. True: dictation gets the command bands.</summary>
     public bool GateDictation { get; init; }
@@ -69,9 +88,10 @@ public sealed record SafetyOptions
     /// <summary>
     /// 15 Dec 2026 (soft speech): a command said on its own word for word (args.exact_phrase, see
     /// <see cref="SafetyGate.IsExactPhrase"/>) runs at or above this instead of <see cref="RunAt"/>.
-    /// Whispered commands heard right came at 0.4-0.85.
+    /// Whispered commands heard right came at 0.4-0.85. Was 0.50 until 28 Dec 2026: of the questions
+    /// between 0.30 and 0.50, 9 were answered yes and none no.
     /// </summary>
-    public double RunExactPhrasesAt { get; init; } = 0.50;
+    public double RunExactPhrasesAt { get; init; } = 0.30;
 
     /// <summary>An exact phrase at or above this (and below <see cref="RunExactPhrasesAt"/>) is asked about; below it, dropped.</summary>
     public double ExactAskAt { get; init; } = 0.30;
@@ -86,6 +106,7 @@ public sealed record SafetyOptions
     public IReadOnlyCollection<string> RiskKeys { get; init; } =
     [
         "alt+f4", "ctrl+f4", "ctrl+w", "ctrl+q", "ctrl+enter", "alt+s", "ctrl+d", "ctrl+shift+w",
+        "win+l", // 29 Dec 2026: it locks the PC now, and nobody can unlock it by voice
     ];
 }
 
@@ -95,7 +116,7 @@ public sealed record SafetyOptions
 /// Commands go by the confidence bands, except that a risky command never runs without a yes:
 /// close_window, risky keys, and an invoke on a control named in the risk list ask first
 /// at any confidence that would otherwise run. Below <see cref="SafetyOptions.AskAt"/> it is
-/// dropped as before.
+/// dropped as before, unless Part 2 marked it <see cref="AskFirstArg"/>: then it is asked about.
 /// </summary>
 public sealed class SafetyGate
 {
@@ -125,6 +146,12 @@ public sealed class SafetyGate
             case IntentKind.Dictation when !Options.GateDictation:
                 return new(GateDecision.Run, null);
         }
+        if (intent.Kind == IntentKind.Command && IsFlag(intent, AskFirstArg))
+        {
+            // 28 Dec 2026: said with the talk key held, but heard unsurely, or a plan with a step to be sure about.
+            // "Stop" is never a question: it only cancels.
+            return intent.Action == IntentAction.Stop ? new(GateDecision.Run, null) : new(GateDecision.Ask, RiskOf(intent) ?? GateReasons.Confidence);
+        }
         if (intent.Kind == IntentKind.Command && IsExactPhrase(intent))
         {
             // 15 Dec 2026 (soft speech): lower bands for a command said word for word. A risky one
@@ -139,19 +166,42 @@ public sealed class SafetyGate
         if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
         if (RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
         if (Options.RunExactAppNames && IsExactAppName(intent)) return new(GateDecision.Run, null);
-        return intent.Confidence >= Options.RunAt - Epsilon
+        return intent.Confidence >= RunsAt(intent) - Epsilon
             ? new(GateDecision.Run, null)
             : new(GateDecision.Ask, GateReasons.Confidence);
     }
 
+    /// <summary>The confidence this intent runs at: by where it comes from and what it does (28 Dec 2026).</summary>
+    private double RunsAt(Intent intent)
+    {
+        if (intent.Kind != IntentKind.Command) return Options.RunAt;
+        if (IsFlag(intent, AsSaidArg)) return Options.RunAsHeardAt;
+        if (IsSlm(intent)) return IsEasilyUndone(intent.Action) || IsWebPage(intent) ? Options.RunEasyPlanStepsAt : Options.RunPlanStepsAt;
+        return IsAsHeard(intent) ? Options.RunAsHeardAt : Options.RunAt;
+    }
+
+    /// <summary>What it acts on was named as heard: not an app that only sounds alike, nor a control that was the nearest match.</summary>
+    public static bool IsAsHeard(Intent intent) =>
+        intent.Args["heard_app"] is null
+        && !(intent.Args["match_score"] is JsonValue v && v.TryGetValue<double>(out var score) && score < 1 - Epsilon);
+
+    /// <summary>Saying one more thing takes it back, and nothing was sent, typed or closed.</summary>
+    public static bool IsEasilyUndone(IntentAction action) => action is IntentAction.Scroll or IntentAction.ScrollTo or IntentAction.Focus
+        or IntentAction.SystemGet or IntentAction.SystemSet or IntentAction.ShowNumbers
+        or IntentAction.MinimizeWindow or IntentAction.MaximizeWindow or IntentAction.RestoreWindow;
+
+    /// <summary>A search or a website in the browser (<see cref="Handlers.WebSearch"/>): a tab to close again.</summary>
+    public static bool IsWebPage(Intent intent) => intent.Action == IntentAction.Open && intent.Args[Handlers.WebSearch.Arg] is JsonValue;
+
     /// <summary>
     /// A later step of a 6b plan the user said yes to (issue 7): that yes, given with the rest of the
-    /// plan read back, covers it. Below <see cref="SafetyOptions.AskAt"/> it is still dropped.
+    /// plan read back, covers it. Below <see cref="SafetyOptions.AskAt"/> it is still dropped, unless
+    /// the question was asked because of that (<see cref="AskFirstArg"/>).
     /// </summary>
     public GateVerdict JudgeApprovedStep(Intent intent)
     {
         if (intent.Kind != IntentKind.Command) return Judge(intent);
-        if (intent.Confidence < Options.AskAt - Epsilon) return new(GateDecision.Drop, GateReasons.LowConfidence);
+        if (intent.Confidence < Options.AskAt - Epsilon && !IsFlag(intent, AskFirstArg)) return new(GateDecision.Drop, GateReasons.LowConfidence);
         // 22 Dec 2026: the yes was to the plan as read out; a risky step a repair added since asks again.
         if (IsFlag(intent, AddedStepArg) && RiskOf(intent) is { } risk) return new(GateDecision.Ask, risk);
         return new(GateDecision.Run, null);
@@ -173,7 +223,8 @@ public sealed class SafetyGate
     /// open_app or switch_app naming an app exactly as Part 2 knows it (practice-run gap 5, 10 Dec
     /// 2026): no heard_app (which marks a sound-alike, "open nodepad"), not 6b's pick. Such a command
     /// runs from <see cref="SafetyOptions.AskAt"/> up instead of asking below <see cref="SafetyOptions.RunAt"/>:
-    /// in the practice run every "open notepad" asked, and opening an app is easy to undo.
+    /// in the practice run every "open notepad" asked, and opening an app is easy to undo. Since 28 Dec
+    /// <see cref="SafetyOptions.RunAsHeardAt"/> says the same of every command named as heard.
     /// </summary>
     public static bool IsExactAppName(Intent intent) =>
         intent is { Kind: IntentKind.Command, Action: IntentAction.OpenApp or IntentAction.SwitchApp }
@@ -201,6 +252,12 @@ public sealed class SafetyGate
 
     /// <summary>The intent arg Understand sets on written text long enough to ask about first (SlmEscalation.ConfirmTextArg).</summary>
     public const string ConfirmTextArg = "confirm_text";
+
+    /// <summary>The intent arg Part 2 sets on a command to ask about at any confidence, and not to drop (CommandEngine.AskFirstArg).</summary>
+    public const string AskFirstArg = "ask_first";
+
+    /// <summary>The intent arg Part 2 sets on a plan it read from the words themselves, without the model (SlmEscalation.AsSaidArg).</summary>
+    public const string AsSaidArg = "as_said";
 
     /// <summary>The intent arg Understand sets on a step planned after the plan was read out (SlmEscalation.AddedArg).</summary>
     public const string AddedStepArg = "plan_added";

@@ -17,9 +17,20 @@ public class SafetyGateTests
     [InlineData(0.60, GateDecision.Ask)]
     [InlineData(0.5999, GateDecision.Drop)]
     [InlineData(0.0, GateDecision.Drop)]
-    public void Command_confidence_bands(double confidence, GateDecision expected)
+    public void Command_confidence_bands_when_the_target_is_only_the_nearest_match(double confidence, GateDecision expected)
     {
+        Assert.Equal(expected, Gate.Decide(Intents.Nearest(IntentAction.Invoke, confidence, Intents.Send)));
+    }
+
+    [Theory]
+    [InlineData(0.8499, GateDecision.Run)]
+    [InlineData(0.60, GateDecision.Run)]
+    [InlineData(0.5999, GateDecision.Drop)]
+    public void A_command_named_as_heard_runs_from_060(double confidence, GateDecision expected)
+    {
+        // 28 Dec 2026: the answer to these questions was yes 34 times and no once.
         Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Invoke, confidence, Intents.Send)));
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Invoke, confidence, Intents.Send, new JsonObject { ["match_score"] = 1.0 })));
     }
 
     [Fact]
@@ -66,8 +77,9 @@ public class SafetyGateTests
     [Fact]
     public void Thresholds_come_from_the_options()
     {
-        var gate = new SafetyGate(new SafetyOptions { RunAt = 0.9, AskAt = 0.5 });
-        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.88, Intents.Send)));
+        var gate = new SafetyGate(new SafetyOptions { RunAt = 0.9, RunAsHeardAt = 0.7, AskAt = 0.5 });
+        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Nearest(IntentAction.Invoke, 0.88, Intents.Send)));
+        Assert.Equal(GateDecision.Run, gate.Decide(Intents.Command(IntentAction.Invoke, 0.7, Intents.Send)));
         Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Invoke, 0.5, Intents.Send)));
         Assert.Equal(GateDecision.Drop, gate.Decide(Intents.Command(IntentAction.Invoke, 0.49, Intents.Send)));
     }
@@ -158,7 +170,7 @@ public class SafetyGateRiskTests
     [Fact]
     public void A_plain_command_in_the_ask_band_says_confidence()
     {
-        var verdict = Gate.Judge(Intents.Command(IntentAction.Invoke, 0.7, Control("Bold")));
+        var verdict = Gate.Judge(Intents.Nearest(IntentAction.Invoke, 0.7, Control("Bold")));
         Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Confidence), verdict);
     }
 
@@ -212,7 +224,7 @@ public class PracticeRunGateTests
     [Fact]
     public void The_option_turns_it_off()
     {
-        var gate = new SafetyGate(new SafetyOptions { RunExactAppNames = false });
+        var gate = new SafetyGate(new SafetyOptions { RunExactAppNames = false, RunAsHeardAt = 0.85 });
         Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.OpenApp, 0.7, null, new JsonObject { ["app"] = "notepad" })));
     }
 
@@ -246,9 +258,8 @@ public class ExactPhraseGateTests
 
     [Theory]
     [InlineData(0.55, GateDecision.Run)]
-    [InlineData(0.50, GateDecision.Run)]
-    [InlineData(0.40, GateDecision.Ask)]
-    [InlineData(0.30, GateDecision.Ask)]
+    [InlineData(0.40, GateDecision.Run)]
+    [InlineData(0.30, GateDecision.Run)] // asked about below 0.50 until 28 Dec 2026: 9 yes, no no
     [InlineData(0.29, GateDecision.Drop)]
     public void An_exact_phrase_has_lower_bands(double confidence, GateDecision expected)
     {
@@ -256,7 +267,7 @@ public class ExactPhraseGateTests
     }
 
     [Theory]
-    [InlineData(0.70, GateDecision.Ask)]
+    [InlineData(0.60, GateDecision.Run)]
     [InlineData(0.55, GateDecision.Drop)]
     public void The_same_command_not_said_word_for_word_keeps_the_usual_bands(double confidence, GateDecision expected)
     {
@@ -298,15 +309,104 @@ public class ExactPhraseGateTests
         Assert.False(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.Scroll, 0.55, null, slm)));
         Assert.False(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.Scroll, 0.55, null, typeOrDo)));
         Assert.False(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.OpenApp, 0.55, null, soundAlike)));
-        Assert.Equal(GateDecision.Ask, Gate.Decide(Intents.Command(IntentAction.Scroll, 0.70, null, slm)));
+        Assert.Equal(GateDecision.Drop, Gate.Decide(Intents.Command(IntentAction.Scroll, 0.55, null, slm)));
         Assert.True(SafetyGate.IsExactPhrase(Intents.Command(IntentAction.Scroll, 0.55, null, Exact())));
     }
 
     [Fact]
-    public void Exact_phrase_bands_default_to_050_and_030()
+    public void An_exact_phrase_runs_or_is_dropped()
     {
         var options = new SafetyOptions();
-        Assert.Equal(0.50, options.RunExactPhrasesAt);
+        Assert.Equal(0.30, options.RunExactPhrasesAt);
         Assert.Equal(0.30, options.ExactAskAt);
+        var gate = new SafetyGate(new SafetyOptions { RunExactPhrasesAt = 0.50 });
+        Assert.Equal(GateDecision.Ask, gate.Decide(Intents.Command(IntentAction.Scroll, 0.40, null, Exact())));
+    }
+}
+
+/// <summary>
+/// 28 Dec 2026: too many needless questions, and commands dropped without one. A plan's step runs from 0.80, one that is
+/// easily undone from 0.60; what Part 2 marks args.ask_first is asked about at any confidence and never dropped.
+/// </summary>
+public class PlanStepAndAskFirstGateTests
+{
+    private static readonly SafetyGate Gate = new(new SafetyOptions { RiskWords = ["send"] });
+
+    private static JsonObject Slm() => new() { ["source"] = "slm" };
+
+    private static JsonObject AskFirst(JsonObject? args = null)
+    {
+        args ??= [];
+        args[SafetyGate.AskFirstArg] = true;
+        return args;
+    }
+
+    [Theory]
+    [InlineData(0.80, GateDecision.Run)]
+    [InlineData(0.79, GateDecision.Ask)]
+    [InlineData(0.60, GateDecision.Ask)]
+    [InlineData(0.59, GateDecision.Drop)]
+    public void A_plans_step_runs_from_080(double confidence, GateDecision expected)
+    {
+        var bold = new IntentTarget("c2", "Bold", "Button", "Word");
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.Invoke, confidence, bold, Slm())));
+        Assert.Equal(expected, Gate.Decide(Intents.Command(IntentAction.OpenApp, confidence, null, new JsonObject { ["source"] = "slm", ["app"] = "notepad" })));
+    }
+
+    [Theory]
+    [InlineData(IntentAction.Scroll)]
+    [InlineData(IntentAction.Focus)]
+    [InlineData(IntentAction.SystemSet)]
+    [InlineData(IntentAction.MinimizeWindow)]
+    [InlineData(IntentAction.ShowNumbers)]
+    public void A_plans_step_that_is_easily_undone_runs_from_060(IntentAction action)
+    {
+        Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Command(action, 0.60, args: Slm())));
+        Assert.Equal(GateDecision.Drop, Gate.Decide(Intents.Command(action, 0.59, args: Slm())));
+    }
+
+    [Theory]
+    [InlineData(IntentAction.Invoke)]
+    [InlineData(IntentAction.Toggle)]
+    [InlineData(IntentAction.ClickNumber)]
+    [InlineData(IntentAction.PressKeys)]
+    [InlineData(IntentAction.TypeText)]
+    [InlineData(IntentAction.Delete)]
+    [InlineData(IntentAction.CloseWindow)]
+    [InlineData(IntentAction.SetValue)]
+    public void Clicks_keys_and_typing_are_not(IntentAction action) => Assert.False(SafetyGate.IsEasilyUndone(action));
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.45)]
+    [InlineData(0.95)]
+    public void What_is_marked_ask_first_is_asked_about_at_any_confidence(double confidence)
+    {
+        var verdict = new GateVerdict(GateDecision.Ask, GateReasons.Confidence);
+        Assert.Equal(verdict, Gate.Judge(Intents.Command(IntentAction.Scroll, confidence, args: AskFirst())));
+        Assert.Equal(verdict, Gate.Judge(Intents.Command(IntentAction.Scroll, confidence, args: AskFirst(Slm()))));
+        Assert.Equal(verdict, Gate.Judge(Intents.Command(IntentAction.Undo, confidence, args: AskFirst(new JsonObject { [SafetyGate.ExactPhraseArg] = true }))));
+    }
+
+    [Fact]
+    public void Its_question_still_names_the_risk() =>
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.RiskyControl), Gate.Judge(Intents.Command(IntentAction.Invoke, 0.4, Intents.Send, AskFirst())));
+
+    [Fact]
+    public void Stop_is_never_a_question() =>
+        Assert.Equal(GateDecision.Run, Gate.Decide(Intents.Command(IntentAction.Stop, 0.1, args: AskFirst())));
+
+    [Fact]
+    public void Kind_none_is_still_dropped_and_a_mark_set_to_false_counts_for_nothing()
+    {
+        Assert.Equal(GateDecision.Drop, Gate.Decide(Intents.Make(IntentKind.None, IntentAction.None, 0.5, null, AskFirst(), 900)));
+        Assert.Equal(GateDecision.Drop, Gate.Decide(Intents.Command(IntentAction.Scroll, 0.4, args: new JsonObject { [SafetyGate.AskFirstArg] = false })));
+    }
+
+    [Fact]
+    public void The_yes_to_such_a_plan_covers_its_later_steps_too()
+    {
+        Assert.Equal(GateDecision.Run, Gate.JudgeApprovedStep(Intents.Command(IntentAction.Invoke, 0.4, Intents.Send, AskFirst(Slm()))).Decision);
+        Assert.Equal(GateDecision.Drop, Gate.JudgeApprovedStep(Intents.Command(IntentAction.Invoke, 0.4, Intents.Send, Slm())).Decision);
     }
 }

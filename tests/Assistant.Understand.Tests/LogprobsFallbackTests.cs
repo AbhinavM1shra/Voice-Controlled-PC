@@ -108,7 +108,7 @@ public class LogprobsFallbackTests
         var run = new Run(assist: assist);
         run.Screen.SetFieldFocused(false);
 
-        var (_, intent) = await run.SayAsync("please send | 0.95");
+        var (_, intent) = await run.SayAsync("please send this on its way | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
         Assert.Equal(0.95 * SlmEscalation.UnknownAnswerConfidence, intent.Confidence, 2);

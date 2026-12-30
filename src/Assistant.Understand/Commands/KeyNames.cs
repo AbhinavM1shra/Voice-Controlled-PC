@@ -6,6 +6,7 @@ namespace Assistant.Understand.Commands;
 /// shift, win), then at most one other key. Every word must be part of a key name ("plus" and
 /// "key" may join them: "control plus s", "the enter key"), so "press send" is no key and stays
 /// "press &lt;control&gt;". The wire names are <see cref="Assistant.Contracts.KeyWireNames"/>.
+/// 29 Dec 2026: "control plus" and "control minus" are the zoom keys; "press plus" is still a button of that name.
 /// </summary>
 public static class KeyNames
 {
@@ -23,6 +24,11 @@ public static class KeyNames
         string? main = null;
         for (var i = 0; i < words.Count;)
         {
+            if (words[i] is "plus" or "minus" && i == words.Count - 1 && main is null && modifiers.Count > 0)
+            {
+                main = words[i++];
+                continue;
+            }
             if (Fillers.Contains(words[i]))
             {
                 i++;
@@ -92,6 +98,9 @@ public static class KeyNames
             ("play pause", "play_pause"), // not "play", "pause", "mute": "press mute" is a Mute button
             ("next track", "next_track"), ("previous track", "previous_track"),
             ("brightness up", "brightness_up"), ("brightness down", "brightness_down"),
+            ("slash", "slash"), ("forward slash", "slash"), ("period", "period"), ("full stop", "period"), ("comma", "comma"),
+            ("equals", "equals"), ("equal", "equals"), ("equals sign", "equals"), ("equal sign", "equals"), ("equal to", "equals"),
+            ("print screen", "print_screen"), ("printscreen", "print_screen"),
         ]);
         return names
             .Select(n => (n.Spoken.Split(' '), n.Key))

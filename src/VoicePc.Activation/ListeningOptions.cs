@@ -56,7 +56,8 @@ public sealed record ListeningOptions
     /// How long before the pause ends the early decode starts, at the earliest once the trailing
     /// padding has been heard (the audio is final from then on). 300 ms covers the whole 300 ms command
     /// pause after its 150 ms padding; in dictation (800 ms) it starts at 500 ms of silence, so the
-    /// shorter breaths inside a sentence do not each cost a decode.
+    /// shorter breaths inside a sentence do not each cost a decode. Counted from the mode's own pause also
+    /// while the talk key is held (<see cref="EndpointerOptions.HeldCommandPause"/>).
     /// </summary>
     public TimeSpan EarlyDecodeLead { get; init; } = TimeSpan.FromMilliseconds(300);
 

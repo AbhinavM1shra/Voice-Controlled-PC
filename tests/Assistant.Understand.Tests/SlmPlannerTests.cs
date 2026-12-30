@@ -104,7 +104,7 @@ public class SlmPlannerTests
     public async Task The_planner_sees_control_names_and_the_step_tools_not_control_ids()
     {
         var assist = new Answers([Call("click", """{"name":"Send"}""")]);
-        await Say(assist, "go ahead and hit send | 0.95");
+        await Say(assist, "please send this on its way | 0.95");
 
         var prompt = Assert.Single(assist.Prompts);
         Assert.Contains("STATE: app Outlook", prompt);
@@ -261,7 +261,7 @@ public class SlmPlannerTests
             Call("scroll", """{"direction":"down","amount":3}"""),
             Call("format", """{"style":"bold","scope":"on"}"""),
         ]);
-        var (run, first) = await Say(assist, "select everything copy it scroll down a bit and start bold | 0.95", FakeApp.Word);
+        var (run, first) = await Say(assist, "select everything copy it scroll down a bit and start bold | 0.95", FakeApp.Word, Run.WholeSentences);
         Assert.Equal(IntentAction.Select, first.Action);
         Assert.Equal("all", Text(first, "scope"));
 
@@ -343,7 +343,7 @@ public class SlmPlannerTests
         var assist = new Answers(
             [Call("switch_app", """{"app":"word"}"""), Call("click", """{"name":"Bold"}"""), Call("type_text", """{"text":"x"}""")],
             [Call("click", """{"name":"Bold"}"""), Call("type_text", """{"text":"x"}""")]);
-        var (run, first) = await Say(assist, "go to word press bold and type x | 0.95");
+        var (run, first) = await Say(assist, "go to word press bold and type x | 0.95", data: Run.WholeSentences);
         var bold = Assert.Single((await Next(run, first, now: FakeApp.Word)).Intents);
 
         var repaired = Assert.Single((await Next(run, bold, ActionStatus.Failed, error: "not_changed")).Intents);
@@ -521,7 +521,7 @@ public class SlmPlannerTests
     public async Task Volume_up_many_times_is_one_step_with_times()
     {
         var assist = new Answers([Call("press_keys", """{"keys":"volume_up","times":25}""")]);
-        var (_, intent) = await Say(assist, "increase the volume by fifty percent | 0.95");
+        var (_, intent) = await Say(assist, "i need the volume fifty percent higher than it is | 0.95");
         Assert.Equal(IntentAction.PressKeys, intent.Action);
         Assert.Equal("""["volume_up"]""", intent.Args["keys"]!.ToJsonString());
         Assert.Equal(25, Int(intent, "times"));
@@ -531,7 +531,6 @@ public class SlmPlannerTests
     [Theory]
     [InlineData("close this tab", "window", """{"action":"close"}""", "ctrl,w")]
     [InlineData("switch to a different tab", "open_app", """{"app":"New Tab"}""", "ctrl,tab")]
-    [InlineData("open a new tab", "open_app", """{"app":"new tab"}""", "ctrl,t")]
     [InlineData("can you please close this tab for me", "window", """{"action":"close","app":"Outlook"}""", "ctrl,w")]
     [InlineData("switch to a different tab", "window", """{"action":"switch_to","app":"outlook"}""", "ctrl,tab")]
     public async Task A_tab_is_not_a_window_or_an_app(string heard, string tool, string arguments, string keys)

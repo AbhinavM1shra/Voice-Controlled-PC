@@ -17,6 +17,10 @@ public sealed record ModeChanged(TimeSpan Time, RecognitionMode Mode) : Activati
 
 public sealed record CancelRequested(TimeSpan Time) : ActivationInput(Time);
 
+public sealed record CommandCompleted(TimeSpan Time, long UtteranceId) : ActivationInput(Time);
+
+public sealed record CommandNotFinished(TimeSpan Time, long UtteranceId) : ActivationInput(Time);
+
 /// <summary>
 /// Layer 2's control surface, callable from any thread: the talk-key hook, Layer 4 (for "start
 /// listening", "stop listening", mode switches and "stop"), and the speech output (half-duplex mute).
@@ -123,6 +127,19 @@ public sealed class ActivationController
 
     /// <summary>Abandons the utterance in progress ("stop", Esc); it is emitted with <see cref="Speech.SegmentEndReason.Cancelled"/>.</summary>
     public void CancelUtterance(TimeSpan? time = null) => Enqueue(new CancelRequested(time ?? MonoClock.Now));
+
+    /// <summary>
+    /// 28 Dec 2026: what was heard of that utterance so far is a whole command on its own ("stop"), so the
+    /// ordinary command pause ends it although the talk key is still held. No effect once the user speaks
+    /// again, or on another utterance.
+    /// </summary>
+    public void CommandComplete(long utteranceId, TimeSpan? time = null) => queue.Enqueue(new CommandCompleted(time ?? MonoClock.Now, utteranceId));
+
+    /// <summary>
+    /// 28 Dec 2026: what was heard of that utterance so far cannot be all of it ("open a new tab and"), so it waits for
+    /// <see cref="Endpointing.EndpointerOptions.UnfinishedCommandPause"/>. No effect once the user speaks again, or on another utterance.
+    /// </summary>
+    public void CommandUnfinished(long utteranceId, TimeSpan? time = null) => queue.Enqueue(new CommandNotFinished(time ?? MonoClock.Now, utteranceId));
 
     /// <summary>Moves queued requests into <paramref name="into"/> (pipeline thread).</summary>
     internal void Drain(List<ActivationInput> into)

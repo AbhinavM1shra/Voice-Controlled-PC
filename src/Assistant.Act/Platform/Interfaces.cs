@@ -59,6 +59,10 @@ public interface IUiElement
     double? VerticalScrollPercent { get; }
     /// <summary>One small step (a line): down = SmallIncrement, up = SmallDecrement.</summary>
     void ScrollVertical(bool down);
+    /// <summary>29 Dec 2026: how much of the content shows, 0-100; null: not known.</summary>
+    double? VerticalViewSize => null;
+    /// <summary>29 Dec 2026: moves the content so that <see cref="VerticalScrollPercent"/> is this. False: it cannot.</summary>
+    bool TryScrollTo(double percent) => false;
 
     /// <summary>Null: no Window pattern.</summary>
     WindowVisual? WindowState { get; }
@@ -111,6 +115,19 @@ public interface IUiTree
     string? PageAddress(nint window) => null;
     /// <summary>The first descendant that can scroll vertically.</summary>
     IUiElement? FindFirstScrollable(IUiElement root);
+    /// <summary>29 Dec 2026: the element at a point of the screen, or null.</summary>
+    IUiElement? ElementAt(int x, int y) => null;
+    /// <summary>29 Dec 2026: what scrolls vertically of the element itself and all that it lies in, the innermost first.</summary>
+    IReadOnlyList<IUiElement> ScrollableAround(IUiElement element)
+    {
+        var found = new List<IUiElement>();
+        var current = element;
+        for (var depth = 0; current is not null && depth < 30; depth++, current = current.Parent)
+        {
+            if (current.VerticalScrollPercent is not null) found.Add(current);
+        }
+        return found;
+    }
 }
 
 /// <summary>A visible, titled top-level window.</summary>
@@ -164,6 +181,15 @@ public enum Key
     CapsLock, VolumeUp, VolumeDown, VolumeMute, MediaPlayPause, MediaNext, MediaPrevious,
     // No key on Windows: the built-in screen's brightness through WMI, 10% a press (Win32Input).
     BrightnessUp, BrightnessDown,
+    // 29 Dec 2026 ("zoom in"): those of the number pad.
+    Plus, Minus,
+    // Shift and these two change how fast YouTube plays, Ctrl and the slash comments code out. Where they lie on an English keyboard.
+    Period, Comma, Slash,
+    // The key of "=" and "+" beside the digits: Excel's Alt and "=" adds up.
+    EqualSign,
+
+    /// <summary>With the Windows key, a picture of the whole screen.</summary>
+    PrintScreen,
 }
 
 /// <summary>Synthetic keyboard input.</summary>
@@ -204,6 +230,8 @@ public sealed record ActTimings
     public TimeSpan ChangeWait { get; init; } = TimeSpan.FromMilliseconds(500);
     /// <summary>23 Dec 2026: how long the field a plan clicked has to take the cursor before the plan types into it, and a browser's address bar after Ctrl+T.</summary>
     public TimeSpan FieldWait { get; init; } = TimeSpan.FromMilliseconds(600);
+    /// <summary>28 Dec 2026: how long the bar stays out of the way after a click through it.</summary>
+    public TimeSpan ClickThrough { get; init; } = IPointer.TakenWithin;
     /// <summary>close_window: how long the window has to disappear.</summary>
     public TimeSpan CloseWait { get; init; } = TimeSpan.FromMilliseconds(1500);
     /// <summary>open_app: how long the new window has to appear.</summary>
@@ -265,6 +293,18 @@ public interface IPointer
 
     /// <summary>Moves the pointer there and clicks the left button. False when Windows refused the input.</summary>
     bool Click(int x, int y);
+
+    /// <summary>29 Dec 2026: turns the wheel over that point, that many notches down (below 0: up), and puts the pointer back. False: it cannot.</summary>
+    bool Wheel(int x, int y, int notches) => false;
+
+    /// <summary>
+    /// 28 Dec 2026: clicks pass through this window, as they do through the numbers, until the result is disposed. Null: it
+    /// is not this process's own, or it cannot be passed through.
+    /// </summary>
+    IDisposable? LetThrough(nint window) => null;
+
+    /// <summary>How long a window has to stay out of the way of a click: Windows looks what is under the pointer only when the app takes the click from its queue.</summary>
+    static readonly TimeSpan TakenWithin = TimeSpan.FromMilliseconds(200);
 
     /// <summary>The window's rect [x, y, width, height] as GetWindowRect gives it (as UI Automation reports a window), or null.</summary>
     IReadOnlyList<int>? WindowRect(nint window);

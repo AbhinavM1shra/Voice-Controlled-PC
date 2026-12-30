@@ -25,6 +25,18 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
             ? ActOutcome.NotSupported(IntentAction.Select)
             : null;
 
+    /// <summary>
+    /// 29 Dec 2026: in a console Ctrl+C with nothing selected does not copy, it ends the program that runs there. Windows Terminal and
+    /// VS Code copy with Ctrl+Shift+C as well, and the old console window with Ctrl+Insert.
+    /// </summary>
+    private Key[] CopyKeys(ActContext context)
+    {
+        var front = Windows.Foreground();
+        var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
+        if (TextInsertion.Terminals.Contains(process)) return process.Equals("WindowsTerminal", StringComparison.OrdinalIgnoreCase) ? [Key.Ctrl, Key.Shift, Key.C] : [Key.Ctrl, Key.Insert];
+        return FormatTarget.IsTerminal(context) ? [Key.Ctrl, Key.Shift, Key.C] : [Key.Ctrl, Key.C];
+    }
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var input = Platform.Input;
@@ -38,7 +50,7 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
         {
             case IntentAction.Copy:
                 var sequence = Windows.ClipboardSequence();
-                input.Press(Key.Ctrl, Key.C);
+                input.Press(CopyKeys(context));
                 bool copied;
                 using (context.Verifying())
                 {
@@ -229,31 +241,36 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     /// <summary>The field typed into, its text before (null: no Value pattern), and what was typed.</summary>
     private sealed record TypedCheck(IUiElement Field, string? Before, string Text);
 
-    /// <summary>Phase 4: the field's text (Value pattern) now holds what was typed. Unknown without a Value pattern.</summary>
+    /// <summary>
+    /// Phase 4: the field's text (Value pattern) now holds what was typed. Unknown without a Value pattern.
+    /// <para>28 Dec 2026: when it does not, the words are not known to be lost: an editor on a web page can go on reporting an
+    /// old text. So this is no failure, and nothing is tried a second time. The second try set the whole field to its old
+    /// text and the new words, which there takes away what was dictated before (one field, 9 dictations in a row, 21 Dec).</para>
+    /// </summary>
     protected override async Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel)
     {
         if (context.CheckState is not TypedCheck typed || typed.Before is null) return null;
         var want = Squash(typed.Text);
         if (want.Length == 0) return null;
         string? now = null;
-        var landed = await WaitForAsync(() => (now = ReadValue(typed.Field)) is { } value && Squash(value).Contains(want, StringComparison.OrdinalIgnoreCase),
+        var landed = await WaitForAsync(() => Shows(now = ReadValue(typed.Field), want) || MovedOn(typed.Field) is { } other && Shows(ReadValue(other), want),
             Timings.ChangeWait, cancel).ConfigureAwait(false);
         if (landed) return PostCheck.Pass;
-        return now is null ? null : PostCheck.Fail("the field does not show the text");
+        return now is null ? null : PostCheck.NotSeen("the field does not show the text");
     }
 
-    /// <summary>Phase 4: keys first, then the Value pattern, only when none of the keys landed.</summary>
-    protected override Task<bool> RetryAsync(ActContext context, CancellationToken cancel)
+    private static bool Shows(string? value, string want) => value is not null && Squash(value).Contains(want, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What has the cursor now, when it is not the field that had it just before the typing: the words went there.</summary>
+    private IUiElement? MovedOn(IUiElement field)
     {
-        if (context.CheckState is not TypedCheck { Before: { } before } typed) return Task.FromResult(false);
-        if (ReadValue(typed.Field) is not { } now || Squash(now) != Squash(before)) return Task.FromResult(false); // some landed: typing again would double it
         try
         {
-            return Task.FromResult(typed.Field.TrySetValue(before + typed.Text));
+            return FocusedOrNull() is { IsPassword: false } now && !now.SameAs(field) ? now : null;
         }
         catch (Exception e) when (e is ActException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            return Task.FromResult(false);
+            return null;
         }
     }
 

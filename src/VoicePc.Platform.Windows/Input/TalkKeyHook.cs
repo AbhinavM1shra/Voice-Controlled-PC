@@ -54,9 +54,16 @@ public sealed class TalkKeyHook : IDisposable
                     }
                 }
                 bool swallow = key.OnKey(e);
-                if (!e.IsUp && !e.Injected && e.VirtualKey != key.Options.VirtualKey)
+                if (!e.IsUp && !e.Injected)
                 {
-                    UserKeyDown?.Invoke(e);
+                    if (e.VirtualKey is not (0x00 or 0xFF)) // some keyboards send these by themselves
+                    {
+                        PhysicalKeyDown?.Invoke(e);
+                    }
+                    if (e.VirtualKey != key.Options.VirtualKey)
+                    {
+                        UserKeyDown?.Invoke(e);
+                    }
                 }
                 return swallow;
             });
@@ -74,6 +81,9 @@ public sealed class TalkKeyHook : IDisposable
     /// app's typing nor another tool's): the user is typing. Raised on the hook thread; keep it short.
     /// </summary>
     public event Action<KeyEvent>? UserKeyDown;
+
+    /// <summary>Any key went down on a physical keyboard, the talk key too. Raised on the hook thread; keep it short.</summary>
+    public event Action<KeyEvent>? PhysicalKeyDown;
 
     /// <summary>A key during a long press asked to discard it; a second one will. Raised on the hook thread; keep it short.</summary>
     public event Action<TimeSpan>? DiscardAsked;

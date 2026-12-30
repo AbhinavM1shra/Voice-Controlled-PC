@@ -132,17 +132,20 @@ public class Block11BarTests
         var tips = sections[^1].Items.Select(i => i.Phrase).ToList();
         Assert.Contains(tips, p => p.StartsWith("show numbers", StringComparison.Ordinal));
         Assert.Contains(tips, p => p.StartsWith("show grid", StringComparison.Ordinal));
+        Assert.Contains(tips, p => p.StartsWith("google", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Help_lists_each_runnable_command_once()
     {
         var phrases = BarHelp.Sections(Data.Commands, Mode.Command).SkipLast(1).SelectMany(s => s.Items).Select(i => i.Phrase).ToList();
-        var runnable = Data.Commands.LiveIn(Understand.Config.RouterMode.Normal).Where(c => c.Action != IntentAction.None).ToList();
+        var runnable = Data.Commands.LiveIn(Understand.Config.RouterMode.Normal).Where(c => c.Action != IntentAction.None && !c.Hidden).ToList();
 
         Assert.Equal(runnable.Count, phrases.Count);
         Assert.Equal(phrases.Count, phrases.Distinct().Count());
-        Assert.DoesNotContain("louder", phrases); // v2 action: nothing runs yet
+        Assert.Contains("louder", phrases);
+        Assert.DoesNotContain(phrases, p => p.Contains("two numbers", StringComparison.Ordinal)); // understood, not taught
+        Assert.DoesNotContain(phrases, p => p.StartsWith("click that", StringComparison.Ordinal) || p.EndsWith("click here", StringComparison.Ordinal)); // nothing runs yet
     }
 
     [Fact]

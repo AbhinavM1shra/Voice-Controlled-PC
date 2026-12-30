@@ -62,7 +62,7 @@ public class SecondLookTests
     public async Task A_last_click_that_changed_something_ends_the_plan_without_another_look()
     {
         var assist = new Answers([Call("click", """{"name":"Send"}""")]);
-        var (run, first) = await Say(assist, "go ahead and hit send | 0.95");
+        var (run, first) = await Say(assist, "please send this on its way | 0.95");
 
         var next = await run.Pipeline.NextStepAsync(Done(first, verified: true), run.Screen.Current);
 
@@ -76,7 +76,7 @@ public class SecondLookTests
     public async Task A_last_click_that_changed_nothing_gets_one_look_and_the_ending_says_so()
     {
         var assist = new Answers([Call("click", """{"name":"Send"}""")], []);
-        var (run, first) = await Say(assist, "go ahead and hit send | 0.95");
+        var (run, first) = await Say(assist, "please send this on its way | 0.95");
 
         var next = await run.Pipeline.NextStepAsync(Done(first, verified: false), run.Screen.Current, unchanged: true);
 
@@ -96,7 +96,7 @@ public class SecondLookTests
             [Call("click", """{"name":"Send"}""")]);
         var data = Data();
         data = data with { Config = data.Config with { Slm = data.Config.Slm with { RelatedClicks = false } } };
-        var (run, first) = await Say(assist, "go ahead and hit send | 0.95", data);
+        var (run, first) = await Say(assist, "please send this on its way | 0.95", data);
 
         var another = Assert.Single((await run.Pipeline.NextStepAsync(Done(first, verified: false), run.Screen.Current, unchanged: true)).Intents);
         Assert.Equal("c3", another.Target!.ControlId);
@@ -135,6 +135,45 @@ public class SecondLookTests
         ContractSchema.AssertValid(intent);
     }
 
+    [Theory]
+    [InlineData("click on see buying options", "See buying options", "c5")]
+    [InlineData("click on the see buying options button", "See buying options", "c5")]
+    [InlineData("press the save button", "Save", "c5")]
+    [InlineData("go to the search box", "Search", "c5")]
+    [InlineData("click on air", "On Air", "c5")]                       // its own name first
+    [InlineData("click the first link", "First name", null)]           // says which one, not what it is called
+    [InlineData("click the first link", "First", null)]
+    [InlineData("click on this", "This", "c5")]
+    [InlineData("click on the cross", "Close", "c5")]                  // Block 9 asks before it is pressed
+    [InlineData("click the gear icon", "Settings", "c5")]
+    [InlineData("click on the red cross", "Close", null)]
+    public void The_words_around_a_name_are_not_part_of_it(string said, string name, string? clicks)
+    {
+        var run = new Run();
+        var screen = run.Screen.Current with { Controls = [.. run.Screen.Current.Controls.Where(c => c.ControlType == "Window"), new ControlInfo("c5", name, "Button", "", [100, 100, 80, 20], [ControlPattern.Invoke], true)] };
+
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(said + " | 0.95"), screen);
+
+        Assert.Equal(clicks, intent!.Kind == IntentKind.Command ? intent.Target?.ControlId : null);
+        if (clicks is not null) Assert.Equal(1.0, intent.Args["match_score"]!.GetValue<double>());
+    }
+
+    [Theory]
+    [InlineData("Text", false)]      // Settings writes the name beside the list
+    [InlineData("Document", false)]  // a page called like the button on it
+    [InlineData("Edit", true)]       // a box can be meant as well
+    public void Words_of_the_same_name_are_no_second_choice(string controlType, bool asks)
+    {
+        var run = new Run();
+        ControlPattern[] patterns = controlType == "Text" ? [] : [ControlPattern.Value];
+        var screen = With(run.Screen.Current, new ControlInfo("c5", "Orientation", controlType, "", [100, 100, 117, 19], patterns, true), Button("c6", "Orientation", 100));
+
+        var (_, intent) = run.Process(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("click orientation | 0.95"), screen);
+
+        Assert.Equal(asks ? IntentKind.Clarify : IntentKind.Command, intent!.Kind);
+        if (!asks) Assert.Equal("c6", intent.Target!.ControlId);
+    }
+
     [Fact]
     public async Task The_models_list_of_controls_is_no_longer_for_copies()
     {
@@ -143,7 +182,7 @@ public class SecondLookTests
             var assist = new Answers([Call("click", """{"name":"Send"}""")]);
             var run = new Run(assist: assist, data: Data());
             run.Screen.SetFieldFocused(false);
-            await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("go ahead and hit send | 0.95"), With(run.Screen.Current, more));
+            await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("please send this on its way | 0.95"), With(run.Screen.Current, more));
             return Assert.Single(assist.Prompts);
         }
 

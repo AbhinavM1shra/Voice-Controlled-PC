@@ -35,6 +35,8 @@ screen shows what was heard, what it did, and questions with Yes and No buttons.
 | `--hands-free-yes-confidence <0-1>` | The same for a yes heard hands-free (default 0.65). |
 | `--models <dir>` | Another models folder. |
 | `--wav <file>` | Replay a 16 kHz WAV file instead of the microphone, then exit. |
+| `--wav-held <file>` | The same, heard as if the talk key were held from start to end. |
+| `--hear-files` | For tests: the app as in use, but it hears the WAV files given in its window with `hold <file>` (talk key held), `hear <file>` (hands-free) and `rest [seconds]`. It ends with exit code 3 as soon as somebody touches the mouse or the keyboard. |
 | `--live-captions` | Live captions. Needs the FastConformer model (`get-models.ps1` without `-NoLive`); its licence terms are not settled, so it is off. |
 | `--apps [name]` | List the installed apps it knows, or what one name opens, then exit. |
 | `--log <file>` or `--log none` | The utterance log. Default `logs/voice-log.jsonl`: ids, confidences and timings, no words. |
@@ -52,7 +54,7 @@ While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on
 - **Command mode from the start.** The app starts in command mode, in a text box too, and switches
   only when you say "dictation mode" or "command mode" ("default mode" goes back to command mode).
   The mode you said stays when you move to another app or field. "literal ..." still types its words
-  in command mode. `routing.mode_follows_focus: true` in `understand.yaml` brings back the old way
+  in command mode. So does "type ...", up to a key or button that follows: "type hello and press enter". `routing.mode_follows_focus: true` in `understand.yaml` brings back the old way
   (a focused text box means dictation mode).
 - Text over 40 characters is pasted through the clipboard, which is put back afterwards; shorter text is
   typed. If another window came in front while you spoke, the one you spoke at is brought back first.
@@ -66,6 +68,49 @@ While it runs you can type in its window: `slm [on|off]`, `apps [name]`, `act on
 
 Each has a switch under `dictation:` in `understand.yaml`. The ideas come from
 [Hex](https://github.com/anomalyco/hex) (MIT licence).
+
+### Said in your own words
+
+Common commands are read from the words themselves, at once and without the language model, in many wordings:
+
+| About | For example |
+| --- | --- |
+| Scrolling | "scroll down", "scroll down a lot", "scroll to the bottom", "page up" |
+| Windows | "close chrome", "make this window bigger", "close without saving", "show the desktop", "snap left", "go back to the last window" |
+| Tabs and pages | "open a new tab", "go to tab 3", "close the gmail tab", "reload this page", "find budget on this page" |
+| What is on the screen | "click sign in", "open the first video", "type cat videos in the search box", "change the scale to 150 percent" |
+| Editing | "delete the last word", "copy this line", "delete this paragraph", "replace cat with dog", "make this bold", "undo the last three changes" |
+| Playing | "pause", "next song", "skip the ad", "full screen", "skip ahead ten seconds" |
+| The PC | "it's too loud", "set the brightness to 40 percent", "turn on night light", "open downloads", "lock the screen" |
+| Questions | "what time is it", "how much battery is left", "what's the volume", "what's the weather tomorrow" |
+| Notes | "take a note", "make a note that the rent is due" |
+| Email | "check my email", "open the email from Asha", "reply saying I will be there", "forward this to Ravi", "back to the inbox" |
+| WhatsApp | "tell Asha I will be late", "message Ravi on WhatsApp", "reply to Asha saying ok" |
+| VS Code | "go to the terminal", "go to definition", "next error", "split the editor", "save all" |
+
+**Several orders** in one sentence are done one after the other: "select everything and copy it", "save this and close it",
+"open the first email and archive it". Up to four (`chain.max_commands` in `understand.yaml`; 1 turns it off). When one of
+them cannot be read, the whole sentence goes to the language model.
+
+What is only polite is left out: "could you close this window for me, please". What it cannot read like this goes to the
+language model. Text to write needs a place for it: on the desktop or a web page a new page in Notepad is opened first.
+**Sending** a message or an email is always asked about first. A window that shows its buttons late (Outlook, WhatsApp)
+is waited for, up to ten seconds. In an address bar, a search box or a file name no full stop is added.
+
+### When it is not sure
+
+- With the talk key held, a command heard unsurely is asked about ("Open Chrome? Say yes or no.") instead of dropped.
+- Words that are no command but sound like one are asked about too: "goes this stab" for "close this tab", "show all
+  winners" for "show all windows". Scrolling, sound, brightness and the numbers just run. `thresholds.misheard_ask_from: 1`
+  in `understand.yaml` turns this off.
+- When nothing happens, the bar says why.
+
+### The window it runs in
+
+- Started in a terminal window, it takes what you say there for the window behind it, which comes to the front.
+- Started in VS Code, it types and presses keys only while the cursor is not in a terminal: they would land in its own.
+  The bar says so. A terminal window of its own is the better place.
+- **Switch to** also takes a window by words of its title, or a tab of the browser in front: "switch to quarterly report".
 
 ### Numbers on screen
 
@@ -240,15 +285,15 @@ screen ("what's the subject of this email?"), which the bar shows. You can talk 
 | --- | --- | --- |
 | 1 | Microphone, 16 kHz mono, in memory | `VoicePc.Audio`, `VoicePc.Platform.Windows` |
 | 2 | Talk key or hands-free, Silero voice detection | `VoicePc.Activation` |
-| 3 | End of an utterance: 300 ms of pause for commands, 800 ms for dictation | `VoicePc.Activation` |
+| 3 | End of an utterance: letting the talk key go, or a pause of 1.2 s with it held, 0.7 s hands-free, 0.8 s in dictation, 2.5 s after "and" or "to" (`pauses`) | `VoicePc.Activation` |
 | 4 | Speech to text: Parakeet TDT 0.6B v2, helped by the names on screen | `VoicePc.Recognition`, `Assistant.Speech.VoicePc` |
 | 5 | Command or dictation? | `Assistant.Understand/Routing` |
 | 6 | Command grammar, matching the names of controls | `Assistant.Understand/Commands` |
-| 6b | Language model plan for what the grammar does not know | `Assistant.Understand/Assist` |
+| 6b | What the grammar does not know: read from the words (`PlainWords`, `WebWords`), else planned by the language model | `Assistant.Understand/Assist` |
 | 7 | Dictation: fillers, corrections, punctuation, numbers, lists | `Assistant.Understand/Dictation` |
 | 8 | Intent bus: the one door to acting | `Assistant.Contracts/IntentBus` |
 | 9 | Safety gate: run, ask first, or drop | `Assistant.Act/Safety` |
-| 10 | Does it, then checks that it happened; one retry on another path | `Assistant.Act` |
+| 10 | Does it, then checks that it happened; one retry on another path, but words are never typed twice | `Assistant.Act` |
 | 11 | The Voice Island | `VoicePc.Bar`, `VoicePc.Feedback`, fed by `Assistant.Voice` |
 | 12 | Reads the window in front and the installed apps; the numbers overlay | `Assistant.Act/Platform/Windows`, `Assistant.Voice/AppIndex` |
 | 12b | Screen capture and OCR | `Assistant.Perception` |
@@ -261,9 +306,9 @@ Messages between blocks follow [contract/CONTRACT.md](contract/CONTRACT.md);
 
 ### What it asks about
 
-It asks before closing a window, risky keys (Alt+F4, Delete), and buttons such as Send, Delete or Buy
-(`risk_words`). A plan asks once, before its first risky step. Commands heard with a confidence
-between 0.6 and 0.8 are asked about too; below 0.6 nothing happens.
+It asks before closing a window, risky keys (Alt+F4, Delete, Windows+L), shutting down or restarting, and buttons such as
+Send, Delete or Buy (`risk_words`). A plan asks once, before its first risky step. Commands heard with a confidence
+below 0.6: see "When it is not sure".
 
 ## Settings: `data/`
 
