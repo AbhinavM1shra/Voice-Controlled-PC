@@ -27,8 +27,8 @@ internal sealed partial class Run(RealVoice voice, OwnBar own, TheWindow window,
     /// <summary>Everything is there, and the test window is in front.</summary>
     public async Task StartAsync()
     {
-        await UntilAsync(() => voice.Now.State is VoiceState.Ready or VoiceState.Failed or VoiceState.CantHear, 60, "voice control to start");
-        if (voice.Now.State != VoiceState.Ready) throw new Stopped($"voice control is {voice.Now.State}: {voice.Now.Words}");
+        await UntilAsync(() => voice.Now.State is VoiceState.Ready or VoiceState.Failed or VoiceState.CantHear, 60, "Cue to start");
+        if (voice.Now.State != VoiceState.Ready) throw new Stopped($"Cue is {voice.Now.State}: {voice.Now.Words}");
         await UntilAsync(() => window.Handle != 0, 10, "the test window");
         if (!hands.BringTestWindow()) throw new Stopped($"the test window can't come to the front: {hands.WhyNot()}");
         await Task.Delay(500);

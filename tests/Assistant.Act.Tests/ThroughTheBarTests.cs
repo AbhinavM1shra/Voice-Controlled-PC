@@ -61,7 +61,7 @@ public class ThroughTheBarTests
         {
             Controls = [new ControlInfo("c1", "Message", "Window", "", [0, 0, 900, 900], [ControlPattern.Window], true), new ControlInfo("c2", "Pricing", "Text", "", [400, 10, 100, 16], [], true) { Source = PerceptionFusion.SourceOcr }],
         };
-        fake.Windows.Add(Bar, Environment.ProcessId, "Assistant.Voice", "Voice control");
+        fake.Windows.Add(Bar, Environment.ProcessId, "Assistant.Voice", "Cue");
         var grid = new MouseGrid();
         grid.Start(1, [0, 0, 900, 900]);
         var platform = fake.Platform with { Pointer = pointer, Grid = grid, Overlay = new GridOverlay() };

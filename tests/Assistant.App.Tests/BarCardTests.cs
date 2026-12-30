@@ -199,7 +199,7 @@ public class BarCardTests
         Hear(stage, 81, "not for the PC");
         stage.Hover();
         stage.Press("What it heard");
-        Assert.Equal(["What it heard", "“click send”, then “yes”", "Clicked Send in Mail", "“click cent”", "Didn’t catch that. Nothing was done", "“Open Notepad”", "Opened Notepad", "Cleared when you close Voice control."], Texts(stage));
+        Assert.Equal(["What it heard", "“click send”, then “yes”", "Clicked Send in Mail", "“click cent”", "Didn’t catch that. Nothing was done", "“Open Notepad”", "Opened Notepad", "Cleared when you close Cue."], Texts(stage));
         // "Forget everything" on the page Privacy.
         stage.Bar.Forget();
         Assert.Contains("Nothing yet.", Texts(stage));
@@ -320,7 +320,7 @@ public class BarCardTests
     [InlineData(AskWhy.Risky, "Click Pay now", "Pay now", "Click Pay now?", "Yes, click it")]
     [InlineData(AskWhy.Risky, "Press Ctrl+Enter", "", "Press Ctrl+Enter?", "Yes, press them")]
     [InlineData(AskWhy.CloseWindow, "Close Mail", "", "Close Mail?", "Yes, close it")]
-    [InlineData(AskWhy.Quit, "Quit Voice control", "", "Quit Voice control?", "Yes, quit")]
+    [InlineData(AskWhy.Quit, "Quit Cue", "", "Quit Cue?", "Yes, quit")]
     [InlineData(AskWhy.Unsure, "Open Notepad", "", "Open Notepad?", "Yes")]
     [InlineData(AskWhy.DidYouMean, "Bold that", "", "Did you mean “bold that”?", "Yes")]
     [InlineData(AskWhy.WrittenText, "Type 64 words", "", "Type this text?", "Yes, type it")]

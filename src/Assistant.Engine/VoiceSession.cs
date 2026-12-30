@@ -1301,7 +1301,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         }
 
         // 24 Dec 2026: "quit voice control", with any window in front. Not while it is paused.
-        var ourName = _windows.Platform.Host?.Name ?? "voice control";
+        const string ourName = HostWords.SaidName;
         if (_mode.Current != Mode.Sleep && HostWords.AsksToQuit(speech.Text, ourName) || _mode.Current == Mode.Command && HostWords.MayAskToQuit(speech.Text, ourName))
         {
             _reads.TryRemove(speech.UtteranceId, out _);
@@ -3200,10 +3200,10 @@ public sealed partial class VoiceSession : IAsyncDisposable
         _ when onlyAConsole => "Not run: it would act on the voice console. Switch to the app first.",
         IntentAction.Invoke or IntentAction.Toggle or IntentAction.Expand or IntentAction.Collapse or IntentAction.Focus or IntentAction.ClickNumber
             or IntentAction.ShowNumbers or IntentAction.Scroll or IntentAction.ScrollTo or IntentAction.GoBack => null,
-        _ => cursorInTerminal() ? "Not done: the cursor is in the terminal that runs voice control. Click where you want it first." : null,
+        _ => cursorInTerminal() ? "Not done: the cursor is in the terminal that runs Cue. Click where you want it first." : null,
     };
 
-    private const string ClosesThisAppLine = "Not closed: voice control runs in that window. Say “minimize this window” to put it away.";
+    private const string ClosesThisAppLine = "Not closed: Cue runs in that window. Say “minimize this window” to put it away.";
 
     private string? WhyNotOnConsole(Intent intent) => WhyNotOnConsole(intent, _console.IsOnlyAConsole, () =>
     {

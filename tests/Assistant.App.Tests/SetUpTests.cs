@@ -143,7 +143,7 @@ public class SetUpTests
         var window = new SetUpWindow(new SetUpView());
         InWindow(window, () =>
         {
-            Assert.Equal((960, Math.Min(760, SystemParameters.WorkArea.Height), ResizeMode.CanMinimize, "Set up Voice control"), (window.Width, window.Height, window.ResizeMode, window.Title));
+            Assert.Equal((960, Math.Min(760, SystemParameters.WorkArea.Height), ResizeMode.CanMinimize, "Set up Cue"), (window.Width, window.Height, window.ResizeMode, window.Title));
             Assert.Equal(["Minimise", "Close"], Look.All<Button>(window.View.TitleBar).Select(AutomationProperties.GetName));
             const int inside = 1, titleBar = 2;
             Assert.Equal(titleBar, HitTest(window, window.View, 400, 16));

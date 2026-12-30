@@ -98,7 +98,7 @@ internal sealed class ShellViewModel : Observable
     /// <summary>The settings on the pages. The windows that open on top need them too.</summary>
     public ConnectedSettings Settings { get; }
 
-    /// <summary>How voice control is doing.</summary>
+    /// <summary>How Cue is doing.</summary>
     public VoiceViewModel Voice { get; }
 
     public string Version { get; }

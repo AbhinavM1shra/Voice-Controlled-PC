@@ -2,7 +2,7 @@ using Assistant.Voice;
 
 namespace Assistant.App.Engine;
 
-/// <summary>What set-up needs besides voice control: how far the user got, who they are, and what their PC can do.</summary>
+/// <summary>What set-up needs besides Cue: how far the user got, who they are, and what their PC can do.</summary>
 /// <param name="LookAtPc">Looks at this PC. It takes one or two seconds, on other threads.</param>
 internal sealed record SetUpParts(SetUpProgress Progress, IProfile Profile, IWindowsUser WindowsUser, Func<Task<PcLook>> LookAtPc)
 {

@@ -99,6 +99,16 @@ public sealed class HostWordsTests
         AudioMs = 900, LatencyMs = 300, Model = "test",
     };
 
+    /// <summary>30 Dec 2026: the app is called Cue, and it is still quit with the words it always was. The question has its name.</summary>
+    [Fact]
+    public void With_its_new_name_the_words_are_the_same()
+    {
+        Assert.True(HostWords.AsksToQuit("Quit voice control.", HostWords.SaidName));
+        Assert.True(HostWords.MayAskToQuit("Quite voice control.", HostWords.SaidName));
+        foreach (var said in (string[])["Close the queue.", "Close the print queue.", "Quit Q."]) Assert.False(HostWords.AsksToQuit(said, HostWords.SaidName) || HostWords.MayAskToQuit(said, HostWords.SaidName));
+        Assert.Equal("Quit Cue", BarFeed.Title(HostWords.Quit(Said(0.9), "Cue", 12, 3, 10_100)));
+    }
+
     /// <summary>However unsure the words are: the question comes, and only a clear yes ends it.</summary>
     [Theory]
     [InlineData(0.05)]

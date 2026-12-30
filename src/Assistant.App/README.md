@@ -1,6 +1,6 @@
-# Assistant.App: voice control with its windows
+# Assistant.App: Cue with its windows
 
-The app: its main window and set-up, made from the design in [design/ui-v8](../../design/ui-v8), and voice control
+The app: its main window and set-up, made from the design in [design/ui-v8](../../design/ui-v8), and Cue
 behind them ([Assistant.Engine](../Assistant.Engine)). The voice console runs the same engine, for testing. Not every
 page is connected yet: [the brief](../../docs/ui-stage-4-brief.md) says which are.
 
@@ -35,7 +35,7 @@ works without it. Home says when it is hidden or has failed, with a button to sh
 as "wake up".
 
 Our own windows can be used by voice like any other app's: "click General", "show numbers", "scroll down", "close this
-window" (it hides, after a yes) and "open voice control".
+window" (it hides, after a yes) and "open Cue".
 
 ### What the pages change
 
@@ -107,7 +107,7 @@ never removed or moved.
 ### A copy that runs without this repository
 
 ```powershell
-dotnet publish src/Assistant.App -c Release -r win-x64 --self-contained -o C:\somewhere\VoiceControl
+dotnet publish src/Assistant.App -c Release -r win-x64 --self-contained -o C:\somewhere\Cue
 ```
 
 It needs neither .NET nor this folder. The file `installed.txt` next to it says that it is an installed copy. Such a copy has folders of its own,
@@ -116,10 +116,10 @@ named after its ID in [AppInfo.cs](AppInfo.cs), and never uses those of a copy f
 
 | Folder in `%LOCALAPPDATA%` | What is in it |
 |---|---|
-| `VoiceControlTest` | The program. Only the installer writes here |
-| `VoiceControlTestData\user` | Your files, as below |
-| `VoiceControlTestData\models` | Models |
-| `VoiceControlTestData\logs`, `cache` | Logs without any words, and what OpenVINO makes of the models |
+| `CueTest` | The program. Only the installer writes here |
+| `CueTestData\user` | Your files, as below |
+| `CueTestData\models` | Models |
+| `CueTestData\logs`, `cache` | Logs without any words, and what OpenVINO makes of the models |
 
 ### Setup.exe
 
@@ -153,8 +153,8 @@ What is remembered for that is in `updates.json`, next to your settings.
 [RealRemoval](Engine/IRemoval.cs) ends the app that runs, with its engine, microphone, camera and model server, takes its line out of Windows' start list, and deletes what the app
 has kept. "Keep my words and settings for next time" leaves the folder `user`. Models that you have added yourself always stay, also in a folder of your choice.
 
-What deletes is [Removal.cs](../Assistant.Engine/Features/Removal.cs): a fixed list of folders in `VoiceControlTestData`, no other path, and never through a link. Nothing of this works
-in a copy that is not installed in its own place. Velopack leaves its log behind, `%LOCALAPPDATA%\velopack\velopack_VoiceControlTest.log`; there are no words in it.
+What deletes is [Removal.cs](../Assistant.Engine/Features/Removal.cs): a fixed list of folders in `CueTestData`, no other path, and never through a link. Nothing of this works
+in a copy that is not installed in its own place. Velopack leaves its log behind, `%LOCALAPPDATA%\velopack\velopack_CueTest.log`; there are no words in it.
 
 Only an installed copy can start with Windows. It still never runs together with a copy from the repository or with the voice console: all of them want
 the talk key.
@@ -185,9 +185,9 @@ A file that can't be read is kept (`settings.broken.json`, and `.bad` behind the
 The list on Activity is in memory, for the last 200 things you said. It never has what is said while a password box has the
 keyboard or while it is paused. The log in `logs/` has no words at all.
 
-When something in voice control breaks, Home and the icon say so, and "Try again" on Home starts it again. An error in a window is
+When something in Cue breaks, Home and the icon say so, and "Try again" on Home starts it again. An error in a window is
 only a message: voice goes on. After the PC was asleep, the microphone, the talk key, the model server and the camera (when it
-is on) are each used once, and voice control starts again when one of them doesn't answer. For the talk key that is one tap of
+is on) are each used once, and Cue starts again when one of them doesn't answer. For the talk key that is one tap of
 it, which no other program gets.
 
 What the engine prints holds spoken words. The app keeps the last 500 lines in memory and never writes them to a file.
@@ -242,7 +242,7 @@ Text sizes are in [Type.xaml](../Assistant.Theme/Type.xaml), and corners, widths
 
 | What | Where |
 |---|---|
-| What the windows know about voice control ([IVoice.cs](Engine/IVoice.cs)), your words ([IYourWords.cs](Engine/IYourWords.cs)) and what was done ([IActivity.cs](Engine/IActivity.cs)), and the one place that uses the engine | [Engine](Engine) |
+| What the windows know about Cue ([IVoice.cs](Engine/IVoice.cs)), your words ([IYourWords.cs](Engine/IYourWords.cs)) and what was done ([IActivity.cs](Engine/IActivity.cs)), and the one place that uses the engine | [Engine](Engine) |
 | The whole app: its window, its icon, hiding and quitting | [LiveApp.cs](LiveApp.cs), [Tray](Tray) |
 | The status bar and everything that is shown over other apps; and what the engine tells it | [Assistant.Bar](../Assistant.Bar), [Assistant.Bar.Facts](../Assistant.Bar.Facts) |
 | The settings: the file, and what they do | [Saved](Saved), [LiveSettings.cs](LiveSettings.cs) |

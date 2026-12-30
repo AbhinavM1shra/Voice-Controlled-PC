@@ -111,7 +111,7 @@ internal sealed class IslandWindow : Window
         this.theme = theme;
         this.features = features;
         this.actions = actions;
-        Title = "Voice control";
+        Title = "Cue";
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent; // alpha 0: clicks there reach the app below
@@ -123,7 +123,7 @@ internal sealed class IslandWindow : Window
         Width = WindowWidth;
         Height = WindowHeight;
         UseLayoutRounding = true;
-        AutomationProperties.SetName(this, "Voice control");
+        AutomationProperties.SetName(this, "Cue");
         waveTimer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(40) };
         waveTimer.Tick += (_, _) => UpdateWave();
         countdownTimer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
@@ -725,7 +725,7 @@ internal sealed class IslandWindow : Window
         stop = PillButton(Glyph.Stop, "Stop", "Stop (or say “stop”)", p.ChipFill, p.Text, actions.Stop);
         help = IconButton(Ui.Icon(theme, Glyph.Help, 12, p.Text), "What can I say?", actions.Help);
         history = IconButton(Ui.Icon(theme, Glyph.History, 12, p.Text), "Recent: what was heard and what happened", actions.History);
-        close = IconButton(Ui.Icon(theme, Glyph.Close, 11, p.Text), "Close voice control", actions.Close);
+        close = IconButton(Ui.Icon(theme, Glyph.Close, 11, p.Text), "Close Cue", actions.Close);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         foreach (var b in new[] { stop, help, history, close })
         {

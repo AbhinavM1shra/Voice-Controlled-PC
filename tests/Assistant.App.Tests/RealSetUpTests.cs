@@ -145,7 +145,7 @@ public sealed class RealSetUpTests : IDisposable
         Assert.Contains("Two taps work", Shown(view));
         Enter(view, model, "17-everything-works");
         LiveAppTests.Until(() => voice.Asked.Contains("type This is a test."));
-        Look.All<TextBox>(view).Single(t => t.IsVisible).Text = "This is a test."; // as voice control types it
+        Look.All<TextBox>(view).Single(t => t.IsVisible).Text = "This is a test."; // as Cue types it
         LiveAppTests.Until(() => model.Ready.Any(r => r.Result == "Typed a test sentence"));
         Stage.Wait();
         Assert.Contains("Everything works", Shown(view));
@@ -159,7 +159,7 @@ public sealed class RealSetUpTests : IDisposable
         Stage.Wait();
         Assert.Contains("nothing was opened", Shown(view));
         Enter(view, model, "21-practise-numbers");
-        Assert.DoesNotContain(Look.All<TextBlock>(view), t => t.IsVisible && t.Text == "2"); // voice control draws the numbers
+        Assert.DoesNotContain(Look.All<TextBlock>(view), t => t.IsVisible && t.Text == "2"); // Cue draws the numbers
         voice.Practises.OnHeard(new Heard("show numbers", HeardKind.ShowsNumbers));
         LiveAppTests.Until(() => model.PracticeSays.Contains("Now say the number", StringComparison.Ordinal));
         voice.Practises.OnHeard(new Heard("two", HeardKind.Clicks, "Italic"));

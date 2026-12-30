@@ -67,7 +67,7 @@ public sealed class PrivacyTests() : PageTest("settings/09-privacy")
                 Click(Called(page, "Save a copy"));
                 Wait(() => Row(page, "Take a copy").Help == says);
                 Assert.Equal(["save a copy in x.zip"], voice.Asked);
-                Assert.Equal("Voice control copy.zip", asked[0]);
+                Assert.Equal("Cue copy.zip", asked[0]);
             });
         }
         finally

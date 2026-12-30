@@ -11,13 +11,19 @@ namespace Assistant.Voice;
 /// </summary>
 internal static class HostWords
 {
+    /// <summary>
+    /// What the user says for this program when it is to quit. The app is called "Cue" since 30 Dec 2026, and these words stayed as they were: the user's
+    /// decision. The speech model writes "Q" or "queue" for "Cue", and those are words of other apps, too.
+    /// </summary>
+    internal const string SaidName = "voice control";
+
     private static readonly string[] Verbs = ["close", "quit", "exit"];
 
     /// <summary>What may come before it. Said without the language model too, which may be off or loading.</summary>
     private static readonly string[] Politely = ["could you ", "can you ", "would you ", "will you ", "i want to ", "i would like to ", "i'd like to "];
 
     /// <summary>These words, said alone, ask this program to quit.</summary>
-    /// <param name="name">What the program is called: "Voice control".</param>
+    /// <param name="name">What it is called in these words: <see cref="SaidName"/>.</param>
     internal static bool AsksToQuit(string text, string name)
     {
         var said = Said(text);

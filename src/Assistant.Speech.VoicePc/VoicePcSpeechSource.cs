@@ -481,7 +481,7 @@ public sealed class VoicePcSpeechSource : ISpeechSource, IAsyncDisposable
                 if (!KeyNames.IsModifier(e.VirtualKey)) OnUserKey();
             };
             _talkKey.PhysicalKeyDown += _ => OnAnyKey();
-            _talkKey.KeyUpLost += _ => OnNotice($"{TalkKeyName}'s release never reached voice control (a Windows prompt or an admin window had the keyboard), so listening stopped.");
+            _talkKey.KeyUpLost += _ => OnNotice($"{TalkKeyName}'s release never reached Cue (a Windows prompt or an admin window had the keyboard), so listening stopped.");
         }
     }
 

@@ -51,10 +51,10 @@ public sealed class ReportTests : IDisposable
         errors.Add($"started for {Environment.UserName} on {Environment.MachineName} in {Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)}\\x");
         await errors.Saved; // before the folder goes
         var to = Path.Combine(_folder, "report.zip");
-        Assert.Null(await ReportFile.SaveAsync(to, "Voice control 1.0.0", Pc, settings, errors));
+        Assert.Null(await ReportFile.SaveAsync(to, "Cue 1.0.0", Pc, settings, errors));
         var report = Read(to);
         Assert.Equal(["errors.txt", "read-me.txt", "settings.json", "this-pc.txt"], report.Keys.Order());
-        Assert.StartsWith("Voice control 1.0.0", report["this-pc.txt"]);
+        Assert.StartsWith("Cue 1.0.0", report["this-pc.txt"]);
         Assert.Contains("Longer requests, Qwen3-4B int8: can run", report["this-pc.txt"]);
         var kept = JsonNode.Parse(report["settings.json"])!.AsObject();
         Assert.Equal(["appearance", "handsFree", "steadiness", "talkKey", "version"], kept.Select(k => k.Key).Order());
@@ -68,7 +68,7 @@ public sealed class ReportTests : IDisposable
     public async Task Without_settings_or_errors_it_is_still_a_report()
     {
         var to = Path.Combine(_folder, "report.zip");
-        Assert.Null(await ReportFile.SaveAsync(to, "Voice control 1.0.0", Pc, null, new ErrorList(null)));
+        Assert.Null(await ReportFile.SaveAsync(to, "Cue 1.0.0", Pc, null, new ErrorList(null)));
         Assert.Equal(("{}", "None."), (Read(to)["settings.json"].Trim(), Read(to)["errors.txt"].Trim()));
         File.WriteAllText(Path.Combine(_folder, "settings.json"), "{ broken");
         Assert.Equal("{}", ReportFile.Settings(Path.Combine(_folder, "settings.json")).Trim());

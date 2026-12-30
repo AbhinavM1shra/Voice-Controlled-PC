@@ -1,4 +1,4 @@
-# Starts the app (src/Assistant.App): voice control with its window. Same as `dotnet run --project src/Assistant.App`,
+# Starts the app (src/Assistant.App): Cue with its window. Same as `dotnet run --project src/Assistant.App`,
 # but also finds a .NET SDK installed per user in %USERPROFILE%\.dotnet that is not on PATH.
 # Everything after the script name goes to the app (src/Assistant.App/README.md lists the options):
 #   powershell -ExecutionPolicy Bypass -File scripts\app.ps1

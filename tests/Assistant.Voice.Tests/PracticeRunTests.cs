@@ -112,11 +112,11 @@ public class PracticeRunTests
     [InlineData(IntentAction.TypeText, null, false, true, "the cursor is in the terminal")]
     [InlineData(IntentAction.PressKeys, "ctrl+c", false, true, "the cursor is in the terminal")] // would end this app
     [InlineData(IntentAction.PressKeys, "ctrl+s", false, false, null)]
-    [InlineData(IntentAction.CloseWindow, null, false, false, "voice control runs in that window")]
-    [InlineData(IntentAction.PressKeys, "alt+f4", false, false, "voice control runs in that window")]
+    [InlineData(IntentAction.CloseWindow, null, false, false, "Cue runs in that window")]
+    [InlineData(IntentAction.PressKeys, "alt+f4", false, false, "Cue runs in that window")]
     // In a console of its own.
     [InlineData(IntentAction.MinimizeWindow, null, true, true, null)]
-    [InlineData(IntentAction.CloseWindow, null, true, true, "voice control runs in that window")]
+    [InlineData(IntentAction.CloseWindow, null, true, true, "Cue runs in that window")]
     [InlineData(IntentAction.TypeText, null, true, false, "Switch to the app first")]
     [InlineData(IntentAction.ShowNumbers, null, true, true, "Switch to the app first")]
     [InlineData(IntentAction.SystemSet, null, true, true, null)]

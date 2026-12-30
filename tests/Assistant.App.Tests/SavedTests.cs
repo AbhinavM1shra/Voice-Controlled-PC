@@ -285,9 +285,9 @@ public sealed class SavedTests : IDisposable
                 toggle.IsChecked = true;
                 Say(voice.Now with { IsRestarting = true });
                 Say(voice.Now with { IsRestarting = false, WentBack = new WentBack(new VoiceSettings(IgnoreOthers: false), "The disk is full.") });
-                Assert.Equal(("Voice control didn’t start with this on, so it’s off again. The disk is full.", false), (row.Help, toggle.IsChecked));
+                Assert.Equal(("Cue didn’t start with this on, so it’s off again. The disk is full.", false), (row.Help, toggle.IsChecked));
                 Say(voice.Now with { HandsFree = true }); // other news doesn't take it away
-                Assert.StartsWith("Voice control didn’t start", row.Help);
+                Assert.StartsWith("Cue didn’t start", row.Help);
                 // Another try does.
                 toggle.IsChecked = true;
                 Assert.Equal("When you’re hands-free", row.Help);
@@ -408,7 +408,7 @@ public sealed class SavedTests : IDisposable
         await Until(() => voice.Now.State == VoiceState.Ready);
         voice.Use(new VoiceSettings(FaceAndHands: true, HandsFree: true));
         await Until(() => voice.Now is { WentBack: not null, IsRestarting: false });
-        Assert.Equal(new WentBack(new VoiceSettings(HandsFree: true), "Voice control did not start. No camera."), voice.Now.WentBack);
+        Assert.Equal(new WentBack(new VoiceSettings(HandsFree: true), "Cue did not start. No camera."), voice.Now.WentBack);
         Assert.Equal((VoiceState.Ready, true), (voice.Now.State, voice.Now.HandsFree));
         Assert.Equal([false, true, false], engines.Made.Select(e => e.Settings.FaceAndHands));
         lock (seen) Assert.DoesNotContain(VoiceState.Failed, seen); // it is not what the user has to deal with

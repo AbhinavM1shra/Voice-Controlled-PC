@@ -118,7 +118,7 @@ public sealed partial class BarFeed
             // Asked because of its name: the whole of it, or the word it is about may be missing.
             Button = intent.Action is IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.ClickPoint or IntentAction.Toggle
                 ? (reason == Assistant.Act.Safety.GateReasons.RiskyControl ? intent.Target?.Name : ShownName(intent)) ?? "" : "",
-            // "Close Voice control?" would be about the program, and this only closes its window.
+            // "Close Cue?" would be about the program, and this only closes its window.
             App = ClosesOurWindow(intent, _front) ? "" : intent.Target?.App is { Length: > 0 } app ? app : _front,
             Steps = steps,
             Heard = Arg(intent, UnderstandPipeline.NearHeardArg) ?? Arg(intent, "heard") ?? "",
@@ -150,7 +150,7 @@ public sealed partial class BarFeed
             return;
         }
         var did = AsList(WhatItDid(Now(), intent, result, _front), intent, ok);
-        // 28 Dec 2026: "Closed Voice control", and the bar was still there: only the window is gone.
+        // 28 Dec 2026: "Closed Cue", and the bar was still there: only the window is gone.
         if (did is { Kind: DidKind.Done } && ClosesOurWindow(intent, Text(result.Say, "app"))) did = new Did(did.Time, did.UtteranceId, DidKind.Done, $"Closed the window. {OurName} is still on");
         if (did is not null) Emit(did);
         if (_asked?.Question != result.IntentId) return;

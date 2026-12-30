@@ -32,7 +32,7 @@ public enum WordResult
     /// <summary>The app with the word is not in front.</summary>
     NotInFront,
 
-    /// <summary>Voice control is paused, stopped, or waits for an answer.</summary>
+    /// <summary>Cue is paused, stopped, or waits for an answer.</summary>
     NotNow,
 
     Failed,
@@ -74,7 +74,7 @@ internal interface IWordHands
 /// The program makes one, gives it to each engine it starts (<see cref="EngineHost.Dictated"/>) and turns it on or off.
 /// <para>It is not the console's --feedback: nothing is typed that is not typed without it, no second decode runs, and no word is written down. The words
 /// are in memory only. A document is read (<see cref="DocumentTracker"/>) while this is on, for <see cref="FollowedFor"/> after the last dictation, and only
-/// while its window is in front; never a password box, and never while voice control is asleep.</para>
+/// while its window is in front; never a password box, and never while Cue is asleep.</para>
 /// </summary>
 public sealed class DictatedText : IDisposable
 {

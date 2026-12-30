@@ -7,7 +7,7 @@ namespace Assistant.App.Engine;
 
 /// <summary>
 /// The app's own status bar (Assistant.Bar) as the engine sees it: this joins the two, which don't know each other. The bar is there from the first start
-/// of voice control until the app ends, also while the engine starts again or does not run.
+/// of Cue until the app ends, also while the engine starts again or does not run.
 /// </summary>
 internal sealed class OwnBar : IHostBar, IAsyncDisposable
 {
@@ -83,7 +83,7 @@ internal sealed class OwnBar : IHostBar, IAsyncDisposable
         Help = buttons.Help, PlaysSound = buttons.PlaysSound,
     });
 
-    /// <summary>How voice control is doing, when it isn't the engine that says so.</summary>
+    /// <summary>How Cue is doing, when it isn't the engine that says so.</summary>
     public void Say(VoiceNow now) => Change(w => w with
     {
         Phase = now.State switch

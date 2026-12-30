@@ -296,7 +296,7 @@ def start_alone(exe, out, name, log, typed, wait_model, extra):
 PRESS_CLOSE = """
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $window = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]%d)
-$named = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, 'Close voice control')
+$named = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, 'Close Cue')
 $button = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $named)
 if ($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' }
 """
@@ -311,7 +311,7 @@ def barclose_alone(exe, out):
     run = Run(exe, ["--no-act", "--no-slm-start", "--log", str(out / "barclose" / "voice-log.jsonl")])
     run.wait_for(READY, 90)
     run.quiet(1.5, 10)
-    bar = next(w[0] for w in windows() if w[3] == run.p.pid and w[2] == "Voice control")
+    bar = next(w[0] for w in windows() if w[3] == run.p.pid and w[2] == "Cue")
     nobody_there(20)
     # The bar shows its close button only while the mouse is over it.
     mouse, box = W.POINT(), W.RECT()
@@ -349,7 +349,7 @@ def restart(exe, out, times=5, extra=()):
             servers = subprocess.run(["tasklist", "/fi", "imagename eq ovms.exe", "/nh"], capture_output=True, text=True).stdout.count("ovms.exe")
             port = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True).stdout
             port = sum(":8000 " in line and "LISTENING" in line for line in port.splitlines())
-            bars = sum(w[3] == run.p.pid and w[2] == "Voice control" for w in windows())
+            bars = sum(w[3] == run.p.pid and w[2] == "Cue" for w in windows())
             ws, private = memory_mb(run.p)
             rows.append(dict(start=n, ready_s=round(ready - (asked if n else 0), 1) if ready else None, listens=listens is not None, hands_free=hands_free, model=answers is not None,
                              bars=bars, model_servers=servers, port_8000=port, working_set_mb=ws, private_mb=private, threads=total, handles=handles(run.p), named=named))
@@ -377,7 +377,7 @@ def talk_key(exe, out):
         u32.keybd_event(0xA1, 0x36, 1 if down else 3, 0)
 
     def bar_says():
-        bar = next(w[0] for w in windows() if w[3] == run.p.pid and w[2] == "Voice control")
+        bar = next(w[0] for w in windows() if w[3] == run.p.pid and w[2] == "Cue")
         return subprocess.run(["powershell", "-NoProfile", "-Command", BUTTONS % bar], capture_output=True, text=True).stdout.strip()
 
     with Alone():

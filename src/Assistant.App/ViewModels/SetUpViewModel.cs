@@ -378,7 +378,7 @@ internal partial class SetUpViewModel : Observable
 
     public bool HasPracticeSays => PracticeSays.Length > 0;
 
-    /// <summary>The numbers on the three buttons. In the real app voice control puts its own on every button of the window.</summary>
+    /// <summary>The numbers on the three buttons. In the real app Cue puts its own on every button of the window.</summary>
     public virtual IReadOnlyList<string?> Badges => ["1", "2", "3"];
 
     public virtual string NumbersToSay => "“Show numbers”, then “two”";

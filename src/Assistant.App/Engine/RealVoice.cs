@@ -92,7 +92,7 @@ internal sealed class RealVoice : IVoice
         var files = new UserFiles(folder);
         var places = AppFolders.Now;
         var store = new ModelStore(places.Models, folder, [.. ((string?[])[AppFolders.DeveloperModels, AppFolders.ModelsOfTheProgram]).OfType<string>()], partOfProgram: AppFolders.ModelsOfTheProgram);
-        // One for all engines, so that the panel keeps its words when voice control starts again. Without our bar there is no panel.
+        // One for all engines, so that the panel keeps its words when Cue starts again. Without our bar there is no panel.
         var dictated = bar is null ? null : new DictatedText(files);
         voice = new RealVoice((s, print) => Make(s, print, act, startModelServer, window, bar, () => voice._overlay, files, played, ModelPlaces.Of(store.Disk, places.Cache, places.CacheIsShared), dictated, onlyIn, why =>
         {
@@ -370,7 +370,7 @@ internal sealed class RealVoice : IVoice
     {
         if (Bar is { } bar)
         {
-            // At once, and not when the engine is ready: it says that voice control starts.
+            // At once, and not when the engine is ready: it says that Cue starts.
             bar.Open();
             bar.Show(Wanted.IsBarShown);
         }
@@ -533,7 +533,7 @@ internal sealed class RealVoice : IVoice
     /// </summary>
     public void OnError(Exception e)
     {
-        Errors.Add("in voice control", e);
+        Errors.Add($"in {AppInfo.SpokenName}", e);
         _engine.OnError(e);
     }
 
@@ -870,7 +870,7 @@ internal sealed class RealVoice : IVoice
         }
         Changed?.Invoke();
         // Only what kind of problem: its words can have the name of a folder in them.
-        if (kind is { } known) Errors.Add($"voice control: {known}");
+        if (kind is { } known) Errors.Add($"{AppInfo.SpokenName}: {known}");
         // "It has stopped" is to be true of all of it: the talk key belongs to the other programs again.
         if (broken) Do(() => engine.DisposeAsync().AsTask());
     }

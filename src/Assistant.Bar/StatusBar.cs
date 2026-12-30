@@ -8,7 +8,7 @@ using VoicePc.Speech;
 
 namespace Assistant.Bar;
 
-/// <summary>What the bar's controls do while voice control runs. They are called away from the bar's thread, so none can hold it up.</summary>
+/// <summary>What the bar's controls do while Cue runs. They are called away from the bar's thread, so none can hold it up.</summary>
 public sealed record BarButtons
 {
     /// <summary>The talk key as people write it: "Right Shift".</summary>
@@ -76,7 +76,7 @@ public sealed record BarWishes
     /// <summary>It is paused until this microphone is there; empty: not for that.</summary>
     public string WaitsFor { get; init; } = "";
 
-    /// <summary>Why voice control has stopped.</summary>
+    /// <summary>Why Cue has stopped.</summary>
     public string Why { get; init; } = "";
 }
 

@@ -23,7 +23,7 @@ public static class BarHelp
             IntentAction.Delete, IntentAction.TypeText, IntentAction.NewLine, IntentAction.NewParagraph]),
         ("Formatting", [IntentAction.Format]),
         ("Lists", [IntentAction.ListStart, IntentAction.ListNext, IntentAction.Indent, IntentAction.Outdent, IntentAction.ListEnd]),
-        ("Voice control", [IntentAction.Stop, IntentAction.PauseListening, IntentAction.SetMode]),
+        ("Cue", [IntentAction.Stop, IntentAction.PauseListening, IntentAction.SetMode]),
     ];
 
     /// <summary>These are understood, and nothing comes of them yet: there is no list of changes and there are no captions to switch, and "restore that" is not built.</summary>

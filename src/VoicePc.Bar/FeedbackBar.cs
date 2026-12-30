@@ -154,7 +154,7 @@ public sealed class FeedbackBar : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Post(new UserNotice(MonoClock.Now, NoticeKind.Error, $"Voice control stopped: {ex.Message}"));
+            Post(new UserNotice(MonoClock.Now, NoticeKind.Error, $"Cue stopped: {ex.Message}"));
         }
     }
 

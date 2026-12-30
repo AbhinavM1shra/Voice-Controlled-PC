@@ -85,3 +85,18 @@ Three cases with the Settings window were left out, because one was already open
 ## Open
 
 - The website list, on or off. With it, "search YouTube for ..." needs no model. Without it, an address said with its ending ("flipkart.com") needs none either, and names alone ("Wikipedia") go to the model.
+
+# The same day: the app is called Cue
+
+"Voice control" became "Cue" in the windows, the status bar, the icon, the messages, the console, the installer and the READMEs. The name is written in one place, `AppInfo.cs`.
+
+| What | Now |
+|---|---|
+| ID of an installed copy | `CueTest`, so its folders are `%LOCALAPPDATA%\CueTest` and `CueTestData`. A test copy installed before (0.2.1, `VoiceControlTest`) is another app for Windows: remove it by hand. |
+| "Quit voice control" | As before. The question says "Quit Cue?". "Quit Cue" is not a way to end the app. |
+| "Open Cue", "switch to Cue" | They work, also as "Open Q" and "open queue": that is what the speech model wrote in 14 of 15 recordings of three computer voices. "Open voice control" still works. |
+| "Queue" in dictation | Not changed by it, in 6 of 6 recordings. |
+| Older reports, `design/ui-v8` | Not changed. The tests read "Voice control" in the design as "Cue". |
+| The instructions for the language model | Not changed, because they were measured as they are. |
+
+Not tried with a real voice.

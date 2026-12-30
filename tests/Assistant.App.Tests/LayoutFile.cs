@@ -19,9 +19,14 @@ internal sealed record LayoutItem(int Depth, string Name, bool IsText, Rect Boun
         : Rest.EndsWith("CLICK opens \"1 Choose what to use\" (a later stage)", StringComparison.Ordinal) ? "face-and-hands/01-choose-what-to-use" : null;
 }
 
-/// <summary>Reads design/ui-v8/&lt;name&gt;.layout.txt. The brief says how the files are written.</summary>
+/// <summary>
+/// Reads design/ui-v8/&lt;name&gt;.layout.txt. The brief says how the files are written. The design is from before 30 Dec 2026, when the app was called
+/// "Voice control", and it stays as it was drawn: here its name is read as the one of now.
+/// </summary>
 internal static partial class LayoutFile
 {
+    private const string NameInTheDesign = "Voice control";
+
     public static string Folder { get; } = Path.Combine(Repo.Root, "design", "ui-v8");
 
     /// <summary>All layout files, by name without the ending.</summary>
@@ -40,7 +45,7 @@ internal static partial class LayoutFile
         foreach (var line in Lines(name))
         {
             if (ItemLine().Match(line) is not { Success: true } m) continue;
-            var text = m.Groups[2].Value;
+            var text = m.Groups[2].Value.Replace(NameInTheDesign, AppInfo.SpokenName, StringComparison.Ordinal);
             var isText = text is ['"', .., '"'];
             items.Add(new LayoutItem(m.Groups[1].Length / 2, isText ? text[1..^1] : text, isText, new Rect(N(3), N(4), N(5), N(6)), m.Groups[7].Value.Trim()));
 

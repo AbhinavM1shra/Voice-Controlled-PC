@@ -59,8 +59,8 @@ public class EngineTests
     [InlineData(EngineProblemKind.MissingModels, typeof(FileNotFoundException), EngineProblemKind.MissingModels, "The speech models are not on this PC. ")]
     [InlineData(EngineProblemKind.MissingModels, typeof(InvalidDataException), EngineProblemKind.MissingModels, "The speech models are damaged. ")]
     [InlineData(EngineProblemKind.BrokenSettings, typeof(InvalidDataException), EngineProblemKind.BrokenSettings, "A settings file in the data folder can't be read. ")]
-    [InlineData(EngineProblemKind.MissingModels, typeof(ArgumentException), EngineProblemKind.Other, "Voice control did not start. ")]
-    [InlineData(EngineProblemKind.Other, typeof(FileNotFoundException), EngineProblemKind.Other, "Voice control did not start. ")]
+    [InlineData(EngineProblemKind.MissingModels, typeof(ArgumentException), EngineProblemKind.Other, "Cue did not start. ")]
+    [InlineData(EngineProblemKind.Other, typeof(FileNotFoundException), EngineProblemKind.Other, "Cue did not start. ")]
     public async Task A_failed_start_stops_what_had_started_and_says_why(EngineProblemKind starting, Type wrong, EngineProblemKind kind, string text)
     {
         var why = (Exception)Activator.CreateInstance(wrong, "It is not there.")!;

@@ -201,7 +201,7 @@ public class ControlTests
     });
 
     /// <summary>Nothing outside the field can read what was typed: it has no public text, only "something is typed".</summary>
-    /// <summary>Also while the user looks at it: for screen readers and our own voice control it is a password, so it is not read, dictated into or kept.</summary>
+    /// <summary>Also while the user looks at it: for screen readers and for Cue itself it is a password, so it is not read, dictated into or kept.</summary>
     [Fact]
     public void A_shown_password_is_still_a_password_for_everybody_else() => Wpf.Run(() =>
     {

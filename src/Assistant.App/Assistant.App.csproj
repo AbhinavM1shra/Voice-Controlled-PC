@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The app: its windows (stage 1 of the new UI, 23 Dec 2026) and voice control behind them (stage 3). Only
+  <!-- The app: its windows (stage 1 of the new UI, 23 Dec 2026) and Cue behind them (stage 3). Only
        Engine/RealVoice.cs uses the engine; the windows know IVoice. With - -pretend there is no engine. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

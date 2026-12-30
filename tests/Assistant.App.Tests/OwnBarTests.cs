@@ -109,7 +109,7 @@ public class OwnBarTests
         Assert.Equal(["open notepad"], stage.See(c => c.Facts.Lines.Select(h => h.Words).ToList()));
 
         stage.Bar.Change(w => w with { Phase = BarPhase.Stopped, Why = "There was an error." });
-        Assert.Equal(("Voice control has stopped", "There was an error.", BarChip.Off), (stage.Look.Title, stage.Look.Small, stage.Look.Chip));
+        Assert.Equal(("Cue has stopped", "There was an error.", BarChip.Off), (stage.Look.Title, stage.Look.Small, stage.Look.Chip));
         stage.Press("Try again");
         await BarStage.Until(() => stage.Asked.Contains("TryAgain"));
     }

@@ -14,8 +14,8 @@ using Assistant.Theme;
 namespace Assistant.App;
 
 /// <summary>
-/// The real app: the main window, its icon near the clock, and voice control behind them. The window comes first, because
-/// voice control takes a few seconds to start. Closing the window only hides it: the app ends with Quit in the icon's menu.
+/// The real app: the main window, its icon near the clock, and Cue behind them. The window comes first, because
+/// Cue takes a few seconds to start. Closing the window only hides it: the app ends with Quit in the icon's menu.
 /// </summary>
 internal sealed class LiveApp
 {

@@ -78,7 +78,7 @@ public sealed class GeneralTests : IDisposable
             Now(voice.Now with { IsBarShown = false, HasBarFailed = true });
             Assert.True(show.IsChecked);
             Assert.Equal(["hide the bar"], voice.Asked); // it only shows what is so already
-            // Also when voice control doesn't run.
+            // Also when Cue doesn't run.
             Now(voice.Now with { State = VoiceState.Failed, HasBarFailed = false });
             show.IsChecked = false;
             Assert.Equal(["hide the bar", "hide the bar"], voice.Asked);
@@ -121,7 +121,7 @@ public sealed class GeneralTests : IDisposable
         { (int)MicrophoneHears.You, "It hears you" },
         { (int)MicrophoneHears.Little, "Very quiet. Move closer or turn it up in Windows" },
         { (int)MicrophoneHears.Nothing, "No sound" },
-        { null, "This needs Voice control, and it isn’t running" },
+        { null, "This needs Cue, and it isn’t running" },
     };
 
     [Theory]
@@ -158,7 +158,7 @@ public sealed class GeneralTests : IDisposable
                     InWindow(window, () =>
                     {
                         var view = (TalkKeyView)window.Content;
-                        Assert.Contains(Look.All<TextBlock>(view), t => t.Text == "While Voice control is on, this key only talks.");
+                        Assert.Contains(Look.All<TextBlock>(view), t => t.Text == "While Cue is on, this key only talks.");
                         var keys = Look.All<RadioButton>(view).ToList();
                         Assert.Equal(("Right Shift", true), (AutomationProperties.GetName(keys[0]), keys[0].IsChecked));
                         Assert.True(keys[0].IsKeyboardFocused);
@@ -241,7 +241,7 @@ public sealed class GeneralTests : IDisposable
         Assert.Equal(("Starting again…", false), (Row(page, "Talk key").Help, Called(page, "Change").IsEnabled));
         voice.Now = voice.Now with { IsRestarting = false, WentBack = new WentBack(new VoiceSettings(), "No.") };
         Stage.Wait();
-        Assert.Equal("Voice control didn’t start with “F8”, so it’s “Right Shift” again. No.", Row(page, "Talk key").Help);
+        Assert.Equal("Cue didn’t start with “F8”, so it’s “Right Shift” again. No.", Row(page, "Talk key").Help);
         Assert.Equal("The one it listens to", Row(page, "Microphone").Help);
     });
 

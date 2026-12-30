@@ -164,7 +164,7 @@ if (options.CheckSlm)
 using var turn = new EngineTurn(EngineProgram.Console);
 if (options.WavPath is null && !turn.Take())
 {
-    Console.Error.WriteLine("The voice control app is running. It uses the talk key and the model server's port too, so only one of the two can run.");
+    Console.Error.WriteLine("The Cue app is running. It uses the talk key and the model server's port too, so only one of the two can run.");
     Console.Error.WriteLine("Quit the app from its icon near the clock, and start this again.");
     return 1;
 }
@@ -347,11 +347,11 @@ async Task<bool> UntilQuit(Task work)
 VoiceEngine NewEngine()
 {
     var made = new VoiceEngine(options, new EngineHost { Print = Console.WriteLine, Console = ownConsole });
-    // The bar's close button is "Close voice control", and the partner's own app ends with it: so does this one
+    // The bar's close button is "Close Cue", and the partner's own app ends with it: so does this one
     // (the microphone, the talk key and a model server this console started all stop).
     made.BarClosed += () =>
     {
-        if (quit.TrySetResult()) Console.WriteLine("  (Block 11: the bar was closed: voice control stops)");
+        if (quit.TrySetResult()) Console.WriteLine("  (Block 11: the bar was closed: Cue stops)");
     };
     return made;
 }

@@ -41,7 +41,7 @@ foreach ($file in $files) {
 
 # At most 12 short lines.
 $text = @'
-VOICE CONTROL (TEST)
+CUE (TEST)
 
 1. Use a PC of your own. On a PC of the company, ask IT first: it may block this, and then IT decides.
 2. Open Setup.exe. It installs for you only, and starts the app.
@@ -50,7 +50,7 @@ VOICE CONTROL (TEST)
 5. Set-up opens. At "Not everything is here yet", click "Get from a folder" and choose this folder.
 6. Wait for "Talking and typing: ready", and go on. The practice in set-up does nothing in other windows.
 7. After set-up it really clicks and types. Say "stop" to stop it. Quit it from its icon near the clock.
-8. To remove it: Windows Settings, Apps, "Voice control (test)", Uninstall.
+8. To remove it: Windows Settings, Apps, "Cue (test)", Uninstall.
 '@
 [IO.File]::WriteAllText((Join-Path $Out 'Read me first.txt'), ($text -replace "`r?`n", "`r`n"), (New-Object Text.UTF8Encoding $true))
 

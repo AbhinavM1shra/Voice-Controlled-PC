@@ -1,6 +1,6 @@
 This is an installed copy of the app. Because this file is here, it keeps everything in folders of its own:
 
-%LOCALAPPDATA%\VoiceControlTestData\user     your settings, words and lists
-%LOCALAPPDATA%\VoiceControlTestData\models   models
-%LOCALAPPDATA%\VoiceControlTestData\logs     logs without any words
-%LOCALAPPDATA%\VoiceControlTestData\cache    made again when it is deleted
+%LOCALAPPDATA%\CueTestData\user     your settings, words and lists
+%LOCALAPPDATA%\CueTestData\models   models
+%LOCALAPPDATA%\CueTestData\logs     logs without any words
+%LOCALAPPDATA%\CueTestData\cache    made again when it is deleted

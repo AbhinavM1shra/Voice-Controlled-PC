@@ -11,7 +11,7 @@ using static Assistant.App.Tests.Hands;
 
 namespace Assistant.App.Tests;
 
-/// <summary>Stage 3, step 1: Home says how voice control is doing, and the app's side of the engine. The engine's parts are made up here.</summary>
+/// <summary>Stage 3, step 1: Home says how Cue is doing, and the app's side of the engine. The engine's parts are made up here.</summary>
 public class VoiceTests
 {
     private const string Engine = "The engine's own words.";
@@ -23,15 +23,15 @@ public class VoiceTests
         { nameof(VoiceState.CantHear), Engine, "It can’t hear you", Engine },
         // Without hands-free nothing is heard until the key is held.
         { nameof(VoiceState.Paused), "", "Paused", "Hold F9 and say “wake up”, or press Resume." },
-        { nameof(VoiceState.Failed), Engine, "Voice control didn’t start", Engine },
-        { nameof(VoiceState.Broken), Engine, "Voice control has stopped", Engine },
+        { nameof(VoiceState.Failed), Engine, "Cue didn’t start", Engine },
+        { nameof(VoiceState.Broken), Engine, "Cue has stopped", Engine },
     };
 
     /// <summary>28 Dec 2026: "Everything’s working" stood above "The bar has stopped working".</summary>
     [Fact]
     public void Home_does_not_say_that_everything_works_when_the_bar_has_failed() => Wpf.Run(() =>
     {
-        const string All = "Everything’s working", NotTheBar = "Voice control works, but the bar doesn’t";
+        const string All = "Everything’s working", NotTheBar = "Cue works, but the bar doesn’t";
         var voice = new FakeVoice(VoiceState.Ready);
         voice.Now = voice.Now with { IsBarShown = true };
         using var stage = Home(voice);
@@ -203,7 +203,7 @@ public class VoiceTests
         voice.TryAgain(); // nothing has failed yet
         voice.Start();
         await Until(() => voice.Now.State == VoiceState.Failed);
-        Assert.Equal("Voice control did not start. The disk is full.", voice.Now.Words);
+        Assert.Equal("Cue did not start. The disk is full.", voice.Now.Words);
         Assert.Single(engines);
 
         voice.TryAgain();
@@ -295,7 +295,7 @@ public class VoiceTests
         await voice.StopAsync();
     }
 
-    /// <summary>"It goes on when the headset is connected" was forgotten when voice control started again meanwhile, and then it never went on.</summary>
+    /// <summary>"It goes on when the headset is connected" was forgotten when Cue started again meanwhile, and then it never went on.</summary>
     [Fact]
     public async Task Waiting_for_a_microphone_lasts_over_a_new_start()
     {

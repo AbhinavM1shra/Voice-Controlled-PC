@@ -741,7 +741,7 @@ public sealed class VoiceEngine : IAsyncDisposable, IBarOwner
         (EngineProblemKind.MissingModels, FileNotFoundException or DirectoryNotFoundException) => new(starting, $"The speech models are not on this PC. {e.Message}"),
         (EngineProblemKind.MissingModels, InvalidDataException) => new(starting, $"The speech models are damaged. {e.Message}"),
         (EngineProblemKind.BrokenSettings, _) => new(starting, $"A settings file in the data folder can't be read. {e.Message}"),
-        _ => new(EngineProblemKind.Other, $"Voice control did not start. {e.Message}"),
+        _ => new(EngineProblemKind.Other, $"Cue did not start. {e.Message}"),
     };
 }
 

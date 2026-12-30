@@ -25,7 +25,11 @@ namespace Assistant.App.Tests;
 /// </summary>
 public class OwnVoiceTests
 {
-    private static readonly Lazy<UnderstandData> Data = new(() => UnderstandData.Load().WithApps(Apps.Spoken));
+    private static readonly Lazy<UnderstandData> Data = new(() =>
+    {
+        var data = UnderstandData.Load().WithApps(Apps.Spoken);
+        return data with { Config = data.Config with { AppAliases = Apps.WithOtherNames(data.Config.AppAliases) } }; // as EngineParts.LoadSettings
+    });
 
     private static AppIndex Apps => AppIndex.Build(["Notepad", "Voice Recorder"], new Dictionary<string, string> { ["Notepad"] = "n.lnk", ["Voice Recorder"] = "r.lnk" })
         .With(new HostProgram(AppInfo.Name, () => { }));
@@ -36,8 +40,14 @@ public class OwnVoiceTests
     [InlineData("settings/01-home", "click help with commands", IntentAction.Invoke, "Help with commands", "Button")]
     [InlineData("settings/01-home", "click search settings", IntentAction.Invoke, "Search settings", "Edit")]
     [InlineData("settings/01-home", "show numbers", IntentAction.ShowNumbers, null, null)]
-    [InlineData("settings/01-home", "scroll down", IntentAction.Scroll, "Voice control", "Window")]
-    [InlineData("settings/01-home", "close this window", IntentAction.CloseWindow, "Voice control", "Window")]
+    [InlineData("settings/01-home", "scroll down", IntentAction.Scroll, "Cue", "Window")]
+    [InlineData("settings/01-home", "close this window", IntentAction.CloseWindow, "Cue", "Window")]
+    [InlineData("settings/01-home", "open Cue", IntentAction.OpenApp, null, null)]
+    [InlineData("settings/01-home", "switch to Cue", IntentAction.SwitchApp, null, null)]
+    // 30 Dec 2026: what the speech model writes for "Cue", and what it was called before.
+    [InlineData("settings/01-home", "Open Q.", IntentAction.OpenApp, null, null)]
+    [InlineData("settings/01-home", "open queue", IntentAction.OpenApp, null, null)]
+    [InlineData("settings/01-home", "Switch to Q.", IntentAction.SwitchApp, null, null)]
     [InlineData("settings/01-home", "open voice control", IntentAction.OpenApp, null, null)]
     [InlineData("settings/01-home", "switch to voice control", IntentAction.SwitchApp, null, null)]
     [InlineData("settings/04-general", "click hands-free", IntentAction.Toggle, "Hands-free", "CheckBox")]
@@ -73,7 +83,7 @@ public class OwnVoiceTests
     {
         var intent = Understand(page, said);
         Assert.Equal((action, name, type), (intent.Action, intent.Target?.Name, intent.Target?.ControlType));
-        if (action is IntentAction.OpenApp or IntentAction.SwitchApp) Assert.Equal("voice control", (string)intent.Args["app"]!);
+        if (action is IntentAction.OpenApp or IntentAction.SwitchApp) Assert.Equal("Cue", (string)intent.Args["app"]!, ignoreCase: true);
     }
 
     /// <summary>What is turned off is not clicked.</summary>
@@ -83,10 +93,23 @@ public class OwnVoiceTests
     [Fact]
     public void The_app_is_known_by_its_name_and_the_others_still_are()
     {
-        Assert.Equal(HostProgram.Shortcut, Apps.Apps.Find("Voice control")!.Shortcut);
+        Assert.Equal(HostProgram.Shortcut, Apps.Apps.Find("Cue")!.Shortcut);
         Assert.Equal("n.lnk", Apps.Apps.Find("notepad")!.Shortcut);
         Assert.Equal("r.lnk", Apps.Apps.Find("voice recorder")!.Shortcut);
-        Assert.Contains("Voice control", Apps.DisplayNames);
+        Assert.Contains("Cue", Apps.DisplayNames);
+    }
+
+    /// <summary>The user's own nickname and an app that is really called that come first, and without our window there is nothing to open.</summary>
+    [Fact]
+    public void Its_other_names_take_nothing_away()
+    {
+        var own = Apps.WithOtherNames(new Dictionary<string, string> { ["q"] = "Notepad" });
+        Assert.Equal(("Notepad", "Cue", "Cue"), (own["q"], own["queue"], own["voice control"]));
+        var without = AppIndex.Build(["Queue"], new Dictionary<string, string> { ["Queue"] = "q.lnk" });
+        Assert.Empty(without.WithOtherNames(new Dictionary<string, string>()));
+        var with = without.With(new HostProgram(AppInfo.Name, () => { }));
+        Assert.False(with.WithOtherNames(new Dictionary<string, string>()).ContainsKey("queue"));
+        Assert.Equal("q.lnk", with.Apps.Find("queue")!.Shortcut);
     }
 
     [Fact]

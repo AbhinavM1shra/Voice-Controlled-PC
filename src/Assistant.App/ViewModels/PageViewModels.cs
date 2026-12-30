@@ -91,7 +91,7 @@ internal sealed class HomeViewModel : Observable
     public ICommand? TurnLongerOn { get; }
 
     /// <summary>
-    /// Nobody sees the status bar: it is hidden, or it has failed. Only the icon's menu could show it again (28 Dec 2026). While voice control starts it is
+    /// Nobody sees the status bar: it is hidden, or it has failed. Only the icon's menu could show it again (28 Dec 2026). While Cue starts it is
     /// not known yet whether the bar is there, so then it counts what was chosen.
     /// </summary>
     public bool IsBarAway => _live is not null && (HasBarFailed || (Voice.Now.State == VoiceState.Starting ? !_live.Shown.ShowBar.IsOn : !Voice.Now.IsBarShown));
@@ -266,7 +266,7 @@ internal sealed class FaceAndHandsViewModel : Observable
     /// <summary>The camera can be used now.</summary>
     public bool CanUseCamera => _voice is null || Message.Length == 0 && _voice.Now is { IsRunning: true, IsRestarting: false };
 
-    /// <summary>Its models are here, and voice control runs. What is off is turned on by it.</summary>
+    /// <summary>Its models are here, and Cue runs. What is off is turned on by it.</summary>
     public bool CanSetUp => _voice is null || _voice.Now is { IsRunning: true, IsRestarting: false } && _models?.Of(ModelOf.FaceAndHands).IsHere != false;
 
     public Choice Camera => _settings.Camera;

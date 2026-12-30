@@ -27,7 +27,7 @@ internal sealed class PanelWindow : Window
     {
         this.theme = theme;
         this.onClose = onClose;
-        Title = "Voice control";
+        Title = "Cue";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;

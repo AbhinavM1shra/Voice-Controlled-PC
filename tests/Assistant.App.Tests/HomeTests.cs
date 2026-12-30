@@ -115,7 +115,7 @@ public sealed class HomeTests() : PageTest("settings/01-home")
             // It has failed: nobody wanted that, so the setting stays, and the same button tries again.
             Now(voice.Now with { IsBarShown = false, HasBarFailed = true });
             Assert.Equal(("The bar has stopped working", true), (BarRow(page)?.Title, _live.Shown.ShowBar.IsOn));
-            Assert.True(Says(page, "Voice control works, but the bar doesn’t"));
+            Assert.True(Says(page, "Cue works, but the bar doesn’t"));
             // The microphone is gone as well: then nothing on the page says that the rest works.
             Now(voice.Now with { State = VoiceState.CantHear });
             Assert.True(Says(page, "It can’t hear you"));
@@ -130,7 +130,7 @@ public sealed class HomeTests() : PageTest("settings/01-home")
             // While it starts again nothing is known about the bar, and it was not hidden.
             Now(voice.Now with { State = VoiceState.Starting, IsBarShown = false });
             Assert.Null(BarRow(page));
-            // Voice control didn't start, and the bar is hidden all the same.
+            // Cue didn't start, and the bar is hidden all the same.
             Now(voice.Now with { State = VoiceState.Failed });
             Assert.Equal("The bar is hidden", BarRow(page)?.Title);
 
@@ -238,7 +238,7 @@ public sealed class HomeTests() : PageTest("settings/01-home")
                 Files.Save = (_, name, _) => $"D:\\{name}.zip";
                 Click(Called(page, "Save"));
                 Wait(() => Row(page, "Something not working?").Help == "Saved. Look into it before you give it to anybody");
-                Assert.Matches(@"^report D:\\Voice control report \d{4}-\d\d-\d\d\.zip$", Assert.Single(voice.Asked));
+                Assert.Matches(@"^report D:\\Cue report \d{4}-\d\d-\d\d\.zip$", Assert.Single(voice.Asked));
                 voice.Problem = "The disk is full.";
                 Click(Called(page, "Save"));
                 Wait(() => Row(page, "Something not working?").Help == "It could not be saved. The disk is full.");

@@ -3,7 +3,7 @@ using Assistant.App.ViewModels;
 
 namespace Assistant.App.Tests;
 
-/// <summary>A voice control that is what a test says it is, and remembers what was asked of it.</summary>
+/// <summary>A stand-in for the engine that is what a test says it is, and remembers what was asked of it.</summary>
 internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 {
     private VoiceNow _now = new(state, "Right Shift");
@@ -26,7 +26,7 @@ internal sealed class FakeVoice(VoiceState state = VoiceState.Starting) : IVoice
 
     public void AskToQuit() => QuitAsked?.Invoke();
 
-    /// <summary>"Open voice control" was said.</summary>
+    /// <summary>"Open Cue" was said.</summary>
     public void AskToOpen() => OpenAsked?.Invoke();
 
     public List<string> Asked { get; } = [];

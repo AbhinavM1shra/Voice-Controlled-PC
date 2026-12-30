@@ -16,26 +16,26 @@ public class HostProgramTests
 {
     private const nint Main = 40, Bar = 41;
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
-    private static readonly InstalledApps Apps = new([new InstalledApp("Voice control", HostProgram.Shortcut, ["voice control"])]);
+    private static readonly InstalledApps Apps = new([new InstalledApp("Cue", HostProgram.Shortcut, ["cue"])]);
 
     /// <summary>Outlook in front, our bar over it, and our main window hidden, unless it is shown.</summary>
     private static (FakePlatform Fake, ActPlatform Platform, List<string> Asked) Ours(bool comesToTheFront = true, bool shown = false)
     {
         var fake = new FakePlatform();
-        fake.Windows.Add(Bar, Environment.ProcessId, "Assistant.App", "Voice control");
+        fake.Windows.Add(Bar, Environment.ProcessId, "Assistant.App", "Cue");
         fake.Windows.Overlays = [Bar];
         var asked = new List<string>();
         if (shown) Show();
-        return (fake, fake.Platform with { Host = new HostProgram("Voice control", () => { asked.Add("show"); Show(); }) }, asked);
+        return (fake, fake.Platform with { Host = new HostProgram("Cue", () => { asked.Add("show"); Show(); }) }, asked);
 
         void Show()
         {
-            fake.Windows.Add(Main, Environment.ProcessId, "Assistant.App", "Voice control");
+            fake.Windows.Add(Main, Environment.ProcessId, "Assistant.App", "Cue");
             if (comesToTheFront) fake.Windows.ForegroundHandle = Main;
         }
     }
 
-    private static async Task<ActOutcome> Run(FakePlatform fake, IActionHandler handler, IntentAction action, string app = "voice control") =>
+    private static async Task<ActOutcome> Run(FakePlatform fake, IActionHandler handler, IntentAction action, string app = "cue") =>
         await handler.ExecuteAsync(fake.Context(Intents.Command(action, args: new JsonObject { ["app"] = app })), CancellationToken.None).WaitAsync(Wait);
 
     [Theory]
@@ -45,7 +45,7 @@ public class HostProgramTests
     {
         var (fake, platform, asked) = Ours();
         // Another app's window with the same words must not be taken for it.
-        fake.Windows.Add(60, 600, "chrome", "voice control - Search");
+        fake.Windows.Add(60, 600, "chrome", "cue - Search");
         var outcome = await Run(fake, action == IntentAction.OpenApp ? new OpenAppHandler(platform, Apps) : new SwitchAppHandler(platform, Apps), action);
         Assert.Equal((ActionStatus.Done, true, SayKeys.AppSwitched), (outcome.Status, outcome.Verified, outcome.Say!.Key));
         Assert.Equal(["show"], asked);
@@ -92,7 +92,7 @@ public class HostProgramTests
     public async Task Our_own_password_boxes_are_never_filled_in()
     {
         var (fake, platform, _) = Ours(shown: true);
-        fake.Screen = Screens.Outlook(field: new FocusedField("Password", "Edit", FieldKind.PlainText, IsPassword: true)) with { FocusedApp = new FocusedApp("Assistant.App.exe", "Voice control", "Voice control") };
+        fake.Screen = Screens.Outlook(field: new FocusedField("Password", "Edit", FieldKind.PlainText, IsPassword: true)) with { FocusedApp = new FocusedApp("Assistant.App.exe", "Cue", "Cue") };
         var context = fake.Context(Intents.Command(IntentAction.TypeText, args: new JsonObject { ["text"] = "secret" }));
         var outcome = await new TypeTextHandler(platform).ExecuteAsync(context, CancellationToken.None).WaitAsync(Wait);
         Assert.Equal((ActionStatus.Blocked, ActionErrors.NotEnabled), (outcome.Status, outcome.Error));
@@ -104,7 +104,7 @@ public class HostProgramTests
     {
         HostControl Control(string name, string type, bool offscreen = false, ControlPattern? pattern = null, params HostControl[] inside) =>
             new(name, type, "", [1, 2, 3, 4], pattern is { } p ? [p] : [], Enabled: true, offscreen, IsPassword: false, inside);
-        var window = Control("Voice control", "Window", inside:
+        var window = Control("Cue", "Window", inside:
         [
             Control("", "Pane", inside: [Control("Hands-free", "CheckBox", pattern: ControlPattern.Toggle) with { Toggled = true }, Control("Below", "Button", offscreen: true, ControlPattern.Invoke)]),
             Control("Words", "Text", offscreen: true),

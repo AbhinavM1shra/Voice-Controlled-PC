@@ -122,7 +122,7 @@ public class BarTableTests
 
     private static readonly TimeSpan T0 = TimeSpan.FromMinutes(1);
     private static readonly BarState Ready = new() { Mic = MicState.Ready, Mode = RecognitionMode.Command };
-    private static readonly BarFacts Facts = new() { AppName = "Voice control" };
+    private static readonly BarFacts Facts = new() { AppName = "Cue" };
     private static readonly Did Done = new(T0, 1, DidKind.Done, "Clicked Send in Mail");
 
     private static string Title(BarState s, BarFacts f) => BarTable.Look(s, f).Title;
@@ -293,10 +293,10 @@ public class BarTableTests
     public void Another_start_forgets_everything_but_the_app()
     {
         var memory = new BarMemory();
-        memory.Change(f => f with { AppName = "Voice control", TalkKey = "Right Ctrl" });
+        memory.Change(f => f with { AppName = "Cue", TalkKey = "Right Ctrl" });
         foreach (var fact in (BarFact[])[Done, new InFront(T0, "Mail"), new NumbersAre(T0, NumbersShown.Grid), new CameraIs(T0, true, true, true, false), new ListensOnce(T0, true)]) memory.Apply(fact, T0);
         memory.Restart();
-        Assert.Equal(new BarFacts { AppName = "Voice control", TalkKey = "Right Ctrl", Lines = memory.Now.Lines, Camera = memory.Now.Camera }, memory.Now);
+        Assert.Equal(new BarFacts { AppName = "Cue", TalkKey = "Right Ctrl", Lines = memory.Now.Lines, Camera = memory.Now.Camera }, memory.Now);
         // The camera closes a moment after the engine's end, and says so itself.
         Assert.True(memory.Now.Camera!.IsOn);
     }

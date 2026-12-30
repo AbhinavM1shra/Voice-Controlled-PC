@@ -1,8 +1,11 @@
-# VC-PC: control a Windows PC by voice
+# Cue: control a Windows PC by voice
 
 You speak; it runs commands ("open calculator", "click Send", "select all and make it bold") or
 types what you said, with punctuation, lists and numbers formatted. Everything runs on this PC.
 Microphone audio is never written to disk.
+
+The app is called **Cue** since 30 December 2026. Before that it was "Voice control": older reports in `docs/`, the notes and the
+pictures in `design/` still say so, and "quit voice control" is still what you say to end it.
 
 ## Run it
 

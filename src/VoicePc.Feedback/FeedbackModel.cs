@@ -339,7 +339,7 @@ public sealed class FeedbackModel
             MicrophoneState.AccessDenied => ("No access to the microphone", status.Detail),
             MicrophoneState.NoDevice => ("No microphone found", status.Detail),
             // A stop with a reason other than the end of a replayed file is a failure (the router reports its errors this way).
-            MicrophoneState.Stopped when status.Detail is { Length: > 0 } d && d != "End of file" => ("Voice control stopped", d),
+            MicrophoneState.Stopped when status.Detail is { Length: > 0 } d && d != "End of file" => ("Cue stopped", d),
             _ => ((string?)null, (string?)null),
         };
         if (problem is not null && problem != before)

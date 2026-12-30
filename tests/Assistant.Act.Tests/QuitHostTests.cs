@@ -14,13 +14,13 @@ public class QuitHostTests
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
 
     private static Intent Quit(double confidence = 0.9) =>
-        Intents.Command(IntentAction.CloseWindow, confidence: confidence, args: new JsonObject { ["app"] = "Voice control", [SafetyGate.QuitHostArg] = true }) with { Target = null };
+        Intents.Command(IntentAction.CloseWindow, confidence: confidence, args: new JsonObject { ["app"] = "Cue", [SafetyGate.QuitHostArg] = true }) with { Target = null };
 
     private static (FakePlatform Fake, TestExecutor Executor, List<string> Asked) Ours(bool canQuit = true)
     {
         var fake = new FakePlatform();
         var asked = new List<string>();
-        var platform = fake.Platform with { Host = new HostProgram("Voice control", () => { }) { Quit = canQuit ? () => asked.Add("quit") : null } };
+        var platform = fake.Platform with { Host = new HostProgram("Cue", () => { }) { Quit = canQuit ? () => asked.Add("quit") : null } };
         return (fake, new TestExecutor(HandlerSet.Create(platform)), asked);
     }
 
@@ -34,7 +34,7 @@ public class QuitHostTests
         using var _ = executor;
         var question = await executor.Executor.Run(Quit(confidence)).WaitAsync(Wait);
         Assert.Equal((ActionStatus.NeedsConfirm, SayKeys.ConfirmAsk), (question.Status, question.Say!.Key));
-        Assert.Equal((GateReasons.QuitHost, "Voice control"), (question.Say.Args["reason"]!.ToString(), question.Say.Args["name"]!.ToString()));
+        Assert.Equal((GateReasons.QuitHost, "Cue"), (question.Say.Args["reason"]!.ToString(), question.Say.Args["name"]!.ToString()));
         Assert.Empty(asked);
         // Another window has come in front meanwhile: that is not what was asked about.
         fake.Windows.ForegroundHandle = 0;

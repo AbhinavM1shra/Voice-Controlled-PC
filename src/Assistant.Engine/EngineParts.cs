@@ -56,7 +56,7 @@ internal sealed class EngineParts
         // 20 Dec 2026: the user's own words, learnt from corrections or added with "vocabulary".
         files ??= new UserFiles(UserFile.DefaultFolder);
         var ownWords = files.Words;
-        data = data with { Formatting = data.Formatting with { User = ownWords }, Config = data.Config with { AppAliases = files.Apps.With(data.Config.AppAliases) } };
+        data = data with { Formatting = data.Formatting with { User = ownWords }, Config = data.Config with { AppAliases = apps.WithOtherNames(files.Apps.With(data.Config.AppAliases)) } };
         if (ownWords.Problem is { } ownWordsProblem) print($"  Vocabulary: {ownWordsProblem}");
         return data;
     }
@@ -277,7 +277,7 @@ internal sealed class EngineParts
             if (engine.Host.Overlay is { } drawn) vision.Colors = () => engine.Host.Bar is not { HasFailed: true } && drawn() is { } look ? new Assistant.Vision.LaneColors(look.Line, look.Halo, look.OnLine) : null;
         }
         started.Add("listen once", listenOnce);
-        // His close button is "Close voice control". What that ends is the host's to say.
+        // His close button is "Close Cue". What that ends is the host's to say.
         Func<global::VoicePc.RecognitionMode, IReadOnlyList<global::VoicePc.Feedback.HelpSection>> help = mode => BarHelp.Sections(data.Commands, mode, !data.Config.Dictation.IsOff, options.Dictation?.StartsInTextBoxes, camera: vision is not null && options.Gesture.Camera, points: vision is not null && options.Gesture.Head);
         // The program's own bar, when it has one (stage 6 of the new UI).
         var bar = started.Add<IBarKeeper?>("bar", feed is null ? null : engine.Host.Bar is { } hostBar ? new HostBarKeeper(feed, engine, hostBar, new HostBarButtons
@@ -501,7 +501,7 @@ internal sealed class EngineParts
     internal static EngineProblem? MicrophoneProblem(CaptureStatus status) => status switch
     {
         { State: MicrophoneState.NoDevice or MicrophoneState.AccessDenied or MicrophoneState.Reconnecting } => new EngineProblem(EngineProblemKind.NoMicrophone, status.Detail ?? "The microphone gives no sound."),
-        // His bar says "Voice control stopped" for the same: his part has ended with an error, and does not start again by itself.
+        // His bar says "Cue stopped" for the same: his part has ended with an error, and does not start again by itself.
         { State: MicrophoneState.Stopped, Detail: { Length: > 0 } why and not "End of file" } => new EngineProblem(EngineProblemKind.Stopped, $"It no longer listens. {why}"),
         _ => null,
     };

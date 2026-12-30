@@ -331,7 +331,7 @@ public sealed partial class VisionLane : IAsyncDisposable
 
     private static bool IsSame(IReadOnlySet<string>? one, IReadOnlySet<string>? other) => one is null || other is null ? one == other : one.SetEquals(other);
 
-    /// <summary>What the rest of voice control does, for the log: without it nobody can tell afterwards why nothing happened. Set by the engine.</summary>
+    /// <summary>What the rest of Cue does, for the log: without it nobody can tell afterwards why nothing happened. Set by the engine.</summary>
     public Func<LaneSurroundings>? Around { get; set; }
 
     /// <summary>Something of <see cref="Around"/> is another one now. Not on a thread that must not wait: it writes to the log.</summary>

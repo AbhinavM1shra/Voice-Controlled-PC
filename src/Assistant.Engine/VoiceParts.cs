@@ -669,7 +669,7 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     };
 
     /// <summary>
-    /// Never throws: a full disk, or another program that has the file open, must not stop voice control. The file is open only
+    /// Never throws: a full disk, or another program that has the file open, must not stop Cue. The file is open only
     /// while a line is written, so that the app and the console can both write.
     /// </summary>
     public void Write(JsonObject entry)

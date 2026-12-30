@@ -106,7 +106,7 @@ public class LiveAppTests
         }, settings: SettingsFile.Open(file));
     }
 
-    /// <summary>"Close this window" is a yes, and then Windows' own message to close it; "open voice control" brings it back.</summary>
+    /// <summary>"Close this window" is a yes, and then Windows' own message to close it; "open Cue" brings it back.</summary>
     [Fact]
     public void By_voice_it_is_hidden_and_shown_again() => Live((app, voice, _, ended) =>
     {

@@ -1075,7 +1075,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
 
     private bool _givesNothing;
 
-    /// <summary>With a new start of voice control the first picture can take a while. The tests don't wait so long.</summary>
+    /// <summary>With a new start of Cue the first picture can take a while. The tests don't wait so long.</summary>
     internal static TimeSpan LongestCamera { get; set; } = TimeSpan.FromSeconds(25);
 
     private async Task WaitForCameraAsync()
@@ -1198,7 +1198,7 @@ internal sealed partial class RealSetUp : SetUpViewModel, IPractises
                 if (heard.Kind == HeardKind.Types) 
                 {
                     (_tidied, _says) = (Tidy(heard.Text, heard.What), "");
-                    // Else voice control types it itself, into the box that has the keyboard.
+                    // Else Cue types it itself, into the box that has the keyboard.
                     if (!_voice.Acts) _text = heard.What;
                 }
                 // Then only the box itself makes it type.

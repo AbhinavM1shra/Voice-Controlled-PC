@@ -147,7 +147,7 @@ public class MainWindowTests
     [InlineData("4.9", "Where they’re kept|Features")]
     [InlineData("Sounds.", "Sounds|General")]
     [InlineData("Talk, key?", "Talk key|General")]
-    [InlineData("remove voice", "Remove Voice control|Updates")]
+    [InlineData("remove cue", "Remove Cue|Updates")]
     public void Search_finds_a_setting_by_its_title_and_small_text(string text, string expected) => Wpf.Run(() =>
     {
         using var stage = new Stage(new MainView(), 1280, 800);
@@ -180,13 +180,13 @@ public class MainWindowTests
         // The smallest window, where the last rows of a page are far below its edge.
         using var stage = new Stage(new MainView(), 960, 640);
         var view = (MainView)stage.View;
-        view.Shell.SearchText = "remove voice";
+        view.Shell.SearchText = "remove cue";
         view.Open(view.Shell.Results[0]);
         Stage.Wait();
         view.UpdateLayout();
         Assert.Equal("settings/10-updates", view.Shell.Current.Screen);
         Assert.Equal("", view.Shell.SearchText);
-        var row = Look.All<SettingsRow>(view).Single(r => r.Title == "Remove Voice control");
+        var row = Look.All<SettingsRow>(view).Single(r => r.Title == "Remove Cue");
         var scroller = Look.All<ScrollViewer>(view).First(s => s.Name == "Scroller");
         Assert.True(scroller.VerticalOffset > 0);
         var at = Look.Bounds(row, view);
@@ -289,7 +289,10 @@ public class MainWindowTests
     {
         var files = ((string[])["Assistant.App", "Assistant.Bar"]).SelectMany(p => Directory.EnumerateFiles(Path.Combine(Repo.Root, "src", p), "*.*", SearchOption.AllDirectories))
             .Where(f => Regex.IsMatch(f, @"\.(cs|xaml)$") && !f.Contains(@"\obj\") && !f.Contains(@"\bin\"));
-        Assert.Equal(["AppInfo.cs"], files.Where(f => File.ReadAllText(f).Contains("Voice control", StringComparison.Ordinal)).Select(Path.GetFileName));
+        // In comments it may be written, and in the help for developers (Options.cs). Not the old one.
+        var words = files.ToDictionary(f => f, f => string.Join('\n', File.ReadAllLines(f).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))));
+        Assert.Equal(["AppInfo.cs", "Options.cs"], words.Where(f => Regex.IsMatch(f.Value, @"\bCue\b")).Select(f => Path.GetFileName(f.Key)).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(words, f => f.Value.Contains("Voice control", StringComparison.OrdinalIgnoreCase));
     }
 
     private static void InWindow(Action<MainWindow, MainView> check)

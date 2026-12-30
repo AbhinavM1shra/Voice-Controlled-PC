@@ -6,7 +6,7 @@ using Assistant.App.Engine;
 
 namespace Assistant.App.ViewModels;
 
-/// <summary>How voice control is doing, in words, for everything that shows it. It changes on the window's own thread.</summary>
+/// <summary>How Cue is doing, in words, for everything that shows it. It changes on the window's own thread.</summary>
 internal sealed class VoiceViewModel : Observable
 {
     private readonly IVoice _voice;

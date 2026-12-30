@@ -85,7 +85,7 @@ public sealed class PasswordField : Control
 }
 
 /// <summary>
-/// The box of a password that the user wants to see. For screen readers and for our own voice control it is still a password box: what
+/// The box of a password that the user wants to see. For screen readers and for Cue itself it is still a password box: what
 /// is in it is not read out, not dictated into, and not kept in Activity.
 /// </summary>
 public sealed class ShownPassword : TextBox

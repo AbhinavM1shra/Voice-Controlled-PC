@@ -50,11 +50,29 @@ public sealed class AppIndex
     public long ScanMs { get; private set; }
 
     /// <summary>
+    /// What else means the program all this runs in, after "open" and "switch to". The speech model writes "Q" or "queue" for "Cue" (30 Dec 2026: in 14 of 15
+    /// recordings of three computer voices), and "voice control" is what it was called before.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> OtherNames = new(StringComparer.OrdinalIgnoreCase) { ["Cue"] = ["q", "queue", "voice control"] };
+
+    /// <summary>The name of the program all this runs in, when it has a window (<see cref="With"/>).</summary>
+    private string? Program { get; init; }
+
+    /// <summary>The nicknames of apps, with ours. The user's own, and an app that is really called that, come first.</summary>
+    public IReadOnlyDictionary<string, string> WithOtherNames(IReadOnlyDictionary<string, string> aliases)
+    {
+        if (Program is not { } name || !OtherNames.TryGetValue(name, out var others)) return aliases;
+        var all = new Dictionary<string, string>(aliases);
+        foreach (var other in others.Where(o => Apps.Find(o) is null)) all.TryAdd(other, name);
+        return all;
+    }
+
+    /// <summary>
     /// The same with the program all this runs in, which may not be in the Start menu: "open &lt;name&gt;" then asks it to show its
     /// window. Its name comes before any other app's.
     /// </summary>
     public AppIndex With(HostProgram program) => new([program.Name, .. Spoken], [program.Name, .. DisplayNames],
-        [new InstalledApp(program.Name, HostProgram.Shortcut, [TextNorm.Simplify(program.Name)]), .. Apps.All]) { ScanMs = ScanMs };
+        [new InstalledApp(program.Name, HostProgram.Shortcut, [TextNorm.Simplify(program.Name)]), .. Apps.All]) { ScanMs = ScanMs, Program = program.Name };
 
     /// <summary>Reads the Start menu and the Apps folder now (a few hundred ms).</summary>
     public static AppIndex Scan()

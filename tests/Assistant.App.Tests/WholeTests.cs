@@ -155,7 +155,7 @@ public partial class WholeTests
     }
 
     /// <summary>
-    /// The windows and view models know voice control only as IVoice, so that they can't wait for the engine by accident. The
+    /// The windows and view models know Cue only as IVoice, so that they can't wait for the engine by accident. The
     /// reader and the user's words are parts of the same place.
     /// </summary>
     [Fact]

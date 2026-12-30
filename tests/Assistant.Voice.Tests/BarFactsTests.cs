@@ -260,29 +260,29 @@ public class BarFactsTests
     [Fact]
     public async Task Quitting_says_what_goes_off()
     {
-        var quit = Make(IntentAction.CloseWindow, new JsonObject { ["app"] = "Voice control", [Assistant.Act.Safety.SafetyGate.QuitHostArg] = true });
-        var say = new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["reason"] = Assistant.Act.Safety.GateReasons.QuitHost, ["name"] = "Voice control" });
+        var quit = Make(IntentAction.CloseWindow, new JsonObject { ["app"] = "Cue", [Assistant.Act.Safety.SafetyGate.QuitHostArg] = true });
+        var say = new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["reason"] = Assistant.Act.Safety.GateReasons.QuitHost, ["name"] = "Cue" });
         var rig = new Rig(intent => Result(intent, ActionStatus.NeedsConfirm, say: say));
         rig.Feed.ThumbsUpAnswers = VoiceSession.ThumbsUpAnswers;
         rig.Feed.Front("Word");
         await rig.Bus.Publish(quit);
         var asks = Assert.Single(rig.Got.OfType<Asks>());
-        Assert.Equal((AskWhy.Quit, "Quit Voice control", true), (asks.Why, asks.Does, asks.NeedsVoice));
-        Assert.Equal("Quit Voice control? The microphone and camera go off. Say yes or no.", Assert.Single(rig.Got.OfType<VoicePc.Execution.UserNotice>()).Text);
-        Assert.Equal((DidKind.Declined, "Voice control stays on"), Short(Of(quit, ActionStatus.Dropped, say: new SayMessage(SayKeys.ConfirmRejected, []))));
-        Assert.Equal("Quit Voice control", Of(quit, ActionStatus.Done)!.Words);
+        Assert.Equal((AskWhy.Quit, "Quit Cue", true), (asks.Why, asks.Does, asks.NeedsVoice));
+        Assert.Equal("Quit Cue? The microphone and camera go off. Say yes or no.", Assert.Single(rig.Got.OfType<VoicePc.Execution.UserNotice>()).Text);
+        Assert.Equal((DidKind.Declined, "Cue stays on"), Short(Of(quit, ActionStatus.Dropped, say: new SayMessage(SayKeys.ConfirmRejected, []))));
+        Assert.Equal("Quit Cue", Of(quit, ActionStatus.Done)!.Words);
     }
 
-    /// <summary>28 Dec 2026: "Closed Voice control", said the bar, and it was still there and listening. Only the window had gone.</summary>
+    /// <summary>28 Dec 2026: "Closed Cue", said the bar, and it was still there and listening. Only the window had gone.</summary>
     [Theory]
-    [InlineData("Voice control", "", "Closed the window. Voice control is still on")]
+    [InlineData("Cue", "", "Closed the window. Cue is still on")]
     [InlineData("Notepad", "Notepad", "Closed Notepad")]
     public async Task Closing_our_own_window_says_that_we_are_still_on(string front, string asked, string did)
     {
         var closed = new SayMessage(SayKeys.WindowClosed, new JsonObject { ["app"] = front });
         var asks = new SayMessage(SayKeys.ConfirmAsk, new JsonObject { ["reason"] = Assistant.Act.Safety.GateReasons.CloseWindow });
         var rig = new Rig(intent => intent.IntentId == 1 ? Result(intent, ActionStatus.NeedsConfirm, say: asks) : Result(intent, ActionStatus.Done, say: closed));
-        rig.Feed.OurName = "Voice control";
+        rig.Feed.OurName = "Cue";
         rig.Feed.Front(front);
         await rig.Bus.Publish(Make(IntentAction.CloseWindow, id: 1));
         await rig.Bus.Publish(Make(IntentAction.CloseWindow, id: 2));

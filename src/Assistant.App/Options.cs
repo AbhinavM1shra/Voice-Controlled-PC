@@ -26,7 +26,7 @@ namespace Assistant.App;
 internal sealed record Options(Screen? Screen = null, string? Pictures = null, string? Only = null, int Percent = 100, bool Pretend = false, bool NoAct = false, bool NoModelServer = false, string? Settings = null, string? UserFolder = null, bool SkipSetUp = false, bool InBackground = false, bool Beside = false, string? ModelsFrom = null, string? UpdatesFrom = null, string? Play = null, bool PlayRound = false, bool PlayNew = false, string? OnlyIn = null, string? Error = null)
 {
     public const string Help = """
-        Assistant.App                              the app: voice control and its main window
+        Assistant.App                              the app: Cue and its main window
                       --no-act                     it shows what it would do, and does nothing
                       --no-slm-start               don't start the model server for longer requests
                       --skip-set-up                don't open set-up by itself
@@ -36,7 +36,7 @@ internal sealed record Options(Screen? Screen = null, string? Pictures = null, s
                       --in-background              no window, only the icon near the clock
                       --settings <file>            keep the settings in this file
                       --user-folder <folder>       keep the settings, words and all other files of the user in this folder
-        Assistant.App --pretend                    the main window with pretend data, without voice control
+        Assistant.App --pretend                    the main window with pretend data, without Cue
         Assistant.App --screen settings/04-general one screen, by its file name in design/ui-v8
         Assistant.App --screens <folder>           pictures of every screen, light and dark, next to the design
                       --scale 150                  with --screens: at 150%

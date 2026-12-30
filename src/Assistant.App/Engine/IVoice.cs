@@ -2,7 +2,7 @@ using Assistant.Bar;
 
 namespace Assistant.App.Engine;
 
-/// <summary>How voice control is doing.</summary>
+/// <summary>How Cue is doing.</summary>
 internal enum VoiceState
 {
     Starting,
@@ -35,7 +35,7 @@ internal enum VoiceState
 /// <param name="WentBack">The last time it did not start with a new setting. Another one each time that happens.</param>
 internal sealed record VoiceNow(VoiceState State, string TalkKey, string Words = "", bool IsPaused = false, bool IsBarShown = false, bool HandsFree = false, bool IsRestarting = false, WentBack? WentBack = null, bool IsCameraShown = false, bool HasBarFailed = false)
 {
-    /// <summary>The camera is on. Null: there is none to turn on now, because face and hands are off, or voice control isn't running.</summary>
+    /// <summary>The camera is on. Null: there is none to turn on now, because face and hands are off, or Cue isn't running.</summary>
     public bool? Camera { get; init; }
 
     /// <summary>The engine has started, so that it can be paused and its bar shown or hidden.</summary>
@@ -252,7 +252,7 @@ internal sealed record SayGroup(string Title, IReadOnlyList<SayItem> Items);
 internal sealed record SayItem(string Words, string Note);
 
 /// <summary>
-/// All that the windows know about voice control and can do with it. <see cref="RealVoice"/> is the engine; the pretend one
+/// All that the windows know about Cue and can do with it. <see cref="RealVoice"/> is the engine; the pretend one
 /// (<see cref="Pretend.PretendVoice"/>) is for --pretend, the pictures and the tests. Everything here returns at once: the
 /// engine reads our own windows, so a window that waits for it can freeze both.
 /// </summary>
@@ -282,7 +282,7 @@ internal interface IVoice
 
     /// <summary>
     /// Uses each part once and says which of them answer, within half a minute. When one doesn't, the engine starts again, as after
-    /// sleep. Null: voice control does not run.
+    /// sleep. Null: Cue does not run.
     /// </summary>
     Task<CheckResult?> CheckAsync();
 
@@ -380,7 +380,7 @@ internal interface IVoice
 
     /// <summary>
     /// The pages of set-up go through face and hands now: nothing is measured by itself, the pointer stays where it is, and gestures do nothing but come to
-    /// <see cref="IPractises.OnGesture"/>. It holds over a new start of voice control, which turning the camera on needs.
+    /// <see cref="IPractises.OnGesture"/>. It holds over a new start of Cue, which turning the camera on needs.
     /// </summary>
     /// <param name="points">When it ends: the head moves the pointer from now on, also when "pointer off" was said before.</param>
     void GuideFace(bool on, bool points = false);
@@ -391,7 +391,7 @@ internal interface IVoice
 
     /// <summary>
     /// Listens to how loud the microphone is, for up to 5 seconds. What is said meanwhile is not recorded, and nothing is done
-    /// with it. Null: voice control does not run.
+    /// with it. Null: Cue does not run.
     /// </summary>
     Task<MicrophoneHears?> TestMicrophoneAsync();
 
