@@ -60,6 +60,8 @@ public sealed class DictationEngine(UnderstandConfig config, FormattingRules? fo
             if (!mode.FullStop && said.EndsWith('.') && !said.EndsWith("..", StringComparison.Ordinal)) said = said[..^1];
             if (!mode.Capital) said = DictationMode.Uncapitalise(said);
         }
+        // Before spoken punctuation as well: "type bbc dot com" and a spoken "full stop" keep theirs.
+        if (ShortField.Of(screen.FocusedField) is { } brief) said = brief.Fit(said);
         // "comma" -> ",": after cleaning, so cleaning still only deletes; "type comma" types the word.
         var text = escape is null ? SpokenPunctuation.Apply(said) : said;
         text = text.Replace(Literal.ToString(), "", StringComparison.Ordinal);

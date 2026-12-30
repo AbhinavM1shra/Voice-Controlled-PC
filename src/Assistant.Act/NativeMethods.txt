@@ -28,3 +28,4 @@ GetWindowRect
 GetGUIThreadInfo
 MapVirtualKey
 EnumChildWindows
+LockWorkStation

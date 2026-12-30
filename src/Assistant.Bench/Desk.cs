@@ -106,6 +106,9 @@ public sealed class Desk : IDisposable
         var exe = new[] { @"C:\Program Files\Google\Chrome\Application\chrome.exe", @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" }.FirstOrDefault(File.Exists)
             ?? throw new InvalidOperationException("Chrome is not installed");
         var profile = Path.Combine(Path.GetDirectoryName(ScratchPath)!, "desktop-bench-chrome");
+        // The Chrome of the case before holds its profile for a while after its window has gone, and a second one ends at once.
+        var held = Path.Combine(profile, "lockfile");
+        for (var i = 0; i < 60 && File.Exists(held); i++) await Task.Delay(250);
         Process.Start(new ProcessStartInfo(exe) { ArgumentList = { $"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--new-window", "about:blank" }, UseShellExecute = false })?.Dispose();
         return await WaitForAsync(() => BenchWindows("chrome").FirstOrDefault(), "Chrome");
     }

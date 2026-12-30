@@ -62,6 +62,23 @@ public class HotwordRecheckTests
         Assert.Equal(TimeSpan.FromMilliseconds(100), result.DecodeTime);
     }
 
+    private static RecognitionResult Said(string text, float prob = 0.9f) =>
+        Result(text, [.. text.Split(' ').Select(w => T("▁" + w, prob))]);
+
+    [Theory]
+    [InlineData("Click click click click click. Click File.", "Click File.", "Click File.")]
+    [InlineData("Open Calculator Open Calculator", "open calculator", "open calculator")]
+    [InlineData("Switch to switch to Spotify. Switch to Notepad", "Switch to Notepad", "Switch to Notepad")]
+    [InlineData("Scroll down. Scroll down.", "scroll down scroll down", "Scroll down. Scroll down.")] // said twice
+    [InlineData("No, no.", "", "No, no.")]                                                             // nothing to go by
+    [InlineData("Open Notepad.", "Open.", "Open Notepad.")]                                            // no repeat: sure enough, not decoded again
+    public void Words_repeated_only_with_hotwords_were_not_said(string boosted, string plain, string expected)
+    {
+        using var recheck = new HotwordRecheck(new FakeRecognizer(Said(boosted), plain.Length == 0 ? Result("") : Said(plain)), recheckBelow: 0.85);
+
+        Assert.Equal(expected, recheck.Recognize(new float[16000], Hot).Text);
+    }
+
     [Fact]
     public void Other_words_without_hotwords_leave_the_boosted_result_as_it_is()
     {
@@ -103,13 +120,28 @@ public class HotwordRecheckTests
     [Fact]
     public void Long_dictation_is_decoded_once()
     {
-        var tokens = Enumerable.Range(0, 7).Select(_ => T("▁word", 0.5f)).ToArray();
-        var inner = new FakeRecognizer(Result(" word word word word word word word", tokens), PlainCloseApp);
+        const string Words = " we could meet on friday after lunch and go over the numbers together";
+        var tokens = Words.Trim().Split(' ').Select(w => T("▁" + w, 0.5f)).ToArray();
+        Assert.Equal(13, tokens.Length);
+        var inner = new FakeRecognizer(Result(Words, tokens), PlainCloseApp);
         using var recheck = new HotwordRecheck(inner, 0.85);
 
         recheck.Recognize(new float[16000], Hot);
 
         Assert.Equal(1, inner.Decodes);
+    }
+
+    [Fact]
+    public void A_command_of_ten_words_gets_its_second_decode()
+    {
+        RecognitionResult Ten(float last) => Result(" open a new tab and search for some music", [.. "open a new tab and search for some music now".Split(' ').Select((w, i) => T("▁" + w, i == 9 ? last : 0.95f))]);
+        var inner = new FakeRecognizer(Ten(0.2f), Ten(0.9f));
+        using var recheck = new HotwordRecheck(inner, 0.85);
+
+        var result = recheck.Recognize(new float[16000], Hot);
+
+        Assert.Equal(2, inner.Decodes);
+        Assert.Equal(0.9, Confidences(result)[^1]!.Value, 2);
     }
 
     [Fact]

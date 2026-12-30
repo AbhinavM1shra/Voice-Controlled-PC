@@ -66,6 +66,16 @@ public class PageItemsTests
     }
 
     /// <summary>Google's own answer fills the screen, and what it found stands below (29 Dec 2026). Wikipedia's list of results is one.</summary>
+    /// <summary>30 Dec 2026: "open the first one" pressed "Increase Font Size" in Word.</summary>
+    [Fact]
+    public void The_buttons_of_a_program_are_no_things_of_a_page()
+    {
+        var word = PlainWordsTests.Places["word"];
+        Assert.Contains(word.Controls, c => c.Name == "Increase Font Size");
+        Assert.Null(PageItems.Nth(word, 1));
+        Assert.NotNull(PageItems.Nth(word with { FocusedApp = PlainWordsTests.Places["page"].FocusedApp }, 1));
+    }
+
     [Fact]
     public void A_link_in_the_answer_of_a_search_engine_is_no_result()
     {

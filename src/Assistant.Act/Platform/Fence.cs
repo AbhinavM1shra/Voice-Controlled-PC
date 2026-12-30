@@ -176,6 +176,7 @@ public sealed class Fence(string program, IWindowManager windows)
         public bool Click(int x, int y) => Passes(x, y) && pointer.Click(x, y);
         public bool Click(int x, int y, string button, int clicks) => Passes(x, y) && pointer.Click(x, y, button, clicks);
         public bool Wheel(int x, int y, int notches) => Passes(x, y) && pointer.Wheel(x, y, notches);
+        public bool Turn(int x, int y, int notches) => Passes(x, y) && pointer.Turn(x, y, notches);
         public bool CtrlWheel(int x, int y, int notches) => Passes(x, y) && pointer.CtrlWheel(x, y, notches);
         public bool Down(int x, int y, string button) => Passes(x, y) && pointer.Down(x, y, button);
         public bool MoveTo(int x, int y) => Passes(x, y) && pointer.MoveTo(x, y);

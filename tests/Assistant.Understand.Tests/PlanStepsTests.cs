@@ -72,6 +72,7 @@ public class PlanStepsTests
     {
         Config = Run.Data.Config with
         {
+            MaxChainedCommands = 1, // these are about the model's plans, and the app reads such sentences without it since 29 Dec 2026
             Slm = Run.Data.Config.Slm with { GoalAgent = false, GoalLaneSecondLook = false, Planner = PlannerVersion.V1, PlanCache = false },
             Act = (act ?? (a => a))(Run.Data.Config.Act with { OneStepSearch = true }), // off in Run.Data
         },

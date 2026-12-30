@@ -197,7 +197,7 @@ public class Phase4Tests
         // was dropped: Chrome came to the front, "done", and nothing else happened.
         var hold = new TaskCompletionSource();
         var assist = new Answers([Call("open_app", """{"app":"chrome"}"""), Call("go_to_website", """{"address":"weather in bangalore"}""")]) { Hold = hold };
-        var (run, first) = await Say(assist, "bring up chrome for me and look up the weather in bangalore | 0.95", FakeApp.Chrome);
+        var (run, first) = await Say(assist, "bring up chrome for me and look up the weather in bangalore | 0.95", FakeApp.Chrome, Run.WholeSentences);
         Assert.True(first.Args["slm_early_start"]!.GetValue<bool>());
         hold.SetResult();
 
@@ -415,8 +415,8 @@ public class AskedForTests
     };
 
     [Theory]
-    [InlineData("turn on night light", 2)]   // a state asked for: the rest is planned on the open page
-    [InlineData("open night light settings", 1)] // only the page asked for: done
+    [InlineData("get the night light turned on here", 2)] // a state asked for: the rest is planned on the open page
+    [InlineData("where do i find the night light settings", 1)] // only the page asked for: done
     public async Task A_plan_that_only_opened_the_page_for_a_state_plans_the_rest(string words, int calls)
     {
         var assist = new Answers([SlmTools.Call("open", JsonValue.Create("""{"target":"night light"}"""))], []);
@@ -454,7 +454,7 @@ public class MenuFollowUpTests
 
     [Theory]
     [InlineData("hide the status bar in this app", 2)] // a menu opened for a part of the window: what is left is planned
-    [InlineData("go ahead and hit send now", 1)]        // an ordinary click: done
+    [InlineData("please send this on its way", 1)]      // an ordinary click: done
     public async Task A_menu_opened_for_a_part_of_the_window_is_followed_up(string words, int calls)
     {
         var assist = new Answers([SlmTools.Call("click", JsonValue.Create("""{"name":"Send"}"""))], []);

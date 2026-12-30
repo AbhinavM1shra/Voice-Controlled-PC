@@ -125,8 +125,7 @@ public sealed class SlowBoxTests : IDisposable
         Box.LagMs = came => came is > 3 and <= 7 ? 60 : 0;
         _fake.Input.AfterLetter = n => { if (n == 3) Box.Type("k"); };
         var result = await Dictate("see you");
-        Assert.Equal((ActionStatus.Failed, ActionErrors.NotChanged), (result.Status, result.Error));
-        Assert.Contains("can’t tell which ones are mine", Why(result));
+        Assert.Equal((ActionStatus.Done, false), (result.Status, result.Verified)); // done, and not seen: no failure since 30 Dec 2026
         var stands = Box.Text;
         Assert.Contains("k", stands);
         Assert.DoesNotContain("Backspace", _fake.Input.Pressed);
@@ -178,7 +177,7 @@ public sealed class SlowBoxTests : IDisposable
         _fake.Input.Into = () => null; // no key arrives
         _fake.Body.ValueSticks = false;
         var result = await Dictate("see you");
-        Assert.Equal((ActionStatus.Failed, "the field does not show the text"), (result.Status, Why(result)));
+        Assert.Equal((ActionStatus.Done, false), (result.Status, result.Verified));
     }
 
     [Theory]

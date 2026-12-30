@@ -52,7 +52,7 @@ public class IntentBusTests
         var handler = new FakeHandler();
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
         using var bus = new IntentBus(t.Executor, new SystemClock());
-        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var asked = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
 
         var question = await bus.Publish(asked).WaitAsync(Wait);
         Assert.Equal(ActionStatus.NeedsConfirm, question.Status);
@@ -76,7 +76,7 @@ public class IntentBusTests
         bus.IntentPublished += intent => { lock (intents) intents.Add(intent.IntentId); };
         bus.ResultPublished += result => { lock (results) results.Add(result); };
         var run = Intents.Command(IntentAction.Invoke, target: Intents.Send);
-        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var asked = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
         var dropped = Intents.NoneKind();
 
         await bus.Publish(run).WaitAsync(Wait);

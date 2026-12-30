@@ -18,6 +18,13 @@ public sealed record VoiceOptions
     public bool HandsFree { get; init; }
     /// <summary>Replay a 16 kHz WAV file instead of the microphone (for tests); exits when it ends.</summary>
     public string? WavPath { get; init; }
+    /// <summary>--wav-held: the replayed file is heard as if the talk key were held from start to end (--wav: hands-free).</summary>
+    public bool WavHoldsKey { get; init; }
+    /// <summary>
+    /// --hear-files (for tests): no microphone; the console's "hold" and "hear" play WAV files into the running app, which is
+    /// otherwise as in use. Whoever touches the mouse or the keyboard ends the test.
+    /// </summary>
+    public bool HearFiles { get; init; }
     public string? TalkKey { get; init; }
     /// <summary>Windows' id of the microphone the user chose; null: Windows' default, which is also used while that one isn't there.</summary>
     public string? MicrophoneId { get; init; }
@@ -134,8 +141,10 @@ public sealed record VoiceOptions
     /// --takeover-px (idea from Opensky, 16 Dec 2026): while an utterance is handled, moving the
     /// physical mouse more than this many pixels, clicking or typing stops it. 0 turns it off.
     /// Opensky's Windows default is 10; raise it for a shaky hand or a drifting joystick.
+    /// 28 Dec 2026: 100, because a brush of the touchpad is more than 10, and moves count only once something is being
+    /// done, not while the words are still being worked out.
     /// </summary>
-    public int TakeoverPixels { get; init; } = 10;
+    public int TakeoverPixels { get; init; } = 100;
     /// <summary>--no-early-decode: decode only once the end-of-speech pause is over (as before 16 Dec 2026).</summary>
     public bool EarlyDecode { get; init; } = true;
 
@@ -156,6 +165,8 @@ public sealed record VoiceOptions
                 "--hands-free" => options with { HandsFree = true },
                 "--wav" => options with { WavPath = Value() },
                 "--speech-model" => options with { SpeechModel = Value() },
+                "--wav-held" => options with { WavPath = Value(), WavHoldsKey = true },
+                "--hear-files" => options with { HearFiles = true },
                 "--talk-key" => options with { TalkKey = Value() },
                 "--no-act" => options with { Act = false },
                 "--log-words" => options with { LogWords = true },
@@ -219,7 +230,7 @@ public sealed record VoiceOptions
 public static class Block4Phrases
 {
     /// <summary>The user's folders, which are on no list of apps: "open the downloads folder" was heard as "download server" (28 Dec 2026).</summary>
-    public static readonly IReadOnlyList<string> Folders = [.. Assistant.Act.Handlers.AppTable.Folders.Where(f => f.Contains(' '))];
+    public static readonly IReadOnlyList<string> Folders = [.. Assistant.Act.Handlers.AppTable.FolderNames.Where(f => f.Contains(' '))];
 
     /// <summary>
     /// The command phrases live in the mode; while dictating also the user's vocabulary (formatting.yaml, 12 Dec 2026)
@@ -292,6 +303,11 @@ public sealed record UtteranceTimes
     /// <summary>Block 3's own decode time (inside end of speech -> transcript, with the end-of-speech pause).</summary>
     public long? DecodeMs { get; set; }
     public int? Hotwords { get; set; }
+    /// <summary>Why the voice gate left the utterance out, or null (28 Dec 2026).</summary>
+    public string? Ignored { get; set; }
+    /// <summary>How loud the speech was and the room before it, dBFS (28 Dec 2026: what the voice gate goes by).</summary>
+    public float? SpeechDbfs { get; set; }
+    public float? NoiseDbfs { get; set; }
     public long? ScreenReadMs { get; set; }
     /// <summary>Controls in the snapshot the utterance was understood against (16 Dec 2026: how much UI Automation found).</summary>
     public int? Controls { get; set; }
@@ -338,6 +354,8 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
             ["end_reason"] = ContractEnum.ToWire(speech.EndReason),
             ["model"] = speech.Model,
             ["hotwords"] = times.Hotwords,
+            ["speech_dbfs"] = times.SpeechDbfs,
+            ["noise_dbfs"] = times.NoiseDbfs,
             ["controls"] = times.Controls,
             ["routes"] = new JsonArray(results.Select(r => (JsonNode)Route(r.Decision, r.Intent)).ToArray()),
             ["actions"] = new JsonArray(actions.Select(a => (JsonNode)new JsonObject
@@ -577,6 +595,11 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         ["control_source"] = intent?.Args[Assistant.Understand.Commands.CommandEngine.ControlSourceArg]?.DeepClone(),
         // 17 Dec 2026: why block 6b gave nothing to run, in one word (timeout, bad_call, not_said, ...). No words.
         ["slm_rejected_kind"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.RejectedKindArg]?.DeepClone(),
+        // 28 Dec 2026, to count what comes of them: asked about because the words were unsure, a web command read without
+        // the model, and how much misheard words sounded like the command they were taken for.
+        ["ask_first"] = intent?.Args[Assistant.Understand.Commands.CommandEngine.AskFirstArg]?.DeepClone(),
+        ["as_said"] = intent?.Args[Assistant.Understand.Assist.SlmEscalation.AsSaidArg]?.DeepClone(),
+        ["sounds_like"] = intent?.Args[UnderstandPipeline.SoundsLikeArg]?.DeepClone(),
         // 21 Dec 2026, chat: a question answered after its plan came to nothing (the old reason), and a hands-free
         // question that was held back (no address word, no recent answer), so the log can tell it from an answer.
         ["chat_from"] = intent?.Args["chat_from"]?.DeepClone(),
@@ -591,6 +614,44 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
         ["kind"] = "longer_requests",
         ["on"] = on,
         ["by"] = by,
+    };
+
+    /// <summary>
+    /// 28 Dec 2026: something said that never became words to act on, as its own line. In the failed session of that
+    /// day 13 of 44 utterances left no trace at all, so nobody could tell why the app had done nothing.
+    /// </summary>
+    /// <param name="why">One of <see cref="NotHeard"/>'s words.</param>
+    /// <param name="detail">Levels and confidences only, no words.</param>
+    /// <param name="times">The utterance's own, for how loud it was; null when there was none.</param>
+    public static JsonObject NotHeardEntry(string why, int? utteranceId, Activation? activation, long? audioMs, string? detail = null, UtteranceTimes? times = null)
+    {
+        var entry = new JsonObject
+        {
+            ["time"] = LogSession.Now(),
+            ["session"] = LogSession.Id,
+            ["kind"] = "not_heard",
+            ["utterance_id"] = utteranceId,
+            ["why"] = why,
+            ["activation"] = activation is { } a ? ContractEnum.ToWire(a) : null,
+            ["audio_ms"] = audioMs,
+            ["speech_dbfs"] = times?.SpeechDbfs,
+            ["noise_dbfs"] = times?.NoiseDbfs,
+        };
+        if (detail is not null) entry["detail"] = detail;
+        return entry;
+    }
+
+    /// <summary>28 Dec 2026: the user moved the mouse, clicked or typed, and what was being done stopped (one line, so the log can count it).</summary>
+    /// <param name="during">"acting": a step was running. "thinking": the words were still being worked out.</param>
+    public static JsonObject TakeoverEntry(int utteranceId, string what, string during, bool planPaused) => new()
+    {
+        ["time"] = LogSession.Now(),
+        ["session"] = LogSession.Id,
+        ["kind"] = "takeover",
+        ["utterance_id"] = utteranceId,
+        ["what"] = what.Replace(' ', '_'),
+        ["during"] = during,
+        ["plan_paused"] = planPaused,
     };
 
     /// <summary>
@@ -647,6 +708,45 @@ public sealed class VoiceLog(string? path, bool logWords) : IDisposable
     }
 
     internal static string Ms(long? ms) => ms is { } v ? v.ToString(CultureInfo.InvariantCulture) + " ms" : "?";
+}
+
+/// <summary>
+/// 28 Dec 2026: what the bar says, and the log records, when something was said
+/// but no words came of it. Before, only the console said so, or nothing did.
+/// </summary>
+public static class NotHeard
+{
+    /// <summary>There was speech, but the recogniser made out no words.</summary>
+    public const string NoWords = "no_words";
+    /// <summary>The hands-free voice gate took it for somebody else's voice, or was not sure enough of the words.</summary>
+    public const string Ignored = "ignored";
+    /// <summary>Another key was pressed with the talk key held: thrown away.</summary>
+    public const string Discarded = "discarded";
+    /// <summary>The talk key was held, and nothing in it sounded like speech.</summary>
+    public const string NoSpeech = "no_speech";
+    /// <summary>Heard while an answer was read aloud.</summary>
+    public const string WhileSpeaking = "while_speaking";
+
+    /// <summary>Shorter presses are taps, and Shift held for a capital letter.</summary>
+    public static readonly TimeSpan ShortestHold = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>How long each line stays on the bar, unless the user speaks first.</summary>
+    public static readonly TimeSpan Hold = TimeSpan.FromSeconds(6);
+
+    /// <summary>The bar's line, or null when there is nothing to tell (a noise in the room while listening hands-free).</summary>
+    /// <param name="ignored">The voice gate's reason, with <see cref="Ignored"/>.</param>
+    public static string? Line(string why, Activation activation, string talkKey, string? ignored = null) => why switch
+    {
+        NoWords when activation == Activation.PushToTalk => "Heard you, but couldn't make out any words. Say it again.",
+        // On this branch not for a voice heard hands-free: other people talk in the room, and the user found such lines on the bar random (28 Dec 2026).
+        // The log has each of them.
+        Ignored when activation != Activation.PushToTalk => null,
+        Ignored when ignored?.StartsWith("unclear", StringComparison.Ordinal) == true => $"Heard something, but not clearly. Say it again, or hold {talkKey} while you speak.",
+        Ignored => $"Heard a voice, but too quiet to be sure it was yours. Speak up, or hold {talkKey} while you speak.",
+        Discarded => "Thrown away, because another key was pressed while you spoke. Say it again.",
+        NoSpeech => $"Heard no speech while you held {talkKey}. Speak closer to the microphone, or a little louder.",
+        _ => null,
+    };
 }
 
 /// <summary>

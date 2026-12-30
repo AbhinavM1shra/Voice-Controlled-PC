@@ -30,6 +30,9 @@ public sealed partial class BarFeed(AppClock clock)
     /// <summary>How long the "answer the app's dialog" hint stays, unless the user speaks first.</summary>
     public static readonly TimeSpan DialogHintHold = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long the time or the battery's level stays: it was asked for, to be read.</summary>
+    public static readonly TimeSpan ReadingHold = TimeSpan.FromSeconds(10);
+
     /// <summary>A command dropped below the ask band (failed.not_caught, practice-run gap 3).</summary>
     public const string NotCaught = "Didn't catch that. Say it again.";
 
@@ -215,6 +218,20 @@ public sealed partial class BarFeed(AppClock clock)
     /// <summary>The user took the mouse or keyboard while a plan ran.</summary>
     public const string PausedByYou = "Your request is paused: you took control. Say “continue” to carry on.";
 
+    /// <summary>
+    /// 28 Dec 2026: a single action, or words still being worked out, that the user stopped by taking over. It read
+    /// "Paused: you took control.", though nothing was left to go on with. Should the words turn out to be a plan,
+    /// that is held and <see cref="PausedByYou"/> follows.
+    /// </summary>
+    /// <param name="what">What <see cref="TakeoverWatch.TookOver"/> says the user did.</param>
+    public static string StoppedByYou(string what) => $"Stopped, because you {what switch
+    {
+        "mouse moved" => "moved the mouse",
+        "mouse clicked" => "clicked",
+        "mouse wheel turned" => "scrolled",
+        _ => "pressed a key",
+    }}. Say it again if you still want it.";
+
     /// <summary>The plan is held, and more was said after it in the same breath: that is not kept.</summary>
     public const string PausedRestNotDone = "Your request is paused. Say “continue” to carry on. What you said after it was not done.";
 
@@ -224,6 +241,9 @@ public sealed partial class BarFeed(AppClock clock)
     /// <summary>What a web search in one step types is an address, and no words to search for.</summary>
     internal static bool IsAddress(string web) => web.Contains('.') && !web.Contains(' ');
 
+    /// <summary>29 Dec 2026: the window is there, and what the plan opened it for is not yet.</summary>
+    public static string StillOpening(string? app) => $"Waiting for {(string.IsNullOrWhiteSpace(app) ? "the window" : Shorten(app))} to finish opening.";
+
     /// <summary>The bar's short wording for a step: "Open Notepad", "Click Send", "Type “hello there”".</summary>
     public static string Title(Intent intent)
     {
@@ -231,6 +251,7 @@ public sealed partial class BarFeed(AppClock clock)
         if (Assistant.Act.Safety.SafetyGate.IsQuitHost(intent)) return $"Quit {Arg(intent, "app")}";
         if (Assistant.Act.Safety.SafetyGate.HostSwitch(intent) is { } turns) return CameraWords.Title(turns);
         if (FormatOrListTitle(intent) is { } own) return own; // their target is just the focused field
+        if (Arg(intent, "says") is { Length: > 0 } says) return Capitalise(says)!; // 28 Dec 2026: "Search YouTube for “cat videos”", "Go to the next tab"
         if (intent.Action == IntentAction.Open && Arg(intent, "web") is { } web)
         {
             // act.one_step_search (23 Dec 2026): "Search “weather in pune”", "Go to github.com".
@@ -400,12 +421,34 @@ public sealed partial class BarFeed(AppClock clock)
             {
                 Emit(new UserNotice(now, NoticeKind.Hint, dialogHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
             }
+            if (Reading(result) is { } reading)
+            {
+                Emit(new UserNotice(now, NoticeKind.Info, reading) { UtteranceId = result.UtteranceId, Duration = result.Action == IntentAction.SystemGet ? ReadingHold : null });
+            }
             if (OverlayHint(result) is { } overlayHint)
             {
                 Emit(new UserNotice(now, NoticeKind.Hint, overlayHint) { UtteranceId = result.UtteranceId, Duration = DialogHintHold });
             }
             StepEnds(result);
         }
+    }
+
+    /// <summary>
+    /// 29 Dec 2026: what was read or set, in words: "The volume is 60%.", "The battery is at 73%, charging.", "It is 7:42 AM." Until then
+    /// the bar said that the volume was read, and not what it was. Null for any other result.
+    /// </summary>
+    public static string? Reading(ActionResult result)
+    {
+        if (result.Status is not (ActionStatus.Done or ActionStatus.Already) || result.Say is not { Key: SayKeys.SystemValue } say || Text(say, "value") is not { Length: > 0 } value) return null;
+        return Text(say, "property") switch
+        {
+            "mute" => value == "on" ? "The sound is off." : "The sound is on.",
+            "dark_mode" => $"Dark mode is {value}.",
+            "battery" => value.Contains('%') ? $"The battery is at {value}." : $"The battery is {value}.",
+            "time" or "date" => $"It is {value}.",
+            "volume" or "brightness" => $"The {Text(say, "property")} is {value}.",
+            _ => null,
+        };
     }
 
     /// <summary>

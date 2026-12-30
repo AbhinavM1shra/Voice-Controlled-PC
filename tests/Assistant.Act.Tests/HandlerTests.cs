@@ -444,6 +444,37 @@ public class HandlerTests
         Assert.Equal("Message body", outcome.StateAfter);
     }
 
+    /// <summary>29 Dec 2026: some boxes on web pages take the cursor only from the mouse, a few throw when they are given it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_box_that_does_not_take_the_cursor_is_clicked(bool throws)
+    {
+        var fake = new FakePlatform();
+        var box = fake.AddControl("Search", "Edit");
+        if (throws) box.OnFocus = () => throw ActException.TargetGone("no");
+        box.Clickable = true;
+        box.OnClick = () => fake.Tree.Focused = box;
+
+        var (outcome, _) = await Run(fake, new FocusHandler(fake.Platform), IntentAction.Focus, new IntentTarget(null, "Search", "Edit", "Outlook"));
+
+        Assert.Equal((ActionStatus.Done, ExecMethod.Mouse), (outcome.Status, outcome.Method));
+        Assert.Equal(["SetFocus", "Click"], box.Calls);
+    }
+
+    [Fact]
+    public async Task Only_a_box_is_clicked_to_get_the_cursor_there()
+    {
+        var fake = new FakePlatform();
+        var folder = fake.AddControl("Sent Items", "TreeItem", "Folder_SentItems");
+        folder.Clickable = true;
+
+        var (outcome, _) = await Run(fake, new FocusHandler(fake.Platform), IntentAction.Focus, SentItems);
+
+        Assert.Equal(ActionErrors.NotChanged, outcome.Error);
+        Assert.Equal(["SetFocus"], folder.Calls);
+    }
+
     // ---- scroll ----------------------------------------------------------------------------
 
     [Fact]
@@ -483,7 +514,7 @@ public class HandlerTests
         var list = fake.AddControl("Message list", "List");
         list.VerticalScrollPercent = 50;
 
-        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform), IntentAction.Scroll, args: new JsonObject { ["direction"] = "up" });
+        var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform), IntentAction.Scroll, args: new JsonObject { ["direction"] = "up", ["amount"] = 1 });
 
         Assert.Equal(["ScrollUp"], list.Calls);
         Assert.Equal(ActionStatus.Done, outcome.Status);
@@ -501,8 +532,8 @@ public class HandlerTests
 
     /// <summary>28 Dec 2026: "scroll down" in the Microsoft Store, where nothing says that it scrolls.</summary>
     [Theory]
-    [InlineData("down", 1, -3)]
-    [InlineData("up", 5, 5)]
+    [InlineData("down", 1, -1)]
+    [InlineData("up", 5, 3)]
     public async Task Scroll_with_nothing_scrollable_turns_the_wheel_over_the_window(string direction, int amount, int notches)
     {
         var fake = new FakePlatform();
@@ -510,7 +541,7 @@ public class HandlerTests
         var (outcome, _) = await Run(fake, new ScrollHandler(fake.Platform with { Pointer = wheel }), IntentAction.Scroll, args: new JsonObject { ["direction"] = direction, ["amount"] = amount });
         Assert.Equal([(500, 400, notches)], wheel.Turned);
         // Nobody knows whether anything moved.
-        Assert.Equal((ActionStatus.Done, ExecMethod.Mouse, (bool?)null), (outcome.Status, outcome.Method, outcome.Verified));
+        Assert.Equal((ActionStatus.Done, ExecMethod.Mouse, (bool?)false), (outcome.Status, outcome.Method, outcome.Verified));
         Assert.Equal(direction, outcome.Say!.Args["direction"]!.GetValue<string>());
     }
 
@@ -978,6 +1009,23 @@ public class HandlerTests
     }
 
     [Fact]
+    public async Task Close_on_the_desktop_closes_nothing()
+    {
+        var fake = new FakePlatform();
+        fake.Windows.Add(5, 500, "explorer", "Program Manager", "Progman");
+        fake.Windows.ForegroundHandle = 5;
+        var desktop = new FakeUiElement { Name = "Program Manager", ControlType = "Pane", WindowHandle = 5, ProcessId = 500 };
+        fake.Tree.Windows[5] = desktop;
+        fake.Screen = fake.Screen with { FocusedApp = new FocusedApp("explorer.exe", "File Explorer", "Program Manager") };
+
+        var (outcome, _) = await Run(fake, new CloseWindowHandler(fake.Platform), IntentAction.CloseWindow);
+
+        Assert.Equal(ActionErrors.TargetGone, outcome.Error);
+        Assert.Empty(fake.Windows.Calls); // no WM_CLOSE: Windows would ask whether to shut down
+        Assert.Empty(desktop.Calls);
+    }
+
+    [Fact]
     public async Task Close_that_leaves_the_window_open_says_still_open()
     {
         var fake = new FakePlatform();
@@ -1101,6 +1149,22 @@ public class HandlerTests
         Assert.Equal(ExecMethod.Keyboard, outcome.Method);
         Assert.True(outcome.Verified);
         Assert.Equal(SayKeys.CopyDone, outcome.Say!.Key);
+    }
+
+    /// <summary>29 Dec 2026: Ctrl+C in a console with nothing selected ends the program that runs in it.</summary>
+    [Theory]
+    [InlineData("WindowsTerminal", "Ctrl+Shift+C")]
+    [InlineData("powershell", "Ctrl+Insert")]
+    [InlineData("notepad", "Ctrl+C")]
+    public async Task Copying_in_a_console_ends_no_program(string process, string keys)
+    {
+        var fake = new FakePlatform();
+        fake.FocusOtherApp(process);
+        fake.Screen = fake.Screen with { FocusedApp = new FocusedApp(process + ".exe", process, process) };
+
+        await Run(fake, new KeysHandler(fake.Platform), IntentAction.Copy);
+
+        Assert.Equal([keys], fake.Input.Pressed);
     }
 
     [Fact]

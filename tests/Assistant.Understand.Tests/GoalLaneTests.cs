@@ -341,6 +341,7 @@ public class GoalLaneTests
     {
         var (_, intent) = await Say(new Fake("none", "goal: it is quiet here\nopen notepad\nkeys win+l"), Goal, On);
         Assert.Equal("locks the PC", intent.Args[SlmEscalation.GoalAskArg]!.GetValue<string>());
+        Assert.True(intent.Args[Commands.CommandEngine.AskFirstArg]!.GetValue<bool>()); // 28 Dec 2026: said outright, not by the number alone
         Assert.InRange(intent.Confidence, 0.60, 0.849);
         Assert.NotNull(intent.Args[SlmEscalation.ReadBackArg]);
     }

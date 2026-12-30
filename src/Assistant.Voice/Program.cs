@@ -31,6 +31,10 @@ const string Usage = """
       --models <dir>     the models folder (default: models/ at the top of the repo)
       --no-act           stop after Part 2: show the intent, do nothing
       --wav <file>       replay a 16 kHz WAV file instead of the microphone, then exit (for tests)
+      --wav-held <file>  the same, heard as if the talk key were held from start to end
+      --hear-files       for tests: the app as in use, but instead of the microphone it hears the files
+                         given here with hold, hear and rest. It ends, with exit code 3, as soon as
+                         somebody touches the mouse or the keyboard
       --log <file>|none  the utterance log (default logs/voice-log.jsonl): ids, routes,
                          confidences, timings and lengths; no words
       --log-words        development only: also write the words heard to that log
@@ -81,7 +85,8 @@ const string Usage = """
       --gesture-window   with a camera mode: a live view of the camera with the hand's points and the
                          gesture read, for testing (in memory only, hidden from screenshots)
       --takeover-px <n>  while what you said is being done, moving the mouse more than n pixels,
-                         clicking or typing stops it (default 10; 0: off)
+                         clicking or typing stops it (default 100; 0: off). While it is still
+                         being worked out, only a click or a key does
       --no-early-decode  decode only after the end-of-speech pause (by default decoding starts during it)
       --speak            read the answers to questions aloud (also chat.speak: true in understand.yaml)
 
@@ -101,6 +106,9 @@ const string Usage = """
       vision            with --gesture: frames a second, ms per model and its device, CPU, the pointer
       vision <command>  with --gesture: a vision command typed as said (vision calibrate, vision dwell on)
       vision bench      with --gesture: each model's time on NPU, GPU and CPU
+      hold <file>       with --hear-files: hear a 16 kHz WAV file with the talk key held ("hear <file>":
+                         without it, for hands-free)
+      rest [seconds]    with --hear-files: wait until nothing is heard, worked out or done any more
     Closing the bar (its X button) quits too.
     """;
 
@@ -163,6 +171,7 @@ if (options.WavPath is null && !turn.Take())
 
 // Set when this console is to end: "quit" typed, the input closed, or the bar's close button.
 var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var exitCode = 0;
 var engine = NewEngine();
 await using var stopAtTheEnd = new StopAtTheEnd(() => engine);
 try
@@ -175,6 +184,7 @@ catch (Exception e) when (engine.Started.Starting == EngineProblemKind.MissingMo
     return 1;
 }
 var parts = engine.Parts;
+EndsWhenTouched();
 SayItListens();
 
 if (options.WavPath is not null)
@@ -226,6 +236,7 @@ while (!quit.Task.IsCompleted)
                     return 1;
                 }
                 parts = engine.Parts;
+                EndsWhenTouched();
                 SayItListens();
                 break;
             case "screen":
@@ -290,6 +301,20 @@ while (!quit.Task.IsCompleted)
                 }
                 else foreach (var visionLine in vision.StatusLines()) engine.Print(visionLine);
                 break;
+            case "hold" or "hear" when options.HearFiles:
+                try
+                {
+                    await UntilQuit(parts.Speech.HearAsync(arg.Trim('"'), holdTalkKey: command == "hold"));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException)
+                {
+                    engine.Print($"  ! {command}: {e.Message}");
+                }
+                break;
+            case "rest" when options.HearFiles:
+                var rest = parts.Session.RestAsync(TimeSpan.FromSeconds(int.TryParse(arg, out var seconds) && seconds > 0 ? seconds : 60));
+                if (await UntilQuit(rest)) engine.Print(await rest);
+                break;
             case "hands-free":
                 engine.SetHandsFree(arg != "off");
                 engine.Print(arg != "off" ? "  (hands-free on)" : $"  (hands-free off: hold {parts.Speech.TalkKeyName})");
@@ -301,7 +326,23 @@ while (!quit.Task.IsCompleted)
     }
 }
 quit.TrySetResult();
-return 0;
+return exitCode;
+
+// --hear-files: the test is over as soon as somebody is at the computer.
+void EndsWhenTouched() => parts.Session.HandsOffEnded += what =>
+{
+    engine.Print($"  (somebody is at the computer, {what}: the test ends)");
+    exitCode = 3;
+    quit.TrySetResult();
+};
+
+// Waits for it, but not beyond the end of this console. False: that came first.
+async Task<bool> UntilQuit(Task work)
+{
+    if (await Task.WhenAny(work, quit.Task) != work) return false;
+    await work; // says what went wrong
+    return true;
+}
 
 VoiceEngine NewEngine()
 {

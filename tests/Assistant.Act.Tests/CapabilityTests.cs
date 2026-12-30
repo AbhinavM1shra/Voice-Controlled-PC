@@ -50,6 +50,45 @@ public class CapabilityTests
 
     private static string Arg(SayMessage? say, string name) => say!.Args[name]!.GetValue<string>();
 
+    // ---- what can only be read (29 Dec 2026) -----------------------------------------------------
+
+    [Theory]
+    [InlineData(73, true, true, "73%, charging")]
+    [InlineData(100, true, false, "100%, plugged in")]
+    [InlineData(11, false, false, "11%, not charging")]
+    [InlineData(null, true, true, "charging")]
+    public async Task The_battery_is_read(int? percent, bool pluggedIn, bool charging, string value)
+    {
+        var fake = new FakePlatform();
+        var battery = new BatteryCapability(() => new BatteryCapability.PowerStatus(percent, pluggedIn, charging));
+
+        var outcome = await Run(new SystemGetHandler(fake.Platform, Registry(battery)), fake, IntentAction.SystemGet, new JsonObject { ["property"] = "battery" });
+
+        Assert.Equal((ActionStatus.Done, SayKeys.SystemValue), (outcome.Status, outcome.Say!.Key));
+        Assert.Equal(("battery", value), (Arg(outcome.Say, "property"), Arg(outcome.Say, "value")));
+    }
+
+    [Fact]
+    public async Task A_pc_without_a_battery_says_that_it_cannot_be_read()
+    {
+        var fake = new FakePlatform();
+        var outcome = await Run(new SystemGetHandler(fake.Platform, Registry(new BatteryCapability(() => null))), fake, IntentAction.SystemGet, new JsonObject { ["property"] = "battery" });
+        Assert.Equal((ActionStatus.Failed, SayKeys.FailedSystem), (outcome.Status, outcome.Say!.Key));
+    }
+
+    [Fact]
+    public async Task What_can_only_be_read_is_never_set()
+    {
+        var clock = new ClockCapability("time", "The time", "what time is it", now => now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), () => new DateTime(2026, 12, 29, 7, 42, 0));
+        var fake = new FakePlatform();
+
+        var read = await Run(new SystemGetHandler(fake.Platform, Registry(clock)), fake, IntentAction.SystemGet, new JsonObject { ["property"] = "time" });
+        var set = await Run(new SystemSetHandler(fake.Platform, Registry(clock)), fake, IntentAction.SystemSet, new JsonObject { ["property"] = "time", ["value"] = "08:00" });
+
+        Assert.Equal("07:42", Arg(read.Say, "value"));
+        Assert.Equal((ActionStatus.Failed, ActionErrors.PatternMissing), (set.Status, set.Error));
+    }
+
     // ---- parsing -----------------------------------------------------------------------------
 
     [Theory]

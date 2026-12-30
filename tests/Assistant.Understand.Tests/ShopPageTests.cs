@@ -101,7 +101,8 @@ public class ShopPageTests
     public async Task A_later_step_asks_too()
     {
         var assist = new Answers([Call("click", """{"name":"Reload"}"""), Call("click", """{"name":"Add to cart"}""")]);
-        var (run, first) = await Say(assist, "reload the page and add this item to my cart | 0.93", Shop(ThreeCarts[0]));
+        var run = new Run(app: FakeApp.Chrome, assist: assist, data: Run.WholeSentences);
+        var first = Assert.Single(await run.Pipeline.ProcessAllAsync(Speech("reload the page and add this item to my cart | 0.93"), Shop(ThreeCarts[0]))).intent!;
         Assert.Equal("c5", first.Target!.ControlId);
         AsksWhichOfThree(Assert.Single((await run.Pipeline.NextStepAsync(Done(first), Shop(ThreeCarts))).Intents));
     }
@@ -130,7 +131,8 @@ public class ShopPageTests
     [InlineData("show me trending games | 0.93", "c21")]
     [InlineData("take me to the library | 0.93", "c22")]
     [InlineData("show me racing smashy | 0.93", "c23")]   // the title of a long name
-    [InlineData("library | 0.93", null)]                   // one word may be said to anybody
+    [InlineData("library | 0.93 | hands_free", null)]      // one word may be said to anybody
+    [InlineData("library | 0.93", "c22")]                  // with the talk key held it is meant (Abhinav, 29 Dec 2026)
     [InlineData("add the next page to my notes | 0.93", null)] // more is asked than that
     [InlineData("the next page is boring | 0.93", null)]
     [InlineData("open notepad | 0.93", null)]
@@ -337,8 +339,13 @@ public class ShopPageTests
     {
         var assist = new Answers([Call("go_to_website", $$"""{"address":"{{written}}"}""")]);
         var (run, intent) = await Say(assist, line, Chrome);
-        Assert.Contains(run.Pipeline.Escalation.PlanSteps(intent.IntentId)!, step => step.EndsWith($"“{opened}”", StringComparison.Ordinal));
-        if (opened.Contains('.')) Assert.Contains("amazon.in", assist.Prompts[0]);
+        // An address with its ending is read from the words since 30 Dec 2026, without the model.
+        if (opened.Contains('.'))
+        {
+            Assert.Equal(0, assist.Asked);
+            Assert.Contains(run.Pipeline.Escalation.PlanSteps(intent.IntentId)!, step => step.Contains($"“{opened}”", StringComparison.Ordinal));
+        }
+        else Assert.Contains(run.Pipeline.Escalation.PlanSteps(intent.IntentId)!, step => step.EndsWith($"“{opened}”", StringComparison.Ordinal));
     }
 
     [Theory]

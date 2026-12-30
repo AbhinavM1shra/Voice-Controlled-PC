@@ -14,6 +14,10 @@ public static class Intents
         IntentAction action, double confidence = 0.95, IntentTarget? target = null, JsonObject? args = null, int snapshotId = 900) =>
         Make(IntentKind.Command, action, confidence, target, args, snapshotId);
 
+    /// <summary>A command whose target is only the nearest match to what was heard ("click sand" for Send): below 0.85 Block 9 asks about it.</summary>
+    public static Intent Nearest(IntentAction action, double confidence, IntentTarget target) =>
+        Command(action, confidence, target, new JsonObject { ["match_score"] = 0.85 });
+
     public static Intent Dictation(string text, double confidence = 0.9, int snapshotId = 900) =>
         Make(IntentKind.Dictation, IntentAction.TypeText, confidence, null, new JsonObject { ["text"] = text }, snapshotId);
 

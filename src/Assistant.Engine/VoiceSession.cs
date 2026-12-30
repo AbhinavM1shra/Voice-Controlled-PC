@@ -7,6 +7,7 @@ using Assistant.Act.Execution;
 using Assistant.Act.Handlers;
 using Assistant.Act.Platform;
 using Assistant.Act.Platform.Windows;
+using Assistant.Act.Safety;
 using Assistant.Contracts;
 using Assistant.Feedback;
 using Assistant.Speech.VoicePc;
@@ -21,6 +22,7 @@ using Assistant.Understand.Text;
 using VoicePc.Platform.Windows.Focus;
 using VoicePc.Platform.Windows.Input;
 using VoicePc.Routing;
+using VoicePc.Speech;
 
 namespace Assistant.Voice;
 
@@ -88,6 +90,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private ScreenSnapshot? _lastFull;
     private int? _askedIntentId;
     private string? _askedReason; // Block 9's reason for the question asked (vision lane, Step 6: thumbs up)
+    private bool _askedForGood; // that question is about something a wrong yes could not take back
     private int _lastUtteranceId;
     private int _lastSnapshotId;
     private int _posted; // work that waits for the worker, or that it does
@@ -104,6 +107,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private readonly PlanHold _hold;
     /// <summary>The user taking the mouse or keyboard back while an utterance is handled; null when --takeover-px 0.</summary>
     private readonly TakeoverWatch? _takeover;
+    /// <summary>--hear-files: the same for the whole test, also between commands (<see cref="HandsOffEnded"/>); else null.</summary>
+    private readonly TakeoverWatch? _handsOff;
     private LowLevelMouseHook? _mouseHook;
     private readonly ConcurrentDictionary<int, Task<ActionResult>> _stoppedAtOnce = new();
     /// <summary>The utterances whose "pause" was taken when it was heard; true: a plan was running, false: words were still being worked out.</summary>
@@ -141,7 +146,10 @@ public sealed partial class VoiceSession : IAsyncDisposable
         _ocr = ocr;
         _imager = imager;
         Options = options;
-        _takeover = options.TakeoverPixels > 0 && options.WavPath is null ? new TakeoverWatch(options.TakeoverPixels) : null;
+        // A move of the mouse takes over an action, or a plan that is under way; not words still being worked out.
+        _takeover = options.TakeoverPixels > 0 && options.WavPath is null
+            ? new TakeoverWatch(options.TakeoverPixels, () => Volatile.Read(ref _acting) > 0 || pipeline.Escalation.AnyQueued) : null;
+        _handsOff = options.HearFiles ? new TakeoverWatch(HandsOffPixels) : null;
         _data = data;
         _pipeline = pipeline;
         _screen = screen;
@@ -387,7 +395,10 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// <summary>The listening mode changed. Keep handlers short: the session waits for them.</summary>
     public event Action<Mode>? ModeChanged;
 
-    /// <summary>The window no action may touch: this console, or the terminal hosting it (OwnConsole, 10 Dec); nothing without a console.</summary>
+    /// <summary>
+    /// The window this app runs in: its console, or the program whose terminal it is (OwnConsole, 10 Dec); nothing without a console.
+    /// See <see cref="WhyNotOnConsole(Intent, bool, Func{bool})"/>.
+    /// </summary>
     public string GuardedConsole => _console.Description;
 
     /// <summary>
@@ -436,6 +447,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 _reads.TryRemove(e.UtteranceId, out _);
                 _times.TryRemove(e.UtteranceId, out _);
                 Print($"#{e.UtteranceId} (cancelled)");
+                SayNotHeard(NotHeard.Discarded, e.UtteranceId, Contracts.Activation.PushToTalk, UtteranceTimes.Between(times.SpeechStartMs, times.SpeechEndMs));
             }
         };
         _speech.OnDecoded += d =>
@@ -443,6 +455,26 @@ public sealed partial class VoiceSession : IAsyncDisposable
             var times = Times(d.UtteranceId);
             times.DecodeMs = d.DecodeMs;
             times.Hotwords = d.Hotwords;
+            times.Ignored = d.Ignored;
+            times.SpeechDbfs = d.SpeechDbfs;
+            times.NoiseDbfs = d.NoiseDbfs;
+        };
+        _speech.OnEvent += e =>
+        {
+            // 28 Dec 2026: the key was held and nothing in it was speech. The bar says it itself when the microphone sent nothing at all.
+            if (e is ListeningEnded { Trigger: ActivationTrigger.PushToTalk, Utterances: 0, Silent: false } hold
+                && hold.Reason != SegmentEndReason.Cancelled && hold.Duration >= NotHeard.ShortestHold)
+            {
+                Print(string.Create(CultureInfo.InvariantCulture, $"  (nothing in that press sounded like speech: {hold.Duration.TotalMilliseconds:0} ms, {hold.SpeechFrames} of {hold.Frames} frames, peak {hold.PeakDbfs:0} dBFS)"));
+                SayNotHeard(NotHeard.NoSpeech, null, Contracts.Activation.PushToTalk, (long)hold.Duration.TotalMilliseconds,
+                    $"speech frames {hold.SpeechFrames} of {hold.Frames}, peak {hold.PeakDbfs.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} dBFS");
+            }
+        };
+        _speech.OnEvent += e =>
+        {
+            if (e is UtteranceStarted started) _beingSaid[started.UtteranceId] = true;
+            else if (e is TranscriptFinal or RecognitionError or UtteranceEnded { Segment.EndReason: SegmentEndReason.Cancelled })
+                _beingSaid.TryRemove(e switch { TranscriptFinal f => f.Segment.Id, RecognitionError r => r.UtteranceId, UtteranceEnded u => u.Segment.Id, _ => 0 }, out _);
         };
         _speech.OnFinal += speech =>
         {
@@ -456,11 +488,12 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 _hearing.TryRemove(speech.UtteranceId, out _);
                 Print($"#{speech.UtteranceId} (heard while an answer was read aloud: not acted on)");
                 NothingCame(speech.UtteranceId);
+                SayNotHeard(NotHeard.WhileSpeaking, speech.UtteranceId, speech.Activation, speech.AudioMs);
                 return;
             }
             // What is thought over ("Should I think more?" - "yes") must not hold up what is said next, nor a "stop". Sounds from the room don't end it.
             if (_pipeline.Escalation.IsThinkingOver && _mode.Current != Mode.Sleep && (IsStopWords(speech.Text, _data.Commands) || speech.Confidence >= 0.45)
-                && !_pipeline.Escalation.WantsItThoughtOver(speech) && _pipeline.Escalation.StopThinkingOver())
+                && !_pipeline.Escalation.WantsItThoughtOver(speech) && _pipeline.Escalation.StopThinking(speech.UtteranceId))
                 Print("  (something else was said: no longer thinking it over)");
             // "stop" while an action runs (review issue 6): straight to Block 8 like the bar's stop
             // button, not behind the action on the worker. Everything else still waits its turn.
@@ -489,10 +522,11 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             _hearing.TryRemove(none.UtteranceId, out _);
             _reads.TryRemove(none.UtteranceId, out _);
-            _times.TryRemove(none.UtteranceId, out _);
+            _times.TryRemove(none.UtteranceId, out var times);
             _audio.TryRemove(none.UtteranceId, out _);
-            Print($"#{none.UtteranceId} (sound but no words, {none.AudioMs} ms: speech.no_speech)");
+            Print($"#{none.UtteranceId} ({(times?.Ignored is { } why ? $"not acted on, {why}" : "sound but no words")}, {none.AudioMs} ms: speech.no_speech)");
             _bar?.NothingCame(none.UtteranceId);
+            SayNotHeard(times?.Ignored is null ? NotHeard.NoWords : NotHeard.Ignored, none.UtteranceId, none.Activation, none.AudioMs, times?.Ignored, times);
             return Task.CompletedTask;
         });
         _speech.OnPartial += partial => Print($"  ... {partial.Text}");
@@ -523,6 +557,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             if (result.Action == IntentAction.Stop && Interlocked.Exchange(ref _takeoverStop, 0) == 0)
             {
                 _hold.Stop();
+                _pipeline.Escalation.StopPlanning(); // the model's request itself, so the worker goes on at once
                 _restNotDone = false;
                 var paused = _pipeline.Escalation.DropPaused();
                 if (_pipeline.Escalation.ForgetAll() > 0 || paused) Print("  (Block 6b: stop: the rest of the plan is dropped)");
@@ -594,28 +629,51 @@ public sealed partial class VoiceSession : IAsyncDisposable
         // An utterance whose end never came (its decode failed) must not count for ever: a long dictation is cut well before this.
         || _hearing.Values.Any(since => Environment.TickCount64 - since < 120_000);
 
+    /// <summary>28 Dec 2026: something was said and no words came of it: a line in the log, and one on the bar when it was meant for the app.</summary>
+    private void SayNotHeard(string why, int? utteranceId, Contracts.Activation activation, long? audioMs, string? detail = null, UtteranceTimes? times = null)
+    {
+        _log.Write(VoiceLog.NotHeardEntry(why, utteranceId, activation, audioMs, detail, times));
+        if (NotHeard.Line(why, activation, _speech.TalkKeyName, detail) is { } line)
+            _bar?.Notice(utteranceId ?? Volatile.Read(ref _lastUtteranceId), line, hold: NotHeard.Hold);
+    }
+
     // ---- Stops and takeover ------------------------------------------------------------------
 
     /// <summary>True when a stop came after <paramref name="generation"/> was read.</summary>
     private bool StoppedSince(int generation) => _hold.StoppedSince(generation);
 
-    /// <summary>The physical keyboard (through the talk-key hook) and a mouse hook feed the takeover watch.</summary>
+    /// <summary>The physical keyboard (through the talk-key hook) and a mouse hook feed the takeover watch, and in a test the other one.</summary>
     private void StartTakeoverWatch()
     {
         if (_windows.Fence is { } fence) _speech.OnUserKey += () => fence.Break("somebody uses the keyboard");
-        if (_takeover is null) return;
-        _takeover.TookOver += why => _ = Task.Run(() => TookOverAsync(why));
-        _speech.OnUserKey += () => _takeover.OnKey(injected: false);
+        TakeoverWatch[] watches = [.. new[] { _takeover, _handsOff }.OfType<TakeoverWatch>()];
+        if (watches.Length == 0) return;
+        if (_takeover is not null)
+        {
+            _takeover.TookOver += why => _ = Task.Run(() => TookOverAsync(why));
+            _speech.OnUserKey += () => _takeover.OnKey(injected: false);
+        }
+        if (_handsOff is not null)
+        {
+            _handsOff.Arm(); // never disposed: until the test ends
+            _handsOff.TookOver += why => _ = Task.Run(() => EndHandsOffAsync(why));
+            _speech.OnAnyKey += () => _handsOff.OnKey(injected: false);
+        }
         try
         {
             _mouseHook = new LowLevelMouseHook(e =>
             {
                 SeePerson(e);
-                if (!_takeover.Armed) return;
-                if (e.Kind == MouseHookKind.Move) _takeover.OnMouseMove(e.Dx, e.Dy, e.Injected);
-                else _takeover.OnMouseButton(e.Injected);
+                foreach (var watch in watches)
+                {
+                    if (!watch.Armed) continue;
+                    if (e.Kind == MouseHookKind.Move) watch.OnMouseMove(e.Dx, e.Dy, e.Injected);
+                    else if (e.Kind == MouseHookKind.Wheel) watch.OnMouseWheel(e.Injected);
+                    else watch.OnMouseButton(e.Injected);
+                }
             });
-            Print($"  Takeover: while what you said is being done, moving the mouse more than {_takeover.TolerancePixels} px, clicking or typing stops it (--takeover-px).");
+            if (_takeover is not null)
+                Print($"  Takeover: while what you said is being done, moving the mouse more than {_takeover.TolerancePixels} px, clicking or typing stops it (--takeover-px).");
         }
         catch (Exception e)
         {
@@ -642,7 +700,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
     private async Task AfterOpeningAsync(Intent intent, int heardIn)
     {
         var coming = _windows.Platform.Opening.Coming;
-        if (coming.IsCompleted || intent.Kind is IntentKind.None or IntentKind.Clarify || !ActsOnForeground(intent.Action)) return;
+        if (coming.IsCompleted || intent.Kind is IntentKind.None or IntentKind.Clarify || !ActsOnForeground(intent.Action, intent.Args)) return;
         Print($"  ({ContractEnum.ToWire(intent.Action)} waits for the app that is opening)");
         Interlocked.Increment(ref _acting); // so that a "stop" said meanwhile is heard at once
         try
@@ -678,6 +736,31 @@ public sealed partial class VoiceSession : IAsyncDisposable
         ThreadPool.QueueUserWorkItem(_ => fence.Break("somebody uses the mouse"));
     }
 
+    /// <summary>--hear-files: a mouse that nobody touches may drift this far before it counts as somebody's.</summary>
+    private const int HandsOffPixels = 25;
+
+    /// <summary>
+    /// --hear-files (28 Dec 2026): somebody used the mouse or the keyboard, so they want the computer back, and the test is over.
+    /// Nothing is done any more by the time this comes, once, with what they did.
+    /// </summary>
+    public event Action<string>? HandsOffEnded;
+
+    private async Task EndHandsOffAsync(string what)
+    {
+        Options = Options with { Act = false }; // nothing that was heard or planned before is done
+        try
+        {
+            _hold.Stop();
+            _pipeline.Escalation.StopPlanning();
+            if (Volatile.Read(ref _acting) > 0) await StopPressedAsync().ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Print($"  ! end of the test: {e.GetType().Name}: {e.Message}");
+        }
+        HandsOffEnded?.Invoke(what);
+    }
+
     /// <summary>
     /// The user moved the mouse, clicked or typed while an utterance was being handled: stop what
     /// runs (as the stop button does) and let nothing more of it run. act.pause_plans (23 Dec 2026): a plan is
@@ -694,6 +777,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             var atItsEnd = canPause && hasActed && !_pipeline.Escalation.AnyMore;
             var planRuns = canPause && !atItsEnd && _pipeline.Escalation.AnyQueued;
             var pausing = planRuns || canPause && _understanding.IsBusy;
+            _log.Write(VoiceLog.TakeoverEntry(Volatile.Read(ref _lastUtteranceId), why, Volatile.Read(ref _acting) > 0 ? "acting" : "thinking", pausing));
             _hold.TakeOver(hold: pausing);
             var plans = pausing ? 0 : _pipeline.Escalation.ForgetAll();
             // 27 Dec 2026 ("click this" in our own window): the click was made, and it was only being looked what came of it. Whoever goes on with the
@@ -705,7 +789,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             }
             Print("");
             Print($"  (you took control: {why}; stopped{(planRuns ? ", and the plan is paused" : ", and nothing more of what you said runs")})");
-            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), planRuns ? BarFeed.PausedByYou : "Stopped: you took control.");
+            _bar?.Warn(Volatile.Read(ref _lastUtteranceId), planRuns ? BarFeed.PausedByYou : BarFeed.StoppedByYou(why));
             if (acting || plans > 0)
             {
                 var stop = Pressed(IntentAction.Stop, [], Volatile.Read(ref _lastUtteranceId), Volatile.Read(ref _lastSnapshotId), _clock.NowMs);
@@ -730,10 +814,53 @@ public sealed partial class VoiceSession : IAsyncDisposable
     public async Task DrainAsync()
     {
         await _speech.Finished.ConfigureAwait(false);
-        var done = new TaskCompletionSource();
-        Post(() => { done.TrySetResult(); return Task.CompletedTask; });
-        await done.Task.ConfigureAwait(false);
+        await WorkerIdleAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Completes once the worker has done everything that waits now.</summary>
+    private Task WorkerIdleAsync()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(() => { done.TrySetResult(); return Task.CompletedTask; });
+        return done.Task;
+    }
+
+    /// <summary>The utterances begun and not yet handed to the worker.</summary>
+    private readonly ConcurrentDictionary<long, bool> _beingSaid = new();
+
+    /// <summary>Somebody is speaking, or their last words are not on the worker yet.</summary>
+    public bool IsHearing => !_beingSaid.IsEmpty;
+
+    /// <summary>--hear-files: how long nothing may go on before the app counts as at rest: longer than the tail after the talk key's release and the start of a decode.</summary>
+    private static readonly TimeSpan RestFor = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>
+    /// --hear-files: waits until nothing has been going on for <see cref="RestFor"/>. The line for the console says how long
+    /// that took and whether a question waits for an answer, or what the app is still busy with.
+    /// </summary>
+    public async Task<string> RestAsync(TimeSpan limit)
+    {
+        var watch = Stopwatch.StartNew();
+        TimeSpan? restingSince = null;
+        while (limit - watch.Elapsed is var left && left > TimeSpan.Zero)
+        {
+            var idle = WorkerIdleAsync();
+            if (await Task.WhenAny(idle, Task.Delay(left)).ConfigureAwait(false) != idle) break;
+            restingSince = BusyWith() is null ? restingSince ?? watch.Elapsed : null;
+            if (restingSince is { } since && watch.Elapsed - since >= RestFor)
+                return string.Create(CultureInfo.InvariantCulture, $"  (at rest after {since.TotalMilliseconds:0} ms{(_bus.Pending is not null ? "; a question waits for yes or no" : "")})");
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+        return string.Create(CultureInfo.InvariantCulture, $"  (still busy after {limit.TotalSeconds:0} s: {BusyWith() ?? "something waits its turn"})");
+    }
+
+    /// <summary>What goes on right now, or null. A plan whose step asks waits for the user, so it is not busy.</summary>
+    private string? BusyWith() =>
+        !_beingSaid.IsEmpty ? "hearing"
+        : Volatile.Read(ref _acting) > 0 ? "acting"
+        : _understanding.IsBusy ? "working out what was said"
+        : _pipeline.Escalation.AnyQueued && _bus.Pending is null ? "a plan is under way"
+        : null;
 
     private async Task WorkAsync()
     {
@@ -1108,7 +1235,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
             return;
         }
 
-        if (_bus.Pending is not null && YesOrNo(speech.Text) is { } yes)
+        if (_bus.Pending is { } question && YesOrNo(speech.Text, speech.Activation == Contracts.Activation.PushToTalk, question) is { } yes)
         {
             _reads.TryRemove(speech.UtteranceId, out _);
             var answer = yes ? "yes" : "no";
@@ -1119,9 +1246,9 @@ public sealed partial class VoiceSession : IAsyncDisposable
             // 15 Dec 2026 (soft speech): how clear depends on how it was heard. Holding the talk key
             // shows it is the user (0.50); hands-free, room talk can answer too (0.65).
             // 28 Dec 2026: "Yeah" doesn't count at all with a recogniser that makes one of a sound such as "uh" (MayBeNoise).
-            var yesBar = Options.YesConfidenceFor(speech.Activation);
+            var yesBar = YesNeeds(speech, _askedForGood, Options);
             var noise = MayBeNoise(speech.Text, _speech.HearsYeahInNoise);
-            if (yes && (noise || !Options.TakesYes(speech.Activation, speech.Confidence)))
+            if (yes && (noise || speech.Confidence < yesBar - 1e-9))
             {
                 answer = "yes_unclear";
                 Print(noise ? "  Block 9: \"yeah\" can be a noise: not taken. Say \"yes\" or \"no\"."
@@ -1242,6 +1369,8 @@ public sealed partial class VoiceSession : IAsyncDisposable
         using var watching = _takeover?.Arm();
         using var understanding = _understanding.Enter(); // a "stop" said meanwhile goes straight to Block 8
         var (snapshot, readMs, waitMs) = await SnapshotFor(speech.UtteranceId).ConfigureAwait(false);
+        var behind = await WindowBehindConsoleAsync(speech, snapshot).ConfigureAwait(false);
+        snapshot = behind ?? snapshot;
         // Week 2: "click Programmer" and nothing on screen is called that: read the window with OCR
         // and try once more, before Block 6b is asked to guess.
         if (deictic is null && snapshot.Controls.Count > 0 && snapshot.Controls.All(c => c.Source is null) && OcrOn && _data.Config.Perception.SecondChance
@@ -1412,12 +1541,13 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 _pipeline.NotSent(intent.IntentId);
                 continue;
             }
-            if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
+            if (behind is not null && PressesEnter(intent)) intent.Args[CommandEngine.AskFirstArg] = true; // it may send something the user had not looked at
+            if (OnOwnConsole() is { } where && WhyNotOnConsole(intent) is { } onConsole)
             {
                 // Logged too (practice-run gap 2, 10 Dec): an action never run used to leave no trace.
                 refused.Add($"{ContractEnum.ToWire(intent.Action)}: would act on this console ({where})");
-                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
-                _bar?.Warn(speech.UtteranceId, "Not run: it would act on the voice console. Switch to the app first.");
+                Print($"  ! {ContractEnum.ToWire(intent.Action)} would act on this console. {onConsole}");
+                _bar?.Warn(speech.UtteranceId, onConsole);
                 _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
@@ -1468,7 +1598,12 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 Print($"  ({lost})");
                 _bar?.Warn(speech.UtteranceId, lost);
             }
-            if (WhyNothing(intent) is { } nothing)
+            else if (actions.Count == 1 && TypedNowhere(intent, result, snapshot) is { } nowhere) // not after a click of the same breath, which moves the cursor
+            {
+                Print($"  ({nowhere})");
+                _bar?.Warn(speech.UtteranceId, nowhere);
+            }
+            if (WhyNothing(intent, notAsked) is { } nothing)
             {
                 Print($"  ({nothing})");
                 if (!told || result.Say?.Key != SayKeys.HeardTypeThat) _bar?.Warn(speech.UtteranceId, nothing);
@@ -1876,9 +2011,12 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// used to say only "Heard ... Say 'type that' to type it", so a model that timed out or a plan
     /// that could not be used looked like the words had not been understood, or like nothing at all.
     /// </summary>
-    public static string? WhyNothing(Intent intent)
+    /// <param name="notAsked">Why the model was not asked (<see cref="SlmEscalation.WhyNotEscalate"/>), or null when it was.</param>
+    public static string? WhyNothing(Intent intent, string? notAsked = null)
     {
         if (intent.Kind != IntentKind.None || intent.Args["reason"] is not JsonValue r || !r.TryGetValue<string>(out var reason)) return null;
+        string? Said(string arg) => intent.Args[arg] is JsonValue v && v.TryGetValue<string>(out var said) && said.Length > 0 ? BarFeed.Shorten(said) : null;
+        var heard = Said("heard") is { } words ? $"Heard “{words}”, but" : "That was heard, but";
         var kind = intent.Args[SlmEscalation.RejectedKindArg] is JsonValue k && k.TryGetValue<string>(out var kk) ? kk : null;
         // "Think more" (21 Dec 2026): the offer to think it over goes after the reason.
         var offer = intent.Args[SlmEscalation.ThinkOfferedArg] is not null ? $" {SlmEscalation.ThinkOfferLine}" : "";
@@ -1890,6 +2028,19 @@ public sealed partial class VoiceSession : IAsyncDisposable
             SlmEscalation.ReasonInvalid when kind == SlmEscalation.RejectedKind.NotOnScreen => "Couldn't find that on the screen, so nothing was done.",
             SlmEscalation.ReasonInvalid when kind == SlmEscalation.RejectedKind.CutOff => "Didn't get that, so nothing was done. Try saying it another way.",
             SlmEscalation.ReasonInvalid => "Couldn't work out the steps for that, so nothing was done. Try saying it another way.",
+            // 28 Dec 2026: every other way to end with nothing done, which all read "Heard ... Say 'type that' to type it" or nothing at all.
+            SlmEscalation.ReasonNotConfident => $"{heard} wasn't sure enough what to do. Try saying it another way.",
+            SlmEscalation.ReasonOtherApp => $"{heard} it seems to be about another app. Switch to that app first.",
+            SlmEscalation.ReasonNothingToDo when Said(SlmEscalation.WhyArg) is { } because => $"{because}, so nothing was done.",
+            CommandEngine.ReasonNoSuchNumber when intent.Args["number"] is JsonValue n && n.TryGetValue<int>(out var number) =>
+                intent.Args[CommandEngine.NumbersShownArg] is JsonValue s && s.TryGetValue<bool>(out var shown) && !shown
+                    ? $"No numbers are showing, and nothing here is called {number}. Say “show numbers” first."
+                    : $"There is no number {number} on the screen.",
+            _ when notAsked?.StartsWith(SlmEscalation.NotAskedUnsure, StringComparison.Ordinal) == true => $"{heard} not clearly enough to act on it. Say it again.",
+            "not_confident" => $"{heard} not clearly enough to act on it. Say it again.",
+            "no_control_match" when Said("control_query") is { } query => $"Couldn't find “{query}” on the screen, so nothing was done.",
+            "not_valid_in_state" => $"{heard} that only works {(intent.Args[CommandEngine.NeedsListArg] is JsonValue l && l.TryGetValue<bool>(out var list) && list ? "inside" : "outside")} a list.",
+            _ when notAsked == SlmEscalation.NotAskedNoModel => $"{heard} the language model isn't running, so only exact commands work. It may still be starting.",
             _ => null,
         } is { } why ? why + offer : null;
     }
@@ -2012,6 +2163,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         using var watching = _takeover?.Arm();
         if (await HoldAfterAsync(result, stepOf).ConfigureAwait(false)) return;
         if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await SettleAsync(result, stepOf).ConfigureAwait(false);
+        var shown = await LookUntilShownAsync(result, stepOf).ConfigureAwait(false);
         var stopped = StoppedSince(stepOf); // read first: a takeover asks for its pause and stops in one go
         if (await HoldAfterAsync(result, stepOf).ConfigureAwait(false)) return; // said, or the user took over, while the screen came to rest
         if (stopped || _hold.EndedSince(stepOf))
@@ -2026,7 +2178,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             // act.check_picture (23 Dec 2026): no picture was taken before the click when it is off, so neither changes then.
             var (seen, unchanged) = _windows.Platform.Watch?.After(result) ?? (result, false);
-            var snapshot = CaptureSafely();
+            var snapshot = shown ?? CaptureSafely();
             Prepare(snapshot);
             var last = snapshot;
             using var thinking = _understanding.Enter();
@@ -2051,6 +2203,25 @@ public sealed partial class VoiceSession : IAsyncDisposable
             return;
         }
         await SendNextAsync(next, result.UtteranceId, "next step", stepOf).ConfigureAwait(false);
+    }
+
+    /// <summary>The screen once the next step can go on (<see cref="LateWindow"/>), or null when nothing was looked for.</summary>
+    private async Task<ScreenSnapshot?> LookUntilShownAsync(ActionResult result, int stepOf)
+    {
+        if (result.Status is not (ActionStatus.Done or ActionStatus.Already) || StoppedSince(stepOf)) return null;
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (screen, looks) = await LateWindow.LookAsync(CaptureSafely, seen => _pipeline.Escalation.StillToCome(result, seen), () => StoppedSince(stepOf),
+                seen => _bar?.Notice(result.UtteranceId, BarFeed.StillOpening(seen.FocusedApp.Name)), () => watch.Elapsed, wait => Task.Delay(wait)).ConfigureAwait(false);
+            if (looks > 1) Print($"  (looked at the screen {looks} times in {watch.ElapsedMilliseconds} ms for what the next step needs)");
+            return screen;
+        }
+        catch (Exception e)
+        {
+            Print($"  ! looking for the next step: {e.GetType().Name}: {e.Message}");
+            return null; // the step is tried all the same
+        }
     }
 
     /// <summary>What a plan does next: its line for the bar, then its steps.</summary>
@@ -2178,9 +2349,10 @@ public sealed partial class VoiceSession : IAsyncDisposable
                 Print(ContractJson.Serialize(intent, Options.Pretty));
             }
             if (!Options.Act) continue;
-            if (ActsOnForeground(intent.Action) && OnOwnConsole() is { } where)
+            if (OnOwnConsole() is { } where && WhyNotOnConsole(intent) is { } onConsole)
             {
-                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console ({where}).");
+                Print($"  ! {ContractEnum.ToWire(intent.Action)} would act on this console ({where}). {onConsole}");
+                _bar?.Warn(intent.UtteranceId, onConsole);
                 _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
@@ -2235,8 +2407,91 @@ public sealed partial class VoiceSession : IAsyncDisposable
     /// "yes" / "no" (and close forms) while Block 9 waits for an answer; null for anything else.
     /// A word said twice counts once ("yeah yeah", "no no": both timed out before, 2026-12-10).
     /// "wait" and "hold on" are a no: they only cancel.
+    /// 28 Dec 2026: "go ahead", "yes do it", "never mind" and the like answered nothing, so the question was dropped.
     /// </summary>
-    public static bool? YesOrNo(string text)
+    /// <param name="talkKeyHeld">Then also words people say to each other all day: "okay", "sure", "that's right".</param>
+    /// <param name="asked">What the question is about: "yes, close it" answers "Close the window?".</param>
+    public static bool? YesOrNo(string text, bool talkKeyHeld = false, Intent? asked = null)
+    {
+        if (PlainAnswer(text) is { } plain) return plain;
+        var words = TextNorm.Simplify(text).Replace("thank you", "thanks", StringComparison.Ordinal)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !BesideAnAnswer.Contains(w)).ToList();
+        if (words.Count == 0) return null; // "thanks"
+        var first = words[0];
+        var rest = words.Skip(1).ToList();
+        var said = string.Join(' ', words);
+        var then = string.Join(' ', rest);
+        if (NoWords.Contains(first)) return rest.Count == 0 || SaysNo(then) ? false : null;
+        if (YesWords.Contains(first)) return rest.Count == 0 || then == "do" || YesPhrases.Contains(then) || HeldYesPhrases.Contains(then) || RepeatsQuestion(rest, asked) ? true : null;
+        if (YesPhrases.Contains(said) || TextNorm.Simplify(text) == "please do") return true;
+        if (SaysNo(said)) return false;
+        if (!talkKeyHeld) return null;
+        if (HeldYesPhrases.Contains(said)) return true;
+        // "okay do it", "sure, close it", "okay no".
+        return first is "ok" or "okay" or "sure" or "alright" && rest.Count > 0 ? RepeatsQuestion(rest, asked) ? true : YesOrNo(then, talkKeyHeld, asked) : null;
+
+        static bool SaysNo(string words) => NoPhrases.Contains(words) || words.StartsWith("dont ", StringComparison.Ordinal) || words.StartsWith("do not ", StringComparison.Ordinal);
+    }
+
+    private static readonly HashSet<string> BesideAnAnswer = new(StringComparer.Ordinal) { "um", "uh", "uhm", "erm", "er", "hm", "hmm", "oh", "well", "please", "thanks" };
+
+    private static readonly HashSet<string> YesWords = new(StringComparer.Ordinal) { "yes", "yeah", "yep", "yup" };
+
+    private static readonly HashSet<string> NoWords = new(StringComparer.Ordinal) { "no", "nope", "nah" };
+
+    private static readonly HashSet<string> YesPhrases = new(StringComparer.Ordinal)
+    {
+        "confirm", "confirmed", "do it", "do that", "do so", "go ahead", "go for it", "go ahead and do it", "proceed",
+    };
+
+    /// <summary>Said with the talk key held, or after a "yes".</summary>
+    private static readonly HashSet<string> HeldYesPhrases = new(StringComparer.Ordinal)
+    {
+        "ok", "okay", "alright", "all right", "sure", "of course", "right", "correct", "exactly", "absolutely", "definitely", "thats right", "thats correct",
+        "thats fine", "thats it", "sounds good", "im sure", "i am sure", "go on", "continue",
+    };
+
+    private static readonly HashSet<string> NoPhrases = new(StringComparer.Ordinal)
+    {
+        "cancel", "cancel that", "cancel it", "dont", "do not", "wait", "hold on", "wait a minute", "wait a second", "never mind", "nevermind",
+        "leave it", "leave it alone", "forget it", "forget that", "skip it", "skip that", "not now", "not that", "not that one", "no need", "its fine",
+    };
+
+    /// <summary>After "yes": the question's own command once more ("yes, close it"), and not another one ("yes, save it").</summary>
+    private static bool RepeatsQuestion(IReadOnlyList<string> words, Intent? asked)
+    {
+        if (asked is null || words.Count == 0) return false;
+        var name = TextNorm.Parts($"{asked.Target?.Name} {asked.Target?.App} {asked.Args["app"]} {asked.Args[OpenWindow.Arg]}");
+        var keys = asked.Args["keys"] is JsonArray chord ? chord.Select(k => k?.ToString()).ToList() : [];
+        var verb = words[0];
+        var fits = asked.Action switch
+        {
+            IntentAction.CloseWindow => verb is "close" or "shut" or "exit" or "quit",
+            IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Open => verb is "open" or "launch" or "start" or "switch",
+            IntentAction.TypeText => verb is "type" or "write" or "insert",
+            IntentAction.PressKeys => verb is "press" or "hit" || verb == "delete" && keys.Contains("delete") || verb == "send" && keys.Contains("enter") || verb == "close" && keys.Contains("f4"),
+            IntentAction.Invoke or IntentAction.ClickNumber or IntentAction.Toggle => verb is "click" or "press" or "tap" or "select" || name.Contains(verb),
+            _ => false,
+        };
+        return fits && words.Skip(1).All(w => w is "it" or "that" or "this" or "the" or "to" or "window" or "app" or "button" || name.Contains(w));
+    }
+
+    /// <summary>
+    /// How sure a spoken yes must be (Block 9). 28 Dec 2026: "no" can be heard as "Yeah." (3 of 6 test voices, at 0.06,
+    /// 0.25 and 0.62; a real "yeah" at 0.87 or more). Where a wrong yes cannot be taken back ("Close the window?",
+    /// "Send?"), "yeah" and its like must be sure; "yes" passes as before.
+    /// </summary>
+    public static double YesNeeds(SpeechResult speech, bool cannotBeUndone, VoiceOptions options)
+    {
+        var bar = options.YesConfidenceFor(speech.Activation);
+        return cannotBeUndone && !TextNorm.Parts(speech.Text).Contains("yes") ? Math.Max(bar, UnclearYesConfidence) : bar;
+    }
+
+    /// <summary>What "yeah", "okay" or "go ahead" need where a wrong yes cannot be taken back.</summary>
+    public const double UnclearYesConfidence = 0.75;
+
+    /// <summary>The shortest answers, after which nothing follows (<see cref="IsWholeCommand"/>).</summary>
+    private static bool? PlainAnswer(string text)
     {
         var words = TextNorm.Parts(text);
         var once = words.Where((w, i) => i == 0 || w != words[i - 1]);
@@ -2374,9 +2629,10 @@ public sealed partial class VoiceSession : IAsyncDisposable
             Prepare(fresh);
             var intent = held.Intents[i].Kind == IntentKind.Command ? _pipeline.Rebind(held.Intents[i], fresh) : held.Intents[i];
             Print($"  (held command {ContractEnum.ToWire(intent.Action)}, read again on {fresh.FocusedApp.Name} \"{fresh.FocusedApp.WindowTitle}\")");
-            if (ActsOnForeground(intent.Action) && OnOwnConsole() is not null)
+            if (OnOwnConsole() is not null && WhyNotOnConsole(intent) is { } onConsole)
             {
-                Print($"  ! Not run: {ContractEnum.ToWire(intent.Action)} would act on this console. Switch to the app first.");
+                Print($"  ! {ContractEnum.ToWire(intent.Action)} would act on this console. {onConsole}");
+                _bar?.Warn(intent.UtteranceId, onConsole);
                 _pipeline.Forget(intent.IntentId);
                 _pipeline.NotSent(intent.IntentId);
                 continue;
@@ -2612,9 +2868,14 @@ public sealed partial class VoiceSession : IAsyncDisposable
         }
         if (!Options.Act) return;
         if (Practice is not null) return;
-        if (OnOwnConsole() is not null || _pipeline.TypeAgain(pressed, snapshot, IntentSource.Key) is not { } intent)
+        if (_pipeline.TypeAgain(pressed, snapshot, IntentSource.Key) is not { } intent)
         {
-            _bar?.Notice(id, OnOwnConsole() is null ? "Nothing dictated yet." : "Not typed: the voice console is in front.");
+            _bar?.Notice(id, "Nothing dictated yet.");
+            return;
+        }
+        if (OnOwnConsole() is not null && WhyNotOnConsole(intent) is { } onConsole)
+        {
+            _bar?.Notice(id, onConsole);
             return;
         }
         Report(await _bus.Publish(intent).ConfigureAwait(false));
@@ -2734,6 +2995,17 @@ public sealed partial class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// 28 Dec 2026: the words were typed while no text box had the cursor. In most windows they went nowhere, and the bar said they
+    /// had been typed. Or a box had it and does not show them. Null when the window shows the words, and in a console, where
+    /// Windows names no box.
+    /// </summary>
+    public static string? TypedNowhere(Intent intent, ActionResult result, ScreenSnapshot screen) =>
+        intent is not { Kind: IntentKind.Dictation, Action: IntentAction.TypeText } || result is not { Status: ActionStatus.Done, Verified: not true } || NewTab.InTerminal(screen) ? null
+            : screen.FocusedField is null ? "Typed, but no text box seems to have the cursor. If nothing appeared, click the box and say “type that again”."
+            : result.Verified == false ? "Typed, but the box does not show it. If it is not there, say “type that again”."
+            : null;
+
+    /// <summary>
     /// The bar's stop button: a stop intent straight onto Block 8, which hands it to Block 10 at
     /// once, so it does not wait behind the utterance being handled. Any thread.
     /// </summary>
@@ -2761,18 +3033,24 @@ public sealed partial class VoiceSession : IAsyncDisposable
     }
 
     /// <summary>
-    /// The least confidence for "stop" to skip the queue: Block 9's run threshold (0.85), so it runs
-    /// rather than asks (a yes would wait behind the action). Below it, "stop" waits its turn as before.
+    /// The least confidence for "stop" to skip the queue, with the talk key held: what Block 9 runs an exact phrase
+    /// at. It was 0.85 for every "stop" until 28 Dec 2026, so one heard at 0.7 waited behind the very action it was
+    /// meant to stop. A stop heard wrongly only cancels something; one that is missed cannot be taken back.
     /// </summary>
-    public const double StopAtOnceConfidence = 0.85;
+    public const double StopAtOnceConfidence = 0.30;
 
-    /// <summary>Whether these words skip the queue: "stop" or "cancel" alone, clearly heard, while an action runs and no question waits.</summary>
+    /// <summary>The same for a "stop" heard hands-free, where somebody else in the room may have said it.</summary>
+    public const double HandsFreeStopAtOnceConfidence = 0.60;
+
+    /// <summary>Whether these words skip the queue: "stop" or "cancel" alone, heard surely enough, while an action runs and no question waits.</summary>
     public static bool StopsAtOnce(SpeechResult speech, bool acting, bool asking, CommandCatalog commands) =>
-        acting && !asking && speech.Confidence >= StopAtOnceConfidence && IsStopWords(speech.Text, commands);
+        acting && !asking && IsStopWords(speech.Text, commands)
+        && speech.Confidence >= (speech.Activation == Contracts.Activation.PushToTalk ? StopAtOnceConfidence : HandsFreeStopAtOnceConfidence);
 
-    /// <summary>The stop intent for words that skip the queue: like the bar's button, but spoken (source speech, the words' confidence).</summary>
+    /// <summary>The stop intent for words that skip the queue: like the bar's button, but spoken (source speech, the words' confidence, an exact phrase to Block 9).</summary>
     public static Intent StopIntent(SpeechResult speech, int snapshotId, long nowMs) =>
-        Pressed(IntentAction.Stop, [], speech.UtteranceId, snapshotId, nowMs) with { Source = IntentSource.Speech, Confidence = speech.Confidence };
+        Pressed(IntentAction.Stop, new JsonObject { [CommandEngine.ExactPhraseArg] = true }, speech.UtteranceId, snapshotId, nowMs)
+            with { Source = IntentSource.Speech, Confidence = speech.Confidence };
 
     /// <summary>The stop command's own phrases ("stop", "cancel") said alone; nothing longer.</summary>
     public static bool IsStopWords(string text, CommandCatalog commands)
@@ -2782,6 +3060,41 @@ public sealed partial class VoiceSession : IAsyncDisposable
             .Where(c => c.Action == IntentAction.Stop)
             .SelectMany(c => c.Patterns)
             .Any(p => TextNorm.Simplify(p.Text) == said);
+    }
+
+    /// <summary>
+    /// 28 Dec 2026: words that are never the first half of a longer command: "stop", an answer to a question, and
+    /// "pause" / "continue". They end after the ordinary pause, not pauses.held_command_pause_ms. Hands-free, where only
+    /// silence can end a command, every command phrase without a name or number in it does ("scroll down", "new tab"),
+    /// so that those stay as quick as they were.
+    /// </summary>
+    public static bool IsWholeCommand(string text, CommandCatalog commands, bool talkKeyHeld) =>
+        IsStopWords(text, commands) || PlainAnswer(text) is not null || IsPauseWords(text) || IsContinueWords(text)
+        || !talkKeyHeld && IsFixedPhrase(text, commands);
+
+    /// <summary>
+    /// 28 Dec 2026: words that something must follow: "open a new tab and", "switch to", "open notepad and type". A pause
+    /// there is for thinking, so it may last pauses.unfinished_command_pause_ms.
+    /// </summary>
+    public static bool IsUnfinishedCommand(string text, CommandCatalog commands)
+    {
+        var words = TextNorm.Parts(text);
+        if (words.Count == 0) return false;
+        if (UnfinishedWords.EndsOn(words)) return true;
+        // The last command of a chain, when it is only the words before a name: "click", "press".
+        var last = words.Skip(1 + words.ToList().FindLastIndex(w => w is "and" or "then")).ToList();
+        var said = string.Join(' ', last);
+        var patterns = commands.Commands.Where(c => c.Action != IntentAction.None).SelectMany(c => c.Patterns).ToList();
+        return patterns.Any(p => p.Slot is not null && string.Join(' ', p.Prefix) == said) && !patterns.Any(p => p.Slot is null && TextNorm.Simplify(p.Text) == said);
+    }
+
+    /// <summary>One of the command phrases that name nothing, word for word; not "click", after which a name may still come.</summary>
+    private static bool IsFixedPhrase(string text, CommandCatalog commands)
+    {
+        var said = TextNorm.Simplify(text);
+        var patterns = commands.Commands.SelectMany(c => c.Patterns).ToList();
+        return said.Length > 0 && patterns.Any(p => p.Slot is null && TextNorm.Simplify(p.Text) == said)
+            && !patterns.Any(p => p.Slot is SlotKind.Control or SlotKind.App && string.Join(' ', p.Prefix) == said);
     }
 
     /// <summary>
@@ -2854,8 +3167,59 @@ public sealed partial class VoiceSession : IAsyncDisposable
     };
 
     /// <summary>Everything but opening or switching apps, stop and the internal actions acts on the window in front.</summary>
-    private static bool ActsOnForeground(IntentAction action) =>
-        action is not (IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Stop or IntentAction.Describe) && !InternalHandler.Actions.Contains(action);
+    /// <remarks>
+    /// 28 Dec 2026: not the sound, the brightness or a settings page, nor the keys that Windows takes for itself (Win+D, Alt+Tab):
+    /// "volume up" was refused while this console was in front.
+    /// </remarks>
+    public static bool ActsOnForeground(IntentAction action, JsonObject args) => action switch
+    {
+        IntentAction.Open => args[WebSearch.Arg] is not null && args["app"] is null, // a tab of the browser in front; with an app it opens that browser first
+        IntentAction.PressKeys => !Keys(args).Contains("win") && !(Keys(args).Contains("alt") && Keys(args).Contains("tab")),
+        IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Stop or IntentAction.Describe or IntentAction.SystemGet or IntentAction.SystemSet => false,
+        _ => !InternalHandler.Actions.Contains(action),
+    };
+
+    private static IReadOnlyList<string> Keys(JsonObject args) => args["keys"] is JsonArray keys ? [.. keys.Select(k => k?.ToString() ?? "")] : [];
+
+    private static bool PressesEnter(Intent intent) => intent.Action == IntentAction.PressKeys && Keys(intent.Args).Contains("enter");
+
+    /// <summary>
+    /// Why the window this app runs in, which is in front, does not get <paramref name="intent"/>, for the bar; null when it may.
+    /// 28 Dec 2026: every command was refused there. Since 13 Dec that hit 18, all with the app started inside VS Code: "minimize"
+    /// six times, typing six times, "show numbers" twice. What must not happen is that the window closes, which ends this app, or
+    /// that words and keys go into the terminal it runs in. All else is as in any window, unless there is nothing but a console.
+    /// </summary>
+    /// <param name="onlyAConsole"><see cref="OwnConsole.IsOnlyAConsole"/>.</param>
+    /// <param name="cursorInTerminal">Asked only when it matters, as it reads the screen.</param>
+    public static string? WhyNotOnConsole(Intent intent, bool onlyAConsole, Func<bool> cursorInTerminal) => intent.Action switch
+    {
+        _ when !ActsOnForeground(intent.Action, intent.Args) => null,
+        IntentAction.MinimizeWindow or IntentAction.MaximizeWindow or IntentAction.RestoreWindow => null,
+        IntentAction.CloseWindow => ClosesThisAppLine,
+        IntentAction.PressKeys when Keys(intent.Args).Contains("alt") && Keys(intent.Args).Contains("f4") => ClosesThisAppLine,
+        _ when onlyAConsole => "Not run: it would act on the voice console. Switch to the app first.",
+        IntentAction.Invoke or IntentAction.Toggle or IntentAction.Expand or IntentAction.Collapse or IntentAction.Focus or IntentAction.ClickNumber
+            or IntentAction.ShowNumbers or IntentAction.Scroll or IntentAction.ScrollTo or IntentAction.GoBack => null,
+        _ => cursorInTerminal() ? "Not done: the cursor is in the terminal that runs voice control. Click where you want it first." : null,
+    };
+
+    private const string ClosesThisAppLine = "Not closed: voice control runs in that window. Say “minimize this window” to put it away.";
+
+    private string? WhyNotOnConsole(Intent intent) => WhyNotOnConsole(intent, _console.IsOnlyAConsole, () =>
+    {
+        try
+        {
+            return OwnConsole.CursorInTerminal(_screen.CaptureFocus().FocusedField);
+        }
+        catch (ActException)
+        {
+            return true; // no telling
+        }
+    });
+
+    /// <summary>Whether <see cref="WindowBehindConsoleAsync"/> is for this: what is said about the console window itself is not.</summary>
+    private static bool ActsInsideWindow(IntentAction action, JsonObject args) =>
+        ActsOnForeground(action, args) && action is not (IntentAction.CloseWindow or IntentAction.MinimizeWindow or IntentAction.MaximizeWindow or IntentAction.RestoreWindow);
 
     /// <summary>
     /// Part 2's own state (asleep, the spoken mode, the list) follows what Block 9 and 10 did with
@@ -2892,6 +3256,7 @@ public sealed partial class VoiceSession : IAsyncDisposable
         {
             _askedIntentId = result.IntentId;
             _askedReason = result.Say?.Args["reason"]?.GetValue<string>();
+            _askedForGood = result.Say?.Args["reason"]?.ToString() is GateReasons.CloseWindow or GateReasons.RiskyControl or GateReasons.RiskyKeys;
             Print("  Block 9 asks first: say yes or no within 10 s.");
         }
     }
@@ -2977,6 +3342,36 @@ public sealed partial class VoiceSession : IAsyncDisposable
             }
         });
     }
+
+    /// <summary>
+    /// 28 Dec 2026: right after the start, the console this app runs in is in front, and as nothing may act on it, the first things said
+    /// were refused. With the talk key held they are for the window behind it, which comes to the front for them. The screen then;
+    /// null when the words are for no window, when there is none, or when Windows does not let it come.
+    /// </summary>
+    private async Task<ScreenSnapshot?> WindowBehindConsoleAsync(SpeechResult speech, ScreenSnapshot snapshot)
+    {
+        if (!Options.Act || speech.Activation != Contracts.Activation.PushToTalk || !_console.IsOnlyAConsole || OnOwnConsole() is null
+            || !_pipeline.IsForTheWindow(speech, snapshot, ActsInsideWindow) || AppWindowBehindConsole() is not { } window) return null;
+        var windows = _windows.Platform.Windows;
+        windows.BringToFront(window.Handle);
+        var watch = Stopwatch.StartNew();
+        while (windows.Foreground() != window.Handle)
+        {
+            if (watch.Elapsed > ComesToFrontIn)
+            {
+                Print($"  ({window.ProcessName}, behind this console, did not come to the front)");
+                return null;
+            }
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+        await Task.Delay(100).ConfigureAwait(false); // its own field gets the cursor back
+        Print($"  (this console was in front, so {window.ProcessName} behind it comes to the front)");
+        var fresh = CaptureSafely();
+        Prepare(fresh);
+        return fresh;
+    }
+
+    private static readonly TimeSpan ComesToFrontIn = TimeSpan.FromMilliseconds(800);
 
     /// <summary>The first app window in z-order that is not this console, this process (bar, overlay), the desktop or minimised.</summary>
     private TopWindow? AppWindowBehindConsole()

@@ -162,6 +162,9 @@ public sealed class OpenHandler(ActPlatform platform, InstalledApps? installed =
         var tab = Title();
         Platform.Input.Type(words, cancel);
         cancel.ThrowIfCancellationRequested();
+        // 28 Dec 2026: the browser completes "github.com" to a page visited there before, as a selection behind the cursor.
+        // Delete takes that away again, and does nothing when there is none.
+        Platform.Input.Press(Key.Delete);
         Platform.Input.Press(Key.Enter);
         bool loaded;
         using (context.Verifying()) loaded = await WaitForAsync(() => Title() != tab, Timings.ChangeWait * 2, cancel).ConfigureAwait(false);

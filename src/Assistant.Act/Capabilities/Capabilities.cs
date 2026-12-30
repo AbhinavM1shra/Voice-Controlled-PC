@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Assistant.Act.Capabilities;
 
-/// <summary>What a capability's value is: a percent (0-100), on/off, or one of a few actions.</summary>
-public enum CapabilityKind { Percent, OnOff, Action }
+/// <summary>What a capability's value is: a percent (0-100), on/off, one of a few actions, or words that are only read ("73%, charging").</summary>
+public enum CapabilityKind { Percent, OnOff, Action, Words }
 
 /// <summary>safe: runs like any command; confirm: Block 9 asks first.</summary>
 public enum CapabilityRisk { Safe, Confirm }
@@ -30,7 +30,7 @@ public sealed record CapabilityInfo(
     };
 }
 
-/// <summary>A value of a capability: a percent, on/off, or an action's name.</summary>
+/// <summary>A value of a capability: a percent, on/off, an action's name, or words.</summary>
 public sealed record SystemValue(int? Percent = null, bool? On = null, string? Choice = null)
 {
     public static SystemValue Of(int percent) => new(Percent: Math.Clamp(percent, 0, 100));
@@ -143,6 +143,9 @@ public static class SystemRequest
                     return null;
                 }
                 problem = $"{info.Name}: on, off or toggle, not \"{said ?? ""}\"";
+                return null;
+            case CapabilityKind.Words:
+                problem = $"{info.Name} can only be read";
                 return null;
             default:
                 var choice = (v ?? c) is { } x ? Plain(x).Replace(' ', '_') : null;

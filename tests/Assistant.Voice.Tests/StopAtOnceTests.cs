@@ -7,7 +7,7 @@ namespace Assistant.Voice.Tests;
 
 /// <summary>
 /// Review issue 6: "stop" said while Block 10 types a long dictation used to wait on the session's
-/// worker until the typing ended. Now "stop" or "cancel" alone, clearly heard, goes to Block 8 at
+/// worker until the typing ended. Now "stop" or "cancel" alone goes to Block 8 at
 /// once (the bar's stop button path) and the typing's cancel token fires. Nothing else skips the queue.
 /// </summary>
 public class StopAtOnceTests
@@ -20,7 +20,8 @@ public class StopAtOnceTests
     [InlineData("Cancel.", 0.90, true, false, true)]
     [InlineData("stop", 0.95, false, false, false)]   // nothing running: the normal path
     [InlineData("stop", 0.95, true, true, false)]     // a question waits: "cancel" may be its answer
-    [InlineData("stop", 0.70, true, false, false)]    // not clear enough: Block 9 would ask, and the yes would wait
+    [InlineData("stop", 0.35, true, false, true)]     // the talk key is held: from 0.30 (it was 0.85 until 28 Dec 2026)
+    [InlineData("stop", 0.25, true, false, false)]
     [InlineData("stop typing now", 0.95, true, false, false)]
     [InlineData("stop listening", 0.95, true, false, false)] // pause_listening, not stop
     [InlineData("type stop", 0.95, true, false, false)]
@@ -29,6 +30,21 @@ public class StopAtOnceTests
         var speech = Fixtures.Speech(said, confidence);
         Assert.Equal(expected, VoiceSession.StopsAtOnce(speech, acting, asking, Fixtures.Data.Commands));
     }
+
+    [Theory]
+    [InlineData(0.60, true)]
+    [InlineData(0.55, false)] // it may be somebody else in the room
+    public void A_hands_free_stop_has_to_be_surer(double confidence, bool expected)
+    {
+        var speech = Fixtures.Speech("stop", confidence) with { Activation = Activation.HandsFree };
+        Assert.Equal(expected, VoiceSession.StopsAtOnce(speech, acting: true, asking: false, Fixtures.Data.Commands));
+    }
+
+    [Theory]
+    [InlineData(0.30)]
+    [InlineData(0.65)]
+    public void An_unsure_stop_still_runs_at_once(double confidence) =>
+        Assert.Equal(GateDecision.Run, new SafetyGate(new SafetyOptions()).Decide(VoiceSession.StopIntent(Fixtures.Speech("stop", confidence), snapshotId: 4, nowMs: 5000)));
 
     [Fact]
     public void The_stop_intent_is_spoken_valid_and_runs_without_a_question()

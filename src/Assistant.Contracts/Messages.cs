@@ -163,6 +163,9 @@ public sealed record ControlInfo(
 /// <summary>One open window: the app, and the title without the app's name ("" when there is nothing else). Minimized is left out when it is not.</summary>
 public sealed record OpenWindow(string App, string Title)
 {
+    /// <summary>open_app and switch_app, optional (28 Dec 2026): args.window is the <see cref="Title"/> of the window that is meant, not just any window of the app.</summary>
+    public const string Arg = "window";
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Minimized { get; init; }
 
@@ -208,6 +211,13 @@ public sealed record ScreenSnapshot : IContractMessage
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? GridShown { get; init; }
+
+    /// <summary>
+    /// Optional (28 Dec 2026): whether the numbers overlay is on screen. False: the user sees no numbers, so
+    /// "click 9" means the control called 9, not control c9. Left out when the screen model does not say.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NumbersShown { get; init; }
 }
 
 // ---- Inside Part 2 (logs only, but tests assert on it) -------------------------------------

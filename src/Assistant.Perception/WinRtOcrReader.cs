@@ -49,7 +49,7 @@ public sealed class WinRtOcrReader : IScreenTextReader
     public async Task<ScreenTextRead> ReadAsync(nint window, double imageScale, CancellationToken cancel)
     {
         var area = WindowCapture.FrameOf(window);
-        var image = WindowCapture.Capture(area, imageScale, (int)OcrEngine.MaxImageDimension);
+        var image = WindowCapture.Capture(area, window, imageScale, (int)OcrEngine.MaxImageDimension);
         var started = Stopwatch.StartNew();
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(image.Bgra.AsBuffer(), BitmapPixelFormat.Bgra8, image.Width, image.Height, BitmapAlphaMode.Ignore);
         var result = await _engine.RecognizeAsync(bitmap).AsTask(cancel).ConfigureAwait(false);

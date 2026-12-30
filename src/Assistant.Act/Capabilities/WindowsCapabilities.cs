@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
 using Assistant.Act.Platform;
@@ -20,6 +21,9 @@ public static class WindowsCapabilities
         new BrightnessCapability(),
         new DarkModeCapability(),
         new MediaCapability(input),
+        new BatteryCapability(),
+        new ClockCapability("time", "The time now (read only).", "what time is it", now => now.ToString("h:mm tt", CultureInfo.InvariantCulture)),
+        new ClockCapability("date", "Today's date (read only).", "what day is it", now => now.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture)),
     ]);
 }
 
@@ -136,6 +140,65 @@ public sealed class MediaCapability(IInput input) : ISystemCapability
             case "previous": input.Press(Key.MediaPrevious); break;
         }
     }
+}
+
+/// <summary>
+/// 29 Dec 2026: how full the battery is and whether it charges. "How much battery is left" came to nothing: the model answered
+/// "read battery", and there was no such thing to read.
+/// </summary>
+public sealed class BatteryCapability(Func<BatteryCapability.PowerStatus?>? read = null) : ISystemCapability
+{
+    /// <param name="Percent">Null: Windows does not know it.</param>
+    /// <param name="PluggedIn">On mains power.</param>
+    /// <param name="Charging">The battery gets fuller.</param>
+    public sealed record PowerStatus(int? Percent, bool PluggedIn, bool Charging);
+
+    private readonly Func<PowerStatus?> _read = read ?? Now;
+
+    public CapabilityInfo Info { get; } = new("battery", "How full the battery is, and whether it is charging (read only).",
+        ["how much battery is left", "is my laptop charging"], CapabilityKind.Words);
+
+    public SystemValue? Read() => _read() is not { } status ? null
+        : new SystemValue(Choice: string.Join(", ", new[]
+        {
+            status.Percent is { } p ? $"{p}%" : null,
+            status.Charging ? "charging" : status.PluggedIn ? "plugged in" : "not charging",
+        }.OfType<string>()));
+
+    public void Set(SystemValue value) => throw new InvalidOperationException("the battery can only be read");
+
+    /// <summary>Null on a PC without a battery.</summary>
+    private static PowerStatus? Now()
+    {
+        const byte NoBattery = 128, Unknown = 255, IsCharging = 8;
+        if (!GetSystemPowerStatus(out var s) || s.BatteryFlag == Unknown || (s.BatteryFlag & NoBattery) != 0) return null;
+        return new PowerStatus(s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : null, s.AcLineStatus == 1, (s.BatteryFlag & IsCharging) != 0);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte AcLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public int BatteryLifeTime;
+        public int BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
+}
+
+/// <summary>29 Dec 2026: the time and the date, written the way Windows is set to.</summary>
+public sealed class ClockCapability(string name, string description, string example, Func<DateTime, string> write, Func<DateTime>? now = null) : ISystemCapability
+{
+    public CapabilityInfo Info { get; } = new(name, description, [example], CapabilityKind.Words);
+
+    public SystemValue? Read() => new(Choice: write((now ?? (() => DateTime.Now))()));
+
+    public void Set(SystemValue value) => throw new InvalidOperationException($"the {name} can only be read");
 }
 
 /// <summary>The default playback device's IAudioEndpointVolume.</summary>

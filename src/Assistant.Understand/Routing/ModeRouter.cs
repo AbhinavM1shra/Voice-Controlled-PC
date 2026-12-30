@@ -45,6 +45,12 @@ public sealed record RouteResult(
     /// fragments merged away, the mean of those words. See <see cref="ModeRouter.CommandConfidence"/>.
     /// </summary>
     public double CommandConfidence { get; init; }
+
+    /// <summary>
+    /// 28 Dec 2026: heard too unsurely to run, but most likely meant for the app: Block 9 asks about it, whatever it
+    /// is (thresholds.held_ask_from, hands_free_ask_from). See <see cref="Commands.CommandEngine.AskFirstArg"/>.
+    /// </summary>
+    public bool AskFirst { get; init; }
 }
 
 /// <summary>Phase 4: what words said in a text field are: text, a command, or unsure (ask "Do that, or type it?").</summary>
@@ -77,9 +83,9 @@ public sealed class ModeRouter
         // Plus app_aliases ("vs code", 10 Dec), which Block 6 turns into the app they name.
         var names = config.InstalledApps.Count == 0 ? config.KnownApps : config.KnownApps.Union(config.InstalledApps).ToHashSet(StringComparer.Ordinal);
         _appNames = config.AppAliases.Count == 0 ? names : names.Union(config.AppAliases.Keys).ToHashSet(StringComparer.Ordinal);
-        _soundsLikeApps = new AppNames(_appNames, config.Thresholds.ControlAccept, config.Thresholds.PhoneticScore);
+        _soundsLikeApps = new AppNames(_appNames, config.Thresholds.ControlAccept, config.Thresholds.PhoneticScore, config.AppsHere().Union(config.AppAliases.Keys).ToHashSet(StringComparer.Ordinal));
         _near = new NearPhrases(_appNames, config.DeicticWords, config.Thresholds.NearPhraseAccept, config.Thresholds.NearPhraseLead);
-        Tolerant = config.Matching.Enabled ? new TolerantMatcher(config.Matching, commands.Commands) : null;
+        Tolerant = config.Matching.Enabled ? new TolerantMatcher(config.Matching, commands.Commands.Where(c => !c.Hidden)) : null;
     }
 
     /// <summary>formatting.yaml modes, and the website in front (asked only in a browser, when a mode names a site).</summary>
@@ -100,7 +106,7 @@ public sealed class ModeRouter
         var tokens = normalized.Tokens;
         var commandConfidence = CommandConfidence(speech, normalized);
         var live = _commands.LiveIn(state.Mode).ToList();
-        var maxNameWords = screen.Controls.Where(c => c.Enabled).Select(c => TextNorm.Parts(c.Name).Count).DefaultIfEmpty(0).Max();
+        var maxNameWords = screen.Controls.Where(c => c.Enabled).Select(c => TextNorm.NameParts(c.Name).Count).DefaultIfEmpty(0).Max();
 
         var always = live.Where(c => !c.CommandModeOnly).ToList();
         var lead = state.Mode == RouterMode.Normal ? LeadOf(tokens, always, maxNameWords) : Lead.None;
@@ -122,7 +128,7 @@ public sealed class ModeRouter
         // "back", "click", "louder", a bare number: commands only in command mode; while dictating they are words.
         if (!commandMode) live = always;
 
-        var matches = Matches(body, live, maxNameWords, commandMode);
+        var matches = Matches(body, live, maxNameWords, commandMode, screen);
         // A whole phrase whose only free part is a <control> or <app> slot may have swallowed
         // the extra words ("click bold in word": control "bold in word"), so try without them.
         if (!escaped && !matches.Any(m => m.IsFull && m.Pattern.Slot is not (SlotKind.Control or SlotKind.App)))
@@ -132,7 +138,7 @@ public sealed class ModeRouter
             var core = Core(body, screen);
             if (core.Count > 0 && core.Count < body.Count)
             {
-                var coreMatches = Matches(core, live, maxNameWords, commandMode);
+                var coreMatches = Matches(core, live, maxNameWords, commandMode, screen);
                 if (coreMatches.Any(m => m.IsFull)) (body, matches) = (core, coreMatches);
             }
         }
@@ -146,7 +152,7 @@ public sealed class ModeRouter
             var core = Core(body, screen);
             if (core.Count > 0)
             {
-                if (Tolerant.Match(core, live, screen.ListState, (t, c) => Matches(t, [c], maxNameWords, commandMode)) is { } hit)
+                if (Tolerant.Match(core, live, screen.ListState, (t, c) => Matches(t, [c], maxNameWords, commandMode, screen)) is { } hit)
                 {
                     (body, matches) = (core, [hit.Match]);
                     tolerantHit = true;
@@ -162,6 +168,9 @@ public sealed class ModeRouter
             }
         }
         var best = PhraseMatcher.Best(matches, screen.ListState);
+        // "switch to gmail": an app of that name is known, but none is open, and a tab is called that.
+        if (best is { Pattern.Slot: SlotKind.App, Command.Action: IntentAction.SwitchApp } && matches.FirstOrDefault(m => m.IsFull && m.Pattern.Slot == SlotKind.Window) is { } titled
+            && (best.SoundsLikeApp is null ? !IsOpen(best.SlotText, screen) : titled.SlotScore > best.SlotScore)) best = titled;
         // 15 Dec 2026 (soft speech): a command said word for word on its own is unlikely to be a
         // mishearing that lands exactly on that phrase, so it needs less confidence than other words.
         // Not while asleep or spelling: there the bar keeps stray words from waking it.
@@ -183,21 +192,43 @@ public sealed class ModeRouter
         // spelled like a command are asked about from 0.10. Two words or more that are a command word for word are no worse than those: Block 9 asks.
         var softlyExact = commandMode && exactPhrase && _config.Thresholds.NearPhraseAccept > 0 && Core(body, screen).Count >= 2;
 
+        // 17 Dec 2026 merge: judged on the command's own words. Abhinav's CommandConfidence (no glue, polite or filler words) or ours for "type that"-style
+        // recovery phrases and fillers before a command, whichever is higher; a near match (ours) and an exact phrase (his, soft speech) each have their own lower bar.
+        var ownWords = Math.Max(commandConfidence,
+            best is { IsFull: true } && best.Command.Args["recovery"] is not null ? RecoveryConfidence(speech, normalized)
+            : best is { IsFull: true } && WithoutLeadingFillers(speech, normalized, body) is double commandWords ? commandWords
+            : 0);
+        var bar = near is not null ? _config.Thresholds.NearPhraseMinConfidence : exactPhrase ? _config.Thresholds.ExactCommandConfident : _config.Thresholds.Confident;
+        var confident = Score.AtLeast(ownWords, bar);
+        // 28 Dec 2026: one unsure word dropped a command, and a word that a hotword pushed into the decode scores low
+        // even when it is right. With the talk key held the words are the user's and meant for the app: below the bar
+        // the mean of the words decides, and what is still unsure is asked about instead of dropped. Hands-free they may be
+        // somebody else's: the mean never makes a command run, only be asked about. Not a recovery command or a setting:
+        // those take effect here, before Block 9 could ask.
+        var askFirst = false;
+        if (!confident && near is null && commandMode && best is { IsFull: true })
+        {
+            var mean = Math.Max(ownWords, MeanConfidence(speech, normalized));
+            if (speech.Activation == Activation.PushToTalk)
+            {
+                commandConfidence = mean;
+                confident = Score.AtLeast(mean, bar);
+                askFirst = !confident && (exactPhrase || Score.AtLeast(mean, _config.Thresholds.HeldAskFrom));
+            }
+            else
+            {
+                askFirst = Score.AtLeast(mean, _config.Thresholds.HandsFreeAskFrom);
+            }
+            askFirst = (askFirst || !confident && softlyExact && Score.AtLeast(ownWords, _config.Thresholds.NearPhraseMinConfidence))
+                && best.Command.Recovery is null && !PipelineState.IsSetting(best.Command.Action);
+        }
         var checks = new ModeChecks(
             KnownPhrase: matches.Count > 0,
             // Nothing matched means nothing to be invalid (example B reports true).
             ValidInState: best is null || best.Command.IsValidIn(screen.ListState),
             // v1 simplification: the whole utterance is the phrase, or it is not said alone.
             SaidAlone: best is { IsFull: true },
-            // 17 Dec 2026 merge: judged on the command's own words. His CommandConfidence (no glue, polite or filler
-            // words) or ours for "type that"-style recovery phrases and fillers before a command, whichever is higher;
-            // a near match (ours) and an exact phrase (his, soft speech) each have their own lower bar.
-            Confident: Score.AtLeast(Math.Max(commandConfidence,
-                    best is { IsFull: true } && best.Command.Args["recovery"] is not null ? RecoveryConfidence(speech, normalized)
-                    : best is { IsFull: true } && WithoutLeadingFillers(speech, normalized, body) is double commandWords ? commandWords
-                    : 0),
-                near is not null || softlyExact ? _config.Thresholds.NearPhraseMinConfidence
-                : exactPhrase ? _config.Thresholds.ExactCommandConfident : _config.Thresholds.Confident));
+            Confident: confident || askFirst);
         var allPass = checks is { KnownPhrase: true, ValidInState: true, SaidAlone: true, Confident: true };
 
         Mode mode;
@@ -224,6 +255,7 @@ public sealed class ModeRouter
             NearMiss = nearMiss && unsure,
             ExactPhrase = exactPhrase && mode == Mode.Command,
             CommandConfidence = commandConfidence,
+            AskFirst = askFirst && mode == Mode.Command,
         };
     }
 
@@ -380,7 +412,7 @@ public sealed class ModeRouter
         if (_config.Routing.ObjectWords.Any(o => EndsWith(rest, o))) return true;
         if (_appNames.Any(app => app.Length > 0 && EndsWith(rest, app))) return true;
         var field = screen.FocusedField?.Name;
-        return screen.Controls.Any(c => c.Enabled && c.Name.Length > 0 && c.Name != field && TextNorm.Parts(c.Name) is { Count: > 0 } name
+        return screen.Controls.Any(c => c.Enabled && c.Name.Length > 0 && c.Name != field && TextNorm.NameParts(c.Name) is { Count: > 0 } name
             && EndsWith(rest, string.Join(' ', name)));
     }
 
@@ -433,12 +465,24 @@ public sealed class ModeRouter
     /// Only then may an &lt;app&gt; slot hold an app the words merely sound like ("open nodepad"):
     /// while dictating, words like that are text, not a question about an app nobody asked for.
     /// </param>
-    private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords, bool commandMode) =>
-        PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _appNames, commandMode ? _soundsLikeApps : null)
+    private IReadOnlyList<PhraseMatch> Matches(IReadOnlyList<NormToken> tokens, IReadOnlyList<CommandDef> live, int maxNameWords, bool commandMode, ScreenSnapshot? screen = null)
+    {
+        return PhraseMatcher.FindAll(tokens, live, _config.DeicticWords, _appNames, commandMode ? _soundsLikeApps : null, commandMode && screen is not null ? Titled : null)
             // A generic one-word command counts only said on its own: "back" inside "go back to the start" is text.
             .Where(m => m.IsFull || !m.Command.CommandModeOnly)
             .Select(m => m.IsFull && !SlotFits(m, maxNameWords) ? m with { IsFull = false } : m)
             .ToList();
+
+        double? Titled(CommandPattern pattern, string words) =>
+            Commands.WindowTitles.For(pattern, words, screen) is { } found ? found.Exact ? 1 : _config.Thresholds.PhoneticScore : null;
+    }
+
+    /// <summary>Whether a window of the app is open; true when that is not known.</summary>
+    private bool IsOpen(string app, ScreenSnapshot screen)
+    {
+        var name = TextNorm.Simplify(_config.AppAliases.GetValueOrDefault(app, app));
+        return screen.OpenWindows is not { } open || open.Any(w => $" {TextNorm.Simplify(w.App)} ".Contains($" {name} ", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// A leading escape ("literal", "type") or force-command word ("command"), unless the
@@ -482,7 +526,7 @@ public sealed class ModeRouter
     /// control name on screen; anything beyond that is left over.
     /// </summary>
     private static bool SlotFits(PhraseMatch match, int maxNameWords) =>
-        match.Pattern.Slot != SlotKind.Control || match.SlotTokens.Count <= maxNameWords;
+        match.Pattern.Slot != SlotKind.Control || match.SlotTokens.Count <= maxNameWords || Commands.SpokenName.Words(match.SlotText) <= maxNameWords;
 
     /// <summary>
     /// Speech confidence, except when stammer fragments were merged away and Part 1 gave word
@@ -546,15 +590,24 @@ public sealed class ModeRouter
     public double CommandConfidence(SpeechResult speech, NormalizedUtterance normalized)
     {
         var routing = RoutingConfidence(speech, normalized);
-        if (speech.Words.Count == 0) return routing;
+        if (ContentConfidences(speech, normalized) is not { Count: > 0 } confs) return routing;
+        return Score.Round(Math.Max(routing, normalized.DroppedStammer ? confs.Average() : confs.Min()));
+    }
+
+    /// <summary>28 Dec 2026: the mean of the same words, for a command said with the talk key held; the speech confidence when there are none.</summary>
+    private double MeanConfidence(SpeechResult speech, NormalizedUtterance normalized) =>
+        ContentConfidences(speech, normalized) is { Count: > 0 } confs ? Score.Round(confs.Average()) : speech.Confidence;
+
+    /// <summary>The confidences of the words that carry meaning; empty when one of them has none.</summary>
+    private List<double> ContentConfidences(SpeechResult speech, NormalizedUtterance normalized)
+    {
+        if (speech.Words.Count == 0) return [];
         var confs = normalized.Tokens
             .Where(t => !_config.Matching.GlueWords.Contains(t.Text) && !_config.PoliteWords.Contains(t.Text) && !_config.IsFiller(t.Text))
             .Select(t => t.WordIndex).Distinct()
             .Select(i => i < speech.Words.Count ? speech.Words[i].Conf : null)
             .ToList();
-        if (confs.Count == 0 || confs.Any(c => c is null)) return routing;
-        var content = normalized.DroppedStammer ? confs.Average(c => c!.Value) : confs.Min(c => c!.Value);
-        return Score.Round(Math.Max(routing, content));
+        return confs.Any(c => c is null) ? [] : [.. confs.OfType<double>()];
     }
 
     /// <summary>Clean or verbatim: a voice override for this app, else the per-app rules.</summary>

@@ -25,6 +25,18 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
             ? ActOutcome.NotSupported(IntentAction.Select)
             : null;
 
+    /// <summary>
+    /// 29 Dec 2026: in a console Ctrl+C with nothing selected does not copy, it ends the program that runs there. Windows Terminal and
+    /// VS Code copy with Ctrl+Shift+C as well, and the old console window with Ctrl+Insert.
+    /// </summary>
+    private Key[] CopyKeys(ActContext context)
+    {
+        var front = Windows.Foreground();
+        var process = front == 0 ? "" : Windows.ProcessName(Windows.ProcessIdOf(front));
+        if (TextInsertion.Terminals.Contains(process)) return process.Equals("WindowsTerminal", StringComparison.OrdinalIgnoreCase) ? [Key.Ctrl, Key.Shift, Key.C] : [Key.Ctrl, Key.Insert];
+        return FormatTarget.IsTerminal(context) ? [Key.Ctrl, Key.Shift, Key.C] : [Key.Ctrl, Key.C];
+    }
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var input = Platform.Input;
@@ -42,7 +54,7 @@ public sealed class KeysHandler(ActPlatform platform) : OsHandler(platform)
         {
             case IntentAction.Copy:
                 var sequence = Windows.ClipboardSequence();
-                input.Press(Key.Ctrl, Key.C);
+                input.Press(CopyKeys(context));
                 bool copied;
                 using (context.Verifying())
                 {
@@ -494,6 +506,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     /// <summary>
     /// Phase 4: the box now holds what was typed: right before the cursor when it says that, else somewhere in it. Unknown when it says neither. A slow app
     /// gets more time; when other letters stand there already, waiting is of no use.
+    /// <para>28 Dec 2026 (Abhinav): when the box does not show the words, they are not known to be lost: a box on a web page can go on reporting an old
+    /// text, or be another one by now. So that is no failure (<see cref="PostCheck.NotSeen"/>), and what the plan does next is done. On 29 Dec four of six
+    /// searches on Flipkart and one on IMDb had ended there, before Enter.</para>
     /// </summary>
     protected override async Task<PostCheck?> CheckAsync(ActContext context, CancellationToken cancel)
     {
@@ -523,7 +538,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
         if (landed && !(wrong && !IsThere())) return PostCheck.Pass;
         if (!known) return null;
         if (wrong || typed.Start is { } start && typed.Field.ReadCursor() is { } now && OwnText.Between(start, now, typed.Text) is not null) return PostCheck.Fail(typed.Again ? OtherLetters + " twice" : OtherLetters);
-        return PostCheck.Fail(changed ? NotKnown : NotThere);
+        return PostCheck.NotSeen(changed ? NotKnown : NotThere);
 
         bool IsThere() => typed.Start is { } from && typed.Field.ReadCursor() is { } at && OwnText.Stands(from, at, typed.Text);
     }
@@ -536,8 +551,9 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
     }
 
     /// <summary>
-    /// Once more, when that is safe. Nothing has arrived: with the box's own Value pattern (Phase 4). Other letters have: exactly those are taken away, and the
-    /// text goes in once more, pasted where that is possible, because a paste can't mix up letters (27 Dec 2026). Anything else stays as it is.
+    /// Once more, when that is safe: other letters have arrived. Exactly those are taken away, and the text goes in once more, pasted where that is possible,
+    /// because a paste can't mix up letters (27 Dec 2026). Anything else stays as it is: until 30 Dec a box that seemed empty got its old text and the new words
+    /// through its Value pattern, and where it only reported an old text that took away what had been dictated before (Abhinav: one field, 9 dictations in a row).
     /// </summary>
     protected override async Task<bool> RetryAsync(ActContext context, CancellationToken cancel)
     {
@@ -557,19 +573,7 @@ public sealed class TypeTextHandler(ActPlatform platform) : OsHandler(platform)
                 TypeLooking(context, typed.Text, process, everyOne: true, cancel);
             return true;
         }
-        if (typed.Before is not { } before || ReadValue(typed.Field) is not { } now || Squash(now) != Squash(before)) return false; // some landed: typing again would double it
-        // The keys may be on their way still; and at the end of the text is only right when the cursor was there.
-        if (typed.Start is { After.Length: > 0 } || !Platform.Input.WaitTaken(Timings.ChangeWait)) return false;
-        try
-        {
-            if (!typed.Field.TrySetValue(before + typed.Text)) return false;
-            context.CheckState = typed with { Again = true };
-            return true;
-        }
-        catch (Exception e) when (e is ActException or InvalidOperationException or System.Runtime.InteropServices.COMException)
-        {
-            return false;
-        }
+        return false;
     }
 
     /// <summary>

@@ -73,11 +73,16 @@ public class AppSoundsLikeTests
     [InlineData("open your heart | 0.95")] // no app sounds like it
     [InlineData("open obs studio | 0.95")] // an app this machine does not know
     [InlineData("open the door | 0.95")]
+    [InlineData("open a new window | 0.95")] // it has the sounds of OneNote (28 Dec 2026)
+    [InlineData("open a new note | 0.95")]
+    [InlineData("open videos | 0.95")] // and this those of Photos
+    [InlineData("switch to files | 0.95")]
     public void Words_that_sound_like_no_app_are_still_not_a_command(string line)
     {
         var (_, intent) = CommandMode().Say(line);
 
-        Assert.Equal(IntentKind.None, intent!.Kind);
+        // A command that is only spelled like it may be asked about ("open a new note": "open a new document"), as Block 9 always does with those.
+        Assert.True(intent!.Kind == IntentKind.None || intent.Args[UnderstandPipeline.NearHeardArg] is not null, intent.ToString());
     }
 
     [Fact]
@@ -88,6 +93,18 @@ public class AppSoundsLikeTests
         var (_, intent) = CommandMode(withApps).Say("open kody | 0.95");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
+    }
+
+    [Fact]
+    public void An_app_that_is_not_installed_is_only_meant_by_its_name()
+    {
+        var withApps = Run.Data.WithApps(["Notepad", "Microsoft Word"]);
+
+        var guess = CommandMode(withApps).Say("open sky p | 0.95").Intent!;
+        Assert.True(guess.Kind == IntentKind.None || guess.Args[UnderstandPipeline.NearHeardArg] is not null); // asked about at most
+        Assert.Equal("skype", App(CommandMode(withApps).Say("open skype | 0.95").Intent!));
+        Assert.Equal("onenote", App(CommandMode(withApps).Say("open one note | 0.95").Intent!)); // the name, written another way
+        Assert.Equal("word", App(CommandMode(withApps).Say("open ward | 0.95").Intent!)); // "Microsoft Word" is there
     }
 
     [Fact]

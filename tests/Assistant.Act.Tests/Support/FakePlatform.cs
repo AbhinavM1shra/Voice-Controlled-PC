@@ -90,10 +90,12 @@ public sealed class FakeUiElement : IUiElement
     }
 
     public bool Clickable { get; set; }
+    public Action? OnClick { get; set; }
 
     public bool TryClick()
     {
         Calls.Add("Click");
+        if (Clickable) OnClick?.Invoke();
         return Clickable;
     }
 
@@ -127,6 +129,19 @@ public sealed class FakeUiElement : IUiElement
     {
         Calls.Add(down ? "ScrollDown" : "ScrollUp");
         if (VerticalScrollPercent is { } p) VerticalScrollPercent = Math.Clamp(p + (down ? ScrollStep : -ScrollStep), 0, 100);
+    }
+
+    /// <summary>How much of the content shows; null: it does not say, and only knows steps.</summary>
+    public double? VerticalViewSize { get; set; }
+    /// <summary>Scrolling to a place is taken but nothing moves.</summary>
+    public bool IgnoresPlaces { get; set; }
+
+    public bool TryScrollTo(double percent)
+    {
+        Calls.Add($"ScrollTo:{percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
+        if (VerticalScrollPercent is null) return false;
+        if (!IgnoresPlaces) VerticalScrollPercent = percent;
+        return true;
     }
 
     public WindowVisual? WindowState { get; set; }
@@ -183,6 +198,10 @@ public sealed class FakeUiTree : IUiTree
     {
         lock (Descendants) return Descendants.FirstOrDefault(e => e.VerticalScrollPercent is not null);
     }
+
+    /// <summary>What lies at any point of the screen.</summary>
+    public IUiElement? InTheMiddle { get; set; }
+    public IUiElement? ElementAt(int x, int y) => InTheMiddle;
 
     private static bool Matches(FakeUiElement e, ElementQuery q) =>
         (string.IsNullOrEmpty(q.AutomationId) || e.AutomationId == q.AutomationId)
@@ -393,6 +412,7 @@ public sealed class FakePlatform
         InvokeWait = TimeSpan.FromMilliseconds(30),
         ChangeWait = TimeSpan.FromMilliseconds(40),
         FieldWait = TimeSpan.FromMilliseconds(40),
+        ClickThrough = TimeSpan.FromMilliseconds(5),
         CloseWait = TimeSpan.FromMilliseconds(80),
         OpenWait = TimeSpan.FromMilliseconds(150),
     };
@@ -431,7 +451,10 @@ public sealed class FakePlatform
     /// <summary>The small pictures of the window (23 Dec 2026); null: none are taken, as before.</summary>
     public ScreenWatch? Watch { get; set; }
 
-    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion, Watch = Watch };
+    /// <summary>The mouse; null: there is none, as before.</summary>
+    public IPointer? Pointer { get; set; }
+
+    public ActPlatform Platform => new(Tree, Windows, Input, Launcher, Fast) { Insertion = Insertion, Watch = Watch, Pointer = Pointer };
 
     public ActContext Context(Intent intent) => new(intent, Screen, TimeProvider.System);
 

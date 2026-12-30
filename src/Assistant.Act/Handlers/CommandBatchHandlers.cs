@@ -40,7 +40,7 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
         // window; checking for a window failed every "new folder". There it is read like any chord.
         if (chordName == "ctrl+shift+n" && InExplorer()) context.CheckState = Platform.CheckKeys ? Look() : null;
         else if (chordName == "win+d") context.CheckState = Desktop();
-        else if (Opens.Contains(chordName)) context.CheckState = Seen(chordName);
+        else if (Opens.Contains(chordName) || MustOpen(context.Intent)) context.CheckState = Seen(chordName);
         else if (Platform.CheckKeys) context.CheckState = Look();
         Platform.Input.Press(chord);
         return Task.FromResult(ActOutcome.Done(ExecMethod.Keyboard, Say.Of(SayKeys.KeysPressed, ("keys", KeyWireNames.Display(names)))));
@@ -53,6 +53,14 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
         return window is not null && (window.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase)
             || window.ClassName is "CabinetWClass" or "ExploreWClass");
     }
+
+    /// <summary>
+    /// args.opens true (29 Dec 2026): what comes next is typed into the window these keys bring up (the search of Windows, Excel's
+    /// "Go To"). If none comes, the plan ends here, and nothing is typed into the window that was in front.
+    /// </summary>
+    public const string OpensArg = "opens";
+
+    private static bool MustOpen(Intent intent) => intent.Args[OpensArg] is JsonValue v && v.TryGetValue<bool>(out var opens) && opens;
 
     /// <summary>Chords that open a tab or a window: their result shows on screen. Other keys cannot be checked here.</summary>
     public static IReadOnlySet<string> Opens { get; } = new HashSet<string>(StringComparer.Ordinal) { "ctrl+t", "ctrl+n", "ctrl+shift+t", "ctrl+shift+n" };
@@ -176,6 +184,13 @@ public sealed class PressKeysHandler(ActPlatform platform) : OsHandler(platform)
         "previous_track" => Key.MediaPrevious,
         "brightness_up" => Key.BrightnessUp,
         "brightness_down" => Key.BrightnessDown,
+        "plus" => Key.Plus,
+        "minus" => Key.Minus,
+        "period" => Key.Period,
+        "comma" => Key.Comma,
+        "slash" => Key.Slash,
+        "equals" => Key.EqualSign,
+        "print_screen" => Key.PrintScreen,
         "up" => Key.Up,
         "down" => Key.Down,
         "left" => Key.Left,

@@ -11,9 +11,41 @@ namespace Assistant.Understand.Text;
 public static class PhoneticKey
 {
     public static string Of(string simplified) =>
-        string.Join(' ', simplified.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Word));
+        string.Join(' ', simplified.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => Word(w)));
 
-    public static string Word(string word)
+    /// <summary>
+    /// 28 Dec 2026: how a whole phrase sounds, as one string to compare: the words' keys with a mark for every vowel and
+    /// without the gaps, since a phrase heard wrongly is often cut elsewhere: "goes this stab" is one letter away from
+    /// "close this tab".
+    /// </summary>
+    public static string Phrase(IEnumerable<string> simplified)
+    {
+        var key = new StringBuilder();
+        foreach (var letter in simplified.SelectMany(w => Word(w, vowels: true)))
+        {
+            if (key.Length == 0 || key[^1] != letter) key.Append(letter);
+        }
+        return key.ToString();
+    }
+
+    /// <summary>The vowels of a phrase, one letter for each run of them: "oi" for "post it", "ai" for "paste it".</summary>
+    public static string Vowels(IEnumerable<string> simplified)
+    {
+        var found = new StringBuilder();
+        foreach (var w in simplified)
+        {
+            for (var i = 0; i < w.Length; i++)
+            {
+                if (!IsVowel(w[i]) || i > 0 && IsVowel(w[i - 1])) continue;
+                if (w[i] == 'e' && i == w.Length - 1 && i > 1) continue; // "close": the last e is silent
+                found.Append(w[i]);
+            }
+        }
+        return found.ToString();
+    }
+
+    /// <param name="vowels">Marks every vowel that is heard, not only one at the start.</param>
+    public static string Word(string word, bool vowels = false)
     {
         if (word.Length == 0) return "";
         if (word.Any(char.IsAsciiDigit)) return word;
@@ -34,13 +66,14 @@ public static class PhoneticKey
             switch (c)
             {
                 case 'a' or 'e' or 'i' or 'o' or 'u':
-                    if (i == 0) Emit('A');
+                    if (!vowels && i == 0) Emit('A');
+                    else if (vowels && !(c == 'e' && i == w.Length - 1 && i > 1 && !IsVowel(w[i - 1]))) Emit('a'); // "close": the last e is silent
                     break;
                 case 'b':
                     if (!(i == w.Length - 1 && i > 0 && w[i - 1] == 'm')) Emit('B'); // "dumb"
                     break;
                 case 'c':
-                    if (next == 'h') { Emit('X'); i++; }
+                    if (next == 'h') { Emit(after == 'r' ? 'K' : 'X'); i++; } // "Chrome"
                     else if (next is 'e' or 'i' or 'y') Emit('S');
                     else if (!(i > 0 && w[i - 1] == 'c' && next is not ('e' or 'i' or 'y'))) Emit('K');
                     break;
@@ -78,12 +111,14 @@ public static class PhoneticKey
                     else Emit('S');
                     break;
                 case 't':
+                    if (next == 'c' && after == 'h') break; // "switch"
                     if (next == 'h') { Emit('0'); i++; }
                     else if (next == 'i' && after is 'o' or 'a') Emit('X');
                     else Emit('T');
                     break;
                 case 'w' or 'y':
                     if (IsVowel(next)) Emit(char.ToUpperInvariant(c));
+                    else if (vowels && c == 'y') Emit('a');
                     break;
                 case 'x':
                     Emit('K');

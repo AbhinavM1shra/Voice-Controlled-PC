@@ -60,8 +60,12 @@ public class SafetyLinesTests
     [InlineData(0.59, GateDecision.Drop)]
     [InlineData(0.10, GateDecision.Drop)]
     [InlineData(0.86, GateDecision.Run)]
-    public void A_command_it_is_not_sure_of_asks_or_does_nothing(double confidence, GateDecision expected) =>
-        Assert.Equal(expected, Gate.Decide(Command(IntentAction.Scroll, confidence, exact: false)));
+    public void A_command_it_is_not_sure_of_asks_or_does_nothing(double confidence, GateDecision expected)
+    {
+        // What it acts on is only the nearest match to what was heard. Named as heard, it runs from 0.60 (30 Dec 2026).
+        Assert.Equal(expected, Gate.Decide(Command(IntentAction.Scroll, confidence, exact: false, args: new JsonObject { ["match_score"] = 0.9 })));
+        Assert.Equal(confidence >= 0.60 ? GateDecision.Run : GateDecision.Drop, Gate.Decide(Command(IntentAction.Scroll, confidence, exact: false)));
+    }
 
     [Theory]
     [InlineData(AppCapabilityAccessStatus.Allowed, null, DevicePermission.Allowed)]

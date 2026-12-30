@@ -203,7 +203,9 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     {
         var point = uia.Run(() => Raw.TryGetClickablePoint(out var p) ? p : (System.Drawing.Point?)null);
         if (point is not { } clickAt) return false;
+        using var through = Win32Pointer.LetOwnThrough(clickAt.X, clickAt.Y);
         MarkedInput.LeftClick(clickAt); // not FlaUI's Mouse.Click: its events cannot carry OwnInput.Marker
+        if (through is not null) Thread.Sleep(IPointer.TakenWithin);
         return true;
     }
 
@@ -282,6 +284,23 @@ internal sealed class UiaElement(UiaThread uia, AutomationElement element) : IUi
     public void ScrollVertical(bool down) => uia.Run(() =>
         Pattern(Raw.Patterns.Scroll.PatternOrDefault, "Scroll")
             .Scroll(ScrollAmount.NoAmount, down ? ScrollAmount.SmallIncrement : ScrollAmount.SmallDecrement));
+
+    public double? VerticalViewSize => uia.Run(() => Raw.Patterns.Scroll.PatternOrDefault?.VerticalViewSize.ValueOrDefault);
+
+    public bool TryScrollTo(double percent) => uia.Run(() =>
+    {
+        if (Raw.Patterns.Scroll.PatternOrDefault is not { } scroll || !scroll.VerticallyScrollable.ValueOrDefault) return false;
+        try
+        {
+            // Sideways it stays where it is; what cannot move sideways says -1, "do not".
+            scroll.SetScrollPercent(scroll.HorizontallyScrollable.ValueOrDefault ? scroll.HorizontalScrollPercent.ValueOrDefault : -1, percent);
+            return true;
+        }
+        catch (Exception e) when (UiaThread.Map(e) is null)
+        {
+            return false; // some only know steps
+        }
+    });
 
     public WindowVisual? WindowState => uia.Run(() => Raw.Patterns.Window.PatternOrDefault?.WindowVisualState.ValueOrDefault) switch
     {
@@ -409,6 +428,34 @@ internal sealed class UiaTree(UiaThread uia) : IUiTree
         var raw = Raw(root);
         return Wrap(uia.Run(() =>
             raw.FindFirstDescendant(new PropertyCondition(uia.Automation.PropertyLibrary.Scroll.VerticallyScrollable, true))));
+    }
+
+    public IUiElement? ElementAt(int x, int y)
+    {
+        try
+        {
+            return Wrap(uia.Run(() => uia.Automation.FromPoint(new System.Drawing.Point(x, y))));
+        }
+        catch (Exception e) when (e is ActException or COMException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>In one go: a web page is easily 40 elements deep, and each question asked on its own would wait its turn.</summary>
+    public IReadOnlyList<IUiElement> ScrollableAround(IUiElement element)
+    {
+        var start = Raw(element);
+        return uia.Run(() =>
+        {
+            var found = new List<IUiElement>();
+            var current = start;
+            for (var depth = 0; current is not null && depth < 80; depth++, current = current.Parent)
+            {
+                if (current.Patterns.Scroll.PatternOrDefault?.VerticallyScrollable.ValueOrDefault == true) found.Add(new UiaElement(uia, current));
+            }
+            return found;
+        });
     }
 
     private UiaElement? Wrap(AutomationElement? element) => element is null ? null : new UiaElement(uia, element);

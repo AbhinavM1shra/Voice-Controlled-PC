@@ -10,8 +10,8 @@ namespace Assistant.Act.Tests;
 
 /// <summary>
 /// Phase 4 (11 Dec 2026), Blocks 9 and 10: the after-checks (always on: they check and report),
-/// one more try on the other path (act.verify_retry, off by default), the questions only for risky
-/// steps (safety.confirm_risky_only, off by default), and the Alt-tap fix for Notepad on 26300.
+/// one more try on the other path for an app that opened behind another window, none for typed text (28 Dec 2026),
+/// the questions only for risky steps, and the Alt-tap fix for Notepad on 26300.
 /// </summary>
 public class Phase4Tests
 {
@@ -47,29 +47,16 @@ public class Phase4Tests
     }
 
     [Fact]
-    public async Task Nothing_landed_is_set_through_the_value_pattern()
+    public async Task A_field_that_does_not_show_the_text_is_left_as_it_is()
     {
+        // An editor on a web page that goes on reporting what was in it at first (21 Dec 2026): setting the field to that and
+        // the new words, as was done here until 28 Dec, takes away what was dictated in between.
         var fake = Field(lands: false);
-        var platform = fake.Platform;
-        var outcome = await Run(fake, new TypeTextHandler(platform), Intents.Dictation(" thanks"));
-        Assert.Equal(ActionStatus.Done, outcome.Status);
-        Assert.True(outcome.Verified);
-        Assert.Equal("Dear Sam, thanks", fake.Body.TextValue);
-    }
-
-    [Fact]
-    public async Task A_value_that_does_not_stick_fails_and_says_why()
-    {
-        var fake = Field(lands: false);
-        fake.Body.ValueSticks = false;
-        var platform = fake.Platform;
-        var outcome = await Run(fake, new TypeTextHandler(platform), Intents.Dictation("thanks"));
-        Assert.Equal(ActionStatus.Failed, outcome.Status);
-        Assert.Equal(ActionErrors.NotChanged, outcome.Error);
-        Assert.False(outcome.Verified);
-        Assert.Equal(SayKeys.FailedCheck, outcome.Say!.Key);
-        Assert.Equal("the field does not show the text", Arg(outcome.Say, "why"));
-        Assert.Equal("type_text", Arg(outcome.Say, "action"));
+        var outcome = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation(" thanks"));
+        Assert.Equal((ActionStatus.Done, false), (outcome.Status, outcome.Verified));
+        Assert.Equal("Dear Sam,", fake.Body.TextValue);
+        Assert.DoesNotContain("SetValue", fake.Body.Calls);
+        Assert.Single(fake.Input.Typed);
     }
 
     [Fact]
@@ -77,12 +64,22 @@ public class Phase4Tests
     {
         var fake = Field(lands: false);
         fake.Input.OnType = _ => fake.Body.TextValue += "tha"; // some keys were lost
-        var platform = fake.Platform;
-        var outcome = await Run(fake, new TypeTextHandler(platform), Intents.Dictation("thanks"));
-        Assert.Equal(ActionStatus.Failed, outcome.Status);
+        var outcome = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation("thanks"));
+        Assert.Equal((ActionStatus.Done, false), (outcome.Status, outcome.Verified));
         Assert.Equal("Dear Sam,tha", fake.Body.TextValue); // no second copy
-        Assert.Contains("can’t tell which ones are mine", Arg(outcome.Say, "why"));
         Assert.Single(fake.Input.Typed);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)] // a password box is never read
+    public async Task Text_that_is_in_the_box_with_the_cursor_now_arrived(bool password, bool arrived)
+    {
+        // A search box that opens a bigger one at the first key.
+        var fake = Field(lands: false, before: "");
+        fake.Input.OnType = _ => fake.Tree.Focused = new FakeUiElement { Name = "Search", ControlType = "Edit", TextValue = fake.Input.Typed[^1], IsPassword = password, Parent = fake.Window };
+        var outcome = await Run(fake, new TypeTextHandler(fake.Platform), Intents.Dictation("thanks"));
+        Assert.Equal((ActionStatus.Done, arrived), (outcome.Status, outcome.Verified));
     }
 
     [Fact]
@@ -233,12 +230,12 @@ public class Phase4Tests
     }
 
     [Fact]
-    public void The_ask_band_for_unsure_speech_is_unchanged()
+    public void Unsure_speech_is_still_asked_about_or_dropped()
     {
+        // Narrower since 28 Dec 2026: a plan's click asks below 0.80, a step like scrolling not at all.
         var gate = new SafetyGate(RiskyOnly);
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Confidence), gate.Judge(Slm(IntentAction.Scroll, 0.70)));
+        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Confidence), gate.Judge(Slm(IntentAction.Invoke, 0.70, new IntentTarget("c2", "Bold", "Button", "Outlook"))));
         Assert.Equal(new GateVerdict(GateDecision.Drop, GateReasons.LowConfidence), gate.Judge(Slm(IntentAction.Scroll, 0.40)));
-        Assert.Equal(new GateVerdict(GateDecision.Ask, GateReasons.Confidence), gate.Judge(Intents.Command(IntentAction.Scroll, 0.70)));
     }
 
     /// <summary>The steps of one 6b plan at 0.95.</summary>

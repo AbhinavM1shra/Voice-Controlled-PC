@@ -82,7 +82,7 @@ public class DictationChoicesTests
         Assert.Equal(IntentAction.SetMode, Said("command mode", "Text").Action);
         Assert.Null(Text(sentence, "Text"));
         // Another text box: there it starts by itself again.
-        Assert.Equal(wanted ? "Send the report on Friday." : null, Text(sentence, "Subject"));
+        Assert.Equal(wanted ? "Send the report on Friday." : null, Text(sentence, "Notes"));
 
         string? Text(string said, string? box) => Said(said, box) is { Kind: IntentKind.Dictation } typed ? typed.Args["text"]!.GetValue<string>() : null;
         Intent Said(string said, string? box) => pipeline.Process(Speech(said), On("notepad.exe", "Notepad", FieldKind.PlainText, box)).intent!;

@@ -231,7 +231,8 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         }
 
         var (x, y) = PerceptionFusion.ClickPoint(seen.Rect);
-        if (!InFront(pointer.WindowAt(x, y), foreground))
+        var (under, bar) = WindowUnder(pointer, x, y);
+        if (!InFront(under, foreground))
         {
             // The numbers are click-through, but hide them and look again before giving up.
             if (Platform.Overlay is { IsShown: true } overlay)
@@ -239,14 +240,15 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
                 overlay.Hide();
                 await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
             }
-            if (pointer.WindowAt(x, y) is var over && !InFront(over, foreground)) return Gone(context, $"another window is over that spot ({Covering(over)})");
+            (under, bar) = WindowUnder(pointer, x, y);
+            if (!InFront(under, foreground)) return Gone(context, $"another window is over that spot ({Covering(under)})");
         }
 
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
         Platform.Watch?.Before(context.Intent.IntentId);
-        if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
-        context.Note($"clicked at {x},{y} ({seen.Source ?? "uia"} target)");
+        if (!await ClickAsync(pointer, x, y, bar, cancel).ConfigureAwait(false)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
+        context.Note($"clicked at {x},{y} ({seen.Source ?? "uia"} target){Through(bar)}");
 
         bool changed;
         using (context.Verifying())
@@ -258,6 +260,8 @@ public sealed class InvokeHandler(ActPlatform platform) : OsHandler(platform)
         }
         return ActOutcome.Done(ExecMethod.Mouse, Say.Name(SayKeys.InvokeDone, context.TargetName), verified: changed);
     }
+
+    internal static string Through(nint bar) => bar == 0 ? "" : ", through the bar";
 
     private string Covering(nint under) => Covering(Windows, under);
 
@@ -345,6 +349,7 @@ public sealed class ExpandCollapseHandler(ActPlatform platform, bool expand) : O
 /// <summary>
 /// focus: args.direction next / previous presses Tab / Shift+Tab and checks focus moved;
 /// otherwise sets focus on the control and checks it (or something inside it) has focus.
+/// 29 Dec 2026: a text box that does not take the cursor this way is clicked, as a person would.
 /// </summary>
 public sealed class FocusHandler(ActPlatform platform) : OsHandler(platform)
 {
@@ -356,18 +361,36 @@ public sealed class FocusHandler(ActPlatform platform) : OsHandler(platform)
         var (element, failure) = await TargetAsync(context, cancel).ConfigureAwait(false);
         if (failure is not null) return failure;
         var before = FocusedOrNull();
-        element!.SetFocus();
-        bool focused;
-        using (context.Verifying())
+        var method = ExecMethod.UiAutomation;
+        var box = element!.ControlType is "Edit" or "ComboBox";
+        try
         {
-            focused = await WaitForAsync(() => FocusedOrNull() is { } now && IsInside(now, element), Timings.ChangeWait, cancel).ConfigureAwait(false);
+            element.SetFocus();
         }
-        if (!focused) return NotChanged(context, ExecMethod.UiAutomation, before?.Name, FocusedOrNull()?.Name);
-        return ActOutcome.Done(ExecMethod.UiAutomation, Say.Name(SayKeys.FocusDone, context.TargetName), verified: true) with
+        catch (ActException e) when (box)
+        {
+            context.Note($"could not be given the cursor: {e.Message}");
+        }
+        var focused = await HasFocusAsync().ConfigureAwait(false);
+        if (!focused && box && element.TryClick())
+        {
+            method = ExecMethod.Mouse;
+            focused = await HasFocusAsync().ConfigureAwait(false);
+        }
+        if (!focused) return NotChanged(context, method, before?.Name, FocusedOrNull()?.Name);
+        return ActOutcome.Done(method, Say.Name(SayKeys.FocusDone, context.TargetName), verified: true) with
         {
             StateBefore = before?.Name,
             StateAfter = context.TargetName,
         };
+
+        async Task<bool> HasFocusAsync()
+        {
+            using (context.Verifying())
+            {
+                return await WaitForAsync(() => FocusedOrNull() is { } now && IsInside(now, element), Timings.ChangeWait, cancel).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task<ActOutcome> MoveAsync(ActContext context, bool next, CancellationToken cancel)
@@ -405,17 +428,32 @@ public sealed class FocusHandler(ActPlatform platform) : OsHandler(platform)
 }
 
 /// <summary>
-/// scroll: args.direction up / down, args.amount lines (default 1). Uses the target's Scroll
-/// pattern, else the nearest scrollable ancestor of the focused element, else the first
-/// scrollable element in the window, else the mouse wheel over the window. Already at 0 or 100 = already.
+/// scroll: args.direction up / down, args.amount lines (none: half of what shows), args.to_end all the way. Moves the
+/// target, else what scrolls around the focused element, around the middle of the window, or first in the window (see
+/// <see cref="Choose"/>); where nothing says how it scrolls, the mouse wheel is turned over the middle. Already at 0 or 100 = already.
+/// <para>29 Dec 2026: "scroll down" moved one line, 40 pixels in Chrome, and "scroll down ten" hardly more: Chrome works out
+/// each step from the place it last reported, so steps sent one after another all go to the same spot. Now it is told the
+/// place itself. And in a chat or a mail page the first list in the window, at the side, was moved and not the page.</para>
 /// </summary>
 public sealed class ScrollHandler(ActPlatform platform) : OsHandler(platform)
 {
+    /// <summary>args.to_end true: all the way in that direction.</summary>
+    public const string ToEndArg = "to_end";
+
+    private const int UsualLines = 10, LinesInView = 20, MostLines = 200;
+    /// <summary>Where only single steps can be sent, each of them a call to the window.</summary>
+    private const int MostSteps = 50;
+    /// <summary>Less high than this part of the window: a box on the page, such as a piece of code, and not the page.</summary>
+    private const double LargePart = 0.4;
+    private const double NotchesPerLine = 0.6;
+    private const int NotchesToEnd = 300;
+
     protected override async Task<ActOutcome> ActAsync(ActContext context, CancellationToken cancel)
     {
         var down = context.Arg("direction")?.ToLowerInvariant() != "up";
         var direction = down ? "down" : "up";
-        var amount = Math.Clamp(context.IntArg("amount") ?? 1, 1, 50);
+        var toEnd = context.Intent.Args[ToEndArg] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<bool>(out var whole) && whole;
+        var amount = Math.Clamp(context.IntArg("amount") ?? UsualLines, 1, MostLines);
 
         var kind = ActionTargets.Classify(context);
         var target = await Resolver.ResolveAsync(context, kind, cancel).ConfigureAwait(false);
@@ -424,56 +462,102 @@ public sealed class ScrollHandler(ActPlatform platform) : OsHandler(platform)
             return ActOutcome.Failed(ActionErrors.TargetGone, Say.Name(SayKeys.FailedTargetGone, context.TargetName));
         }
 
-        var scrollable = target?.VerticalScrollPercent is not null ? target : null;
-        scrollable ??= ScrollableAncestor(FocusedOrNull());
-        scrollable ??= Platform.ForegroundWindow() is { } window ? Platform.Tree.FindFirstScrollable(window) : null;
-        if (scrollable?.VerticalScrollPercent is not { } before) return WithTheWheel(context, down, amount) ?? PatternMissing(context);
-
-        if (down ? before >= 99.95 : before <= 0.05)
-        {
-            return ActOutcome.Already(ExecMethod.UiAutomation, Say.Of(SayKeys.ScrollAlready, ("direction", direction)), Percent(before));
-        }
-        for (var i = 0; i < amount; i++) scrollable.ScrollVertical(down);
+        var scrollable = target?.VerticalScrollPercent is not null ? target : Choose(down);
+        if (scrollable is null) return Wheel(context, down, amount, toEnd);
+        if (scrollable.VerticalScrollPercent is not { } before) return PatternMissing(context);
+        if (IsAtEnd(before, down)) return ActOutcome.Already(ExecMethod.UiAutomation, Say.Of(SayKeys.ScrollAlready, ("direction", direction)), Percent(before));
 
         double? after = null;
-        bool moved;
-        using (context.Verifying())
+        var moved = false;
+        double? to = toEnd ? (down ? 100 : 0)
+            : scrollable.VerticalViewSize is > 0 and < 100 and var view ? Math.Clamp(before + (down ? 100.0 : -100.0) * amount / LinesInView * view / (100 - view), 0, 100)
+            : null;
+        if (to is { } place && scrollable.TryScrollTo(place)) moved = await MovedAsync().ConfigureAwait(false);
+        if (!moved)
         {
-            moved = await WaitForAsync(() => (after = scrollable.VerticalScrollPercent) is { } now && Math.Abs(now - before) > 0.01,
-                Timings.ChangeWait, cancel).ConfigureAwait(false);
+            for (var i = 0; i < (toEnd ? MostSteps : Math.Min(amount, MostSteps)); i++) scrollable.ScrollVertical(down);
+            moved = await MovedAsync().ConfigureAwait(false);
         }
         if (!moved) return NotChanged(context, ExecMethod.UiAutomation, Percent(before), after is { } a ? Percent(a) : null);
         return ActOutcome.Done(ExecMethod.UiAutomation, Say.Of(SayKeys.ScrollDone, ("direction", direction), ("amount", amount)), verified: true) with
         {
             StateBefore = Percent(before),
             StateAfter = Percent(after!.Value),
-            Undo = Undo.Of(IntentAction.Scroll, ("direction", down ? "up" : "down"), ("amount", amount)),
+            Undo = toEnd ? null : Undo.Of(IntentAction.Scroll, ("direction", down ? "up" : "down"), ("amount", amount)),
         };
+
+        async Task<bool> MovedAsync()
+        {
+            using var _ = context.Verifying();
+            return await WaitForAsync(() => (after = scrollable.VerticalScrollPercent) is { } now && Math.Abs(now - before) > 0.01, Timings.ChangeWait, cancel).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
-    /// Nothing in the window says that it scrolls (the Microsoft Store, 28 Dec 2026): the mouse wheel over its middle, as a hand would. Whether anything
-    /// moved is not known then, so it is not called checked. Null: another window is over that spot, or there is no mouse.
+    /// What "scroll down" means: what the focused element lies in, else what is in the middle of the window, the innermost first,
+    /// and small boxes only when there is nothing larger. One with room in that direction goes before one that is at its end.
+    /// Only when there is none of all that, the first one in the window.
     /// </summary>
-    private ActOutcome? WithTheWheel(ActContext context, bool down, int amount)
+    private IUiElement? Choose(bool down)
     {
-        if (Platform.Pointer is not { } pointer || Windows.Foreground() is not (var front and not 0) || pointer.VisibleRect(front) is not { Count: 4 } r) return null;
-        var (x, y) = (r[0] + r[2] / 2, r[1] + r[3] / 2);
-        if (pointer.WindowAt(x, y) is not (var under and not 0) || under != front && Windows.ProcessIdOf(under) != Windows.ProcessIdOf(front)) return null;
-        var notches = Math.Max(3, amount);
-        if (!pointer.Wheel(x, y, down ? -notches : notches)) return null;
-        context.Note($"nothing says that it scrolls: wheel {(down ? "down" : "up")} {notches} at {x},{y}");
-        return ActOutcome.Done(ExecMethod.Mouse, Say.Of(SayKeys.ScrollDone, ("direction", down ? "down" : "up"), ("amount", amount)), verified: null);
+        var area = Platform.Pointer?.VisibleRect(Windows.Foreground());
+        List<IUiElement> around = [];
+        if (FocusedOrNull() is { } focused) around.AddRange(Around(focused));
+        if (area is { Count: 4 } r && InTheMiddle(r) is { } spot && Platform.Tree.ElementAt(spot.X, spot.Y) is { } middle) around.AddRange(Around(middle));
+        if (around.Count == 0) return Platform.ForegroundWindow() is { } window ? Platform.Tree.FindFirstScrollable(window) : null;
+        var large = around.Where(IsLarge).ToList();
+        if (large.Count > 0) around = large;
+        return around.FirstOrDefault(e => e.VerticalScrollPercent is { } at && !IsAtEnd(at, down)) ?? around[0];
+
+        bool IsLarge(IUiElement e) => area is not { Count: 4 } whole || e.Rect is not { Count: 4 } part || part[3] >= whole[3] * LargePart;
     }
 
-    private static IUiElement? ScrollableAncestor(IUiElement? start)
+    private IReadOnlyList<IUiElement> Around(IUiElement element)
     {
-        var current = start;
-        for (var depth = 0; current is not null && depth < 30; depth++, current = current.Parent)
+        try
         {
-            if (current.VerticalScrollPercent is not null) return current;
+            return Platform.Tree.ScrollableAround(element);
+        }
+        catch (ActException e) when (e.Error == ActionErrors.TargetGone)
+        {
+            return []; // the page was drawn anew meanwhile
+        }
+    }
+
+    /// <summary>A spot near the middle of the window that no other window covers.</summary>
+    private (int X, int Y)? InTheMiddle(IReadOnlyList<int> area)
+    {
+        if (Platform.Pointer is not { } pointer) return null;
+        var front = Windows.Foreground();
+        foreach (var (across, below) in new[] { (0.5, 0.5), (0.5, 0.7), (0.6, 0.35), (0.35, 0.6) })
+        {
+            var (x, y) = (area[0] + (int)(area[2] * across), area[1] + (int)(area[3] * below));
+            // A Store app draws in a window of its own process (the Microsoft Store, 28 Dec 2026).
+            if (WindowUnder(pointer, x, y).Under is var under and not 0 && (under == front || Windows.ProcessIdOf(under) == Windows.ProcessIdOf(front))) return (x, y);
         }
         return null;
+    }
+
+    private static bool IsAtEnd(double percent, bool down) => down ? percent >= 99.95 : percent <= 0.05;
+
+    /// <summary>
+    /// VS Code, a console, a drawing: nothing says how it scrolls, and "scroll down" did nothing there. The wheel over the middle
+    /// of the window moves it, as it would for a person. Whether it did cannot be read. Not on the desktop, which has nothing to scroll.
+    /// </summary>
+    private ActOutcome Wheel(ActContext context, bool down, int lines, bool toEnd)
+    {
+        var front = Windows.Foreground();
+        if (Platform.Pointer is not { } pointer || Windows.ClassName(front) is "Progman" or "WorkerW" || pointer.VisibleRect(front) is not { Count: 4 } area || InTheMiddle(area) is not { } spot)
+        {
+            return PatternMissing(context);
+        }
+        var notches = toEnd ? NotchesToEnd : Math.Max(1, (int)Math.Round(lines * NotchesPerLine));
+        if (!pointer.Turn(spot.X, spot.Y, down ? -notches : notches)) return PatternMissing(context); // up is positive here
+        context.Note("scrolled with the mouse wheel");
+        return ActOutcome.Done(ExecMethod.Mouse, Say.Of(SayKeys.ScrollDone, ("direction", down ? "down" : "up"), ("amount", lines)), verified: false) with
+        {
+            Undo = toEnd ? null : Undo.Of(IntentAction.Scroll, ("direction", down ? "up" : "down"), ("amount", lines)),
+        };
     }
 }
 
@@ -524,7 +608,7 @@ public sealed class PointHandler(ActPlatform platform) : OsHandler(platform)
             overlay.Hide();
             await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
         }
-        var under = pointer.WindowAt(x, y);
+        var (under, bar) = WindowUnder(pointer, x, y);
         if (under == 0 || (under != foreground && Windows.ProcessIdOf(under) != Windows.ProcessIdOf(foreground)))
         {
             return Refused(context, $"another window is over that spot ({InvokeHandler.Covering(Windows, under)})");
@@ -533,8 +617,8 @@ public sealed class PointHandler(ActPlatform platform) : OsHandler(platform)
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
         Platform.Watch?.Before(context.Intent.IntentId);
-        if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
-        context.Note($"clicked at {x},{y} (vision point)");
+        if (!await ClickAsync(pointer, x, y, bar, cancel).ConfigureAwait(false)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
+        context.Note($"clicked at {x},{y} (vision point){InvokeHandler.Through(bar)}");
         bool changed;
         using (context.Verifying())
         {
@@ -593,7 +677,7 @@ public sealed class GridHandler(ActPlatform platform) : OsHandler(platform)
         overlay.Hide(); // the grid goes before the click, as in Voice Access
         grid.Stop();
         await Task.Delay(Timings.Poll, cancel).ConfigureAwait(false);
-        var under = pointer.WindowAt(x, y);
+        var (under, bar) = WindowUnder(pointer, x, y);
         if (under == 0 || (under != foreground && Windows.ProcessIdOf(under) != Windows.ProcessIdOf(foreground)))
         {
             context.Note("not clicked: another window is over that spot");
@@ -603,8 +687,8 @@ public sealed class GridHandler(ActPlatform platform) : OsHandler(platform)
         var windowCount = Windows.TopLevelWindows().Count;
         var focused = FocusedOrNull();
         Platform.Watch?.Before(context.Intent.IntentId);
-        if (!pointer.Click(x, y)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
-        context.Note($"clicked grid cell {number} at {x},{y}");
+        if (!await ClickAsync(pointer, x, y, bar, cancel).ConfigureAwait(false)) return ActOutcome.Failed(ActionErrors.NotChanged, CheckFailed(context, "Windows did not take the click"), ExecMethod.Mouse);
+        context.Note($"clicked grid cell {number} at {x},{y}{InvokeHandler.Through(bar)}");
         bool changed;
         using (context.Verifying())
         {

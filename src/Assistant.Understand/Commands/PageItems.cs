@@ -54,7 +54,11 @@ public static class PageItems
     /// <summary>The things of the page in the order they are read, top to bottom.</summary>
     public static IReadOnlyList<ControlInfo> Of(ScreenSnapshot screen)
     {
-        var things = screen.Controls.Where(IsThing).GroupBy(c => (c.Rect[0], c.Rect[1])).Select(g => g.First()).ToList();
+        // Videos say how long they are (Abhinav, 29 Dec 2026), and that tells them better than their place: the picture beside a title is a link, too.
+        if (Assist.PlainWords.VideosOn(screen) is { Count: > 1 } videos) return videos;
+        // In a program the buttons are its own: "open the first one" pressed "Increase Font Size" in Word (30 Dec 2026).
+        var onPage = Assist.NewTab.InBrowser(screen);
+        var things = screen.Controls.Where(c => IsThing(c) && (onPage || c.ControlType != "Button" || c.Landmark == "content")).GroupBy(c => (c.Rect[0], c.Rect[1])).Select(g => g.First()).ToList();
         // What a search engine found has its address in its name; the cards next to it have none.
         var found = things.Where(c => c.Name.Contains("https://", StringComparison.Ordinal) || c.Name.Contains("http://", StringComparison.Ordinal)).OrderBy(c => c.Rect[1]).ToList();
         if (found.Count > 0) return found;

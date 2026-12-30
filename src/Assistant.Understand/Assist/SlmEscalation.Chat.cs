@@ -90,30 +90,17 @@ public sealed partial class SlmEscalation
     /// <summary>While a sentence is thought over: the planner and its answers think first, with "think more"'s limits.</summary>
     private readonly AsyncLocal<bool> _thinkingHard = new();
 
-    /// <summary>What is being thought over for its steps now, and whether the user has given it up.</summary>
-    private CancellationTokenSource? _thinkingOver;
-    private volatile bool _givenUp;
+    private readonly Lock _thinkGate = new();
+    private CancellationTokenSource? _thinkingOver; // under _thinkGate: the sentence being planned again with thinking on
+    private int _newestHeard;                       // under _thinkGate
 
     /// <summary>A sentence is thought over for its steps: until that is done, nothing else that is said can be.</summary>
-    public bool IsThinkingOver => Volatile.Read(ref _thinkingOver) is not null;
-
-    /// <summary>
-    /// The user has gone on (28 Dec 2026: three times a "yes" to "Should I think more?" took 12 to 49 seconds and came to nothing, and all that was said
-    /// meanwhile waited for it, and then ran in another window). False: nothing is thought over.
-    /// </summary>
-    public bool StopThinkingOver()
+    public bool IsThinkingOver
     {
-        if (Volatile.Read(ref _thinkingOver) is not { } thinking) return false;
-        _givenUp = true;
-        try
+        get
         {
-            thinking.Cancel();
+            lock (_thinkGate) return _thinkingOver is not null;
         }
-        catch (ObjectDisposedException)
-        {
-            return false; // it was just ready
-        }
-        return true;
     }
 
     /// <summary>These words mean the thinking itself ("yes", "think more") and are no reason to give it up.</summary>
@@ -123,6 +110,41 @@ public sealed partial class SlmEscalation
         return ChatPrompts.YesOrNo(words) == true || AsksToThinkMore(words);
     }
 
+    /// <summary>
+    /// 28 Dec 2026 (field log: a yes to "Should I think more?" held up every command after it for 146 s): thinking a
+    /// sentence over gives way. The host calls this as soon as new words are heard, before they wait for their turn, and
+    /// at a stop. <paramref name="heard"/>: their utterance; an older one that has not begun to think does not begin.
+    /// True when thinking was ended.
+    /// </summary>
+    public bool StopThinking(int heard = 0)
+    {
+        lock (_thinkGate)
+        {
+            _newestHeard = Math.Max(_newestHeard, heard);
+            if (_thinkingOver is not { IsCancellationRequested: false } over) return false;
+            _ = over.CancelAsync(); // not Cancel: what waits on it must not run on the caller's thread, under the lock
+            return true;
+        }
+    }
+
+    private CancellationTokenSource? _planning; // under _thinkGate: the words, or a plan's next step, being worked out now
+
+    /// <summary>"stop": what is being worked out ends now, instead of when the model answers (up to slm.plan_budget_ms); thinking too.</summary>
+    public bool StopPlanning()
+    {
+        var thinking = StopThinking();
+        lock (_thinkGate)
+        {
+            if (_planning is not { IsCancellationRequested: false } planning) return thinking;
+            _ = planning.CancelAsync();
+            return true;
+        }
+    }
+
+    private void Planning(CancellationTokenSource? stop)
+    {
+        lock (_thinkGate) _planning = stop;
+    }
     /// <summary>"Think more" is on: chat on and chat.think_more_tokens not 0.</summary>
     private bool ThinkMoreOn => ChatOn && _chat.ThinkMoreTokens > 0;
 
@@ -207,14 +229,14 @@ public sealed partial class SlmEscalation
         {
             Log?.Invoke($"chat: \"{heard}\": not thinking it over");
             ChatNotice?.Invoke(grammar.UtteranceId, "Okay.");
-            return [Fallback(grammar, ReasonNotACommand, 0, _assist.Model, null, clock)];
+            return [Fallback(grammar, ReasonTold, 0, _assist.Model, null, clock)];
         }
         var last = offered ?? _lastAsk;
         if (last is null || Now() - last.At > TimeSpan.FromMinutes(_chat.ThinkMoreWithinMin))
         {
             Log?.Invoke($"chat: \"{heard}\" with nothing said in the last {_chat.ThinkMoreWithinMin} min to think over");
             ChatNotice?.Invoke(grammar.UtteranceId, "There's nothing for me to think more about.");
-            return [Fallback(grammar, ReasonNotACommand, 0, _assist.Model, null, clock)];
+            return [Fallback(grammar, ReasonTold, 0, _assist.Model, null, clock)];
         }
         List<string> questions;
         bool failed, wrote;
@@ -224,7 +246,7 @@ public sealed partial class SlmEscalation
             // Written text is changed with "rewrite it ...", which says how; thinking over it would only guess.
             Log?.Invoke($"chat: \"{heard}\" after text was written for \"{last.Heard}\": not thought over");
             ChatNotice?.Invoke(grammar.UtteranceId, "I can think more about answers and commands. To change what I wrote, tell me how, like \"make it shorter\".");
-            return [Fallback(grammar, ReasonNotACommand, 0, _assist.Model, null, clock)];
+            return [Fallback(grammar, ReasonTold, 0, _assist.Model, null, clock)];
         }
         if (!failed && questions.Count > 0)
         {
@@ -242,15 +264,25 @@ public sealed partial class SlmEscalation
         again.Args["heard"] = last.Heard;
         Asking(last.Heard, grammar.UtteranceId, last.Confidence, screen, thought: true);
         _thinkingHard.Value = true;
-        _givenUp = false;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var over = new CancellationTokenSource(); // ended by StopThinking
+        using var linked = over.Token.Register(budget.Cancel);
         try
         {
+            lock (_thinkGate)
+            {
+                if (_newestHeard > grammar.UtteranceId) over.Cancel(); // something else was said already: that comes first
+                else _thinkingOver = over;
+            }
             budget.CancelAfter(Math.Min(_chat.ThinkMoreStepsMs, _chat.ThinkMoreTimeoutMs));
-            Volatile.Write(ref _thinkingOver, budget);
+            if (over.IsCancellationRequested) return GaveWay();
             var planned = await PlanAsync(again, last.Confidence, screen, state, clock, budget.Token).ConfigureAwait(false)
                 ?? [Fallback(again, ReasonUnavailable, 0, _assist.Model, "no plan", clock)];
-            if (_givenUp) return GivenUp();
+            if (over.IsCancellationRequested)
+            {
+                foreach (var intent in planned) Forget(intent.IntentId);
+                return GaveWay();
+            }
             if (budget.IsCancellationRequested && planned is [{ Kind: IntentKind.None }]) throw new OperationCanceledException(); // the planner says only "no answer"
             foreach (var intent in planned) intent.Args[ThinkMoreArg] = true;
             OfferAfter(planned, last.Heard, grammar.UtteranceId);
@@ -258,7 +290,7 @@ public sealed partial class SlmEscalation
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
-            if (_givenUp) return GivenUp();
+            if (over.IsCancellationRequested) return GaveWay();
             var timedOut = e is OperationCanceledException or TimeoutException;
             Log?.Invoke($"chat: thinking over \"{last.Heard}\" gave up ({(timedOut ? $"over chat.think_more_steps_ms {_chat.ThinkMoreStepsMs}" : e.GetType().Name)})");
             ChatNotice?.Invoke(grammar.UtteranceId, timedOut ? "I thought for too long and gave up." : "Something went wrong while I was thinking.");
@@ -269,14 +301,17 @@ public sealed partial class SlmEscalation
         }
         finally
         {
-            Volatile.Write(ref _thinkingOver, null);
+            lock (_thinkGate) _thinkingOver = null;
             _thinkingHard.Value = false;
         }
 
-        IReadOnlyList<Intent> GivenUp()
+        IReadOnlyList<Intent> GaveWay()
         {
-            Log?.Invoke($"chat: thinking over \"{last.Heard}\" was given up: something else was said");
-            return [Fallback(again, ReasonNotACommand, 0, _assist.Model, null, clock)];
+            Log?.Invoke($"chat: thinking over \"{last.Heard}\" ended: something else was said, or stop");
+            ChatNotice?.Invoke(grammar.UtteranceId, "Stopped thinking about it.");
+            var none = Fallback(again, ReasonTold, 0, _assist.Model, null, clock);
+            none.Args[ThinkMoreArg] = true;
+            return [none];
         }
     }
 
@@ -350,6 +385,33 @@ public sealed partial class SlmEscalation
             && (Now() - last).TotalSeconds <= _chat.FollowOnS;
     }
 
+    /// <summary>Programs in which nothing can be written (process names): a text for one of them gets a page of its own.</summary>
+    private static readonly HashSet<string> NoText = new(StringComparer.OrdinalIgnoreCase)
+        { "explorer", "systemsettings", "applicationframehost", "calculatorapp", "calculator", "photos", "taskmgr", "vlc", "microsoft.media.player", "spotify", "snippingtool", "searchhost", "startmenuexperiencehost", "shellexperiencehost" };
+
+    /// <summary>Pages that are written on, whose cursor the screen reader may not see.</summary>
+    private static readonly string[] Papers = ["google docs", "google sheets", "google slides", "google keep", "word", "excel", "powerpoint", "onenote", "notion", "overleaf", "canva", "figma", "dropbox paper", "zoho", "replit"];
+
+    /// <summary>No text field has the cursor, and the window in front is of a kind that shows it when one does.</summary>
+    internal static bool TakesNoText(ScreenSnapshot screen) =>
+        screen.FocusedField is null && (PlainWords.OnDesktop(screen) || NoText.Contains(Path.GetFileNameWithoutExtension(screen.FocusedApp.Process))
+            || NewTab.InBrowser(screen) && !Papers.Any(p => $" {TextNorm.Simplify(screen.FocusedApp.WindowTitle)} ".Contains($" {p} ", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// 29 Dec 2026: "write a poem about rain" at the desktop, or on a web page with the cursor in no box, was written and had nowhere
+    /// to go. It gets a new page: Notepad's in Abhinav's version, Word's on this branch (headings and lists, and Notepad opens with old notes). Word that is
+    /// not open yet comes with an empty page, so only one that is gets another (29 Dec 2026: two pages came, and both had to be closed). Where the plan opens
+    /// or clicks something first, the text goes there, as before.
+    /// </summary>
+    private List<PlannedStep> SomewhereToWrite(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen)
+    {
+        if (!ChatOn || steps.Count == 0 || steps[0].Tool != SlmPlanner.Compose || !TakesNoText(screen)) return [.. steps];
+        SlmRepairs.Hit("chat: nothing here takes text, so a new page in Word");
+        var word = new PlannedStep(SlmPlanner.OpenApp, new JsonObject { ["app"] = "Word" });
+        var isOpen = (screen.OpenWindows ?? []).Any(w => TextNorm.Parts(w.App).Contains("word")) || (screen.OpenApps ?? []).Any(a => TextNorm.Parts(a).Contains("word"));
+        return isOpen ? [word, Press("ctrl+n"), .. steps] : [word, .. steps];
+    }
+
     private List<PlannedStep> StartChat(IReadOnlyList<PlannedStep> steps, string heard, int utteranceId, ScreenSnapshot screen) =>
         StartChat(steps, heard, utteranceId, screen, out _);
 
@@ -358,17 +420,10 @@ public sealed partial class SlmEscalation
     {
         heldBack = 0;
         if (!steps.Any(s => s.Tool is SlmPlanner.Reply or SlmPlanner.Compose or SlmPlanner.Rewrite)) return [.. steps];
+        steps = SomewhereToWrite(steps, screen);
         var left = new List<PlannedStep>();
         // Where the text will go: the app the plan brings forward before it, else the one in front.
         var app = screen.FocusedApp.Name;
-        // 29 Dec 2026: "write me a to do list" with Settings in front typed 149 words into nothing, and said done.
-        if (ChatOn && HasNowhereToWrite(steps, screen))
-        {
-            SlmRepairs.Hit("chat: no text field in front, so a new document first");
-            app = "Word";
-            left.Add(new PlannedStep(SlmPlanner.OpenApp, new JsonObject { ["app"] = app }));
-            left.Add(new PlannedStep(SlmPlanner.PressKeys, new JsonObject { ["keys"] = "ctrl+n" }));
-        }
         foreach (var step in steps)
         {
             switch (step.Tool)
@@ -422,12 +477,6 @@ public sealed partial class SlmEscalation
         }
         return left;
     }
-
-    private static readonly string[] WritesIn = ["word", "notepad", "outlook", "excel", "powerpoint", "onenote", "wordpad"];
-
-    /// <summary>A text is to be written first of all, and nothing in front takes one. An app for writing is trusted to, also when its field could not be read.</summary>
-    private static bool HasNowhereToWrite(IReadOnlyList<PlannedStep> steps, ScreenSnapshot screen) =>
-        steps[0].Tool == SlmPlanner.Compose && screen.FocusedField is null && screen.Controls.Count > 0 && !TextNorm.Parts(screen.FocusedApp.Name).Any(WritesIn.Contains);
 
     /// <summary>
     /// "Write a thank-you note to my team" is a new text, also when one was written a moment ago (29 Dec 2026: the model took it for a change of that one). "Write

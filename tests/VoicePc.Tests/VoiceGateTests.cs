@@ -23,21 +23,47 @@ public class VoiceGateTests
     };
 
     [Test]
-    public void SpeechCloseToTheRoomNoiseIsDropped()
+    public void SpeechAtTheRoomNoiseIsDroppedUnheard()
     {
         var gate = new VoiceGate();
-        var far = gate.BeforeDecode(HandsFree(speechDbfs: -48f, noiseDbfs: -55f));
+        var far = gate.BeforeDecode(HandsFree(speechDbfs: -50f, noiseDbfs: -55f));
         Assert.That(far.Reason, Is.EqualTo(VoiceGateReason.NearNoiseFloor));
-        Assert.That(far.SnrDb, Is.EqualTo(7f).Within(1e-4));
+        Assert.That(far.SnrDb, Is.EqualTo(5f).Within(1e-4));
         Assert.That(gate.BeforeDecode(HandsFree(speechDbfs: -30f, noiseDbfs: -55f)).Passed, Is.True);
     }
 
     [Test]
-    public void SpeechMuchQuieterThanTheUserIsDroppedOnceTheirLevelIsKnown()
+    public void QuietSpeechIsKeptWhenItsWordsAreClear()
+    {
+        // 28 Dec 2026: a whisper, or the user leaning back, is 6-12 dB above the room and was dropped unheard.
+        var gate = new VoiceGate();
+        var whisper = HandsFree(speechDbfs: -48f, noiseDbfs: -55f);
+        Assert.That(gate.BeforeDecode(whisper).Passed, Is.True);
+        Assert.That(gate.AfterDecode(whisper, Heard("open notepad", 0.8f)).Passed, Is.True);
+
+        var unclear = gate.AfterDecode(whisper, Heard("open notepad", 0.79f));
+        Assert.That(unclear.Reason, Is.EqualTo(VoiceGateReason.NearNoiseFloor));
+        Assert.That(unclear.Describe(whisper.SpeechLevelDbfs), Is.EqualTo("background voice: only 7 dB above the room noise, confidence 0.79"));
+        Assert.That(gate.AfterDecode(whisper, new Transcript { Text = "open notepad", Model = "test" }).Passed, Is.False, "nothing says it was clear");
+        Assert.That(gate.AfterDecode(whisper, new Transcript { Text = "", Model = "test" }).Passed, Is.True, "no words: nothing to judge");
+        Assert.That(gate.UserLevelDbfs, Is.Null, "too quiet to learn the user's level from");
+    }
+
+    [Test]
+    public void ALowerLimitOfTheUsersOwnHoldsForTheUnheardToo()
+    {
+        var gate = new VoiceGate(new VoiceGateOptions { MinSnrDb = 3f, MaxDropBelowUserDb = 30f, UserLevelDbfs = -20f }); // --gate-snr 3 --gate-drop 30
+        var quiet = HandsFree(speechDbfs: -45f, noiseDbfs: -49f);
+        Assert.That(gate.BeforeDecode(quiet).Passed, Is.True);
+        Assert.That(gate.AfterDecode(quiet, Heard("open notepad", 0.6f)).Passed, Is.True);
+    }
+
+    [Test]
+    public void SpeechMuchQuieterThanTheUserIsDroppedUnlessItIsClear()
     {
         var gate = new VoiceGate();
         var colleague = HandsFree(speechDbfs: -38f, noiseDbfs: -60f); // 22 dB above the noise: passes on its own
-        Assert.That(gate.BeforeDecode(colleague).Passed, Is.True, "no level learnt yet: only the noise check");
+        Assert.That(gate.AfterDecode(colleague, Heard("lunch at one", 0.7f)).Passed, Is.True, "no level learnt yet: only the noise check");
 
         // Push-to-talk is surely the user: it teaches their level.
         foreach (var level in new[] { -24f, -22f, -23f })
@@ -46,10 +72,13 @@ public class VoiceGateTests
         }
         Assert.That(gate.UserLevelDbfs, Is.EqualTo(-23f));
 
-        var decision = gate.BeforeDecode(colleague);
+        Assert.That(gate.BeforeDecode(colleague).Passed, Is.True, "quiet, but worth hearing");
+        var decision = gate.AfterDecode(colleague, Heard("lunch at one", 0.7f));
         Assert.That(decision.Reason, Is.EqualTo(VoiceGateReason.QuieterThanUser));
-        Assert.That(decision.Describe(colleague.SpeechLevelDbfs), Does.Contain("15 dB quieter than you"));
-        Assert.That(gate.BeforeDecode(HandsFree(speechDbfs: -28f)).Passed, Is.True, "the user a little quieter than usual");
+        Assert.That(decision.Describe(colleague.SpeechLevelDbfs), Does.Contain("15 dB quieter than you, confidence 0.70"));
+        Assert.That(gate.AfterDecode(colleague, Heard("open notepad", 0.9f)).Passed, Is.True, "the user, after a few loud commands");
+        Assert.That(gate.AfterDecode(HandsFree(speechDbfs: -28f), Heard("open notepad", 0.6f)).Passed, Is.True, "the user a little quieter than usual");
+        Assert.That(gate.BeforeDecode(HandsFree(speechDbfs: -44f, noiseDbfs: -60f)).Reason, Is.EqualTo(VoiceGateReason.QuieterThanUser), "21 dB down: unheard");
     }
 
     [Test]
@@ -124,7 +153,7 @@ public class VoiceGateTests
     {
         var gate = new VoiceGate(new VoiceGateOptions { UserLevelDbfs = -22f });
         var recognizer = new CountingRecognizer(confidence: 0.9f);
-        var colleague = HandsFree(-40f, noiseDbfs: -60f);
+        var colleague = HandsFree(-43f, noiseDbfs: -60f);
         var user = HandsFree(-23f, noiseDbfs: -60f);
 
         var finals = await RunHost(recognizer, gate, colleague, user);
@@ -135,6 +164,18 @@ public class VoiceGateTests
         Assert.That(finals[0].Transcript.Ignored, Does.StartWith("background voice"));
         Assert.That(finals[1].Transcript.Text, Is.EqualTo("open notepad"));
         Assert.That(finals[1].Transcript.Ignored, Is.Null);
+    }
+
+    [TestCase(0.9f, null)]
+    [TestCase(0.7f, "background voice: -40 dBFS, 18 dB quieter than you, confidence 0.70")]
+    public async Task AQuietVoiceIsDecodedAndKeptOnlyWhenItIsClear(float confidence, string? ignored)
+    {
+        var recognizer = new CountingRecognizer(confidence);
+        var finals = await RunHost(recognizer, new VoiceGate(new VoiceGateOptions { UserLevelDbfs = -22f }), HandsFree(-40f, noiseDbfs: -60f));
+
+        Assert.That(recognizer.Calls, Is.EqualTo(1));
+        Assert.That(finals.Single().Transcript.Ignored, Is.EqualTo(ignored));
+        Assert.That(finals.Single().Transcript.Text, Is.EqualTo(ignored is null ? "open notepad" : ""));
     }
 
     [Test]

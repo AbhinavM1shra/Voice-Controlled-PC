@@ -42,7 +42,7 @@ public sealed class ActionCatalog
         Commands = commands.Commands
             // Short forms ("back") duplicate a full command ("go back") on the menu, so they stay off it;
             // so do the recovery commands, which Part 2 handles itself ("make that a command").
-            .Where(c => c.OnlyIn == RouterMode.Normal && !c.CommandModeOnly && c.Recovery is null && c.Action is not (IntentAction.AskUser or IntentAction.None or IntentAction.TypeText))
+            .Where(c => c.OnlyIn == RouterMode.Normal && !c.CommandModeOnly && !c.Hidden && c.Recovery is null && c.Action is not (IntentAction.AskUser or IntentAction.None or IntentAction.TypeText))
             .ToList();
         _byWire = Commands
             .GroupBy(c => c.Action)

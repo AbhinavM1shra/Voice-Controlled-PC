@@ -448,7 +448,7 @@ public class ContextV2Tests
         var assist = new Answers(
             [Call("switch_app", """{"app":"outlook"}"""), Call("ui_invoke", """{"target":"Send it now"}""")],
             [Call("ui_invoke", """{"target":"Send"}""")]);
-        var (run, first) = await Say(assist, "switch to outlook and press send | 0.9");
+        var (run, first) = await Say(assist, "switch to outlook and press send | 0.9", data: Run.WholeSentences);
         var switched = Assert.Single(first);
         Assert.Contains(switched.Action, new[] { IntentAction.SwitchApp, IntentAction.OpenApp }); // Outlook is not in the fake's open list
 
@@ -476,7 +476,7 @@ public class ContextV2Tests
     }
 
     [Theory]
-    [InlineData("turn the volume down")]
+    [InlineData("turn the volume way down")]
     [InlineData("mute the sound")]
     [InlineData("switch to dark mode")]
     [InlineData("set the brightness to 40")]
@@ -487,7 +487,7 @@ public class ContextV2Tests
         run.Screen.SetFieldFocused(true);
         var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse($"{words} | 0.95"), run.Screen.Current);
         Assert.DoesNotContain(results, r => r.intent?.Action == IntentAction.TypeText);
-        Assert.Single(assist.Requests);
+        Assert.All(results, r => Assert.Equal(IntentKind.Command, r.intent!.Kind)); // most are read from the words, without the model
     }
 
     [Fact]

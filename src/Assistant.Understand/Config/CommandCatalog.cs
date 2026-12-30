@@ -14,6 +14,8 @@ public enum SlotKind
     This,
     /// <summary>&lt;app&gt;: words passed through as args.app.</summary>
     App,
+    /// <summary>&lt;window&gt;: words of the title of a window that is open, or of a tab of the one in front (28 Dec 2026; <see cref="Commands.WindowTitles"/>).</summary>
+    Window,
     /// <summary>&lt;number&gt;: digits or number words, passed as args.amount.</summary>
     Number,
     /// <summary>&lt;keys&gt;: key names ("control s"), passed as args.keys (2026-12-09, review issue 5; <see cref="Commands.KeyNames"/>).</summary>
@@ -54,6 +56,7 @@ public sealed record CommandPattern(string Text, IReadOnlyList<string> Prefix, S
                     "<control>" => SlotKind.Control,
                     "<this>" => SlotKind.This,
                     "<app>" => SlotKind.App,
+                    "<window>" => SlotKind.Window,
                     "<number>" => SlotKind.Number,
                     "<keys>" => SlotKind.Keys,
                     _ => throw new InvalidDataException($"Pattern '{text}' has an unknown slot {raw}."),
@@ -85,6 +88,12 @@ public sealed record CommandDef(
     /// command only in command mode, and only said on its own. While dictating it is text.
     /// </summary>
     public bool CommandModeOnly { get; init; }
+
+    /// <summary>
+    /// 28 Dec 2026 (commands.yaml <c>hidden</c>): what the recogniser often makes of a command ("two numbers"), or another
+    /// way to say one. Understood, but not shown in the help, not a hotword, and matched only word for word.
+    /// </summary>
+    public bool Hidden { get; init; }
 
     /// <summary>
     /// The patterns that run as a command wherever they are said inside a dictation, with no pause
@@ -171,9 +180,10 @@ public sealed class CommandCatalog
             states,
             dto.Target is null ? CommandTarget.None : Parse<CommandTarget>(dto.Target, where),
             dto.OnlyIn is null ? RouterMode.Normal : Parse<RouterMode>(dto.OnlyIn, where),
-            ToJson(dto.Args))
+            ToJson(dto.Args, where))
         {
             CommandModeOnly = dto.CommandModeOnly,
+            Hidden = dto.Hidden,
             InlineAt = dto.InlineAt is null ? InlineAt.Anywhere : Parse<InlineAt>(dto.InlineAt, where),
         };
         if (dto.Inline is { Count: > 0 })
@@ -202,11 +212,19 @@ public sealed class CommandCatalog
             : throw new InvalidDataException($"{where}: '{text}' is not a valid {typeof(T).Name}.");
     }
 
-    private static JsonObject ToJson(Dictionary<string, string>? args)
+    private static JsonObject ToJson(Dictionary<string, string>? args, string where)
     {
         var json = new JsonObject();
         foreach (var (key, value) in args ?? [])
         {
+            if (key == "keys")
+            {
+                // press_keys: "alt+right", as the contract's list of key names.
+                var keys = value.Split('+');
+                if (keys.FirstOrDefault(k => !KeyWireNames.IsKnown(k)) is { } unknown) throw new InvalidDataException($"{where}: args.keys: '{unknown}' is not a key name.");
+                json[key] = new JsonArray([.. keys.Select(k => (JsonNode)k)]);
+                continue;
+            }
             json[key] = value switch
             {
                 "true" => JsonValue.Create(true),
@@ -231,6 +249,7 @@ public sealed class CommandYaml
     public string? OnlyIn { get; set; }
     public Dictionary<string, string>? Args { get; set; }
     public bool CommandModeOnly { get; set; }
+    public bool Hidden { get; set; }
     public List<string>? Inline { get; set; }
     public string? InlineAt { get; set; }
 }

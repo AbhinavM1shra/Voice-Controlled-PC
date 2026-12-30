@@ -248,9 +248,16 @@ public sealed class Executor : IDisposable, IIntentRunner
     {
         try
         {
+            var answering = _options.Answering?.Invoke() == true;
             lock (_lock)
             {
                 if (_pending != pending) return;
+                if (answering && pending.Extended < _options.ConfirmExtensions)
+                {
+                    pending.Extended++;
+                    pending.Timer?.Change(_options.ConfirmExtension, Timeout.InfiniteTimeSpan);
+                    return;
+                }
                 _pending = null;
             }
             pending.Timer?.Dispose();
@@ -810,6 +817,9 @@ public sealed class Executor : IDisposable, IIntentRunner
         public ScreenSnapshot? AskedOn { get; init; }
 
         public ITimer? Timer { get; set; }
+
+        /// <summary>How often it waited longer because somebody was speaking (<see cref="ExecutorOptions.Answering"/>).</summary>
+        public int Extended { get; set; }
 
         /// <summary>The 6b plan this question is for (its first step's intent_id), or null.</summary>
         public int? PlanId { get; init; }

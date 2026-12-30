@@ -28,12 +28,22 @@ public sealed record Thresholds(
     // typed: kind none, reason unsure; "type that" still types it. 0 turns it off.
     double UnsureDictationBelow = 0.35,
     // 15 Dec 2026 (soft speech): `confident` for a command phrase said on its own word for word
-    // (exact grammar, slot as heard). Block 9 runs such a phrase from 0.50 and asks from 0.30.
+    // (exact grammar, slot as heard). Block 9 runs such a phrase from there.
     double ExactCommandConfident = 0.30,
     // Feedback round 2, step 2 (15 Dec 2026), --feedback only, never from understand.yaml: a dictation the
     // noise or unsure rule would not type is typed, and its args carry would_drop (the reason), so the
     // feedback log and panel can tell it apart. Off: those rules drop and hold as above.
-    bool TypeWouldDrop = false);
+    bool TypeWouldDrop = false,
+    // 28 Dec 2026: with the talk key held, a command heard less surely than `confident` (the mean of its words)
+    // is asked about from here up instead of dropped, and block 6b is asked from here up too.
+    double HeldAskFrom = 0.30,
+    // ... and heard hands-free from here up: higher, because the words may be somebody else's.
+    double HandsFreeAskFrom = 0.60,
+    // 28 Dec 2026: with the talk key held, words that are no command but sound this much like one ("goes this stab") are
+    // asked about when the model makes nothing of them either (Commands.MisheardCommand); 1: never.
+    double MisheardAskFrom = 0.78,
+    // ... and from here up at once, before the model.
+    double MisheardSureFrom = 0.90);
 
 public sealed record AppSet(
     IReadOnlySet<string> Apps,
@@ -433,6 +443,11 @@ public sealed record DictationStyleRules(DictationStyle Default, AppSet Clean, A
 /// <param name="Tokens">The marker split into normalised words ("i mean" -> [i, mean]).</param>
 public sealed record CorrectionMarker(IReadOnlyList<string> Tokens, double Conf);
 
+/// <param name="Name">As the bar writes it ("YouTube"); spaces and capitals do not matter when it is said.</param>
+/// <param name="Address">What is typed into the address bar.</param>
+/// <param name="Search">The address its search words go after ("youtube.com/results?search_query="), or null.</param>
+public sealed record Website(string Name, string Address, string? Search = null);
+
 /// <summary>Everything in data/understand.yaml, validated.</summary>
 public sealed record UnderstandConfig
 {
@@ -443,12 +458,26 @@ public sealed record UnderstandConfig
     public required IReadOnlySet<string> ForceCommandWords { get; init; }
     /// <summary>A command phrase between internal gaps this long is split out of a dictated utterance.</summary>
     public required int CommandPauseMs { get; init; }
+    /// <summary>
+    /// 28 Dec 2026: the silence that ends a command while the talk key is held (Part 1's
+    /// EndpointerOptions.HeldCommandPause). 0: the ordinary 300 ms, as before.
+    /// </summary>
+    public int HeldCommandPauseMs { get; init; } = 1200;
+    /// <summary>The same for a command heard hands-free (EndpointerOptions.HandsFreeCommandPause). 0: the ordinary 300 ms, as before.</summary>
+    public int HandsFreeCommandPauseMs { get; init; } = 700;
+    /// <summary>The silence that ends a command that is clearly not finished, "open a new tab and" (EndpointerOptions.UnfinishedCommandPause). 0: no longer than any other.</summary>
+    public int UnfinishedCommandPauseMs { get; init; } = 2500;
     /// <summary>"and" / "then": join chained commands in command mode (dropped).</summary>
     public IReadOnlySet<string> ChainConnectors { get; init; } = new HashSet<string>();
     /// <summary>Installed apps from Block 12's app index (simplified spoken names): the &lt;app&gt; slot accepts them too. Empty unless a host adds them.</summary>
     public IReadOnlySet<string> InstalledApps { get; init; } = new HashSet<string>();
     /// <summary>The most commands one utterance may chain; below 2 turns chaining off.</summary>
     public int MaxChainedCommands { get; init; }
+    /// <summary>
+    /// 29 Dec 2026: "open notepad, write a poem about rain and save it": an order of several that the app cannot read by itself is planned
+    /// by the model alone, when its turn comes, on the screen as it is then. False: the model plans the whole sentence at once, as before.
+    /// </summary>
+    public bool AskPerOrder { get; init; }
     /// <summary>"please": skipped at the start of a command, like fillers.</summary>
     public required IReadOnlySet<string> PoliteWords { get; init; }
     /// <summary>"on" / "in" before the focused app's name at the end of a command.</summary>
@@ -467,6 +496,23 @@ public sealed record UnderstandConfig
     /// accepts the aliases; they are not known_apps, so 6b's other-app guard does not see "code".
     /// </summary>
     public IReadOnlyDictionary<string, string> AppAliases { get; init; } = new Dictionary<string, string>();
+    /// <summary>
+    /// The app names that words which only sound like one may stand for: once it is known what is installed, a known app
+    /// that is not there ("skype") is never what was meant (28 Dec 2026). The names of <see cref="AppAliases"/> are not in it.
+    /// </summary>
+    public IReadOnlySet<string> AppsHere() => InstalledApps.Count == 0 ? KnownApps
+        : InstalledApps.Concat(KnownApps.Where(a => InstalledApps.Any(i => $" {i} ".Contains($" {a} ", StringComparison.Ordinal)))).ToHashSet(StringComparer.Ordinal);
+    /// <summary>
+    /// understand.yaml use_website_list (30 Dec 2026): whether <see cref="WebsiteList"/> counts. Off: the user wants no rules for single sites (17 Dec 2026).
+    /// "Open youtube" is then the model's, and the site is found among the results of a search (<see cref="Assist.SitePages"/>).
+    /// </summary>
+    public bool UseWebsiteList { get; init; }
+
+    /// <summary>understand.yaml websites (28 Dec 2026): what "open youtube" and "search amazon for a kettle" mean when no app of that name is installed.</summary>
+    public IReadOnlyList<Website> WebsiteList { get; init; } = [];
+
+    /// <summary>The websites known by name: none while <see cref="UseWebsiteList"/> is off.</summary>
+    public IReadOnlyList<Website> Websites => UseWebsiteList ? WebsiteList : [];
     /// <summary>
     /// For Block 9, not Part 2: an invoke on a control whose name holds one of these (simplified)
     /// words or phrases always asks first ("send", "sign out").

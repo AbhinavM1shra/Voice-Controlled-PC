@@ -231,7 +231,7 @@ public class SearchPageTests
     public async Task Typing_on_a_page_that_put_the_caret_in_a_field_types_there()
     {
         var assist = new Answers([Call("go_to_website", """{"address":"docs.example.com"}"""), Call("type_text", """{"text":"running shoes"}""")]);
-        var (run, first) = await Say(assist, "go to docs.example.com and type running shoes | 0.95");
+        var (run, first) = await Say(assist, "please visit docs.example.com for me and there type running shoes | 0.95");
         var intent = first;
         for (var n = 0; n < 2; n++) intent = Assert.Single((await Next(run, intent, run.Screen.Current)).Intents);
         Assert.Equal("press_keys enter", Did(intent));
@@ -320,9 +320,9 @@ public class SearchPageTests
     public async Task A_search_after_opening_the_browser_on_an_empty_tab_searches_from_the_address_bar()
     {
         var assist = new Answers([Call("open_app", """{"app":"chrome"}"""), Call("search_page", """{"query":"weather in bangalore"}""")]);
-        var run = new Run(app: FakeApp.Word, assist: assist);
+        var run = new Run(app: FakeApp.Word, assist: assist, data: Run.WholeSentences);
         run.Screen.SetFieldFocused(false);
-        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("bring up chrome and look up weather in bangalore | 0.95"), run.Screen.Current);
+        var results = await run.Pipeline.ProcessAllAsync(new FakeSpeechSource(new ScriptedClock(10_000)).Parse("chrome please and there the weather in bangalore | 0.95"), run.Screen.Current);
         var first = Assert.Single(results).intent!;
         Assert.Equal(IntentAction.OpenApp, first.Action);
 

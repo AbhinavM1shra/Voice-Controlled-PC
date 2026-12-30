@@ -56,6 +56,33 @@ public static class ScreenRect
         return [left, top, right - left, bottom - top];
     }
 
+    /// <summary>
+    /// The parts of <paramref name="area"/> inside <paramref name="windows"/> where <paramref name="shows"/> says so, asked at the
+    /// middle of every square of <paramref name="step"/> pixels: one strip for each run of them, a row high (28 Dec 2026).
+    /// </summary>
+    public static List<int[]> Strips(IReadOnlyList<int> area, IEnumerable<IReadOnlyList<int>> windows, Func<int, int, bool> shows, int step)
+    {
+        var strips = new List<int[]>();
+        foreach (var w in windows)
+        {
+            int left = Math.Max(area[0], w[0]), right = Math.Min(area[0] + area[2], w[0] + w[2]);
+            int top = Math.Max(area[1], w[1]), bottom = Math.Min(area[1] + area[3], w[1] + w[3]);
+            for (var y = top; y < bottom; y += step)
+            {
+                var height = Math.Min(step, bottom - y);
+                int[]? run = null;
+                for (var x = left; x < right; x += step)
+                {
+                    var width = Math.Min(step, right - x);
+                    if (!shows(x + (width / 2), y + (height / 2))) run = null;
+                    else if (run is not null) run[2] += width;
+                    else strips.Add(run = [x, y, width, height]);
+                }
+            }
+        }
+        return strips;
+    }
+
     /// <summary>The smallest rect holding all of them; null for none.</summary>
     public static int[]? Union(IEnumerable<IReadOnlyList<int>> rects)
     {

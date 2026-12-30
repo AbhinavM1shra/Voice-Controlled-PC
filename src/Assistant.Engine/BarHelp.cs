@@ -18,6 +18,7 @@ public static class BarHelp
             IntentAction.MaximizeWindow, IntentAction.RestoreWindow, IntentAction.GoBack]),
         ("On the screen", [IntentAction.Invoke, IntentAction.Toggle, IntentAction.Expand, IntentAction.Collapse, IntentAction.Focus, IntentAction.Scroll]),
         ("Numbers and keys", [IntentAction.ShowNumbers, IntentAction.ClickNumber, IntentAction.PressKeys]),
+        ("Sound", [IntentAction.SystemSet]),
         ("Editing", [IntentAction.Select, IntentAction.Cut, IntentAction.Copy, IntentAction.Paste, IntentAction.Undo, IntentAction.Redo,
             IntentAction.Delete, IntentAction.TypeText, IntentAction.NewLine, IntentAction.NewParagraph]),
         ("Formatting", [IntentAction.Format]),
@@ -51,7 +52,7 @@ public static class BarHelp
             _ => RouterMode.Normal,
         };
         var live = catalog.LiveIn(router)
-            .Where(c => c.Action != IntentAction.None && !NothingBehind.Contains(c.Action) && (mode != Mode.Dictation || !c.CommandModeOnly) && (dictation || !IsAboutTyping(c)))
+            .Where(c => c.Action != IntentAction.None && !c.Hidden && !NothingBehind.Contains(c.Action) && (mode != Mode.Dictation || !c.CommandModeOnly) && (dictation || !IsAboutTyping(c)))
             .ToList();
         var sections = new List<HelpSection>();
         foreach (var (title, actions) in Groups)
@@ -101,6 +102,12 @@ public static class BarHelp
             new("show numbers  ·  click 5  ·  5", "Numbers on everything you can click, text read off the screen included. Say a number to click it."),
             new("show grid  ·  5  ·  click 5", "A 3 by 3 grid on the window. Say a number to zoom into that square; say click and a number to click the middle of a square."),
             new("hide numbers  ·  hide grid", "Takes the numbers or the grid away."),
+            new("google the weather  ·  search YouTube for songs  ·  go to github.com", "Opens the browser, a new tab and the page, at once and without the model."),
+            new("open a new tab  ·  next tab  ·  close this tab  ·  go to tab 3", "Tabs of the browser."),
+            new("open the first video  ·  skip the ad  ·  find budget on this page  ·  delete the last word", "Say it as you would to a person: common commands work in many wordings, at once and without the model."),
+            new("select everything and copy it  ·  save this and close it", "Up to four orders in one sentence, one after the other."),
+            new("what time is it  ·  how much battery is left  ·  open downloads  ·  take a note", "What the PC knows, your folders, and a new page to write on."),
+            new("tell Asha I will be late  ·  reply saying thank you", "A WhatsApp message, or an answer to the email that is open. Sending is asked about first."),
         ],
     };
 }

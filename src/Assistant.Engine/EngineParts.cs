@@ -47,7 +47,7 @@ internal sealed class EngineParts
     /// <summary>The settings in data/, with the installed apps, the user's own words, and what the options change in them.</summary>
     public static UnderstandData LoadSettings(VoiceOptions options, AppIndex apps, Action<string> print, UserFiles? files = null)
     {
-        var data = UnderstandData.Load().WithApps([.. apps.Spoken, .. AppTable.Folders.SelectMany(f => new[] { f, $"the {f}", $"my {f}" })]);
+        var data = UnderstandData.Load().WithApps([.. apps.Spoken, .. AppTable.FolderNames.SelectMany(f => new[] { f, $"the {f}", $"my {f}" })]);
         if (!options.NearMatch) data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
         if (options.Dictation is { } choices) data = choices.In(data);
         if (options.Features is { } features) data = features.In(data);
@@ -107,6 +107,7 @@ internal sealed class EngineParts
             CheckTarget = dictation.CheckTarget,
             ReturnToApp = dictation.ReturnToApp,
         };
+        VoiceSession? hearing = null; // set below
         var executor = started.Add("actions", new Executor(new SafetyGate(safety),
             HandlerSet.Create(windows.Platform with
             {
@@ -114,7 +115,9 @@ internal sealed class EngineParts
                 // 23 Dec 2026: a small picture says whether a click did anything.
                 Watch = data.Config.Act.CheckPicture ? windows.Platform.Watch : null,
             }, apps.Apps, capabilities), screen, clock,
-            new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3), SlowAppTime = TimeSpan.FromSeconds(8) }));
+            new ExecutorOptions { WindowOf = screen.WindowOf, InsertionTime = TimeSpan.FromSeconds(3), SlowAppTime = TimeSpan.FromSeconds(8),
+                // 28 Dec 2026: a question does not run out while its answer is being said.
+                Answering = () => Volatile.Read(ref hearing)?.IsHearing == true }));
         // Block 8: the session publishes on the bus, which alone hands intents to Blocks 9 + 10; Part 2's ids come from it.
         var bus = started.Add("intent bus", new IntentBus(executor, clock));
         // Wordings said yes to ("start a new numbered list"), on this PC only: %LOCALAPPDATA%\VoiceAccess\personal_phrases.tsv.
@@ -142,7 +145,15 @@ internal sealed class EngineParts
             ModelsDir = options.Models?.Speech ?? options.ModelsDir,
             HandsFree = options.HandsFree,
             WavPath = options.WavPath,
+            WavHoldsKey = options.WavHoldsKey,
+            HearFiles = options.HearFiles,
             TalkKey = options.TalkKey,
+            // 28 Dec 2026: a pause to think no longer cuts a command in two while the talk key is held, and seldom does hands-free.
+            HeldCommandPause = TimeSpan.FromMilliseconds(data.Config.HeldCommandPauseMs),
+            HandsFreeCommandPause = TimeSpan.FromMilliseconds(data.Config.HandsFreeCommandPauseMs),
+            UnfinishedCommandPause = TimeSpan.FromMilliseconds(data.Config.UnfinishedCommandPauseMs),
+            IsWholeCommand = (text, talkKeyHeld) => VoiceSession.IsWholeCommand(text, data.Commands, talkKeyHeld),
+            IsUnfinishedCommand = text => VoiceSession.IsUnfinishedCommand(text, data.Commands),
             MicrophoneId = options.MicrophoneId,
             Played = options.Played,
             LiveCaptions = options.LiveCaptions,
@@ -218,6 +229,7 @@ internal sealed class EngineParts
                 Activity = engine.Host.Files is null ? null : new ActivityFeed(files.Activity),
                 Dictated = engine.Host.Dictated,
             });
+        Volatile.Write(ref hearing, session);
         engine.Host.Dictated?.Connect(session);
         visionSession = session;
         session.ModeChanged += engine.OnMode;

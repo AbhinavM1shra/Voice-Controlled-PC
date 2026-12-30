@@ -58,7 +58,7 @@ public class SpokenAddressTests
     [InlineData("mail.google.com", "open google mail", null)]       // more than one name: kept
     [InlineData("amazon", "go to amazon", null)]                    // already a name
     public void The_ending_said_replaces_the_models(string written, string heard, string? expected) =>
-        Assert.Equal(expected, SlmPlanner.AsSaid(written, heard));
+        Assert.Equal(expected, SlmPlanner.AddressAsSaid(written, heard));
 
     [Theory]
     [InlineData("go to amazon | 0.95", "amazon.com", "amazon")]
@@ -126,9 +126,9 @@ public class SpokenAddressTests
     };
 
     [Theory]
-    [InlineData("go to amazon dot in | 0.95", "amazon.com")]  // the model guessed the ending
-    [InlineData("go to amazon dot in | 0.95", "amazon")]      // the model wrote the bare name
-    [InlineData("go to amazon dot in | 0.95", "amazon.in")]
+    [InlineData("i want to look at amazon dot in | 0.95", "amazon.com")]  // the model guessed the ending
+    [InlineData("i want to look at amazon dot in | 0.95", "amazon")]      // the model wrote the bare name
+    [InlineData("i want to look at amazon dot in | 0.95", "amazon.in")]
     public async Task Amazon_dot_in_is_typed_as_amazon_in(string line, string written)
     {
         var assist = new Answers(Call("go_to_website", $$"""{"address":"{{written}}"}"""));
@@ -138,7 +138,7 @@ public class SpokenAddressTests
         var first = Assert.Single(results).intent!;
         ContractSchema.AssertValid(first);
 
-        Assert.EndsWith("HEARD: \"go to amazon.in\"\n", assist.Requests[0].UserPrompt); // the model reads the address as said
+        Assert.EndsWith("HEARD: \"i want to look at amazon.in\"\n", assist.Requests[0].UserPrompt); // the model reads the address as said
         Assert.Equal(IntentAction.PressKeys, first.Action); // Ctrl+L
         var next = await run.Pipeline.NextStepAsync(Done(first), run.Screen.Current, default);
         var typed = Assert.Single(next.Intents);

@@ -4,6 +4,7 @@
 #
 # patterns   Lowercase phrases. At most one slot per pattern:
 #              <control>  one or more words, fuzzy-matched against screen.controls[].name
+#              <window>   words of the title of an open window, or of a tab in the window in front
 #              <this>     one of deictic_words (this / that / it): the focused window
 #              <app>      an app name (known_apps + installed apps), passed as args.app (no screen
 #                         lookup). In command mode also words that sound like exactly one ("open
@@ -15,10 +16,13 @@
 # valid_states  List states where the command is valid: any | none | bullet | numbered
 # target     For patterns without a slot: focused_field | focused_window | none (default none)
 # only_in    Router mode where the command is live: normal (default) | sleep | spelling
-# args       Fixed args copied into the intent. With action none, args.v2_action names the
-#            action it would be in contract v2 (Block 6 gives kind none, needs_v2_action).
+# args       Fixed args copied into the intent; keys is written "alt+right". With action none,
+#            args.v2_action names the action it would be in contract v2 (Block 6 gives kind none,
+#            needs_v2_action).
 # command_mode_only  true: a command only in command mode and only said on its own (the
 #            partner's one-word short forms); while dictating the words are typed.
+# hidden     true: understood word for word, but not in the help and no hint for the recogniser: what it
+#            often makes of a command ("two numbers"), or a way to say it that promises more than it does.
 # inline     Patterns (from patterns) that run as a command wherever they are said inside a
 #            dictation, with no pause needed (13 Dec 2026): "dear john new line thanks" types,
 #            breaks the line, types. "type" or "literal" right before one types the words
@@ -35,6 +39,17 @@
 - id: switch_app
   patterns: ["switch to <app>"]
   action: switch_app
+  args: { or_open: true }      # one that has no window is opened (29 Dec 2026)
+  valid_states: [any]
+
+# A window by words of its title, or a tab of the window in front: "switch to quarterly report", "go back to the github tab"
+# (28 Dec 2026). Words that are in no title of what is open are the model's.
+- id: switch_window
+  patterns: ["switch to <window>", "switch over to <window>", "switch back to <window>", "change to <window>", "go back to <window>",
+             "return to <window>", "go to <window> window", "go to <window> tab", "bring up <window>", "bring back <window>", "show me <window>"]
+  action: switch_app
+  command_mode_only: true
+  hidden: true
   valid_states: [any]
 
 - id: close_window
@@ -59,10 +74,96 @@
   target: focused_window
   valid_states: [any]
 
+# There is no closing of every window at once: the one in front, and Block 9 asks "Close Notepad?" (28 Dec 2026).
+- id: close_everything
+  patterns: ["close everything", "close all windows", "close all the windows"]
+  action: close_window
+  target: focused_window
+  command_mode_only: true
+  hidden: true
+  valid_states: [any]
+
+- id: restore_windows
+  patterns: ["bring back all windows", "bring back all the windows", "bring back all my windows", "bring back my windows", "bring back the windows", "bring all windows back", "bring all the windows back", "bring my windows back",
+             "restore all windows", "restore all the windows", "restore all my windows", "restore my windows", "show all windows again"]
+  action: press_keys
+  args: { keys: shift+win+m }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: show_desktop
+  patterns: ["show desktop", "show the desktop", "show my desktop", "show me the desktop", "show me my desktop", "open the desktop", "open desktop", "go to the desktop",
+             "go to my desktop", "go to desktop", "go to home screen", "go to the home screen", "home screen",
+             "minimize everything", "minimise everything", "minimize all windows", "minimise all windows", "minimize all the windows", "minimise all the windows"]
+  action: press_keys
+  args: { keys: win+d }
+  command_mode_only: true
+  valid_states: [any]
+
 - id: minimize_window
-  patterns: ["minimise <this>", "minimize <this>", "minimise window", "minimize window"]
+  patterns: ["minimise <this>", "minimize <this>", "minimise window", "minimize window", "minimise this window", "minimize this window"]
   action: minimize_window
   target: focused_window
+  valid_states: [any]
+
+# The word alone (28 Dec 2026), as "mute" below: the model knew both, a second later and only while it runs.
+- id: minimize_short
+  patterns: ["minimise", "minimize"]
+  action: minimize_window
+  target: focused_window
+  command_mode_only: true
+  valid_states: [any]
+
+- id: maximize_short
+  patterns: ["maximise", "maximize"]
+  action: maximize_window
+  target: focused_window
+  command_mode_only: true
+  valid_states: [any]
+
+# Windows' own keys for its windows (29 Dec 2026). What is said in more words is read by PlainWords (Part 2, Block 6b).
+- id: snap_left
+  patterns: ["snap left", "snap to the left", "move this window to the left", "put this window on the left"]
+  action: press_keys
+  args: { keys: win+left }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: snap_right
+  patterns: ["snap right", "snap to the right", "move this window to the right", "put this window on the right"]
+  action: press_keys
+  args: { keys: win+right }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: show_windows
+  patterns: ["show all windows", "show all my windows", "show open windows", "task view", "open task view"]
+  action: press_keys
+  args: { keys: win+tab }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: start_menu
+  patterns: ["open the start menu", "open start menu", "open start", "start menu", "show the start menu", "go to the start menu"]
+  action: press_keys
+  args: { keys: win }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: screenshot
+  patterns: ["take a screenshot", "take screenshot", "screenshot"]
+  action: press_keys
+  args: { keys: shift+win+s }
+  command_mode_only: true
+  valid_states: [any]
+
+# Block 9 always asks first: nobody can unlock the PC by voice.
+- id: lock_pc
+  patterns: ["lock the computer", "lock my computer", "lock the pc", "lock my pc", "lock the laptop", "lock my laptop", "lock the screen", "lock my screen", "lock screen"]
+  action: press_keys
+  args: { keys: win+l }
+  command_mode_only: true
+  hidden: true
   valid_states: [any]
 
 - id: go_back
@@ -74,10 +175,10 @@
 # ---- Short forms (ported from the partner's Block 5) ------------------------------------
 # Single generic words people also dictate. command_mode_only: a command only in command mode,
 # and only said on its own; while dictating they are typed ("Back."). A bare number clicks the
-# numbered item (click_number, since 2026-12-09). Contract v1 has no action
-# for forward, volume or clicking at the pointer: action none with
-# args.v2_action, so Block 6 gives kind none, reason needs_v2_action (nothing runs, 6b is not
-# asked to guess).
+# numbered item (click_number, since 2026-12-09). "forward" is Alt+Right and "louder" / "quieter"
+# move the volume by 10 (since 28 Dec 2026; they did nothing before). There is no action for
+# clicking at the pointer: action none with args.v2_action, so Block 6 gives kind none, reason
+# needs_v2_action (nothing runs, 6b is not asked to guess).
 - id: back_short
   patterns: ["back"]
   action: go_back
@@ -86,9 +187,9 @@
   valid_states: [any]
 
 - id: forward_short
-  patterns: ["forward"]
-  action: none
-  args: { v2_action: go_forward }
+  patterns: ["forward", "go forward"]
+  action: press_keys
+  args: { keys: alt+right }
   command_mode_only: true
   valid_states: [any]
 
@@ -107,21 +208,81 @@
 
 - id: louder_short
   patterns: ["louder"]
-  action: none
-  args: { v2_action: volume_up }
+  action: system_set
+  args: { property: volume, change: up }
   command_mode_only: true
   valid_states: [any]
 
 - id: quieter_short
   patterns: ["quieter"]
-  action: none
-  args: { v2_action: volume_down }
+  action: system_set
+  args: { property: volume, change: down }
+  command_mode_only: true
+  valid_states: [any]
+
+# The same as people say it, and the screen's brightness and the page keys (28 Dec 2026): the model did
+# these too, a second later and only while it runs. An amount ("to fifty percent") is still its to read.
+- id: volume_up
+  patterns: ["volume up", "turn the volume up", "turn up the volume", "increase the volume", "raise the volume"]
+  action: system_set
+  args: { property: volume, change: up }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: volume_down
+  patterns: ["volume down", "turn the volume down", "turn down the volume", "decrease the volume", "reduce the volume",
+             "lower the volume"]
+  action: system_set
+  args: { property: volume, change: down }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: mute
+  patterns: ["mute"]
+  action: system_set
+  args: { property: mute, value: "on" }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: unmute
+  patterns: ["unmute"]
+  action: system_set
+  args: { property: mute, value: "off" }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: brightness_up
+  patterns: ["brightness up", "turn the brightness up", "turn up the brightness", "increase the brightness", "raise the brightness"]
+  action: system_set
+  args: { property: brightness, change: up }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: brightness_down
+  patterns: ["brightness down", "turn the brightness down", "turn down the brightness", "decrease the brightness",
+             "reduce the brightness", "lower the brightness", "dim the screen"]
+  action: system_set
+  args: { property: brightness, change: down }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: page_down
+  patterns: ["page down"]
+  action: press_keys
+  args: { keys: page_down }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: page_up
+  patterns: ["page up"]
+  action: press_keys
+  args: { keys: page_up }
   command_mode_only: true
   valid_states: [any]
 
 # "What can I say" (2026-12-09, issue 7: from the partner's built-in phrases, now that this file
 # is the one grammar). His bar opens its help panel for this id (VoicePc CommandIds.WhatCanISay);
-# contract v1 has no action for it, so here it is kind none, needs_v2_action, like "louder".
+# contract v1 has no action for it, so here it is kind none, needs_v2_action, like "click here".
 - id: what_can_i_say
   patterns: ["what can i say", "show commands", "show all commands"]
   action: none
@@ -143,9 +304,18 @@
   valid_states: [any]
 
 - id: show_numbers
-  patterns: ["show numbers", "numbers on"]
+  patterns: ["show numbers", "numbers on", "show me the numbers", "show all numbers"]
   action: show_numbers
   args: { state: "on" }
+  valid_states: [any]
+
+# What the recogniser makes of "show numbers" (28 Dec 2026).
+- id: show_numbers_misheard
+  patterns: ["numbers", "show number", "two numbers", "2 numbers", "to numbers", "so numbers", "shoe numbers"]
+  action: show_numbers
+  args: { state: "on" }
+  command_mode_only: true
+  hidden: true
   valid_states: [any]
 
 - id: hide_numbers
@@ -170,13 +340,13 @@
   valid_states: [any]
 
 - id: maximize_window
-  patterns: ["maximise <this>", "maximize <this>", "maximise window", "maximize window"]
+  patterns: ["maximise <this>", "maximize <this>", "maximise window", "maximize window", "maximise this window", "maximize this window"]
   action: maximize_window
   target: focused_window
   valid_states: [any]
 
 - id: restore_window
-  patterns: ["restore <this>", "restore window", "unmaximise window", "unmaximize window"]
+  patterns: ["restore <this>", "restore window", "unmaximise window", "unmaximize window", "restore this window"]
   action: restore_window
   target: focused_window
   valid_states: [any]
@@ -200,7 +370,7 @@
   valid_states: [any]
 
 - id: check_control
-  patterns: ["toggle <control>", "check <control>", "uncheck <control>"]   # the first pattern names the item on the 6b menu
+  patterns: ["toggle <control>", "check <control>", "tick <control>", "uncheck <control>", "untick <control>"]   # the first pattern names the item on the 6b menu; "check" and "tick" leave a ticked box ticked
   action: toggle
   valid_states: [any]
 
@@ -232,6 +402,23 @@
   action: scroll
   target: focused_window
   args: { direction: down }
+  valid_states: [any]
+
+# All the way (29 Dec 2026): the model scrolled some. "Go to the top" is not here: in a text it moves the cursor (PlainWords).
+- id: scroll_to_top
+  patterns: ["scroll to the top", "scroll to top", "scroll all the way up"]
+  action: scroll
+  target: focused_window
+  args: { direction: up, to_end: true }
+  command_mode_only: true
+  valid_states: [any]
+
+- id: scroll_to_bottom
+  patterns: ["scroll to the bottom", "scroll to bottom", "scroll all the way down"]
+  action: scroll
+  target: focused_window
+  args: { direction: down, to_end: true }
+  command_mode_only: true
   valid_states: [any]
 
 - id: next_field

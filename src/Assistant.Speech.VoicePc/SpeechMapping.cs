@@ -62,7 +62,7 @@ public static class SpeechMapping
             .Where(w => w.Text.Trim().Length > 0)
             .Select(w => new WordInfo(w.Text.Trim(), Ms(w.Start), Ms(w.End), Conf(w.Confidence)))
             .ToList();
-        return new SpeechResult
+        return SplitWords.Join(new SpeechResult
         {
             TMs = tMs,
             UtteranceId = utteranceId,
@@ -75,12 +75,16 @@ public static class SpeechMapping
             AudioMs = audioMs,
             LatencyMs = (int)(tMs - startMs - audioMs),
             Model = transcript.Model,
-        };
+        });
     }
 
     /// <summary>Block 3's decode time, hotword count and the Shift flag for one final.</summary>
     public static DecodeInfo DecodeOf(TranscriptFinal final) => new(checked((int)final.Segment.Id),
-        Ms(final.Transcript.DecodeTime), final.Transcript.Hotwords, final.Segment.ShiftHeld);
+        Ms(final.Transcript.DecodeTime), final.Transcript.Hotwords, final.Segment.ShiftHeld, final.Transcript.Ignored,
+        Level(final.Segment.SpeechLevelDbfs), Level(final.Segment.NoiseFloorDbfs));
+
+    /// <summary>A level to one decimal; null for the −120 dBFS that stands for "not measured".</summary>
+    private static float? Level(float dbfs) => float.IsNaN(dbfs) || dbfs <= -119f ? null : MathF.Round(dbfs, 1);
 
     /// <summary>How long the decoded audio was, how much of it was not speech, and the limits it was cut by.</summary>
     /// <param name="carried">What <see cref="LengthCut"/> moved, if it is on.</param>

@@ -121,9 +121,15 @@ public sealed class PipelineState
     {
         get
         {
-            lock (_said) return [.. _said.Select(s => $"\"{Assist.SlmPlanner.Clip(s.Heard, 60)}\" - {Assist.SlmPlanner.Clip(s.Done, 60)}")];
+            lock (_said) return [.. _said.Where(s => s.UtteranceId != Underway.Value).Select(s => $"\"{Assist.SlmPlanner.Clip(s.Heard, 60)}\" - {Assist.SlmPlanner.Clip(s.Done, 60)}")];
         }
     }
+
+    /// <summary>
+    /// 29 Dec 2026: the sentence whose next order the model is asked for by itself. Shown as "said just before, never do
+    /// these again", it told the model to leave out the very order it was asked for.
+    /// </summary>
+    internal AsyncLocal<int?> Underway { get; } = new();
 
     /// <summary>An utterance and what Part 2 made of it, for <see cref="RecentSaid"/>. Settings ("command mode") are left out.</summary>
     internal void Said(SpeechResult words, IReadOnlyList<Intent?> intents)

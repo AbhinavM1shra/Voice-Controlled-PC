@@ -240,17 +240,16 @@ public class ThinkMoreTests
         var escalation = talk.Run.Pipeline.Escalation;
         await talk.SayAsync("click the frobnicator please | 0.95");
         Assert.False(escalation.IsThinkingOver);
-        Assert.False(escalation.StopThinkingOver());
+        Assert.False(escalation.StopThinking());
         var thinking = talk.SayAsync("yes | 0.95");
         if (saidSomethingElse)
         {
             for (var i = 0; i < 500 && !talker.IsThinking; i++) await Task.Delay(10);
             Assert.True(escalation.IsThinkingOver);
-            Assert.True(escalation.StopThinkingOver());
+            Assert.True(escalation.StopThinking());
         }
         var ended = await thinking.WaitAsync(TimeSpan.FromSeconds(20));
-        Assert.Equal((IntentKind.None, saidSomethingElse ? SlmEscalation.ReasonNotACommand : SlmEscalation.ReasonUnavailable), (ended.Kind, ended.Args["reason"]!.GetValue<string>()));
-        // Given up by the user it says nothing: the bar is about the next sentence by then.
+        Assert.Equal((IntentKind.None, saidSomethingElse ? SlmEscalation.ReasonTold : SlmEscalation.ReasonUnavailable), (ended.Kind, ended.Args["reason"]!.GetValue<string>()));
         Assert.Equal(!saidSomethingElse, talk.Notices.Contains("I thought for too long and gave up."));
         Assert.False(escalation.IsThinkingOver);
     }
@@ -262,6 +261,169 @@ public class ThinkMoreTests
     [InlineData("scroll down", false)]
     public void Only_a_yes_means_the_thinking(string said, bool means) =>
         Assert.Equal(means, new Talk(new Talker()).Run.Pipeline.Escalation.WantsItThoughtOver(new FakeSpeechSource(new ScriptedClock(10_000)).Parse(said + " | 0.95")));
+
+    // ---- 28 Dec 2026, field log: a click failed, "Should I think more?", "yes", and four commands waited 146 s behind it ----
+
+    /// <summary>Plans "open calculator" at once; with thinking on it never answers, only ends when it is cancelled.</summary>
+    private sealed class Ponderer : ILanguageAssist
+    {
+        public TaskCompletionSource Thinking { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Thoughts;
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3.5";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) =>
+            Task.FromResult<SlmReply?>(new SlmReply(request.Ask == SlmAsk.Remark ? "yes" : "0", 0.9));
+
+        public async Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (request.Think is not null)
+            {
+                Interlocked.Increment(ref Thoughts);
+                Thinking.TrySetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            return new SlmToolReply(request.ReadLines?.Invoke("open calculator") ?? [], "open calculator");
+        }
+    }
+
+    private static ActionResult Failed(Intent step, string error) => new()
+    {
+        TMs = 20_000, IntentId = step.IntentId, UtteranceId = step.UtteranceId, SnapshotId = step.SnapshotId,
+        Action = step.Action, Target = step.Target, Status = ActionStatus.Failed, Verified = null, Method = ExecMethod.None,
+        StateBefore = null, StateAfter = null, Error = error, Sensitive = false, Say = null, Undo = null, ExecMs = 1, VerifyMs = 0,
+    };
+
+    /// <summary>A plan that stopped, and the yes to thinking it over, which is being thought over now.</summary>
+    private static async Task<(Run Run, List<string> Notices, FakeSpeechSource Speech, Ponderer Assist)> Offered()
+    {
+        var assist = new Ponderer();
+        var run = new Run(assist: assist, data: V2);
+        var notices = new List<string>();
+        run.Pipeline.Escalation.ChatNotice += (_, n) => { lock (notices) notices.Add(n); };
+        run.Screen.SetFieldFocused(false);
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000));
+        var step = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("could you get the calculator thing up | 0.95"), run.Screen.Current)).intent!;
+        for (var tries = 0; tries < 5; tries++)
+        {
+            var next = await run.Pipeline.NextStepAsync(Failed(step, ActionErrors.AppNotFound), run.Screen.Current);
+            if (next.Intents is not [var repair, ..])
+            {
+                Assert.EndsWith(SlmEscalation.ThinkOfferLine, next.Notice);
+                return (run, notices, speech, assist);
+            }
+            step = repair;
+        }
+        throw new InvalidOperationException("the plan did not stop");
+    }
+
+    [Theory]
+    [InlineData(true)]  // new words
+    [InlineData(false)] // the bar's stop button
+    public async Task Thinking_it_over_gives_way_at_once(bool words)
+    {
+        var (run, notices, speech, assist) = await Offered();
+        var yes = speech.Parse("yes | 0.95");
+        var thinking = run.Pipeline.ProcessAllAsync(yes, run.Screen.Current);
+        await assist.Thinking.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(thinking.IsCompleted);
+
+        Assert.True(run.Pipeline.Escalation.StopThinking(words ? yes.UtteranceId + 1 : 0));
+        var ended = Assert.Single(await thinking.WaitAsync(TimeSpan.FromSeconds(5))).intent!;
+        Assert.Equal((IntentKind.None, SlmEscalation.ReasonTold), (ended.Kind, ended.Args["reason"]!.GetValue<string>()));
+        Assert.Contains("Stopped thinking about it.", notices);
+        Assert.False(run.Pipeline.Escalation.StopThinking()); // nothing left to stop
+
+        var after = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("could you get the calculator thing up | 0.95"), run.Screen.Current)
+            .WaitAsync(TimeSpan.FromSeconds(5))).intent!;
+        Assert.Equal(IntentAction.OpenApp, after.Action);
+    }
+
+    [Fact]
+    public async Task A_yes_with_newer_words_waiting_behind_it_does_not_start_to_think()
+    {
+        var (run, _, speech, assist) = await Offered();
+        var yes = speech.Parse("yes | 0.95");
+        run.Pipeline.Escalation.StopThinking(yes.UtteranceId);     // its own words, as the session reports them
+        run.Pipeline.Escalation.StopThinking(yes.UtteranceId + 1); // and the next ones, before the yes had its turn
+        var ended = Assert.Single(await run.Pipeline.ProcessAllAsync(yes, run.Screen.Current).WaitAsync(TimeSpan.FromSeconds(5))).intent!;
+        Assert.Equal(IntentKind.None, ended.Kind);
+        Assert.Equal(0, assist.Thoughts);
+    }
+
+    /// <summary>The first plan never comes; the ones after it do.</summary>
+    private sealed class Stuck(int from) : ILanguageAssist
+    {
+        private int _asked;
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool IsAvailable => true;
+        public string Model => "fake-qwen3.5";
+        public bool SupportsTools => true;
+        public Task<SlmReply?> CompleteAsync(SlmRequest request, CancellationToken ct) =>
+            Task.FromResult<SlmReply?>(new SlmReply(request.Ask == SlmAsk.Remark ? "yes" : "0", 0.9));
+
+        public async Task<SlmToolReply?> CallToolsAsync(SlmToolRequest request, CancellationToken ct)
+        {
+            if (!request.Prewarm && Interlocked.Increment(ref _asked) == from)
+            {
+                Asked.TrySetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            return new SlmToolReply(request.ReadLines?.Invoke("open calculator") ?? [], "open calculator");
+        }
+    }
+
+    [Fact]
+    public async Task Stop_ends_the_words_being_worked_out_at_once()
+    {
+        var assist = new Stuck(from: 1);
+        var run = new Run(assist: assist, data: V2);
+        run.Screen.SetFieldFocused(false);
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000));
+        var working = run.Pipeline.ProcessAllAsync(speech.Parse("could you get the calculator thing up | 0.95"), run.Screen.Current);
+        await assist.Asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(run.Pipeline.Escalation.StopThinking(99)); // new words alone do not end an ordinary command
+        Assert.True(run.Pipeline.Escalation.StopPlanning());
+        var ended = Assert.Single(await working.WaitAsync(TimeSpan.FromSeconds(2))).intent!;
+        Assert.Equal((IntentKind.None, SlmEscalation.ReasonTold), (ended.Kind, ended.Args["reason"]!.GetValue<string>()));
+        Assert.False(run.Pipeline.Escalation.AnyQueued);
+        Assert.False(run.Pipeline.Escalation.StopPlanning());
+    }
+
+    [Fact]
+    public async Task Stop_ends_the_next_step_being_worked_out_at_once()
+    {
+        var assist = new Stuck(from: 2);
+        var run = new Run(assist: assist, data: V2);
+        run.Screen.SetFieldFocused(false);
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000));
+        var step = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("could you get the calculator thing up | 0.95"), run.Screen.Current)).intent!;
+        var repairing = run.Pipeline.NextStepAsync(Failed(step, ActionErrors.AppNotFound), run.Screen.Current);
+        await assist.Asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(run.Pipeline.Escalation.StopPlanning());
+        var next = await repairing.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Empty(next.Intents);
+        Assert.Null(next.Notice);
+        Assert.False(run.Pipeline.Escalation.AnyQueued);
+    }
+
+    [Fact]
+    public async Task A_step_that_failed_by_a_fault_in_the_app_is_not_offered()
+    {
+        var run = new Run(assist: new Ponderer(), data: V2);
+        run.Screen.SetFieldFocused(false);
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000));
+        var step = Assert.Single(await run.Pipeline.ProcessAllAsync(speech.Parse("could you get the calculator thing up | 0.95"), run.Screen.Current)).intent!;
+        PlanNext next;
+        do
+        {
+            next = await run.Pipeline.NextStepAsync(Failed(step, ActionErrors.Exception), run.Screen.Current);
+            if (next.Intents.Count > 0) step = next.Intents[0];
+        }
+        while (next.Intents.Count > 0);
+        Assert.NotNull(next.Notice);
+        Assert.DoesNotContain(SlmEscalation.ThinkOfferLine, next.Notice);
+    }
 
     [Fact]
     public async Task A_remark_said_hands_free_is_not_offered()
@@ -275,7 +437,7 @@ public class ThinkMoreTests
     public async Task A_plan_that_stops_part_way_is_offered()
     {
         var talk = new Talk(new Talker("open calculator"));
-        var first = await talk.SayAsync("get the calculator up for me | 0.95"); // "open the calculator" is the grammar's
+        var first = await talk.SayAsync("it is time for the calculator | 0.95");
         var failed = new ActionResult
         {
             TMs = 20_000, IntentId = first.IntentId, UtteranceId = first.UtteranceId, SnapshotId = first.SnapshotId,

@@ -50,7 +50,7 @@ internal sealed class WindowPicture(IWindowManager windows, IPointer pointer) : 
     /// </summary>
     private void HideOwn(ScreenThumbnail picture, IReadOnlyList<int> area, nint front)
     {
-        foreach (var own in OwnWindows(front))
+        foreach (var own in OwnParts.Windows(front))
         {
             for (var row = 0; row < ScreenThumbnail.Down; row++)
             {
@@ -65,14 +65,42 @@ internal sealed class WindowPicture(IWindowManager windows, IPointer pointer) : 
             }
         }
     }
+}
+
+/// <summary>What this process itself shows on the screen: the bar and its panels, which a copy of the screen has too.</summary>
+public static class OwnParts
+{
+    /// <summary>A square this many pixels a side is asked about at once: less than twice the space between the bar's edge and its words.</summary>
+    public const int Step = 12;
+
+    /// <summary>
+    /// The parts of <paramref name="area"/> they cover (28 Dec 2026), so that nobody reads the bar's words, which are often
+    /// the very command, as words of the app under it. None when Windows does not say.
+    /// </summary>
+    public static IReadOnlyList<int[]> Over(IReadOnlyList<int> area, nint front)
+    {
+        try
+        {
+            var windows = Windows(front);
+            if (windows.Count == 0) return [];
+            var pointer = new Win32Pointer();
+            return ScreenRect.Strips(area, windows, (x, y) => pointer.WindowAt(x, y) is var at && at != 0 && at != front && IsOwn(at), Step);
+        }
+        catch (Exception e) when (e is Win32Exception or ExternalException)
+        {
+            return [];
+        }
+    }
+
+    private static bool IsOwn(nint window) => GetWindowThreadProcessId(window, out var process) != 0 && process == Environment.ProcessId;
 
     /// <summary>The rects of this process's visible windows that show up in a screen copy, the window in front aside.</summary>
-    private static List<int[]> OwnWindows(nint front)
+    internal static List<int[]> Windows(nint front)
     {
         var rects = new List<int[]>();
         _ = EnumWindows((window, state) =>
         {
-            if (GetWindowThreadProcessId(window, out var process) == 0 || process != Environment.ProcessId || window == front || !IsWindowVisible(window)) return true;
+            if (window == front || !IsOwn(window) || !IsWindowVisible(window)) return true;
             if (GetWindowDisplayAffinity(window, out var affinity) && affinity == ExcludedFromCapture) return true;
             if (GetWindowRect(window, out var r) && r.Right > r.Left && r.Bottom > r.Top) rects.Add([r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top]);
             return true;

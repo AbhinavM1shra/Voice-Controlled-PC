@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\Assistant.Engine\AppIndex.cs" Link="Linked\AppIndex.cs" />
+    <Compile Include="..\Assistant.Engine\LateWindow.cs" Link="Linked\LateWindow.cs" />
   </ItemGroup>
 
 </Project>

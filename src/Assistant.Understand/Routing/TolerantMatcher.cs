@@ -95,7 +95,7 @@ public sealed class TolerantMatcher
         {
             if (_blockedKeys.Contains(entry.Key)) continue;
             // An open-ended slot (a control's or an app's name) has its own fuzzy rules; a one-word command stays as written.
-            if (entry.Pattern.Slot is SlotKind.Control or SlotKind.App) continue;
+            if (entry.Pattern.Slot is SlotKind.Control or SlotKind.App or SlotKind.Window) continue;
             if (entry.Words < config.MinWords || entry.Prefix.Count + entry.Suffix.Count == 0) continue;
             _entries.Add(entry);
             if (!_byKey.TryGetValue(entry.Key, out var list)) _byKey[entry.Key] = list = [];

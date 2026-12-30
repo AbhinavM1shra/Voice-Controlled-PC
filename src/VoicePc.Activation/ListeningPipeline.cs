@@ -58,6 +58,8 @@ public sealed class ListeningPipeline : IDisposable
     private long nextUtteranceId = 1;
     private OpenUtterance? current;
     private bool pausingPublished; // an UtterancePausing went out for the current stretch of silence
+    private bool commandComplete;  // the words before the current stretch of silence are a whole command (ActivationController.CommandComplete)
+    private bool commandUnfinished; // they cannot be all of it (ActivationController.CommandUnfinished)
     private TimeSpan? lastSpeechEnd;
     private TimeSpan? firstFrameTime;
     private TimeSpan latestAudioTime;
@@ -198,6 +200,10 @@ public sealed class ListeningPipeline : IDisposable
                 if (sessionOpen)
                 {
                     sessionTrigger = ActivationTrigger.PushToTalk;
+                    if (current is not null)
+                    {
+                        current.Trigger = ActivationTrigger.PushToTalk; // hands-free, and the key came a word late: still the user's own words
+                    }
                 }
                 else if (!muted && down.Time >= unmuteAt)
                 {
@@ -252,6 +258,14 @@ public sealed class ListeningPipeline : IDisposable
             case ModeChanged m:
                 mode = m.Mode;
                 break;
+
+            case CommandCompleted done:
+                commandComplete = current?.Id == done.UtteranceId && endpointer.SilenceSamples > 0;
+                return;
+
+            case CommandNotFinished open:
+                commandUnfinished = current?.Id == open.UtteranceId && endpointer.SilenceSamples > 0;
+                return;
 
             case CancelRequested c when sessionOpen:
                 if (!talkKeyHeld && !handsFree)
@@ -323,9 +337,21 @@ public sealed class ListeningPipeline : IDisposable
     /// <summary>Runs the VAD over every frame not yet classified (more than one right after a talk-key press with lookback).</summary>
     private void RunVadThrough(long lastFrame)
     {
-        long pause = SpeechAudio.TimeToSamples(options.Endpointer.PauseFor(mode));
+        // The key counts as held through the release tail too, where CheckReleaseTail ends the utterance.
+        bool held = talkKeyHeld || releaseDeadline is not null;
+        long heldPause = SpeechAudio.TimeToSamples(options.Endpointer.PauseFor(mode, talkKeyHeld: true));
+        long handsFreePause = SpeechAudio.TimeToSamples(options.Endpointer.PauseFor(mode, handsFree: true));
+        long unfinishedPause = mode == RecognitionMode.Command ? SpeechAudio.TimeToSamples(options.Endpointer.UnfinishedCommandPause) : 0;
+        // The early decode does not wait for the longer pauses: its text is ready at the release.
+        long earlyPause = SpeechAudio.TimeToSamples(options.Endpointer.PauseFor(mode));
         for (long index = Math.Max(nextVadFrame, front.Ring.OldestFrame); index <= lastFrame; index++)
         {
+            bool letGo = !held && current?.Trigger == ActivationTrigger.PushToTalk; // with hands-free on: the command is over
+            long pause = commandComplete || letGo ? earlyPause : held ? heldPause : handsFreePause;
+            if (commandUnfinished && !letGo)
+            {
+                pause = Math.Max(pause, unfinishedPause);
+            }
             ReadOnlySpan<float> samples = front.Ring.Frame(index);
             bool speech = vad.IsSpeech(samples);
             lastFrameSpeech = speech;
@@ -333,11 +359,15 @@ public sealed class ListeningPipeline : IDisposable
             endpointerEvents.Clear();
             endpointer.OnFrame(index * SpeechAudio.FrameSize, SpeechAudio.FrameSize, speech, pause, endpointerEvents);
             HandleEndpointerEvents();
+            if (endpointer.SilenceSamples == 0)
+            {
+                commandComplete = commandUnfinished = false; // ended, or the user speaks on: "stop" ... "the music"
+            }
             if (current is not null)
             {
                 StreamUpTo((index + 1) * SpeechAudio.FrameSize);
                 MaybePublishChunk((index + 1) * SpeechAudio.FrameSize, pause);
-                MaybePublishPausing((index + 1) * SpeechAudio.FrameSize, pause);
+                MaybePublishPausing((index + 1) * SpeechAudio.FrameSize, pause, earlyPause);
             }
             nextVadFrame = index + 1;
         }
@@ -348,7 +378,7 @@ public sealed class ListeningPipeline : IDisposable
     /// publishes what the utterance will be if it ends there (<see cref="UtterancePausing"/>), so Layer 3
     /// can decode it during the rest of the pause.
     /// </summary>
-    private void MaybePublishPausing(long now, long pause)
+    private void MaybePublishPausing(long now, long pause, long earlyPause)
     {
         long silence = endpointer.SilenceSamples;
         if (silence == 0)
@@ -357,7 +387,7 @@ public sealed class ListeningPipeline : IDisposable
             return;
         }
         if (!options.EarlyDecode || pausingPublished || current is null || silence >= pause
-            || silence < Math.Max(trailingPadSamples, pause - earlyDecodeLeadSamples))
+            || silence < Math.Max(trailingPadSamples, earlyPause - earlyDecodeLeadSamples))
         {
             return;
         }
@@ -580,7 +610,7 @@ public sealed class ListeningPipeline : IDisposable
         public TimeSpan StartTime { get; } = startTime;
         public TimeSpan SpeechStart { get; } = speechStart;
         public TimeSpan PauseBefore { get; } = pauseBefore;
-        public ActivationTrigger Trigger { get; } = trigger;
+        public ActivationTrigger Trigger { get; set; } = trigger;
         public bool ShiftHeld { get; } = shiftHeld;
         public RecognitionMode Mode { get; } = mode;
         public bool ContinuesPrevious { get; } = continuesPrevious;

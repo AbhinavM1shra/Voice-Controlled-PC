@@ -97,7 +97,7 @@ public class SlmToolCallTests
     {
         var assist = Calling(Call("open_app", """{"app":"Word"}"""));
         var (_, intent) = await CommandMode(assist, Run.PlannerOnly)
-            .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 go:1.0 down:1.0 a:1.0 bit:1.0 | 0.29");
+            .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 take:1.0 it:1.0 from:1.0 there:1.0 | 0.29");
 
         Assert.Single(assist.Asks);
         Assert.Equal(IntentKind.Command, intent!.Kind);
@@ -108,7 +108,7 @@ public class SlmToolCallTests
     public async Task Two_unsure_words_still_stop_the_model()
     {
         var assist = Calling(Call("scroll", """{"direction":"down"}"""));
-        var (_, intent) = await CommandMode(assist).SayAsync("showing:0.60 for:0.32 a:0.06 star:0.54 for:0.44 that:0.63 | 0.06");
+        var (_, intent) = await CommandMode(assist).SayAsync("showing:0.60 for:0.32 a:0.06 star:0.54 for:0.44 that:0.63 | 0.06 | hands_free");
 
         Assert.Empty(assist.Asks);
         Assert.Equal(IntentKind.None, intent!.Kind);
@@ -118,7 +118,7 @@ public class SlmToolCallTests
     public void Short_utterances_keep_their_least_sure_word()
     {
         var escalation = new Run().Pipeline.Escalation;
-        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("close:0.44 now:0.81 | 0.44");
+        var speech = new FakeSpeechSource(new ScriptedClock(10_000)).Parse("close:0.44 now:0.81 | 0.44 | hands_free");
         Assert.Equal(0.44, escalation.SpeechConfidence(speech));
     }
 
@@ -127,8 +127,9 @@ public class SlmToolCallTests
     {
         var assist = Calling(Call("open_app", """{"app":"Word"}"""));
         var data = With(s => s with { IgnoreWeakestWords = 0 });
+        data = data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { HandsFreeAskFrom = 1 } } }; // or the mean of the words would do
         var (_, intent) = await CommandMode(assist, data)
-            .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 go:1.0 down:1.0 a:1.0 bit:1.0 | 0.29");
+            .SayAsync("switch:0.94 to:1.0 word:0.29 and:1.0 go:1.0 down:1.0 a:1.0 bit:1.0 | 0.29 | hands_free");
 
         Assert.Empty(assist.Asks);
         Assert.Equal(IntentKind.None, intent!.Kind);
@@ -137,8 +138,8 @@ public class SlmToolCallTests
     // ---- Pre-filter: app names (field run 10 Dec) ---------------------------------------------
 
     [Theory]
-    [InlineData("hop over to word")]
-    [InlineData("take me to notepad")]
+    [InlineData("word is where i want to be")] // "hop over to Word" needs no model any more
+    [InlineData("it is time for notepad again")]
     public async Task Words_naming_an_app_pass_the_pre_filter(string words)
     {
         var assist = Calling(Call("open_app", """{"app":"Word"}"""));
@@ -161,7 +162,7 @@ public class SlmToolCallTests
     [Fact]
     public async Task No_call_is_not_a_command()
     {
-        var (_, intent) = await CommandMode(Saying("none")).SayAsync("hit that send button | 0.95");
+        var (_, intent) = await CommandMode(Saying("none")).SayAsync("please send this on its way | 0.95");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal(SlmEscalation.ReasonNotACommand, Reason(intent));
@@ -173,7 +174,7 @@ public class SlmToolCallTests
     public async Task Max_plan_steps_comes_from_understand_yaml()
     {
         var calls = Enumerable.Range(0, 3).Select(_ => Call("scroll", """{"direction":"down"}""")).ToArray();
-        var (_, intent) = await CommandMode(Calling(calls), With(s => s with { MaxPlanSteps = 2 })).SayAsync("go down a lot | 0.95");
+        var (_, intent) = await CommandMode(Calling(calls), With(s => s with { MaxPlanSteps = 2 })).SayAsync("show me what is lower down | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
     }
@@ -187,7 +188,7 @@ public class SlmToolCallTests
     [InlineData("```json\n[{\"name\":\"click\",\"arguments\":\"{\\\"name\\\":\\\"Send\\\"}\"}]\n```")]
     public async Task Calls_the_server_left_in_the_content_are_read(string content)
     {
-        var (_, intent) = await CommandMode(Saying(content)).SayAsync("hit that send button | 0.95");
+        var (_, intent) = await CommandMode(Saying(content)).SayAsync("please send this on its way | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
         Assert.Equal("Send", intent.Target!.Name);
@@ -196,7 +197,7 @@ public class SlmToolCallTests
     [Fact]
     public async Task Broken_json_in_the_content_is_rejected_not_ignored()
     {
-        var (_, intent) = await CommandMode(Saying("""<tool_call>{"name":"click","arguments":{"name":</tool_call>""")).SayAsync("hit that send button | 0.95");
+        var (_, intent) = await CommandMode(Saying("""<tool_call>{"name":"click","arguments":{"name":</tool_call>""")).SayAsync("please send this on its way | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonInvalid, Reason(intent!));
     }
@@ -210,7 +211,7 @@ public class SlmToolCallTests
         assist.SupportsTools = false;
         assist.Menu = request => new SlmReply(FakeAssist.Number(request, "click Send").ToString(), 0.9);
 
-        var (_, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("please send this on its way | 0.95");
 
         Assert.Empty(assist.ToolCalls);
         Assert.Equal(IntentAction.Invoke, intent!.Action);
@@ -221,7 +222,7 @@ public class SlmToolCallTests
     {
         var assist = new FakeToolAssist(_ => null) { Menu = request => new SlmReply(FakeAssist.Number(request, "click Send").ToString(), 0.9) };
 
-        var (_, intent) = await CommandMode(assist).SayAsync("please send it | 0.95");
+        var (_, intent) = await CommandMode(assist).SayAsync("please send this on its way | 0.95");
 
         Assert.Single(assist.Asks);
         Assert.Equal(IntentAction.Invoke, intent!.Action);
@@ -232,7 +233,7 @@ public class SlmToolCallTests
     public async Task Menu_only_assists_keep_working()
     {
         // FakeAssist has no tools (ILanguageAssist's defaults).
-        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("please send it | 0.95");
+        var (_, intent) = await CommandMode(FakeAssist.Picking("click Send")).SayAsync("please send this on its way | 0.95");
 
         Assert.Equal(IntentAction.Invoke, intent!.Action);
     }
@@ -241,7 +242,7 @@ public class SlmToolCallTests
     public async Task A_slow_tool_answer_is_slm_unavailable_not_a_menu_retry()
     {
         var slow = new SlowToolAssist();
-        var (_, intent) = await CommandMode(slow, With(s => s with { ToolTimeoutMs = 100, ColdToolTimeoutMs = 100, StepBudgetMs = 200, MaxPlanSteps = 1 })).SayAsync("please send it | 0.95");
+        var (_, intent) = await CommandMode(slow, With(s => s with { ToolTimeoutMs = 100, ColdToolTimeoutMs = 100, StepBudgetMs = 200, MaxPlanSteps = 1 })).SayAsync("please send this on its way | 0.95");
 
         Assert.Equal(SlmEscalation.ReasonUnavailable, Reason(intent!));
         Assert.Equal(0, slow.MenuCalls);

@@ -7,7 +7,7 @@ namespace Assistant.Act.Tests;
 
 /// <summary>
 /// Issue 7: Block 9 and a 6b plan (several tool calls, one intent per step, same utterance id,
-/// args plan_id / plan_step / plan_steps). Heard in the ask band, the plan asks once, on its first step;
+/// args plan_id / plan_step / plan_steps). Heard unsurely (args.ask_first), the plan asks once, on its first step;
 /// the later steps wait for that answer. The yes covers them too; after a no, no answer, a newer question or stop,
 /// none of them runs.
 /// </summary>
@@ -18,7 +18,7 @@ public class SlmPlanTests
     /// <summary>The steps of one plan: 6b's args, the first step's id as plan_id, one utterance id.</summary>
     private static List<Intent> Plan(params (IntentAction Action, IntentTarget? Target)[] steps)
     {
-        var intents = steps.Select(s => Intents.Command(s.Action, 0.71, s.Target)).ToList();
+        var intents = steps.Select(s => Intents.Command(s.Action, 0.45, s.Target)).ToList();
         var first = intents[0];
         return [.. intents.Select((intent, i) =>
         {
@@ -26,6 +26,7 @@ public class SlmPlanTests
             {
                 ["source"] = "slm", ["model"] = "fake-qwen3", ["slm_mode"] = "planner", ["slm_latency_ms"] = 120,
                 ["plan_id"] = first.IntentId, ["plan_step"] = i + 1, ["plan_steps"] = intents.Count,
+                [SafetyGate.AskFirstArg] = true,
             };
             if (intent.Action == IntentAction.Scroll) args["direction"] = "down";
             return intent with { UtteranceId = first.UtteranceId, SnapshotId = first.SnapshotId, Args = args };
@@ -81,6 +82,26 @@ public class SlmPlanTests
         Assert.Same(plan[0], Assert.Single(scroll.Calls));
         Assert.Same(plan[1], Assert.Single(invoke.Calls));
         Assert.Null(t.Executor.Pending);
+    }
+
+    [Fact]
+    public async Task A_plan_heard_at_070_scrolls_at_once_and_asks_before_its_click()
+    {
+        // 28 Dec 2026: only the step that matters is a question.
+        var scroll = new FakeHandler();
+        var invoke = new FakeHandler();
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Scroll, scroll), (IntentAction.Invoke, invoke)), time: new ManualTime());
+        var plan = Plan((IntentAction.Scroll, null), (IntentAction.Invoke, new IntentTarget("c2", "Attach File", "Button", "Outlook")))
+            .Select(i => i with { Confidence = 0.7 }).ToList();
+        foreach (var step in plan) step.Args.Remove(SafetyGate.AskFirstArg);
+
+        var results = await RunAll(t, plan);
+
+        Assert.Equal([ActionStatus.Done, ActionStatus.NeedsConfirm], results.Select(r => r.Status));
+        Assert.Single(scroll.Calls);
+        Assert.Empty(invoke.Calls);
+        await t.Executor.Confirm()!.WaitAsync(Wait);
+        Assert.Single(invoke.Calls);
     }
 
     [Fact]
@@ -222,6 +243,7 @@ public class SlmPlanTests
         var file = new IntentTarget("c1", "old.txt", "ListItem", "File Explorer");
         var plan = Plan((IntentAction.Invoke, file), (IntentAction.PressKeys, null), (IntentAction.Invoke, file with { Name = "plan.txt" }), (IntentAction.PressKeys, null));
         foreach (var i in plan.Where(i => i.Action == IntentAction.PressKeys)) i.Args["keys"] = new JsonArray("delete");
+        foreach (var i in plan) i.Args.Remove(SafetyGate.AskFirstArg); // heard well: only the risk asks
         if (added) plan[3].Args[SafetyGate.AddedStepArg] = true;
         return [.. plan.Select(i => i with { Confidence = 0.95 })];
     }

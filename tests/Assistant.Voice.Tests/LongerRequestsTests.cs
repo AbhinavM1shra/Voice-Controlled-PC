@@ -81,7 +81,7 @@ public sealed class LongerRequestsTests : IDisposable
         var pipeline = new UnderstandPipeline(UnderstandData.Load(), new SystemClock(), assist: new NullAssist());
         string? why = null;
         pipeline.Escalation.NotAsked += (_, w) => why = w;
-        await pipeline.ProcessAllAsync(Fixtures.Speech("make the writing here a bit bolder please", 0.4), Fixtures.Screen());
+        await pipeline.ProcessAllAsync(Fixtures.Speech("make the writing here a bit bolder please", 0.2), Fixtures.Screen());
         Assert.True(SlmEscalation.WasUnclear(why!), why);
         Assert.False(SlmEscalation.WasUnclear(SlmEscalation.NotAskedNoModel));
     }
@@ -131,7 +131,7 @@ public sealed class LongerRequestsTests : IDisposable
         Assert.True(await watch.FirstCheckAsync(TimeSpan.FromSeconds(20)));
         Assert.True((await watch.TestAsync(TimeSpan.FromSeconds(20))).Answered);
         var pipeline = new UnderstandPipeline(data, new SystemClock(), assist: assist);
-        var speech = Fixtures.Speech("could you jot down milk and eggs in notepad for me", 0.93);
+        var speech = Fixtures.Speech("notepad is the place where you could jot down milk and eggs today", 0.93);
 
         pipeline.Escalation.Enabled = false;
         var off = (await pipeline.ProcessAllAsync(speech, Fixtures.Screen("explorer")))[0].intent!;

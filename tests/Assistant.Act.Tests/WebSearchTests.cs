@@ -67,7 +67,7 @@ public class WebSearchTests
         Assert.Equal(ActionStatus.Done, outcome.Status);
         Assert.True(outcome.Verified);
         Assert.Equal(SayKeys.WebSearched, outcome.Say!.Key);
-        Assert.Equal(["Ctrl+T", "Enter"], edge.Fake.Input.Pressed);
+        Assert.Equal(["Ctrl+T", "Delete", "Enter"], edge.Fake.Input.Pressed);
         Assert.Equal(["cheap flights"], edge.Fake.Input.Typed);
         Assert.Equal("msedge", context.InFront!.Process); // the plan's later steps are for the browser
     }
@@ -79,7 +79,7 @@ public class WebSearchTests
         var (outcome, _) = await edge.Search(newTab: false);
 
         Assert.Equal(ActionStatus.Done, outcome.Status);
-        Assert.Equal(["Ctrl+L", "Enter"], edge.Fake.Input.Pressed);
+        Assert.Equal(["Ctrl+L", "Delete", "Enter"], edge.Fake.Input.Pressed);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class WebSearchTests
         var (outcome, _) = await edge.Search();
 
         Assert.Equal(ActionStatus.Done, outcome.Status);
-        Assert.Equal(["Ctrl+T", "Ctrl+L", "Enter"], edge.Fake.Input.Pressed);
+        Assert.Equal(["Ctrl+T", "Ctrl+L", "Delete", "Enter"], edge.Fake.Input.Pressed);
     }
 
     [Fact]

@@ -50,6 +50,10 @@ public static class DesktopBench
             }, apps.Apps, capabilities), screen, clock);
         using var bus = new IntentBus(executor, clock);
         var pipeline = new UnderstandPipeline(data, clock, new Sequence(bus.NextId), assist: assist);
+        pipeline.DefaultBrowser = Act.Platform.Windows.DefaultBrowser.Name;
+        // The website in front, as the app knows it.
+        pipeline.Site = _ => windows.Platform.Windows.Foreground() is var front && Understand.Dictation.Formatting.DictationMode.Browsers.Contains(windows.Platform.Windows.ProcessName(windows.Platform.Windows.ProcessIdOf(front)))
+            ? Understand.Dictation.Formatting.DictationMode.HostOf(windows.Platform.Tree.PageAddress(front)) : null;
         var status = new Act.Capabilities.SystemStatus(capabilities);
         status.Refresh();
         pipeline.Escalation.SystemStatus = status.Line;
@@ -277,7 +281,8 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
         foreach (var app in new[] { "settings", "chrome" })
         {
             var needs = c.Setup.Contains(app) || checks.Any(k => k.App == app) || (app == "settings" && (checks.Any(k => k.Kind == "nightlight") || c.Category == "ui_set_value"));
-            if (needs && desk.OpenBefore(app))
+            // "web" stays in the bench's own Chrome (see Refuse), so the person's may be open.
+            if (needs && !(app == "chrome" && c.Category == "web") && desk.OpenBefore(app))
                 return new Row(c, false, $"{app} was already open before the bench: not touched", null, [], 0, Skipped: true);
         }
         if (only.Kind is "failed" or "asks" or "unchanged" && c.Setup.FirstOrDefault(s => s is "notepad" or "calculator") is { } own && desk.OpenBefore(own))
@@ -508,6 +513,23 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
         }
     }
 
+    /// <summary>The screen; a window that is busy may not answer at once, and the app looks again then as well.</summary>
+    private ScreenSnapshot Look()
+    {
+        for (var tries = 0; tries < 3; tries++)
+        {
+            try
+            {
+                return screen.Capture();
+            }
+            catch (ActException)
+            {
+                Thread.Sleep(700);
+            }
+        }
+        return screen.Capture();
+    }
+
     /// <summary>One intent through Block 8, the answer to Block 9's question, then the next step of its plan, if any.</summary>
     private async Task<ActionResult?> RunAsync(Intent intent, List<string> actions)
     {
@@ -533,7 +555,10 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
             if (result.Status is ActionStatus.Done or ActionStatus.Already or ActionStatus.Failed) await SettleAsync(result);
             // As the app does it (23 Dec 2026): a last click that changed nothing gets a second look.
             var (seen, unchanged) = platform.Watch?.After(result) ?? (result, false);
-            var next = await pipeline.NextStepAsync(seen, screen.Capture(), unchanged: unchanged);
+            // As the app does it: looked at again until the next step can go on (30 Dec 2026).
+            var waiting = Stopwatch.StartNew();
+            var (shown, _) = await Voice.LateWindow.LookAsync(Look, now => pipeline.Escalation.StillToCome(seen, now), () => false, _ => { }, () => waiting.Elapsed, wait => Task.Delay(wait));
+            var next = await pipeline.NextStepAsync(seen, shown, recapture: _ => Task.FromResult(Look()), unchanged: unchanged);
             if (next.Notice is { } notice) actions.Add($"6b: {notice}");
             else if (next.Say is { Key: SayKeys.PlanDone } done) actions.Add(done.Args["unchanged"] is null ? "6b: done" : "6b: done, the last click changed nothing");
             foreach (var nextIntent in next.Intents) await RunAsync(nextIntent, actions);
@@ -552,6 +577,8 @@ public sealed class Runner(UnderstandPipeline pipeline, IntentBus bus, LiveScree
         // reach the person's account are never pressed, whatever the plan.
         if (intent.Target?.Name is { } target && NeverPressed.Any(w => target.Contains(w, StringComparison.OrdinalIgnoreCase)))
             return $"\"{target}\" reaches the person's account: never pressed by the bench";
+        if (intent.Action == IntentAction.Open && intent.Args[WebSearch.Arg] is not null && !desk.BenchWindows("chrome").Any(w => w.Handle == desk.Foreground()))
+            return "a web page, and the bench's own Chrome is not in front";
         // system_get, system_set and open act on no window.
         if (intent.Action is IntentAction.OpenApp or IntentAction.SwitchApp or IntentAction.Stop or IntentAction.SystemGet or IntentAction.SystemSet or IntentAction.Open
             || InternalHandler.Actions.Contains(intent.Action))

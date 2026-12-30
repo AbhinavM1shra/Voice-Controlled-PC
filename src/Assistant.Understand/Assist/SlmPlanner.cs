@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Assistant.Contracts;
 using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
@@ -73,6 +74,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// <summary>system_get / system_set's property: the names of Assistant.Act's capability registry (WindowsCapabilities).</summary>
     public static readonly string[] SystemProperties = ["volume", "mute", "brightness", "dark_mode", "media"];
 
+    /// <summary>What system_get reads besides (29 Dec 2026); nothing sets them.</summary>
+    public static readonly string[] ReadOnlyProperties = ["battery", "time", "date"];
+
     /// <summary>The Settings pages open knows (data/settings-catalog.yaml); set by the pipeline.</summary>
     public SettingsCatalog Settings { get; set; } = SettingsCatalog.Empty;
 
@@ -90,6 +94,15 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public const string Files = "files";
     /// <summary>The step and intent arg that asks Block 10 to select a control, never invoke it (the files recipe).</summary>
     public const string SelectOnlyArg = "select_only";
+
+    /// <summary>On click (29 Dec 2026): the row of a list that begins with the name, "Asha Rao See you at six 9:12" for "Asha", in a window that the plan opens first.</summary>
+    public const string RowArg = "row";
+
+    /// <summary>A part of a longer request that the grammar knows ("save this and close it"): it stays words until its turn comes (29 Dec 2026).</summary>
+    public const string AsSaid = "as_said";
+
+    /// <summary>29 Dec 2026: an order of several that could not be read from its words: the model plans it when its turn comes.</summary>
+    public const string AskPart = "ask_part";
 
     /// <summary>The most steps a plan may have once recipes are expanded (slm.recipes adds room for them).</summary>
     public int PlanLimit => config.Recipes ? config.MaxPlanSteps * 3 : config.MaxPlanSteps;
@@ -890,7 +903,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             SelectAll => null,
             Format => step.Text("style") is { } s && (Styles.Contains(s) || s is "bigger" or "smaller") ? (step.Text("scope") is null or "that" or "on" or "off" ? null : $"format scope \"{step.Text("scope")}\"") : $"format style \"{step.Text("style")}\"",
             AskUser => Need("question"),
-            SystemGet => step.Text("property") is { } gp && SystemProperties.Contains(gp.ToLowerInvariant()) ? null : $"system_get property \"{step.Text("property")}\"",
+            SystemGet => step.Text("property") is { } gp && (SystemProperties.Contains(gp.ToLowerInvariant()) || ReadOnlyProperties.Contains(gp.ToLowerInvariant())) ? null : $"system_get property \"{step.Text("property")}\"",
             SystemSet => step.Text("property") is not { } sp || !SystemProperties.Contains(sp.ToLowerInvariant()) ? $"system_set property \"{step.Text("property")}\""
                 : step.Args["value"] is null && step.Args["change"] is null ? "system_set without value or change" : null,
             Open => Need("target"),
@@ -994,7 +1007,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     dropped.Add(Describe(step));
                     continue;
                 }
-                if (!address.Trim().Any(char.IsWhiteSpace) && AsSaid(address, heard) is { } own)
+                if (!address.Trim().Any(char.IsWhiteSpace) && AddressAsSaid(address, heard) is { } own)
                 {
                     SlmRepairs.Hit(IsWebAddress(own) ? $"{step.Tool}: the ending said, not the model's" : $"{step.Tool}: no ending said, the browser picks");
                     var args = (JsonObject)step.Args.DeepClone();
@@ -1354,7 +1367,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     };
 
     /// <summary>Words that start a step of their own after "and" ("type hello and save the file").</summary>
-    private static readonly HashSet<string> StepVerbs = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> StepVerbs = new(StringComparer.Ordinal)
     {
         "open", "close", "type", "write", "save", "go", "switch", "show", "turn", "set", "make", "put", "press", "click", "select",
         "copy", "paste", "delete", "minimize", "minimise", "maximize", "maximise", "restore", "mute", "unmute", "play", "pause",
@@ -1606,7 +1619,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </list>
     /// The words reach here with spoken addresses joined (<see cref="Text.SpokenAddress.Join"/>).
     /// </summary>
-    public static string? AsSaid(string address, string heard)
+    public static string? AddressAsSaid(string address, string heard)
     {
         var (prefix, host, after) = HostParts(address);
         var names = SiteNames(host);
@@ -1752,6 +1765,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         ["brightness"] = ["brightness", "bright", "brighter", "dim", "dimmer", "screen", "display", "darker", "lighter"],
         ["dark_mode"] = ["dark", "darker", "darken", "light mode", "light theme", "theme", "lighter"],
         ["media"] = ["music", "song", "songs", "track", "tune", "play", "pause", "resume", "next", "previous", "skip", "playing", "playback", "media", "video", "podcast"],
+        ["battery"] = ["battery", "charge", "charged", "charging", "charger", "power", "plugged"],
+        ["time"] = ["time", "clock"],
+        ["date"] = ["date", "day", "today", "month", "year"],
     };
 
     /// <summary>Each of them alone: a word of these is no slip for another one ("pause it" is no "paste it").</summary>
@@ -1769,6 +1785,14 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         ["close"] = ["close", "quit", "exit", "shut", "kill", "rid", "done with", "end"],
     };
 
+    /// <summary>
+    /// 29 Dec 2026: a window step is kept when the words are little more than the name of the app ("low's visual studio code"), but
+    /// then nothing says that it is this that should happen to it.
+    /// </summary>
+    public static bool GuessesWindow(PlannedStep step, string heard) =>
+        step.Tool == Window && step.Text("action")?.ToLowerInvariant() is { } action && WindowWords.TryGetValue(action, out var cues)
+        && TextNorm.Simplify(heard).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal) is var said && !cues.Any(c => Contains(said, c));
+
     private static bool Contains(HashSet<string> said, string cue) =>
         cue.Contains(' ') ? cue.Split(' ').All(said.Contains) : said.Contains(cue);
 
@@ -1779,7 +1803,10 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     public static IReadOnlyList<string>? Keys(string? keys)
     {
         if (keys is null) return null;
-        var words = keys.ToLowerInvariant().Replace('+', ' ').Replace('_', ' ').Replace('-', ' ').Replace(',', ' ')
+        keys = keys.Trim().ToLowerInvariant();
+        // 29 Dec 2026: "ctrl++", "ctrl+=" and "ctrl+-", the zoom keys as they are written.
+        if (keys.Length > 2 && keys[^2] is '+' or ' ' && keys[^1] is '+' or '=' or '-') keys = $"{keys[..^2]} {(keys[^1] == '-' ? "minus" : "plus")}";
+        var words = keys.Replace('+', ' ').Replace('_', ' ').Replace('-', ' ').Replace(',', ' ')
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return words.Length == 0 ? null : KeyNames.Parse(words);
     }
@@ -1902,12 +1929,16 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             if (step.Tool == Window)
             {
                 var named = step.Text("app");
+                var title = step.Text(OpenWindow.Arg);
                 args.Remove("app");
+                args.Remove(OpenWindow.Arg);
                 if (named is null && inFront is null && minimized is not null) named = minimized;
-                if (named is not null && !(inFront is not null && IsApp(named, inFront, screen)))
+                if (named is not null && !(inFront is not null && IsApp(named, inFront, screen) && title is null))
                 {
                     SlmRepairs.Hit("switch_app added before a window step");
-                    result.Add(new PlannedStep(SwitchApp, new JsonObject { ["app"] = named }));
+                    var there = new JsonObject { ["app"] = named };
+                    if (title is not null) there[OpenWindow.Arg] = title;
+                    result.Add(new PlannedStep(SwitchApp, there));
                     inFront = named;
                 }
                 var action = step.Text("action")!.ToLowerInvariant();
@@ -1931,7 +1962,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             {
                 // "show me my sent items" -> open_app(outlook); click: Outlook is in front already, and
                 // the step only adds a question. Kept when it is the whole plan.
-                if (steps.Count > 1 && inFront is not null && IsApp(step.Text("app")!, inFront, screen))
+                if (steps.Count > 1 && inFront is not null && IsApp(step.Text("app")!, inFront, screen) && (step.Text(OpenWindow.Arg) is not { } title || result.Count == 0 && title == screen.OpenWindows?.FirstOrDefault()?.Title))
                 {
                     SlmRepairs.Hit("open_app skipped: already in front");
                     continue;
@@ -1970,16 +2001,19 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
     /// </summary>
     private PlannedStep AtOpenWindow(PlannedStep step, ScreenSnapshot screen)
     {
-        if (step.Tool is not (OpenApp or SwitchApp or Window) || step.Text("app") is not { } app || screen.OpenWindows is not { Count: > 0 } windows) return step;
+        if (step.Tool is not (OpenApp or SwitchApp or Window) || step.Text("app") is not { } app || step.Text(OpenWindow.Arg) is not null || screen.OpenWindows is not { Count: > 0 } windows) return step;
         var name = TextNorm.Simplify(app);
         if (name.Length < 3 || IsKnownApp?.Invoke(name) == true || appAliases.ContainsKey(name) || windows.Any(w => TextNorm.Simplify(w.App) == name)) return step;
         var words = TextNorm.Parts(name);
-        var fit = windows.FirstOrDefault(w => TextNorm.Simplify(w.App) is var open && (open.StartsWith(name, StringComparison.Ordinal) || name.StartsWith(open + " ", StringComparison.Ordinal))) // "excel budget", as it is listed
+        var fit = WindowTitles.Listed(app, screen)
+            ?? windows.FirstOrDefault(w => TextNorm.Simplify(w.App) is var open && (open.StartsWith(name, StringComparison.Ordinal) || name.StartsWith(open + " ", StringComparison.Ordinal))) // "excel budget", as it is listed
             ?? windows.FirstOrDefault(w => TextNorm.Parts(TextNorm.Simplify(w.Title.Replace('.', ' '))).ToHashSet(StringComparer.Ordinal).IsSupersetOf(words));
         if (fit is null) return step;
         SlmRepairs.Hit("app name read as an open window");
         var args = (JsonObject)step.Args.DeepClone();
         args["app"] = fit.App;
+        // 28 Dec 2026: of two Chrome windows, the one they named.
+        if (fit.Title.Length > 0 && windows.Count(w => w.App == fit.App) > 1) args[OpenWindow.Arg] = fit.Title;
         return step with { Args = args };
     }
 
@@ -1998,6 +2032,26 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
 
     // ---- Binding a step to the screen it runs on ---------------------------------------------
 
+    /// <summary>On a press_keys step (29 Dec 2026): these keys bring up a window for what is typed next, or the plan ends (Block 10's PressKeysHandler.OpensArg).</summary>
+    public const string OpensArg = "opens";
+
+    /// <summary>On a scroll step (29 Dec 2026): all the way (Block 10's ScrollHandler.ToEndArg).</summary>
+    public const string ToEndArg = "to_end";
+    /// <summary>"Scroll down ten pages": twentieths of what is seen, as in Block 10's ScrollHandler.</summary>
+    private const int MostLines = 200;
+
+    /// <summary>Something to type into.</summary>
+    /// <summary>29 Dec 2026: the one control that has this name but for a remark after it: "150%" of "150% (Recommended)".</summary>
+    private static ControlInfo? Remarked(string name, IReadOnlyList<ControlInfo> controls)
+    {
+        var said = LevenshteinControlMatcher.Prepare(name);
+        return said.Length > 0 && controls.Where(c => c.Enabled && Remark.Match(c.Name) is { Success: true, Index: > 0 } remark && LevenshteinControlMatcher.Prepare(c.Name[..remark.Index]) == said).ToList() is [var only] ? only : null;
+    }
+
+    private static readonly Regex Remark = new(@"\s*\([^()]+\)\s*$", RegexOptions.CultureInvariant);
+
+    internal static bool TakesText(ControlInfo control) => control is { Enabled: true, ControlType: "Edit" or "ComboBox" };
+
     /// <summary>
     /// The step as Block 10 runs it on <paramref name="screen"/> (captured just before), or the
     /// problem: no control with that name in the window now in front.
@@ -2012,7 +2066,9 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             {
                 var app = step.Text("app")!;
                 if (appAliases.TryGetValue(TextNorm.Simplify(app), out var aliased)) app = aliased;
-                return new(step.Tool == OpenApp ? IntentAction.OpenApp : IntentAction.SwitchApp, null, new JsonObject { ["app"] = app });
+                var window = new JsonObject { ["app"] = app };
+                if (step.Text(OpenWindow.Arg) is { } title) window[OpenWindow.Arg] = title;
+                return new(step.Tool == OpenApp ? IntentAction.OpenApp : IntentAction.SwitchApp, null, window);
             }
             case Window:
             {
@@ -2036,6 +2092,13 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
             case Click or FocusField:
             {
                 var name = ControlName(step.Text("name")!);
+                if (step.Args[RowArg] is JsonValue inList && inList.TryGetValue<bool>(out var isRow) && isRow)
+                {
+                    var rows = RowsOf(name, screen);
+                    if (rows is [var row]) return new(IntentAction.Invoke, Targets.Of(row, screen), new JsonObject { ["control_query"] = name, ["match_score"] = 1.0 });
+                    problem = rows.Count == 0 ? $"{screen.FocusedApp.Name} shows no chat with {name}" : $"{screen.FocusedApp.Name} shows {rows.Count} chats with {name}";
+                    return null;
+                }
                 // 17 Dec 2026 (live run 14:53): click("amazon") was matched to the web page itself (a Document named
                 // "Amazon.com. Spend less. ..."), and clicking it clicks the middle of the page. A region is focused,
                 // never clicked.
@@ -2044,8 +2107,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                 // "The first video", unless something is called exactly that.
                 if (step.Tool == Click && PageItems.Asked(name) is var place and not 0 && !(ranked.Count > 0 && Score.AtLeast(ranked[0].Score, 1)) && PageItems.Nth(screen, place) is { } item)
                     return new(IntentAction.Invoke, Targets.Of(item, screen), new JsonObject { ["control_query"] = name, ["match_score"] = 1.0 });
+                // 29 Dec 2026: a page's search box and the button beside it are both called "Search"; the cursor goes into the box.
+                if (step.Tool == FocusField && ranked.Count > 1 && !TakesText(ranked[0].Control)
+                    && ranked.TakeWhile(r => Score.AtLeast(r.Score, ranked[0].Score)).FirstOrDefault(r => TakesText(r.Control)) is { } box) ranked = [box];
                 if ((ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept)) && Bare(name) is { } bare)
                     ranked = matcher.Rank(bare, controls); // "the send button" -> "send"
+                if ((ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept)) && Remarked(name, controls) is { } remarked) ranked = [new ControlScore(remarked, 1)];
                 if (ranked.Count == 0 || !Score.AtLeast(ranked[0].Score, thresholds.ControlAccept))
                 {
                     problem = $"no control called \"{name}\" in {screen.FocusedApp.Name}"
@@ -2067,14 +2134,17 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
                     new JsonObject { ["text"] = text, ["verbatim"] = text });
             }
             case PressKeys:
-                return new(IntentAction.PressKeys, Targets.FocusedWindow(screen),
-                    Times(step) is int times and > 1
-                        ? new JsonObject { ["keys"] = new JsonArray([.. Keys(step.Text("keys"))!.Select(k => (JsonNode?)k)]), ["times"] = times }
-                        : new JsonObject { ["keys"] = new JsonArray([.. Keys(step.Text("keys"))!.Select(k => (JsonNode?)k)]) });
+            {
+                var args = new JsonObject { ["keys"] = new JsonArray([.. Keys(step.Text("keys"))!.Select(k => (JsonNode?)k)]) };
+                if (Times(step) is int times and > 1) args["times"] = times;
+                if (step.Args[OpensArg] is JsonValue v && v.TryGetValue<bool>(out var opens) && opens) args[OpensArg] = true;
+                return new(IntentAction.PressKeys, Targets.FocusedWindow(screen), args);
+            }
             case Scroll:
             {
                 var args = new JsonObject { ["direction"] = step.Text("direction") };
-                if (step.Number("amount") is int n and > 0) args["amount"] = Math.Min(n, 20);
+                if (step.Args[ToEndArg] is JsonValue all && all.TryGetValue<bool>(out var toEnd) && toEnd) args[ToEndArg] = true;
+                else if (step.Number("amount") is int n and > 0) args["amount"] = Math.Min(n, MostLines);
                 return new(IntentAction.Scroll, Targets.FocusedWindow(screen), args);
             }
             case SelectAll:
@@ -2119,6 +2189,22 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         }
     }
 
+
+    /// <summary>What may be a chat in a list of them: its name, the last words and the time.</summary>
+    internal static IEnumerable<ControlInfo> Rows(ScreenSnapshot screen) =>
+        screen.Controls.Where(c => c.Enabled && c.ControlType is "DataItem" or "ListItem" && TextNorm.Parts(c.Name).Count > 2);
+
+    /// <summary>The rows of a list of chats that begin with this name.</summary>
+    internal static List<ControlInfo> RowsOf(string name, ScreenSnapshot screen)
+    {
+        var said = TextNorm.Parts(name);
+        if (said.Count == 0) return [];
+        var rows = Rows(screen).Select(c => (Row: c, Words: TextNorm.Parts(c.Name))).Where(r => r.Words.Count > said.Count).DistinctBy(r => r.Row.Name).ToList();
+        var called = rows.Where(r => r.Words.Take(said.Count).SequenceEqual(said)).Select(r => r.Row).ToList();
+        // "Aasha", where the list has "Asha": it is asked about before anything is sent.
+        var sound = PhoneticKey.Phrase(said);
+        return called.Count > 0 || sound.Length < 3 ? called : [.. rows.Where(r => PhoneticKey.Phrase(r.Words.Take(said.Count)) == sound).Select(r => r.Row)];
+    }
 
     // ---- The screen in the prompt, and the ui_* tools ------------------------------------------
 
@@ -2353,12 +2439,12 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
 
     private static readonly HashSet<string> RoleWords = ["button", "link", "icon", "field", "box", "checkbox", "menu", "option", "item", "control"];
 
-    /// <summary>The name without "the" before it and a role word after it ("the send button" -> "send"), or null if nothing came off.</summary>
+    /// <summary>The name without "on" or "the" before it and a role word after it ("on the send button" -> "send"), or null if nothing came off.</summary>
     internal static string? Bare(string name)
     {
         var words = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         var before = words.Count;
-        if (words.Count > 1 && words[0].Equals("the", StringComparison.OrdinalIgnoreCase)) words.RemoveAt(0);
+        while (words.Count > 1 && words[0].ToLowerInvariant() is "on" or "onto" or "at" or "the") words.RemoveAt(0);
         if (words.Count > 1 && RoleWords.Contains(words[^1].ToLowerInvariant())) words.RemoveAt(words.Count - 1);
         return words.Count < before ? string.Join(' ', words) : null;
     }
@@ -2379,6 +2465,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         GoToWebsite => $"go to {step.Text("address")}",
         SearchPage => $"search for “{Shorten(step.Text("query") ?? "")}”",
         PressKeys => $"press {KeyWireNames.Display(Keys(step.Text("keys")) ?? [])}" + (Times(step) is int t and > 1 ? $" {t} times" : ""),
+        Scroll when step.Args[ToEndArg] is JsonValue all && all.TryGetValue<bool>(out var toEnd) && toEnd => step.Text("direction") == "up" ? "scroll to the top" : "scroll to the bottom",
         Scroll => $"scroll {step.Text("direction")}" + (step.Number("amount") is int n ? $" {n}" : ""),
         SelectAll => "select all",
         Format => step.Text("scope") is "on" or "off" ? $"{Style(step.Text("style"))} {step.Text("scope")}" : $"make it {Style(step.Text("style"))}",
@@ -2399,6 +2486,7 @@ public sealed class SlmPlanner(SlmConfig config, SlmPrompt prompt, IControlMatch
         Compose => $"write {Shorten(step.Text("what") ?? "")}",
         Rewrite => $"rewrite it {Shorten(step.Text("how") ?? "")}",
         RemoveWritten => "take out what I wrote",
+        AsSaid or AskPart => step.Text(SlmEscalation.WordsArg) ?? "",
         _ => step.Tool,
     };
 

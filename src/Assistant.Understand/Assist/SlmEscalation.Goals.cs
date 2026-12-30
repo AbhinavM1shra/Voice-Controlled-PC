@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Assistant.Contracts;
 using Assistant.Understand.Assist.V2;
+using Assistant.Understand.Commands;
 using Assistant.Understand.Config;
 using Assistant.Understand.Text;
 
@@ -246,7 +247,11 @@ public sealed partial class SlmEscalation
         var intent = StepIntent(run, first, grammar.IntentId, grammar.SnapshotId, latency, model, clock, screen);
         intent.Args[ReadBackArg] = readBack;
         intent.Args[GoalArg] = plan.Goal ?? "";
-        if (plan.AsksFirst is { } asks) intent.Args[GoalAskArg] = asks;
+        if (plan.AsksFirst is { } asks)
+        {
+            intent.Args[GoalAskArg] = asks;
+            intent.Args[CommandEngine.AskFirstArg] = true; // also when the first step is one that a plan may run unasked
+        }
         Wrote(intent, screen);
         lock (_runs) _runs[intent.IntentId] = run;
         return [intent];

@@ -25,10 +25,17 @@ public sealed class Run
         Config = File.Config with
         {
             Slm = File.Config.Slm with { Planner = PlannerVersion.V1, GoalAgent = true },
+            AskPerOrder = false, // most of these are about what the model makes of a whole sentence
             Routing = File.Config.Routing with { ModeFollowsFocus = true },
             Act = File.Config.Act with { OneStepSearch = false },
         },
     };
+
+    /// <summary>The same with the list of websites, which understand.yaml has and does not use (use_website_list): for the tests of what it does.</summary>
+    public static readonly UnderstandData WithSites = Data with { Config = Data.Config with { UseWebsiteList = true, Act = File.Config.Act } };
+
+    /// <summary>The same without the words that are only spelled like a command (thresholds.near_phrase_accept), for the tests of those that sound like one.</summary>
+    public static UnderstandData OnlyBySound(UnderstandData data) => data with { Config = data.Config with { Thresholds = data.Config.Thresholds with { NearPhraseAccept = 0 } } };
 
     /// <summary>
     /// The planner on its own: the five goal switches off (on in understand.yaml since 19 Dec 2026), for
@@ -42,6 +49,9 @@ public sealed class Run
             Routing = Data.Config.Routing with { GoalsInTextFields = false },
         },
     };
+
+    /// <summary>The same, with a sentence of several orders left to it whole, which is not read order by order (29 Dec 2026).</summary>
+    public static readonly UnderstandData WholeSentences = PlannerOnly with { Config = PlannerOnly.Config with { MaxChainedCommands = 1 } };
 
     private readonly FakeSpeechSource _speech = new(new ScriptedClock(10_000), firstUtteranceId: 1);
 

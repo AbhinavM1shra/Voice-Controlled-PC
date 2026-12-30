@@ -75,7 +75,7 @@ public class ExecutorTests
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)),
             safety: new SafetyOptions { RiskWords = ["send"] }, time: new ManualTime());
 
-        var asked = await t.Executor.Run(Intents.Command(IntentAction.Invoke, confidence, new IntentTarget("c1", name, "Button", "Outlook")));
+        var asked = await t.Executor.Run(Intents.Nearest(IntentAction.Invoke, confidence, new IntentTarget("c1", name, "Button", "Outlook")));
 
         Assert.Equal(ActionStatus.NeedsConfirm, asked.Status);
         Assert.Equal(reason, asked.Say!.Args["reason"]!.GetValue<string>());
@@ -88,7 +88,7 @@ public class ExecutorTests
     {
         var handler = new FakeHandler();
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
-        var intent = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var intent = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
 
         var asked = await t.Executor.Run(intent);
 
@@ -114,7 +114,7 @@ public class ExecutorTests
         var time = new ManualTime();
         var handler = new FakeHandler();
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: time);
-        var intent = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var intent = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
 
         await t.Executor.Run(intent);
         time.Advance(TimeSpan.FromSeconds(9.9));
@@ -132,11 +132,49 @@ public class ExecutorTests
     }
 
     [Fact]
+    public async Task A_question_waits_while_its_answer_is_being_said()
+    {
+        // 28 Dec 2026: a "yes" begun in the ninth second came after its question was dropped.
+        var time = new ManualTime();
+        var speaking = true;
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), options: new ExecutorOptions { Answering = () => speaking }, time: time);
+        var intent = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
+
+        await t.Executor.Run(intent);
+        time.Advance(TimeSpan.FromSeconds(10.1));
+        Assert.Same(intent, t.Executor.Pending);
+        time.Advance(TimeSpan.FromSeconds(1.5));
+        Assert.Same(intent, t.Executor.Pending);
+
+        Assert.Equal(ActionStatus.Done, (await t.Executor.Confirm()!.WaitAsync(Wait)).Status);
+    }
+
+    [Theory]
+    [InlineData(false, 11.5)] // somebody spoke, and it was no answer
+    [InlineData(true, 21)]    // somebody goes on and on
+    public async Task It_does_not_wait_for_ever(bool goesOn, double goneAfterS)
+    {
+        var time = new ManualTime();
+        var speaking = true;
+        using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), options: new ExecutorOptions { Answering = () => speaking }, time: time);
+
+        await t.Executor.Run(Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send));
+        time.Advance(TimeSpan.FromSeconds(10.1));
+        speaking = goesOn;
+        for (var s = 10.1; s < goneAfterS - 1.5; s += 0.5) time.Advance(TimeSpan.FromSeconds(0.5));
+        if (goesOn) Assert.NotNull(t.Executor.Pending);
+        for (var i = 0; i < 4; i++) time.Advance(TimeSpan.FromSeconds(0.5));
+
+        Assert.Null(t.Executor.Pending);
+        Assert.Equal(ActionStatus.Dropped, t.Results.Last().Status);
+    }
+
+    [Fact]
     public async Task Reject_drops_the_pending_intent()
     {
         var handler = new FakeHandler();
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
-        await t.Executor.Run(Intents.Command(IntentAction.Invoke, 0.7, Intents.Send));
+        await t.Executor.Run(Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send));
 
         var rejected = t.Executor.Reject();
 
@@ -152,8 +190,8 @@ public class ExecutorTests
     {
         // 14 Dec 2026 live run: one word from the room, 2 s after a question, took its place.
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
-        var first = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
-        var second = Intents.Command(IntentAction.Invoke, 0.65, Intents.Send);
+        var first = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
+        var second = Intents.Nearest(IntentAction.Invoke, 0.65, Intents.Send);
 
         await t.Executor.Run(first);
         var unsure = await t.Executor.Run(second);
@@ -166,7 +204,7 @@ public class ExecutorTests
     public async Task A_near_match_guess_does_not_replace_the_pending_question()
     {
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
-        var first = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var first = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
         var guess = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send);
         guess.Args[SafetyGate.NearHeardArg] = "click sand";
 
@@ -195,7 +233,7 @@ public class ExecutorTests
     {
         var handler = new FakeHandler();
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
-        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var asked = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
 
         await t.Executor.Run(asked);
         var safe = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send);
@@ -211,7 +249,7 @@ public class ExecutorTests
         // 14 Dec 2026 live run: the yes to an older "open calculator?" landed between a plan's steps.
         var handler = new FakeHandler();
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, handler)), time: new ManualTime());
-        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var asked = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
         var next = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send);
 
         await t.Executor.Run(asked);
@@ -228,7 +266,7 @@ public class ExecutorTests
     {
         // "close this window and open chrome": the close asks, the open runs, the yes still closes.
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
-        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var asked = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
         var part = Intents.Command(IntentAction.Invoke, 0.95, Intents.Send) with { UtteranceId = asked.UtteranceId };
 
         await t.Executor.Run(asked);
@@ -304,7 +342,7 @@ public class ExecutorTests
     public async Task Stop_also_cancels_a_pending_question()
     {
         using var t = new TestExecutor(TestExecutor.With((IntentAction.Invoke, new FakeHandler())), time: new ManualTime());
-        var asked = Intents.Command(IntentAction.Invoke, 0.7, Intents.Send);
+        var asked = Intents.Nearest(IntentAction.Invoke, 0.7, Intents.Send);
         await t.Executor.Run(asked);
 
         var stop = await t.Executor.Run(Intents.Command(IntentAction.Stop));
@@ -566,7 +604,7 @@ public class ExecutorTests
             time: time);
 
         await t.Executor.Run(Intents.NoneKind());                                                      // dropped
-        await t.Executor.Run(Intents.Command(IntentAction.Toggle, 0.7, Intents.Send));                 // needs_confirm
+        await t.Executor.Run(Intents.Nearest(IntentAction.Toggle, 0.7, Intents.Send));                 // needs_confirm
         t.Executor.Reject();                                                                            // dropped
         await t.Executor.Run(Intents.Command(IntentAction.Toggle, target: Intents.Send)).WaitAsync(Wait); // done + undo
         await t.Executor.Run(Intents.Command(IntentAction.Copy)).WaitAsync(Wait);                      // failed

@@ -41,8 +41,8 @@ public class SoftSpeechTests
     }
 
     [Theory]
-    [InlineData("undo | 0.29")]        // one word: a noise lands on it more easily
-    [InlineData("select all | 0.09")]
+    [InlineData("undo | 0.29 | hands_free")]        // one word: a noise lands on it more easily
+    [InlineData("select all | 0.09 | hands_free")] // with the talk key held it is asked about (HeldKeyTests)
     public void Under_the_bar_it_is_not_confident(string line)
     {
         var (decision, intent) = CommandMode().Say(line);
@@ -120,7 +120,7 @@ public class SoftSpeechTests
     [Fact]
     public void A_sound_alike_app_is_not_exact()
     {
-        var (_, intent) = CommandMode().Say("open nodepad | 0.45");
+        var (_, intent) = CommandMode().Say("open nodepad | 0.45 | hands_free");
 
         Assert.Equal(IntentKind.None, intent!.Kind);
         Assert.Equal("not_confident", intent.Args["reason"]!.GetValue<string>());
