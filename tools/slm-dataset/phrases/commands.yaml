@@ -1,0 +1,555 @@
+# What people say for each command on the menu (commands.yaml ids), in words the grammar
+# does not match exactly. The generator adds politeness, Indian-English particles and
+# speech-recognition noise on top, so keep these plain.
+#
+# scroll: templates use {d} (up / down) so the two directions always get the same phrasings;
+#         pairs are [up phrasing, down phrasing].
+# {app}: an app name (apps.yaml).
+# alt: control names that do the same thing, used only when the command is not on the menu
+#      (a field command with no field focused): the label becomes that control's item.
+
+scroll:
+  templates:
+  - "move {d} a little"
+  - "move {d} a bit"
+  - "move {d} a little bit"
+  - "go {d} a bit"
+  - "go {d} a little"
+  - "go a little {d}"
+  - "go little bit {d}"
+  - "go {d} little bit"
+  - "a little {d}"
+  - "a bit {d}"
+  - "little bit {d}"
+  - "{d} a little"
+  - "{d} a bit please"
+  - "scroll {d} a bit"
+  - "scroll {d} a little"
+  - "scroll {d} little"
+  - "scroll a little {d}"
+  - "scroll it {d}"
+  - "scroll the page {d}"
+  - "scroll this {d}"
+  - "scroll {d} some more"
+  - "scroll {d} more"
+  - "scroll {d} a lot"
+  - "move the page {d}"
+  - "move it {d}"
+  - "move this {d}"
+  - "take the page {d}"
+  - "take it {d}"
+  - "push the page {d}"
+  - "can you go {d}"
+  - "go {d}"
+  - "go {d} please"
+  - "move {d}"
+  - "page {d} a bit"
+  - "go {d} some more"
+  - "go further {d}"
+  - "a bit further {d}"
+  - "keep going {d}"
+  - "{d} please"
+  - "shift the page {d}"
+  - "slide {d}"
+  - "slide {d} a bit"
+  - "roll {d}"
+  - "scroll {d} slowly"
+  - "go {d} a few lines"
+  - "move {d} a few lines"
+  - "just a little {d}"
+  - "go {d} one page"
+  - "move {d} one screen"
+  - "go {d} a screen"
+  pairs:
+  - ["page up", "page down"]
+  - ["go higher", "go lower"]
+  - ["move higher", "move lower"]
+  - ["a bit higher", "a bit lower"]
+  - ["scroll higher", "scroll lower"]
+  - ["scroll to the top", "scroll to the bottom"]
+  - ["go to the top", "go to the bottom"]
+  - ["back to the top", "take me to the bottom"]
+  - ["take me to the top", "all the way down"]
+  - ["all the way up", "go right to the end"]
+  - ["show me what's above", "show me what's below"]
+  - ["show me the part above", "show me the rest"]
+  - ["i want to see what's above", "i want to see what's below"]
+  - ["let me see the top part", "let me see the bottom part"]
+  - ["bring the page down so i can see the top", "bring the page up so i can see more"]
+  - ["go back up", "keep scrolling down"]
+  - ["upwards", "downwards"]
+  - ["go upwards a bit", "go downwards a bit"]
+  - ["scroll upwards", "scroll downwards"]
+  - ["read the previous part", "read further down"]
+  - ["show the earlier messages", "show the newer messages"]
+  - ["i can't see the top", "i can't see the rest of it"]
+  - ["up side", "down side"]
+
+amounts:
+  # {d} up/down, {n} a number as digits or words; the label is the scroll item, the code reads the number
+  - "go {d} {n}"
+  - "move {d} {n}"
+  - "scroll {d} {n} times"
+  - "go {d} {n} times"
+  - "{d} {n} times"
+  - "move {d} by {n}"
+  - "scroll {d} by {n}"
+  - "{d} by {n}"
+  - "go {n} {d}"
+  - "scroll {n} {d}"
+  - "move {n} lines {d}"
+  - "go {d} {n} lines"
+  - "scroll {d} {n} lines"
+  - "go {d} {n} pages"
+  - "move it {d} {n}"
+  - "scroll {d} {n} more"
+
+open_app:
+  - "fire up {app}"
+  - "bring up {app}"
+  - "start {app}"
+  - "run {app}"
+  - "can you open {app}"
+  - "open up {app}"
+  - "please open {app} for me"
+  - "i want to use {app}"
+  - "i need {app}"
+  - "get me {app}"
+  - "load {app}"
+  - "start up {app}"
+  - "launch the {app} app"
+  - "open the {app} app"
+  - "open {app} app"
+  - "kindly open {app}"
+  - "open {app} please"
+  - "start the {app} application"
+  - "pull up {app}"
+  - "boot up {app}"
+  - "let's open {app}"
+  - "i would like to open {app}"
+  - "could you start {app}"
+  - "open a new {app} window"
+  - "give me {app}"
+  - "let me use {app}"
+  - "i want to open {app}"
+
+switch_app:
+  - "go to {app}"
+  - "back to {app}"
+  - "go back to {app}"
+  - "take me to {app}"
+  - "switch over to {app}"
+  - "change to {app}"
+  - "jump to {app}"
+  - "show me {app}"
+  - "flip to {app}"
+  - "move to {app}"
+  - "bring {app} to the front"
+  - "bring {app} forward"
+  - "show {app} window"
+  - "go to the {app} window"
+  - "switch the window to {app}"
+  - "i want to go to {app}"
+  - "let me see {app}"
+  - "toggle to {app}"
+  - "return to {app}"
+  - "go over to {app}"
+  - "focus {app}"
+  - "can you switch to {app}"
+
+close_window:
+  - "shut this window"
+  - "shut this"
+  - "get rid of this window"
+  - "get rid of this"
+  - "close it"
+  - "close this one"
+  - "close the window"
+  - "close this program"
+  - "close this application"
+  - "quit this app"
+  - "quit this"
+  - "exit this app"
+  - "exit this window"
+  - "exit the program"
+  - "kill this window"
+  - "i'm done with this window"
+  - "i'm done close it"
+  - "shut it down"
+  - "close down this app"
+  - "close everything here"
+  - "close the current window"
+  - "close this screen"
+  - "shut the app"
+  - "make this window go away"
+  - "can you close this"
+  - "close out of this"
+  - "end this program"
+
+minimize_window:
+  - "make the window smaller"
+  - "hide this window"
+  - "hide this"
+  - "put this away"
+  - "minimise it"
+  - "minimize it"
+  - "minimise this"
+  - "minimize the window"
+  - "shrink this window"
+  - "send this to the taskbar"
+  - "put it in the taskbar"
+  - "get this out of the way"
+  - "hide the app"
+  - "make it small"
+  - "make it go down to the taskbar"
+  - "tuck this window away"
+  - "move this window out of the way"
+  - "minimise the app"
+  - "i don't want to see this window"
+  - "hide it for now"
+
+go_back:
+  - "take me back"
+  - "back please"
+  - "go back a page"
+  - "go back one page"
+  - "previous page"
+  - "back to the previous page"
+  - "go to the previous page"
+  - "go back to where i was"
+  - "go back to the last page"
+  - "return to the last page"
+  - "take me to the previous screen"
+  - "go one step back"
+  - "step back"
+  - "back one"
+  - "navigate back"
+  - "go backwards"
+  - "the page before"
+  - "back to the earlier page"
+  - "undo the navigation"
+  - "go back once"
+
+show_changes:
+  - "what did you change"
+  - "show me what you changed"
+  - "show me the edits"
+  - "what changes did you make"
+  - "show the corrections"
+  - "show me what got fixed"
+  - "what did you clean up"
+  - "let me see the changes"
+
+captions_on:
+  - "show captions"
+  - "show the captions"
+  - "turn on subtitles"
+  - "subtitles on"
+  - "show me the subtitles"
+  - "turn the captions on"
+  - "switch on captions"
+  - "enable captions"
+  - "start showing captions"
+  - "show live captions"
+  - "put the captions on"
+
+captions_off:
+  - "hide captions"
+  - "hide the captions"
+  - "turn off subtitles"
+  - "subtitles off"
+  - "no more captions"
+  - "turn the captions off"
+  - "switch off captions"
+  - "disable captions"
+  - "stop showing captions"
+  - "remove the captions"
+  - "i don't need captions"
+
+next_field:
+  alt: []
+  phrases:
+  - "move to the next box"
+  - "go to the next box"
+  - "next box"
+  - "next one"
+  - "go to the next field"
+  - "move to the next field"
+  - "tab forward"
+  - "tab to the next one"
+  - "jump to the next field"
+  - "go to the next input"
+  - "next input"
+  - "the field after this"
+
+previous_field:
+  alt: []
+  phrases:
+  - "move to the previous box"
+  - "go to the previous box"
+  - "previous box"
+  - "the box before"
+  - "go back a field"
+  - "go to the previous field"
+  - "last field"
+  - "tab back"
+  - "shift tab"
+  - "jump to the previous field"
+  - "the field before this"
+
+select_that:
+  alt: []
+  phrases:
+  - "select this"
+  - "select the text"
+  - "mark this text"
+  - "select what i just wrote"
+  - "select the last thing"
+
+select_all:
+  alt: ["Select"]
+  phrases:
+  - "select everything"
+  - "select all the text"
+  - "select the whole thing"
+  - "select the entire text"
+  - "mark everything"
+  - "select the full document"
+  - "control a"
+  - "select all of it"
+
+delete_that:
+  alt: []
+  phrases:
+  - "erase that"
+  - "remove that"
+  - "get rid of that"
+  - "delete this"
+  - "erase this"
+  - "remove this"
+  - "delete the selection"
+  - "delete what i selected"
+  - "wipe that"
+  - "clear that"
+  - "take that out"
+
+copy:
+  alt: ["Copy", "Copy (Ctrl+C)"]
+  phrases:
+  - "copy this"
+  - "copy the text"
+  - "copy the selection"
+  - "copy what i selected"
+  - "make a copy of this"
+  - "copy this text"
+  - "control c"
+  - "copy to the clipboard"
+  - "copy it please"
+  - "duplicate this text"
+
+paste:
+  alt: ["Paste", "Paste (Ctrl+V)"]
+  phrases:
+  - "paste here"
+  - "paste it here"
+  - "paste the text"
+  - "paste what i copied"
+  - "put it here"
+  - "drop it here"
+  - "control v"
+  - "insert what i copied"
+  - "paste from the clipboard"
+  - "put the copied text here"
+
+undo:
+  alt: ["Undo"]
+  phrases:
+  - "take that back"
+  - "undo the last thing"
+  - "undo my last change"
+  - "reverse that"
+  - "oops undo"
+  - "revert that"
+  - "control z"
+  - "go back one change"
+  - "cancel the last change"
+  - "undo the last step"
+  - "that was wrong undo it"
+
+restore_that:
+  alt: []
+  phrases:
+  - "bring back what you removed"
+  - "restore what you deleted"
+  - "put back the words you took out"
+  - "undo the cleanup"
+  - "restore the original"
+  - "bring that back"
+  - "restore it"
+
+list_start_bullet:
+  alt: ["Bullets"]
+  phrases:
+  - "start a bullet list"
+  - "make a bullet list"
+  - "make a list"
+  - "begin a list"
+  - "start a list here"
+  - "bullet points please"
+  - "let's do bullet points"
+  - "create a bulleted list"
+  - "start some bullets"
+  - "i want to make a list"
+
+list_start_numbered:
+  alt: ["Numbering"]
+  phrases:
+  - "start a numbered list"
+  - "make a numbered list"
+  - "number list"
+  - "begin a numbered list"
+  - "create a numbered list"
+  - "start a list with numbers"
+  - "one two three list"
+  - "let's do a numbered list"
+
+list_next:
+  alt: []
+  phrases:
+  - "next point"
+  - "next bullet"
+  - "new bullet"
+  - "new point"
+  - "another point"
+  - "add another item"
+  - "next one in the list"
+  - "add a bullet"
+  - "next line in the list"
+  - "move to the next point"
+
+list_indent:
+  alt: ["Increase Indent"]
+  phrases:
+  - "move it in"
+  - "push it in"
+  - "indent this line"
+  - "indent this point"
+  - "make it a sub point"
+  - "move it to the right"
+  - "go one level in"
+  - "nest this"
+  - "make it a sub bullet"
+
+list_outdent:
+  alt: ["Decrease Indent"]
+  phrases:
+  - "move it out"
+  - "pull it out"
+  - "unindent"
+  - "un indent this"
+  - "move it back to the left"
+  - "go one level out"
+  - "remove the indent"
+  - "bring it back out"
+
+list_end:
+  alt: []
+  phrases:
+  - "end the list"
+  - "stop the bullets"
+  - "finish the list"
+  - "no more bullets"
+  - "get out of the list"
+  - "done with the list"
+  - "close the list"
+  - "list done"
+  - "that's the end of the list"
+
+new_paragraph:
+  alt: []
+  phrases:
+  - "start a new paragraph"
+  - "next paragraph"
+  - "make a new paragraph"
+  - "begin a new paragraph"
+  - "new para"
+  - "leave a blank line"
+  - "skip a line"
+
+new_line:
+  alt: []
+  phrases:
+  - "next line"
+  - "go to the next line"
+  - "new line please"
+  - "start a new line"
+  - "press enter"
+  - "hit enter"
+  - "enter key"
+  - "line break"
+  - "move to the next line"
+  - "give a line"
+
+self_corrections:
+  # [first thing said, what they meant]: command ids or the scroll direction
+  pairs:
+  - ["scroll up", "scroll_down"]
+  - ["scroll down", "scroll_up"]
+  - ["go up", "scroll_down"]
+  - ["go down", "scroll_up"]
+  - ["move up", "scroll_down"]
+  - ["move down", "scroll_up"]
+  - ["close this", "minimize_window"]
+  - ["minimise it", "close_window"]
+  - ["copy", "paste"]
+  - ["paste", "copy"]
+  - ["captions on", "captions_off"]
+  - ["captions off", "captions_on"]
+  - ["indent", "list_outdent"]
+  - ["outdent", "list_indent"]
+  - ["next field", "previous_field"]
+  - ["previous field", "next_field"]
+  markers: ["no", "sorry", "i mean", "wait", "no no", "actually", "no i mean", "oh no"]
+  # what follows the marker: the target said in a short form
+  target_words:
+    scroll_down: ["down", "go down", "scroll down", "downwards"]
+    scroll_up: ["up", "go up", "scroll up", "upwards"]
+    minimize_window: ["minimise it", "just minimise", "minimize"]
+    close_window: ["close it", "close this"]
+    paste: ["paste", "paste it"]
+    copy: ["copy", "copy it"]
+    captions_off: ["off", "captions off"]
+    captions_on: ["on", "captions on"]
+    list_outdent: ["outdent", "move it out"]
+    list_indent: ["indent", "move it in"]
+    previous_field: ["previous field", "the one before"]
+    next_field: ["next field", "the next one"]
+
+follow_ups:
+  # said right after a command; the label is the last RECENT COMMAND's item
+  repeat:
+  - "again"
+  - "do that again"
+  - "one more time"
+  - "once more"
+  - "repeat that"
+  - "same again"
+  - "do it again"
+  - "press it again"
+  - "click it again"
+  - "do the same thing again"
+  - "same thing"
+  - "again please"
+  - "one more"
+  - "repeat"
+  # after a scroll these need the direction, which RECENT COMMANDS does not carry: label 0
+  scroll_more:
+  - "a bit more"
+  - "more"
+  - "little more"
+  - "keep going"
+  - "a little further"
+  - "some more"
+  - "more please"
+  - "a bit more please"
+  - "further"

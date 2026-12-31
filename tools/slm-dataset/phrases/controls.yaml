@@ -1,0 +1,139 @@
+# How people ask for an on-screen control, by what they want done. {n} is the control's spoken
+# name (lowercased, shortcuts such as "(Ctrl+B)" dropped) or one of its aliases in screens.yaml.
+# The generator also uses each control's own `say` phrases from screens.yaml.
+#
+# What each intent becomes on the menu (first item that exists wins):
+#   activate  click <control> -> expand <control> -> go to <control>
+#   toggle    toggle <control> -> click <control>
+#   expand    expand <control> -> click <control>
+#   collapse  collapse <control>
+#   focus     go to <control>
+
+activate:
+  button:
+  - "click on {n}"
+  - "hit {n}"
+  - "hit the {n} button"
+  - "press the {n} button"
+  - "click the {n} button"
+  - "can you click {n}"
+  - "click on the {n} button"
+  - "tap on {n}"
+  - "push the {n} button"
+  - "go ahead and click {n}"
+  - "i want to click {n}"
+  - "press on {n}"
+  - "click {n} button"
+  - "choose {n}"
+  - "the {n} button please"
+  - "hit {n} for me"
+  - "just click on {n}"
+  - "can you press {n}"
+  - "please hit {n}"
+  - "smash the {n} button"
+  - "click on the {n} option"
+  - "go for {n}"
+  - "press {n} now"
+  item:
+  - "open {n}"
+  - "show me {n}"
+  - "take me to {n}"
+  - "click on {n}"
+  - "go into {n}"
+  - "pick {n}"
+  - "choose {n}"
+  - "open up {n}"
+  - "show {n}"
+  - "let me see {n}"
+  - "i want to see {n}"
+  - "can you open {n}"
+  tab:
+  - "open the {n} tab"
+  - "switch to the {n} tab"
+  - "go to the {n} tab"
+  - "the {n} tab"
+  - "show the {n} tab"
+  - "click on the {n} tab"
+  link:
+  - "click the {n} link"
+  - "follow the {n} link"
+  - "open the {n} link"
+  - "open the link {n}"
+  - "click on the link that says {n}"
+  folder:
+  - "open the {n} folder"
+  - "go into the {n} folder"
+  - "show me the {n} folder"
+  - "go to the {n} folder"
+
+toggle:
+- "turn on {n}"
+- "turn {n} on"
+- "turn off {n}"
+- "turn {n} off"
+- "switch {n} on"
+- "switch off {n}"
+- "enable {n}"
+- "disable {n}"
+- "{n} on"
+- "{n} off"
+- "tick {n}"
+- "untick {n}"
+- "can you turn on {n}"
+- "please turn off {n}"
+- "switch on {n} please"
+- "activate {n}"
+- "deactivate {n}"
+
+expand:
+  default:
+  - "open the {n} menu"
+  - "open the {n} dropdown"
+  - "show the {n} options"
+  - "drop down {n}"
+  - "show me the {n} list"
+  - "open {n} list"
+  - "show {n} options"
+  - "open the {n} drop down"
+  - "what are the {n} options"
+  - "show me the {n} choices"
+  - "pull down the {n} menu"
+  folder:
+  - "expand the {n} folder"
+  - "open up the {n} folder"
+  - "show what's inside {n}"
+  - "show me what's in {n}"
+
+collapse:
+  default:
+  - "close the {n} menu"
+  - "hide the {n} options"
+  - "close the {n} dropdown"
+  - "fold up {n}"
+  - "hide the {n} list"
+  - "shut the {n} menu"
+  folder:
+  - "collapse the {n} folder"
+  - "close up the {n} folder"
+  - "fold the {n} folder"
+
+focus:
+  field:
+  - "go to the {n} box"
+  - "put the cursor in {n}"
+  - "put my cursor in the {n} box"
+  - "click in {n}"
+  - "click into {n}"
+  - "move to the {n} field"
+  - "jump to {n}"
+  - "take me to the {n} box"
+  - "i want to type in {n}"
+  - "go into the {n} field"
+  - "type in the {n} box"
+  - "let me type in {n}"
+  - "cursor in {n}"
+  - "click on the {n} box"
+  slider:
+  - "go to the {n} slider"
+  - "move to {n}"
+  - "take me to {n}"

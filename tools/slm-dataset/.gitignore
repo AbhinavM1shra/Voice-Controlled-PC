@@ -1,0 +1,3 @@
+# Rebuilt by generate.py (same seed, same files); keep the 20 MB of JSONL out of git.
+out*/*.jsonl
+__pycache__/

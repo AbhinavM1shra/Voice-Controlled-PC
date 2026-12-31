@@ -1,0 +1,55 @@
+# App names for open <app> / switch to <app> and for the app-name question (SlmPrompt.AppSystem).
+# name: what the model should answer. say: how people (and the speech recognizer) say it.
+apps:
+- { name: Calculator, say: ["calculator", "the calculator", "calc", "calculater"] }
+- { name: Notepad, say: ["notepad", "note pad", "the notepad"] }
+- { name: Notepad++, say: ["notepad plus plus", "notepad ++"] }
+- { name: Word, say: ["word", "microsoft word", "ms word", "the word app"] }
+- { name: Excel, say: ["excel", "microsoft excel", "ms excel", "excel sheet"] }
+- { name: PowerPoint, say: ["powerpoint", "power point", "ppt", "microsoft powerpoint"] }
+- { name: OneNote, say: ["onenote", "one note"] }
+- { name: Outlook, say: ["outlook", "microsoft outlook", "out look"] }
+- { name: Teams, say: ["teams", "microsoft teams", "ms teams"] }
+- { name: Chrome, say: ["chrome", "google chrome", "the chrome browser", "crome"] }
+- { name: Edge, say: ["edge", "microsoft edge", "the edge browser"] }
+- { name: Firefox, say: ["firefox", "fire fox", "mozilla firefox"] }
+- { name: Brave, say: ["brave", "the brave browser"] }
+- { name: VS Code, say: ["vs code", "vscode", "visual studio code", "v s code"] }
+- { name: Visual Studio, say: ["visual studio"] }
+- { name: File Explorer, say: ["file explorer", "explorer", "my files", "the file manager", "windows explorer"] }
+- { name: Settings, say: ["settings", "windows settings", "the settings app"] }
+- { name: Control Panel, say: ["control panel", "the control panel"] }
+- { name: Task Manager, say: ["task manager", "the task manager"] }
+- { name: Snipping Tool, say: ["snipping tool", "the snipping tool", "snip tool"] }
+- { name: Paint, say: ["paint", "ms paint", "microsoft paint"] }
+- { name: Photos, say: ["photos", "the photos app", "my photos"] }
+- { name: Camera, say: ["camera", "the camera app"] }
+- { name: Clock, say: ["clock", "the clock app"] }
+- { name: Calendar, say: ["calendar", "my calendar"] }
+- { name: Mail, say: ["mail", "the mail app"] }
+- { name: Maps, say: ["maps", "the maps app"] }
+- { name: Microsoft Store, say: ["microsoft store", "the store", "the microsoft store"] }
+- { name: Media Player, say: ["media player", "windows media player"] }
+- { name: Terminal, say: ["terminal", "windows terminal", "the terminal"] }
+- { name: Command Prompt, say: ["command prompt", "cmd", "the command prompt"] }
+- { name: PowerShell, say: ["powershell", "power shell"] }
+- { name: Spotify, say: ["spotify", "spot ify"] }
+- { name: WhatsApp, say: ["whatsapp", "whats app", "what's app"] }
+- { name: Telegram, say: ["telegram"] }
+- { name: Zoom, say: ["zoom", "the zoom app", "zoom meetings"] }
+- { name: Slack, say: ["slack"] }
+- { name: Discord, say: ["discord"] }
+- { name: Skype, say: ["skype"] }
+- { name: Claude, say: ["claude", "the claude app", "cloud app"] }
+- { name: VLC, say: ["vlc", "vlc player", "v l c"] }
+- { name: OBS Studio, say: ["obs", "obs studio"] }
+- { name: Notion, say: ["notion"] }
+- { name: Figma, say: ["figma"] }
+- { name: Postman, say: ["postman"] }
+- { name: Steam, say: ["steam"] }
+- { name: Audacity, say: ["audacity"] }
+- { name: Acrobat, say: ["acrobat", "adobe reader", "adobe acrobat"] }
+- { name: Sticky Notes, say: ["sticky notes", "the sticky notes"] }
+- { name: Sound Recorder, say: ["sound recorder", "voice recorder"] }
+- { name: Android Studio, say: ["android studio"] }
+- { name: GitHub Desktop, say: ["github desktop", "git hub desktop"] }

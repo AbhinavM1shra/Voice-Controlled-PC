@@ -1,0 +1,822 @@
+# Screens for the Block 6b training set: what a real UI Automation read of each app looks like
+# (src/Assistant.Act/Platform/Windows/LiveScreenModel.cs: c1 is the window, then named, enabled,
+# on-screen controls with at least one pattern).
+#
+# Control lines:  "zone | ControlType | Name | patterns [| off]"
+#   zone      title | menu | bar | bar2 | left | main | right | bottom   (sets a plausible rect)
+#   patterns  i invoke, t toggle, x expand_collapse, v value, s scroll, sel selection_item
+#   off       disabled (never on the menu, as in the app)
+# A dict form adds what people say for that control:
+#   { c: "<line>", alias: [other names people use], say: { activate|toggle|expand|collapse|focus: [phrases] } }
+# field: the control that has the text cursor when a text field is focused; kind: its field kind.
+# holdout: true  -> this app's screens are used only for the validation set.
+
+apps:
+
+- app: Notepad
+  process: notepad.exe
+  screens:
+  - title: "meeting notes.txt - Notepad"
+    field: Text editor
+    kind: plain_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - { c: "title | Button | Close | i", alias: ["the x at the top", "the cross"] }
+    - "menu | MenuItem | File | x"
+    - "menu | MenuItem | Edit | x"
+    - "menu | MenuItem | View | x"
+    - "bar | TabItem | meeting notes.txt | sel"
+    - { c: "bar | Button | Close Tab | i", say: { activate: ["close this tab", "shut the tab"] } }
+    - { c: "bar | Button | Add New Tab | i", say: { activate: ["open a new tab", "new tab please", "add another tab"] } }
+    - "bar | Button | Settings | i"
+    - "main | Document | Text editor | v,s"
+    - "bottom | Button | Zoom | i"
+  - title: "todo.txt - Notepad"
+    field: Text editor
+    kind: plain_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "menu | MenuItem | File | x"
+    - "menu | MenuItem | Edit | x"
+    - "menu | MenuItem | View | x"
+    - "bar | TabItem | todo.txt | sel"
+    - "bar | TabItem | Untitled | sel"
+    - "bar | Button | Close Tab | i"
+    - "bar | Button | Add New Tab | i"
+    - { c: "bar | Button | Copilot | i", say: { activate: ["ask copilot", "open copilot"] } }
+    - "bar | Button | Settings | i"
+    - "main | Document | Text editor | v,s"
+
+  # Notepad's "Save changes?" prompt is drawn inside its window (focus is on its buttons)
+  - title: "meeting notes.txt - Notepad"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "menu | MenuItem | File | x"
+    - "menu | MenuItem | Edit | x"
+    - "menu | MenuItem | View | x"
+    - "bar | TabItem | meeting notes.txt | sel"
+    - "bar | Button | Add New Tab | i"
+    - "bar | Button | Settings | i"
+    - "main | Document | Text editor | v,s"
+    - { c: "main | Button | Save | i", say: { activate: ["save it", "yes save it", "save the changes", "save my changes", "yes please save", "keep the changes", "save and close", "go ahead and save", "save before closing"] } }
+    - { c: "main | Button | Don't save | i", say: { activate: ["don't save", "no don't save it", "discard the changes", "throw away the changes", "close without saving", "just close it without saving", "no need to save", "don't keep the changes", "forget the changes"] } }
+    - { c: "main | Button | Cancel | i", say: { activate: ["don't close it", "go back to the document", "keep it open", "i don't want to close it", "stop closing", "cancel the close", "wait don't close"] } }
+- app: Word
+  process: WINWORD.EXE
+  screens:
+  - title: "Report.docx - Word"
+    field: Page 1 content
+    kind: rich_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Restore Down | i"
+    - "title | Button | Close | i"
+    - { c: "title | Button | Save | i", say: { activate: ["save the document", "save my work", "save this file"] } }
+    - { c: "title | SplitButton | Undo | i,x", say: { activate: ["undo the typing"] } }
+    - { c: "title | Button | Redo | i", say: { activate: ["redo that", "redo the last change", "bring it back again"] } }
+    - "title | Button | Search | i"
+    - "menu | Button | File Tab | i"
+    - "menu | TabItem | Home | sel"
+    - "menu | TabItem | Insert | sel"
+    - "menu | TabItem | Design | sel"
+    - "menu | TabItem | Layout | sel"
+    - "menu | TabItem | References | sel"
+    - "menu | TabItem | Review | sel"
+    - "menu | TabItem | View | sel"
+    - { c: "menu | Button | Share | i,x", say: { activate: ["share this document", "share the file"] } }
+    - "menu | Button | Comments | i"
+    - "bar | SplitButton | Paste | i,x"
+    - { c: "bar | Button | Cut | i", say: { activate: ["cut the selection"] } }
+    - "bar | Button | Copy | i"
+    - "bar | Button | Format Painter | t"
+    - { c: "bar | ComboBox | Font | x,v", say: { expand: ["change the font", "show me the fonts", "open the font list"] } }
+    - { c: "bar | ComboBox | Font Size | x,v", say: { expand: ["change the font size", "show the font sizes", "make the text bigger"] } }
+    - { c: "bar | Button | Increase Font Size | i", say: { activate: ["make the font bigger", "bigger text", "increase the size of the text"] } }
+    - { c: "bar | Button | Decrease Font Size | i", say: { activate: ["make the font smaller", "smaller text"] } }
+    - { c: "bar | Button | Bold | t", alias: ["the b button"], say: { toggle: ["make it bold", "bold this", "make this bold", "unbold it", "remove the bold", "turn bold on", "put it in bold"] } }
+    - { c: "bar | Button | Italic | t", say: { toggle: ["make it italic", "italicise this", "italicize it", "slant the text", "remove italics"] } }
+    - { c: "bar | SplitButton | Underline | t,x", say: { toggle: ["underline this", "underline it", "put a line under it", "remove the underline"] } }
+    - "bar | Button | Strikethrough | t"
+    - "bar | Button | Subscript | t"
+    - "bar | Button | Superscript | t"
+    - { c: "bar | SplitButton | Text Highlight Color | i,x", say: { activate: ["highlight this", "highlight the text", "make it yellow"] } }
+    - { c: "bar | SplitButton | Font Color | i,x", say: { expand: ["change the text colour", "change the font color"] } }
+    - { c: "bar2 | SplitButton | Bullets | t,x", say: { toggle: ["add bullet points", "put bullets", "make it a bulleted list"] } }
+    - { c: "bar2 | SplitButton | Numbering | t,x", say: { toggle: ["number these lines", "add numbering"] } }
+    - "bar2 | Button | Decrease Indent | i"
+    - "bar2 | Button | Increase Indent | i"
+    - { c: "bar2 | Button | Align Left | t", say: { toggle: ["align it to the left", "left align this"] } }
+    - { c: "bar2 | Button | Center | t", say: { toggle: ["center the text", "centre this", "put it in the middle"] } }
+    - { c: "bar2 | Button | Align Right | t", say: { toggle: ["align it right", "push it to the right side"] } }
+    - "bar2 | Button | Justify | t"
+    - "bar2 | SplitButton | Line and Paragraph Spacing | x"
+    - "bar2 | ListItem | Normal | sel"
+    - { c: "bar2 | ListItem | Heading 1 | sel", say: { activate: ["make this a heading", "turn this into a heading"] } }
+    - "bar2 | ListItem | Heading 2 | sel"
+    - "bar2 | ListItem | Title | sel"
+    - { c: "bar2 | SplitButton | Find | i,x", say: { activate: ["find a word", "search in the document", "search this document"] } }
+    - "bar2 | Button | Replace | i"
+    - { c: "bar2 | SplitButton | Dictate | t,x", say: { toggle: ["start word dictation"] } }
+    - "bar2 | Button | Editor | i"
+    - "main | Document | Page 1 content | v,s"
+    - "bottom | Button | Word Count | i"
+    - "bottom | Button | Read Mode | i"
+    - "bottom | Button | Print Layout | i"
+    - "bottom | Button | Web Layout | i"
+    - { c: "bottom | Button | Zoom Out | i", say: { activate: ["zoom out", "make the page smaller"] } }
+    - { c: "bottom | Button | Zoom In | i", say: { activate: ["zoom in", "make the page bigger"] } }
+  - title: "Letter to bank.docx - Word"
+    field: Page 1 content
+    kind: rich_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | Button | Save | i"
+    - "title | SplitButton | Undo | i,x"
+    - "title | Button | Redo | i | off"
+    - "menu | Button | File Tab | i"
+    - "menu | TabItem | Home | sel"
+    - "menu | TabItem | Insert | sel"
+    - "menu | TabItem | Layout | sel"
+    - "menu | TabItem | Review | sel"
+    - { c: "bar | SplitButton | Table | x", say: { expand: ["insert a table", "add a table"] } }
+    - { c: "bar | SplitButton | Pictures | x", say: { expand: ["insert a picture", "add a photo", "put an image here"] } }
+    - "bar | SplitButton | Shapes | x"
+    - "bar | Button | Icons | i"
+    - "bar | SplitButton | Chart | i"
+    - { c: "bar | SplitButton | Link | i,x", say: { activate: ["insert a link", "add a hyperlink"] } }
+    - { c: "bar | Button | New Comment | i", say: { activate: ["add a comment", "leave a comment here"] } }
+    - "bar | SplitButton | Header | x"
+    - "bar | SplitButton | Footer | x"
+    - { c: "bar | SplitButton | Page Number | x", say: { expand: ["add page numbers"] } }
+    - "bar | SplitButton | Text Box | x"
+    - "bar | SplitButton | Equation | i,x"
+    - "bar | SplitButton | Symbol | x"
+    - { c: "bar | Button | Page Break | i", say: { activate: ["start a new page", "insert a page break"] } }
+    - "main | Document | Page 1 content | v,s"
+    - "bottom | Button | Zoom Out | i"
+    - "bottom | Button | Zoom In | i"
+
+  # the "Save changes?" prompt after "close word": a window of its own
+  - title: "Microsoft Word"
+    controls:
+    - "title | Button | Close | i"
+    - { c: "main | Button | Save | i", say: { activate: ["save it", "yes save it", "save the changes", "save my changes", "yes please save", "keep the changes", "save and close", "go ahead and save", "save before closing"] } }
+    - { c: "main | Button | Don't Save | i", say: { activate: ["don't save", "no don't save it", "discard the changes", "throw away the changes", "close without saving", "just close it without saving", "no need to save", "don't keep the changes", "forget the changes"] } }
+    - { c: "main | Button | Cancel | i", say: { activate: ["don't close it", "go back to the document", "keep it open", "i don't want to close it", "stop closing", "cancel the close", "wait don't close"] } }
+- app: PowerPoint
+  process: POWERPNT.EXE
+  screens:
+  - title: "Product pitch.pptx - PowerPoint"
+    field: Title 1
+    kind: rich_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | Button | Save | i"
+    - "title | SplitButton | Undo | i,x"
+    - "menu | TabItem | Home | sel"
+    - "menu | TabItem | Insert | sel"
+    - "menu | TabItem | Design | sel"
+    - "menu | TabItem | Transitions | sel"
+    - "menu | TabItem | Animations | sel"
+    - "menu | TabItem | Slide Show | sel"
+    - { c: "bar | SplitButton | New Slide | i,x", say: { activate: ["add a new slide", "add another slide", "insert a slide"] } }
+    - { c: "bar | SplitButton | Layout | x", say: { expand: ["change the slide layout"] } }
+    - "bar | Button | Reset | i"
+    - "bar | Button | Bold | t"
+    - "bar | Button | Italic | t"
+    - "bar | Button | Underline | t"
+    - "bar | Button | Center | t"
+    - { c: "bar | SplitButton | From Beginning | i", say: { activate: ["start the slideshow", "present from the start", "begin the presentation"] } }
+    - { c: "bar | Button | Designer | i", say: { activate: ["give me design ideas", "show design ideas"] } }
+    - "left | ListItem | Slide 1 | sel"
+    - "left | ListItem | Slide 2 | sel"
+    - "left | ListItem | Slide 3 | sel"
+    - "left | ListItem | Slide 4 | sel"
+    - "main | Edit | Title 1 | v"
+    - "main | Edit | Content Placeholder 2 | v"
+    - { c: "bottom | Button | Notes | t", say: { toggle: ["show the speaker notes", "hide the notes"] } }
+    - "bottom | Button | Normal | i"
+    - "bottom | Button | Slide Sorter | i"
+    - "bottom | Button | Reading View | i"
+
+- app: Outlook
+  process: OUTLOOK.EXE
+  screens:
+  - title: "Inbox - krish@contoso.com - Outlook"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - { c: "title | Edit | Search | v", alias: ["the search box", "the search bar"], say: { focus: ["search my mail", "search my emails", "look for an email"] } }
+    - "menu | TabItem | Home | sel"
+    - "menu | TabItem | View | sel"
+    - "menu | TabItem | Help | sel"
+    - { c: "bar | SplitButton | New mail | i,x", say: { activate: ["compose a new email", "write a new mail", "start a new email", "new email please"] } }
+    - { c: "bar | SplitButton | Delete | i,x", say: { activate: ["delete this email", "bin this mail", "throw this mail away"] } }
+    - { c: "bar | Button | Archive | i", say: { activate: ["archive this email", "archive it"] } }
+    - "bar | SplitButton | Report | i,x"
+    - { c: "bar | Button | Reply | i", say: { activate: ["reply to this email", "reply to her", "reply to him", "write back"] } }
+    - { c: "bar | Button | Reply all | i", say: { activate: ["reply to everyone", "reply to all of them"] } }
+    - { c: "bar | Button | Forward | i", say: { activate: ["forward this mail", "forward it"] } }
+    - "bar | SplitButton | Move to | x"
+    - { c: "bar | Button | Read / Unread | i", say: { activate: ["mark this as unread", "mark it as read"] } }
+    - { c: "bar | Button | Flag / Unflag | i", say: { activate: ["flag this email", "flag it", "remove the flag"] } }
+    - { c: "bar | Button | More options | i", alias: ["the three dots"] }
+    - { c: "left | TreeItem | Inbox | sel,x", say: { activate: ["show my inbox", "back to the inbox"] } }
+    - { c: "left | TreeItem | Drafts | sel", say: { activate: ["show my drafts", "open the drafts folder"] } }
+    - { c: "left | TreeItem | Sent Items | sel", say: { activate: ["open the sent folder", "emails i have sent"] } }
+    - "left | TreeItem | Deleted Items | sel"
+    - { c: "left | TreeItem | Junk Email | sel", say: { activate: ["show the spam folder", "open junk"] } }
+    - "left | TreeItem | Archive | sel"
+    - "left | TreeItem | Notes | sel"
+    - "main | ListItem | Priya Sharma, Project update, 10:42 AM | sel"
+    - "main | ListItem | HDFC Bank, Your statement is ready, 9:15 AM | sel"
+    - "main | ListItem | Rahul Verma, Lunch tomorrow?, Yesterday | sel"
+    - "right | Document | Message body | v,s"
+  - title: "Re: Budget for Q1 - Message (HTML)"
+    field: Message body
+    kind: rich_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - { c: "bar | Button | Send | i", say: { activate: ["send this mail", "send the email now", "send it off"] } }
+    - { c: "bar | Button | Discard | i", say: { activate: ["throw this draft away", "discard the draft"] } }
+    - { c: "bar | SplitButton | Attach File | i,x", alias: ["the paper clip", "the paperclip"], say: { activate: ["add an attachment", "attach a document", "attach something"] } }
+    - "bar | Button | Bold | t"
+    - "bar | Button | Italic | t"
+    - "bar | Button | Underline | t"
+    - "bar | SplitButton | Bullets | t,x"
+    - "bar | SplitButton | Numbering | t,x"
+    - { c: "bar | SplitButton | Signature | x", say: { expand: ["add my signature", "insert signature"] } }
+    - "bar | Button | Link | i"
+    - "bar | Button | Pictures | i"
+    - { c: "bar | Button | High Importance | t", say: { toggle: ["mark this as important", "make it high priority"] } }
+    - "bar | Button | Low Importance | t"
+    - "bar | Button | More options | i"
+    - { c: "main | Edit | To | v", say: { focus: ["add a recipient", "who it goes to"] } }
+    - "main | Edit | Cc | v"
+    - { c: "main | Edit | Subject | v", alias: ["the subject line"] }
+    - "main | Document | Message body | v,s"
+
+- app: Teams
+  process: ms-teams.exe
+  screens:
+  - title: "Chat | Rahul Verma | Microsoft Teams"
+    field: Type a message
+    kind: other
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | Edit | Search (Ctrl+E) | v"
+    - "left | Button | Activity | i"
+    - "left | Button | Chat | i"
+    - "left | Button | Teams | i"
+    - "left | Button | Calendar | i"
+    - "left | Button | Calls | i"
+    - "left | Button | OneDrive | i"
+    - { c: "left | Button | New chat (Alt+Shift+N) | i", say: { activate: ["start a new chat", "message someone new"] } }
+    - "left | ListItem | Rahul Verma | sel"
+    - "left | ListItem | Design team | sel"
+    - "left | ListItem | Anita Rao | sel"
+    - { c: "bar | Button | Video call | i", say: { activate: ["video call him", "start a video call"] } }
+    - { c: "bar | Button | Audio call | i", say: { activate: ["call him", "give him a call", "start a voice call"] } }
+    - { c: "bar | Button | Share screen | i", say: { activate: ["share my screen"] } }
+    - "bar | Button | More chat options | i"
+    - { c: "main | Edit | Type a message | v", alias: ["the message box", "the chat box", "the text box"] }
+    - { c: "main | Button | Send (Ctrl+Enter) | i", say: { activate: ["send the message", "send my reply"] } }
+    - "main | Button | Format | t"
+    - { c: "main | Button | Emoji | x", say: { expand: ["add an emoji", "show me the emojis"] } }
+    - "main | Button | Attach file | x"
+    - "main | Button | Loop components | i"
+  - title: "Design review | Microsoft Teams"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Close | i"
+    - { c: "bar | Button | Chat | t", say: { toggle: ["open the meeting chat", "show the chat"] } }
+    - { c: "bar | Button | People | t", say: { toggle: ["who is in the meeting", "show the participants"] } }
+    - { c: "bar | Button | Raise (Ctrl+Shift+K) | t", say: { toggle: ["raise my hand", "lower my hand", "put my hand up"] } }
+    - "bar | Button | React | x"
+    - "bar | Button | View | x"
+    - "bar | Button | More | x"
+    - { c: "bar | Button | Camera (Ctrl+Shift+O) | t", alias: ["my camera", "my video"], say: { toggle: ["turn my camera off", "turn on my video", "switch my camera on", "stop my video"] } }
+    - { c: "bar | Button | Mic (Ctrl+Shift+M) | t", alias: ["my mic", "the microphone"], say: { toggle: ["mute myself", "unmute me", "mute my mic", "turn my microphone on", "unmute"] } }
+    - { c: "bar | Button | Share (Ctrl+Shift+E) | i", say: { activate: ["share my screen", "present my screen", "start sharing"] } }
+    - { c: "bar | Button | Leave (Ctrl+Shift+H) | i", say: { activate: ["leave the meeting", "hang up", "end the call", "exit this call"] } }
+    - "main | Button | Pin for me | i"
+
+- app: Chrome
+  process: chrome.exe
+  screens:
+  - title: "Lofi hip hop radio - YouTube - Google Chrome"
+    field: Address and search bar
+    kind: plain_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | Button | Search tabs | i"
+    - "title | TabItem | Lofi hip hop radio - YouTube | sel"
+    - "title | TabItem | Gmail | sel"
+    - "title | Button | Close | i"
+    - { c: "title | Button | New Tab | i", say: { activate: ["open a new tab", "give me a new tab", "another tab please"] } }
+    - "bar | Button | Back | i"
+    - "bar | Button | Forward | i | off"
+    - { c: "bar | Button | Reload | i", alias: ["refresh"], say: { activate: ["refresh the page", "reload this page", "refresh this"] } }
+    - { c: "bar | Edit | Address and search bar | v", alias: ["the address bar", "the url bar", "the link bar"], say: { focus: ["i want to type a website", "type a url", "go to a website"] } }
+    - { c: "bar | Button | Bookmark this tab | i", say: { activate: ["bookmark this page", "save this page to bookmarks", "add a bookmark"] } }
+    - "bar | Button | Extensions | i"
+    - { c: "bar | Button | Chrome | x", alias: ["the three dots", "the chrome menu"] }
+    - { c: "main | ComboBox | Search | v,x", alias: ["the youtube search"], say: { focus: ["search youtube", "search for a video", "find a video"] } }
+    - "main | Button | Search with your voice | i"
+    - "left | Hyperlink | Home | i"
+    - "left | Hyperlink | Shorts | i"
+    - { c: "left | Hyperlink | Subscriptions | i", say: { activate: ["show my subscriptions", "videos from my channels"] } }
+    - "left | Hyperlink | You | i"
+    - "left | Hyperlink | History | i"
+    - { c: "main | Button | Pause (k) | i", alias: ["pause"], say: { activate: ["pause the video", "stop the video", "pause it", "hold the video"] } }
+    - { c: "main | Button | Next (SHIFT+n) | i", say: { activate: ["play the next video", "skip this video", "next video"] } }
+    - { c: "main | Button | Mute (m) | i", say: { activate: ["mute the video", "mute the sound", "turn the sound off"] } }
+    - "main | Button | Settings | i"
+    - { c: "main | Button | Subtitles/closed captions (c) | i", say: { activate: ["turn on the video subtitles", "show youtube captions"] } }
+    - { c: "main | Button | Full screen (f) | i", say: { activate: ["make it full screen", "full screen the video", "go full screen"] } }
+    - { c: "main | Button | Subscribe | i", say: { activate: ["subscribe to this channel", "subscribe"] } }
+    - { c: "main | Button | like this video along with 2.1K other people | t", say: { toggle: ["like this video", "give it a like", "thumbs up"] } }
+    - "main | Button | Share | i"
+    - { c: "main | Button | Save | i", say: { activate: ["save this video", "add it to watch later"] } }
+    - "right | Hyperlink | Jazz for work - 3 hours | i"
+    - "right | Hyperlink | Rain sounds for sleeping | i"
+    - "right | Hyperlink | Python tutorial for beginners | i"
+  - title: "Inbox (3) - krish@gmail.com - Gmail - Google Chrome"
+    field: Search mail
+    kind: plain_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | TabItem | Inbox (3) - krish@gmail.com - Gmail | sel"
+    - "title | Button | New Tab | i"
+    - "bar | Button | Back | i"
+    - "bar | Button | Forward | i"
+    - "bar | Button | Reload | i"
+    - "bar | Edit | Address and search bar | v"
+    - "bar | Button | Bookmark this tab | i"
+    - "bar | Button | Chrome | x"
+    - { c: "left | Button | Compose | i", say: { activate: ["write an email", "compose a mail", "new email"] } }
+    - "left | Hyperlink | Inbox 3 unread | i"
+    - "left | Hyperlink | Starred | i"
+    - "left | Hyperlink | Snoozed | i"
+    - "left | Hyperlink | Sent | i"
+    - "left | Hyperlink | Drafts | i"
+    - "left | Button | More labels | x"
+    - { c: "main | Edit | Search mail | v", alias: ["the search box"] }
+    - { c: "main | Button | Refresh | i", say: { activate: ["check for new mail", "refresh my inbox"] } }
+    - "main | Button | Older | i"
+    - "main | Button | Newer | i | off"
+    - "main | CheckBox | Select | t"
+    - "main | Row | unread, Swiggy, Your order is on the way | sel,i"
+    - "main | Row | unread, LinkedIn, You appeared in 9 searches | sel,i"
+    - "main | Row | Amma, Photos from the wedding | sel,i"
+    - "main | Button | Archive | i"
+    - "main | Button | Report spam | i"
+    - "main | Button | Delete | i"
+    - { c: "main | Button | Mark as unread | i", say: { activate: ["mark it unread"] } }
+
+- app: Edge
+  process: msedge.exe
+  screens:
+  - title: "New tab - Microsoft Edge"
+    field: Address and search bar
+    kind: plain_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | TabItem | New tab | sel"
+    - "title | Button | New Tab (Ctrl+T) | i"
+    - "bar | Button | Back | i | off"
+    - "bar | Button | Refresh | i"
+    - "bar | Edit | Address and search bar | v"
+    - { c: "bar | Button | Add this page to favorites (Ctrl+D) | i", say: { activate: ["add this to favourites", "favourite this page"] } }
+    - "bar | Button | Split screen | i"
+    - "bar | Button | Favorites | i"
+    - "bar | Button | Collections | i"
+    - { c: "bar | Button | Copilot | i", say: { activate: ["open copilot", "ask copilot"] } }
+    - { c: "bar | Button | Settings and more (Alt+F) | x", alias: ["the three dots"] }
+    - "main | Edit | Search the web | v"
+    - "main | Hyperlink | Weather | i"
+    - "main | Hyperlink | Cricket: India vs Australia live score | i"
+    - "main | Hyperlink | Markets today: Sensex closes higher | i"
+    - "main | Button | Page settings | i"
+
+- app: VS Code
+  process: Code.exe
+  screens:
+  - title: "app.py - voice - Visual Studio Code"
+    field: "Editor content;Press Alt+F1 for Accessibility Options."
+    kind: code
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Restore | i"
+    - "title | Button | Close | i"
+    - "menu | MenuItem | File | x"
+    - "menu | MenuItem | Edit | x"
+    - "menu | MenuItem | Selection | x"
+    - "menu | MenuItem | View | x"
+    - "menu | MenuItem | Go | x"
+    - "menu | MenuItem | Run | x"
+    - "menu | MenuItem | Terminal | x"
+    - "menu | MenuItem | Help | x"
+    - "title | Button | Toggle Primary Side Bar (Ctrl+B) | t"
+    - { c: "title | Button | Toggle Panel (Ctrl+J) | t", say: { toggle: ["show the terminal panel", "hide the bottom panel"] } }
+    - { c: "left | TabItem | Explorer (Ctrl+Shift+E) | sel", say: { activate: ["show the file explorer", "show my files"] } }
+    - { c: "left | TabItem | Search (Ctrl+Shift+F) | sel", say: { activate: ["search across files", "search the project"] } }
+    - { c: "left | TabItem | Source Control (Ctrl+Shift+G) | sel", say: { activate: ["show git", "open source control", "see my changes in git"] } }
+    - "left | TabItem | Run and Debug (Ctrl+Shift+D) | sel"
+    - { c: "left | TabItem | Extensions (Ctrl+Shift+X) | sel", say: { activate: ["open extensions", "find an extension"] } }
+    - "left | Button | Accounts | x"
+    - "left | Button | Manage | x"
+    - "left | TreeItem | src | sel,x"
+    - "left | TreeItem | tests | sel,x"
+    - "left | TreeItem | app.py | sel"
+    - "left | TreeItem | config.yaml | sel"
+    - "left | TreeItem | README.md | sel"
+    - "bar | TabItem | app.py | sel"
+    - "bar | TabItem | README.md | sel"
+    - { c: "bar | Button | Close (Ctrl+F4) | i", say: { activate: ["close this file", "close the editor tab"] } }
+    - { c: "bar | Button | Run Python File | i,x", say: { activate: ["run this file", "run the code", "execute this"] } }
+    - "bar | Button | Split Editor Right (Ctrl+\\) | i"
+    - "main | Edit | Editor content;Press Alt+F1 for Accessibility Options. | v,s"
+    - "bottom | Button | main, Checkout Branch/Tag... | i"
+    - "bottom | Button | No Problems | i"
+    - "bottom | Button | Ln 12, Col 5 | i"
+    - "bottom | Button | Spaces: 4 | i"
+    - "bottom | Button | Python 3.12.4 | i"
+    - "bottom | Button | Notifications | i"
+  - title: "Terminal - voice - Visual Studio Code"
+    field: "Terminal 1, powershell"
+    kind: terminal
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Restore | i"
+    - "title | Button | Close | i"
+    - "menu | MenuItem | File | x"
+    - "menu | MenuItem | Terminal | x"
+    - "bottom | TabItem | Problems | sel"
+    - "bottom | TabItem | Output | sel"
+    - "bottom | TabItem | Debug Console | sel"
+    - "bottom | TabItem | Terminal | sel"
+    - { c: "bottom | Button | New Terminal (Ctrl+Shift+`) | i,x", say: { activate: ["open another terminal", "new terminal"] } }
+    - { c: "bottom | Button | Kill Terminal | i", say: { activate: ["kill the terminal", "stop the terminal"] } }
+    - { c: "bottom | Button | Maximize Panel Size | i", say: { activate: ["make the terminal bigger"] } }
+    - "bottom | Button | Hide Panel (Ctrl+J) | i"
+    - "main | Edit | Terminal 1, powershell | v"
+
+- app: Terminal
+  process: WindowsTerminal.exe
+  screens:
+  - title: "Windows PowerShell"
+    field: "Windows PowerShell"
+    kind: terminal
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | TabItem | Windows PowerShell | sel"
+    - { c: "title | Button | New Tab (Ctrl+Shift+T) | i", say: { activate: ["open a new terminal tab", "another powershell tab"] } }
+    - { c: "title | Button | Open a new tab | x", say: { expand: ["show the new tab options", "open a command prompt tab", "which shells can i open"] } }
+    - "main | Text | Windows PowerShell | v,s"
+
+- app: File Explorer
+  process: explorer.exe
+  screens:
+  - title: "Downloads - File Explorer"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | TabItem | Downloads | sel"
+    - "title | Button | Add new tab | i"
+    - "bar | Button | Back (Alt+Left Arrow) | i"
+    - "bar | Button | Forward (Alt+Right Arrow) | i | off"
+    - { c: "bar | Button | Up to \"This PC\" (Alt+Up Arrow) | i", say: { activate: ["go up one folder", "parent folder"] } }
+    - "bar | Button | Refresh \"Downloads\" (F5) | i"
+    - "bar | Edit | Address: This PC > Downloads | v"
+    - { c: "bar | Edit | Search Downloads | v", say: { focus: ["search for a file", "find a file"] } }
+    - { c: "bar2 | Button | New | x", say: { expand: ["make a new folder", "create something new"] } }
+    - "bar2 | Button | Cut (Ctrl+X) | i"
+    - "bar2 | Button | Copy (Ctrl+C) | i"
+    - "bar2 | Button | Paste (Ctrl+V) | i | off"
+    - { c: "bar2 | Button | Rename (F2) | i", say: { activate: ["rename this file", "change the file name"] } }
+    - "bar2 | Button | Share (Alt+Shift+S) | i"
+    - { c: "bar2 | Button | Delete (Ctrl+D) | i", say: { activate: ["delete this file", "move it to the recycle bin"] } }
+    - { c: "bar2 | Button | Sort | x", say: { expand: ["sort the files", "sort by date"] } }
+    - { c: "bar2 | Button | View | x", say: { expand: ["change the view", "show big icons"] } }
+    - "bar2 | Button | See more | x"
+    - "left | TreeItem | Home | sel"
+    - "left | TreeItem | Gallery | sel"
+    - "left | TreeItem | OneDrive - Personal | sel,x"
+    - { c: "left | TreeItem | Desktop | sel", say: { activate: ["show my desktop files"] } }
+    - "left | TreeItem | Downloads | sel"
+    - { c: "left | TreeItem | Documents | sel", alias: ["my documents"], say: { activate: ["open my documents", "show the documents folder"] } }
+    - "left | TreeItem | Pictures | sel"
+    - "left | TreeItem | Music | sel"
+    - "left | TreeItem | Videos | sel"
+    - "left | TreeItem | This PC | sel,x"
+    - "main | ListItem | Resume_Krish_2026.pdf | sel,i"
+    - "main | ListItem | setup-vscode-x64.exe | sel,i"
+    - "main | ListItem | IMG_20261201_183522.jpg | sel,i"
+    - "main | ListItem | invoice-november.xlsx | sel,i"
+    - "main | ListItem | parakeet-models | sel,i"
+
+- app: WhatsApp
+  process: WhatsApp.exe
+  screens:
+  - title: "WhatsApp"
+    field: Type a message
+    kind: other
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "left | Button | Chats | i"
+    - "left | Button | Calls | i"
+    - "left | Button | Status | i"
+    - "left | Button | Communities | i"
+    - "left | Button | Archived | i"
+    - "left | Button | Settings | i"
+    - "left | Button | Profile | i"
+    - { c: "left | Button | New chat | i", say: { activate: ["start a new chat", "message someone new"] } }
+    - "left | Button | Menu | x"
+    - { c: "left | Edit | Search or start a new chat | v", alias: ["the search box"], say: { focus: ["find a chat", "search my chats"] } }
+    - { c: "left | ListItem | Mom | sel,i", alias: ["amma"], say: { activate: ["open mom's chat", "go to mom's chat", "show me mom's messages"] } }
+    - "left | ListItem | College friends | sel,i"
+    - "left | ListItem | Rahul Verma | sel,i"
+    - "left | ListItem | Office group | sel,i"
+    - { c: "bar | Button | Video call | i", say: { activate: ["video call her", "start a video call"] } }
+    - { c: "bar | Button | Voice call | i", say: { activate: ["call her", "give her a call", "ring her"] } }
+    - "bar | Button | Search | i"
+    - { c: "main | Edit | Type a message | v", alias: ["the message box", "the typing box"] }
+    - { c: "main | Button | Send | i", say: { activate: ["send the message", "send it to her"] } }
+    - { c: "main | Button | Attach | x", alias: ["the paper clip", "the plus"], say: { expand: ["send a photo", "attach a picture", "share a document"] } }
+    - { c: "main | Button | Emojis, GIFs, Stickers | x", say: { expand: ["send a sticker", "add an emoji"] } }
+    - { c: "main | Button | Voice message | i", say: { activate: ["send a voice note", "record a voice message"] } }
+
+- app: Claude
+  process: claude.exe
+  screens:
+  - title: "Claude"
+    field: Write your prompt to Claude
+    kind: markdown
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - { c: "left | Button | New chat | i", say: { activate: ["start a new conversation", "new conversation", "fresh chat"] } }
+    - "left | Button | Search | i"
+    - "left | Hyperlink | Chats | i"
+    - "left | Hyperlink | Projects | i"
+    - "left | Hyperlink | Artifacts | i"
+    - "left | Hyperlink | Voice pipeline debugging | i"
+    - "left | Hyperlink | NPU allocation plan | i"
+    - "left | Hyperlink | Fine tuning phi 4 mini | i"
+    - { c: "left | Button | Collapse sidebar | i", say: { activate: ["hide the sidebar", "close the side panel"] } }
+    - { c: "main | Edit | Write your prompt to Claude | v", alias: ["the prompt box", "the chat box", "the input box"], say: { focus: ["let me type to claude", "go to the text box"] } }
+    - { c: "main | Button | Send message | i", say: { activate: ["send it to claude", "submit the prompt", "send my question"] } }
+    - { c: "main | Button | Add files, connectors, and more | x", alias: ["the plus button"], say: { expand: ["upload a file", "attach a file to the chat"] } }
+    - { c: "main | Button | Model: Opus 5.5 | x", say: { expand: ["change the model", "switch the model"] } }
+    - { c: "main | Button | Copy | i", say: { activate: ["copy the answer", "copy claude's reply", "copy the response"] } }
+    - { c: "main | Button | Retry | i", say: { activate: ["try again", "regenerate the answer", "ask it again"] } }
+    - "main | Button | Give positive feedback | i"
+    - "main | Button | Give negative feedback | i"
+    - "main | Button | Share | i"
+    - "main | Document | Conversation | s"
+
+- app: Settings
+  process: SystemSettings.exe
+  screens:
+  - title: "Settings"
+    controls:
+    - "title | Button | Back | i"
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - { c: "left | Edit | Find a setting | v", alias: ["the search box"], say: { focus: ["search the settings", "look for a setting"] } }
+    - "left | ListItem | Home | sel"
+    - { c: "left | ListItem | System | sel", say: { activate: ["show system settings"] } }
+    - "left | ListItem | Bluetooth & devices | sel"
+    - { c: "left | ListItem | Network & internet | sel", say: { activate: ["wifi settings", "show network settings"] } }
+    - "left | ListItem | Personalization | sel"
+    - "left | ListItem | Apps | sel"
+    - "left | ListItem | Accounts | sel"
+    - "left | ListItem | Time & language | sel"
+    - "left | ListItem | Accessibility | sel"
+    - "left | ListItem | Privacy & security | sel"
+    - { c: "left | ListItem | Windows Update | sel", say: { activate: ["check for updates", "show windows update"] } }
+    - { c: "main | Button | Bluetooth | t", say: { toggle: ["turn on bluetooth", "switch bluetooth off", "disable bluetooth", "turn bluetooth on"] } }
+    - { c: "main | Button | Add device | i", say: { activate: ["pair a new device", "connect a new device", "add my headphones"] } }
+    - { c: "main | Group | Galaxy Buds2 Pro, Paired | x", say: { expand: ["show my earbuds", "show the buds settings"] } }
+    - "main | Group | Logitech M331 Mouse, Connected | x"
+    - "main | Button | View more devices | i"
+    - "main | Button | Printers & scanners | i"
+  - title: "Settings - Display"
+    controls:
+    - "title | Button | Back | i"
+    - "title | Button | Minimize | i"
+    - "title | Button | Close | i"
+    - "left | Edit | Find a setting | v"
+    - "left | ListItem | System | sel"
+    - "left | ListItem | Bluetooth & devices | sel"
+    - "left | ListItem | Personalization | sel"
+    - { c: "main | Slider | Brightness | v", say: { focus: ["adjust the brightness", "change the brightness"] } }
+    - { c: "main | Button | Night light | t", say: { toggle: ["turn on night light", "switch off night light", "night mode on"] } }
+    - "main | Button | HDR | i"
+    - { c: "main | ComboBox | Scale | x,v", say: { expand: ["change the scaling", "make everything bigger"] } }
+    - { c: "main | ComboBox | Display resolution | x,v", say: { expand: ["change the resolution", "change screen resolution"] } }
+    - "main | ComboBox | Display orientation | x,v"
+    - "main | Button | Multiple displays | x"
+
+- app: Calculator
+  process: CalculatorApp.exe
+  screens:
+  - title: "Calculator"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - { c: "title | Button | Open Navigation | i", alias: ["the hamburger menu", "the menu icon", "the three lines"], say: { activate: ["change the calculator mode", "show the calculator types"] } }
+    - { c: "title | Button | Keep on top | i", say: { activate: ["keep the calculator on top", "pin it on top"] } }
+    - { c: "title | Button | Open history flyout | i", alias: ["history"], say: { activate: ["show my history", "show previous calculations"] } }
+    - "main | Button | Memory clear | i | off"
+    - "main | Button | Memory recall | i | off"
+    - "main | Button | Memory add | i"
+    - "main | Button | Memory subtract | i"
+    - "main | Button | Memory store | i"
+    - "main | Button | Percent | i"
+    - { c: "main | Button | Clear entry | i", say: { activate: ["clear the last number"] } }
+    - { c: "main | Button | Clear | i", say: { activate: ["clear the calculator", "reset the calculator", "clear everything"] } }
+    - "main | Button | Backspace | i"
+    - "main | Button | Reciprocal | i"
+    - "main | Button | Square | i"
+    - "main | Button | Square root | i"
+    - "main | Button | Divide by | i"
+    - "main | Button | Multiply by | i"
+    - "main | Button | Minus | i"
+    - "main | Button | Plus | i"
+    - { c: "main | Button | Equals | i", say: { activate: ["show the answer", "what's the total", "get the result"] } }
+    - "main | Button | Seven | i"
+    - "main | Button | Eight | i"
+    - "main | Button | Nine | i"
+    - "main | Button | Four | i"
+    - "main | Button | Five | i"
+    - "main | Button | Six | i"
+    - "main | Button | One | i"
+    - "main | Button | Two | i"
+    - "main | Button | Three | i"
+    - "main | Button | Positive negative | i"
+    - "main | Button | Zero | i"
+    - "main | Button | Decimal separator | i"
+
+- app: Spotify
+  process: Spotify.exe
+  screens:
+  - title: "Spotify Premium"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | Button | Go back | i"
+    - "title | Button | Go forward | i | off"
+    - "title | Button | Home | i"
+    - { c: "title | Edit | What do you want to play? | v", alias: ["the search box"], say: { focus: ["search for a song", "find a song", "look for an artist"] } }
+    - "left | Button | Your Library | i"
+    - "left | Button | Create playlist or folder | i"
+    - "left | ListItem | Liked Songs | sel,i"
+    - "left | ListItem | Arijit Singh Mix | sel,i"
+    - "left | ListItem | Focus Flow | sel,i"
+    - "left | ListItem | Daily Mix 2 | sel,i"
+    - { c: "bottom | Button | Enable shuffle | t", say: { toggle: ["shuffle the songs", "turn on shuffle", "play in random order"] } }
+    - { c: "bottom | Button | Previous | i", say: { activate: ["play the previous song", "go back a song", "last song"] } }
+    - { c: "bottom | Button | Pause | i", say: { activate: ["pause the music", "stop the song", "pause the song"] } }
+    - { c: "bottom | Button | Next | i", say: { activate: ["skip this song", "next song", "play the next track", "skip it"] } }
+    - { c: "bottom | Button | Enable repeat | t", say: { toggle: ["repeat this song", "put it on repeat", "loop this"] } }
+    - "bottom | Button | Add to Liked Songs | i"
+    - "bottom | Button | Now playing view | i"
+    - { c: "bottom | Button | Lyrics | i", say: { activate: ["show the lyrics", "what are the words"] } }
+    - { c: "bottom | Button | Queue | i", say: { activate: ["show the queue", "what's playing next"] } }
+    - "bottom | Button | Connect to a device | i"
+    - "bottom | Button | Mute | i"
+    - "bottom | Slider | Volume | v"
+    - "main | Hyperlink | Kesariya | i"
+    - "main | Hyperlink | Tum Hi Ho | i"
+    - "main | Hyperlink | Blinding Lights | i"
+
+- app: Paint
+  process: mspaint.exe
+  screens:
+  - title: "Untitled - Paint"
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "menu | MenuItem | File | x"
+    - "menu | MenuItem | Edit | x"
+    - "menu | MenuItem | View | x"
+    - "menu | Button | Save | i"
+    - "menu | Button | Undo | i"
+    - "menu | Button | Redo | i | off"
+    - "bar | SplitButton | Selection | i,x"
+    - "bar | Button | Crop | i | off"
+    - "bar | Button | Resize and skew | i"
+    - "bar | Button | Rotate | x"
+    - { c: "bar | RadioButton | Pencil | sel", say: { activate: ["use the pencil", "pick the pencil", "i want to draw"] } }
+    - { c: "bar | RadioButton | Fill | sel", alias: ["the paint bucket", "the bucket"], say: { activate: ["fill with colour", "use the bucket"] } }
+    - { c: "bar | RadioButton | Text | sel", say: { activate: ["add some text", "write text on it"] } }
+    - { c: "bar | RadioButton | Eraser | sel", alias: ["the rubber"], say: { activate: ["use the eraser", "erase something"] } }
+    - "bar | RadioButton | Color picker | sel"
+    - "bar | RadioButton | Magnifier | sel"
+    - { c: "bar | SplitButton | Brushes | i,x", say: { expand: ["choose a brush", "show the brushes"] } }
+    - { c: "bar | Button | Shapes | x", say: { expand: ["draw a shape", "show the shapes"] } }
+    - "bar | Button | Size | x"
+    - "bar2 | ListItem | Black | sel"
+    - "bar2 | ListItem | White | sel"
+    - { c: "bar2 | ListItem | Red | sel", say: { activate: ["use red", "pick the red colour", "change the colour to red"] } }
+    - "bar2 | ListItem | Orange | sel"
+    - "bar2 | ListItem | Yellow | sel"
+    - "bar2 | ListItem | Green | sel"
+    - "bar2 | ListItem | Blue | sel"
+    - "bar2 | Button | Edit colors | i"
+    - "bottom | Button | Zoom out | i"
+    - "bottom | Button | Zoom in | i"
+
+# ---- Held out: validation only ------------------------------------------------------------
+
+  # Paint's "Save changes?" prompt
+  - title: "Paint"
+    controls:
+    - "title | Button | Close | i"
+    - { c: "main | Button | Save | i", say: { activate: ["save it", "yes save it", "save the changes", "save my changes", "yes please save", "keep the changes", "save and close", "go ahead and save", "save before closing"] } }
+    - { c: "main | Button | Don't save | i", say: { activate: ["don't save", "no don't save it", "discard the changes", "throw away the changes", "close without saving", "just close it without saving", "no need to save", "don't keep the changes", "forget the changes"] } }
+    - { c: "main | Button | Cancel | i", say: { activate: ["don't close it", "go back to the document", "keep it open", "i don't want to close it", "stop closing", "cancel the close", "wait don't close"] } }
+- app: Excel
+  process: EXCEL.EXE
+  holdout: true
+  screens:
+  - title: "Household budget.xlsx - Excel"
+    field: Formula Bar
+    kind: plain_text
+    controls:
+    - "title | Button | Minimize | i"
+    - "title | Button | Maximize | i"
+    - "title | Button | Close | i"
+    - "title | Button | Save | i"
+    - "title | SplitButton | Undo | i,x"
+    - "title | Button | Redo | i"
+    - "menu | Button | File Tab | i"
+    - "menu | TabItem | Home | sel"
+    - "menu | TabItem | Insert | sel"
+    - "menu | TabItem | Formulas | sel"
+    - "menu | TabItem | Data | sel"
+    - "menu | TabItem | View | sel"
+    - "bar | SplitButton | Paste | i,x"
+    - "bar | Button | Copy | i"
+    - "bar | Button | Bold | t"
+    - "bar | Button | Italic | t"
+    - { c: "bar | SplitButton | AutoSum | i,x", say: { activate: ["add up this column", "total these numbers", "sum it up"] } }
+    - { c: "bar | SplitButton | Sort & Filter | x", say: { expand: ["sort this column", "filter the data"] } }
+    - "bar | SplitButton | Insert | i,x"
+    - "bar | SplitButton | Delete | i,x"
+    - "bar | SplitButton | Format | x"
+    - { c: "bar | Button | Merge & Center | t,x", say: { toggle: ["merge these cells"] } }
+    - "bar | Button | Wrap Text | t"
+    - { c: "bar2 | ComboBox | Name Box | v,x", alias: ["the cell address box"] }
+    - { c: "bar2 | Edit | Formula Bar | v", alias: ["the formula box"], say: { focus: ["type a formula", "edit the formula"] } }
+    - "main | DataItem | A1 Month | sel,v"
+    - "main | DataItem | B1 Rent | sel,v"
+    - "main | DataItem | C1 Groceries | sel,v"
+    - "main | DataItem | D1 Electricity | sel,v"
+    - "main | DataItem | A2 January | sel,v"
+    - "main | DataItem | B2 18000 | sel,v"
+    - "main | DataItem | C2 6500 | sel,v"
+    - "main | DataItem | D2 1450 | sel,v"
+    - "main | DataItem | A3 February | sel,v"
+    - "main | DataItem | B3 18000 | sel,v"
+    - "main | DataItem | C3 7120 | sel,v"
+    - "main | DataItem | D3 1310 | sel,v"
+    - "bottom | TabItem | Sheet1 | sel"
+    - "bottom | TabItem | Summary | sel"
+    - { c: "bottom | Button | New sheet | i", say: { activate: ["add a new sheet", "add another sheet"] } }
+    - "bottom | Button | Normal | i"
+    - "bottom | Button | Page Layout | i"
+    - "bottom | Button | Zoom Out | i"
+    - "bottom | Button | Zoom In | i"
